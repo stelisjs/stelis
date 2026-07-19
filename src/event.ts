@@ -1,0 +1,86 @@
+import type { z } from "zod";
+
+// The framework-owned envelope wrapping every stored event. Users define name +
+// payload only (via `event()`); these fields are stamped at append time.
+export interface Envelope<Payload = unknown> {
+  id: string;
+  type: string;
+  payload: Payload;
+  causationId: string;
+  correlationId: string;
+  pipelineId?: string;
+  taskId?: string;
+  source: string;
+  timestamp: Date;
+  position: number;
+}
+
+// A constructed but not-yet-appended event: name + validated payload, no envelope.
+export interface PendingEvent<Payload = unknown> {
+  type: string;
+  payload: Payload;
+}
+
+export interface EventDef<
+  Name extends string = string,
+  Schema extends z.ZodType = z.ZodType,
+> {
+  readonly name: Name;
+  readonly schema: Schema;
+  create(payload: z.input<Schema>): PendingEvent<z.infer<Schema>>;
+  is(e: Envelope): e is Envelope<z.infer<Schema>>;
+}
+
+function makeEventDef<Name extends string, Schema extends z.ZodType>(
+  name: Name,
+  schema: Schema,
+): EventDef<Name, Schema> {
+  return {
+    name,
+    schema,
+    create(payload) {
+      return { type: name, payload: schema.parse(payload) };
+    },
+    is(e): e is Envelope<z.infer<Schema>> {
+      return e.type === name;
+    },
+  };
+}
+
+const RESERVED_NAMESPACE = "orchid.";
+
+export function event<Name extends string, Schema extends z.ZodType>(
+  name: Name,
+  schema: Schema,
+): EventDef<Name, Schema> {
+  if (name.startsWith(RESERVED_NAMESPACE)) {
+    throw new Error(
+      `Event name "${name}" is reserved: the "${RESERVED_NAMESPACE}" namespace belongs to Orchid system events.`,
+    );
+  }
+  return makeEventDef(name, schema);
+}
+
+// Bypasses the reserved-namespace guard. Not part of the public API — used only to
+// define Orchid's own lifecycle events (issue 7).
+export function systemEvent<Name extends string, Schema extends z.ZodType>(
+  name: Name,
+  schema: Schema,
+): EventDef<Name, Schema> {
+  return makeEventDef(name, schema);
+}
+
+export type EventRegistry = Map<string, EventDef>;
+
+export function buildEventRegistry(
+  events: Record<string, EventDef>,
+): EventRegistry {
+  const registry: EventRegistry = new Map();
+  for (const def of Object.values(events)) {
+    if (registry.has(def.name)) {
+      throw new Error(`Duplicate event name: "${def.name}".`);
+    }
+    registry.set(def.name, def);
+  }
+  return registry;
+}

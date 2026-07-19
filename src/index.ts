@@ -1,3 +1,9 @@
 // Public API barrel for `event-orchid`.
-// Populated TBD (event() API, task(), definePipeline, config types, …).
-export {};
+// Populated TBD (task(), definePipeline, config types, …).
+export { event, buildEventRegistry } from "./event.js";
+export type {
+  EventDef,
+  Envelope,
+  PendingEvent,
+  EventRegistry,
+} from "./event.js";
