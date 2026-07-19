@@ -1,0 +1,46 @@
+{
+  "name": "event-orchid",
+  "version": "0.0.0",
+  "description": "General-purpose event-sourcing orchestration framework",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@11.15.0",
+  "bin": {
+    "orchid": "./dist/cli/index.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": "./react/index.ts",
+    "./dashboard": "./dashboard/index.ts"
+  },
+  "files": [
+    "dist",
+    "templates",
+    "react",
+    "dashboard",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration"
+  },
+  "dependencies": {
+    "commander": "^14.0.0",
+    "pg": "^8.16.0",
+    "xstate": "^5.20.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
