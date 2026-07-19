@@ -7,3 +7,10 @@ export type {
   PendingEvent,
   EventRegistry,
 } from "./event.js";
+export { EventStore } from "./event-store.js";
+export type {
+  NewEventRow,
+  StoredEventRow,
+  ReadOptions,
+  EventStoreOptions,
+} from "./event-store.js";
