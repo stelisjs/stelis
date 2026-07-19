@@ -1,0 +1,456 @@
+# orchid — idea, revised
+
+we are creating a library + cli tool + templates. it is called "orchid"
+(npm package: `event-orchid`, cli binary: `orchid`, requires Node >= 24 — user
+code runs on node's native TypeScript support, no tsx/loaders).
+
+orchid is a **general-purpose event-sourcing orchestration framework**. the core knows
+nothing about AI agents or GitHub — those live in the `dev-workflow` template.
+
+the unifying idea: **every participant folds the event stream into state and emits
+events**. a feeder is a headless worker, an agent is a worker whose loop is an LLM
+session, a ui is a worker with views, the dashboard is a ui shipped from the npm
+package. **the config composes; every piece decomposes** — anything declared in
+`config.ts` is hosted by `orchid start`, anything not declared can run standalone
+against the server's HTTP API using the same contract.
+
+when the tool is installed, user can invoke:
+
+```
+orchid create project-name                          # default: minimal template
+orchid create project-name --template=dev-workflow  # the full GitHub story
+```
+
+which creates a "project-name" directory:
+
+```
+tasks/
+  tasks.ts
+events/
+  events.ts
+pipelines/
+  finishBranch.ts
+feeders/
+  githubWatcher.ts
+ui/
+  issues/
+    package.json
+.changes/                 # gitignored — before/after file snapshots for code checkpoints
+config.ts
+docker-compose.yml        # just postgres
+tsconfig.json             # erasableSyntaxOnly + verbatimModuleSyntax (what node can run)
+package.json
+README.md
+```
+
+```ts
+// config.ts — plain object, no wrapper function
+import type { OrchidConfig } from "event-orchid";
+import * as events from "./events/events.ts";
+import * as tasks from "./tasks/tasks.ts";
+import { finishBranch } from "./pipelines/finishBranch.ts";
+import { githubWatcher } from "./feeders/githubWatcher.ts";
+
+export default {
+  port: 1234,
+  db: process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid",
+  events,                       // the registry — everything appended is validated against it
+  tasks,
+  pipelines: [finishBranch],
+  feeders: [githubWatcher],
+  ui: [
+    { port: 1235, entrypoint: "event-orchid/dashboard" }, // dashboard: a ui from the npm package
+    { port: 1236, entrypoint: "./ui/issues" },            // a ui from this repo
+  ],                                                      // all served in-process (vite middleware)
+} satisfies OrchidConfig;
+```
+
+## events
+
+users define **name + payload only** via the `event()` helper. the framework owns the
+envelope: `id`, `causationId` (id of the message that directly caused this one),
+`correlationId` (id of the first event of the whole story, copied to all descendants),
+`pipelineId?`, `taskId?`, `source`, `timestamp`. all of these are stamped automatically —
+user code never threads them.
+
+```ts
+// events/events.ts
+import { event } from "event-orchid";
+import { z } from "zod";
+
+export const IssueReady = event("IssueReady", z.object({
+  owner: z.string(),
+  repo: z.string(),
+  number: z.number(),
+  title: z.string(),
+}));
+
+export const BranchImplemented = event("BranchImplemented", z.object({
+  owner: z.string(),
+  repo: z.string(),
+  branch: z.string(),
+}));
+
+export const BranchRebased = event("BranchRebased", z.object({
+  owner: z.string(),
+  repo: z.string(),
+  branch: z.string(),
+  summary: z.string().optional(),   // agent fills this via --data
+}));
+
+// also: LintPassed/LintFailed, TestsPassed/TestsFailed, HumanDecisionRequested,
+// HumanRespondedToAgent, ReadyForReview, PipelineFailed, AgentSessionFailed ...
+
+// helpers you get back:
+//   IssueReady.create(payload)   typed constructor (validates)
+//   IssueReady.is(e)             type guard
+```
+
+storage: one append-only postgres `events` table (global position, type, payload jsonb,
+metadata jsonb). single global log, no per-entity streams in v0. the schema is
+auto-created on first start. task lifecycle transitions are events too, in a reserved
+namespace: `orchid.TaskDispatched`, `orchid.TaskClaimed`, `orchid.TaskAskPending`,
+`orchid.TaskAnswered`, `orchid.TaskSucceeded`, `orchid.TaskFailed`,
+`orchid.CodeCheckpointed` — so the task board is just a fold over the log and survives
+restarts. event schema versioning is out of
+scope for v0.
+
+## tasks
+
+**a task is an external work item, not a handler.** `task()` declares a contract:
+input schema + which events its outcomes emit. an external process (usually an agent
+session a human launched) completes it through the cli.
+
+```ts
+// tasks/tasks.ts
+import { task } from "event-orchid";
+import { z } from "zod";
+import { AgentSessionStopped, AgentSessionFailed, HumanDecisionRequested,
+         BranchRebased, BranchImplemented, LintPassed, LintFailed } from "../events/events.ts";
+
+export const startAgentSession = task({
+  input: z.object({
+    owner: z.string(),
+    repo: z.string(),
+    branch: z.string().optional(),
+    prompt: z.string().optional(),
+    context: z.string().optional(),
+  }),
+  onSuccess: AgentSessionStopped,
+  onAsk: HumanDecisionRequested,
+  onFail: AgentSessionFailed,
+});
+
+// presets: partial application that may override prompt/context AND outcome events
+export const rebase = startAgentSession({
+  prompt: "rebase current branch to main. resolve conflicts. if a human decision is " +
+          "needed use `orchid ask`. when done use `orchid success`.",
+  onSuccess: BranchRebased,          // <- this is how the pipeline hears the right event
+});
+
+export const implementBranch = startAgentSession({
+  prompt: "implement the github issue. use gh cli for context. ask via `orchid ask`, " +
+          "finish via `orchid success`.",
+  onSuccess: BranchImplemented,
+});
+
+export const lint = startAgentSession({ prompt: "run the linter, fix what it flags.",
+  onSuccess: LintPassed, onFail: LintFailed });
+```
+
+- **dispatch = direct call**: `rebase(input)`. inside a pipeline action the ambient scope
+  (AsyncLocalStorage around actor event delivery — the react-hooks trick) stamps
+  `pipelineId` automatically. called anywhere else it's a standalone task.
+- **lifecycle**: `pending → (claim) → running → (ask) → awaiting_human → (answer) →
+  running → succeeded | failed`. no `maxWorkers` in v0 — launches are manual, the human
+  is the scheduler.
+- **outcome payload** = `{ ...task.input, ...agentData }` validated against the outcome
+  event's schema. if validation fails the cli exits non-zero with the zod error so the
+  agent can retry with corrected `--data`; task state is unchanged.
+
+## agent flow
+
+manual-first. dispatch just marks the task pending; the dashboard (and `orchid tasks`)
+show it with a copyable prompt and the launch command:
+
+```
+orchid claude t-91                        # claim + open `claude` with the generated prompt
+orchid claude                             # no id: claim the oldest pending task
+orchid claude --type rebase               # oldest pending task of type "rebase"
+orchid claude --type rebase --repo web    # unknown flags = equality filters on input fields
+orchid claim [t-91|--type ...|--repo ...] # same selection, but paste the prompt yourself
+```
+
+task type = the task's key in the config `tasks` registry (`tasks.rebase` → `rebase`).
+selection + claim happen server-side in one atomic request, so two humans running
+`orchid claude` at the same moment can't grab the same task. `orchid tasks` accepts the
+same filters.
+
+**git context**: when run inside a git repository, `claim`/`claude` infer `owner`/`repo`
+(from the origin remote) and `branch` (current branch) as filters automatically. explicit
+flags that conflict with the inferred values are an error — no silent override. inferred
+filters only exclude tasks whose input actually declares that field with a different
+value, so task types without repo fields still match.
+
+inside the session the agent uses:
+
+```
+orchid ask --task t-91 "conflict in x.ts, keep both branches?" --context "..."
+orchid wait t-91                      # resume waiting if the previous call timed out
+orchid success --task t-91 --data '{"summary": "rebased, 2 conflicts resolved"}'
+orchid fail --task t-91 --data '{"reason": "..."}'
+```
+
+**ask is blocking**: it registers the question (emits the task's `onAsk` event) and then
+long-polls the orchid server until a human answers — on the dashboard, from any custom
+ui, or via `orchid answer t-91 "yes, keep both"`. the answer prints to stdout and the
+same session continues with its context intact. if the tool call times out, the ask is
+already registered server-side and `orchid wait` resumes the poll without re-asking.
+
+**success/fail sequence**: the server rejects unknown or already-completed tasks (no
+double completion) but accepts completion from any non-terminal state — claiming is
+bookkeeping, not a gate. on valid payload it atomically appends
+`orchid.TaskSucceeded { taskId, data }` followed by the outcome event (causation chained,
+`pipelineId` copied from the task) and the router delivers it to the pipeline actor. if
+the pipeline died in a restart, the events still land and the dashboard flags an orphaned
+outcome — the agent's work is never lost. completing a task with an open ask cancels the
+pending question.
+
+### code checkpoints
+
+`--code-checkpoint` on `claim`/`claude` and `success`/`fail` — **true by default inside a
+git repo** (disable with `--code-checkpoint=false`). the point: uis get real before/after
+file contents for a task's changes, no git access needed.
+
+- **at claim**: the cli records `baseSha` (HEAD) and the already-dirty files
+  (staged/unstaged/untracked), uploads their working contents over http; the server
+  stores them under the orchid project's gitignored `.changes/<task-id>/before/<path>`
+  and appends
+  `orchid.CodeCheckpointed { taskId, phase: "claim", baseSha, files: [{path, status, ref}] }`.
+- **at success/fail**: the cli collects commits `baseSha..HEAD` (`[{sha, message, files}]`)
+  plus uncommitted changes, uploads current contents to `.changes/<task-id>/after/<path>`
+  — and for files that weren't dirty at claim, also the `baseSha` version to `before/`,
+  so every changed file has a complete before/after pair. appends
+  `orchid.CodeCheckpointed { taskId, phase, baseSha, commits, files: [{path, status, before, after}] }`.
+- events carry **refs only**; the server serves `.changes/` at `/changes/...`; a ui folds
+  the checkpoint events, fetches both versions, and renders diffs client-side. oversized/
+  binary files are skipped with a note in the event. `.changes/` ships gitignored in the
+  templates.
+
+note: the cli is agent-reachable surface — every command is something an agent might
+creatively misuse. that's why there is no generic `orchid emit` in v0.
+
+### example: a self-scheduling worker session
+
+manual-first doesn't mean one-task-per-session. a human can start a single claude
+session that polls for work using claude code's `/loop` skill — every minute it claims
+whatever is pending for this repo, farms the work out to a subagent, and reports back:
+
+```
+cd my-repo
+claude "/loop 1m Check for pending orchid work: run \`orchid claim\`. It auto-filters to
+this repo's owner/repo/branch from git context. If it exits non-zero there is no work
+right now — do nothing this round and keep looping; a task may appear later.
+Otherwise note the task id and generated prompt from its
+output, and spawn a subagent to carry out that prompt in this repository. If the subagent
+hits a question only a human can answer, run
+\`orchid ask --task <id> \"<question>\" --context \"<what the subagent tried>\"\` — it
+blocks until a human answers (if the call times out, resume with \`orchid wait <id>\`) —
+then pass the answer back to the subagent and let it continue. When the work is done and
+verified, run \`orchid success --task <id> --data '{...}'\` (fix and retry if schema
+validation rejects it); if it cannot be completed, run
+\`orchid fail --task <id> --data '{\"reason\": \"...\"}'\`. Handle one task per iteration."
+```
+
+the loop never exits on its own — an empty poll just means "nothing yet", and it checks
+again a minute later. the human is still the scheduler — they started (and can stop) the
+loop — but the claiming, working, asking, and reporting are hands-off. this is the
+stepping stone between manual `orchid claude t-91` and future auto-spawn.
+
+## pipelines
+
+plain xstate v5 machines wrapped in a small envelope that answers "when does an
+instance start". one actor is spawned per trigger event; every event carrying that
+instance's `pipelineId` is forwarded into the actor as an xstate event (type = event
+name, payload spread in).
+
+```ts
+// pipelines/finishBranch.ts
+import { setup } from "xstate";
+import { definePipeline } from "event-orchid";
+import { BranchImplemented } from "../events/events.ts";
+import { rebase, lint, test } from "../tasks/tasks.ts";
+
+const machine = setup({
+  types: {
+    context: {} as { owner: string; repo: string; branch: string },
+    input: {} as { owner: string; repo: string; branch: string },
+    events: {} as
+      | { type: "BranchRebased" }
+      | { type: "LintPassed" } | { type: "LintFailed" }
+      | { type: "TestsPassed" } | { type: "TestsFailed" }
+      | { type: "AgentSessionFailed" },
+  },
+  actions: {
+    // direct calls — pipelineId is stamped ambiently, outcomes route back by it
+    dispatchRebase: ({ context }) => rebase(context),
+    dispatchLint:   ({ context }) => lint(context),
+    dispatchTest:   ({ context }) => test(context),
+    announceReadyForReview: ({ context }) => { /* emit ReadyForReview */ },
+    notifyFailed:           ({ context }) => { /* emit PipelineFailed */ },
+  },
+}).createMachine({
+  id: "finishBranch",
+  context: ({ input }) => input,
+  initial: "rebasing",
+  states: {
+    // note: no awaiting-decision states — ask/answer is handled at the task level
+    // (blocking ask), the pipeline just stays in its state until the outcome event.
+    // the dashboard shows the pending question from the task fold.
+    rebasing: {
+      entry: "dispatchRebase",
+      on: { BranchRebased: "linting", AgentSessionFailed: "failed" },
+    },
+    linting: {
+      entry: "dispatchLint",
+      on: { LintPassed: "testing", LintFailed: "failed" },
+    },
+    testing: {
+      entry: "dispatchTest",
+      on: { TestsPassed: "done", TestsFailed: "failed" },
+    },
+    done:   { type: "final", entry: "announceReadyForReview" },
+    failed: { type: "final", entry: "notifyFailed" },
+  },
+});
+
+export const finishBranch = definePipeline({
+  name: "finishBranch",
+  trigger: BranchImplemented,
+  input: (e) => ({ owner: e.payload.owner, repo: e.payload.repo, branch: e.payload.branch }),
+  machine,
+});
+```
+
+restart semantics: in-flight **pipelines die on restart** (abandoned at boot, flagged on
+the dashboard). tasks survive — their state is a fold over the log, and agent sessions
+are external processes that outlive the server; a late `orchid success` whose pipeline
+died is flagged as an orphaned outcome so a human can re-trigger.
+
+## feeders
+
+a feeder brings the outside world onto the bus. imperative contract, and it gets
+**history access** so it can rebuild its own state the event-sourced way (dedup for free):
+
+```ts
+// feeders/githubWatcher.ts
+import { defineFeeder } from "event-orchid";
+import { IssueReady } from "../events/events.ts";
+
+export const githubWatcher = defineFeeder({
+  name: "githubWatcher",
+  start: async ({ emit, events, signal }) => {
+    const seen = new Set<number>();
+    for await (const e of events.read({ types: [IssueReady] })) {
+      seen.add(e.payload.number);            // replay own past output before going live
+    }
+    while (!signal.aborted) {
+      for (const issue of await fetchIssuesLabeled("orchid")) {
+        if (!seen.has(issue.number)) {
+          seen.add(issue.number);
+          emit(IssueReady.create({ owner, repo, number: issue.number, title: issue.title }));
+        }
+      }
+      await sleep(30_000, signal);
+    }
+  },
+});
+```
+
+declared in config → runs in-process (crashes are restarted with backoff + a
+`FeederCrashed` diagnostic event). run standalone with the exact same code — the context
+is then backed by the HTTP API instead of the store:
+
+```
+orchid feeder ./feeders/githubWatcher.ts --server http://localhost:1234
+```
+
+## ui
+
+react apps. the read side is a **client-side projection**: the server exposes the log as
+one SSE firehose (history from position 0, then live) and the ui folds it with a pure
+reducer. the write side is a generic, schema-validated emit.
+
+```tsx
+// ui/issues/src/App.tsx
+import { useProjection, useOrchid } from "event-orchid/react";
+import { HumanRespondedToAgent } from "../../events/events.ts";
+
+const issuesView = (state, e) => {
+  switch (e.type) {
+    case "IssueReady":            return { ...state, issues: [...state.issues, e.payload] };
+    case "orchid.TaskAskPending": return { ...state, questions: [...state.questions, e.payload] };
+    default:                      return state;
+  }
+};
+
+function App() {
+  const state = useProjection(issuesView, { issues: [], questions: [] });
+  const { emit } = useOrchid();   // POST /api/events — any registered event, validated
+  return <IssueBoard
+    {...state}
+    onAnswer={(taskId, answer) => emit(HumanRespondedToAgent.create({ taskId, answer }))}
+  />;
+}
+```
+
+uis declared in `config.ui` are served by `orchid start` in-process (vite middleware
+mode, per-ui failure isolation — a broken ui degrades to "that url is down", never takes
+orchid down; ui code itself runs in the browser). undeclared uis run themselves with
+plain vite against `VITE_ORCHID_URL` (default `http://localhost:1234`).
+
+**the dashboard is a ui like any other** — it's just a `ui` entry in config whose
+entrypoint is a package specifier (`event-orchid/dashboard`, shipped as source) instead
+of a relative path. no special-casing anywhere: delete the line and there's no
+dashboard, change the port by editing the entry. it shows the task board (claim commands,
+copyable prompts, answer boxes), pipeline instances with their current machine state,
+feeder health, and the live event log with causation/correlation lineage.
+
+## running
+
+```
+docker compose up -d      # postgres
+orchid start
+```
+
+prints:
+
+```
+orchid server    http://localhost:1234        (api + sse firehose)
+dashboard        http://localhost:1235
+issues ui        http://localhost:1236
+
+pending tasks: 1
+  t-91  rebase  { repo: "overleaf/web", branch: "feat-x" }
+        → orchid claude t-91
+```
+
+## cli summary
+
+```
+orchid create <name> [--template=minimal|dev-workflow]
+orchid start
+orchid feeder <path> [--server url]
+
+# agent-facing (http to the server)
+orchid claim  [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
+orchid claude [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
+orchid ask --task <id> "question" [--context "..."]
+orchid wait <task-id>
+orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]
+orchid fail    --task <id> [--data '{...}'] [--code-checkpoint[=false]]
+
+# human-facing
+orchid answer <task-id> "answer"
+orchid tasks [--type t] [--<field> value ...]
+```

@@ -1,0 +1,85 @@
+# Ubiquitous Language
+
+## Core
+
+| Term             | Definition                                                                                      | Aliases to avoid            |
+| ---------------- | ----------------------------------------------------------------------------------------------- | --------------------------- |
+| **Event**        | A fact that happened, recorded in the Log, defined by a name and a payload                       | Message, notification       |
+| **Envelope**     | The framework-owned metadata every Event carries: identity, lineage, routing, source             | Headers                     |
+| **Log**          | The single, globally ordered, append-only history of all Events                                  | Journal, queue, stream      |
+| **Bus**          | The live, in-memory fan-out of newly appended Events to running Participants                     | Broker                      |
+| **Participant**  | Anything that folds the Log into state and emits Events                                          | Worker, consumer, subscriber |
+| **Projection**   | State derived by folding Events through a pure reducer                                           | View model, read model, cache |
+| **System event** | An Event the framework emits itself (`orchid.*` namespace) recording lifecycle facts             | Internal event, meta event  |
+| **Registry**     | The config's declared record of Events and Tasks — what may be appended and dispatched           | Schema list                 |
+
+## Lineage
+
+| Term            | Definition                                                                      | Aliases to avoid |
+| --------------- | ------------------------------------------------------------------------------- | ---------------- |
+| **Causation**   | The link from an Event to the one message that directly caused it               | Parent, origin   |
+| **Correlation** | The grouping of all Events descending from one initial Event                    | Session, trace   |
+| **Story**       | Everything sharing one Correlation — the biography of one run through the system | Run, saga        |
+
+## Tasks
+
+| Term                 | Definition                                                                                   | Aliases to avoid      |
+| -------------------- | --------------------------------------------------------------------------------------------- | --------------------- |
+| **Task**             | An external work item: a contract (input schema + Outcome events) fulfilled by an outside process | Job, handler          |
+| **Preset**           | A specialization of a Task by partial application, overriding prompt, context, or Outcome events | Variant, subtask      |
+| **Claim**            | Atomically taking responsibility for a pending Task                                            | Lock, assign          |
+| **Ask**              | A blocking question from an Agent session to a human, tied to a Task                           | Clarification         |
+| **Answer**           | The human response that resolves an Ask                                                        | Reply                 |
+| **Outcome**          | The terminal completion of a Task — success or failure — announced by its Outcome event        | Result                |
+| **Outcome event**    | The user-defined Event a Task emits on completion or Ask                                       | Callback event        |
+| **Agent session**    | An external LLM session working a claimed Task, reporting back through the CLI                 | Bot, worker           |
+| **Orphaned outcome** | An Outcome whose Pipeline instance no longer exists; the work is kept, a human re-triggers     | Lost result           |
+| **Code checkpoint**  | The before/after snapshot of a Target repository's changed files tied to a Task                | Diff, snapshot        |
+| **Base SHA**         | The commit a Task's Code checkpoints are measured from — HEAD at Claim time                    | Start commit          |
+
+## Orchestration & periphery
+
+| Term                  | Definition                                                                    | Aliases to avoid        |
+| --------------------- | ------------------------------------------------------------------------------ | ----------------------- |
+| **Pipeline**          | A state machine that reacts to Events by dispatching Tasks                     | Workflow, saga          |
+| **Pipeline instance** | One running occurrence of a Pipeline, spawned by a Trigger event               | Actor (unqualified)     |
+| **Trigger**           | The Event type whose arrival spawns a new Pipeline instance                    | Subscription            |
+| **Feeder**            | A headless Participant that brings outside-world facts onto the Bus            | Watcher, poller, source |
+| **UI**                | A browser Participant: a Projection with views that can also emit Events       | Frontend, app           |
+| **Dashboard**         | The built-in UI shipped with orchid; declared in config like any other UI      | Admin panel             |
+| **Orchid project**    | The directory holding config, events, tasks, pipelines, feeders, and UIs       | Repo (unqualified)      |
+| **Target repository** | The git repository an Agent session works in, measured by Code checkpoints     | Repo (unqualified)      |
+| **Template**          | A scaffolded starter project (`minimal`, `dev-workflow`)                       | Example, boilerplate    |
+
+## Relationships
+
+- Every **Event** belongs to exactly one **Story**; **Causation** links form a tree inside it
+- A **Pipeline instance** is spawned by exactly one **Trigger** Event
+- A **Task** is dispatched by at most one **Pipeline instance** — or none (a standalone Task)
+- A **Task** declares one **Outcome event** per outcome kind (success / ask / fail); a **Preset** may override them
+- An **Ask** belongs to exactly one **Task**; a Task has at most one open **Ask**, and completing the Task cancels it
+- A **Code checkpoint** belongs to exactly one **Task** and one **Target repository**, in phases (claim, success/fail) measured from its **Base SHA**
+- A **Feeder**, a **Pipeline instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
+- The **Log** is history to replay; the **Bus** is live delivery — nothing is delivered *from* the Log
+
+## Example dialogue
+
+> **Dev:** "If I restart `orchid start` while an **Agent session** is mid-rebase, is the work gone?"
+>
+> **Domain expert:** "No. The **Pipeline instance** dies — that's deliberate — but the **Task** survives, because its lifecycle is **System events** in the **Log**. When the agent later reports its **Outcome**, the **Outcome event** lands as an **orphaned outcome** and the dashboard flags it for a human to re-trigger."
+>
+> **Dev:** "And how does a **UI** show what the agent changed, without git access?"
+>
+> **Domain expert:** "Through **Code checkpoints**. At **Claim** we record the **Base SHA** and the already-dirty files of the **Target repository**; at the **Outcome** we record commits and after-versions. The **UI** folds those **System events** in its **Projection** and fetches the file contents by reference."
+>
+> **Dev:** "So the dashboard has special access to all this?"
+>
+> **Domain expert:** "None. The **Dashboard** is a **UI** like any other — same **Projection** over the same stream, same emit path. The only difference is where its code ships from."
+
+## Flagged ambiguities
+
+- **"worker"** was used for the unifying concept ("isn't a feeder just another kind of worker?") but also looms in future scheduling vocabulary (`maxWorkers`, auto-spawned workers). Canonical term for the unifying concept: **Participant**. Reserve *worker* for the future scheduling feature.
+- **"event"** is overloaded across layers: an orchid **Event** (in the Log) versus an xstate *machine event* (what a Pipeline's machine receives). They meet — a forwarded Event becomes a machine event with the same name — but they are different objects. Say **Event** for the Log's, "machine event" when speaking xstate.
+- **"repo"** meant two different directories in the code-checkpoint discussion: the **Orchid project** (where config and `.changes/` live) and the **Target repository** (where the agent works). Always qualify.
+- **"dispatch"** originally suggested command-bus vocabulary ("fire-and-forget command dispatch" in the first sketch). There are no commands in orchid — dispatching is just *calling a Task*, which records a pending work item. Avoid "command" entirely.
+- **"Story"** was coined mid-design and never explicitly ratified — it names the correlation group well, but if it doesn't stick, "correlation group" is the fallback.
