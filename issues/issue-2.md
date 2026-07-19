@@ -16,7 +16,7 @@ plan.md §5 (event API), §4 (metadata envelope), workflow.md "events". Events a
   - `.is(e)` — type guard narrowing an enveloped event to this definition's payload type.
 - Full TypeScript inference: `z.infer` of the schema flows through `create`/`is`.
 - Envelope type (framework-owned):
-  `{ id, type, payload, causationId, correlationId, pipelineId?, taskId?, source, timestamp, position }`.
+  `{ id, type, payload, causationId, correlationId, pipelineId?, taskId?, origin, timestamp, position }`.
 - Reserved namespace guard: `event()` throws if `name` starts with `orchid.` — that namespace belongs to system lifecycle events (issue 7). Provide an internal `systemEvent()` (not exported publicly) that bypasses the guard.
 - Registry: type + helper to build a `Map<string, EventDef>` from a record of event defs (the `events` module users pass in config), rejecting duplicate names.
 

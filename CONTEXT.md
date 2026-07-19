@@ -15,7 +15,7 @@ _Avoid_: message, notification
 
 **Envelope**:
 The framework-owned metadata every Event carries: identity, lineage (causation,
-correlation), routing (pipeline, task), and source.
+correlation), routing (pipeline, task), and origin.
 _Avoid_: headers, metadata (unqualified)
 
 **Log**:

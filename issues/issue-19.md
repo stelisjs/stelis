@@ -6,7 +6,7 @@ The browser read/write primitives every UI (including the dashboard) is built on
 
 ## Context
 
-plan.md §11 (read path: client-side projection over SSE; write path: generic emit, source-tagged).
+plan.md §11 (read path: client-side projection over SSE; write path: generic emit, origin-tagged).
 
 ## Scope / Deliverables
 
@@ -17,7 +17,7 @@ plan.md §11 (read path: client-side projection over SSE; write path: generic em
   - Folds every enveloped event through the pure reducer (`(state, envelopedEvent) => state`); batches rapid history events (flush on animation frame / microtask) so initial replay doesn't render thousands of times.
   - Exposes replay status: `{ state, catchingUp }` or equivalent — UIs can show a loading state until history is consumed (server marks catch-up, e.g. an SSE comment/event when switching to live; add that marker to issue 11's endpoint if not present).
   - Reconnects with `Last-Event-ID` resume; events already folded are not re-folded (dedup by position).
-- `useOrchid()` → `{ emit }`: `emit(pendingEvent, { source? })` POSTs `/api/events` with `source` defaulting to `"ui:<app-name>"` (app name from provider prop); rejects with server zod issues on 400.
+- `useOrchid()` → `{ emit }`: `emit(pendingEvent, { origin? })` POSTs `/api/events` with `origin` defaulting to `"ui:<app-name>"` (app name from provider prop); rejects with server zod issues on 400.
 - Works with event defs imported directly from user code (`HumanRespondedToAgent.create(...)`) — the browser bundle only pulls `event()`/zod, not `pg` (verify the import graph keeps server-only deps out; split entrypoints if needed).
 
 ## Out of scope

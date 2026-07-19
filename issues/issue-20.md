@@ -16,7 +16,7 @@ plan.md §11 (serving/composability), §12 (ui config), workflow.md "ui". The da
   - Both resolve to `{ root, appName }`; unresolvable → startup warning, that entry marked down, orchid still boots.
 - Per-entry serving in `orchid start` (fills the issue-13 seam):
   - One Vite dev server in **middleware mode** per entry (`appType: "spa"`, `server.middlewareMode: true`, root = resolved root), mounted on its own `node:http` server on the entry's port.
-  - Injected config: `define`/env so `VITE_ORCHID_URL` defaults to the orchid server URL (`http://localhost:<config.port>`), and the app name (for emit source-tagging, issue 19).
+  - Injected config: `define`/env so `VITE_ORCHID_URL` defaults to the orchid server URL (`http://localhost:<config.port>`), and the app name (for emit origin-tagging, issue 19).
   - Dependency resolution must work for package-shipped UIs whose deps (react, etc.) live in `event-orchid`'s own dependency tree — configure `resolve`/`fs.allow` so Vite can serve files and resolve imports from the package directory. This is the hard part; prove it with a package-style fixture.
 - **Failure isolation**: a UI whose Vite server fails to create or that throws per-request degrades to "that URL is down" (503 + console warning) — never crashes or wedges orchid. Lazy/async startup so a broken UI doesn't block boot.
 - Startup summary (issue 13) now lists each UI's URL; `orchid start` shutdown closes Vite servers.

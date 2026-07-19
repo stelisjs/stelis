@@ -49,7 +49,7 @@ Tests: **vitest**.
   `events` table: `global_position bigserial, stream_id (defaulted), type, payload jsonb,
   metadata jsonb, created_at`.
 - **Stream model: one global log + metadata envelope.** Envelope (framework-owned):
-  `id, causationId, correlationId, pipelineId?, taskId?, source, timestamp`. `stream_id`
+  `id, causationId, correlationId, pipelineId?, taskId?, origin, timestamp`. `stream_id`
   column exists for future use; v0 semantics are a single ordered log.
 - **Delivery: live-only in-memory bus.** Appended events are fanned out in-process via an
   emitter. The Postgres log is *history*: replayed by feeders, projections, and the task fold
@@ -204,7 +204,7 @@ export const githubWatcher = defineFeeder({
   `useProjection(reducer, init)` from `event-orchid/react`.
 - **Write path — generic emit**: `POST /api/events` accepts any event whose type is in the
   registry and whose payload validates; `useOrchid().emit(...)` wraps it. Events are
-  source-tagged (`source: "ui:issues"`). No auth in v0 (localhost tool).
+  origin-tagged (`origin: "ui:issues"`). No auth in v0 (localhost tool).
 - **Serving (composability principle)**: UIs declared in `config.ui` are served by
   `orchid start` **in-process via Vite middleware mode** on their configured ports, each
   wrapped for failure isolation (a broken UI degrades to "that URL is down", never crashes

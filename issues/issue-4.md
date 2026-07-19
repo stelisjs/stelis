@@ -14,7 +14,7 @@ plan.md §4 (delivery: live-only in-memory bus; the Postgres log is history), §
   - `append(pending: PendingEvent | PendingEvent[], opts?)` — stamps the envelope for each event:
     - `id`: uuid v7 (sortable)
     - `timestamp`: now
-    - `source`: from `opts.source` (e.g. `"feeder:githubWatcher"`, `"ui:issues"`, `"cli"`, `"pipeline:finishBranch"`)
+    - `origin`: from `opts.origin` (e.g. `"feeder:githubWatcher"`, `"ui:issues"`, `"cli"`, `"pipeline:finishBranch"`)
     - `causationId`: from `opts.causationId` (id of the message that directly caused this one), else undefined for root events
     - `correlationId`: from `opts.correlationId`, else the event's own `id` (a root event starts its own story)
     - `pipelineId?`, `taskId?`: from opts

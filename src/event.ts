@@ -10,7 +10,7 @@ export interface Envelope<Payload = unknown> {
   correlationId: string;
   pipelineId?: string;
   taskId?: string;
-  source: string;
+  origin: string;
   timestamp: Date;
   position: number;
 }

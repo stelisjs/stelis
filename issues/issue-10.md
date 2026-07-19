@@ -14,7 +14,7 @@ plan.md §9, §6 (restart semantics: in-flight pipelines die on restart, flagged
 - `PipelineRouter` subscribed to the live bus:
   - On an event matching a pipeline's `trigger` def: generate a fresh `pipelineId` (`p-<n>` or uuid), compute `input(triggerEvent)`, spawn an xstate actor (`createActor(machine, { input })`), start it.
   - On any event whose envelope `pipelineId` matches a live actor: forward as an xstate event `{ type: event.type, ...payload }` (type = event name, payload spread in).
-  - **Ambient scope**: actor `.start()`, each `.send()`, and therefore every entry/exit action run inside `runInScope({ pipelineId, causationId: <delivered event id>, correlationId, source: "pipeline:<name>" })` (issue 8) — task dispatches and event emits from actions are stamped without user code threading anything.
+  - **Ambient scope**: actor `.start()`, each `.send()`, and therefore every entry/exit action run inside `runInScope({ pipelineId, causationId: <delivered event id>, correlationId, origin: "pipeline:<name>" })` (issue 8) — task dispatches and event emits from actions are stamped without user code threading anything.
   - Actor reaching a final state: dispose, keep a terminal record (state value, ended-at position) for the dashboard.
   - Actor errors: catch, mark instance `failed`, never crash the process.
 - **Instance registry & snapshots**: in-memory map `pipelineId → { name, status: running|done|failed|abandoned, stateValue, context, startedAtPosition, triggerEventId }`, exposed as `router.snapshot()` for the HTTP layer (issue 11) and dashboard.

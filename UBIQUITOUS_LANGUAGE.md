@@ -5,7 +5,7 @@
 | Term             | Definition                                                                                      | Aliases to avoid            |
 | ---------------- | ----------------------------------------------------------------------------------------------- | --------------------------- |
 | **Event**        | A fact that happened, recorded in the Log, defined by a name and a payload                       | Message, notification       |
-| **Envelope**     | The framework-owned metadata every Event carries: identity, lineage, routing, source             | Headers                     |
+| **Envelope**     | The framework-owned metadata every Event carries: identity, lineage, routing, origin             | Headers                     |
 | **Log**          | The single, globally ordered, append-only history of all Events                                  | Journal, queue, stream      |
 | **Bus**          | The live, in-memory fan-out of newly appended Events to running Participants                     | Broker                      |
 | **Participant**  | Anything that folds the Log into state and emits Events                                          | Worker, consumer, subscriber |
@@ -17,7 +17,7 @@
 
 | Term            | Definition                                                                      | Aliases to avoid |
 | --------------- | ------------------------------------------------------------------------------- | ---------------- |
-| **Causation**   | The link from an Event to the one message that directly caused it               | Parent, origin   |
+| **Causation**   | The link from an Event to the one message that directly caused it               | Parent           |
 | **Correlation** | The grouping of all Events descending from one initial Event                    | Session, trace   |
 | **Story**       | Everything sharing one Correlation — the biography of one run through the system | Run, saga        |
 

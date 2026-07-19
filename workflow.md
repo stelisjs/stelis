@@ -70,7 +70,7 @@ export default {
 users define **name + payload only** via the `event()` helper. the framework owns the
 envelope: `id`, `causationId` (id of the message that directly caused this one),
 `correlationId` (id of the first event of the whole story, copied to all descendants),
-`pipelineId?`, `taskId?`, `source`, `timestamp`. all of these are stamped automatically —
+`pipelineId?`, `taskId?`, `origin`, `timestamp`. all of these are stamped automatically —
 user code never threads them.
 
 ```ts

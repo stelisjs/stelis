@@ -15,7 +15,7 @@ plan.md §11 (dashboard = a UI like any other), §6 (abandoned pipelines / orpha
   - **Task board** — folded from `orchid.Task*` events via `useProjection` (reuse/port the issue-7 fold as a shared reducer usable in the browser): columns per status; each pending task shows input, the copyable generated prompt, and the copyable `orchid claude <id>` command; each `awaiting_human` task shows the question + context and an **answer box** (submits via the answer endpoint); terminal tasks show outcome data. Orphaned outcomes flagged prominently with "re-trigger needed".
   - **Pipelines** — from `GET /api/pipelines` (poll or refetch on relevant SSE events): instance list with name, current machine state value, status incl. `abandoned`, link to correlated events.
   - **Feeders** — from `GET /api/feeders`: status, crash count, last error.
-  - **Event log** — live tail from `useProjection`: type, source, time, payload preview; expanding an event shows the envelope and its **lineage** (walk `causationId` chain, group by `correlationId`).
+  - **Event log** — live tail from `useProjection`: type, origin, time, payload preview; expanding an event shows the envelope and its **lineage** (walk `causationId` chain, group by `correlationId`).
   - Code-checkpoint diffs: for tasks with `orchid.CodeCheckpointed` events, fetch before/after from `/changes/...` and render a simple side-by-side/unified diff client-side (a small diff lib is acceptable as a package dep).
 - Answering: the answer box POSTs `/api/tasks/:id/answer` (the generic emit endpoint rejects `orchid.*` types by design — issue 11 — so answers go through the task endpoint; expose a tiny fetch helper next to `useOrchid` if needed).
 - Styling: minimal, no heavy UI framework; keep the dep tree small.

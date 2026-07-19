@@ -6,15 +6,15 @@ The server skeleton on `node:http`: generic validated emit, the SSE event fireho
 
 ## Context
 
-plan.md §13 (HTTP API v0), §11 (read path: SSE firehose from position 0 then live; write path: generic registry-validated emit, source-tagged, no auth in v0 — localhost tool).
+plan.md §13 (HTTP API v0), §11 (read path: SSE firehose from position 0 then live; write path: generic registry-validated emit, origin-tagged, no auth in v0 — localhost tool).
 
 ## Scope / Deliverables
 
 - Minimal router over `node:http` (method + path pattern → handler, JSON body helper, error → status mapping). No framework — keep it a small internal module; Vite middleware (issue 20) runs on separate per-UI servers, so no interop constraint here.
-- `POST /api/events` — body `{ type, payload, source? }`:
+- `POST /api/events` — body `{ type, payload, origin? }`:
   - Type must be in the registry and **must not** be in the `orchid.*` namespace (system events are never accepted over generic emit — agents/UIs must not fake lifecycle transitions).
   - Payload validated; 400 with zod issues on failure.
-  - Appended with `source` defaulted from body (`"ui:issues"`) or `"http"`.
+  - Appended with `origin` defaulted from body (`"ui:issues"`) or `"http"`.
 - `GET /api/events/stream` — SSE:
   - Streams history from position 0 (or `?from=<position>`) then live, via `EventLog.readThenLive` — no gaps/duplicates.
   - Each SSE message: full envelope JSON, `id:` = global position (so `Last-Event-ID` reconnects resume via `from`).
@@ -30,7 +30,7 @@ Task endpoints (issue 12); checkpoint upload/statics (issue 16); UI serving (iss
 ## Acceptance criteria
 
 Integration tests (real Postgres, server on an ephemeral port, plain `fetch`):
-- Emit a registered event → 200, it lands in the store with the right source; unknown type → 400; invalid payload → 400 with zod issues; `orchid.TaskSucceeded` via emit → 400.
+- Emit a registered event → 200, it lands in the store with the right origin; unknown type → 400; invalid payload → 400 with zod issues; `orchid.TaskSucceeded` via emit → 400.
 - SSE client receives history then a live event appended after connect, in order, without duplicates; reconnect with `Last-Event-ID` resumes after the given position.
 - `/api/pipelines` reflects a spawned instance.
 

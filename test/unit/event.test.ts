@@ -24,7 +24,7 @@ function envelope<P>(type: string, payload: P): Envelope<P> {
     payload,
     causationId: "1",
     correlationId: "1",
-    source: "test",
+    origin: "test",
     timestamp: new Date(0),
     position: 0,
   };
