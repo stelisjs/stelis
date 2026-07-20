@@ -2,3 +2,5 @@ node_modules/
 dist/
 .changes/
 .pnpm-store/
+issues/
+.DS_Store
