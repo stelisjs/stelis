@@ -46,11 +46,15 @@ Tests: **vitest**.
 ## 4. Event store & bus
 
 - **Own minimal Postgres event store** (~small, no framework dependency). Single append-only
-  `events` table: `global_position bigserial, stream_id (defaulted), type, payload jsonb,
-  metadata jsonb, created_at`.
-- **Stream model: one global log + metadata envelope.** Envelope (framework-owned):
-  `id, causationId, correlationId, pipelineId?, taskId?, origin, timestamp`. `stream_id`
-  column exists for future use; v0 semantics are a single ordered log.
+  `events` table: `global_position bigserial, stream_id (defaulted), version, type, payload jsonb,
+  metadata jsonb, created_at`, with `unique (stream_id, version)`.
+- **Stream model: one global log + per-stream versioning.** Envelope (framework-owned):
+  `id, causationId, correlationId, pipelineId?, taskId?, origin, timestamp, streamId, version?`.
+  `global_position` is the total order for replay and the bus; a `stream_id` groups an aggregate's
+  events (e.g. a GitHub issue) and `version` is its 1-based per-stream counter. Appends may pass an
+  `expectedVersion` for optimistic concurrency — the store rejects the write (`ConcurrencyError`)
+  if the stream has already moved past it. The default `$all` stream is unversioned
+  (`expectedVersion` defaults to `"any"`); most appends use it.
 - **Delivery: live-only in-memory bus.** Appended events are fanned out in-process via an
   emitter. The Postgres log is *history*: replayed by feeders, projections, and the task fold
   at boot — it is not a delivery/checkpoint mechanism. No consumer checkpoints in v0.

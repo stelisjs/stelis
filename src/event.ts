@@ -6,13 +6,17 @@ export interface Envelope<Payload = unknown> {
   id: string;
   type: string;
   payload: Payload;
-  causationId: string;
+  causationId?: string;
   correlationId: string;
   pipelineId?: string;
   taskId?: string;
   origin: string;
   timestamp: Date;
   position: number;
+  streamId: string;
+  // Per-stream sequence number (1-based). Undefined for events on the default
+  // `$all` stream, which is unversioned.
+  version?: number;
 }
 
 // A constructed but not-yet-appended event: name + validated payload, no envelope.

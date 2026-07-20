@@ -8,13 +8,85 @@ export interface NewEventRow {
   metadata: unknown;
 }
 
+// The version a writer expects a stream to be at, for optimistic concurrency:
+// a number N means "the stream's last event is version N" (0 = the stream is
+// empty); "any" skips the check. New events are assigned N+1, N+2, …
+export type ExpectedVersion = number | "any";
+
+// A batch to append, all to one stream. Omitting `streamId` targets the default
+// `$all` stream, which is unversioned (no concurrency check).
+export interface AppendToStream {
+  streamId?: string;
+  expectedVersion?: ExpectedVersion;
+  events: NewEventRow[];
+}
+
+export interface AppendResult {
+  position: number;
+  // Null on the unversioned `$all` stream; otherwise the assigned 1-based version.
+  version: number | null;
+}
+
 export interface StoredEventRow {
   globalPosition: number;
   streamId: string;
+  version: number | null;
   type: string;
   payload: unknown;
   metadata: unknown;
   createdAt: Date;
+}
+
+// Raised when an append's expected version doesn't match the stream's actual
+// version — a concurrent writer got there first.
+export class ConcurrencyError extends Error {
+  readonly streamId: string;
+  readonly expectedVersion: number;
+  readonly actualVersion: number;
+
+  constructor(streamId: string, expectedVersion: number, actualVersion: number) {
+    super(
+      `Concurrency conflict on stream "${streamId}": expected version ${expectedVersion}, but it is at ${actualVersion}.`,
+    );
+    this.name = "ConcurrencyError";
+    this.streamId = streamId;
+    this.expectedVersion = expectedVersion;
+    this.actualVersion = actualVersion;
+  }
+}
+
+// Raised when an "any"-version append keeps losing the version race to
+// concurrent writers and exhausts its retry bound. Distinct from a stale
+// expected-version conflict: the stream is simply too contended to settle.
+export class AppendConflictError extends Error {
+  readonly streamId: string;
+  readonly attempts: number;
+
+  constructor(streamId: string, attempts: number, options?: { cause?: unknown }) {
+    super(
+      `Append to stream "${streamId}" gave up after ${attempts} attempts due to sustained contention.`,
+      options,
+    );
+    this.name = "AppendConflictError";
+    this.streamId = streamId;
+    this.attempts = attempts;
+  }
+}
+
+export const DEFAULT_STREAM = "$all";
+const PG_UNIQUE_VIOLATION = "23505";
+
+// A version race lost by an "any" writer is retried rather than surfaced; the
+// bound guards against a pathological hot stream never settling.
+const MAX_ANY_ATTEMPTS = 10;
+
+function isUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: unknown }).code === PG_UNIQUE_VIOLATION
+  );
 }
 
 export interface ReadOptions {
@@ -46,6 +118,18 @@ function assertPositiveBatchSize(batchSize: number): void {
   }
 }
 
+// Appends a row's (type, payload, metadata) to `params`, JSON-encoding the
+// payload and metadata, and returns their positional placeholders.
+function pushRowParams(params: unknown[], row: NewEventRow): string {
+  const i = params.length;
+  params.push(
+    row.type,
+    JSON.stringify(row.payload),
+    JSON.stringify(row.metadata),
+  );
+  return `$${i + 1}, $${i + 2}::jsonb, $${i + 3}::jsonb`;
+}
+
 export class EventStore {
   readonly #pool: Pool;
   readonly #schema: string;
@@ -67,29 +151,42 @@ export class EventStore {
       create table if not exists ${this.#table} (
         global_position bigserial primary key,
         stream_id text not null default '$all',
+        version bigint,
         type text not null,
         payload jsonb not null,
         metadata jsonb not null,
-        created_at timestamptz not null default now()
+        created_at timestamptz not null default now(),
+        unique (stream_id, version)
       )
     `);
   }
 
-  // Inserts every row in one transaction, in argument order. Returns the assigned
-  // global positions in the same order. Any failure rolls back the whole batch.
-  async append(rows: NewEventRow[]): Promise<number[]> {
-    if (rows.length === 0) return [];
+  // Appends a batch to one stream atomically, in argument order. On a versioned
+  // stream the expected version is enforced (see ConcurrencyError); the default
+  // `$all` stream is unversioned. A failing row discards the whole batch.
+  async append(batch: AppendToStream): Promise<AppendResult[]> {
+    const { events } = batch;
+    if (events.length === 0) return [];
 
+    const streamId = batch.streamId ?? DEFAULT_STREAM;
+    const expectedVersion = batch.expectedVersion ?? "any";
+
+    if (streamId === DEFAULT_STREAM) {
+      if (typeof expectedVersion === "number") {
+        throw new TypeError(
+          `Optimistic concurrency (expectedVersion) is not supported on the unversioned "${DEFAULT_STREAM}" stream.`,
+        );
+      }
+      return this.#appendUnversioned(events);
+    }
+    return this.#appendVersioned(streamId, expectedVersion, events);
+  }
+
+  async #appendUnversioned(events: NewEventRow[]): Promise<AppendResult[]> {
     const values: string[] = [];
     const params: unknown[] = [];
-    for (const row of rows) {
-      const i = params.length;
-      values.push(`($${i + 1}, $${i + 2}::jsonb, $${i + 3}::jsonb)`);
-      params.push(
-        row.type,
-        JSON.stringify(row.payload),
-        JSON.stringify(row.metadata),
-      );
+    for (const row of events) {
+      values.push(`(${pushRowParams(params, row)})`);
     }
 
     const client = await this.#pool.connect();
@@ -106,17 +203,118 @@ export class EventStore {
       // the argument-order mapping independent of RETURNING's row order.
       return result.rows
         .map((r) => Number(r.global_position))
-        .sort((a, b) => a - b);
+        .sort((a, b) => a - b)
+        .map((position) => ({ position, version: null }));
     } catch (err) {
-      try {
-        await client.query("rollback");
-      } catch {
-        // Rollback can itself fail (e.g. the connection dropped mid-batch);
-        // the original error is the one worth surfacing.
-      }
+      await this.#rollback(client);
       throw err;
     } finally {
       client.release();
+    }
+  }
+
+  async #appendVersioned(
+    streamId: string,
+    expectedVersion: ExpectedVersion,
+    events: NewEventRow[],
+  ): Promise<AppendResult[]> {
+    const maxAttempts = expectedVersion === "any" ? MAX_ANY_ATTEMPTS : 1;
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      // The batch rows carry an ordinal so versions are assigned in argument
+      // order regardless of how the row source is scanned.
+      const params: unknown[] = [streamId];
+      const tuples: string[] = [];
+      events.forEach((row, i) => {
+        tuples.push(`(${i}, ${pushRowParams(params, row)})`);
+      });
+
+      // For a numeric expectation, gate the whole insert on the stream still
+      // being at that version; a mismatch inserts nothing.
+      let gate = "";
+      if (typeof expectedVersion === "number") {
+        params.push(expectedVersion);
+        gate = `where coalesce((select max(version) from ${this.#table} where stream_id = $1), 0) = $${params.length}`;
+      }
+
+      // The version is derived from the stream's current max inside the insert,
+      // so the read and the write share one statement's snapshot and cost a
+      // single round trip. The unique (stream_id, version) index is the actual
+      // concurrency guard: two writers reading the same max collide on it.
+      const sql = `
+        insert into ${this.#table} (stream_id, version, type, payload, metadata)
+        select
+          $1,
+          coalesce((select max(version) from ${this.#table} where stream_id = $1), 0)
+            + row_number() over (order by t.ord),
+          t.type, t.payload, t.metadata
+        from (values ${tuples.join(", ")}) as t(ord, type, payload, metadata)
+        ${gate}
+        returning global_position, version`;
+
+      try {
+        const result = await this.#pool.query<{
+          global_position: string;
+          version: string;
+        }>(sql, params);
+
+        if (result.rows.length === 0 && typeof expectedVersion === "number") {
+          throw new ConcurrencyError(
+            streamId,
+            expectedVersion,
+            await this.#streamVersion(this.#pool, streamId),
+          );
+        }
+
+        // Versions are assigned in argument order, so sorting by version restores
+        // it independent of RETURNING's row order.
+        return result.rows
+          .map((r) => ({
+            position: Number(r.global_position),
+            version: Number(r.version),
+          }))
+          .sort((a, b) => a.version - b.version);
+      } catch (err) {
+        if (err instanceof ConcurrencyError) throw err;
+        if (isUniqueViolation(err)) {
+          // A concurrent writer took the versions we assigned. An "any" writer
+          // retries against the advanced version; a versioned writer's
+          // expectation is now stale, so it's a genuine conflict.
+          if (expectedVersion === "any") {
+            lastError = err;
+            continue;
+          }
+          throw new ConcurrencyError(
+            streamId,
+            expectedVersion,
+            await this.#streamVersion(this.#pool, streamId),
+          );
+        }
+        throw err;
+      }
+    }
+
+    throw new AppendConflictError(streamId, maxAttempts, { cause: lastError });
+  }
+
+  async #streamVersion(
+    queryable: Pick<Pool, "query">,
+    streamId: string,
+  ): Promise<number> {
+    const result = await queryable.query<{ version: string }>(
+      `select coalesce(max(version), 0) as version from ${this.#table} where stream_id = $1`,
+      [streamId],
+    );
+    return Number(result.rows[0]!.version);
+  }
+
+  async #rollback(client: { query(sql: string): Promise<unknown> }): Promise<void> {
+    try {
+      await client.query("rollback");
+    } catch {
+      // Rollback can itself fail (e.g. the connection dropped mid-batch);
+      // the original error is the one worth surfacing.
     }
   }
 
@@ -143,12 +341,13 @@ export class EventStore {
       const result = await this.#pool.query<{
         global_position: string;
         stream_id: string;
+        version: string | null;
         type: string;
         payload: unknown;
         metadata: unknown;
         created_at: Date;
       }>(
-        `select global_position, stream_id, type, payload, metadata, created_at
+        `select global_position, stream_id, version, type, payload, metadata, created_at
          from ${this.#table}
          where global_position > $1 ${typeFilter}
          order by global_position
@@ -160,6 +359,7 @@ export class EventStore {
         yield {
           globalPosition: Number(row.global_position),
           streamId: row.stream_id,
+          version: row.version === null ? null : Number(row.version),
           type: row.type,
           payload: row.payload,
           metadata: row.metadata,

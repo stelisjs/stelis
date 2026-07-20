@@ -27,6 +27,7 @@ function envelope<P>(type: string, payload: P): Envelope<P> {
     origin: "test",
     timestamp: new Date(0),
     position: 0,
+    streamId: "$all",
   };
 }
 

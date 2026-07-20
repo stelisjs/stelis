@@ -6,7 +6,10 @@
 | ---------------- | ----------------------------------------------------------------------------------------------- | --------------------------- |
 | **Event**        | A fact that happened, recorded in the Log, defined by a name and a payload                       | Message, notification       |
 | **Envelope**     | The framework-owned metadata every Event carries: identity, lineage, routing, origin             | Headers                     |
-| **Log**          | The single, globally ordered, append-only history of all Events                                  | Journal, queue, stream      |
+| **Log**          | The single, globally ordered, append-only history of all Events                                  | Journal, queue              |
+| **Stream**       | A named sequence of Events for one aggregate (e.g. a GitHub issue), ordered by Version within the Log | Partition, aggregate id |
+| **Version**      | An Event's 1-based position within its Stream; the basis for optimistic concurrency               | Revision, sequence number   |
+| **Expected version** | The Version a writer believes its Stream is at; the store rejects the append if the Stream has moved past it | — |
 | **Bus**          | The live, in-memory fan-out of newly appended Events to running Participants                     | Broker                      |
 | **Participant**  | Anything that folds the Log into state and emits Events                                          | Worker, consumer, subscriber |
 | **Projection**   | State derived by folding Events through a pure reducer                                           | View model, read model, cache |
@@ -53,6 +56,7 @@
 
 ## Relationships
 
+- Every **Event** belongs to exactly one **Stream** — the unversioned default `$all` when none is named — and, on a named Stream, carries a 1-based **Version**
 - Every **Event** belongs to exactly one **Story**; **Causation** links form a tree inside it
 - A **Pipeline instance** is spawned by exactly one **Trigger** Event
 - A **Task** is dispatched by at most one **Pipeline instance** — or none (a standalone Task)

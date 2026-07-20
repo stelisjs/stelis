@@ -7,10 +7,23 @@ export type {
   PendingEvent,
   EventRegistry,
 } from "./event.js";
-export { EventStore } from "./event-store.js";
+export { EventStore, DEFAULT_STREAM, ConcurrencyError, AppendConflictError } from "./event-store.js";
 export type {
   NewEventRow,
   StoredEventRow,
   ReadOptions,
   EventStoreOptions,
+  ExpectedVersion,
+  AppendToStream,
+  AppendResult,
 } from "./event-store.js";
+export { EventLog } from "./event-log.js";
+export type {
+  EventLogStore,
+  EventLogOptions,
+  AppendOptions,
+  EnvelopeOverrides,
+  LogReadOptions,
+  ReadThenLiveOptions,
+  Subscriber,
+} from "./event-log.js";
