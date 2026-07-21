@@ -3,9 +3,9 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "./event.js";
+import type { TaskDef } from "./task.js";
 
-// Opaque to the loader; the task, pipeline, and feeder APIs are TBD.
-export type TaskDef = Record<string, unknown>;
+// Opaque to the loader; the pipeline and feeder APIs are TBD.
 export type PipelineDef = Record<string, unknown>;
 export type FeederDef = Record<string, unknown>;
 

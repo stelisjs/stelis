@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { event, type OrchidConfig } from "event-orchid";
+import { event, task, type OrchidConfig } from "event-orchid";
 
 const OrderPlaced = event(
   "OrderPlaced",
@@ -11,10 +11,23 @@ const OrderShipped = event(
   z.object({ orderId: z.string(), carrier: z.string() }),
 );
 
+const OrderShipFailed = event("OrderShipFailed", z.object({ reason: z.string() }));
+const OrderShipNeedsInfo = event("OrderShipNeedsInfo", z.object({ question: z.string() }));
+
 const events = { OrderPlaced, OrderShipped };
 
-const shipOrder = { input: z.object({ orderId: z.string() }) };
-const cancelOrder = { input: z.object({ orderId: z.string() }) };
+const shipOrder = task({
+  input: z.object({ orderId: z.string() }),
+  onSuccess: OrderShipped,
+  onAsk: OrderShipNeedsInfo,
+  onFail: OrderShipFailed,
+});
+const cancelOrder = task({
+  input: z.object({ orderId: z.string() }),
+  onSuccess: OrderShipped,
+  onAsk: OrderShipNeedsInfo,
+  onFail: OrderShipFailed,
+});
 
 const tasks = { shipOrder, cancelOrder };
 

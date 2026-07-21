@@ -93,17 +93,22 @@ Postgres (via docker-compose) is the only external process.
 **A task is an external work item** — a contract, not a handler:
 
 ```ts
-const startAgentSession = task({
-  input: z.object({ owner, repo, branch, prompt, context }).partial(...),
-  onSuccess: AgentSessionStopped,
+// Every task is defined independently: an input schema + its outcome events.
+// `prompt`/`context` are ordinary input fields (a per-task default keeps the
+// prompt fixed while still allowing a dispatch-time override).
+const rebase = task({
+  input: z.object({
+    owner, repo, branch,
+    prompt: z.string().default("rebase current branch…"),
+    context: z.string().optional(),
+  }),
+  onSuccess: BranchRebased,
   onAsk: HumanDecisionRequested,
   onFail: AgentSessionFailed,
 });
-// preset specialization may override prompt/context AND outcome events:
-const rebase = startAgentSession({ prompt: "rebase current branch…", onSuccess: BranchRebased });
 ```
 
-- **Dispatch = direct call**: `rebase(input)` (as sketched). Inside a pipeline action, the
+- **Dispatch = direct call**: `rebase({ owner, repo })` (as sketched). Inside a pipeline action, the
   ambient scope (AsyncLocalStorage around actor event delivery) stamps `pipelineId`
   automatically; called elsewhere it creates a standalone, uncorrelated task.
 - **Lifecycle**: `pending → (claim) → running → (ask) → awaiting_human → (answer) → running
@@ -302,8 +307,8 @@ Both live in `templates/`, bundled into the package:
   tiny UI, postgres compose. Zero external setup; runs immediately.
 - **`dev-workflow`**: the product story. Events (`IssueReady`, `BranchImplemented`,
   `BranchRebased`, `LintPassed/Failed`, `TestsPassed/Failed`, `HumanDecisionRequested`,
-  `HumanRespondedToAgent`, `ReadyForReview`, `PipelineFailed`); `startAgentSession` task with
-  `implementBranch`/`rebase`/`lint`/`test` presets; the `finishBranch` pipeline from the
+  `HumanRespondedToAgent`, `ReadyForReview`, `PipelineFailed`); `implementBranch`/`rebase`/`lint`/`test`
+  tasks; the `finishBranch` pipeline from the
   sketch; `githubWatcher` feeder (polls issues labeled "orchid" via `gh`/`GITHUB_TOKEN`,
   seen-set rebuilt from history); `ui/issues` React app; README with the golden path
   (label issue → claim → `orchid claude` → answer asks → ready for review).
@@ -328,7 +333,7 @@ pipeline restart recovery (softened later by §7's lifecycle events) · auth on 
 ## 17. Build order
 
 1. **Core**: event store + envelope + `event()` + live bus + replay reader.
-2. **Tasks**: `task()`/presets, lifecycle fold, ambient dispatch scope.
+2. **Tasks**: `task()`, lifecycle fold, ambient dispatch scope.
 3. **Pipelines**: `definePipeline`, trigger spawning, pipelineId routing.
 4. **HTTP + CLI**: server, SSE firehose, generic emit endpoint, agent commands
    (claim/ask/wait/success/fail/answer/tasks), blocking-ask long-poll, code checkpoints

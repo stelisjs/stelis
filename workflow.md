@@ -128,37 +128,43 @@ import { z } from "zod";
 import { AgentSessionStopped, AgentSessionFailed, HumanDecisionRequested,
          BranchRebased, BranchImplemented, LintPassed, LintFailed } from "../events/events.ts";
 
-export const startAgentSession = task({
-  input: z.object({
+// every task is defined the same way: an input schema + the events its outcomes
+// emit. `prompt`/`context` are ordinary input fields; a per-task default keeps the
+// prompt fixed while still letting a dispatch override it.
+const agentInput = (prompt: string) =>
+  z.object({
     owner: z.string(),
     repo: z.string(),
     branch: z.string().optional(),
-    prompt: z.string().optional(),
+    prompt: z.string().default(prompt),
     context: z.string().optional(),
-  }),
-  onSuccess: AgentSessionStopped,
+  });
+
+export const rebase = task({
+  input: agentInput("rebase current branch to main. resolve conflicts. if a human " +
+                    "decision is needed use `orchid ask`. when done use `orchid success`."),
+  onSuccess: BranchRebased,          // <- this is how the pipeline hears the right event
   onAsk: HumanDecisionRequested,
   onFail: AgentSessionFailed,
 });
 
-// presets: partial application that may override prompt/context AND outcome events
-export const rebase = startAgentSession({
-  prompt: "rebase current branch to main. resolve conflicts. if a human decision is " +
-          "needed use `orchid ask`. when done use `orchid success`.",
-  onSuccess: BranchRebased,          // <- this is how the pipeline hears the right event
-});
-
-export const implementBranch = startAgentSession({
-  prompt: "implement the github issue. use gh cli for context. ask via `orchid ask`, " +
-          "finish via `orchid success`.",
+export const implementBranch = task({
+  input: agentInput("implement the github issue. use gh cli for context. ask via " +
+                    "`orchid ask`, finish via `orchid success`."),
   onSuccess: BranchImplemented,
+  onAsk: HumanDecisionRequested,
+  onFail: AgentSessionFailed,
 });
 
-export const lint = startAgentSession({ prompt: "run the linter, fix what it flags.",
-  onSuccess: LintPassed, onFail: LintFailed });
+export const lint = task({
+  input: agentInput("run the linter, fix what it flags."),
+  onSuccess: LintPassed,
+  onAsk: HumanDecisionRequested,
+  onFail: LintFailed,
+});
 ```
 
-- **dispatch = direct call**: `rebase(input)`. inside a pipeline action the ambient scope
+- **dispatch = direct call**: `rebase({ owner, repo })`. inside a pipeline action the ambient scope
   (AsyncLocalStorage around actor event delivery — the react-hooks trick) stamps
   `pipelineId` automatically. called anywhere else it's a standalone task.
 - **lifecycle**: `pending → (claim) → running → (ask) → awaiting_human → (answer) →

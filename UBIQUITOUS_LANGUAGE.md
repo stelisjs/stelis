@@ -29,7 +29,6 @@
 | Term                 | Definition                                                                                   | Aliases to avoid      |
 | -------------------- | --------------------------------------------------------------------------------------------- | --------------------- |
 | **Task**             | An external work item: a contract (input schema + Outcome events) fulfilled by an outside process | Job, handler          |
-| **Preset**           | A specialization of a Task by partial application, overriding prompt, context, or Outcome events | Variant, subtask      |
 | **Claim**            | Atomically taking responsibility for a pending Task                                            | Lock, assign          |
 | **Ask**              | A blocking question from an Agent session to a human, tied to a Task                           | Clarification         |
 | **Answer**           | The human response that resolves an Ask                                                        | Reply                 |
@@ -60,7 +59,7 @@
 - Every **Event** belongs to exactly one **Story**; **Causation** links form a tree inside it
 - A **Pipeline instance** is spawned by exactly one **Trigger** Event
 - A **Task** is dispatched by at most one **Pipeline instance** — or none (a standalone Task)
-- A **Task** declares one **Outcome event** per outcome kind (success / ask / fail); a **Preset** may override them
+- A **Task** declares one **Outcome event** per outcome kind (success / ask / fail)
 - An **Ask** belongs to exactly one **Task**; a Task has at most one open **Ask**, and completing the Task cancels it
 - A **Code checkpoint** belongs to exactly one **Task** and one **Target repository**, in phases (claim, success/fail) measured from its **Base SHA**
 - A **Feeder**, a **Pipeline instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**

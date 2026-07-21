@@ -1,8 +1,16 @@
 import { z } from "zod";
-import { event, type OrchidConfig } from "event-orchid";
+import { event, task, type OrchidConfig } from "event-orchid";
 
 const Ping = event("Ping", z.object({ at: z.number() }));
-const shipOrder = { input: z.object({ orderId: z.string() }) };
+const Shipped = event("Shipped", z.object({}));
+const ShipFailed = event("ShipFailed", z.object({}));
+const ShipNeedsInfo = event("ShipNeedsInfo", z.object({}));
+const shipOrder = task({
+  input: z.object({ orderId: z.string() }),
+  onSuccess: Shipped,
+  onAsk: ShipNeedsInfo,
+  onFail: ShipFailed,
+});
 
 export default {
   db: "postgres://orchid:orchid@localhost:5432/orchid",

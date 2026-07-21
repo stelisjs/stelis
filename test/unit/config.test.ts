@@ -1,6 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
+import { z } from "zod";
+import { event } from "../../src/event.js";
+import { task } from "../../src/task.js";
 import { ConfigError, loadConfig, DEFAULT_PORT } from "../../src/index.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
@@ -41,7 +44,14 @@ describe("loadConfig", () => {
 
     expect(loaded.taskTypeOf(loaded.config.tasks.shipOrder)).toBe("shipOrder");
     expect(loaded.taskTypeOf(loaded.config.tasks.cancelOrder)).toBe("cancelOrder");
-    expect(loaded.taskTypeOf({})).toBeUndefined();
+
+    const unregistered = task({
+      input: z.object({}),
+      onSuccess: event("Unregistered", z.object({})),
+      onAsk: event("UnregisteredAsk", z.object({})),
+      onFail: event("UnregisteredFail", z.object({})),
+    });
+    expect(loaded.taskTypeOf(unregistered)).toBeUndefined();
   });
 
   test("rejects a missing default export", async () => {

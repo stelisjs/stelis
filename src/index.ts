@@ -22,10 +22,11 @@ export type {
   OrchidConfig,
   ResolvedOrchidConfig,
   LoadedConfig,
-  TaskDef,
   PipelineDef,
   FeederDef,
 } from "./config.js";
+export { task } from "./task.js";
+export type { TaskDef, TaskSpec } from "./task.js";
 export { EventLog } from "./event-log.js";
 export type {
   EventLogStore,
