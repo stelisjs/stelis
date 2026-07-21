@@ -1,5 +1,5 @@
 // Public API barrel for `event-orchid`.
-// Populated TBD (task(), definePipeline, config types, …).
+// Populated TBD (task(), definePipeline, …).
 export { event, buildEventRegistry } from "./event.js";
 export type {
   EventDef,
@@ -17,6 +17,15 @@ export type {
   AppendToStream,
   AppendResult,
 } from "./event-store.js";
+export { loadConfig, ConfigError, DEFAULT_PORT } from "./config.js";
+export type {
+  OrchidConfig,
+  ResolvedOrchidConfig,
+  LoadedConfig,
+  TaskDef,
+  PipelineDef,
+  FeederDef,
+} from "./config.js";
 export { EventLog } from "./event-log.js";
 export type {
   EventLogStore,

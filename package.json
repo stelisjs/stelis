@@ -28,6 +28,7 @@
   ],
   "scripts": {
     "build": "tsc",
+    "pretest": "tsc",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration"
   },

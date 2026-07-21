@@ -8,18 +8,18 @@ Orchid is a **general-purpose event-sourcing orchestration framework**. The core
 about AI agents or GitHub — events, tasks, pipelines, feeders, and projections are generic
 primitives. The agent/GitHub workflow lives entirely in the `dev-workflow` template.
 
-**Unifying model:** every participant has the same two-verb contract — *fold the event stream
-into state, emit events*. Feeders, pipelines, agent tasks, UIs, and the dashboard are named
+**Unifying model:** every participant has the same two-verb contract — _fold the event stream
+into state, emit events_. Feeders, pipelines, agent tasks, UIs, and the dashboard are named
 flavors of that one contract (names kept public because they carry intent):
 
-| Participant | Runs | Reads via | Writes via |
-|---|---|---|---|
-| Feeder | orchid process (or standalone) | `events.read()` | `emit()` |
-| Pipeline | orchid process | routed xstate events | task calls → events |
-| Agent (task worker) | external process | generated prompt | `orchid ask/success/fail` (HTTP) |
-| UI / Dashboard | browser | `useProjection` (SSE) | `emit()` (HTTP) |
+| Participant         | Runs                           | Reads via             | Writes via                       |
+| ------------------- | ------------------------------ | --------------------- | -------------------------------- |
+| Feeder              | orchid process (or standalone) | `events.read()`       | `emit()`                         |
+| Pipeline            | orchid process                 | routed xstate events  | task calls → events              |
+| Agent (task worker) | external process               | generated prompt      | `orchid ask/success/fail` (HTTP) |
+| UI / Dashboard      | browser                        | `useProjection` (SSE) | `emit()` (HTTP)                  |
 
-**Composability principle:** *the config composes; every piece decomposes.* Anything declared
+**Composability principle:** _the config composes; every piece decomposes._ Anything declared
 in `config.ts` is hosted by `orchid start`; anything not declared can run standalone against
 the server's HTTP API using the same contract.
 
@@ -39,7 +39,9 @@ Node **≥ 24 (LTS)**, TypeScript, **ESM-only**, pnpm. User `config.ts`/pipeline
 Node's **native TypeScript type stripping** (stable since Node 24) — no `tsx`/loader. This
 constrains user code to erasable syntax (no `enum`/runtime `namespace`/parameter properties,
 explicit import extensions); templates ship `"erasableSyntaxOnly": true` +
-`"verbatimModuleSyntax": true` so the compiler enforces it.
+`"verbatimModuleSyntax": true` so the compiler enforces it. The framework ships precompiled to
+JS (`tsc` → `dist/`) so the published package imports on any Node without a TS toolchain; the
+loader also accepts a plain **`config.js`** (`.ts` preferred when both exist), so writing config in TypeScript is a Node-24 convenience rather than a hard requirement.
 Core deps: **zod v4**, **xstate v5**, `pg`, Vite (in-process UI/dashboard serving).
 Tests: **vitest**.
 
@@ -47,7 +49,7 @@ Tests: **vitest**.
 
 - **Own minimal Postgres event store** (~small, no framework dependency). Single append-only
   `events` table: `global_position bigserial, stream_id (defaulted), version, type, payload jsonb,
-  metadata jsonb, created_at`, with `unique (stream_id, version)`.
+metadata jsonb, created_at`, with `unique (stream_id, version)`.
 - **Stream model: one global log + per-stream versioning.** Envelope (framework-owned):
   `id, causationId, correlationId, pipelineId?, taskId?, origin, timestamp, streamId, version?`.
   `global_position` is the total order for replay and the bus; a `stream_id` groups an aggregate's
@@ -56,7 +58,7 @@ Tests: **vitest**.
   if the stream has already moved past it. The default `$all` stream is unversioned
   (`expectedVersion` defaults to `"any"`); most appends use it.
 - **Delivery: live-only in-memory bus.** Appended events are fanned out in-process via an
-  emitter. The Postgres log is *history*: replayed by feeders, projections, and the task fold
+  emitter. The Postgres log is _history_: replayed by feeders, projections, and the task fold
   at boot — it is not a delivery/checkpoint mechanism. No consumer checkpoints in v0.
 - Orchid **auto-creates its schema on first start**; no migrations tooling in v0.
 
@@ -79,6 +81,7 @@ actors, task fold, HTTP API, dashboard, and any config-declared UIs (Vite middle
 Postgres (via docker-compose) is the only external process.
 
 **Restart semantics:**
+
 - In-flight **pipelines die on restart** — abandoned at boot, flagged on the dashboard.
 - **Task state survives** restarts because it is derived from the log (§7): external agent
   sessions outlive the server and their `orchid success/ask` still lands.
@@ -104,10 +107,10 @@ const rebase = startAgentSession({ prompt: "rebase current branch…", onSuccess
   ambient scope (AsyncLocalStorage around actor event delivery) stamps `pipelineId`
   automatically; called elsewhere it creates a standalone, uncorrelated task.
 - **Lifecycle**: `pending → (claim) → running → (ask) → awaiting_human → (answer) → running
-  → succeeded | failed`.
+→ succeeded | failed`.
 - **Task state = fold over system events in the log** (no tasks table):
   `orchid.TaskDispatched / TaskClaimed / TaskAskPending / TaskAnswered / TaskSucceeded /
-  TaskFailed`. Rebuilt at boot by replay; full audit trail for free.
+TaskFailed`. Rebuilt at boot by replay; full audit trail for free.
 - **Outcome payload = `{ ...task.input, ...agentData }`** validated against the outcome
   event's schema. On validation failure the CLI exits non-zero with the zod error **returned
   to the agent** (task state unchanged, diagnostic event on the bus) so the agent can retry
@@ -117,6 +120,7 @@ const rebase = startAgentSession({ prompt: "rebase current branch…", onSuccess
 
 **Completion sequence** (`orchid success --task <id> --data '{...}'`; `fail` identical via
 `onFail`):
+
 1. `POST /api/tasks/:id/success {data}`. Task not found → error; already terminal → error
    (no double completion). Accepted from **any non-terminal state** (`pending` included —
    claiming is bookkeeping, not a gate).
@@ -174,9 +178,9 @@ Plain xstate v5 machines (as sketched) wrapped in an envelope:
 ```ts
 export const finishBranch = definePipeline({
   name: "finishBranch",
-  trigger: BranchImplemented,                       // an event() definition
+  trigger: BranchImplemented, // an event() definition
   input: (e) => ({ repo: e.payload.repo, branch: e.payload.branch }),
-  machine,                                          // pure xstate; actions call tasks directly
+  machine, // pure xstate; actions call tasks directly
 });
 ```
 
@@ -190,7 +194,9 @@ export const finishBranch = definePipeline({
 ```ts
 export const githubWatcher = defineFeeder({
   name: "githubWatcher",
-  start: async ({ emit, events, signal }) => { /* poll, webhook, anything */ },
+  start: async ({ emit, events, signal }) => {
+    /* poll, webhook, anything */
+  },
 });
 ```
 
@@ -232,13 +238,15 @@ import type { OrchidConfig } from "event-orchid";
 
 export default {
   port: 1234,
-  db: process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid",
-  events,                        // record of event() definitions — the validation registry
-  tasks,                         // record of task() definitions
+  db:
+    process.env.DATABASE_URL ??
+    "postgres://orchid:orchid@localhost:5432/orchid",
+  events, // record of event() definitions — the validation registry
+  tasks, // record of task() definitions
   pipelines: [finishBranch],
   feeders: [githubWatcher],
   ui: [
-    { port: 1235, entrypoint: "event-orchid/dashboard" },  // the dashboard is just a ui entry
+    { port: 1235, entrypoint: "event-orchid/dashboard" }, // the dashboard is just a ui entry
     { port: 1236, entrypoint: "./ui/issues" },
   ],
 } satisfies OrchidConfig;

@@ -8,7 +8,8 @@ feeders, and projections are generic primitives; the CLI binary is `orchid`.
 
 ## Requirements
 
-- Node **≥ 24** (uses native TypeScript type stripping for user config)
+- Node **≥ 24** to write config/pipelines in TypeScript (loaded via native type stripping); a
+  plain `config.js` works on any supported Node
 - [pnpm](https://pnpm.io/)
 - Docker (Postgres, via `docker-compose.yml`)
 

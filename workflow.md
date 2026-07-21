@@ -1,8 +1,8 @@
 # orchid — idea, revised
 
 we are creating a library + cli tool + templates. it is called "orchid"
-(npm package: `event-orchid`, cli binary: `orchid`, requires Node >= 24 — user
-code runs on node's native TypeScript support, no tsx/loaders).
+(npm package: `event-orchid`, cli binary: `orchid`; TypeScript config/pipelines run on node's
+native TypeScript support (Node >= 24), no tsx/loaders — or write a plain `config.js`).
 
 orchid is a **general-purpose event-sourcing orchestration framework**. the core knows
 nothing about AI agents or GitHub — those live in the `dev-workflow` template.
