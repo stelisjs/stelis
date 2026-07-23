@@ -27,6 +27,26 @@ export type {
 } from "./config.js";
 export { task } from "./task.js";
 export type { TaskDef, TaskSpec } from "./task.js";
+export {
+  taskEvents,
+  TASK_EVENT_TYPES,
+  TaskDispatched,
+  TaskClaimed,
+  TaskAskPending,
+  TaskAnswered,
+  TaskSucceeded,
+  TaskFailed,
+} from "./task-events.js";
+export { foldTask, nextTaskId, TaskBoard } from "./task-board.js";
+export type {
+  TaskState,
+  TaskStatus,
+  OpenAsk,
+  TaskMap,
+  TaskFilter,
+  TaskBoardOptions,
+  WarningHook,
+} from "./task-board.js";
 export { EventLog } from "./event-log.js";
 export type {
   EventLogStore,
