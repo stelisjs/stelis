@@ -1,0 +1,49 @@
+import type { EventLogStore } from "../../src/event-log.js";
+import { DEFAULT_STREAM } from "../../src/event-store.js";
+import type {
+  AppendResult,
+  AppendToStream,
+  ReadOptions,
+  StoredEventRow,
+} from "../../src/event-store.js";
+
+// Replays committed rows in memory so a real EventLog (and TaskBoard) can be
+// exercised end to end without a database. Growing `committed` mid-iteration is
+// visible to an in-progress `read`, which lets tests deterministically interleave
+// a live append with an in-progress replay.
+export class MemoryStore implements EventLogStore {
+  committed: StoredEventRow[] = [];
+  next = 1;
+
+  append(batch: AppendToStream): Promise<AppendResult[]> {
+    const results = batch.events.map<AppendResult>((row) => {
+      const globalPosition = this.next++;
+      this.committed.push({
+        globalPosition,
+        streamId: batch.streamId ?? DEFAULT_STREAM,
+        version: null,
+        type: row.type,
+        payload: row.payload,
+        metadata: row.metadata,
+        createdAt: new Date(),
+      });
+      return { position: globalPosition, version: null };
+    });
+    return Promise.resolve(results);
+  }
+
+  async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
+    const from = options.fromPosition ?? 0;
+    const types = options.types ? new Set(options.types) : undefined;
+    for (const row of this.committed) {
+      if (row.globalPosition <= from) continue;
+      if (types && !types.has(row.type)) continue;
+      yield row;
+    }
+  }
+}
+
+// Lets events fanned out by `append` drain into asynchronous consumers (a live
+// subscription, a board's live tail) before assertions.
+export const tick = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));

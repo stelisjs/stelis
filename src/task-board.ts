@@ -188,19 +188,6 @@ function replace(state: TaskMap, task: TaskState): TaskMap {
   return next;
 }
 
-// Next task id: `t-<n>`, one past the highest integer seen. Deterministic on
-// replay; the single-process assumption rules out a race.
-export function nextTaskId(state: TaskMap): string {
-  let highest = 0;
-  for (const taskId of state.keys()) {
-    const match = /^t-(\d+)$/.exec(taskId);
-    if (match) {
-      highest = Math.max(highest, Number(match[1]));
-    }
-  }
-  return `t-${highest + 1}`;
-}
-
 // A query over the board. `fields` matches on task input; `taskType` on the
 // registry key recorded at dispatch.
 export interface TaskFilter {
@@ -330,10 +317,5 @@ export class TaskBoard {
   // from here; claim takes the first result.
   query(filter: TaskFilter = {}): TaskState[] {
     return this.all().filter((task) => matches(task, filter));
-  }
-
-  // The next id to assign at dispatch, derived from folded state.
-  nextTaskId(): string {
-    return nextTaskId(this.#tasks);
   }
 }

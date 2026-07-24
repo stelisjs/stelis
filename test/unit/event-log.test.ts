@@ -7,9 +7,9 @@ import type {
   AppendResult,
   AppendToStream,
   NewEventRow,
-  ReadOptions,
   StoredEventRow,
 } from "../../src/event-store.js";
+import { MemoryStore } from "../helpers/memory-store.js";
 
 const OrderPlaced = event(
   "OrderPlaced",
@@ -46,42 +46,6 @@ class StubStore implements EventLogStore {
 
   async *read(): AsyncGenerator<StoredEventRow> {
     // Unused by these unit tests.
-  }
-}
-
-// A store whose `read` actually replays committed rows, for tests that exercise
-// `readThenLive`'s replay path. Growing `committed` mid-iteration is visible to
-// an in-progress `for...of` over it, which is what lets these tests deterministically
-// interleave a live append with an in-progress replay without fake timers.
-class MemoryStore implements EventLogStore {
-  committed: StoredEventRow[] = [];
-  next = 1;
-
-  append(batch: AppendToStream): Promise<AppendResult[]> {
-    const results = batch.events.map<AppendResult>((row) => {
-      const globalPosition = this.next++;
-      this.committed.push({
-        globalPosition,
-        streamId: batch.streamId ?? DEFAULT_STREAM,
-        version: null,
-        type: row.type,
-        payload: row.payload,
-        metadata: row.metadata,
-        createdAt: new Date(),
-      });
-      return { position: globalPosition, version: null };
-    });
-    return Promise.resolve(results);
-  }
-
-  async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
-    const from = options.fromPosition ?? 0;
-    const types = options.types ? new Set(options.types) : undefined;
-    for (const row of this.committed) {
-      if (row.globalPosition <= from) continue;
-      if (types && !types.has(row.type)) continue;
-      yield row;
-    }
   }
 }
 

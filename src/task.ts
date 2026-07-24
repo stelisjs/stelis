@@ -1,18 +1,18 @@
 import type { z } from "zod";
 import type { EventDef } from "./event.js";
 
-// A task definition: the input schema plus the outcome events a worker may report.
-export interface TaskSpec<Input extends z.ZodType = z.ZodType> {
+// A task's input schema plus the outcome events a worker may report. Input is
+// always an object — its fields are what a dispatch records.
+export interface TaskSpec<Input extends z.ZodObject = z.ZodObject> {
   input: Input;
   onSuccess: EventDef;
   onAsk: EventDef;
   onFail: EventDef;
 }
 
-// A task contract. Calling it dispatches the task: the argument is validated
-// against `input` and handed to the installed runtime. Carries the resolved
-// contract so consumers can read the input schema and outcome events.
-export interface TaskDef<Input extends z.ZodType = z.ZodType> {
+// A callable task contract: calling it validates the argument against `input`
+// and dispatches. Also exposes the schema and outcome events.
+export interface TaskDef<Input extends z.ZodObject = z.ZodObject> {
   (input: z.infer<Input>): unknown;
   readonly input: Input;
   readonly onSuccess: EventDef;
@@ -20,8 +20,22 @@ export interface TaskDef<Input extends z.ZodType = z.ZodType> {
   readonly onFail: EventDef;
 }
 
-// Invoked on dispatch with the definition and already-validated input.
-export type DispatchHook = (def: TaskDef, input: unknown) => unknown;
+// Lineage a scope-bound registry stamps onto a dispatch (see `bindTasks`). A
+// direct, unbound dispatch supplies none of it, so the event is a root event.
+export interface DispatchMetadata {
+  origin: string;
+  pipelineId?: string;
+  causationId?: string;
+  correlationId?: string;
+}
+
+// Invoked on dispatch with the definition and validated input, plus the lineage
+// to stamp when the dispatch is scope-bound.
+export type DispatchHook = (
+  def: TaskDef,
+  input: Record<string, unknown>,
+  metadata?: DispatchMetadata,
+) => unknown;
 
 let dispatchHook: DispatchHook | undefined;
 
@@ -32,21 +46,34 @@ export function setDispatch(hook: DispatchHook | undefined): void {
 }
 
 /**
- * Defines a task: an input schema plus the outcome events a worker may report.
- *
- * The returned {@link TaskDef} is callable; calling it dispatches the task —
- * the argument is validated against `input` and handed to the installed runtime.
+ * The one dispatch path for both a direct task call and a `bindTasks` call:
+ * validates `input`, then hands it to the runtime with `metadata` when supplied.
+ * A missing runtime or invalid input surfaces as a synchronous throw, before any
+ * append.
  */
-export function task<Input extends z.ZodType>(spec: TaskSpec<Input>): TaskDef<Input> {
-  const def = ((input: unknown): unknown => {
-    if (dispatchHook === undefined) {
-      throw new Error(
-        "Cannot dispatch a task: no orchid runtime is installed. Tasks can only " +
-          "be dispatched while an Orchid server is running.",
-      );
-    }
-    return dispatchHook(def as TaskDef, spec.input.parse(input));
-  }) as TaskDef<Input>;
+export function dispatchTask(
+  def: TaskDef,
+  input: unknown,
+  metadata?: DispatchMetadata,
+): unknown {
+  if (dispatchHook === undefined) {
+    throw new Error(
+      "Cannot dispatch a task: no orchid runtime is installed. Tasks can only " +
+        "be dispatched while an Orchid server is running.",
+    );
+  }
+  const parsed = def.input.parse(input);
+  return metadata === undefined
+    ? dispatchHook(def, parsed)
+    : dispatchHook(def, parsed, metadata);
+}
+
+/**
+ * Defines a task. The returned {@link TaskDef} is callable; calling it validates
+ * the argument against `input` and dispatches.
+ */
+export function task<Input extends z.ZodObject>(spec: TaskSpec<Input>): TaskDef<Input> {
+  const def = ((input: z.infer<Input>): unknown => dispatchTask(def, input)) as TaskDef<Input>;
 
   Object.assign(def, spec);
 

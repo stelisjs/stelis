@@ -37,7 +37,7 @@ export {
   TaskSucceeded,
   TaskFailed,
 } from "./task-events.js";
-export { foldTask, nextTaskId, TaskBoard } from "./task-board.js";
+export { foldTask, TaskBoard } from "./task-board.js";
 export type {
   TaskState,
   TaskStatus,

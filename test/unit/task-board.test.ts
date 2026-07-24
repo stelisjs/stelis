@@ -1,20 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { buildEventRegistry, type Envelope, type PendingEvent } from "../../src/event.js";
-import { EventLog, type EventLogStore } from "../../src/event-log.js";
+import { EventLog } from "../../src/event-log.js";
 import { DEFAULT_STREAM } from "../../src/event-store.js";
-import type {
-  AppendResult,
-  AppendToStream,
-  ReadOptions,
-  StoredEventRow,
-} from "../../src/event-store.js";
-import {
-  foldTask,
-  nextTaskId,
-  TaskBoard,
-  type TaskMap,
-} from "../../src/task-board.js";
+import type { ReadOptions, StoredEventRow } from "../../src/event-store.js";
+import { foldTask, TaskBoard, type TaskMap } from "../../src/task-board.js";
 import { taskEvents } from "../../src/task-events.js";
+import { MemoryStore, tick } from "../helpers/memory-store.js";
 
 const registry = buildEventRegistry(taskEvents);
 
@@ -203,55 +194,6 @@ describe("foldTask ignores bad events with a warning", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 });
-
-describe("nextTaskId", () => {
-  test("starts at t-1 for empty state", () => {
-    expect(nextTaskId(new Map())).toBe("t-1");
-  });
-
-  test("is one past the highest integer seen", () => {
-    const state = fold([dispatch("t-1"), dispatch("t-7"), dispatch("t-3")]);
-    expect(nextTaskId(state)).toBe("t-8");
-  });
-});
-
-// A store that replays committed rows, so a real EventLog exercises the board's
-// rebuild and live subscription paths.
-class MemoryStore implements EventLogStore {
-  committed: StoredEventRow[] = [];
-  next = 1;
-
-  append(batch: AppendToStream): Promise<AppendResult[]> {
-    const results = batch.events.map<AppendResult>((row) => {
-      const globalPosition = this.next++;
-      this.committed.push({
-        globalPosition,
-        streamId: batch.streamId ?? DEFAULT_STREAM,
-        version: null,
-        type: row.type,
-        payload: row.payload,
-        metadata: row.metadata,
-        createdAt: new Date(),
-      });
-      return { position: globalPosition, version: null };
-    });
-    return Promise.resolve(results);
-  }
-
-  async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
-    const from = options.fromPosition ?? 0;
-    const types = options.types ? new Set(options.types) : undefined;
-    for (const row of this.committed) {
-      if (row.globalPosition <= from) continue;
-      if (types && !types.has(row.type)) continue;
-      yield row;
-    }
-  }
-}
-
-// Lets live events fanned out by `append` drain into the board's live tail
-// before assertions, since that folding happens asynchronously.
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // A store whose replay pauses before its first matching row, so a test can
 // commit a lifecycle event while the boot replay is mid-flight.
