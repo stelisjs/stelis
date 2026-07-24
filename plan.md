@@ -108,9 +108,10 @@ const rebase = task({
 });
 ```
 
-- **Dispatch = direct call**: `rebase({ owner, repo })` (as sketched). Inside a pipeline action, the
-  ambient scope (AsyncLocalStorage around actor event delivery) stamps `pipelineId`
-  automatically; called elsewhere it creates a standalone, uncorrelated task.
+- **Dispatch = calling the task**: `rebase({ owner, repo })` validates the payload and appends
+  `TaskDispatched`. Imported directly it is unbound — a standalone, root event. Inside a pipeline
+  action the injected `tasks` registry (`config.tasks` bound to the action's scope) stamps
+  `pipelineId`/`causationId`/`correlationId`/`origin` automatically (§9).
 - **Lifecycle**: `pending → (claim) → running → (ask) → awaiting_human → (answer) → running
 → succeeded | failed`.
 - **Task state = fold over system events in the log** (no tasks table):
@@ -178,21 +179,32 @@ before/after file contents for a task's changes without git access.
 
 ## 9. Pipelines
 
-Plain xstate v5 machines (as sketched) wrapped in an envelope:
+Plain xstate v5 machines wrapped in an envelope. `definePipeline` hands the author a wrapped
+xstate `setup` — the same `types`/`actions` surface, except each named action also receives a
+`tasks` registry (and an `emit`) alongside `context`/`event`:
 
 ```ts
 export const finishBranch = definePipeline({
   name: "finishBranch",
   trigger: BranchImplemented, // an event() definition
   input: (e) => ({ repo: e.payload.repo, branch: e.payload.branch }),
-  machine, // pure xstate; actions call tasks directly
+  machine: (setup) => setup({
+    actions: {
+      // `tasks` is `config.tasks` bound to this action's scope — the dispatch is stamped
+      dispatchRebase: ({ context, tasks }) => tasks.rebase(context),
+    },
+  }).createMachine({ /* ... */ }),
 });
 ```
 
 - One actor spawned per trigger event; fresh `pipelineId`.
 - Any event carrying that `pipelineId` is forwarded into the actor as an xstate event
-  (`type` = event name, payload spread in).
-- Correlation outward is automatic via the ambient dispatch scope (§7).
+  (`type` = event name, payload spread in), with the delivered event's id attached as
+  `causationId`.
+- Correlation outward is automatic: the router seeds `pipelineId`/`correlationId`/`origin` into
+  the actor at spawn and attaches `causationId` per delivered event; the injected `tasks`/`emit`
+  read those and stamp every dispatch/emit. Only **named** actions get the injection — inline
+  actions written in `createMachine` states get just xstate's `{ context, event }`.
 
 ## 10. Feeders
 
@@ -318,8 +330,8 @@ Both live in `templates/`, bundled into the package:
 Vitest, two tiers:
 
 - **Unit** (no I/O): envelope/validation, payload merge, task-lifecycle fold, pipeline router
-  (trigger spawn + pipelineId forwarding, in-memory actors), feeder restart/backoff, ambient
-  dispatch scope.
+  (trigger spawn + pipelineId forwarding, in-memory actors), feeder restart/backoff, scope-bound
+  task dispatch.
 - **Integration**: real Postgres via `docker compose up -d` — event store, replay-then-live
   streams, and the full HTTP path (dispatch → claim → ask → answer → success) exercised
   through the actual built CLI binary against a running test server.
@@ -333,7 +345,7 @@ pipeline restart recovery (softened later by §7's lifecycle events) · auth on 
 ## 17. Build order
 
 1. **Core**: event store + envelope + `event()` + live bus + replay reader.
-2. **Tasks**: `task()`, lifecycle fold, ambient dispatch scope.
+2. **Tasks**: `task()`, lifecycle fold, task dispatch + runtime install.
 3. **Pipelines**: `definePipeline`, trigger spawning, pipelineId routing.
 4. **HTTP + CLI**: server, SSE firehose, generic emit endpoint, agent commands
    (claim/ask/wait/success/fail/answer/tasks), blocking-ask long-poll, code checkpoints

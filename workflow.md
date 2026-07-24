@@ -70,8 +70,9 @@ export default {
 users define **name + payload only** via the `event()` helper. the framework owns the
 envelope: `id`, `causationId` (id of the message that directly caused this one),
 `correlationId` (id of the first event of the whole story, copied to all descendants),
-`pipelineId?`, `taskId?`, `origin`, `timestamp`. all of these are stamped automatically —
-user code never threads them.
+`pipelineId?`, `taskId?`, `origin`, `timestamp`. `id`/`taskId`/`timestamp`/`position` are
+always framework-stamped; the lineage fields (`causationId`/`correlationId`/`pipelineId`/
+`origin`) come from the metadata a dispatch passes — omitted for a root event.
 
 ```ts
 // events/events.ts
@@ -164,9 +165,12 @@ export const lint = task({
 });
 ```
 
-- **dispatch = direct call**: `rebase({ owner, repo })`. inside a pipeline action the ambient scope
-  (AsyncLocalStorage around actor event delivery — the react-hooks trick) stamps
-  `pipelineId` automatically. called anywhere else it's a standalone task.
+- **dispatch = calling the task**: `rebase({ owner, repo })` validates the payload against the
+  task's input and appends `TaskDispatched`. imported directly, the task is unbound and produces a
+  root, uncorrelated event; inside a pipeline the action receives a `tasks` registry (`config.tasks`
+  re-bound to its scope), so `tasks.rebase({...})` also stamps `pipelineId`/`correlationId`/`origin`/
+  `causationId` (see pipelines). the binding rides the injected `tasks` — an explicit argument the
+  action receives.
 - **lifecycle**: `pending → (claim) → running → (ask) → awaiting_human → (answer) →
   running → succeeded | failed`. no `maxWorkers` in v0 — launches are manual, the human
   is the scheduler.
@@ -282,61 +286,91 @@ name, payload spread in).
 
 ```ts
 // pipelines/finishBranch.ts
-import { setup } from "xstate";
 import { definePipeline } from "event-orchid";
 import { BranchImplemented } from "../events/events.ts";
-import { rebase, lint, test } from "../tasks/tasks.ts";
-
-const machine = setup({
-  types: {
-    context: {} as { owner: string; repo: string; branch: string },
-    input: {} as { owner: string; repo: string; branch: string },
-    events: {} as
-      | { type: "BranchRebased" }
-      | { type: "LintPassed" } | { type: "LintFailed" }
-      | { type: "TestsPassed" } | { type: "TestsFailed" }
-      | { type: "AgentSessionFailed" },
-  },
-  actions: {
-    // direct calls — pipelineId is stamped ambiently, outcomes route back by it
-    dispatchRebase: ({ context }) => rebase(context),
-    dispatchLint:   ({ context }) => lint(context),
-    dispatchTest:   ({ context }) => test(context),
-    announceReadyForReview: ({ context }) => { /* emit ReadyForReview */ },
-    notifyFailed:           ({ context }) => { /* emit PipelineFailed */ },
-  },
-}).createMachine({
-  id: "finishBranch",
-  context: ({ input }) => input,
-  initial: "rebasing",
-  states: {
-    // note: no awaiting-decision states — ask/answer is handled at the task level
-    // (blocking ask), the pipeline just stays in its state until the outcome event.
-    // the dashboard shows the pending question from the task fold.
-    rebasing: {
-      entry: "dispatchRebase",
-      on: { BranchRebased: "linting", AgentSessionFailed: "failed" },
-    },
-    linting: {
-      entry: "dispatchLint",
-      on: { LintPassed: "testing", LintFailed: "failed" },
-    },
-    testing: {
-      entry: "dispatchTest",
-      on: { TestsPassed: "done", TestsFailed: "failed" },
-    },
-    done:   { type: "final", entry: "announceReadyForReview" },
-    failed: { type: "final", entry: "notifyFailed" },
-  },
-});
 
 export const finishBranch = definePipeline({
   name: "finishBranch",
   trigger: BranchImplemented,
   input: (e) => ({ owner: e.payload.owner, repo: e.payload.repo, branch: e.payload.branch }),
-  machine,
+  // `definePipeline` hands you a wrapped xstate `setup`. it takes the same `types` and
+  // `actions` you'd give xstate, except each action also receives `tasks` next to
+  // `context`/`event` — the config's task registry, bound to this action's scope.
+  machine: (setup) =>
+    setup({
+      types: {
+        context: {} as { owner: string; repo: string; branch: string },   // your fields only
+        input:   {} as { owner: string; repo: string; branch: string },
+        events:  {} as
+          | { type: "BranchRebased" }
+          | { type: "LintPassed" } | { type: "LintFailed" }
+          | { type: "TestsPassed" } | { type: "TestsFailed" }
+          | { type: "AgentSessionFailed" },
+      },
+      actions: {
+        // `tasks.rebase({...})` dispatches: it validates the payload against the task's
+        // input and appends TaskDispatched. `tasks` is `config.tasks` re-bound to this
+        // action's scope, so pipelineId/correlationId/origin/causationId are stamped for
+        // you — you never assemble metadata by hand.
+        dispatchRebase: ({ context, tasks }) =>
+          tasks.rebase({ owner: context.owner, repo: context.repo, branch: context.branch }),
+        dispatchLint:   ({ context, tasks }) => tasks.lint(context),
+        dispatchTest:   ({ context, tasks }) => tasks.test(context),
+        announceReadyForReview: ({ context }) => { /* emit ReadyForReview */ },
+        notifyFailed:           ({ context }) => { /* emit PipelineFailed */ },
+      },
+    }).createMachine({
+      id: "finishBranch",
+      context: ({ input }) => input,
+      initial: "rebasing",
+      states: {
+        // note: no awaiting-decision states — ask/answer is handled at the task level
+        // (blocking ask), the pipeline just stays in its state until the outcome event.
+        // the dashboard shows the pending question from the task fold.
+        rebasing: {
+          entry: "dispatchRebase",
+          on: { BranchRebased: "linting", AgentSessionFailed: "failed" },
+        },
+        linting: { entry: "dispatchLint", on: { LintPassed: "testing", LintFailed: "failed" } },
+        testing: { entry: "dispatchTest", on: { TestsPassed: "done", TestsFailed: "failed" } },
+        done:   { type: "final", entry: "announceReadyForReview" },
+        failed: { type: "final", entry: "notifyFailed" },
+      },
+    }),
 });
 ```
+
+**how correlation flows.** `config.tasks` is the one canonical task registry (it also gives each
+task its `--type` name and the `taskType` stamped on the event). the `tasks` handed to an action is
+that same registry **re-bound to the action's scope**: orchid seeds `pipelineId`/`correlationId`/
+`origin` into the actor at spawn and knows `causationId` (the event being handled), so each bound
+task stamps all four automatically. calling `tasks.rebase({...})` validates the payload against the
+task's input and appends `TaskDispatched` — the author supplies only the payload. no per-pipeline
+task list: a pipeline can dispatch anything in `config.tasks`.
+
+`tasks` is a plain argument the action receives, so a deferred call inside a `setTimeout`/`.then()`
+still works — the closure keeps it. only **named** actions in the `setup` block get the injected
+`tasks`; inline actions written directly in `createMachine` states receive just xstate's
+`{ context, event }`, so anything that dispatches lives in a named action.
+
+the tasks imported directly from `../tasks/tasks.ts` are **unbound** — calling one there (the CLI,
+a standalone script) dispatches a root, uncorrelated event. binding is what a pipeline adds:
+
+```ts
+import { rebase } from "./tasks/tasks.ts";
+rebase({ owner: "overleaf", repo: "web", branch: "feat-x" });   // root event, no metadata
+```
+
+(the injected `tasks` is typed from the project's `config.tasks`; a pipeline gets that type by
+declaring it — e.g. `definePipeline<typeof tasks>` — so `tasks.rebase` autocompletes and its
+payload is checked, while `tasks.deploy` is a compile error.)
+
+TBD — **string-shorthand dispatch actions.** `definePipeline` could auto-register a named action
+`"tasks.<key>"` per task so a state can write `entry: "tasks.lint"` as sugar for
+`({ context, tasks }) => tasks.lint(context)` (dispatch with `context` as the payload unchanged).
+covers the common case in one line; the explicit action stays for payload shaping. costs to weigh:
+the string form loses the compile-time payload check, and an author-defined action of the same name
+would need to take precedence over the auto-registered one.
 
 restart semantics: in-flight **pipelines die on restart** (abandoned at boot, flagged on
 the dashboard). tasks survive — their state is a fold over the log, and agent sessions

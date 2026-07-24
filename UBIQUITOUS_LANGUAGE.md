@@ -45,6 +45,9 @@
 | --------------------- | ------------------------------------------------------------------------------ | ----------------------- |
 | **Pipeline**          | A state machine that reacts to Events by dispatching Tasks                     | Workflow, saga          |
 | **Pipeline instance** | One running occurrence of a Pipeline, spawned by a Trigger event               | Actor (unqualified)     |
+| **Actor**             | The xstate runtime object that backs a Pipeline instance: holds the machine's live state and receives forwarded machine events. The runtime primitive, not the domain concept — say *Pipeline instance* in domain talk, *Actor* only when speaking about the xstate layer | Pipeline instance (in domain talk) |
+| **Dispatch metadata** | The lineage stamped onto a dispatched Task's Envelope — `pipelineId`, `correlationId`, `origin`, `causationId`. Carried by the `tasks` registry orchid re-binds per Pipeline action (seeded at spawn + the event being handled); an unbound Task (imported directly) carries none, so it is a root Event | Scope                   |
+| **Bound task**        | A Task from `config.tasks` re-bound to a Pipeline action's scope, so calling it stamps Dispatch metadata automatically; the same Task imported directly is unbound and dispatches a root Event | —                       |
 | **Trigger**           | The Event type whose arrival spawns a new Pipeline instance                    | Subscription            |
 | **Feeder**            | A headless Participant that brings outside-world facts onto the Bus            | Watcher, poller, source |
 | **UI**                | A browser Participant: a Projection with views that can also emit Events       | Frontend, app           |
@@ -57,8 +60,9 @@
 
 - Every **Event** belongs to exactly one **Stream** — the unversioned default `$all` when none is named — and, on a named Stream, carries a 1-based **Version**
 - Every **Event** belongs to exactly one **Story**; **Causation** links form a tree inside it
-- A **Pipeline instance** is spawned by exactly one **Trigger** Event
+- A **Pipeline instance** is spawned by exactly one **Trigger** Event and is backed by exactly one **Actor**
 - A **Task** is dispatched by at most one **Pipeline instance** — or none (a standalone Task)
+- A **Task** dispatched from a **Pipeline instance** carries **Dispatch metadata** it assembles from its context and the current event; a standalone **Task** passes none and becomes a root Event
 - A **Task** declares one **Outcome event** per outcome kind (success / ask / fail)
 - An **Ask** belongs to exactly one **Task**; a Task has at most one open **Ask**, and completing the Task cancels it
 - A **Code checkpoint** belongs to exactly one **Task** and one **Target repository**, in phases (claim, success/fail) measured from its **Base SHA**
