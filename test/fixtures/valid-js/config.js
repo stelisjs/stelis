@@ -7,7 +7,6 @@ const OrderPlaced = event(
 );
 
 export default {
-  port: 4321,
   db: "postgres://orchid:orchid@localhost:5432/orchid",
   events: { OrderPlaced },
 };

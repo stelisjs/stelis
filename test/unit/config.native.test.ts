@@ -28,7 +28,6 @@ describe("loadConfig under native Node", () => {
     );
 
     expect(JSON.parse(output)).toEqual({
-      port: 4321,
       db: "postgres://orchid:orchid@localhost:5432/orchid",
       events: ["OrderPlaced", "OrderShipped"],
     });

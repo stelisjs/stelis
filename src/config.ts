@@ -6,23 +6,13 @@ import { buildEventRegistry, type EventDef, type EventRegistry } from "./event.j
 import type { PipelineDef } from "./pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "./task.js";
 
-// Opaque to the loader; the feeder API is TBD.
-export type FeederDef = Record<string, unknown>;
-
-// The default port `orchid start` serves on when a project omits `port`.
-export const DEFAULT_PORT = 1234;
-
 // The contract a project's config default-exports. Only `events` and `db` are
 // required; `loadConfig` defaults the rest.
 export interface OrchidConfig {
-  // Defaults to `DEFAULT_PORT`.
-  port?: number;
   db: string;
   events: Record<string, EventDef>;
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
-  feeders?: FeederDef[];
-  ui?: { port: number; entrypoint: string }[];
 }
 
 // An `OrchidConfig` with every default filled in.
@@ -31,17 +21,12 @@ export type ResolvedOrchidConfig = Required<OrchidConfig>;
 // Validates shape and applies defaults. Definitions stay opaque (`z.custom`);
 // events are further validated by `buildEventRegistry`.
 const configSchema = z.object({
-  port: z.number().default(DEFAULT_PORT),
   db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
   events: z.record(z.string(), z.custom<EventDef>(), {
     error: '"events" is required (a Record<string, EventDef>).',
   }),
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   pipelines: z.array(z.custom<PipelineDef>()).default([]),
-  feeders: z.array(z.custom<FeederDef>()).default([]),
-  ui: z
-    .array(z.object({ port: z.number(), entrypoint: z.string() }))
-    .default([]),
 });
 
 export interface LoadedConfig {
@@ -91,8 +76,6 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
       { cause },
     );
   }
-
-  validateUiPorts(resolved);
 
   const taskTypes = new Map<TaskDef, string>();
   for (const [type, def] of Object.entries(resolved.tasks)) {
@@ -163,20 +146,4 @@ function parseConfig(config: unknown, configPath: string): ResolvedOrchidConfig 
     throw new ConfigError(`Config at "${configPath}" is invalid: ${details}.`);
   }
   return result.data;
-}
-
-function validateUiPorts(config: ResolvedOrchidConfig): void {
-  const seen = new Map<number, string>();
-  seen.set(config.port, "config.port");
-
-  for (const { port, entrypoint } of config.ui) {
-    const owner = seen.get(port);
-    if (owner !== undefined) {
-      throw new ConfigError(
-        `UI port ${port} for "${entrypoint}" collides with ${owner}. Every UI must ` +
-          `listen on a distinct port, separate from config.port.`,
-      );
-    }
-    seen.set(port, `UI "${entrypoint}"`);
-  }
 }

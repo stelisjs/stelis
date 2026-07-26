@@ -16,12 +16,11 @@ export type {
   AppendToStream,
   AppendResult,
 } from "./event-store.js";
-export { loadConfig, ConfigError, DEFAULT_PORT } from "./config.js";
+export { loadConfig, ConfigError } from "./config.js";
 export type {
   OrchidConfig,
   ResolvedOrchidConfig,
   LoadedConfig,
-  FeederDef,
 } from "./config.js";
 export { task, isReservedTaskType, RESERVED_TASK_PREFIX } from "./task.js";
 export type { TaskDef, TaskSpec } from "./task.js";
@@ -42,7 +41,6 @@ export type {
   EventLogStore,
   EventLogOptions,
   AppendOptions,
-  EnvelopeOverrides,
   LogReadOptions,
   ReadThenLiveOptions,
   Subscriber,

@@ -8,22 +8,15 @@
     "node": ">=24"
   },
   "packageManager": "pnpm@11.15.0",
-  "bin": {
-    "orchid": "./dist/cli/index.js"
-  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./react": "./react/index.ts",
-    "./dashboard": "./dashboard/index.ts"
+    }
   },
   "files": [
     "dist",
     "templates",
-    "react",
-    "dashboard",
     "README.md"
   ],
   "scripts": {
@@ -33,7 +26,6 @@
     "test:integration": "vitest run --project integration"
   },
   "dependencies": {
-    "commander": "^14.0.0",
     "pg": "^8.16.0",
     "uuidv7": "^1.2.1",
     "xstate": "^5.20.0",

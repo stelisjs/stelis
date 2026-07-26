@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { event } from "../../src/event.js";
 import { task } from "../../src/task.js";
-import { ConfigError, loadConfig, DEFAULT_PORT } from "../../src/index.js";
+import { ConfigError, loadConfig } from "../../src/index.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -13,7 +13,6 @@ describe("loadConfig", () => {
   test("loads and validates a valid config on Node 24", async () => {
     const loaded = await loadConfig(fixture("valid"));
 
-    expect(loaded.config.port).toBe(4321);
     expect(loaded.config.db).toContain("postgres://");
     expect([...loaded.events.keys()].sort()).toEqual([
       "OrderPlaced",
@@ -24,19 +23,15 @@ describe("loadConfig", () => {
   test("loads a plain config.js", async () => {
     const loaded = await loadConfig(fixture("valid-js"));
 
-    expect(loaded.config.port).toBe(4321);
     expect(loaded.config.db).toContain("postgres://");
     expect([...loaded.events.keys()]).toEqual(["OrderPlaced"]);
   });
 
-  test("defaults missing arrays, tasks, and port", async () => {
+  test("defaults missing tasks and pipelines", async () => {
     const loaded = await loadConfig(fixture("defaults"));
 
-    expect(loaded.config.port).toBe(DEFAULT_PORT);
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.pipelines).toEqual([]);
-    expect(loaded.config.feeders).toEqual([]);
-    expect(loaded.config.ui).toEqual([]);
   });
 
   test("maps task keys to their type names", async () => {
@@ -62,12 +57,6 @@ describe("loadConfig", () => {
   test("rejects duplicate event names", async () => {
     await expect(loadConfig(fixture("duplicate-events"))).rejects.toThrow(
       /[Dd]uplicate event name/,
-    );
-  });
-
-  test("rejects colliding UI ports", async () => {
-    await expect(loadConfig(fixture("colliding-ui"))).rejects.toThrow(
-      /UI port 1235.*collides/,
     );
   });
 

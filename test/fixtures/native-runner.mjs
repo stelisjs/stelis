@@ -11,7 +11,6 @@ const loaded = await loadConfig(dir);
 
 process.stdout.write(
   JSON.stringify({
-    port: loaded.config.port,
     db: loaded.config.db,
     events: [...loaded.events.keys()].sort(),
   }),

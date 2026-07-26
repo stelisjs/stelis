@@ -189,28 +189,20 @@ export class EventStore {
       values.push(`(${pushRowParams(params, row)})`);
     }
 
-    const client = await this.#pool.connect();
-    try {
-      await client.query("begin");
-      const result = await client.query<{ global_position: string }>(
-        `insert into ${this.#table} (type, payload, metadata)
-         values ${values.join(", ")}
-         returning global_position`,
-        params,
-      );
-      await client.query("commit");
-      // Sequence values are assigned in row-evaluation order, so sorting makes
-      // the argument-order mapping independent of RETURNING's row order.
-      return result.rows
-        .map((r) => Number(r.global_position))
-        .sort((a, b) => a - b)
-        .map((position) => ({ position, version: null }));
-    } catch (err) {
-      await this.#rollback(client);
-      throw err;
-    } finally {
-      client.release();
-    }
+    // A single statement is its own transaction, so the whole batch lands or
+    // none of it does without an explicit begin/commit.
+    const result = await this.#pool.query<{ global_position: string }>(
+      `insert into ${this.#table} (type, payload, metadata)
+       values ${values.join(", ")}
+       returning global_position`,
+      params,
+    );
+    // Sequence values are assigned in row-evaluation order, so sorting makes
+    // the argument-order mapping independent of RETURNING's row order.
+    return result.rows
+      .map((r) => Number(r.global_position))
+      .sort((a, b) => a - b)
+      .map((position) => ({ position, version: null }));
   }
 
   async #appendVersioned(
@@ -307,15 +299,6 @@ export class EventStore {
       [streamId],
     );
     return Number(result.rows[0]!.version);
-  }
-
-  async #rollback(client: { query(sql: string): Promise<unknown> }): Promise<void> {
-    try {
-      await client.query("rollback");
-    } catch {
-      // Rollback can itself fail (e.g. the connection dropped mid-batch);
-      // the original error is the one worth surfacing.
-    }
   }
 
   // Reads settled events; a reader paging concurrently with in-flight appends

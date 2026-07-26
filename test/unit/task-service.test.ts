@@ -84,7 +84,7 @@ describe("TaskService", () => {
     log = new EventLog({ store: new MemoryStore(), registry });
     board = new TaskBoard({ log });
     service = new TaskService({ log, taskBoard: board, taskRegistry });
-    installRuntime({ log, taskBoard: board, registry: taskRegistry });
+    installRuntime({ log, registry: taskRegistry });
   });
 
   afterEach(() => {

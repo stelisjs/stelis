@@ -61,7 +61,7 @@ describe("dispatch", () => {
     });
     board = new TaskBoard({ log });
     await board.start();
-    installRuntime({ log, taskBoard: board, registry });
+    installRuntime({ log, registry });
   });
 
   afterEach(() => {

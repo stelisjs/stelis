@@ -2,7 +2,6 @@ import { uuidv7 } from "uuidv7";
 import type { z } from "zod";
 import type { EventLog } from "./event-log.js";
 import { systemTasks, TaskDispatched } from "./system/index.js";
-import type { TaskBoard } from "./task-board.js";
 import {
   dispatchTask,
   isReservedTaskType,
@@ -12,8 +11,6 @@ import {
   type TaskDef,
 } from "./task.js";
 import type { TaskDefRegistry } from "./task-service.js";
-
-export type { DispatchMetadata } from "./task.js";
 
 // Resolves a task definition to its `config.tasks` key — the `taskType` stamped
 // on a dispatch. `LoadedConfig` satisfies this shape.
@@ -58,7 +55,6 @@ export function buildTaskRegistry(tasks: Record<string, TaskDef> = {}): TaskRegi
 
 export interface Runtime {
   log: EventLog;
-  taskBoard: TaskBoard;
   registry: TaskTypeRegistry;
 }
 

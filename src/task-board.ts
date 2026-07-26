@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { Envelope } from "./event.js";
 import type { EventLog } from "./event-log.js";
 import {
@@ -35,7 +36,7 @@ export type WarningHook = (message: string) => void;
 
 const noop: WarningHook = () => {};
 
-function isTerminal(status: TaskStatus): boolean {
+export function isTerminal(status: TaskStatus): status is "succeeded" | "failed" {
   return status === "succeeded" || status === "failed";
 }
 
@@ -140,11 +141,6 @@ export interface TaskFilter {
   mode?: "strict" | "lenient";
 }
 
-function valuesEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 function matches(task: TaskState, filter: TaskFilter): boolean {
   if (filter.taskType !== undefined && task.taskType !== filter.taskType) {
     return false;
@@ -153,8 +149,8 @@ function matches(task: TaskState, filter: TaskFilter): boolean {
   for (const [field, value] of Object.entries(filter.fields ?? {})) {
     const declared = Object.hasOwn(task.input, field);
     if (lenient) {
-      if (declared && !valuesEqual(task.input[field], value)) return false;
-    } else if (!declared || !valuesEqual(task.input[field], value)) {
+      if (declared && !isDeepStrictEqual(task.input[field], value)) return false;
+    } else if (!declared || !isDeepStrictEqual(task.input[field], value)) {
       return false;
     }
   }
@@ -180,7 +176,6 @@ export class TaskBoard {
   // against applying the same event twice.
   #position = 0;
   #controller: AbortController | undefined;
-  #live: Promise<void> | undefined;
 
   constructor(options: TaskBoardOptions) {
     this.#log = options.log;
@@ -218,7 +213,7 @@ export class TaskBoard {
       this.#apply(event);
     }
 
-    this.#live = this.#follow(controller.signal).catch((err: unknown) => {
+    void this.#follow(controller.signal).catch((err: unknown) => {
       this.#warn(
         `TaskBoard live tail stopped: ${err instanceof Error ? err.message : String(err)}`,
       );

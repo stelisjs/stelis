@@ -22,15 +22,6 @@ export interface EventLogOptions {
   registry: EventRegistry;
 }
 
-// Per-event envelope overrides, index-aligned with the events passed to append().
-export interface EnvelopeOverrides {
-  causationId?: string;
-  correlationId?: string;
-  pipelineId?: string;
-  taskId?: string;
-  origin?: string;
-}
-
 export interface AppendOptions {
   origin: string;
   causationId?: string;
@@ -42,7 +33,6 @@ export interface AppendOptions {
   // Optimistic concurrency check against the stream's current version;
   // defaults to "any" (no check). Only meaningful with a `streamId`.
   expectedVersion?: ExpectedVersion;
-  perEvent?: readonly EnvelopeOverrides[];
 }
 
 export interface LogReadOptions {
@@ -161,15 +151,14 @@ export class EventLog {
         );
       }
 
-      const per = opts.perEvent?.[i] ?? {};
       const id = uuidv7();
       const first = i === 0;
-      const causationId = first
-        ? (per.causationId ?? opts.causationId)
-        : (per.causationId ?? envelopes[i - 1]!.id);
+      // Within a batch each event is caused by the one before it, and the whole
+      // batch belongs to the first event's story.
+      const causationId = first ? opts.causationId : envelopes[i - 1]!.id;
       const correlationId = first
-        ? (per.correlationId ?? opts.correlationId ?? id)
-        : (per.correlationId ?? envelopes[0]!.correlationId);
+        ? (opts.correlationId ?? id)
+        : envelopes[0]!.correlationId;
 
       envelopes.push({
         id,
@@ -177,9 +166,9 @@ export class EventLog {
         payload,
         causationId,
         correlationId,
-        pipelineId: per.pipelineId ?? opts.pipelineId,
-        taskId: per.taskId ?? opts.taskId,
-        origin: per.origin ?? opts.origin,
+        pipelineId: opts.pipelineId,
+        taskId: opts.taskId,
+        origin: opts.origin,
         timestamp: now,
         position: 0,
         streamId,

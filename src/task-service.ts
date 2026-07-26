@@ -15,7 +15,8 @@ import {
   TaskFailed,
   TaskSucceeded,
 } from "./system/index.js";
-import type { TaskBoard, TaskState, TaskStatus, WarningHook } from "./task-board.js";
+import { isTerminal } from "./task-board.js";
+import type { TaskBoard, TaskState, WarningHook } from "./task-board.js";
 import { dispatchTask, isReservedTaskType, type TaskDef } from "./task.js";
 
 // Resolves a task type back to its definition so the service can reach the
@@ -75,10 +76,6 @@ export type WaitResult = TaskOutcome | { status: "timeout" };
 type Waiter = (result: WaitResult) => void;
 
 const SERVICE_ORIGIN = "server";
-
-function isTerminal(status: TaskStatus): status is "succeeded" | "failed" {
-  return status === "succeeded" || status === "failed";
-}
 
 /**
  * Server-side task operations: atomic claim selection, the exact completion

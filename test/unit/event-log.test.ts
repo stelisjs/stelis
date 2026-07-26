@@ -153,52 +153,6 @@ describe("append stamping", () => {
     expect(b!.causationId).toBe(a!.id);
   });
 
-  test("per-event overrides win over batch defaults and chaining", async () => {
-    const [a, b] = await log.append(
-      [
-        OrderPlaced.create({ orderId: "o1", amount: 1 }),
-        OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
-      ],
-      {
-        origin: "cli",
-        perEvent: [
-          {},
-          {
-            causationId: "elsewhere",
-            correlationId: "other-story",
-            origin: "feeder:x",
-            pipelineId: "p9",
-            taskId: "t9",
-          },
-        ],
-      },
-    );
-    expect(b!.causationId).toBe("elsewhere");
-    expect(b!.correlationId).toBe("other-story");
-    expect(b!.origin).toBe("feeder:x");
-    expect(b!.pipelineId).toBe("p9");
-    expect(b!.taskId).toBe("t9");
-    expect(a!.origin).toBe("cli");
-  });
-
-  test("a per-event override on the first event wins over batch defaults", async () => {
-    const [a, b] = await log.append(
-      [
-        OrderPlaced.create({ orderId: "o1", amount: 1 }),
-        OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
-      ],
-      {
-        origin: "cli",
-        correlationId: "story-1",
-        perEvent: [{ origin: "feeder:x", correlationId: "other-story" }, {}],
-      },
-    );
-    expect(a!.origin).toBe("feeder:x");
-    expect(a!.correlationId).toBe("other-story");
-    expect(b!.origin).toBe("cli");
-    expect(b!.correlationId).toBe("other-story");
-  });
-
   test("appending an empty array returns an empty array without touching the store", async () => {
     const result = await log.append([], { origin: "cli" });
     expect(result).toEqual([]);
