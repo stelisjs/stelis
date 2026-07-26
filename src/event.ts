@@ -51,15 +51,21 @@ function makeEventDef<Name extends string, Schema extends z.ZodType>(
   };
 }
 
-const RESERVED_NAMESPACE = "orchid.";
+// The event-name namespace Orchid owns: the lifecycle transitions it announces
+// itself. A user event may not use it, and it is never accepted over generic emit.
+export const RESERVED_EVENT_PREFIX = "orchid.";
+
+export function isReservedEventName(name: string): boolean {
+  return name.startsWith(RESERVED_EVENT_PREFIX);
+}
 
 export function event<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
 ): EventDef<Name, Schema> {
-  if (name.startsWith(RESERVED_NAMESPACE)) {
+  if (isReservedEventName(name)) {
     throw new Error(
-      `Event name "${name}" is reserved: the "${RESERVED_NAMESPACE}" namespace belongs to Orchid system events.`,
+      `Event name "${name}" is reserved: the "${RESERVED_EVENT_PREFIX}" namespace belongs to Orchid system events.`,
     );
   }
   return makeEventDef(name, schema);

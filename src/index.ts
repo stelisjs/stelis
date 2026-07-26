@@ -1,5 +1,10 @@
 // Public API barrel for `event-orchid`.
-export { event, buildEventRegistry } from "./event.js";
+export {
+  event,
+  buildEventRegistry,
+  isReservedEventName,
+  RESERVED_EVENT_PREFIX,
+} from "./event.js";
 export type {
   EventDef,
   Envelope,
@@ -70,7 +75,10 @@ export type {
   WaitResult,
   TaskOutcome,
 } from "./task-service.js";
+export { createOrchidServer } from "./server.js";
+export type { OrchidServer, OrchidServerOptions } from "./server.js";
 export {
+  HttpError,
   NoPendingTask,
   UnknownTask,
   UnregisteredTaskType,

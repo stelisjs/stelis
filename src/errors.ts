@@ -1,6 +1,22 @@
 import type { z } from "zod";
 import type { TaskStatus } from "./task-board.js";
 
+// An error carrying the status the HTTP layer should report. Anything else a
+// handler throws is a 500.
+export class HttpError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details?: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
 export class NoPendingTask extends Error {
   readonly taskId?: string;
 
