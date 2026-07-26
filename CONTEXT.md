@@ -73,21 +73,28 @@ _Avoid_: variant, subtask
 Atomically taking responsibility for a pending Task. Bookkeeping, not a gate — completion
 is accepted from any non-terminal state.
 
+**System task**:
+A Task the framework defines and registers itself, under the reserved `orchid.*`
+namespace, and that a user never declares in config. The Ask is today's only one.
+_Avoid_: internal task, meta task
+
 **Ask**:
-A blocking question from an Agent session to a human, tied to a Task. The session waits;
-the Answer resumes it in place.
+A built-in Task carrying questions from an Agent session to a human, dispatched against the
+Task that raised them. The session waits on the Ask's Outcome and resumes in place. A human
+claims and completes it like any other Task.
 _Avoid_: clarification, decision request
 
 **Answer**:
-The human response that resolves an Ask.
+The human's response to an Ask — one value per question key — returned as the Ask's success
+Outcome.
 
 **Outcome**:
 The terminal completion of a Task — success or failure — announced by emitting the Task's
 mapped Outcome event.
 
 **Outcome event**:
-The user-defined Event a Task emits on completion or Ask, declared per Task (and
-overridable per Preset).
+The user-defined Event a Task emits on completion, declared per Task (and overridable per
+Preset).
 
 **Agent session**:
 An external LLM session (e.g. claude) working a claimed Task and reporting back through
@@ -133,8 +140,9 @@ The built-in UI shipped with orchid. A UI like any other — declared in config,
 special-cased.
 
 **Registry**:
-The config's declared record of Events and Tasks — the source of truth for what may be
-appended and dispatched.
+The record of Events and Tasks — the source of truth for what may be appended and
+dispatched. The config's declarations plus the System events and System tasks the framework
+registers itself.
 
 **Template**:
 A scaffolded starter project (`minimal`, `dev-workflow`).

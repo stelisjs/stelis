@@ -3,11 +3,17 @@ import { buildEventRegistry, type Envelope, type PendingEvent } from "../../src/
 import { EventLog } from "../../src/event-log.js";
 import { DEFAULT_STREAM } from "../../src/event-store.js";
 import type { ReadOptions, StoredEventRow } from "../../src/event-store.js";
+import {
+  AskAbandoned,
+  AskAnswered,
+  ASK_TASK_TYPE,
+  taskLifecycleEvents,
+  TASK_LIFECYCLE_EVENT_TYPES,
+} from "../../src/system/index.js";
 import { foldTask, TaskBoard, type TaskMap } from "../../src/task-board.js";
-import { taskEvents } from "../../src/task-events.js";
 import { MemoryStore, tick } from "../helpers/memory-store.js";
 
-const registry = buildEventRegistry(taskEvents);
+const registry = buildEventRegistry(taskLifecycleEvents);
 
 // Builds an enveloped lifecycle event with a monotonically increasing position.
 // `overrides` sets envelope fields the fold reads (pipelineId, correlationId,
@@ -37,11 +43,15 @@ beforeEach(() => {
 
 const dispatch = (taskId: string, overrides: Partial<Envelope> = {}) =>
   enveloped(
-    taskEvents.TaskDispatched.create({
+    taskLifecycleEvents.TaskDispatched.create({
       taskId,
       taskType: "rebase",
-      input: { owner: "acme", repo: "web", branch: "feat" },
-      prompt: "rebase please",
+      input: {
+        owner: "acme",
+        repo: "web",
+        branch: "feat",
+        prompt: "rebase please",
+      },
     }),
     overrides,
   );
@@ -52,66 +62,84 @@ function fold(events: Envelope[], warn?: (m: string) => void): TaskMap {
 }
 
 describe("foldTask lifecycle", () => {
-  test("full happy path Dispatched -> Claimed -> AskPending -> Answered -> Succeeded", () => {
+  test("full happy path Dispatched -> Claimed -> Succeeded", () => {
     const events = [
       dispatch("t-1", { pipelineId: "p1" }),
-      enveloped(taskEvents.TaskClaimed.create({ taskId: "t-1" })),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" })),
       enveloped(
-        taskEvents.TaskAskPending.create({
-          taskId: "t-1",
-          question: "keep both?",
-          context: "conflict in x.ts",
-        }),
+        taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: { summary: "done" } }),
       ),
-      enveloped(taskEvents.TaskAnswered.create({ taskId: "t-1", answer: "yes" })),
-      enveloped(taskEvents.TaskSucceeded.create({ taskId: "t-1", data: { summary: "done" } })),
     ];
 
     const task = fold(events).get("t-1")!;
     expect(task.status).toBe("succeeded");
     expect(task.taskType).toBe("rebase");
-    expect(task.input).toEqual({ owner: "acme", repo: "web", branch: "feat" });
-    expect(task.prompt).toBe("rebase please");
+    expect(task.input).toEqual({
+      owner: "acme",
+      repo: "web",
+      branch: "feat",
+      prompt: "rebase please",
+    });
     expect(task.pipelineId).toBe("p1");
     expect(task.correlationId).toBe("corr-1");
     expect(task.dispatchedAt).toEqual(new Date(1000));
     expect(task.dispatchPosition).toBe(1);
-    expect(task.answer).toBe("yes");
     expect(task.data).toEqual({ summary: "done" });
-    expect(task.openAsk).toBeUndefined();
   });
 
-  test("records the open ask while awaiting a human", () => {
-    const task = fold([
-      dispatch("t-1"),
+  test("an ask task folds like any other task", () => {
+    const events = [
       enveloped(
-        taskEvents.TaskAskPending.create({ taskId: "t-1", question: "which base?" }),
+        taskLifecycleEvents.TaskDispatched.create({
+          taskId: "ask-1",
+          taskType: ASK_TASK_TYPE,
+          input: { parentTaskId: "t-1", questions: { base: "which base?" } },
+        }),
       ),
-    ]).get("t-1")!;
-    expect(task.status).toBe("awaiting_human");
-    expect(task.openAsk).toEqual({
-      question: "which base?",
-      context: undefined,
-      askedAt: new Date(2000),
-    });
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "ask-1" })),
+      enveloped(
+        taskLifecycleEvents.TaskSucceeded.create({
+          taskId: "ask-1",
+          data: { answers: { base: "origin/main" } },
+        }),
+      ),
+    ];
+
+    expect(fold(events.slice(0, 2)).get("ask-1")!.status).toBe("running");
+    const ask = fold(events).get("ask-1")!;
+    expect(ask.taskType).toBe(ASK_TASK_TYPE);
+    expect(ask.status).toBe("succeeded");
+    expect(ask.data).toEqual({ answers: { base: "origin/main" } });
+  });
+
+  test("an ask's outcome events are not lifecycle events, so the board ignores them", () => {
+    expect(TASK_LIFECYCLE_EVENT_TYPES).not.toContain(AskAnswered.name);
+    expect(TASK_LIFECYCLE_EVENT_TYPES).not.toContain(AskAbandoned.name);
+
+    const warn = vi.fn();
+    const state = fold([dispatch("t-1")]);
+    const answered = enveloped(
+      AskAnswered.create({ parentTaskId: "t-1", answers: { base: "origin/main" } }),
+    );
+    expect(foldTask(state, answered, warn)).toBe(state);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   test("success from pending (never claimed) works", () => {
     const task = fold([
       dispatch("t-1"),
-      enveloped(taskEvents.TaskSucceeded.create({ taskId: "t-1", data: {} })),
+      enveloped(taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: {} })),
     ]).get("t-1")!;
     expect(task.status).toBe("succeeded");
   });
 
-  test("completion with an open ask clears the ask", () => {
+  test("failure from running records the terminal data", () => {
     const task = fold([
       dispatch("t-1"),
-      enveloped(taskEvents.TaskAskPending.create({ taskId: "t-1", question: "?" })),
-      enveloped(taskEvents.TaskFailed.create({ taskId: "t-1", data: { reason: "x" } })),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" })),
+      enveloped(taskLifecycleEvents.TaskFailed.create({ taskId: "t-1", data: { reason: "x" } })),
     ]).get("t-1")!;
     expect(task.status).toBe("failed");
-    expect(task.openAsk).toBeUndefined();
     expect(task.data).toEqual({ reason: "x" });
   });
 
@@ -119,11 +147,11 @@ describe("foldTask lifecycle", () => {
     const warn = vi.fn();
     const first = fold([
       dispatch("t-1"),
-      enveloped(taskEvents.TaskSucceeded.create({ taskId: "t-1", data: { n: 1 } })),
+      enveloped(taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: { n: 1 } })),
     ]);
     const after = foldTask(
       first,
-      enveloped(taskEvents.TaskFailed.create({ taskId: "t-1", data: { n: 2 } })),
+      enveloped(taskLifecycleEvents.TaskFailed.create({ taskId: "t-1", data: { n: 2 } })),
       warn,
     );
     expect(after).toBe(first);
@@ -139,42 +167,26 @@ describe("foldTask ignores bad events with a warning", () => {
     const state = fold([dispatch("t-1")]);
     const after = foldTask(
       state,
-      enveloped(taskEvents.TaskClaimed.create({ taskId: "t-99" })),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-99" })),
       warn,
     );
     expect(after).toBe(state);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/unknown task "t-99"/));
   });
 
-  test("answered with no open ask is ignored", () => {
+  test("a claim on an already-running task is ignored", () => {
     const warn = vi.fn();
     const state = fold([
       dispatch("t-1"),
-      enveloped(taskEvents.TaskClaimed.create({ taskId: "t-1" })),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" })),
     ]);
     const after = foldTask(
       state,
-      enveloped(taskEvents.TaskAnswered.create({ taskId: "t-1", answer: "hi" })),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" })),
       warn,
     );
     expect(after).toBe(state);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/no open ask/));
-  });
-
-  test("a second ask while one is already open is ignored", () => {
-    const warn = vi.fn();
-    const state = fold([
-      dispatch("t-1"),
-      enveloped(taskEvents.TaskAskPending.create({ taskId: "t-1", question: "first?" })),
-    ]);
-    const after = foldTask(
-      state,
-      enveloped(taskEvents.TaskAskPending.create({ taskId: "t-1", question: "second?" })),
-      warn,
-    );
-    expect(after).toBe(state);
-    expect(after.get("t-1")!.openAsk!.question).toBe("first?");
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/already open/));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/not pending \(running\)/));
   });
 
   test("duplicate dispatch is ignored", () => {
@@ -231,14 +243,14 @@ describe("TaskBoard", () => {
     await board.start();
 
     await append(
-      taskEvents.TaskDispatched.create({
+      taskLifecycleEvents.TaskDispatched.create({
         taskId: "t-1",
         taskType: "rebase",
         input: { repo: "web" },
       }),
       "t-1",
     );
-    await append(taskEvents.TaskClaimed.create({ taskId: "t-1" }), "t-1");
+    await append(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), "t-1");
     await tick();
 
     expect(board.get("t-1")!.status).toBe("running");
@@ -250,7 +262,7 @@ describe("TaskBoard", () => {
     await live.start();
 
     await append(
-      taskEvents.TaskDispatched.create({
+      taskLifecycleEvents.TaskDispatched.create({
         taskId: "t-1",
         taskType: "rebase",
         input: { repo: "web" },
@@ -258,16 +270,16 @@ describe("TaskBoard", () => {
       "t-1",
     );
     await append(
-      taskEvents.TaskDispatched.create({
+      taskLifecycleEvents.TaskDispatched.create({
         taskId: "t-2",
         taskType: "lint",
         input: { repo: "api" },
       }),
       "t-2",
     );
-    await append(taskEvents.TaskClaimed.create({ taskId: "t-1" }), "t-1");
+    await append(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), "t-1");
     await append(
-      taskEvents.TaskSucceeded.create({ taskId: "t-1", data: { ok: true } }),
+      taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: { ok: true } }),
       "t-1",
     );
     await tick();
@@ -289,7 +301,7 @@ describe("TaskBoard", () => {
       gatedLog.append(pending, { origin: "test", taskId });
 
     await gatedAppend(
-      taskEvents.TaskDispatched.create({
+      taskLifecycleEvents.TaskDispatched.create({
         taskId: "t-1",
         taskType: "rebase",
         input: { repo: "web" },
@@ -304,7 +316,7 @@ describe("TaskBoard", () => {
 
     const board = new TaskBoard({ log: gatedLog });
     const startPromise = board.start();
-    await gatedAppend(taskEvents.TaskClaimed.create({ taskId: "t-1" }), "t-1");
+    await gatedAppend(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), "t-1");
     release();
     await startPromise;
     await tick();
@@ -320,7 +332,7 @@ describe("TaskBoard queries", () => {
   beforeEach(async () => {
     const log = new EventLog({ store: new MemoryStore(), registry });
     const dispatch = (taskId: string, taskType: string, input: Record<string, unknown>) =>
-      log.append(taskEvents.TaskDispatched.create({ taskId, taskType, input }), {
+      log.append(taskLifecycleEvents.TaskDispatched.create({ taskId, taskType, input }), {
         origin: "test",
         taskId,
       });

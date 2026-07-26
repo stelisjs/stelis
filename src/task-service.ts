@@ -1,0 +1,406 @@
+import {
+  CompletionValidationError,
+  NoPendingTask,
+  TaskAlreadyTerminal,
+  UnknownTask,
+  UnregisteredTaskType,
+} from "./errors.js";
+import type { EventLog } from "./event-log.js";
+import type { DispatchResult } from "./runtime.js";
+import {
+  askTask,
+  ASK_TASK_TYPE,
+  TaskClaimed,
+  TaskCompletionRejected,
+  TaskFailed,
+  TaskSucceeded,
+} from "./system/index.js";
+import type { TaskBoard, TaskState, TaskStatus, WarningHook } from "./task-board.js";
+import { dispatchTask, isReservedTaskType, type TaskDef } from "./task.js";
+
+// Resolves a task type back to its definition so the service can reach the
+// input and outcome (`onSuccess`/`onFail`) schemas. The reverse of the runtime's
+// def→type `TaskTypeRegistry`.
+export interface TaskDefRegistry {
+  taskDefOf(taskType: string): TaskDef | undefined;
+}
+
+const noop: WarningHook = () => {};
+
+export interface TaskServiceOptions {
+  log: EventLog;
+  taskBoard: TaskBoard;
+  taskRegistry: TaskDefRegistry;
+  // Where diagnostics go, such as an ask that fails to abandon. Defaults to a
+  // no-op.
+  warn?: WarningHook;
+}
+
+export interface ClaimRequest {
+  // Claim this specific task if it is pending; otherwise select the oldest
+  // pending task matching `type` and the filters.
+  taskId?: string;
+  type?: string;
+  // Fields the task must declare with a matching value.
+  strictFilters?: Record<string, unknown>;
+  // Fields a task may omit but must not contradict.
+  lenientFilters?: Record<string, unknown>;
+}
+
+// The snapshot handed to a worker on a successful claim. Worker instructions
+// travel as ordinary input fields, so `input` carries a task's `prompt` and
+// `context` and an ask's questions alike.
+export interface ClaimedTask {
+  taskId: string;
+  taskType: string;
+  input: Record<string, unknown>;
+}
+
+export interface WaitOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+// A completed task's terminal state plus the data its completion carried. For an
+// ask, `data.answers` holds one answer per question key.
+export interface TaskOutcome {
+  status: "succeeded" | "failed";
+  data: Record<string, unknown>;
+}
+
+// The result of a `waitForOutcome`: the task's outcome, or the wait elapsing so a
+// long-poll caller can re-enter.
+export type WaitResult = TaskOutcome | { status: "timeout" };
+
+type Waiter = (result: WaitResult) => void;
+
+const SERVICE_ORIGIN = "server";
+
+function isTerminal(status: TaskStatus): status is "succeeded" | "failed" {
+  return status === "succeeded" || status === "failed";
+}
+
+/**
+ * Server-side task operations: atomic claim selection, the exact completion
+ * sequence, and dispatching an ask on a participant's behalf. Reads task state
+ * from the live {@link TaskBoard} and records every transition on the
+ * {@link EventLog}.
+ */
+export class TaskService {
+  readonly #log: EventLog;
+  readonly #board: TaskBoard;
+  readonly #registry: TaskDefRegistry;
+
+  // Serializes claims into one critical section at a time, so selection and the
+  // `TaskClaimed` append can't interleave across concurrent callers.
+  #claimQueue: Promise<void> = Promise.resolve();
+  // Tasks this service has claimed but whose claim the board's async fold may
+  // not reflect yet — guards against a second claim re-selecting them.
+  readonly #claimed = new Set<string>();
+  // Tasks whose terminal event has been appended but whose terminal state the
+  // fold may not reflect yet — guards against concurrent double completion, and
+  // carries the outcome so a wait entered in that window still resolves.
+  readonly #completing = new Map<string, TaskOutcome>();
+  readonly #waiters = new Map<string, Set<Waiter>>();
+  readonly #warn: WarningHook;
+
+  constructor(options: TaskServiceOptions) {
+    this.#log = options.log;
+    this.#board = options.taskBoard;
+    this.#registry = options.taskRegistry;
+    this.#warn = options.warn ?? noop;
+  }
+
+  async claim(request: ClaimRequest = {}): Promise<ClaimedTask> {
+    return this.#serializeClaim(() => this.#claimNow(request));
+  }
+
+  async #claimNow(request: ClaimRequest): Promise<ClaimedTask> {
+    this.#pruneClaimed();
+    this.#pruneCompleting();
+
+    let task: TaskState;
+    if (request.taskId !== undefined) {
+      const found = this.#board.get(request.taskId);
+      if (
+        found === undefined ||
+        found.status !== "pending" ||
+        this.#claimed.has(request.taskId) ||
+        this.#completing.has(request.taskId)
+      ) {
+        throw new NoPendingTask(request.taskId);
+      }
+      task = found;
+    } else {
+      const selected = this.#selectPending(request);
+      if (selected === undefined) {
+        throw new NoPendingTask();
+      }
+      task = selected;
+    }
+
+    await this.#log.append(TaskClaimed.create({ taskId: task.taskId }), {
+      origin: SERVICE_ORIGIN,
+      taskId: task.taskId,
+      correlationId: task.correlationId,
+      pipelineId: task.pipelineId,
+    });
+    this.#claimed.add(task.taskId);
+
+    return {
+      taskId: task.taskId,
+      taskType: task.taskType,
+      input: task.input,
+    };
+  }
+
+  // Oldest pending task (FIFO by dispatch position) passing both filters. Strict
+  // and lenient fields are applied as separate queries and intersected. A
+  // reserved task type is only reached by a request that names it: field filters
+  // cannot express "not for a human", since a reserved task's input declares
+  // none of the fields they match on.
+  #selectPending(request: ClaimRequest): TaskState | undefined {
+    const strict = this.#board.query({
+      taskType: request.type,
+      fields: request.strictFilters,
+      mode: "strict",
+    });
+    let candidates = strict;
+    if (request.lenientFilters !== undefined) {
+      const lenient = new Set(
+        this.#board
+          .query({ fields: request.lenientFilters, mode: "lenient" })
+          .map((t) => t.taskId),
+      );
+      candidates = strict.filter((t) => lenient.has(t.taskId));
+    }
+    return candidates.find(
+      (t) =>
+        t.status === "pending" &&
+        !this.#claimed.has(t.taskId) &&
+        !this.#completing.has(t.taskId) &&
+        (request.type !== undefined || !isReservedTaskType(t.taskType)),
+    );
+  }
+
+  /**
+   * Dispatches an ask against `parentTaskId`, returning the new ask task's id.
+   * The parent must exist and be non-terminal. Participants reach the ask task
+   * only through here — the server dispatches it on their behalf.
+   */
+  async askFor(
+    parentTaskId: string,
+    questions: Record<string, string>,
+  ): Promise<string> {
+    this.#pruneCompleting();
+    const parent = this.#requireNonTerminal(parentTaskId);
+    // The ask inherits the parent's correlation, so both belong to one story —
+    // which is what lets a reader assemble the background to a question by
+    // folding the story rather than being told it.
+    const dispatched = (await dispatchTask(
+      askTask,
+      { parentTaskId, questions },
+      { origin: SERVICE_ORIGIN, correlationId: parent.correlationId },
+    )) as DispatchResult;
+    return dispatched.taskId;
+  }
+
+  /**
+   * Resolves with the task's outcome immediately if the board already shows it
+   * terminal, or once this service completes it — or with `timeout` once
+   * `timeoutMs` elapses, so a long-poll caller can re-enter. Any task can be
+   * waited on: an agent waiting for an answer is waiting for its ask's outcome.
+   */
+  async waitForOutcome(
+    taskId: string,
+    options: WaitOptions = {},
+  ): Promise<WaitResult> {
+    const { signal, timeoutMs } = options;
+    this.#pruneCompleting();
+    const task = this.#board.get(taskId);
+    if (task === undefined) throw new UnknownTask(taskId);
+
+    const outcome = this.#outcomeOf(task);
+    if (outcome !== undefined) return outcome;
+    if (signal?.aborted) throw signal.reason;
+
+    return new Promise<WaitResult>((resolve, reject) => {
+      const waiters = this.#waitersFor(taskId);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      const cleanup = () => {
+        waiters.delete(waiter);
+        if (waiters.size === 0) this.#waiters.delete(taskId);
+        if (timer !== undefined) clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(signal!.reason);
+      };
+      const waiter: Waiter = (result) => {
+        cleanup();
+        resolve(result);
+      };
+
+      waiters.add(waiter);
+      signal?.addEventListener("abort", onAbort, { once: true });
+      if (timeoutMs !== undefined) {
+        timer = setTimeout(() => waiter({ status: "timeout" }), timeoutMs);
+      }
+    });
+  }
+
+  async succeed(taskId: string, data: Record<string, unknown>): Promise<void> {
+    return this.#complete(taskId, data, "success");
+  }
+
+  async fail(taskId: string, data: Record<string, unknown>): Promise<void> {
+    return this.#complete(taskId, data, "fail");
+  }
+
+  async #complete(
+    taskId: string,
+    data: Record<string, unknown>,
+    kind: "success" | "fail",
+  ): Promise<void> {
+    this.#pruneCompleting();
+    const task = this.#board.get(taskId);
+    if (task === undefined) throw new UnknownTask(taskId);
+    const inFlight = this.#completing.get(taskId);
+    if (inFlight !== undefined) throw new TaskAlreadyTerminal(taskId, inFlight.status);
+    if (isTerminal(task.status)) throw new TaskAlreadyTerminal(taskId, task.status);
+
+    const outcomeDef = this.#outcomeEvent(task, kind === "success" ? "onSuccess" : "onFail");
+    const merged = { ...task.input, ...data };
+    const parsed = outcomeDef.schema.safeParse(merged);
+    if (!parsed.success) {
+      await this.#log.append(
+        TaskCompletionRejected.create({ taskId, issues: parsed.error.issues }),
+        {
+          origin: SERVICE_ORIGIN,
+          taskId,
+          correlationId: task.correlationId,
+          pipelineId: task.pipelineId,
+        },
+      );
+      throw new CompletionValidationError(taskId, parsed.error.issues);
+    }
+
+    const status = kind === "success" ? "succeeded" : "failed";
+    // Mark terminal before the await so a concurrent completion (succeed racing
+    // succeed or fail) throws rather than appending a second outcome.
+    this.#completing.set(taskId, { status, data });
+    const lifecycle =
+      kind === "success"
+        ? TaskSucceeded.create({ taskId, data })
+        : TaskFailed.create({ taskId, data });
+    try {
+      await this.#log.append([lifecycle, outcomeDef.create(parsed.data)], {
+        origin: SERVICE_ORIGIN,
+        taskId,
+        correlationId: task.correlationId,
+        pipelineId: task.pipelineId,
+      });
+    } catch (err) {
+      // The append never landed, so the task is still open — withdraw the mark
+      // rather than leaving it wedged behind a completion that doesn't exist.
+      this.#completing.delete(taskId);
+      throw err;
+    }
+
+    this.#wakeWaiters(taskId, { status, data });
+    await this.#abandonAsks(taskId, status);
+  }
+
+  // A completed task's outcome makes its questions moot, so each ask still open
+  // against it is failed through its own `onFail`, releasing anyone waiting on
+  // it rather than leaving a human to answer into the void.
+  async #abandonAsks(
+    parentTaskId: string,
+    status: "succeeded" | "failed",
+  ): Promise<void> {
+    const asks = this.#board.query({
+      taskType: ASK_TASK_TYPE,
+      fields: { parentTaskId },
+    });
+    const reason = `Task "${parentTaskId}" ${status} before the questions were answered.`;
+    for (const ask of asks) {
+      if (isTerminal(ask.status) || this.#completing.has(ask.taskId)) continue;
+      try {
+        await this.#complete(ask.taskId, { reason }, "fail");
+      } catch (err) {
+        // The parent's outcome is already recorded, so an ask that cannot be
+        // failed — one completed concurrently, say — must not undo it.
+        const message = err instanceof Error ? err.message : String(err);
+        this.#warn(
+          `Failed to abandon ask "${ask.taskId}" for task "${parentTaskId}": ${message}`,
+        );
+      }
+    }
+  }
+
+  #requireNonTerminal(taskId: string): TaskState {
+    const task = this.#board.get(taskId);
+    if (task === undefined) throw new UnknownTask(taskId);
+    const terminal =
+      this.#completing.get(taskId)?.status ??
+      (isTerminal(task.status) ? task.status : undefined);
+    if (terminal !== undefined) throw new TaskAlreadyTerminal(taskId, terminal);
+    return task;
+  }
+
+  // The outcome of a completed task, or undefined while it is still open. The
+  // in-process entry covers the window before the fold reflects the completion.
+  #outcomeOf(task: TaskState): TaskOutcome | undefined {
+    const completing = this.#completing.get(task.taskId);
+    if (completing !== undefined) return completing;
+    if (!isTerminal(task.status)) return undefined;
+    return { status: task.status, data: task.data ?? {} };
+  }
+
+  #outcomeEvent(task: TaskState, outcome: "onSuccess" | "onFail") {
+    const def = this.#registry.taskDefOf(task.taskType);
+    if (def === undefined) throw new UnregisteredTaskType(task.taskType);
+    return def[outcome];
+  }
+
+  #pruneClaimed(): void {
+    for (const id of this.#claimed) {
+      if (this.#board.get(id)?.status !== "pending") this.#claimed.delete(id);
+    }
+  }
+
+  // Drops the in-process completion bridge once the board's fold has caught up.
+  #pruneCompleting(): void {
+    for (const id of this.#completing.keys()) {
+      if (isTerminal(this.#board.get(id)?.status ?? "pending")) {
+        this.#completing.delete(id);
+      }
+    }
+  }
+
+  #serializeClaim<T>(fn: () => Promise<T>): Promise<T> {
+    const result = this.#claimQueue.then(fn);
+    this.#claimQueue = result.then(
+      () => {},
+      () => {},
+    );
+    return result;
+  }
+
+  #waitersFor(taskId: string): Set<Waiter> {
+    let waiters = this.#waiters.get(taskId);
+    if (waiters === undefined) {
+      waiters = new Set();
+      this.#waiters.set(taskId, waiters);
+    }
+    return waiters;
+  }
+
+  #wakeWaiters(taskId: string, result: WaitResult): void {
+    const waiters = this.#waiters.get(taskId);
+    if (waiters === undefined) return;
+    for (const waiter of [...waiters]) waiter(result);
+  }
+}

@@ -4,24 +4,28 @@ import { buildEventRegistry, event, type Envelope } from "../../src/event.js";
 import { EventLog } from "../../src/event-log.js";
 import {
   bindTasks,
+  buildTaskRegistry,
   installRuntime,
   uninstallRuntime,
   type DispatchResult,
   type TaskTypeRegistry,
 } from "../../src/runtime.js";
+import {
+  askTask,
+  ASK_TASK_TYPE,
+  taskLifecycleEvents,
+  TaskDispatched,
+} from "../../src/system/index.js";
 import { TaskBoard } from "../../src/task-board.js";
-import { taskEvents, TaskDispatched } from "../../src/task-events.js";
 import { task, type TaskDef } from "../../src/task.js";
 import { MemoryStore } from "../helpers/memory-store.js";
 
 const Rebased = event("Rebased", z.object({ ok: z.boolean() }));
-const NeedsInfo = event("NeedsInfo", z.object({ question: z.string() }));
 const Failed = event("Failed", z.object({ reason: z.string() }));
 
 const rebase = task({
   input: z.object({ owner: z.string(), repo: z.string() }),
   onSuccess: Rebased,
-  onAsk: NeedsInfo,
   onFail: Failed,
 });
 
@@ -29,7 +33,6 @@ const rebase = task({
 const unregistered = task({
   input: z.object({ n: z.number() }),
   onSuccess: Rebased,
-  onAsk: NeedsInfo,
   onFail: Failed,
 });
 
@@ -52,7 +55,10 @@ describe("dispatch", () => {
   }
 
   beforeEach(async () => {
-    log = new EventLog({ store: new MemoryStore(), registry: buildEventRegistry(taskEvents) });
+    log = new EventLog({
+      store: new MemoryStore(),
+      registry: buildEventRegistry(taskLifecycleEvents),
+    });
     board = new TaskBoard({ log });
     await board.start();
     installRuntime({ log, taskBoard: board, registry });
@@ -131,5 +137,31 @@ describe("dispatch", () => {
     uninstallRuntime();
     const tasks = bindTasks({ rebase }, { origin: "pipeline:x", pipelineId: "p-1" });
     expect(() => tasks.rebase({ owner: "acme", repo: "web" })).toThrow(/no orchid runtime/);
+  });
+});
+
+describe("buildTaskRegistry", () => {
+  test("resolves a config task in both directions", () => {
+    const taskRegistry = buildTaskRegistry({ rebase });
+    expect(taskRegistry.taskTypeOf(rebase)).toBe("rebase");
+    expect(taskRegistry.taskDefOf("rebase")).toBe(rebase);
+  });
+
+  test("resolves the ask task without the user declaring it", () => {
+    const taskRegistry = buildTaskRegistry({ rebase });
+    expect(taskRegistry.taskDefOf(ASK_TASK_TYPE)).toBe(askTask);
+    expect(taskRegistry.taskTypeOf(askTask)).toBe(ASK_TASK_TYPE);
+    // Also with a config that declares no tasks at all.
+    expect(buildTaskRegistry().taskDefOf(ASK_TASK_TYPE)).toBe(askTask);
+  });
+
+  test("a task type in the reserved namespace is rejected", () => {
+    expect(() => buildTaskRegistry({ [ASK_TASK_TYPE]: rebase })).toThrow(/reserved/);
+    expect(() => buildTaskRegistry({ "orchid.mine": rebase })).toThrow(/reserved/);
+  });
+
+  test("a config key for a reserved definition does not become its task type", () => {
+    const taskRegistry = buildTaskRegistry({ myAsk: askTask });
+    expect(taskRegistry.taskTypeOf(askTask)).toBe(ASK_TASK_TYPE);
   });
 });

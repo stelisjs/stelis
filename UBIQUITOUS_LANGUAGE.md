@@ -14,7 +14,7 @@
 | **Participant**  | Anything that folds the Log into state and emits Events                                          | Worker, consumer, subscriber |
 | **Projection**   | State derived by folding Events through a pure reducer                                           | View model, read model, cache |
 | **System event** | An Event the framework emits itself (`orchid.*` namespace) recording lifecycle facts             | Internal event, meta event  |
-| **Registry**     | The config's declared record of Events and Tasks — what may be appended and dispatched           | Schema list                 |
+| **Registry**     | The record of Events and Tasks — what may be appended and dispatched: the config's declarations plus the System events and System tasks the framework registers itself | Schema list |
 
 ## Lineage
 
@@ -30,10 +30,11 @@
 | -------------------- | --------------------------------------------------------------------------------------------- | --------------------- |
 | **Task**             | An external work item: a contract (input schema + Outcome events) fulfilled by an outside process | Job, handler          |
 | **Claim**            | Atomically taking responsibility for a pending Task                                            | Lock, assign          |
-| **Ask**              | A blocking question from an Agent session to a human, tied to a Task                           | Clarification         |
-| **Answer**           | The human response that resolves an Ask                                                        | Reply                 |
+| **System task**      | A Task the framework defines and registers itself, under the reserved `orchid.*` namespace, and that a user never declares in config. The Ask is today's only one | Internal task, meta task |
+| **Ask**              | A built-in Task carrying questions from an Agent session to a human, dispatched against the Task that raised them | Clarification         |
+| **Answer**           | The human's response to an Ask, one value per question key, returned as the Ask's Outcome      | Reply                 |
 | **Outcome**          | The terminal completion of a Task — success or failure — announced by its Outcome event        | Result                |
-| **Outcome event**    | The user-defined Event a Task emits on completion or Ask                                       | Callback event        |
+| **Outcome event**    | The user-defined Event a Task emits on completion                                              | Callback event        |
 | **Agent session**    | An external LLM session working a claimed Task, reporting back through the CLI                 | Bot, worker           |
 | **Orphaned outcome** | An Outcome whose Pipeline instance no longer exists; the work is kept, a human re-triggers     | Lost result           |
 | **Code checkpoint**  | The before/after snapshot of a Target repository's changed files tied to a Task                | Diff, snapshot        |
@@ -63,8 +64,9 @@
 - A **Pipeline instance** is spawned by exactly one **Trigger** Event and is backed by exactly one **Actor**
 - A **Task** is dispatched by at most one **Pipeline instance** — or none (a standalone Task)
 - A **Task** dispatched from a **Pipeline instance** carries **Dispatch metadata** it assembles from its context and the current event; a standalone **Task** passes none and becomes a root Event
-- A **Task** declares one **Outcome event** per outcome kind (success / ask / fail)
-- An **Ask** belongs to exactly one **Task**; a Task has at most one open **Ask**, and completing the Task cancels it
+- A **Task** declares one **Outcome event** per outcome kind (success / fail)
+- An **Ask** is a **Task** naming the Task that raised it as its parent; a Task's **Outcome** abandons any Ask still pending against it
+- One **Ask** carries as many questions as the **Agent session** can pose at once; questions whose wording depends on an **Answer** go in a later Ask
 - A **Code checkpoint** belongs to exactly one **Task** and one **Target repository**, in phases (claim, success/fail) measured from its **Base SHA**
 - A **Feeder**, a **Pipeline instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
 - The **Log** is history to replay; the **Bus** is live delivery — nothing is delivered *from* the Log

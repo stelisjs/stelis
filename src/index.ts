@@ -25,23 +25,15 @@ export type {
   PipelineDef,
   FeederDef,
 } from "./config.js";
-export { task } from "./task.js";
+export { task, isReservedTaskType, RESERVED_TASK_PREFIX } from "./task.js";
 export type { TaskDef, TaskSpec } from "./task.js";
-export {
-  taskEvents,
-  TASK_EVENT_TYPES,
-  TaskDispatched,
-  TaskClaimed,
-  TaskAskPending,
-  TaskAnswered,
-  TaskSucceeded,
-  TaskFailed,
-} from "./task-events.js";
+// The system tasks and events, plus the aggregates that register them. A new
+// system task is exported from here by adding it inside `src/system/`.
+export * from "./system/index.js";
 export { foldTask, TaskBoard } from "./task-board.js";
 export type {
   TaskState,
   TaskStatus,
-  OpenAsk,
   TaskMap,
   TaskFilter,
   TaskBoardOptions,
@@ -57,3 +49,20 @@ export type {
   ReadThenLiveOptions,
   Subscriber,
 } from "./event-log.js";
+export { TaskService } from "./task-service.js";
+export type {
+  TaskServiceOptions,
+  TaskDefRegistry,
+  ClaimRequest,
+  ClaimedTask,
+  WaitOptions,
+  WaitResult,
+  TaskOutcome,
+} from "./task-service.js";
+export {
+  NoPendingTask,
+  UnknownTask,
+  UnregisteredTaskType,
+  TaskAlreadyTerminal,
+  CompletionValidationError,
+} from "./errors.js";

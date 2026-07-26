@@ -48,7 +48,6 @@ describe("loadConfig", () => {
     const unregistered = task({
       input: z.object({}),
       onSuccess: event("Unregistered", z.object({})),
-      onAsk: event("UnregisteredAsk", z.object({})),
       onFail: event("UnregisteredFail", z.object({})),
     });
     expect(loaded.taskTypeOf(unregistered)).toBeUndefined();
@@ -106,6 +105,15 @@ describe("loadConfig", () => {
     );
     await expect(loadConfig(fixture("duplicate-task"))).rejects.toThrow(
       /shipOrder.*alsoShipOrder|alsoShipOrder.*shipOrder/,
+    );
+  });
+
+  test("rejects a task key in the reserved namespace", async () => {
+    await expect(loadConfig(fixture("reserved-task"))).rejects.toThrow(
+      ConfigError,
+    );
+    await expect(loadConfig(fixture("reserved-task"))).rejects.toThrow(
+      /orchid\.ask.*reserved|reserved.*orchid\.ask/,
     );
   });
 });

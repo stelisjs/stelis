@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "./event.js";
-import type { TaskDef } from "./task.js";
+import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "./task.js";
 
 // Opaque to the loader; the pipeline and feeder APIs are TBD.
 export type PipelineDef = Record<string, unknown>;
@@ -96,6 +96,13 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
 
   const taskTypes = new Map<TaskDef, string>();
   for (const [type, def] of Object.entries(resolved.tasks)) {
+    if (isReservedTaskType(type)) {
+      throw new ConfigError(
+        `Task "${type}" in config at "${configPath}" uses the reserved ` +
+          `"${RESERVED_TASK_PREFIX}" namespace, which belongs to the tasks Orchid ships. ` +
+          `Rename the entry in \`tasks\`.`,
+      );
+    }
     if (taskTypes.has(def)) {
       throw new ConfigError(
         `Task "${type}" in config at "${configPath}" reuses the same definition as ` +

@@ -1,9 +1,17 @@
 import { uuidv7 } from "uuidv7";
 import type { z } from "zod";
 import type { EventLog } from "./event-log.js";
+import { systemTasks, TaskDispatched } from "./system/index.js";
 import type { TaskBoard } from "./task-board.js";
-import { TaskDispatched } from "./task-events.js";
-import { dispatchTask, setDispatch, type DispatchMetadata, type TaskDef } from "./task.js";
+import {
+  dispatchTask,
+  isReservedTaskType,
+  setDispatch,
+  RESERVED_TASK_PREFIX,
+  type DispatchMetadata,
+  type TaskDef,
+} from "./task.js";
+import type { TaskDefRegistry } from "./task-service.js";
 
 export type { DispatchMetadata } from "./task.js";
 
@@ -11,6 +19,41 @@ export type { DispatchMetadata } from "./task.js";
 // on a dispatch. `LoadedConfig` satisfies this shape.
 export interface TaskTypeRegistry {
   taskTypeOf(def: TaskDef): string | undefined;
+}
+
+// Both directions of the task registry: def→type for a dispatch, type→def for
+// the outcome schemas a completion validates against.
+export interface TaskRegistry extends TaskTypeRegistry, TaskDefRegistry {}
+
+/**
+ * Builds the registry the runtime and the {@link TaskService} read: the tasks in
+ * `config.tasks` plus the system tasks. A `config.tasks` key in the reserved
+ * namespace is rejected, so a reserved type always resolves to the definition
+ * Orchid ships.
+ */
+export function buildTaskRegistry(tasks: Record<string, TaskDef> = {}): TaskRegistry {
+  const byType = new Map<string, TaskDef>();
+  const byDef = new Map<TaskDef, string>();
+
+  for (const [taskType, def] of Object.entries(tasks)) {
+    if (isReservedTaskType(taskType)) {
+      throw new Error(
+        `Task type "${taskType}" is reserved: the "${RESERVED_TASK_PREFIX}" namespace ` +
+          `belongs to the tasks Orchid ships. Rename the entry in \`config.tasks\`.`,
+      );
+    }
+    byType.set(taskType, def);
+    byDef.set(def, taskType);
+  }
+  for (const [taskType, def] of Object.entries(systemTasks)) {
+    byType.set(taskType, def);
+    byDef.set(def, taskType);
+  }
+
+  return {
+    taskTypeOf: (def) => byDef.get(def),
+    taskDefOf: (taskType) => byType.get(taskType),
+  };
 }
 
 export interface Runtime {

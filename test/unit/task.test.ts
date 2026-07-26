@@ -4,13 +4,11 @@ import { event } from "../../src/event.js";
 import { setDispatch, task, type DispatchHook } from "../../src/task.js";
 
 const Shipped = event("Shipped", z.object({ trackingId: z.string() }));
-const NeedsInfo = event("NeedsInfo", z.object({ question: z.string() }));
 const Failed = event("Failed", z.object({ reason: z.string() }));
 
 const shipOrder = task({
   input: z.object({ orderId: z.string(), amount: z.number() }),
   onSuccess: Shipped,
-  onAsk: NeedsInfo,
   onFail: Failed,
 });
 
@@ -22,7 +20,6 @@ describe("definition", () => {
   test("carries the input schema and outcome events", () => {
     expect(shipOrder.input).toBeDefined();
     expect(shipOrder.onSuccess).toBe(Shipped);
-    expect(shipOrder.onAsk).toBe(NeedsInfo);
     expect(shipOrder.onFail).toBe(Failed);
   });
 });
@@ -45,7 +42,6 @@ describe("dispatch", () => {
     const withDefault = task({
       input: z.object({ orderId: z.string(), amount: z.number().default(1) }),
       onSuccess: Shipped,
-      onAsk: NeedsInfo,
       onFail: Failed,
     });
     withDefault({ orderId: "o1" });

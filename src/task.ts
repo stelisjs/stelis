@@ -6,7 +6,6 @@ import type { EventDef } from "./event.js";
 export interface TaskSpec<Input extends z.ZodObject = z.ZodObject> {
   input: Input;
   onSuccess: EventDef;
-  onAsk: EventDef;
   onFail: EventDef;
 }
 
@@ -16,8 +15,16 @@ export interface TaskDef<Input extends z.ZodObject = z.ZodObject> {
   (input: z.infer<Input>): unknown;
   readonly input: Input;
   readonly onSuccess: EventDef;
-  readonly onAsk: EventDef;
   readonly onFail: EventDef;
+}
+
+// The task-type namespace Orchid owns: the types of the tasks it ships itself.
+// A config `tasks` key may not use it, and an unfiltered claim skips these types
+// so work meant for a human is only taken by naming its type.
+export const RESERVED_TASK_PREFIX = "orchid.";
+
+export function isReservedTaskType(taskType: string): boolean {
+  return taskType.startsWith(RESERVED_TASK_PREFIX);
 }
 
 // Lineage a scope-bound registry stamps onto a dispatch (see `bindTasks`). A

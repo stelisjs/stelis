@@ -99,8 +99,8 @@ export const BranchRebased = event("BranchRebased", z.object({
   summary: z.string().optional(),   // agent fills this via --data
 }));
 
-// also: LintPassed/LintFailed, TestsPassed/TestsFailed, HumanDecisionRequested,
-// HumanRespondedToAgent, ReadyForReview, PipelineFailed, AgentSessionFailed ...
+// also: LintPassed/LintFailed, TestsPassed/TestsFailed, ReadyForReview,
+// PipelineFailed, AgentSessionFailed ...
 
 // helpers you get back:
 //   IssueReady.create(payload)   typed constructor (validates)
@@ -110,10 +110,9 @@ export const BranchRebased = event("BranchRebased", z.object({
 storage: one append-only postgres `events` table (global position, type, payload jsonb,
 metadata jsonb). single global log, no per-entity streams in v0. the schema is
 auto-created on first start. task lifecycle transitions are events too, in a reserved
-namespace: `orchid.TaskDispatched`, `orchid.TaskClaimed`, `orchid.TaskAskPending`,
-`orchid.TaskAnswered`, `orchid.TaskSucceeded`, `orchid.TaskFailed`,
-`orchid.CodeCheckpointed` — so the task board is just a fold over the log and survives
-restarts. event schema versioning is out of
+namespace: `orchid.TaskDispatched`, `orchid.TaskClaimed`, `orchid.TaskSucceeded`,
+`orchid.TaskFailed`, `orchid.CodeCheckpointed` — so the task board is just a fold over the
+log and survives restarts. event schema versioning is out of
 scope for v0.
 
 ## tasks
@@ -126,7 +125,7 @@ session a human launched) completes it through the cli.
 // tasks/tasks.ts
 import { task } from "event-orchid";
 import { z } from "zod";
-import { AgentSessionStopped, AgentSessionFailed, HumanDecisionRequested,
+import { AgentSessionStopped, AgentSessionFailed,
          BranchRebased, BranchImplemented, LintPassed, LintFailed } from "../events/events.ts";
 
 // every task is defined the same way: an input schema + the events its outcomes
@@ -145,7 +144,6 @@ export const rebase = task({
   input: agentInput("rebase current branch to main. resolve conflicts. if a human " +
                     "decision is needed use `orchid ask`. when done use `orchid success`."),
   onSuccess: BranchRebased,          // <- this is how the pipeline hears the right event
-  onAsk: HumanDecisionRequested,
   onFail: AgentSessionFailed,
 });
 
@@ -153,14 +151,12 @@ export const implementBranch = task({
   input: agentInput("implement the github issue. use gh cli for context. ask via " +
                     "`orchid ask`, finish via `orchid success`."),
   onSuccess: BranchImplemented,
-  onAsk: HumanDecisionRequested,
   onFail: AgentSessionFailed,
 });
 
 export const lint = task({
   input: agentInput("run the linter, fix what it flags."),
   onSuccess: LintPassed,
-  onAsk: HumanDecisionRequested,
   onFail: LintFailed,
 });
 ```
@@ -171,8 +167,9 @@ export const lint = task({
   re-bound to its scope), so `tasks.rebase({...})` also stamps `pipelineId`/`correlationId`/`origin`/
   `causationId` (see pipelines). the binding rides the injected `tasks` — an explicit argument the
   action receives.
-- **lifecycle**: `pending → (claim) → running → (ask) → awaiting_human → (answer) →
-  running → succeeded | failed`. no `maxWorkers` in v0 — launches are manual, the human
+- **lifecycle**: `pending → (claim) → running → succeeded | failed`. asking a human is not a
+  state of the asking task — an ask is itself a task (see agent flow), so the asker stays
+  `running` while it waits. no `maxWorkers` in v0 — launches are manual, the human
   is the scheduler.
 - **outcome payload** = `{ ...task.input, ...agentData }` validated against the outcome
   event's schema. if validation fails the cli exits non-zero with the zod error so the
@@ -196,6 +193,10 @@ selection + claim happen server-side in one atomic request, so two humans runnin
 `orchid claude` at the same moment can't grab the same task. `orchid tasks` accepts the
 same filters.
 
+an unfiltered claim only ever takes your own task types. asks are tasks too, but they live
+under the reserved `orchid.ask` type and are skipped unless asked for by name — so a polling
+agent can't pick up a question that was meant for a human.
+
 **git context**: when run inside a git repository, `claim`/`claude` infer `owner`/`repo`
 (from the origin remote) and `branch` (current branch) as filters automatically. explicit
 flags that conflict with the inferred values are an error — no silent override. inferred
@@ -205,17 +206,29 @@ value, so task types without repo fields still match.
 inside the session the agent uses:
 
 ```
-orchid ask --task t-91 "conflict in x.ts, keep both branches?" --context "..."
-orchid wait t-91                      # resume waiting if the previous call timed out
+orchid ask --task t-91 --q keep="conflict in x.ts, keep both branches?"
+orchid ask --task t-91 --q keep="..." --q style="tabs or spaces?"   # one form, one round trip
+orchid wait t-104                     # resume waiting if the previous call timed out
 orchid success --task t-91 --data '{"summary": "rebased, 2 conflicts resolved"}'
 orchid fail --task t-91 --data '{"reason": "..."}'
 ```
 
-**ask is blocking**: it registers the question (emits the task's `onAsk` event) and then
-long-polls the orchid server until a human answers — on the dashboard, from any custom
-ui, or via `orchid answer t-91 "yes, keep both"`. the answer prints to stdout and the
-same session continues with its context intact. if the tool call times out, the ask is
-already registered server-side and `orchid wait` resumes the poll without re-asking.
+**an ask is a task.** `orchid ask` has the server dispatch the built-in ask task against
+t-91 and prints its id (say t-104); the agent then long-polls that task's outcome. a human
+picks it up like any other work — on the dashboard, from any custom ui, or via
+`orchid answer t-104 --keep "yes, keep both"`. the answers print to stdout and the same
+session continues with its context intact. if the tool call times out the ask task is
+already dispatched, so `orchid wait t-104` resumes the poll without re-asking.
+
+the ask carries the questions and nothing else. the background a human needs to answer is
+already in the log — the parent task's input and prompt, its claim, earlier asks and their
+answers, its code checkpoints — and a ui folds all of it, so the answer form shows the
+story rather than making the agent restate it.
+
+pose every question you can pose at once: they land as one form for the human instead of a
+drip of separate cards. a question whose wording depends on an earlier answer is just a
+later ask, which is why nothing needs to police "one question at a time" — a sequential
+agent can't outrun itself.
 
 **success/fail sequence**: the server rejects unknown or already-completed tasks (no
 double completion) but accepts completion from any non-terminal state — claiming is
@@ -223,8 +236,8 @@ bookkeeping, not a gate. on valid payload it atomically appends
 `orchid.TaskSucceeded { taskId, data }` followed by the outcome event (causation chained,
 `pipelineId` copied from the task) and the router delivers it to the pipeline actor. if
 the pipeline died in a restart, the events still land and the dashboard flags an orphaned
-outcome — the agent's work is never lost. completing a task with an open ask cancels the
-pending question.
+outcome — the agent's work is never lost. completing a task abandons any ask still pending
+against it, so nobody answers a question that no longer matters.
 
 ### code checkpoints
 
@@ -263,10 +276,11 @@ this repo's owner/repo/branch from git context. If it exits non-zero there is no
 right now — do nothing this round and keep looping; a task may appear later.
 Otherwise note the task id and generated prompt from its
 output, and spawn a subagent to carry out that prompt in this repository. If the subagent
-hits a question only a human can answer, run
-\`orchid ask --task <id> \"<question>\" --context \"<what the subagent tried>\"\` — it
-blocks until a human answers (if the call times out, resume with \`orchid wait <id>\`) —
-then pass the answer back to the subagent and let it continue. When the work is done and
+hits questions only a human can answer, run
+\`orchid ask --task <id> --q <key>=\"<question>\"\`
+with every outstanding question in the one call — it prints an ask id and blocks until a
+human answers (if the call times out, resume with \`orchid wait <ask-id>\`) —
+then pass the answers back to the subagent and let it continue. When the work is done and
 verified, run \`orchid success --task <id> --data '{...}'\` (fix and retry if schema
 validation rejects it); if it cannot be completed, run
 \`orchid fail --task <id> --data '{\"reason\": \"...\"}'\`. Handle one task per iteration."
@@ -424,22 +438,31 @@ reducer. the write side is a generic, schema-validated emit.
 ```tsx
 // ui/issues/src/App.tsx
 import { useProjection, useOrchid } from "event-orchid/react";
-import { HumanRespondedToAgent } from "../../events/events.ts";
 
+// open questions are just pending asks — a task type like any other, so the same
+// task events that drive the board also drive the question list.
 const issuesView = (state, e) => {
   switch (e.type) {
-    case "IssueReady":            return { ...state, issues: [...state.issues, e.payload] };
-    case "orchid.TaskAskPending": return { ...state, questions: [...state.questions, e.payload] };
-    default:                      return state;
+    case "IssueReady":         return { ...state, issues: [...state.issues, e.payload] };
+    case "orchid.TaskDispatched":
+      return e.payload.taskType === "orchid.ask"
+        ? { ...state, asks: [...state.asks, { id: e.payload.taskId, ...e.payload.input }] }
+        : state;
+    case "orchid.TaskSucceeded":
+    case "orchid.TaskFailed":
+      return { ...state, asks: state.asks.filter((a) => a.id !== e.payload.taskId) };
+    default:                   return state;
   }
 };
 
 function App() {
-  const state = useProjection(issuesView, { issues: [], questions: [] });
-  const { emit } = useOrchid();   // POST /api/events — any registered event, validated
+  const state = useProjection(issuesView, { issues: [], asks: [] });
+  // `emit` is the generic write path; answering an ask completes a task, so it goes
+  // through the task helper instead (lifecycle events are never emitted directly).
+  const { emit, succeed } = useOrchid();
   return <IssueBoard
     {...state}
-    onAnswer={(taskId, answer) => emit(HumanRespondedToAgent.create({ taskId, answer }))}
+    onAnswer={(askId, answers) => succeed(askId, { answers })}
   />;
 }
 ```
@@ -485,12 +508,12 @@ orchid feeder <path> [--server url]
 # agent-facing (http to the server)
 orchid claim  [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
 orchid claude [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
-orchid ask --task <id> "question" [--context "..."]
-orchid wait <task-id>
+orchid ask --task <id> --q <key>="question" [--q ...]
+orchid wait <ask-id>
 orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]
 orchid fail    --task <id> [--data '{...}'] [--code-checkpoint[=false]]
 
 # human-facing
-orchid answer <task-id> "answer"
+orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]
 orchid tasks [--type t] [--<field> value ...]
 ```

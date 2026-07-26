@@ -103,7 +103,6 @@ const rebase = task({
     context: z.string().optional(),
   }),
   onSuccess: BranchRebased,
-  onAsk: HumanDecisionRequested,
   onFail: AgentSessionFailed,
 });
 ```
@@ -112,11 +111,28 @@ const rebase = task({
   `TaskDispatched`. Imported directly it is unbound — a standalone, root event. Inside a pipeline
   action the injected `tasks` registry (`config.tasks` bound to the action's scope) stamps
   `pipelineId`/`causationId`/`correlationId`/`origin` automatically (§9).
-- **Lifecycle**: `pending → (claim) → running → (ask) → awaiting_human → (answer) → running
-→ succeeded | failed`.
+- **Lifecycle**: `pending → (claim) → running → succeeded | failed`. Asking a human is not a
+  state of the asking task — it is a second task (§8), so the asker stays `running` while it
+  waits.
 - **Task state = fold over system events in the log** (no tasks table):
-  `orchid.TaskDispatched / TaskClaimed / TaskAskPending / TaskAnswered / TaskSucceeded /
-TaskFailed`. Rebuilt at boot by replay; full audit trail for free.
+  `orchid.TaskDispatched / TaskClaimed / TaskSucceeded / TaskFailed`. Rebuilt at boot by
+  replay; full audit trail for free.
+- **One task ships with the framework**: the ask, registered under the reserved type
+  `orchid.ask` beside the user's `config.tasks` (users never declare it).
+  Input `{ parentTaskId, questions: Record<string, string> }`; `onSuccess`
+  `orchid.AskAnswered { parentTaskId, answers }`, `onFail`
+  `orchid.AskAbandoned { parentTaskId, reason }`. It is the one task orchid dispatches on a
+  participant's behalf (§8) — everything else about it is an ordinary task: it is claimed,
+  completed, filtered and folded like any other, and a human is simply the worker who takes
+  it. "Task t-91 needs a human" is therefore a query (`fields: { parentTaskId: "t-91" }`),
+  not a task status. Reserved `orchid.*` types are excluded from unfiltered claim selection
+  (§13) so an agent polling for work never picks up a question meant for a human. The ask's
+  **dispatch metadata** is the server as origin plus the parent's **correlation**, and nothing
+  else: the ask joins the parent's **story** without becoming the pipeline's work item —
+  outcomes reach a pipeline instance by `pipelineId` (§9), and the ask carries none. That
+  shared **story** is also why the ask carries no background field: a UI folds the Log, so the
+  parent's input, its claim, earlier asks and their answers and its **code checkpoints** are
+  all already in reach of whoever renders the question (§11).
 - **Outcome payload = `{ ...task.input, ...agentData }`** validated against the outcome
   event's schema. On validation failure the CLI exits non-zero with the zod error **returned
   to the agent** (task state unchanged, diagnostic event on the bus) so the agent can retry
@@ -138,13 +154,15 @@ TaskFailed`. Rebuilt at boot by replay; full audit trail for free.
 4. Live bus fans out: task board updates; router delivers the outcome event to the pipeline
    actor. Dead pipeline (post-restart) → events still land, dashboard flags an orphaned
    outcome, CLI still exits 0.
-5. Completing a task with an open ask **cancels the pending question**.
+5. Any ask still pending against the task is **abandoned** (failed via its own `onFail`), so a
+   human is never left answering a question whose task is already done.
 
 ## 7b. Code checkpoints
 
 `--code-checkpoint` on `claim`/`claude` and `success`/`fail` — **default `true` inside a git
-repo**, inapplicable outside, disable with `--code-checkpoint=false`. Purpose: UIs get full
-before/after file contents for a task's changes without git access.
+repo**, inapplicable outside and inapplicable to system tasks, disable with
+`--code-checkpoint=false`. Purpose: UIs get full before/after file contents for a task's changes
+without git access.
 
 - **At claim**: CLI captures `baseSha` (HEAD) + already-dirty files (staged/unstaged/untracked)
   with working contents, uploads via multipart HTTP; server stores under the orchid project's
@@ -167,11 +185,17 @@ before/after file contents for a task's changes without git access.
 - `orchid claude <task-id>` = claim + exec the interactive `claude` CLI with a generated prompt
   (task prompt + input + reporting instructions). `orchid claim <task-id>` supports
   bring-your-own-session.
-- **Blocking ask**: `orchid ask --task <id> "question" [--context …]` registers the question
-  (emits via `onAsk`), then long-polls until answered; the answer prints to stdout and the same
-  session continues. **Resumable**: if the tool call times out, `orchid wait <task-id>` resumes
-  the poll without re-asking (the generated prompt instructs agents to do this).
-- Humans answer via dashboard or `orchid answer <task-id> "answer"`.
+- **An ask is a task.** `orchid ask --task <id> --q <key>="question" [--q …]` has
+  the server dispatch the built-in ask task against `<id>`, then long-polls its outcome; the
+  answers print to stdout and the same session continues. Several `--q` flags pose several
+  questions in one ask — one form for the human, one round trip for the agent. A question whose
+  wording depends on an earlier answer is simply a later ask.
+  **Resumable**: if the tool call times out, `orchid wait <ask-id>` resumes the poll without
+  re-asking (the generated prompt instructs agents to do this).
+- The agent never dispatches a task itself — `orchid ask` is a fixed endpoint, so the
+  agent-facing CLI stays as narrow as it is today (§13).
+- Humans answer by completing the ask like any other task: the dashboard's answer form, or
+  `orchid answer <ask-id> --<key> "answer"` as sugar over `orchid success`.
 - **Worker-loop pattern** (documented example, no new machinery): a human starts one claude
   session with `/loop 1m` that each iteration runs `orchid claim` (git-context filtered),
   spawns a subagent to do the claimed work, relays `ask`/`wait` answers to it, and reports
@@ -284,21 +308,22 @@ orchid feeder <path> [--server url]                      run a feeder standalone
 # agent-facing (HTTP to config.port)
 orchid claim  [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
 orchid claude [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
-orchid ask --task <id> "question" [--context "..."]
-orchid wait <task-id>
+orchid ask --task <id> --q <key>="question" [--q ...]
+orchid wait <ask-id>
 orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]
 orchid fail    --task <id> [--data '{...}'] [--code-checkpoint[=false]]
 
 # human-facing
-orchid answer <task-id> "answer"
+orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]
 orchid tasks [--type t] [--<field> value ...]
 ```
 
-**Task selection**: with no id, `claim`/`claude` take the oldest pending task (FIFO). `--type`
-filters by the task's key in the config `tasks` registry; any other flag is a generic equality
-filter on task input fields. Selection + claim are one atomic server-side request
-(`POST /api/tasks/claim`) so concurrent claims can't race. `orchid tasks` accepts the same
-filters.
+**Task selection**: with no id, `claim`/`claude` take the oldest pending task (FIFO) whose type
+is not reserved — `orchid.*` types (today just `orchid.ask`) are work for a human, so taking one
+means naming it. `--type` filters by the task's key in the config `tasks` registry; any other
+flag is a generic equality filter on task input fields. Selection + claim are one atomic
+server-side request (`POST /api/tasks/claim`) so concurrent claims can't race. `orchid tasks`
+accepts the same filters and hides nothing.
 
 **Git context inference**: inside a git repository, `claim`/`claude` infer `owner`/`repo`
 (origin remote) and `branch` (current branch) as filters. Explicit flags conflicting with
@@ -318,8 +343,8 @@ Both live in `templates/`, bundled into the package:
 - **`minimal` (default)**: timer feeder emitting `Tick`, one agent task, a two-state pipeline,
   tiny UI, postgres compose. Zero external setup; runs immediately.
 - **`dev-workflow`**: the product story. Events (`IssueReady`, `BranchImplemented`,
-  `BranchRebased`, `LintPassed/Failed`, `TestsPassed/Failed`, `HumanDecisionRequested`,
-  `HumanRespondedToAgent`, `ReadyForReview`, `PipelineFailed`); `implementBranch`/`rebase`/`lint`/`test`
+  `BranchRebased`, `LintPassed/Failed`, `TestsPassed/Failed`, `ReadyForReview`,
+  `PipelineFailed`); `implementBranch`/`rebase`/`lint`/`test`
   tasks; the `finishBranch` pipeline from the
   sketch; `githubWatcher` feeder (polls issues labeled "orchid" via `gh`/`GITHUB_TOKEN`,
   seen-set rebuilt from history); `ui/issues` React app; README with the golden path

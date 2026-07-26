@@ -1,28 +1,14 @@
 import type { Envelope } from "./event.js";
 import type { EventLog } from "./event-log.js";
 import {
-  TaskAnswered,
-  TaskAskPending,
   TaskClaimed,
   TaskDispatched,
   TaskFailed,
   TaskSucceeded,
-  TASK_EVENT_TYPES,
-} from "./task-events.js";
+  TASK_LIFECYCLE_EVENT_TYPES,
+} from "./system/index.js";
 
-export type TaskStatus =
-  | "pending"
-  | "running"
-  | "awaiting_human"
-  | "succeeded"
-  | "failed";
-
-// A question raised via the task's `onAsk` event, awaiting a human answer.
-export interface OpenAsk {
-  question: string;
-  context?: string;
-  askedAt: Date;
-}
+export type TaskStatus = "pending" | "running" | "succeeded" | "failed";
 
 // The folded state of a single task: everything derivable from its lifecycle
 // events. Immutable — the fold replaces a task's entry rather than mutating it.
@@ -30,17 +16,12 @@ export interface TaskState {
   taskId: string;
   taskType: string;
   input: Record<string, unknown>;
-  prompt?: string;
-  context?: string;
   pipelineId?: string;
   correlationId: string;
   dispatchedAt: Date;
   // Global log position of the dispatch event — the FIFO ordering key.
   dispatchPosition: number;
   status: TaskStatus;
-  openAsk?: OpenAsk;
-  // The most recent human answer, once an ask has been answered.
-  answer?: string;
   // Payload of the terminal event, present once the task is succeeded/failed.
   data?: Record<string, unknown>;
 }
@@ -77,8 +58,6 @@ export function foldTask(
       taskId,
       taskType: event.payload.taskType,
       input: event.payload.input,
-      prompt: event.payload.prompt,
-      context: event.payload.context,
       pipelineId: event.pipelineId,
       correlationId: event.correlationId,
       dispatchedAt: event.timestamp,
@@ -99,51 +78,22 @@ export function foldTask(
     });
   }
 
-  if (TaskAskPending.is(event)) {
-    return transition(state, event, event.payload.taskId, warn, (task) => {
-      if (task.openAsk !== undefined) {
-        warn(
-          `Ignoring ${event.type} for task "${task.taskId}": an ask is already open.`,
-        );
-        return task;
-      }
-      return {
-        ...task,
-        status: "awaiting_human",
-        openAsk: {
-          question: event.payload.question,
-          context: event.payload.context,
-          askedAt: event.timestamp,
-        },
-      };
-    });
-  }
-
-  if (TaskAnswered.is(event)) {
-    return transition(state, event, event.payload.taskId, warn, (task) => {
-      if (task.openAsk === undefined) {
-        warn(
-          `Ignoring ${event.type} for task "${task.taskId}": no open ask.`,
-        );
-        return task;
-      }
-      const { openAsk: _cleared, ...rest } = task;
-      return { ...rest, status: "running", answer: event.payload.answer };
-    });
-  }
-
-  // Terminal events fold from any non-terminal state and clear any open ask —
-  // completion cancels the pending question. Double completion is ignored.
+  // Terminal events fold from any non-terminal state; double completion is
+  // ignored.
   if (TaskSucceeded.is(event)) {
-    return transition(state, event, event.payload.taskId, warn, (task) =>
-      terminate(task, "succeeded", event.payload.data),
-    );
+    return transition(state, event, event.payload.taskId, warn, (task) => ({
+      ...task,
+      status: "succeeded",
+      data: event.payload.data,
+    }));
   }
 
   if (TaskFailed.is(event)) {
-    return transition(state, event, event.payload.taskId, warn, (task) =>
-      terminate(task, "failed", event.payload.data),
-    );
+    return transition(state, event, event.payload.taskId, warn, (task) => ({
+      ...task,
+      status: "failed",
+      data: event.payload.data,
+    }));
   }
 
   return state;
@@ -171,15 +121,6 @@ function transition(
   }
   const next = update(task);
   return next === task ? state : replace(state, next);
-}
-
-function terminate(
-  task: TaskState,
-  status: "succeeded" | "failed",
-  data: Record<string, unknown>,
-): TaskState {
-  const { openAsk: _cleared, ...rest } = task;
-  return { ...rest, status, data };
 }
 
 function replace(state: TaskMap, task: TaskState): TaskMap {
@@ -273,7 +214,7 @@ export class TaskBoard {
       else signal.addEventListener("abort", () => controller.abort(), { once: true });
     }
 
-    for await (const event of this.#log.read({ types: [...TASK_EVENT_TYPES] })) {
+    for await (const event of this.#log.read({ types: [...TASK_LIFECYCLE_EVENT_TYPES] })) {
       this.#apply(event);
     }
 
@@ -286,7 +227,7 @@ export class TaskBoard {
 
   async #follow(signal: AbortSignal): Promise<void> {
     const events = this.#log.readThenLive({
-      types: [...TASK_EVENT_TYPES],
+      types: [...TASK_LIFECYCLE_EVENT_TYPES],
       fromPosition: this.#position,
       signal,
     });
