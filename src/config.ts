@@ -3,10 +3,10 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "./event.js";
+import type { PipelineDef } from "./pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "./task.js";
 
-// Opaque to the loader; the pipeline and feeder APIs are TBD.
-export type PipelineDef = Record<string, unknown>;
+// Opaque to the loader; the feeder API is TBD.
 export type FeederDef = Record<string, unknown>;
 
 // The default port `orchid start` serves on when a project omits `port`.

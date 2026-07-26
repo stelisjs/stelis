@@ -1,5 +1,4 @@
 // Public API barrel for `event-orchid`.
-// Populated TBD (task(), definePipeline, …).
 export { event, buildEventRegistry } from "./event.js";
 export type {
   EventDef,
@@ -22,7 +21,6 @@ export type {
   OrchidConfig,
   ResolvedOrchidConfig,
   LoadedConfig,
-  PipelineDef,
   FeederDef,
 } from "./config.js";
 export { task, isReservedTaskType, RESERVED_TASK_PREFIX } from "./task.js";
@@ -49,6 +47,21 @@ export type {
   ReadThenLiveOptions,
   Subscriber,
 } from "./event-log.js";
+export { definePipeline } from "./pipeline.js";
+export type {
+  PipelineDef,
+  PipelineSpec,
+  PipelineSetup,
+  PipelineActionInjection,
+  PipelineEmit,
+} from "./pipeline.js";
+export { PipelineRouter, UNKNOWN_PIPELINE_NAME } from "./pipeline-router.js";
+export type {
+  PipelineRouterOptions,
+  PipelineInstance,
+  PipelineStatus,
+  OrphanedOutcome,
+} from "./pipeline-router.js";
 export { TaskService } from "./task-service.js";
 export type {
   TaskServiceOptions,
