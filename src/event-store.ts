@@ -1,3 +1,7 @@
+// Postgres persistence for the append-only log: the schema, the append (with
+// optimistic concurrency per stream) and the ordered read. Knows nothing of
+// envelopes or event definitions — it stores the rows it is handed.
+
 import type { Pool } from "pg";
 
 // A row ready to append: the store stamps no envelope fields;

@@ -1,3 +1,6 @@
+// The ask: the one task Orchid ships, for a question from a worker to the human
+// who can answer it, plus the events its outcomes emit.
+
 import { z } from "zod";
 import { systemEvent } from "../event.js";
 import { RESERVED_TASK_PREFIX, task } from "../task.js";

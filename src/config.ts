@@ -1,3 +1,6 @@
+// Loading a project's `config.ts`: what a project declares to Orchid, and the
+// validation and defaulting that turns it into the registries the runtime uses.
+
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";

@@ -1,3 +1,6 @@
+// `task()` — the contract for a work item done outside the process, and the one
+// dispatch path a call to it goes through.
+
 import type { z } from "zod";
 import type { EventDef } from "./event.js";
 

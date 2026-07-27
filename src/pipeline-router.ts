@@ -1,3 +1,7 @@
+// Where pipelines actually run: one actor spawned per trigger event, every event
+// carrying a live instance's `pipelineId` delivered into it, and the in-memory
+// instance registry the dashboard reads.
+
 import {
   createActor,
   type AnyActor,

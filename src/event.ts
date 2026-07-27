@@ -1,3 +1,6 @@
+// The event contract: the envelope Orchid stamps, the `event()` helper users
+// define name + payload with, and the registry every append is validated against.
+
 import type { z } from "zod";
 
 // The framework-owned envelope wrapping every stored event. Users define name +

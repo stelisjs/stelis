@@ -1,3 +1,6 @@
+// Task state as a fold over the lifecycle events — there is no tasks table. The
+// pure fold, plus the live board that replays it at boot and keeps it current.
+
 import { isDeepStrictEqual } from "node:util";
 import type { Envelope } from "./event.js";
 import type { EventLog } from "./event-log.js";

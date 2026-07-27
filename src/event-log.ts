@@ -1,3 +1,7 @@
+// The log every participant reads and writes: it stamps the envelope on append,
+// validates against the registry, replays history, and fans committed events out
+// to live subscribers.
+
 import { uuidv7 } from "uuidv7";
 import type { Envelope, EventRegistry, PendingEvent } from "./event.js";
 import { DEFAULT_STREAM } from "./event-store.js";

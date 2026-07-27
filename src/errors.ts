@@ -1,3 +1,6 @@
+// The errors the services throw. Typed rather than stringly so the HTTP layer can
+// map each to a status and a code without parsing messages.
+
 import type { z } from "zod";
 import type { TaskStatus } from "./task-board.js";
 

@@ -1,3 +1,7 @@
+// What makes a task call actually dispatch: the task registry both directions,
+// the dispatch hook installed at startup, and the scope binding that stamps a
+// pipeline's lineage onto the dispatches its actions make.
+
 import { uuidv7 } from "uuidv7";
 import type { z } from "zod";
 import type { EventLog } from "./event-log.js";

@@ -1,9 +1,9 @@
-import { z } from "zod";
-import { systemEvent } from "../event.js";
-
 // The system events recording each transition a task goes through. The task
 // board is a fold over these, so it survives restarts. `pipelineId`/correlation
 // live in the envelope, not the payload.
+
+import { z } from "zod";
+import { systemEvent } from "../event.js";
 
 // A task's arbitrary, already-validated input object.
 const inputObject = z.record(z.string(), z.unknown());

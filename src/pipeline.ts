@@ -1,3 +1,8 @@
+// `definePipeline`: a plain xstate machine plus the trigger that spawns an
+// instance of it. The `setup` wrapper here is what gives a named action its
+// `tasks` and `emit`, so an action can dispatch and announce without assembling
+// lineage by hand.
+
 import { setup as xstateSetup } from "xstate";
 import type {
   ActionArgs,
