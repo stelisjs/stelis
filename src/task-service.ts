@@ -1,3 +1,7 @@
+// The operations behind the task endpoints: listing, atomic claim, waiting on an
+// outcome, dispatching an ask, and the completion sequence. Reads task state from
+// the board, records every transition on the log.
+
 import {
   CompletionValidationError,
   NoPendingTask,
@@ -37,15 +41,19 @@ export interface TaskServiceOptions {
   warn?: WarningHook;
 }
 
-export interface ClaimRequest {
-  // Claim this specific task if it is pending; otherwise select the oldest
-  // pending task matching `type` and the filters.
-  taskId?: string;
+// The filters `orchid tasks` and claim selection share.
+export interface TaskQuery {
   type?: string;
   // Fields the task must declare with a matching value.
   strictFilters?: Record<string, unknown>;
   // Fields a task may omit but must not contradict.
   lenientFilters?: Record<string, unknown>;
+}
+
+export interface ClaimRequest extends TaskQuery {
+  // Claim this specific task if it is pending; otherwise select the oldest
+  // pending task matching `type` and the filters.
+  taskId?: string;
 }
 
 // The snapshot handed to a worker on a successful claim. Worker instructions
@@ -72,6 +80,13 @@ export interface TaskOutcome {
 // The result of a `waitForOutcome`: the task's outcome, or the wait elapsing so a
 // long-poll caller can re-enter.
 export type WaitResult = TaskOutcome | { status: "timeout" };
+
+// What a completion tells its caller: the instance the outcome event was
+// addressed to, so a caller that knows which instances are live can report an
+// outcome that landed with no actor to receive it.
+export interface CompletionResult {
+  pipelineId?: string;
+}
 
 type Waiter = (result: WaitResult) => void;
 
@@ -110,6 +125,23 @@ export class TaskService {
 
   async claim(request: ClaimRequest = {}): Promise<ClaimedTask> {
     return this.#serializeClaim(() => this.#claimNow(request));
+  }
+
+  /**
+   * Every task matching the filters, in FIFO order, whatever its status. Hides
+   * nothing claim selection would skip: a pending `orchid.ask` is listed like any
+   * other task, and is how a reader finds the questions open against a task.
+   */
+  list(query: TaskQuery = {}): TaskState[] {
+    return this.#matching(query);
+  }
+
+  // Open long-poll waits across all tasks. The observable for a caller that has
+  // to release a waiter when its client disconnects.
+  get waiterCount(): number {
+    let count = 0;
+    for (const waiters of this.#waiters.values()) count += waiters.size;
+    return count;
   }
 
   async #claimNow(request: ClaimRequest): Promise<ClaimedTask> {
@@ -151,27 +183,28 @@ export class TaskService {
     };
   }
 
-  // Oldest pending task (FIFO by dispatch position) passing both filters. Strict
-  // and lenient fields are applied as separate queries and intersected. A
-  // reserved task type is only reached by a request that names it: field filters
-  // cannot express "not for a human", since a reserved task's input declares
-  // none of the fields they match on.
-  #selectPending(request: ClaimRequest): TaskState | undefined {
+  // Tasks passing both filters, in FIFO order. Strict and lenient fields are
+  // applied as separate queries and intersected.
+  #matching(query: TaskQuery): TaskState[] {
     const strict = this.#board.query({
-      taskType: request.type,
-      fields: request.strictFilters,
+      taskType: query.type,
+      fields: query.strictFilters,
       mode: "strict",
     });
-    let candidates = strict;
-    if (request.lenientFilters !== undefined) {
-      const lenient = new Set(
-        this.#board
-          .query({ fields: request.lenientFilters, mode: "lenient" })
-          .map((t) => t.taskId),
-      );
-      candidates = strict.filter((t) => lenient.has(t.taskId));
-    }
-    return candidates.find(
+    if (query.lenientFilters === undefined) return strict;
+    const lenient = new Set(
+      this.#board
+        .query({ fields: query.lenientFilters, mode: "lenient" })
+        .map((t) => t.taskId),
+    );
+    return strict.filter((t) => lenient.has(t.taskId));
+  }
+
+  // Oldest claimable match. A reserved task type is only reached by a request
+  // that names it: field filters cannot express "not for a human", since a
+  // reserved task's input declares none of the fields they match on.
+  #selectPending(request: ClaimRequest): TaskState | undefined {
+    return this.#matching(request).find(
       (t) =>
         t.status === "pending" &&
         !this.#claimed.has(t.taskId) &&
@@ -248,11 +281,11 @@ export class TaskService {
     });
   }
 
-  async succeed(taskId: string, data: Record<string, unknown>): Promise<void> {
+  async succeed(taskId: string, data: Record<string, unknown>): Promise<CompletionResult> {
     return this.#complete(taskId, data, "success");
   }
 
-  async fail(taskId: string, data: Record<string, unknown>): Promise<void> {
+  async fail(taskId: string, data: Record<string, unknown>): Promise<CompletionResult> {
     return this.#complete(taskId, data, "fail");
   }
 
@@ -260,7 +293,7 @@ export class TaskService {
     taskId: string,
     data: Record<string, unknown>,
     kind: "success" | "fail",
-  ): Promise<void> {
+  ): Promise<CompletionResult> {
     this.#pruneCompleting();
     const task = this.#board.get(taskId);
     if (task === undefined) throw new UnknownTask(taskId);
@@ -308,6 +341,7 @@ export class TaskService {
 
     this.#wakeWaiters(taskId, { status, data });
     await this.#abandonAsks(taskId, status);
+    return { pipelineId: task.pipelineId };
   }
 
   // A completed task's outcome makes its questions moot, so each ask still open

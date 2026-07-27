@@ -6,8 +6,11 @@ import { EventStore } from "../../src/event-store.js";
 import { EventLog } from "../../src/event-log.js";
 import { definePipeline, type PipelineSetup } from "../../src/pipeline.js";
 import { PipelineRouter, type PipelineInstance } from "../../src/pipeline-router.js";
+import { buildTaskRegistry } from "../../src/runtime.js";
 import { createOrchidServer, type OrchidServer } from "../../src/server.js";
 import { systemEvents } from "../../src/system/index.js";
+import { TaskBoard } from "../../src/task-board.js";
+import { TaskService } from "../../src/task-service.js";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid";
@@ -35,6 +38,7 @@ const watched = definePipeline({
 let schema: string;
 let log: EventLog;
 let pipelineRouter: PipelineRouter;
+let taskBoard: TaskBoard;
 let server: OrchidServer;
 let base: string;
 let counter = 0;
@@ -48,10 +52,13 @@ beforeEach(async () => {
   log = new EventLog({ store, registry });
   pipelineRouter = new PipelineRouter({ log, pipelines: [watched] });
   await pipelineRouter.start();
+  taskBoard = new TaskBoard({ log });
+  await taskBoard.start();
   server = createOrchidServer({
     log,
     events: registry,
     pipelineRouter,
+    taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
     heartbeatMs: 20,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -61,6 +68,7 @@ afterEach(async () => {
   for (const controller of openStreams) controller.abort();
   openStreams.length = 0;
   pipelineRouter.stop();
+  taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
 });

@@ -69,8 +69,10 @@ export { TaskService } from "./task-service.js";
 export type {
   TaskServiceOptions,
   TaskDefRegistry,
+  TaskQuery,
   ClaimRequest,
   ClaimedTask,
+  CompletionResult,
   WaitOptions,
   WaitResult,
   TaskOutcome,

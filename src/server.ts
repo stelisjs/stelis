@@ -1,3 +1,6 @@
+// The HTTP surface: every route, the shape of an error response, and the query
+// and body parsing in front of the services that do the work.
+
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -5,11 +8,18 @@ import type { AddressInfo } from "node:net";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import type { EventLog } from "./event-log.js";
-import { HttpError } from "./errors.js";
+import {
+  CompletionValidationError,
+  HttpError,
+  NoPendingTask,
+  TaskAlreadyTerminal,
+  UnknownTask,
+} from "./errors.js";
 import { isReservedEventName, type EventRegistry } from "./event.js";
 import type { PipelineInstance, PipelineRouter } from "./pipeline-router.js";
 import { pipelineNameFromOrigin } from "./pipeline.js";
 import type { WarningHook } from "./task-board.js";
+import type { TaskQuery, TaskService } from "./task-service.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
 // pipeline and dispatch work.
@@ -26,17 +36,38 @@ const DEFAULT_ORIGIN = "http";
 // mistake or an attack, and buffering it would be unbounded memory.
 const MAX_BODY_SIZE = "1mb";
 
+// How long a `wait` holds a connection before answering 204. Kept under the
+// timeouts of what sits in front of it — a proxy, or an agent's tool call — so
+// the client, not the middle, decides whether to re-enter.
+const DEFAULT_WAIT_TIMEOUT_MS = 25_000;
+
 const emitBody = z.object({
   type: z.string(),
   payload: z.unknown(),
   origin: z.string().optional(),
 });
 
+const claimBody = z.object({
+  taskId: z.string().optional(),
+  type: z.string().optional(),
+  filters: z
+    .object({
+      strict: z.record(z.string(), z.unknown()).optional(),
+      lenient: z.record(z.string(), z.unknown()).optional(),
+    })
+    .optional(),
+});
+
+const askBody = z.object({ questions: z.record(z.string(), z.string()) });
+
+const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
+
 export interface OrchidServerOptions {
   log: EventLog;
   // The append registry: `config.events` plus Orchid's own system events.
   events: EventRegistry;
   pipelineRouter: PipelineRouter;
+  taskService: TaskService;
   // Interval between SSE heartbeat comments. Tests shorten it.
   heartbeatMs?: number;
   // Where a request that failed with a 500 reports its real cause, which the
@@ -51,11 +82,12 @@ export interface OrchidServer {
 }
 
 /**
- * The Orchid HTTP API: generic validated emit, the SSE event firehose, and the
- * pipeline snapshot. No auth — v0 is a localhost tool.
+ * The Orchid HTTP API: generic validated emit, the SSE event firehose, the
+ * pipeline snapshot, and the task endpoints the agent-facing CLI talks to. No
+ * auth — v0 is a localhost tool.
  */
 export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
-  const { log, events, pipelineRouter } = options;
+  const { log, events, pipelineRouter, taskService } = options;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
 
@@ -64,16 +96,11 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   const streams = new Set<AbortController>();
 
   async function emit(body: unknown) {
-    const parsed = emitBody.safeParse(body);
-    if (!parsed.success) {
-      throw new HttpError(
-        400,
-        "invalid_body",
-        "Request body must be { type, payload, origin? }.",
-        parsed.error.issues,
-      );
-    }
-    const { type, payload, origin } = parsed.data;
+    const { type, payload, origin } = parseBody(
+      emitBody,
+      body,
+      "{ type, payload, origin? }",
+    );
 
     // System events are never accepted over generic emit: an agent or a UI must
     // not be able to fake a lifecycle transition.
@@ -176,6 +203,72 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     res.json({ pipelines: pipelineRouter.snapshot().map(serialisable) });
   });
 
+  app.get("/api/tasks", (req, res) => {
+    res.json({ tasks: taskService.list(taskQuery(req.query)) });
+  });
+
+  app.post("/api/tasks/claim", async (req, res) => {
+    const body = parseBody(claimBody, req.body ?? {}, "{ taskId?, type?, filters? }");
+    res.json(
+      await taskService.claim({
+        taskId: body.taskId,
+        type: body.type,
+        strictFilters: body.filters?.strict,
+        lenientFilters: body.filters?.lenient,
+      }),
+    );
+  });
+
+  // The one dispatch a participant can trigger. 202 rather than 200: the answers
+  // are not here yet, and the caller collects them by waiting on `askId` — so an
+  // agent interrupted after this response loses nothing.
+  app.post("/api/tasks/:id/ask", async (req, res) => {
+    const { questions } = parseBody(askBody, req.body ?? {}, '{ questions: { key: "…" } }');
+    const askId = await taskService.askFor(taskIdParam(req), questions);
+    res.status(202).json({ askId });
+  });
+
+  // Long poll. 204 means "ask again", not "no such outcome": the client re-enters
+  // and a completion that lands in between is still waiting for it.
+  app.get("/api/tasks/:id/wait", async (req, res) => {
+    const requested = waitTimeout(req.query.timeoutMs);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+
+    let result;
+    try {
+      result = await taskService.waitForOutcome(taskIdParam(req), {
+        signal: controller.signal,
+        timeoutMs: Math.min(requested ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+      });
+    } catch (err) {
+      // The client hung up: the waiter is already released, and there is nobody
+      // left to send a status to.
+      if (controller.signal.aborted) return;
+      throw err;
+    }
+
+    if (result.status === "timeout") res.status(204).end();
+    else res.json(result);
+  });
+
+  app.post("/api/tasks/:id/success", (req, res) => complete(req, res, "success"));
+  app.post("/api/tasks/:id/fail", (req, res) => complete(req, res, "fail"));
+
+  // Answering an ask is this endpoint against the ask's id: a human is the worker
+  // completing a task, so there is no separate answer route.
+  async function complete(req: Request, res: Response, kind: "success" | "fail") {
+    const { data } = parseBody(completionBody, req.body ?? {}, "{ data? }");
+    const taskId = taskIdParam(req);
+    const { pipelineId } =
+      kind === "success"
+        ? await taskService.succeed(taskId, data ?? {})
+        : await taskService.fail(taskId, data ?? {});
+    // The completion itself succeeded either way — the flag tells the caller the
+    // outcome event reached no live pipeline instance and a human has to re-trigger.
+    res.json({ orphaned: pipelineId !== undefined && !pipelineRouter.isLive(pipelineId) });
+  }
+
   // Express would answer an unrouted path with HTML; every client here reads JSON.
   app.use((req: Request, res: Response) => {
     sendError(res, new HttpError(404, "not_found", `No route for ${req.method} ${req.path}.`));
@@ -227,6 +320,69 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   };
 }
 
+function parseBody<T extends z.ZodType>(schema: T, body: unknown, shape: string): z.infer<T> {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    throw new HttpError(
+      400,
+      "invalid_body",
+      `Request body must be ${shape}.`,
+      parsed.error.issues,
+    );
+  }
+  return parsed.data as z.infer<T>;
+}
+
+function taskIdParam(req: Request): string {
+  return req.params.id as string;
+}
+
+// `?type=` and `?strict=` are the query's own parameters; every other one is a
+// filter on task input. Fields named in `strict` must be declared with the value
+// given, the rest only must not contradict it — the same split a claim sends as
+// `filters.strict` / `filters.lenient`, so a list and a claim select alike.
+//
+// ponytail: query filters compare as strings, so `?n=1` never matches a numeric
+// input field. Claim's JSON body takes typed values; give this endpoint typed
+// filters the same way if a non-string field ever needs listing.
+function taskQuery(query: Request["query"]): TaskQuery {
+  const { type, strict, ...rest } = query;
+  const strictFields = new Set((single(strict) ?? "").split(",").filter(Boolean));
+  const strictFilters: Record<string, unknown> = {};
+  const lenientFilters: Record<string, unknown> = {};
+  for (const [field, raw] of Object.entries(rest)) {
+    const value = single(raw);
+    if (value === undefined) continue;
+    if (strictFields.has(field)) strictFilters[field] = value;
+    else lenientFilters[field] = value;
+  }
+  return {
+    type: single(type),
+    strictFilters,
+    lenientFilters: Object.keys(lenientFilters).length > 0 ? lenientFilters : undefined,
+  };
+}
+
+// A repeated query parameter arrives as an array; the last one wins, as it would
+// in a shell.
+function single(value: unknown): string | undefined {
+  if (Array.isArray(value)) return single(value.at(-1));
+  return typeof value === "string" ? value : undefined;
+}
+
+function waitTimeout(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = position(single(value));
+  if (parsed === undefined) {
+    throw new HttpError(
+      400,
+      "invalid_timeout",
+      "Query parameter `timeoutMs` must be a non-negative integer.",
+    );
+  }
+  return parsed;
+}
+
 function sendError(res: Response, err: HttpError): void {
   // A handler that already started writing (a stream that failed mid-flight) can
   // only be cut off — the status is long gone.
@@ -243,6 +399,20 @@ function sendError(res: Response, err: HttpError): void {
 // they are the client's fault, not a 500.
 function asHttpError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
+  // Nothing matched the claim. Its own code, because a CLI reports "no work" as
+  // an exit status rather than as an error.
+  if (err instanceof NoPendingTask) {
+    return new HttpError(404, "no_pending_task", err.message);
+  }
+  if (err instanceof UnknownTask) return new HttpError(404, "unknown_task", err.message);
+  if (err instanceof TaskAlreadyTerminal) {
+    return new HttpError(409, "task_already_terminal", err.message);
+  }
+  // The task is untouched, so the caller can correct the data and retry — which
+  // is what the issues are returned for.
+  if (err instanceof CompletionValidationError) {
+    return new HttpError(400, "invalid_completion_data", err.message, err.issues);
+  }
   const message = err instanceof Error ? err.message : String(err);
   const type = (err as { type?: string }).type;
   if (type === "entity.too.large") {

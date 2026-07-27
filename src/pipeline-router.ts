@@ -183,6 +183,12 @@ export class PipelineRouter {
       }));
   }
 
+  // Whether the instance still has an actor to receive events. An outcome
+  // addressed to an instance that is not live is orphaned.
+  isLive(pipelineId: string): boolean {
+    return this.#live.has(pipelineId);
+  }
+
   // Records the instance a historical `pipelineId` belonged to as abandoned. The
   // first event carrying it is a dispatch from the spawn's entry action, so its
   // causation is the trigger event and its origin names the pipeline.
