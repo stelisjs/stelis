@@ -1,20 +1,23 @@
 import { defineConfig } from "vitest/config";
 
+// Tests live in a `tests/` folder beside the module they cover.
 //   unit        — no I/O, runs anywhere
-//   integration — requires the docker-compose Postgres (`docker compose up -d`)
+//   integration — `*.integration.test.ts`, requires the docker-compose Postgres
+//                 (`docker compose up -d`)
 export default defineConfig({
   test: {
     projects: [
       {
         test: {
           name: "unit",
-          include: ["test/unit/**/*.test.ts", "src/**/*.test.ts"],
+          include: ["src/**/tests/**/*.test.ts"],
+          exclude: ["src/**/tests/**/*.integration.test.ts"],
         },
       },
       {
         test: {
           name: "integration",
-          include: ["test/integration/**/*.test.ts"],
+          include: ["src/**/tests/**/*.integration.test.ts"],
         },
       },
     ],

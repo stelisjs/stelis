@@ -3,16 +3,16 @@
 // takes it all down again on a signal.
 
 import { Pool } from "pg";
-import { loadConfig, ConfigError } from "../config.js";
-import { EventLog } from "../event-log.js";
-import { EventStore } from "../event-store.js";
-import { buildEventRegistry, type EventRegistry } from "../event.js";
-import { PipelineRouter } from "../pipeline-router.js";
-import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
-import { createOrchidServer } from "../server.js";
-import { systemEvents } from "../system/index.js";
-import { TaskBoard } from "../task-board.js";
-import { TaskService } from "../task-service.js";
+import { loadConfig, ConfigError } from "../config/config.js";
+import { EventLog } from "../event-store/event-log.js";
+import { EventStore } from "../event-store/event-store.js";
+import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
+import { PipelineRouter } from "../pipelines/pipeline-router.js";
+import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../pipelines/runtime.js";
+import { createOrchidServer } from "../server/server.js";
+import { orchidEvents } from "../orchidEvents.js";
+import { TaskBoard } from "../tasks/task-board.js";
+import { TaskService } from "../tasks/task-service.js";
 import { CliError } from "./shared.js";
 import { commandHint, inputSummary } from "./task-format.js";
 
@@ -58,7 +58,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     // key shadow a system definition, since those keys are arbitrary while the
     // `orchid.` prefix a system event's *name* carries is closed to projects.
     const events: EventRegistry = new Map([
-      ...buildEventRegistry(systemEvents),
+      ...buildEventRegistry(orchidEvents),
       ...projectEvents,
     ]);
     const log = new EventLog({ store, registry: events });

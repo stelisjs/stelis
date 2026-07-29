@@ -1,0 +1,168 @@
+// Loading a project's `config.ts`: what a project declares to Orchid, and the
+// validation and defaulting that turns it into the registries the runtime uses.
+
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { z } from "zod";
+import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
+import type { PipelineDef } from "../pipelines/pipeline.js";
+import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
+
+// The port `orchid start` serves the API on when a project omits `port`.
+export const DEFAULT_PORT = 1234;
+
+// The contract a project's config default-exports. Only `events` and `db` are
+// required; `loadConfig` defaults the rest.
+export interface OrchidConfig {
+  // Defaults to `DEFAULT_PORT`.
+  port?: number;
+  db: string;
+  events: Record<string, EventDef>;
+  tasks?: Record<string, TaskDef>;
+  pipelines?: PipelineDef[];
+}
+
+// An `OrchidConfig` with every default filled in.
+export type ResolvedOrchidConfig = Required<OrchidConfig>;
+
+const PORT_RANGE_ERROR = '"port" must be a whole number between 0 and 65535.';
+
+// Validates shape and applies defaults. Definitions stay opaque (`z.custom`);
+// events are further validated by `buildEventRegistry`.
+const configSchema = z.object({
+  // Bounded here so an out-of-range port is a config error the loader explains,
+  // rather than a raw `ERR_SOCKET_BAD_PORT` out of the listen call. 0 is allowed
+  // and means "any free port".
+  port: z
+    .number()
+    .int()
+    .min(0, { error: PORT_RANGE_ERROR })
+    .max(65535, { error: PORT_RANGE_ERROR })
+    .default(DEFAULT_PORT),
+  db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
+  events: z.record(z.string(), z.custom<EventDef>(), {
+    error: '"events" is required (a Record<string, EventDef>).',
+  }),
+  tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
+  pipelines: z.array(z.custom<PipelineDef>()).default([]),
+});
+
+export interface LoadedConfig {
+  config: ResolvedOrchidConfig;
+  events: EventRegistry;
+  // A task definition's key in `config.tasks` — the CLI's `--type` name.
+  // Undefined if the definition is not registered.
+  taskTypeOf(def: TaskDef): string | undefined;
+}
+
+export class ConfigError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "ConfigError";
+  }
+}
+
+// Imports and validates the config in `dir` (`config.ts`, preferred, or
+// `config.js`). The ESM cache pins the first import per path, so repeated calls
+// for the same `dir` return the already-resolved config.
+export async function loadConfig(dir: string): Promise<LoadedConfig> {
+  const configPath = resolveConfigPath(dir);
+
+  let module: { default?: unknown };
+  try {
+    module = await import(pathToFileURL(configPath).href);
+  } catch (cause) {
+    throw new ConfigError(configLoadErrorMessage(configPath, cause), { cause });
+  }
+
+  const config = module.default;
+  if (config === null || typeof config !== "object") {
+    throw new ConfigError(
+      `Config at "${configPath}" must have a default export that is a config object ` +
+        `(\`export default { ... } satisfies OrchidConfig\`).`,
+    );
+  }
+
+  const resolved = parseConfig(config, configPath);
+
+  let events: EventRegistry;
+  try {
+    events = buildEventRegistry(resolved.events);
+  } catch (cause) {
+    throw new ConfigError(
+      `Invalid "events" in config at "${configPath}": ${(cause as Error).message}`,
+      { cause },
+    );
+  }
+
+  const taskTypes = new Map<TaskDef, string>();
+  for (const [type, def] of Object.entries(resolved.tasks)) {
+    if (isReservedTaskType(type)) {
+      throw new ConfigError(
+        `Task "${type}" in config at "${configPath}" uses the reserved ` +
+          `"${RESERVED_TASK_PREFIX}" namespace, which belongs to the tasks Orchid ships. ` +
+          `Rename the entry in \`tasks\`.`,
+      );
+    }
+    if (taskTypes.has(def)) {
+      throw new ConfigError(
+        `Task "${type}" in config at "${configPath}" reuses the same definition as ` +
+          `task "${taskTypes.get(def)}". Each entry in \`tasks\` must be a distinct definition.`,
+      );
+    }
+    taskTypes.set(def, type);
+  }
+
+  return {
+    config: resolved,
+    events,
+    taskTypeOf: (def) => taskTypes.get(def),
+  };
+}
+
+const CONFIG_FILENAMES = ["config.ts", "config.js"];
+
+function resolveConfigPath(dir: string): string {
+  for (const name of CONFIG_FILENAMES) {
+    const candidate = resolve(dir, name);
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new ConfigError(`No config.ts or config.js found in "${dir}".`);
+}
+
+// The Node-version hint applies only to `.ts` type stripping; anything else
+// (including a `.js` syntax error) surfaces the underlying error as-is.
+function configLoadErrorMessage(configPath: string, cause: unknown): string {
+  const code = (cause as { code?: string } | undefined)?.code;
+  const message = cause instanceof Error ? cause.message : String(cause);
+
+  const isTypeScript = configPath.endsWith(".ts");
+  if (isTypeScript && (code === "ERR_UNKNOWN_FILE_EXTENSION" || cause instanceof SyntaxError)) {
+    return (
+      `Failed to load config from "${configPath}". Orchid runs a TypeScript config directly ` +
+      `via Node's native type stripping, which requires Node >= 24 and erasable-syntax ` +
+      `TypeScript only. Check your Node version (\`node --version\`) and that the config uses ` +
+      `only type annotations Node can strip (no enums, namespaces, or parameter properties) — ` +
+      `or use a plain config.js instead.`
+    );
+  }
+
+  return `Config at "${configPath}" threw while loading: ${message}`;
+}
+
+function parseConfig(config: unknown, configPath: string): ResolvedOrchidConfig {
+  const result = configSchema.safeParse(config);
+  if (!result.success) {
+    const details = result.error.issues
+      .map((issue) => {
+        const field = issue.path.length ? issue.path.join(".") : "config";
+        return `${field}: ${issue.message}`;
+      })
+      .join("; ");
+    throw new ConfigError(`Config at "${configPath}" is invalid: ${details}.`);
+  }
+  return result.data;
+}

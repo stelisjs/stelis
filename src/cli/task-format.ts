@@ -2,8 +2,8 @@
 // command that takes it. Shared by `orchid start`'s pending list and
 // `orchid tasks`.
 
-import type { TaskStatus } from "../task-board.js";
-import { isReservedTaskType } from "../task.js";
+import type { TaskStatus } from "../tasks/task-board.js";
+import { isReservedTaskType } from "../tasks/task.js";
 
 // The fields the output reads off a task: a `TaskState`, narrowed to what a line
 // of terminal output needs, and so also what survives the trip over HTTP.

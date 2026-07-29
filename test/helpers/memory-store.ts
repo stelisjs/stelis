@@ -1,11 +1,11 @@
-import type { EventLogStore } from "../../src/event-log.js";
-import { DEFAULT_STREAM } from "../../src/event-store.js";
+import type { EventLogStore } from "../../src/event-store/event-log.js";
+import { DEFAULT_STREAM } from "../../src/event-store/event-store.js";
 import type {
   AppendResult,
   AppendToStream,
   ReadOptions,
   StoredEventRow,
-} from "../../src/event-store.js";
+} from "../../src/event-store/event-store.js";
 
 // Replays committed rows in memory so a real EventLog (and TaskBoard) can be
 // exercised end to end without a database. Growing `committed` mid-iteration is

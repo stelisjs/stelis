@@ -1,7 +1,7 @@
 // `orchid answer`: completing an ask, spelled the way the human answering it
 // thinks of it — one flag per question, no hand-written JSON.
 
-import { ASK_TASK_TYPE } from "../system/index.js";
+import { ASK_TASK_TYPE } from "../orchidTasks.js";
 import { parseFlags } from "./args.js";
 import { formatRows, type TaskView } from "./task-format.js";
 import { ApiError, CliError, request, resolveBaseUrl } from "./shared.js";

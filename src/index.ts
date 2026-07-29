@@ -4,14 +4,14 @@ export {
   buildEventRegistry,
   isReservedEventName,
   RESERVED_EVENT_PREFIX,
-} from "./event.js";
+} from "./event-store/event.js";
 export type {
   EventDef,
   Envelope,
   PendingEvent,
   EventRegistry,
-} from "./event.js";
-export { EventStore, DEFAULT_STREAM, ConcurrencyError, AppendConflictError } from "./event-store.js";
+} from "./event-store/event.js";
+export { EventStore, DEFAULT_STREAM, ConcurrencyError, AppendConflictError } from "./event-store/event-store.js";
 export type {
   NewEventRow,
   StoredEventRow,
@@ -20,19 +20,20 @@ export type {
   ExpectedVersion,
   AppendToStream,
   AppendResult,
-} from "./event-store.js";
-export { loadConfig, ConfigError, DEFAULT_PORT } from "./config.js";
+} from "./event-store/event-store.js";
+export { loadConfig, ConfigError, DEFAULT_PORT } from "./config/config.js";
 export type {
   OrchidConfig,
   ResolvedOrchidConfig,
   LoadedConfig,
-} from "./config.js";
-export { task, isReservedTaskType, RESERVED_TASK_PREFIX } from "./task.js";
-export type { TaskDef, TaskSpec } from "./task.js";
-// The system tasks and events, plus the aggregates that register them. A new
-// system task is exported from here by adding it inside `src/system/`.
-export * from "./system/index.js";
-export { foldTask, TaskBoard } from "./task-board.js";
+} from "./config/config.js";
+export { task, isReservedTaskType, RESERVED_TASK_PREFIX } from "./tasks/task.js";
+export type { TaskDef, TaskSpec } from "./tasks/task.js";
+// The system events and tasks, plus the `orchidEvents`/`orchidTasks` aggregates
+// that register them.
+export * from "./orchidEvents.js";
+export * from "./orchidTasks.js";
+export { foldTask, TaskBoard } from "./tasks/task-board.js";
 export type {
   TaskState,
   TaskStatus,
@@ -40,8 +41,8 @@ export type {
   TaskFilter,
   TaskBoardOptions,
   WarningHook,
-} from "./task-board.js";
-export { EventLog } from "./event-log.js";
+} from "./tasks/task-board.js";
+export { EventLog } from "./event-store/event-log.js";
 export type {
   EventLogStore,
   EventLogOptions,
@@ -49,23 +50,23 @@ export type {
   LogReadOptions,
   ReadThenLiveOptions,
   Subscriber,
-} from "./event-log.js";
-export { definePipeline } from "./pipeline.js";
+} from "./event-store/event-log.js";
+export { definePipeline } from "./pipelines/pipeline.js";
 export type {
   PipelineDef,
   PipelineSpec,
   PipelineSetup,
   PipelineActionInjection,
   PipelineEmit,
-} from "./pipeline.js";
-export { PipelineRouter, UNKNOWN_PIPELINE_NAME } from "./pipeline-router.js";
+} from "./pipelines/pipeline.js";
+export { PipelineRouter, UNKNOWN_PIPELINE_NAME } from "./pipelines/pipeline-router.js";
 export type {
   PipelineRouterOptions,
   PipelineInstance,
   PipelineStatus,
   OrphanedOutcome,
-} from "./pipeline-router.js";
-export { TaskService } from "./task-service.js";
+} from "./pipelines/pipeline-router.js";
+export { TaskService } from "./tasks/task-service.js";
 export type {
   TaskServiceOptions,
   TaskDefRegistry,
@@ -76,9 +77,9 @@ export type {
   WaitOptions,
   WaitResult,
   TaskOutcome,
-} from "./task-service.js";
-export { createOrchidServer } from "./server.js";
-export type { OrchidServer, OrchidServerOptions } from "./server.js";
+} from "./tasks/task-service.js";
+export { createOrchidServer } from "./server/server.js";
+export type { OrchidServer, OrchidServerOptions } from "./server/server.js";
 export {
   HttpError,
   NoPendingTask,
@@ -86,4 +87,4 @@ export {
   UnregisteredTaskType,
   TaskAlreadyTerminal,
   CompletionValidationError,
-} from "./errors.js";
+} from "./utils/errors.js";

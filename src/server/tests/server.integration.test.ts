@@ -1,0 +1,345 @@
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
+import { Pool } from "pg";
+import { z } from "zod";
+import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
+import { EventStore } from "../../event-store/event-store.js";
+import { EventLog } from "../../event-store/event-log.js";
+import { definePipeline, type PipelineSetup } from "../../pipelines/pipeline.js";
+import { PipelineRouter, type PipelineInstance } from "../../pipelines/pipeline-router.js";
+import { buildTaskRegistry } from "../../pipelines/runtime.js";
+import { createOrchidServer, type OrchidServer } from "../server.js";
+import { orchidEvents } from "../../orchidEvents.js";
+import { TaskBoard } from "../../tasks/task-board.js";
+import { TaskService } from "../../tasks/task-service.js";
+
+const connectionString =
+  process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid";
+
+const pool = new Pool({ connectionString });
+
+const Counted = event("Counted", z.object({ n: z.number() }));
+const Started = event("Started", z.object({}));
+// The append registry the server sees: user events plus Orchid's own.
+const registry = buildEventRegistry({ ...orchidEvents, Counted, Started });
+
+const watched = definePipeline({
+  name: "watched",
+  trigger: Started,
+  input: () => ({}),
+  machine: (setup: PipelineSetup<{}>) =>
+    setup({ types: { context: {} as object, input: {} as object } }).createMachine({
+      id: "watched",
+      context: () => ({}),
+      initial: "working",
+      states: { working: {} },
+    }),
+});
+
+let schema: string;
+let log: EventLog;
+let pipelineRouter: PipelineRouter;
+let taskBoard: TaskBoard;
+let server: OrchidServer;
+let base: string;
+let counter = 0;
+const openStreams: AbortController[] = [];
+
+beforeEach(async () => {
+  schema = `test_srv_${process.pid}_${counter++}`;
+  await pool.query(`drop schema if exists "${schema}" cascade`);
+  const store = new EventStore(pool, { schema });
+  await store.ensureSchema();
+  log = new EventLog({ store, registry });
+  pipelineRouter = new PipelineRouter({ log, pipelines: [watched] });
+  await pipelineRouter.start();
+  taskBoard = new TaskBoard({ log });
+  await taskBoard.start();
+  server = createOrchidServer({
+    log,
+    events: registry,
+    pipelineRouter,
+    taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
+    heartbeatMs: 20,
+  });
+  base = `http://127.0.0.1:${await server.listen(0)}`;
+});
+
+afterEach(async () => {
+  for (const controller of openStreams) controller.abort();
+  openStreams.length = 0;
+  pipelineRouter.stop();
+  taskBoard.stop();
+  await server.close();
+  await pool.query(`drop schema if exists "${schema}" cascade`);
+});
+
+afterAll(async () => {
+  await pool.end();
+});
+
+function post(body: unknown): Promise<Response> {
+  return fetch(`${base}/api/events`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function history(): Promise<Envelope[]> {
+  const events: Envelope[] = [];
+  for await (const e of log.read()) events.push(e);
+  return events;
+}
+
+interface Frame {
+  id: number;
+  event: Envelope;
+}
+
+// Parses the SSE byte stream into frames, skipping heartbeat comments. Driven by
+// `next()` rather than `for await` so a partial read leaves the stream open.
+async function* frames(res: Response): AsyncGenerator<Frame> {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary !== -1) {
+      const lines = buffer.slice(0, boundary).split("\n");
+      buffer = buffer.slice(boundary + 2);
+      const data = lines.find((line) => line.startsWith("data: "));
+      const id = lines.find((line) => line.startsWith("id: "));
+      if (data && id) {
+        yield { id: Number(id.slice(4)), event: JSON.parse(data.slice(6)) as Envelope };
+      }
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+async function take(iter: AsyncGenerator<Frame>, n: number): Promise<Frame[]> {
+  const out: Frame[] = [];
+  for (let i = 0; i < n; i++) {
+    const { value, done } = await iter.next();
+    if (done) break;
+    out.push(value);
+  }
+  return out;
+}
+
+async function openStream(headers: Record<string, string> = {}, query = ""): Promise<Response> {
+  const controller = new AbortController();
+  openStreams.push(controller);
+  return fetch(`${base}/api/events/stream${query}`, { headers, signal: controller.signal });
+}
+
+async function until(predicate: () => boolean, what: string): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+// The router routes off the live bus, so an instance appears a few ticks after
+// the append that triggered it.
+async function pipelines(
+  until: (list: PipelineInstance[]) => boolean,
+): Promise<PipelineInstance[]> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const res = await fetch(`${base}/api/pipelines`);
+    const body = (await res.json()) as { pipelines: PipelineInstance[] };
+    if (until(body.pipelines)) return body.pipelines;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("pipelines snapshot never satisfied the condition");
+}
+
+describe("GET /api/health", () => {
+  test("reports ok and the package version", async () => {
+    const res = await fetch(`${base}/api/health`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, version: expect.any(String) });
+  });
+});
+
+describe("POST /api/events", () => {
+  test("appends a registered event with the default origin", async () => {
+    const res = await post({ type: "Counted", payload: { n: 1 } });
+    expect(res.status).toBe(200);
+
+    const envelope = (await res.json()) as Envelope;
+    expect(envelope.position).toBe(1);
+
+    const stored = await history();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.id).toBe(envelope.id);
+    expect(stored[0]!.payload).toEqual({ n: 1 });
+    expect(stored[0]!.origin).toBe("http");
+  });
+
+  test("records the origin the body names", async () => {
+    await post({ type: "Counted", payload: { n: 1 }, origin: "ui:issues" });
+    const stored = await history();
+    expect(stored[0]!.origin).toBe("ui:issues");
+  });
+
+  test("rejects an origin that claims to be a pipeline", async () => {
+    const res = await post({ type: "Counted", payload: { n: 1 }, origin: "pipeline:watched" });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("reserved_origin");
+    expect(await history()).toHaveLength(0);
+  });
+
+  test("rejects an unregistered type", async () => {
+    const res = await post({ type: "Nope", payload: {} });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("unknown_event_type");
+    expect(await history()).toHaveLength(0);
+  });
+
+  test("rejects an invalid payload with the zod issues", async () => {
+    const res = await post({ type: "Counted", payload: { n: "one" } });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as {
+      error: { code: string; details: { path: string[] }[] };
+    };
+    expect(body.error.code).toBe("invalid_payload");
+    expect(body.error.details[0]!.path).toEqual(["n"]);
+    expect(await history()).toHaveLength(0);
+  });
+
+  test("rejects a system event even though it is registered", async () => {
+    expect(registry.has("orchid.TaskSucceeded")).toBe(true);
+
+    const res = await post({
+      type: "orchid.TaskSucceeded",
+      payload: { taskId: "t1", taskType: "rebase", data: {} },
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("reserved_event_type");
+    expect(await history()).toHaveLength(0);
+  });
+
+  test("rejects an oversized body", async () => {
+    const res = await post({ type: "Counted", payload: { n: 1, pad: "x".repeat(2_000_000) } });
+    expect(res.status).toBe(413);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("body_too_large");
+  });
+
+  test("rejects a malformed body", async () => {
+    const res = await fetch(`${base}/api/events`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{ not json",
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("invalid_json");
+  });
+});
+
+describe("GET /api/events/stream", () => {
+  test("streams history then live events, in order and without duplicates", async () => {
+    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
+
+    const iter = frames(await openStream());
+    const replayed = await take(iter, 2);
+    expect(replayed.map((f) => f.id)).toEqual([1, 2]);
+    expect(replayed.map((f) => f.event.payload)).toEqual([{ n: 0 }, { n: 1 }]);
+
+    // Appended only after the replay has been consumed, so this one can only
+    // arrive over the live tail.
+    await post({ type: "Counted", payload: { n: 2 } });
+
+    const live = await take(iter, 1);
+    expect(live[0]!.id).toBe(3);
+    expect(live[0]!.event.payload).toEqual({ n: 2 });
+    expect(live[0]!.event.origin).toBe("http");
+  });
+
+  test("resumes after the position in Last-Event-ID", async () => {
+    await log.append(
+      [Counted.create({ n: 0 }), Counted.create({ n: 1 }), Counted.create({ n: 2 })],
+      { origin: "cli" },
+    );
+
+    const iter = frames(await openStream({ "last-event-id": "2" }));
+    const resumed = await take(iter, 1);
+    expect(resumed[0]!.id).toBe(3);
+    expect(resumed[0]!.event.payload).toEqual({ n: 2 });
+  });
+
+  test("honours ?from over Last-Event-ID", async () => {
+    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
+
+    const iter = frames(await openStream({ "last-event-id": "1" }, "?from=0"));
+    const replayed = await take(iter, 2);
+    expect(replayed.map((f) => f.id)).toEqual([1, 2]);
+  });
+
+  test("rejects an unparseable ?from rather than replaying everything", async () => {
+    const res = await openStream({}, "?from=abc");
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("invalid_from");
+  });
+});
+
+describe("SSE lifecycle", () => {
+  test("keeps an idle stream alive with heartbeat comments", async () => {
+    const res = await openStream();
+    const { value } = await res.body!.getReader().read();
+    expect(new TextDecoder().decode(value)).toMatch(/^: /);
+  });
+
+  test("detaches the log subscriber when the client disconnects", async () => {
+    // The pipeline router follows the live tail too, so it holds one already.
+    const baseline = log.subscriberCount;
+
+    const controller = new AbortController();
+    await fetch(`${base}/api/events/stream`, { signal: controller.signal });
+    await until(() => log.subscriberCount === baseline + 1, "the stream to subscribe");
+
+    controller.abort();
+    await until(() => log.subscriberCount === baseline, "the stream to unsubscribe");
+  });
+
+  test("close() ends an open stream instead of waiting for it", async () => {
+    const iter = frames(await openStream());
+    await post({ type: "Counted", payload: { n: 0 } });
+    await take(iter, 1);
+
+    await server.close();
+    await expect(fetch(`${base}/api/health`)).rejects.toThrow();
+  });
+});
+
+describe("GET /api/pipelines", () => {
+  test("reflects an instance spawned by an emitted trigger", async () => {
+    await post({ type: "Started", payload: {} });
+
+    const [instance] = await pipelines((list) => list.length > 0);
+    expect(instance.name).toBe("watched");
+    expect(instance.status).toBe("running");
+    expect(instance.stateValue).toBe("working");
+    expect(instance.startedAtPosition).toBe(1);
+    expect(instance.orphanedOutcomes).toEqual([]);
+  });
+});
+
+describe("unknown route", () => {
+  test("is a 404 with a code", async () => {
+    const res = await fetch(`${base}/api/nope`);
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("not_found");
+  });
+});

@@ -1,0 +1,416 @@
+import { beforeEach, describe, expect, test } from "vitest";
+import { z } from "zod";
+import { buildEventRegistry, event, type Envelope } from "../event.js";
+import { EventLog, type EventLogStore } from "../event-log.js";
+import { DEFAULT_STREAM } from "../event-store.js";
+import type {
+  AppendResult,
+  AppendToStream,
+  NewEventRow,
+  StoredEventRow,
+} from "../event-store.js";
+import { MemoryStore } from "../../../test/helpers/memory-store.js";
+
+const OrderPlaced = event(
+  "OrderPlaced",
+  z.object({ orderId: z.string(), amount: z.number() }),
+);
+const OrderShipped = event(
+  "OrderShipped",
+  z.object({ orderId: z.string(), carrier: z.string() }),
+);
+const registry = buildEventRegistry({ OrderPlaced, OrderShipped });
+
+const UUID_V7 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+// Records appended batches and hands back contiguous positions, mirroring the
+// real store's argument-order guarantee. A batch naming a stream is assigned
+// sequential versions; the default `$all` stream stays unversioned.
+class StubStore implements EventLogStore {
+  rows: NewEventRow[] = [];
+  lastBatch?: AppendToStream;
+  next = 1;
+  version = 1;
+
+  append(batch: AppendToStream): Promise<AppendResult[]> {
+    this.lastBatch = batch;
+    const versioned = batch.streamId !== DEFAULT_STREAM;
+    const results = batch.events.map<AppendResult>(() => ({
+      position: this.next++,
+      version: versioned ? this.version++ : null,
+    }));
+    this.rows.push(...batch.events);
+    return Promise.resolve(results);
+  }
+
+  async *read(): AsyncGenerator<StoredEventRow> {
+    // Unused by these unit tests.
+  }
+}
+
+let store: StubStore;
+let log: EventLog;
+
+beforeEach(() => {
+  store = new StubStore();
+  log = new EventLog({ store, registry });
+});
+
+function metaOf(i: number) {
+  return store.rows[i]!.metadata as Record<string, unknown>;
+}
+
+describe("append stamping", () => {
+  test("stamps id, timestamp and origin", async () => {
+    const before = Date.now();
+    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+    expect(e!.id).toMatch(UUID_V7);
+    expect(e!.origin).toBe("cli");
+    expect(e!.timestamp.getTime()).toBeGreaterThanOrEqual(before);
+    expect(e!.position).toBe(1);
+  });
+
+  test("defaults to the unversioned $all stream", async () => {
+    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+    expect(e!.streamId).toBe(DEFAULT_STREAM);
+    expect(e!.version).toBeUndefined();
+    expect(store.lastBatch!.streamId).toBe(DEFAULT_STREAM);
+    expect(store.lastBatch!.expectedVersion).toBeUndefined();
+  });
+
+  test("stamps streamId and version, passing the expected version to the store", async () => {
+    const [a, b] = await log.append(
+      [
+        OrderPlaced.create({ orderId: "o1", amount: 1 }),
+        OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
+      ],
+      { origin: "cli", streamId: "issue-1", expectedVersion: 0 },
+    );
+    expect(a!.streamId).toBe("issue-1");
+    expect(b!.streamId).toBe("issue-1");
+    expect(a!.version).toBe(1);
+    expect(b!.version).toBe(2);
+    expect(store.lastBatch!.streamId).toBe("issue-1");
+    expect(store.lastBatch!.expectedVersion).toBe(0);
+  });
+
+  test("root event correlates to itself and has no causation", async () => {
+    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+    expect(e!.correlationId).toBe(e!.id);
+    expect(e!.causationId).toBeUndefined();
+    expect(metaOf(0).causationId).toBeUndefined();
+  });
+
+  test("carries opts causation, correlation, pipelineId and taskId", async () => {
+    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "pipeline:x",
+      causationId: "cause-1",
+      correlationId: "corr-1",
+      pipelineId: "p1",
+      taskId: "t1",
+    });
+    expect(e!.causationId).toBe("cause-1");
+    expect(e!.correlationId).toBe("corr-1");
+    expect(e!.pipelineId).toBe("p1");
+    expect(e!.taskId).toBe("t1");
+  });
+
+  test("multi-append chains causation and inherits correlation", async () => {
+    const [a, b, c] = await log.append(
+      [
+        OrderPlaced.create({ orderId: "o1", amount: 1 }),
+        OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
+        OrderShipped.create({ orderId: "o1", carrier: "ups" }),
+      ],
+      { origin: "cli" },
+    );
+    expect(a!.causationId).toBeUndefined();
+    expect(b!.causationId).toBe(a!.id);
+    expect(c!.causationId).toBe(b!.id);
+    expect(b!.correlationId).toBe(a!.correlationId);
+    expect(c!.correlationId).toBe(a!.correlationId);
+    expect(a!.correlationId).toBe(a!.id);
+  });
+
+  test("multi-append inherits an explicit correlationId", async () => {
+    const [a, b] = await log.append(
+      [
+        OrderPlaced.create({ orderId: "o1", amount: 1 }),
+        OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
+      ],
+      { origin: "cli", causationId: "root-cause", correlationId: "story-1" },
+    );
+    expect(a!.causationId).toBe("root-cause");
+    expect(a!.correlationId).toBe("story-1");
+    expect(b!.correlationId).toBe("story-1");
+    expect(b!.causationId).toBe(a!.id);
+  });
+
+  test("appending an empty array returns an empty array without touching the store", async () => {
+    const result = await log.append([], { origin: "cli" });
+    expect(result).toEqual([]);
+    expect(store.rows).toHaveLength(0);
+  });
+
+  test("writes envelope fields to metadata and type/payload to the row", async () => {
+    await log.append(OrderPlaced.create({ orderId: "o1", amount: 42 }), {
+      origin: "cli",
+      correlationId: "corr-1",
+      pipelineId: "p1",
+    });
+    const row = store.rows[0]!;
+    expect(row.type).toBe("OrderPlaced");
+    expect(row.payload).toEqual({ orderId: "o1", amount: 42 });
+    const meta = metaOf(0);
+    expect(meta.id).toMatch(UUID_V7);
+    expect(meta.origin).toBe("cli");
+    expect(meta.correlationId).toBe("corr-1");
+    expect(meta.pipelineId).toBe("p1");
+    expect(typeof meta.timestamp).toBe("string");
+    expect(new Date(meta.timestamp as string).toISOString()).toBe(meta.timestamp);
+  });
+});
+
+describe("append validation", () => {
+  test("throws on an unknown event type", async () => {
+    await expect(
+      log.append({ type: "Nope", payload: {} }, { origin: "cli" }),
+    ).rejects.toThrow(/Unknown event type/);
+    expect(store.rows).toHaveLength(0);
+  });
+
+  test("re-parses the payload and throws on a bad one, with batch context", async () => {
+    await expect(
+      log.append(
+        { type: "OrderPlaced", payload: { orderId: "o1", amount: "nope" } },
+        { origin: "cli" },
+      ),
+    ).rejects.toThrow(/Invalid payload for event "OrderPlaced" at index 0/);
+    expect(store.rows).toHaveLength(0);
+  });
+
+  test("reports the failing index in a multi-event append", async () => {
+    await expect(
+      log.append(
+        [
+          OrderPlaced.create({ orderId: "o1", amount: 1 }),
+          { type: "OrderShipped", payload: { orderId: "o1" } },
+        ],
+        { origin: "cli" },
+      ),
+    ).rejects.toThrow(/Invalid payload for event "OrderShipped" at index 1/);
+    expect(store.rows).toHaveLength(0);
+  });
+});
+
+describe("subscribe", () => {
+  test("fans out committed events in position order", async () => {
+    const seen: Envelope[] = [];
+    log.subscribe((e) => seen.push(e));
+    await log.append(
+      [
+        OrderPlaced.create({ orderId: "o1", amount: 1 }),
+        OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
+      ],
+      { origin: "cli" },
+    );
+    expect(seen.map((e) => e.type)).toEqual(["OrderPlaced", "OrderShipped"]);
+    expect(seen.map((e) => e.position)).toEqual([1, 2]);
+  });
+
+  test("unsubscribe stops delivery", async () => {
+    const seen: Envelope[] = [];
+    const off = log.subscribe((e) => seen.push(e));
+    off();
+    await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+    expect(seen).toHaveLength(0);
+  });
+
+  test("a throwing subscriber doesn't fail append, and other handlers/envelopes still get delivered", async () => {
+    const seen: Envelope[] = [];
+    log.subscribe(() => {
+      throw new Error("boom");
+    });
+    log.subscribe((e) => seen.push(e));
+
+    const envelopes = await log.append(
+      [
+        OrderPlaced.create({ orderId: "o1", amount: 1 }),
+        OrderShipped.create({ orderId: "o1", carrier: "dhl" }),
+      ],
+      { origin: "cli" },
+    );
+
+    expect(envelopes).toHaveLength(2);
+    expect(seen.map((e) => e.type)).toEqual(["OrderPlaced", "OrderShipped"]);
+  });
+
+  test("an async subscriber that rejects doesn't fail append", async () => {
+    log.subscribe(async () => {
+      throw new Error("async boom");
+    });
+    await expect(
+      log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+        origin: "cli",
+      }),
+    ).resolves.toHaveLength(1);
+  });
+
+  test("serializes concurrent appends so subscribers see position order even if the store resolves out of order", async () => {
+    class OutOfOrderStore implements EventLogStore {
+      rows: NewEventRow[] = [];
+      next = 1;
+      #delays: number[];
+
+      constructor(delays: number[]) {
+        this.#delays = delays;
+      }
+
+      async append(batch: AppendToStream): Promise<AppendResult[]> {
+        const delay = this.#delays.shift() ?? 0;
+        if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+        const results = batch.events.map<AppendResult>(() => ({
+          position: this.next++,
+          version: null,
+        }));
+        this.rows.push(...batch.events);
+        return results;
+      }
+
+      async *read(): AsyncGenerator<StoredEventRow> {
+        // Unused by this test.
+      }
+    }
+
+    // The first append's store round trip is slower than the second's, so
+    // without serialization the second append would commit and fan out first.
+    const raceStore = new OutOfOrderStore([20, 0]);
+    const raceLog = new EventLog({ store: raceStore, registry });
+    const seen: number[] = [];
+    raceLog.subscribe((e) => seen.push(e.position));
+
+    const first = raceLog.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+    const second = raceLog.append(OrderPlaced.create({ orderId: "o2", amount: 2 }), {
+      origin: "cli",
+    });
+    await Promise.all([first, second]);
+
+    expect(seen).toEqual([1, 2]);
+  });
+});
+
+describe("readThenLive", () => {
+  test("returns immediately when the signal is already aborted, without querying the store", async () => {
+    let readCalls = 0;
+    const trackingStore: EventLogStore = {
+      append: (batch) => store.append(batch),
+      read: () => {
+        readCalls++;
+        return (async function* (): AsyncGenerator<StoredEventRow> {
+          // Unreachable if the abort short-circuit works.
+        })();
+      },
+    };
+    const trackingLog = new EventLog({ store: trackingStore, registry });
+
+    const controller = new AbortController();
+    controller.abort();
+    const result = await trackingLog.readThenLive({ signal: controller.signal }).next();
+
+    expect(result.done).toBe(true);
+    expect(readCalls).toBe(0);
+  });
+
+  test("a live event also seen in a later replay page is delivered once, not duplicated or dropped", async () => {
+    const memStore = new MemoryStore();
+    const memLog = new EventLog({ store: memStore, registry });
+    await memLog.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+
+    const controller = new AbortController();
+    const iter = memLog.readThenLive({ signal: controller.signal });
+
+    // First value comes from replay: the pre-existing history row.
+    const r1 = await iter.next();
+    expect(r1.value!.position).toBe(1);
+
+    // Append while replay is still iterating: this both lands in the live
+    // buffer (subscribe-before-read means it's already subscribed) AND, since
+    // MemoryStore's `read` walks its backing array live, shows up as the next
+    // row of the *same* replay pass — the scenario the position-based dedup
+    // guards against.
+    await memLog.append(OrderShipped.create({ orderId: "o1", carrier: "dhl" }), {
+      origin: "cli",
+    });
+
+    const r2 = await iter.next();
+    expect(r2.value!.position).toBe(2);
+
+    // The buffered duplicate of position 2 must be silently dropped, and
+    // delivery of subsequent live events must keep working afterwards.
+    const r3Promise = iter.next();
+    await memLog.append(OrderShipped.create({ orderId: "o1", carrier: "ups" }), {
+      origin: "cli",
+    });
+    const r3 = await r3Promise;
+    expect(r3.value!.position).toBe(3);
+
+    controller.abort();
+  });
+
+  test("throws and unsubscribes when the live buffer overflows", async () => {
+    const memStore = new MemoryStore();
+    const memLog = new EventLog({ store: memStore, registry });
+    await memLog.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+
+    const before = memLog.subscriberCount;
+    const iter = memLog.readThenLive({ liveBufferLimit: 2 });
+
+    // Drain the one history row, leaving the generator suspended mid-replay.
+    const r1 = await iter.next();
+    expect(r1.value!.position).toBe(1);
+
+    // Fan out more live events than the buffer can hold while suspended.
+    for (const orderId of ["o2", "o3", "o4"]) {
+      await memLog.append(OrderPlaced.create({ orderId, amount: 1 }), {
+        origin: "cli",
+      });
+    }
+
+    await expect(iter.next()).rejects.toThrow(/live buffer overflowed/);
+    expect(memLog.subscriberCount).toBe(before);
+  });
+
+  test("early break from the iteration unsubscribes (no subscriber leak)", async () => {
+    const memStore = new MemoryStore();
+    const memLog = new EventLog({ store: memStore, registry });
+    await memLog.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+
+    const before = memLog.subscriberCount;
+    const controller = new AbortController();
+    const iter = memLog.readThenLive({ signal: controller.signal });
+
+    for await (const e of iter) {
+      expect(e.position).toBe(1);
+      break;
+    }
+
+    expect(memLog.subscriberCount).toBe(before);
+  });
+});

@@ -1,0 +1,470 @@
+// The HTTP surface: every route, the shape of an error response, and the query
+// and body parsing in front of the services that do the work.
+
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import express, { type NextFunction, type Request, type Response } from "express";
+import { z } from "zod";
+import type { EventLog } from "../event-store/event-log.js";
+import {
+  CompletionValidationError,
+  HttpError,
+  NoPendingTask,
+  TaskAlreadyTerminal,
+  UnknownTask,
+} from "../utils/errors.js";
+import { isReservedEventName, type EventRegistry } from "../event-store/event.js";
+import type { PipelineInstance, PipelineRouter } from "../pipelines/pipeline-router.js";
+import { pipelineNameFromOrigin } from "../pipelines/pipeline.js";
+import type { WarningHook } from "../tasks/task-board.js";
+import type { TaskQuery, TaskService } from "../tasks/task-service.js";
+
+// Loopback only: the API has no auth, and every event it accepts can spawn a
+// pipeline and dispatch work.
+const HOST = "127.0.0.1";
+
+// Comment frames keep proxies and idle-socket timeouts from dropping a stream
+// that has no events to send.
+const DEFAULT_HEARTBEAT_MS = 15_000;
+
+// The origin recorded for an emit that does not name one.
+const DEFAULT_ORIGIN = "http";
+
+// Bodies here are hand-written events and task completions; anything larger is a
+// mistake or an attack, and buffering it would be unbounded memory.
+const MAX_BODY_SIZE = "1mb";
+
+// How long a `wait` holds a connection before answering 204. Kept under the
+// timeouts of what sits in front of it — a proxy, or an agent's tool call — so
+// the client, not the middle, decides whether to re-enter.
+const DEFAULT_WAIT_TIMEOUT_MS = 25_000;
+
+const emitBody = z.object({
+  type: z.string(),
+  payload: z.unknown(),
+  origin: z.string().optional(),
+});
+
+const claimBody = z.object({
+  taskId: z.string().optional(),
+  type: z.string().optional(),
+  filters: z
+    .object({
+      strict: z.record(z.string(), z.unknown()).optional(),
+      lenient: z.record(z.string(), z.unknown()).optional(),
+    })
+    .optional(),
+});
+
+const askBody = z.object({ questions: z.record(z.string(), z.string()) });
+
+const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
+
+export interface OrchidServerOptions {
+  log: EventLog;
+  // The append registry: `config.events` plus Orchid's own system events.
+  events: EventRegistry;
+  pipelineRouter: PipelineRouter;
+  taskService: TaskService;
+  // Interval between SSE heartbeat comments. Tests shorten it.
+  heartbeatMs?: number;
+  // Where a request that failed with a 500 reports its real cause, which the
+  // response body deliberately withholds. Defaults to a no-op.
+  warn?: WarningHook;
+}
+
+export interface OrchidServer {
+  // Binds the port and resolves with the port actually bound (0 = ephemeral).
+  listen(port?: number): Promise<number>;
+  close(): Promise<void>;
+}
+
+/**
+ * The Orchid HTTP API: generic validated emit, the SSE event firehose, the
+ * pipeline snapshot, and the task endpoints the agent-facing CLI talks to. No
+ * auth — v0 is a localhost tool.
+ */
+export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
+  const { log, events, pipelineRouter, taskService } = options;
+  const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
+  const warn = options.warn ?? (() => {});
+
+  // One controller per open SSE stream. A stream never ends by itself, so
+  // `close()` has to abort them or it would wait forever for the connections.
+  const streams = new Set<AbortController>();
+
+  async function emit(body: unknown) {
+    const { type, payload, origin } = parseBody(
+      emitBody,
+      body,
+      "{ type, payload, origin? }",
+    );
+
+    // System events are never accepted over generic emit: an agent or a UI must
+    // not be able to fake a lifecycle transition.
+    if (isReservedEventName(type)) {
+      throw new HttpError(
+        400,
+        "reserved_event_type",
+        `Event type "${type}" is a system event and cannot be emitted.`,
+      );
+    }
+    // A pipeline origin is the only place a dead instance's name survives in the
+    // log, so a caller must not be able to stamp one.
+    if (origin !== undefined && pipelineNameFromOrigin(origin) !== undefined) {
+      throw new HttpError(
+        400,
+        "reserved_origin",
+        `Origin "${origin}" is reserved for pipeline instances.`,
+      );
+    }
+    const def = events.get(type);
+    if (def === undefined) {
+      throw new HttpError(
+        400,
+        "unknown_event_type",
+        `Event type "${type}" is not in the registry.`,
+      );
+    }
+    const validated = def.schema.safeParse(payload);
+    if (!validated.success) {
+      throw new HttpError(
+        400,
+        "invalid_payload",
+        `Invalid payload for event "${type}".`,
+        validated.error.issues,
+      );
+    }
+
+    const [envelope] = await log.append(
+      { type, payload: validated.data },
+      { origin: origin ?? DEFAULT_ORIGIN },
+    );
+    return envelope;
+  }
+
+  // History from `from` (exclusive), then live. `id:` is the global position, so
+  // a reconnecting client's `Last-Event-ID` resumes exactly where it left off.
+  async function stream(req: Request, res: Response): Promise<void> {
+    const fromPosition = fromQuery(req.query.from) ?? position(req.header("last-event-id")) ?? 0;
+
+    const controller = new AbortController();
+    streams.add(controller);
+    res.on("close", () => controller.abort());
+    // A client that vanishes mid-write must not take the process down.
+    res.on("error", () => controller.abort());
+
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    // Nothing is written until the first event, which may never come — the
+    // client's request only resolves once the headers are out.
+    res.flushHeaders();
+
+    const heartbeat = setInterval(() => res.write(": ping\n\n"), heartbeatMs);
+    try {
+      for await (const event of log.readThenLive({ fromPosition, signal: controller.signal })) {
+        const frame = `id: ${event.position}\ndata: ${JSON.stringify(event)}\n\n`;
+        // Waiting for `drain` is what makes a slow client slow: without it the
+        // frames pile up in the response buffer instead, unbounded. The wait ends
+        // with the stream, so an abort resolves it rather than hanging on a dead
+        // socket.
+        if (!res.write(frame)) {
+          await once(res, "drain", { signal: controller.signal }).catch(() => {});
+        }
+      }
+    } finally {
+      clearInterval(heartbeat);
+      streams.delete(controller);
+      if (!res.writableEnded) res.end();
+    }
+  }
+
+  const app = express();
+  app.use(express.json({ limit: MAX_BODY_SIZE }));
+
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true, version: packageVersion() });
+  });
+
+  app.post("/api/events", async (req, res) => {
+    res.json(await emit(req.body));
+  });
+
+  app.get("/api/events/stream", stream);
+
+  // Machine state lives only in the router's memory, never in the log, so the
+  // dashboard reads it here rather than folding it.
+  app.get("/api/pipelines", (_req, res) => {
+    res.json({ pipelines: pipelineRouter.snapshot().map(serialisable) });
+  });
+
+  app.get("/api/tasks", (req, res) => {
+    res.json({ tasks: taskService.list(taskQuery(req.query)) });
+  });
+
+  app.post("/api/tasks/claim", async (req, res) => {
+    const body = parseBody(claimBody, req.body ?? {}, "{ taskId?, type?, filters? }");
+    res.json(
+      await taskService.claim({
+        taskId: body.taskId,
+        type: body.type,
+        strictFilters: body.filters?.strict,
+        lenientFilters: body.filters?.lenient,
+      }),
+    );
+  });
+
+  // The one dispatch a participant can trigger. 202 rather than 200: the answers
+  // are not here yet, and the caller collects them by waiting on `askId` — so an
+  // agent interrupted after this response loses nothing.
+  app.post("/api/tasks/:id/ask", async (req, res) => {
+    const { questions } = parseBody(askBody, req.body ?? {}, '{ questions: { key: "…" } }');
+    const askId = await taskService.askFor(taskIdParam(req), questions);
+    res.status(202).json({ askId });
+  });
+
+  // Long poll. 204 means "ask again", not "no such outcome": the client re-enters
+  // and a completion that lands in between is still waiting for it.
+  app.get("/api/tasks/:id/wait", async (req, res) => {
+    const requested = waitTimeout(req.query.timeoutMs);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+
+    let result;
+    try {
+      result = await taskService.waitForOutcome(taskIdParam(req), {
+        signal: controller.signal,
+        timeoutMs: Math.min(requested ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+      });
+    } catch (err) {
+      // The client hung up: the waiter is already released, and there is nobody
+      // left to send a status to.
+      if (controller.signal.aborted) return;
+      throw err;
+    }
+
+    if (result.status === "timeout") res.status(204).end();
+    else res.json(result);
+  });
+
+  app.post("/api/tasks/:id/success", (req, res) => complete(req, res, "success"));
+  app.post("/api/tasks/:id/fail", (req, res) => complete(req, res, "fail"));
+
+  // Answering an ask is this endpoint against the ask's id: a human is the worker
+  // completing a task, so there is no separate answer route.
+  async function complete(req: Request, res: Response, kind: "success" | "fail") {
+    const { data } = parseBody(completionBody, req.body ?? {}, "{ data? }");
+    const taskId = taskIdParam(req);
+    const { pipelineId } =
+      kind === "success"
+        ? await taskService.succeed(taskId, data ?? {})
+        : await taskService.fail(taskId, data ?? {});
+    // The completion itself succeeded either way — the flag tells the caller the
+    // outcome event reached no live pipeline instance and a human has to re-trigger.
+    res.json({ orphaned: pipelineId !== undefined && !pipelineRouter.isLive(pipelineId) });
+  }
+
+  // Express would answer an unrouted path with HTML; every client here reads JSON.
+  app.use((req: Request, res: Response) => {
+    sendError(res, new HttpError(404, "not_found", `No route for ${req.method} ${req.path}.`));
+  });
+
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const httpError = asHttpError(err);
+    if (httpError.status >= 500) {
+      warn(`${req.method} ${req.path} failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    sendError(res, httpError);
+  });
+
+  const server = createServer(app);
+
+  return {
+    async listen(port = 0) {
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(port, HOST, () => {
+          server.removeListener("error", reject);
+          resolve();
+        });
+      });
+      return (server.address() as AddressInfo).port;
+    },
+
+    // Safe to call twice: shutdown can be re-entered (a second interrupt), and a
+    // server that is already down is closed enough.
+    async close() {
+      for (const controller of streams) controller.abort();
+      const closed = new Promise<void>((resolve, reject) => {
+        server.close((err) => {
+          if (err && (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+      // Destroys every socket, in-flight requests included: an ended SSE response
+      // otherwise holds `close()` open for the whole keep-alive timeout.
+      // ponytail: a POST that was already committed reads to its client as a
+      // network failure it may retry; give append an idempotency key and this can
+      // become `closeIdleConnections()`.
+      server.closeAllConnections();
+      await closed;
+    },
+  };
+}
+
+function parseBody<T extends z.ZodType>(schema: T, body: unknown, shape: string): z.infer<T> {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    throw new HttpError(
+      400,
+      "invalid_body",
+      `Request body must be ${shape}.`,
+      parsed.error.issues,
+    );
+  }
+  return parsed.data as z.infer<T>;
+}
+
+function taskIdParam(req: Request): string {
+  return req.params.id as string;
+}
+
+// `?type=` and `?strict=` are the query's own parameters; every other one is a
+// filter on task input. Fields named in `strict` must be declared with the value
+// given, the rest only must not contradict it — the same split a claim sends as
+// `filters.strict` / `filters.lenient`, so a list and a claim select alike.
+//
+// ponytail: query filters compare as strings, so `?n=1` never matches a numeric
+// input field. Claim's JSON body takes typed values; give this endpoint typed
+// filters the same way if a non-string field ever needs listing.
+function taskQuery(query: Request["query"]): TaskQuery {
+  const { type, strict, ...rest } = query;
+  const strictFields = new Set((single(strict) ?? "").split(",").filter(Boolean));
+  const strictFilters: Record<string, unknown> = {};
+  const lenientFilters: Record<string, unknown> = {};
+  for (const [field, raw] of Object.entries(rest)) {
+    const value = single(raw);
+    if (value === undefined) continue;
+    if (strictFields.has(field)) strictFilters[field] = value;
+    else lenientFilters[field] = value;
+  }
+  return {
+    type: single(type),
+    strictFilters,
+    lenientFilters: Object.keys(lenientFilters).length > 0 ? lenientFilters : undefined,
+  };
+}
+
+// A repeated query parameter arrives as an array; the last one wins, as it would
+// in a shell.
+function single(value: unknown): string | undefined {
+  if (Array.isArray(value)) return single(value.at(-1));
+  return typeof value === "string" ? value : undefined;
+}
+
+function waitTimeout(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = position(single(value));
+  if (parsed === undefined) {
+    throw new HttpError(
+      400,
+      "invalid_timeout",
+      "Query parameter `timeoutMs` must be a non-negative integer.",
+    );
+  }
+  return parsed;
+}
+
+function sendError(res: Response, err: HttpError): void {
+  // A handler that already started writing (a stream that failed mid-flight) can
+  // only be cut off — the status is long gone.
+  if (res.headersSent) {
+    if (!res.writableEnded) res.end();
+    return;
+  }
+  res.status(err.status).json({
+    error: { code: err.code, message: err.message, details: err.details },
+  });
+}
+
+// Body-parser failures arrive as generic errors carrying a status and a `type`;
+// they are the client's fault, not a 500.
+function asHttpError(err: unknown): HttpError {
+  if (err instanceof HttpError) return err;
+  // Nothing matched the claim. Its own code, because a CLI reports "no work" as
+  // an exit status rather than as an error.
+  if (err instanceof NoPendingTask) {
+    return new HttpError(404, "no_pending_task", err.message);
+  }
+  if (err instanceof UnknownTask) return new HttpError(404, "unknown_task", err.message);
+  if (err instanceof TaskAlreadyTerminal) {
+    return new HttpError(409, "task_already_terminal", err.message);
+  }
+  // The task is untouched, so the caller can correct the data and retry — which
+  // is what the issues are returned for.
+  if (err instanceof CompletionValidationError) {
+    return new HttpError(400, "invalid_completion_data", err.message, err.issues);
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  const type = (err as { type?: string }).type;
+  if (type === "entity.too.large") {
+    return new HttpError(413, "body_too_large", `Request body exceeds ${MAX_BODY_SIZE}.`);
+  }
+  if (type === "entity.parse.failed") {
+    return new HttpError(400, "invalid_json", `Request body is not valid JSON: ${message}`);
+  }
+  // The cause of a 500 goes to the warning hook, not to the caller: it is a
+  // database error as often as not, and those quote credentials and SQL.
+  return new HttpError(500, "internal", "The request failed.");
+}
+
+// Read on request rather than at import: a bundled build, or any layout that does
+// not keep this file one level below package.json, must not fail to load the
+// library over a version string.
+function packageVersion(): string {
+  try {
+    const pkg = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as { version: string };
+    return pkg.version;
+  } catch {
+    return "unknown";
+  }
+}
+
+// A context xstate is happy to hold can still be unserialisable — a circular
+// reference, a bigint — and one such instance must not fail the whole snapshot.
+function serialisable(instance: PipelineInstance): PipelineInstance {
+  try {
+    JSON.stringify(instance.context);
+    return instance;
+  } catch {
+    return { ...instance, context: "[unserialisable]" };
+  }
+}
+
+// An unparseable `?from` is an error, not an absent cursor: silently replaying the
+// whole log is the opposite of what a client with a bad cursor wants. Express
+// hands over an array when the parameter is repeated.
+function fromQuery(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = position(value);
+  if (parsed === undefined) {
+    throw new HttpError(400, "invalid_from", "Query parameter `from` must be a log position.");
+  }
+  return parsed;
+}
+
+function position(value: unknown): number | undefined {
+  if (typeof value !== "string" || value === "") return undefined;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}

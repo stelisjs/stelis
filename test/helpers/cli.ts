@@ -5,10 +5,10 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { uuidv7 } from "uuidv7";
-import { EventLog } from "../../src/event-log.js";
-import { EventStore } from "../../src/event-store.js";
-import { buildEventRegistry } from "../../src/event.js";
-import { systemEvents, TaskDispatched } from "../../src/system/index.js";
+import { EventLog } from "../../src/event-store/event-log.js";
+import { EventStore } from "../../src/event-store/event-store.js";
+import { buildEventRegistry } from "../../src/event-store/event.js";
+import { orchidEvents, TaskDispatched } from "../../src/orchidEvents.js";
 
 export const adminUrl =
   process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid";
@@ -158,7 +158,7 @@ export async function seedPendingTask(
 ): Promise<string> {
   const store = new EventStore(pool);
   await store.ensureSchema();
-  const log = new EventLog({ store, registry: buildEventRegistry(systemEvents) });
+  const log = new EventLog({ store, registry: buildEventRegistry(orchidEvents) });
   const taskId = uuidv7();
   await log.append(TaskDispatched.create({ taskId, taskType, input }), {
     origin: "test",
