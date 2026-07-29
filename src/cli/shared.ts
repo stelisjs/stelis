@@ -7,6 +7,9 @@ import { loadConfig, DEFAULT_PORT } from "../config.js";
 // caller cannot act on differently; a command that needs its own code adds it
 // here so no two commands disagree about what a number means.
 export const EXIT_FAILURE = 1;
+// A claim that matched nothing. Its own code because a polling worker loop reads
+// it as "nothing to do yet", which a server it cannot reach is not.
+export const EXIT_NO_PENDING_TASK = 2;
 
 // A failure whose message is already written for a human: printed as-is, with no
 // stack trace. Anything else reaching the top level is a bug and is shown in full.

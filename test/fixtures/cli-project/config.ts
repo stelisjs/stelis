@@ -18,15 +18,31 @@ const RebaseFailed = event(
 // than by event name would drop `orchid.TaskSucceeded` here.
 const TaskSucceeded = event("TaskSucceeded", z.object({ note: z.string() }));
 
+const ChoreDone = event("ChoreDone", z.object({ summary: z.string() }));
+const ChoreFailed = event("ChoreFailed", z.object({ reason: z.string() }));
+
 const rebase = task({
-  input: z.object({ repo: z.string(), branch: z.string() }),
+  input: z.object({
+    owner: z.string().optional(),
+    repo: z.string(),
+    branch: z.string(),
+    prompt: z.string().optional(),
+  }),
   onSuccess: BranchRebased,
   onFail: RebaseFailed,
+});
+
+// A task with no repository fields at all: what git-context inference must not
+// filter out.
+const chore = task({
+  input: z.object({ prompt: z.string(), context: z.string().optional() }),
+  onSuccess: ChoreDone,
+  onFail: ChoreFailed,
 });
 
 export default {
   port: Number(process.env.ORCHID_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid",
-  events: { BranchRebased, RebaseFailed, TaskSucceeded },
-  tasks: { rebase },
+  events: { BranchRebased, RebaseFailed, ChoreDone, ChoreFailed, TaskSucceeded },
+  tasks: { rebase, chore },
 } satisfies OrchidConfig;

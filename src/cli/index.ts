@@ -4,7 +4,10 @@
 
 import { readFileSync } from "node:fs";
 import { Command } from "commander";
+import { answer, type AnswerOptions } from "./answer.js";
+import { claim, type ClaimOptions } from "./claim.js";
 import { start } from "./start.js";
+import { tasks, type TasksOptions } from "./tasks.js";
 import { exitWithError } from "./shared.js";
 
 const pkg = JSON.parse(
@@ -24,6 +27,48 @@ program
     const shutdown = onSignal();
     const running = await start();
     await shutdown(running.stop);
+  });
+
+// A field filter's name is the project's own — a task input field, an ask's
+// question key — so there is no option schema to declare it in. The commands
+// below let those tokens through to `command.args` and parse them themselves;
+// commander still takes each declared flag wherever on the line it appears.
+const SERVER_FLAG = "the Orchid server to talk to (default: the project's port)";
+
+program
+  .command("tasks")
+  .description("list tasks, with the command that takes each pending one")
+  .usage("[--type <type>] [--<field> <value> ...]")
+  .option("--type <type>", "only tasks of this type")
+  .option("--server <url>", SERVER_FLAG)
+  .allowUnknownOption()
+  .allowExcessArguments()
+  .action(async (options: TasksOptions, command: Command) => {
+    await tasks(command.args, options);
+  });
+
+program
+  .command("claim")
+  .description("claim a pending task and print its prompt to paste into a session")
+  .usage("[task-id] [--type <type>] [--<field> <value> ...] [--no-git-context]")
+  .option("--type <type>", "only tasks of this type")
+  .option("--server <url>", SERVER_FLAG)
+  .option("--no-git-context", "do not filter by the checkout's owner/repo/branch")
+  .allowUnknownOption()
+  .allowExcessArguments()
+  .action(async (options: ClaimOptions, command: Command) => {
+    await claim(command.args, options);
+  });
+
+program
+  .command("answer")
+  .description("answer an ask's questions, one flag per question key")
+  .usage('<ask-id> --<key> "answer" [--<key> "answer" ...]')
+  .option("--server <url>", SERVER_FLAG)
+  .allowUnknownOption()
+  .allowExcessArguments()
+  .action(async (options: AnswerOptions, command: Command) => {
+    await answer(command.args, options);
   });
 
 /**

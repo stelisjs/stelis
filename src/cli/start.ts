@@ -11,10 +11,10 @@ import { PipelineRouter } from "../pipeline-router.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
 import { createOrchidServer } from "../server.js";
 import { systemEvents } from "../system/index.js";
-import { TaskBoard, type TaskState } from "../task-board.js";
+import { TaskBoard } from "../task-board.js";
 import { TaskService } from "../task-service.js";
-import { isReservedTaskType } from "../task.js";
 import { CliError } from "./shared.js";
+import { commandHint, inputSummary } from "./task-format.js";
 
 // A started system and the one call that takes it down.
 export interface RunningOrchid {
@@ -182,30 +182,7 @@ function printSummary(port: number, taskBoard: TaskBoard): void {
   const pending = taskBoard.query().filter((task) => task.status === "pending");
   console.log(`pending tasks: ${pending.length}`);
   for (const task of pending) {
-    console.log(`  ${task.taskId}  ${task.taskType}  ${inputSummary(task)}`);
-    // A reserved type is work for a human — an `orchid.ask` is answered, not
-    // handed to an agent — so the hint names the command that can take it.
-    const command = isReservedTaskType(task.taskType) ? "answer" : "claude";
-    console.log(`        → orchid ${command} ${task.taskId}`);
+    console.log(`  ${task.taskId}  ${task.taskType}  ${inputSummary(task.input)}`);
+    console.log(`        → ${commandHint(task)}`);
   }
-}
-
-// Enough of a task's input to tell two of them apart. Long and multi-line values
-// — a task's `prompt` and `context` above all — would bury the list, so only
-// short scalars are shown.
-const SUMMARY_VALUE_LIMIT = 40;
-
-function inputSummary(task: TaskState): string {
-  const fields = Object.entries(task.input)
-    .map(([field, value]) => [field, summaryValue(value)] as const)
-    .filter((entry): entry is readonly [string, string] => entry[1] !== undefined)
-    .map(([field, value]) => `${field}: ${value}`);
-  return fields.length === 0 ? "{}" : `{ ${fields.join(", ")} }`;
-}
-
-function summaryValue(value: unknown): string | undefined {
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (typeof value !== "string") return undefined;
-  if (value.length > SUMMARY_VALUE_LIMIT || value.includes("\n")) return undefined;
-  return JSON.stringify(value);
 }
