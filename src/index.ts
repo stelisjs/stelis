@@ -21,7 +21,7 @@ export type {
   AppendToStream,
   AppendResult,
 } from "./event-store.js";
-export { loadConfig, ConfigError } from "./config.js";
+export { loadConfig, ConfigError, DEFAULT_PORT } from "./config.js";
 export type {
   OrchidConfig,
   ResolvedOrchidConfig,

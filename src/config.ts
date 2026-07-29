@@ -9,9 +9,14 @@ import { buildEventRegistry, type EventDef, type EventRegistry } from "./event.j
 import type { PipelineDef } from "./pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "./task.js";
 
+// The port `orchid start` serves the API on when a project omits `port`.
+export const DEFAULT_PORT = 1234;
+
 // The contract a project's config default-exports. Only `events` and `db` are
 // required; `loadConfig` defaults the rest.
 export interface OrchidConfig {
+  // Defaults to `DEFAULT_PORT`.
+  port?: number;
   db: string;
   events: Record<string, EventDef>;
   tasks?: Record<string, TaskDef>;
@@ -21,9 +26,20 @@ export interface OrchidConfig {
 // An `OrchidConfig` with every default filled in.
 export type ResolvedOrchidConfig = Required<OrchidConfig>;
 
+const PORT_RANGE_ERROR = '"port" must be a whole number between 0 and 65535.';
+
 // Validates shape and applies defaults. Definitions stay opaque (`z.custom`);
 // events are further validated by `buildEventRegistry`.
 const configSchema = z.object({
+  // Bounded here so an out-of-range port is a config error the loader explains,
+  // rather than a raw `ERR_SOCKET_BAD_PORT` out of the listen call. 0 is allowed
+  // and means "any free port".
+  port: z
+    .number()
+    .int()
+    .min(0, { error: PORT_RANGE_ERROR })
+    .max(65535, { error: PORT_RANGE_ERROR })
+    .default(DEFAULT_PORT),
   db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
   events: z.record(z.string(), z.custom<EventDef>(), {
     error: '"events" is required (a Record<string, EventDef>).',

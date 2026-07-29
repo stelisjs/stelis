@@ -29,6 +29,7 @@ const cancelOrder = task({
 const tasks = { shipOrder, cancelOrder };
 
 export default {
+  port: 4321,
   db: "postgres://orchid:orchid@localhost:5432/orchid",
   events,
   tasks,

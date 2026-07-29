@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { event } from "../../src/event.js";
 import { task } from "../../src/task.js";
-import { ConfigError, loadConfig } from "../../src/index.js";
+import { ConfigError, DEFAULT_PORT, loadConfig } from "../../src/index.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -32,6 +32,19 @@ describe("loadConfig", () => {
 
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.pipelines).toEqual([]);
+    expect(loaded.config.port).toBe(DEFAULT_PORT);
+  });
+
+  test("keeps a declared port", async () => {
+    expect((await loadConfig(fixture("valid"))).config.port).toBe(4321);
+  });
+
+  // Otherwise the failure is a raw ERR_SOCKET_BAD_PORT from the listen call,
+  // long after the loader has promised the config is good.
+  test("rejects a port outside the valid range", async () => {
+    await expect(loadConfig(fixture("bad-port"))).rejects.toThrow(
+      /port: "port" must be a whole number between 0 and 65535/,
+    );
   });
 
   test("maps task keys to their type names", async () => {
