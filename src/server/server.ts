@@ -7,6 +7,14 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
+import type { CheckpointService } from "../checkpoints/checkpoint-service.js";
+import {
+  assertSafeRelativePath,
+  assertSafeSegment,
+  CHANGES_ROUTE,
+  contentTypeOf,
+  isCheckpointSide,
+} from "../checkpoints/checkpoint-store.js";
 import type { EventLog } from "../event-store/event-log.js";
 import {
   CompletionValidationError,
@@ -68,6 +76,7 @@ export interface OrchidServerOptions {
   events: EventRegistry;
   pipelineRouter: PipelineRouter;
   taskService: TaskService;
+  checkpoints: CheckpointService;
   // Interval between SSE heartbeat comments. Tests shorten it.
   heartbeatMs?: number;
   // Where a request that failed with a 500 reports its real cause, which the
@@ -87,7 +96,7 @@ export interface OrchidServer {
  * auth — v0 is a localhost tool.
  */
 export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
-  const { log, events, pipelineRouter, taskService } = options;
+  const { log, events, pipelineRouter, taskService, checkpoints } = options;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
 
@@ -255,6 +264,36 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   app.post("/api/tasks/:id/success", (req, res) => complete(req, res, "success"));
   app.post("/api/tasks/:id/fail", (req, res) => complete(req, res, "fail"));
 
+  // The one endpoint that takes a body `express.json` never sees: the request is
+  // a multipart upload of file contents, streamed straight into the service so
+  // the whole repository state never has to sit in one buffer.
+  app.post("/api/tasks/:id/checkpoint", async (req, res) => {
+    res.json(await checkpoints.record(taskIdParam(req), req.header("content-type") ?? "", req));
+  });
+
+  // `/changes/<task-id>/(before|after)/<path>` — the contents a checkpoint event
+  // refers to. Mounted rather than routed so the repo-relative path arrives whole
+  // and this file, not path-to-regexp, decides what a legal one is.
+  app.use(CHANGES_ROUTE, async (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    const [taskId, side, ...rest] = decodeSegments(req.path);
+    if (taskId === undefined || side === undefined || !isCheckpointSide(side)) {
+      return next();
+    }
+    const path = rest.join("/");
+    assertSafeSegment(taskId, "task id");
+    assertSafeRelativePath(path);
+
+    const contents = await checkpoints.read(taskId, side, path);
+    if (contents === undefined) return next();
+    res.setHeader("content-type", contentTypeOf(path));
+    // A later phase can fill in the other side of a file already fetched, so a
+    // client must revalidate rather than serve its copy.
+    res.setHeader("cache-control", "no-cache");
+    res.setHeader("x-content-type-options", "nosniff");
+    res.send(contents);
+  });
+
   // Answering an ask is this endpoint against the ask's id: a human is the worker
   // completing a task, so there is no separate answer route.
   async function complete(req: Request, res: Response, kind: "success" | "fail") {
@@ -335,6 +374,16 @@ function parseBody<T extends z.ZodType>(schema: T, body: unknown, shape: string)
 
 function taskIdParam(req: Request): string {
   return req.params.id as string;
+}
+
+// The segments of a mounted request's remaining path, percent-decoded. A broken
+// escape is the client's mistake, not a 500.
+function decodeSegments(path: string): string[] {
+  try {
+    return path.split("/").slice(1).map(decodeURIComponent);
+  } catch {
+    throw new HttpError(400, "invalid_path", `Path "${path}" is not valid percent-encoding.`);
+  }
 }
 
 // `?type=` and `?strict=` are the query's own parameters; every other one is a

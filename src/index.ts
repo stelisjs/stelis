@@ -85,6 +85,21 @@ export type {
 export { createOrchidServer } from "./server/server.js";
 export type { OrchidServer, OrchidServerOptions } from "./server/server.js";
 export {
+  CheckpointService,
+  DEFAULT_MAX_FILE_BYTES,
+  DEFAULT_MAX_UPLOAD_BYTES,
+  SKIP_BINARY,
+  SKIP_TOO_LARGE,
+} from "./checkpoints/checkpoint-service.js";
+export type {
+  CheckpointServiceOptions,
+  CheckpointTaskLookup,
+  CheckpointResult,
+  CheckpointFileEntry,
+} from "./checkpoints/checkpoint-service.js";
+export { CHANGES_DIR, CHANGES_ROUTE, checkpointRef } from "./checkpoints/checkpoint-store.js";
+export type { CheckpointSide } from "./checkpoints/checkpoint-store.js";
+export {
   HttpError,
   NoPendingTask,
   UnknownTask,

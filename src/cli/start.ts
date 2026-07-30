@@ -3,6 +3,7 @@
 // takes it all down again on a signal.
 
 import { Pool } from "pg";
+import { CheckpointService } from "../checkpoints/checkpoint-service.js";
 import { loadConfig, ConfigError } from "../config/config.js";
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
@@ -86,7 +87,18 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     await pipelineRouter.start();
     started.push(() => pipelineRouter.stop());
 
-    const server = createOrchidServer({ log, events, pipelineRouter, taskService, warn });
+    // `cwd` is the orchid project root — it is where `loadConfig` just found the
+    // config — so `.changes/` lands beside it.
+    const checkpoints = new CheckpointService({ log, taskBoard, projectRoot: cwd });
+
+    const server = createOrchidServer({
+      log,
+      events,
+      pipelineRouter,
+      taskService,
+      checkpoints,
+      warn,
+    });
     const port = await listenOrExplain(server, config.port);
     started.push(async () => await server.close());
 
