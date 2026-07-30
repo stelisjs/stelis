@@ -1,6 +1,10 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
 import { z } from "zod";
+import { CheckpointService } from "../../checkpoints/checkpoint-service.js";
 import { buildEventRegistry, event } from "../../event-store/event.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
@@ -23,6 +27,10 @@ const connectionString =
   process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid";
 
 const pool = new Pool({ connectionString });
+
+// Checkpoints have their own suite; here the service only has to exist, so it
+// writes into a throwaway directory.
+const tmp = join(tmpdir(), "orchid-tasks-");
 
 const Rebased = event("Rebased", z.object({ owner: z.string(), sha: z.string() }));
 const RebaseFailed = event("RebaseFailed", z.object({ owner: z.string(), reason: z.string() }));
@@ -78,7 +86,13 @@ beforeEach(async () => {
   await pipelineRouter.start();
   installRuntime({ log, registry: taskRegistry });
   taskService = new TaskService({ log, taskBoard, taskRegistry });
-  server = createOrchidServer({ log, events: registry, pipelineRouter, taskService });
+  server = createOrchidServer({
+    log,
+    events: registry,
+    pipelineRouter,
+    taskService,
+    checkpoints: new CheckpointService({ log, taskBoard, projectRoot: mkdtempSync(tmp) }),
+  });
   base = `http://127.0.0.1:${await server.listen(0)}`;
 });
 

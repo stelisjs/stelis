@@ -4,6 +4,7 @@
 // resolve its type — nothing outside this file changes.
 
 import { z } from "zod";
+import { CHECKPOINT_PHASES } from "./checkpoints/checkpoint-store.js";
 import { systemEvent } from "./event-store/event.js";
 
 // A task's arbitrary, already-validated input object.
@@ -78,10 +79,44 @@ export const AskAbandoned = systemEvent(
 // these stay out of `TASK_LIFECYCLE_EVENT_TYPES`.
 export const askEvents = { AskAnswered, AskAbandoned } as const;
 
+// A file captured at a checkpoint. `before`/`after` are **refs** — URL paths
+// under `/changes/` — never contents, so the log stays a log. A file the server
+// declined to store (over the size cap, or binary) carries `skipped` and no refs.
+const checkpointFile = z.object({
+  path: z.string(),
+  status: z.string(),
+  before: z.string().optional(),
+  after: z.string().optional(),
+  skipped: z.object({ reason: z.string() }).optional(),
+});
+
+// Recorded when a worker uploads the code state around a task: the working tree
+// as claimed, and what the task changed by the time it completed. A checkpoint
+// is an observation, not a transition — the board folds it through untouched.
+export const CodeCheckpointed = systemEvent(
+  "orchid.CodeCheckpointed",
+  z.object({
+    taskId: z.string(),
+    phase: z.enum(CHECKPOINT_PHASES),
+    baseSha: z.string(),
+    commits: z
+      .array(
+        z.object({
+          sha: z.string(),
+          message: z.string(),
+          files: z.array(z.string()),
+        }),
+      )
+      .optional(),
+    files: z.array(checkpointFile),
+  }),
+);
+
 // Every `orchid.*` event definition, keyed for the append registry. An append
 // resolves its type here and throws on a miss, so every system event belongs in
 // this aggregate — including each system task's outcome events.
 export const orchidEvents = {
   ...taskLifecycleEvents,
   ...askEvents,
+  CodeCheckpointed,
 } as const;
