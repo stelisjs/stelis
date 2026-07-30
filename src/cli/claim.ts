@@ -72,6 +72,11 @@ export async function claimTask(
 
   // A system task — an ask — is worked in no repository of its own, so there is
   // no tree of its to record.
+  //
+  // Awaited, unlike the completion-phase upload: it records the tree *as claimed*,
+  // and the moment this returns the worker starts changing that tree, while the
+  // upload is still streaming those same files from disk. `CLAIM_UPLOAD_TIMEOUT_MS`
+  // is what keeps the wait short enough to hold a human up for.
   if (checkpointing && !isReservedTaskType(claimed.taskType)) {
     await checkpointClaim(baseUrl, claimed.taskId);
   }

@@ -3,7 +3,7 @@
 
 import { execFile } from "node:child_process";
 import { openAsBlob } from "node:fs";
-import { stat } from "node:fs/promises";
+import { lstat, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -107,23 +107,44 @@ export async function commitsSince(cwd: string, baseSha: string): Promise<Commit
   return commits;
 }
 
-// Whether a changed path is still a file in the working tree; absent means the
-// task deleted it. Existence rather than contents, so nothing is read for the sake
-// of finding out.
-export async function existsInWorkTree(root: string, path: string): Promise<boolean> {
+// What a changed path is in the working tree right now. `absent` means the task
+// deleted it — or that the path is not something a checkpoint reads contents from,
+// a directory being the case git lists. Existence rather than contents, so nothing
+// is read for the sake of finding out.
+export type WorkTreeEntry = "file" | "symlink" | "absent";
+
+/**
+ * `lstat`, not `stat`: a symlink must be recognised as one rather than answered for
+ * by whatever it points at. Following it would upload the contents of a file the
+ * checkout does not contain — a link to `~/.ssh/id_rsa` is a path git lists like
+ * any other — and git's own side of the pair is the link text, not those contents.
+ */
+export async function workTreeEntry(root: string, path: string): Promise<WorkTreeEntry> {
   try {
-    return (await stat(join(root, path))).isFile();
+    const stats = await lstat(join(root, path));
+    if (stats.isSymbolicLink()) return "symlink";
+    return stats.isFile() ? "file" : "absent";
   } catch (err) {
     const { code } = err as NodeJS.ErrnoException;
-    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    if (code === "ENOENT" || code === "ENOTDIR") return "absent";
     throw err;
   }
 }
 
-// A working-tree file as an upload part. Backed by the file rather than by a
-// buffer, so the changed tree is streamed from disk instead of held in memory.
-export function workingBlob(root: string, path: string): Promise<Blob> {
-  return openAsBlob(join(root, path));
+/**
+ * A working-tree entry as an upload part. A file is backed by the file rather than
+ * by a buffer, so the changed tree is streamed from disk instead of held in memory.
+ * A symlink uploads its target path as text — which is what git stores for one, so
+ * the two sides of a checkpoint's pair say the same kind of thing.
+ */
+export async function workingBlob(
+  root: string,
+  path: string,
+  entry: WorkTreeEntry,
+): Promise<Blob> {
+  const full = join(root, path);
+  if (entry === "symlink") return new Blob([await readlink(full)]);
+  return await openAsBlob(full);
 }
 
 // A file's contents at the base commit, or undefined when it did not exist there.
@@ -145,8 +166,9 @@ export async function existsAtBase(cwd: string, baseSha: string, path: string): 
 
 // How a file changed, from which sides it exists on. Undefined means neither — a
 // path some commit touched and later took away again, which has nothing to show.
-export function statusOf(inWorkTree: boolean, atBase: boolean): FileStatus | undefined {
-  if (!inWorkTree) return atBase ? "deleted" : undefined;
+// A symlink counts as present: what it is, not what it points at, is the change.
+export function statusOf(entry: WorkTreeEntry, atBase: boolean): FileStatus | undefined {
+  if (entry === "absent") return atBase ? "deleted" : undefined;
   return atBase ? "modified" : "added";
 }
 

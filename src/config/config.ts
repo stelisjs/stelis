@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
+import { isFeederDef, type FeederDef } from "../feeders/feeder.js";
 import type { PipelineDef } from "../pipelines/pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
 
@@ -21,6 +22,7 @@ export interface OrchidConfig {
   events: Record<string, EventDef>;
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
+  feeders?: FeederDef[];
 }
 
 // An `OrchidConfig` with every default filled in.
@@ -46,6 +48,15 @@ const configSchema = z.object({
   }),
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   pipelines: z.array(z.custom<PipelineDef>()).default([]),
+  // Checked rather than opaque: a plain object here would pass config load and
+  // then fail on every restart the host attempted, once per backoff.
+  feeders: z
+    .array(
+      z.custom<FeederDef>(isFeederDef, {
+        error: 'each entry in "feeders" must be a `defineFeeder({ ... })` result.',
+      }),
+    )
+    .default([]),
 });
 
 export interface LoadedConfig {

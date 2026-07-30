@@ -4,15 +4,22 @@ import { statusOf } from "../git-checkpoint.js";
 
 describe("statusOf", () => {
   test("reads the change from which side the file exists on", () => {
-    expect(statusOf(true, true)).toBe("modified");
-    expect(statusOf(true, false)).toBe("added");
-    expect(statusOf(false, true)).toBe("deleted");
+    expect(statusOf("file", true)).toBe("modified");
+    expect(statusOf("file", false)).toBe("added");
+    expect(statusOf("absent", true)).toBe("deleted");
+  });
+
+  // The link itself is the change, whatever it points at — and whether the target
+  // is even there.
+  test("counts a symlink as present", () => {
+    expect(statusOf("symlink", true)).toBe("modified");
+    expect(statusOf("symlink", false)).toBe("added");
   });
 
   // A path a commit added and a later one removed again: nothing to show either
   // side of, so it is no part of the checkpoint.
   test("says nothing about a file on neither side", () => {
-    expect(statusOf(false, false)).toBeUndefined();
+    expect(statusOf("absent", false)).toBeUndefined();
   });
 });
 

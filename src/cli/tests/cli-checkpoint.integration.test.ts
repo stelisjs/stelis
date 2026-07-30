@@ -4,7 +4,7 @@
 // reaches into the collection code.
 
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -192,6 +192,65 @@ describe("integration: orchid claim --code-checkpoint", () => {
 
     const [claim] = await checkpoints();
     expect(claim.files.map((file) => file.path)).toEqual(["src/a.ts"]);
+  });
+
+  /**
+   * A symlink is a path git lists like any other, and following it would upload the
+   * contents of a file the checkout does not contain — served afterwards, without
+   * auth, under `/changes/`. What is recorded is the link text, which is also what
+   * git stores, so both sides of a pair say the same kind of thing.
+   */
+  test("records a symlink's target path, never the file it points at", async () => {
+    const secretDir = await mkdtemp(join(tmpdir(), "orchid-secret-"));
+    const secret = join(secretDir, "id_rsa");
+    await writeFile(secret, "PRIVATE KEY\n");
+    await symlink(secret, join(repo, "leak"));
+    await symlink("src/a.ts", join(repo, "inside"));
+
+    const taskId = await seedChore();
+    await startWithServer();
+    try {
+      expect(await ok(["claim", taskId])).not.toContain("skipped");
+
+      const [claim] = await checkpoints();
+      expect(claim.files.map((file) => file.path)).toEqual(["inside", "leak"]);
+      expect(fileOf(claim, "leak").status).toBe("added");
+      expect(await served(fileOf(claim, "leak").before)).toBe(secret);
+      expect(await served(fileOf(claim, "inside").before)).toBe("src/a.ts");
+    } finally {
+      await rm(secretDir, { recursive: true, force: true });
+    }
+  });
+
+  // Following the link would have made this one `deleted` while the link is right
+  // there, and read its way to an ENOENT on the contents.
+  test("records a dangling symlink as the link it is", async () => {
+    await symlink("nowhere.txt", join(repo, "dangling"));
+
+    const taskId = await seedChore();
+    await startWithServer();
+
+    expect(await ok(["claim", taskId])).not.toContain("skipped");
+
+    const [claim] = await checkpoints();
+    expect(fileOf(claim, "dangling").status).toBe("added");
+    expect(await served(fileOf(claim, "dangling").before)).toBe("nowhere.txt");
+  });
+
+  // The server refuses a backslash mid-upload, which would cost every other file
+  // in the same request rather than just this one.
+  test("leaves out a path with a backslash, keeping the rest of the checkpoint", async () => {
+    await write(repo, "back\\slash.ts", "backslash\n");
+    await write(repo, "src/a.ts", "export const a = 2;\n");
+    const taskId = await seedChore();
+    await startWithServer();
+
+    const claimed = await ok(["claim", taskId]);
+    expect(claimed).toContain("code checkpoint omits");
+
+    const [claim] = await checkpoints();
+    expect(claim.files.map((file) => file.path)).toEqual(["src/a.ts"]);
+    expect(await served(fileOf(claim, "src/a.ts").before)).toBe("export const a = 2;\n");
   });
 
   test("collects nothing when asked not to, and nothing outside a repository", async () => {

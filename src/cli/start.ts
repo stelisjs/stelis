@@ -8,10 +8,13 @@ import { loadConfig, ConfigError } from "../config/config.js";
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
+import type { FeederDef } from "../feeders/feeder.js";
+import { FeederHost } from "../feeders/feeder-host.js";
+import { logFeederContext } from "../feeders/feeder-log.js";
 import { PipelineRouter } from "../pipelines/pipeline-router.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../pipelines/runtime.js";
 import { createOrchidServer } from "../server/server.js";
-import { orchidEvents } from "../orchidEvents.js";
+import { FeederCrashed, orchidEvents } from "../orchidEvents.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
 import { CliError } from "./shared.js";
@@ -91,21 +94,34 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     // config — so `.changes/` lands beside it.
     const checkpoints = new CheckpointService({ log, taskBoard, projectRoot: cwd });
 
+    const feeders = new FeederHost({
+      feeders: config.feeders,
+      context: (feeder, signal) => logFeederContext(log, feeder.name, signal),
+      onCrash: async (crash) => {
+        await log.append(FeederCrashed.create(crash), { origin: SYSTEM_ORIGIN });
+      },
+      warn,
+    });
+
     const server = createOrchidServer({
       log,
       events,
       pipelineRouter,
       taskService,
       checkpoints,
+      feeders,
       warn,
     });
     const port = await listenOrExplain(server, config.port);
     started.push(async () => await server.close());
 
     // Feeders and the config-declared UIs start here, after the API is up and
-    // before the summary that lists their URLs.
+    // before the summary that lists their URLs. Pushed last, so the unwind takes
+    // them down before the log they emit into.
+    feeders.start();
+    started.push(async () => await feeders.stop());
 
-    printSummary(port, taskBoard);
+    printSummary(port, taskBoard, config.feeders);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -113,6 +129,10 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     throw err;
   }
 }
+
+// What Orchid's own appends from this process record as their origin, as the
+// services do for theirs.
+const SYSTEM_ORIGIN = "server";
 
 // Warnings from the fold, the router and the server: diagnostics a human running
 // the process should see, but which are nobody's failure to handle.
@@ -187,8 +207,15 @@ function redactUrl(db: string): string {
 
 // The startup printout: where the system is, then the work waiting for someone,
 // each with the command that takes it.
-function printSummary(port: number, taskBoard: TaskBoard): void {
+function printSummary(
+  port: number,
+  taskBoard: TaskBoard,
+  feeders: readonly FeederDef[],
+): void {
   console.log(`orchid server    http://localhost:${port}        (api + sse firehose)`);
+  if (feeders.length > 0) {
+    console.log(`feeders          ${feeders.map((feeder) => feeder.name).join(", ")}`);
+  }
   console.log("");
 
   const pending = taskBoard.query().filter((task) => task.status === "pending");

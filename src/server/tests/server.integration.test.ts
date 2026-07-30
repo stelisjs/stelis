@@ -255,6 +255,35 @@ describe("POST /api/events", () => {
   });
 });
 
+describe("GET /api/events", () => {
+  test("answers with the selected history and nothing live", async () => {
+    await log.append([Counted.create({ n: 0 }), Started.create({})], { origin: "cli" });
+    await log.append(Counted.create({ n: 1 }), { origin: "cli" });
+
+    const res = await fetch(`${base}/api/events?from=1&types=Counted`);
+    const body = (await res.json()) as { events: Envelope[] };
+
+    expect(res.status).toBe(200);
+    expect(body.events.map((event) => event.position)).toEqual([3]);
+    expect(body.events[0]!.payload).toEqual({ n: 1 });
+  });
+
+  test("rejects an unparseable ?from", async () => {
+    const res = await fetch(`${base}/api/events?from=abc`);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_from");
+  });
+});
+
+// This server is composed without a feeder host, as any server but `orchid start`'s
+// is.
+describe("GET /api/feeders", () => {
+  test("answers with an empty list when nothing hosts feeders", async () => {
+    const res = await fetch(`${base}/api/feeders`);
+    expect(await res.json()).toEqual({ feeders: [] });
+  });
+});
+
 describe("GET /api/events/stream", () => {
   test("streams history then live events, in order and without duplicates", async () => {
     await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });

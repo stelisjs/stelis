@@ -17,6 +17,7 @@ import {
   isCheckpointSide,
 } from "../checkpoints/checkpoint-store.js";
 import type { EventLog } from "../event-store/event-log.js";
+import type { FeederHealth } from "../feeders/feeder-host.js";
 import {
   CompletionValidationError,
   HttpError,
@@ -78,6 +79,8 @@ export interface OrchidServerOptions {
   pipelineRouter: PipelineRouter;
   taskService: TaskService;
   checkpoints: CheckpointService;
+  // The feeder host, when this server has one — only `orchid start` composes one.
+  feeders?: { snapshot(): FeederHealth[] };
   // Interval between SSE heartbeat comments. Tests shorten it.
   heartbeatMs?: number;
   // Where a request that failed with a 500 reports its real cause, which the
@@ -97,7 +100,7 @@ export interface OrchidServer {
  * auth — v0 is a localhost tool.
  */
 export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
-  const { log, events, pipelineRouter, taskService, checkpoints } = options;
+  const { log, events, pipelineRouter, taskService, checkpoints, feeders } = options;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
 
@@ -205,7 +208,33 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     res.json(await emit(req.body));
   });
 
+  // History as one JSON body, for a client that folds the log once and is done
+  // with it — a standalone feeder rebuilding its state before it goes live. Live
+  // consumers take the SSE stream instead.
+  //
+  // The whole selected history is buffered to answer: a localhost tool reading its
+  // own log, so the log is the bound. A `limit` and a paging cursor is the way out
+  // if that stops being true.
+  app.get("/api/events", async (req, res) => {
+    const fromPosition = fromQuery(req.query.from) ?? 0;
+    const types = many(req.query.types);
+    const collected = [];
+    for await (const event of log.read({
+      fromPosition,
+      types: types.length > 0 ? types : undefined,
+    })) {
+      collected.push(event);
+    }
+    res.json({ events: collected });
+  });
+
   app.get("/api/events/stream", stream);
+
+  // Feeder state lives in the host's memory, like a pipeline's. Absent host — a
+  // server composed without one — is an empty list, not a 404.
+  app.get("/api/feeders", (_req, res) => {
+    res.json({ feeders: feeders?.snapshot() ?? [] });
+  });
 
   // Machine state lives only in the router's memory, never in the log, so the
   // dashboard reads it here rather than folding it.

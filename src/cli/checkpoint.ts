@@ -14,13 +14,13 @@ import {
   changedPaths,
   commitsSince,
   existsAtBase,
-  existsInWorkTree,
   headSha,
   insideWorkTree,
   readAtBase,
   repoRoot,
   statusOf,
   workingBlob,
+  workTreeEntry,
   type CommitSummary,
   type FileStatus,
 } from "./git-checkpoint.js";
@@ -38,6 +38,12 @@ const SAFE_TASK_ID = /^[A-Za-z0-9._-]+$/;
 // records — at completion, after the task is already complete — so a server that
 // accepts the connection and then stalls must not hold a finished command open.
 const REQUEST_TIMEOUT_MS = 60_000;
+
+// The claim-phase upload's own, much shorter, ceiling. It is the one checkpoint a
+// human waits on — the task is already claimed, and neither the prompt nor a
+// `claude` session appears until it is done — so a slow or stalling server costs
+// seconds and a warning rather than a minute of silence.
+const CLAIM_UPLOAD_TIMEOUT_MS = 5_000;
 
 // `--code-checkpoint` as commander hands it over: absent, `true` for the bare
 // flag, or the string of a `--code-checkpoint=<value>`.
@@ -93,17 +99,19 @@ export async function checkpointClaim(
     const form = new FormData();
     const files: { path: string; status: FileStatus }[] = [];
     for (const path of paths) {
-      const present = await existsInWorkTree(root, path);
+      const entry = await workTreeEntry(root, path);
       // What the base has decides the status; its contents are not uploaded, since
       // a claim's `before` side is what the worker actually found.
-      const status = statusOf(present, await existsAtBase(root, baseSha, path));
+      const status = statusOf(entry, await existsAtBase(root, baseSha, path));
       if (status === undefined) continue;
       files.push({ path, status });
-      if (present) form.append(`before:${path}`, await workingBlob(root, path), path);
+      if (entry !== "absent") {
+        form.append(`before:${path}`, await workingBlob(root, path, entry), path);
+      }
     }
 
     state(form, "claim", baseSha, files);
-    await upload(baseUrl, taskId, form);
+    await upload(baseUrl, taskId, form, CLAIM_UPLOAD_TIMEOUT_MS);
     // Written only once the claim state is safely recorded, so the stash cannot
     // outlive the checkpoint it points at.
     await writeStash(root, taskId, { baseSha, dirty: paths });
@@ -145,7 +153,7 @@ export async function collectCompletion(
     const form = new FormData();
     const files: { path: string; status: FileStatus }[] = [];
     for (const path of changed) {
-      const present = await existsInWorkTree(root, path);
+      const entry = await workTreeEntry(root, path);
       // A file already changed at claim has its `before` in the claim-phase
       // checkpoint; every other one gets the version it had at the base commit, so
       // each changed file ends up with a complete pair. The rest are only asked
@@ -155,10 +163,12 @@ export async function collectCompletion(
         ? await existsAtBase(root, baseSha, path)
         : base !== undefined;
 
-      const status = statusOf(present, atBase);
+      const status = statusOf(entry, atBase);
       if (status === undefined) continue;
       files.push({ path, status });
-      if (present) form.append(`after:${path}`, await workingBlob(root, path), path);
+      if (entry !== "absent") {
+        form.append(`after:${path}`, await workingBlob(root, path, entry), path);
+      }
       if (base !== undefined) form.append(`before:${path}`, new Blob([base]), path);
     }
 
@@ -197,14 +207,16 @@ async function claimState(
  * stash below is written into the repository being worked, so it is no change of
  * the task's. A path with a quote or a newline in it cannot be named in a part
  * header — fetch escapes it, and the name would no longer be the path the `files`
- * field states — and omitting file contents in silence is the one outcome a
- * checkpoint must not report as a success.
+ * field states — and a backslash is one the server refuses (`assertSafeRelativePath`),
+ * mid-upload, which would cost every other file in the same request. Omitting file
+ * contents in silence is the one outcome a checkpoint must not report as a success,
+ * so each is dropped here with a warning instead.
  */
 function collectable(paths: readonly string[]): string[] {
   const kept: string[] = [];
   for (const path of paths) {
     if (path === STASH_DIR || path.startsWith(`${STASH_DIR}/`)) continue;
-    if (/["\r\n]/.test(path)) {
+    if (/["\r\n\\]/.test(path)) {
       console.error(
         `code checkpoint omits ${JSON.stringify(path)}: an upload cannot name that path.`,
       );
@@ -271,11 +283,16 @@ function state(
 //
 // Nothing is filtered before sending: one huge file can push the upload past the
 // server's request cap and cost the checkpoint (a warning, not a failed command).
-async function upload(baseUrl: string, taskId: string, form: FormData): Promise<void> {
+async function upload(
+  baseUrl: string,
+  taskId: string,
+  form: FormData,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<void> {
   await request(baseUrl, `/api/tasks/${encodeURIComponent(taskId)}/checkpoint`, {
     method: "POST",
     body: form,
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 }
 

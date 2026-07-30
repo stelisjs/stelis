@@ -9,6 +9,7 @@ import { ask, type AskOptions } from "./ask.js";
 import { claim, type ClaimOptions } from "./claim.js";
 import { claude } from "./claude.js";
 import { complete, type CompleteOptions } from "./complete.js";
+import { feeder, type FeederOptions } from "./feeder.js";
 import { start } from "./start.js";
 import { tasks, type TasksOptions } from "./tasks.js";
 import { wait, type WaitOptions } from "./wait.js";
@@ -41,6 +42,14 @@ program
 // below let those tokens through to `command.args` and parse them themselves;
 // commander still takes each declared flag wherever on the line it appears.
 const SERVER_FLAG = "the Orchid server to talk to (default: the project's port)";
+
+program
+  .command("feeder")
+  .description("run a feeder standalone against a server's HTTP API")
+  .usage("<path> [--server <url>]")
+  .argument("<path>", "the feeder file to run")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (path: string, options: FeederOptions) => await feeder(path, options));
 
 // Declared with an optional value so `--code-checkpoint=false` turns it off and a
 // bare `--code-checkpoint` asks for it where it is not the default. A value that

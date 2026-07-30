@@ -27,11 +27,12 @@ describe("loadConfig", () => {
     expect([...loaded.events.keys()]).toEqual(["OrderPlaced"]);
   });
 
-  test("defaults missing tasks and pipelines", async () => {
+  test("defaults missing tasks, pipelines and feeders", async () => {
     const loaded = await loadConfig(fixture("defaults"));
 
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.pipelines).toEqual([]);
+    expect(loaded.config.feeders).toEqual([]);
     expect(loaded.config.port).toBe(DEFAULT_PORT);
   });
 
@@ -59,6 +60,12 @@ describe("loadConfig", () => {
       onFail: event("UnregisteredFail", z.object({})),
     });
     expect(loaded.taskTypeOf(unregistered)).toBeUndefined();
+  });
+
+  test("rejects a feeder that did not come from defineFeeder", async () => {
+    await expect(loadConfig(fixture("bad-feeder"))).rejects.toThrow(
+      /feeders\.0: each entry in "feeders" must be a `defineFeeder/,
+    );
   });
 
   test("rejects a missing default export", async () => {

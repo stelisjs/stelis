@@ -70,6 +70,25 @@ export type {
   PipelineStatus,
   OrphanedOutcome,
 } from "./pipelines/pipeline-router.js";
+export { defineFeeder, feederOrigin } from "./feeders/feeder.js";
+export type {
+  FeederDef,
+  FeederSpec,
+  FeederContext,
+  FeederEvents,
+  FeederReadOptions,
+} from "./feeders/feeder.js";
+export { FeederHost } from "./feeders/feeder-host.js";
+export type {
+  FeederHostOptions,
+  FeederHealth,
+  FeederStatus,
+  FeederCrash,
+  FeederBackoff,
+} from "./feeders/feeder-host.js";
+export { logFeederContext } from "./feeders/feeder-log.js";
+export type { FeederLog } from "./feeders/feeder-log.js";
+export { loadFeeder, FeederLoadError } from "./feeders/feeder-module.js";
 export { TaskService } from "./tasks/task-service.js";
 export type {
   TaskServiceOptions,
