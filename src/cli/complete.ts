@@ -20,8 +20,8 @@ export async function complete(
   kind: Completion,
   options: CompleteOptions = {},
 ): Promise<void> {
-  const taskId = options.task;
-  if (taskId === undefined) {
+  const taskId = options.task?.trim();
+  if (taskId === undefined || taskId === "") {
     throw new CliError(`Usage: orchid ${kind} --task <id> [--data '{"…": "…"}']`);
   }
   const data = parseData(options.data);

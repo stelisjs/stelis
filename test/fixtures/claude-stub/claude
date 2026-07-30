@@ -4,3 +4,8 @@
 # `orchid claude` generated. The prompt is multi-line, so it goes last, raw.
 printf 'argc=%s\n' "$#" > "$CLAUDE_STUB_ARGV"
 printf '%s' "$1" >> "$CLAUDE_STUB_ARGV"
+# A session that outlives the moment it started, for a test about signals.
+if [ -n "$CLAUDE_STUB_SLEEP" ]; then
+  sleep "$CLAUDE_STUB_SLEEP"
+fi
+exit "${CLAUDE_STUB_EXIT:-0}"

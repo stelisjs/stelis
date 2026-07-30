@@ -138,7 +138,7 @@ for (const kind of ["success", "fail"] as const) {
   program
     .command(kind)
     .description(`complete a task through its ${kind === "success" ? "onSuccess" : "onFail"} event`)
-    .usage(`--task <id> [--data '{"…": "…"}']`)
+    .usage("--task <id> [--data '{\"…\": \"…\"}']")
     .option("--task <id>", "the task being completed")
     .option("--data <json>", "the outcome's fields, as a JSON object")
     .option("--server <url>", SERVER_FLAG)

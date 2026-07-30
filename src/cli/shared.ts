@@ -125,6 +125,17 @@ export async function request<T>(
   return parsed as T;
 }
 
+// A record of plain strings: an ask's questions, and the answers that come back
+// under the same keys.
+export function isStringRecord(value: unknown): value is Record<string, string> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((entry) => typeof entry === "string")
+  );
+}
+
 // Prints `err` the way a CLI should and exits. A `CliError` carries its own
 // wording and code; anything else is unexpected and keeps its stack.
 export function exitWithError(err: unknown): never {

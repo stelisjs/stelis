@@ -14,12 +14,19 @@ export interface TaskSnapshot {
 const INSTRUCTION_FIELDS = ["prompt", "context"];
 
 export function taskPrompt(task: TaskSnapshot): string {
-  const sections = INSTRUCTION_FIELDS.map((field) => task.input[field])
-    .filter((value): value is string => typeof value === "string" && value.trim() !== "")
-    .map((value) => value.trim());
+  const sections: string[] = [];
+  // Only a field actually read as prose is left out of the data below it, so a
+  // `prompt` that is not a string is still in the prompt somewhere.
+  const read = new Set<string>();
+  for (const field of INSTRUCTION_FIELDS) {
+    const value = task.input[field];
+    if (typeof value !== "string" || value.trim() === "") continue;
+    sections.push(value.trim());
+    read.add(field);
+  }
 
   const rest = Object.fromEntries(
-    Object.entries(task.input).filter(([field]) => !INSTRUCTION_FIELDS.includes(field)),
+    Object.entries(task.input).filter(([field]) => !read.has(field)),
   );
   if (Object.keys(rest).length > 0) {
     sections.push(`Task input:\n${JSON.stringify(rest, null, 2)}`);

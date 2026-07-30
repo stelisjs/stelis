@@ -3,8 +3,7 @@
 // `orchid start`. Blocking, resumption and exit codes are the thing under test,
 // so nothing here is called in-process.
 
-import { mkdtemp } from "node:fs/promises";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -193,7 +192,7 @@ describe("integration: orchid ask", () => {
     );
 
     expect(await asking.exited).not.toBe(0);
-    expect(asking.output()).toContain("closed without an answer");
+    expect(asking.output()).toContain("before the questions were answered");
   });
 
   test("refuses a repeated question key, and asks nothing", async () => {
@@ -282,7 +281,11 @@ describe("integration: orchid success / orchid fail", () => {
 describe("integration: orchid claude", () => {
   const argvFile = () => join(neutralDir, "claude-argv.txt");
 
-  const withStub = () => ({ PATH: `${stubDir}${delimiter}${process.env.PATH}`, CLAUDE_STUB_ARGV: argvFile() });
+  const withStub = (env: Record<string, string> = {}) => ({
+    PATH: `${stubDir}${delimiter}${process.env.PATH}`,
+    CLAUDE_STUB_ARGV: argvFile(),
+    ...env,
+  });
 
   test("claims a task and opens a session on the generated prompt", async () => {
     const taskId = await seedRebase("Rebase web onto main.");
@@ -302,6 +305,32 @@ describe("integration: orchid claude", () => {
     expect(prompt).toContain(`orchid ask --task ${taskId}`);
     expect(prompt).toContain("orchid wait <ask-id>");
     expect(prompt).toContain(`orchid success --task ${taskId}`);
+  });
+
+  // Ctrl-C in a session is an interrupt for the session, and it reaches every
+  // process in the terminal's group. Taking the default action here would leave
+  // a session running with nobody to report its exit.
+  test("leaves an interrupt to the session rather than exiting under it", async () => {
+    await seedRebase();
+    await startWithServer();
+
+    const opened = backgroundOrchid(["claude"], withStub({ CLAUDE_STUB_SLEEP: "2" }));
+    await waitForOutput(opened, /claimed /);
+    opened.child.kill("SIGINT");
+
+    expect(await stillRunning(opened)).toBe(true);
+    expect(await opened.exited).toBe(0);
+  });
+
+  // Whatever happened in the session is the only thing that happened after the
+  // claim, so it is what the command reports.
+  test("exits with the session's own code", async () => {
+    await seedRebase();
+    await startWithServer();
+
+    const opened = await orchid(["claude"], withStub({ CLAUDE_STUB_EXIT: "3" }));
+
+    expect(opened.code).toBe(3);
   });
 
   test("without `claude` on PATH it prints the prompt and leaves the task claimed", async () => {
