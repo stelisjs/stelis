@@ -32,6 +32,17 @@ const CRLF = Buffer.from("\r\n");
 const HEADER_END = Buffer.from("\r\n\r\n");
 const DASH_DASH = Buffer.from("--");
 
+// A part's headers are buffered whole, so a producer that opens a part and never
+// terminates its headers would otherwise grow the buffer without limit.
+const MAX_HEADER_BYTES = 8 * 1024;
+
+// What sits at a candidate boundary: the start of another part, the end of the
+// body, content that merely looks like a boundary, or too few bytes to tell yet.
+type Boundary =
+  | { at: number; close: boolean }
+  | { at: number; pending: true }
+  | undefined;
+
 /**
  * Reads `source` as a multipart body, invoking `onPart` at each part's headers
  * and feeding that part's bytes to the consumer it returns. Resolves once the
@@ -50,36 +61,51 @@ export async function readMultipart(
   let consumer: PartConsumer | undefined;
   let closed = false;
 
+  // The first real boundary in `buffer`, skipping any run of bytes that matches
+  // the delimiter without being one — file contents may quote a boundary, and
+  // only the two bytes after it say whether it opens a part or closes the body.
+  const nextBoundary = (): Boundary => {
+    let at = buffer.indexOf(delimiter);
+    while (at !== -1) {
+      const rest = at + delimiter.length;
+      if (buffer.length < rest + 2) return { at, pending: true };
+      if (buffer.compare(CRLF, 0, 2, rest, rest + 2) === 0) return { at, close: false };
+      if (buffer.compare(DASH_DASH, 0, 2, rest, rest + 2) === 0) return { at, close: true };
+      at = buffer.indexOf(delimiter, rest);
+    }
+    return undefined;
+  };
+
   // Consumes as much of `buffer` as the current state can decide on, and returns
   // once it needs more bytes (or the closing boundary has been seen).
   const drain = (): void => {
     while (!closed) {
       if (state === "seek") {
-        const at = buffer.indexOf(delimiter);
-        if (at === -1) {
+        const found = nextBoundary();
+        if (found === undefined) {
           // A delimiter may be split across chunks, so keep back the longest
           // possible prefix of one.
           buffer = buffer.subarray(Math.max(0, buffer.length - delimiter.length + 1));
           return;
         }
-        // Two more bytes tell the closing boundary (`--`) from another part.
-        const rest = at + delimiter.length;
-        if (buffer.length < rest + 2) return;
-        if (buffer.compare(DASH_DASH, 0, 2, rest, rest + 2) === 0) {
+        if ("pending" in found) return;
+        if (found.close) {
           closed = true;
           return;
         }
-        if (buffer.compare(CRLF, 0, 2, rest, rest + 2) !== 0) {
-          throw new MalformedMultipart("Boundary is not followed by CRLF.");
-        }
-        buffer = buffer.subarray(rest + 2);
+        buffer = buffer.subarray(found.at + delimiter.length + 2);
         state = "headers";
         continue;
       }
 
       if (state === "headers") {
         const at = buffer.indexOf(HEADER_END);
-        if (at === -1) return;
+        if (at === -1) {
+          if (buffer.length > MAX_HEADER_BYTES) {
+            throw new MalformedMultipart("Part headers are unterminated.");
+          }
+          return;
+        }
         const headers = buffer.subarray(0, at).toString("utf8");
         buffer = buffer.subarray(at + HEADER_END.length);
         consumer = onPart(partInfo(headers));
@@ -87,20 +113,22 @@ export async function readMultipart(
         continue;
       }
 
-      const at = buffer.indexOf(delimiter);
-      if (at === -1) {
-        const keep = delimiter.length - 1;
+      const found = nextBoundary();
+      if (found === undefined || "pending" in found) {
+        // Everything before the earliest byte that could still open a boundary
+        // is content; the rest waits for the next chunk to decide.
+        const keep = found === undefined ? delimiter.length - 1 : buffer.length - found.at;
         if (buffer.length > keep) {
           consumer!.chunk(buffer.subarray(0, buffer.length - keep));
           buffer = buffer.subarray(buffer.length - keep);
         }
         return;
       }
-      consumer!.chunk(buffer.subarray(0, at));
+      consumer!.chunk(buffer.subarray(0, found.at));
       consumer!.end();
       consumer = undefined;
       // The delimiter itself is left for `seek`, which decides what follows it.
-      buffer = buffer.subarray(at);
+      buffer = buffer.subarray(found.at);
       state = "seek";
     }
   };

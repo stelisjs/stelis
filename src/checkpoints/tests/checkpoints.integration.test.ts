@@ -39,8 +39,11 @@ const registry = buildEventRegistry({ ...orchidEvents, Rebased, RebaseFailed });
 const taskRegistry = buildTaskRegistry({ rebase });
 const tasks = bindTasks({ rebase }, { origin: "test" });
 
-// Small enough that a test can exceed it without shipping a megabyte.
+// Small enough that a test can exceed them without shipping a megabyte. Only
+// part bodies count towards the upload ceiling, and every other test here sends
+// a few hundred bytes of them.
 const MAX_FILE_BYTES = 64;
+const MAX_UPLOAD_BYTES = 4096;
 
 let schema: string;
 let projectRoot: string;
@@ -73,6 +76,7 @@ beforeEach(async () => {
       taskBoard,
       projectRoot,
       maxFileBytes: MAX_FILE_BYTES,
+      maxUploadBytes: MAX_UPLOAD_BYTES,
     }),
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -135,6 +139,12 @@ async function dispatched(): Promise<string> {
   return taskId;
 }
 
+// The `files` field every upload has to state: the changed files and the git
+// status the server refuses to guess.
+function stating(...files: ([string] | [string, string])[]): string {
+  return JSON.stringify(files.map(([path, status]) => ({ path, status: status ?? "modified" })));
+}
+
 async function checkpointEvents(): Promise<Envelope<z.infer<typeof CodeCheckpointed.schema>>[]> {
   const events = [];
   for await (const e of log.read({ types: [CodeCheckpointed.name] })) {
@@ -163,10 +173,7 @@ describe("POST /api/tasks/:id/checkpoint", () => {
       fields: {
         phase: "claim",
         baseSha: "abc123",
-        files: JSON.stringify([
-          { path: "README.md", status: "modified" },
-          { path: "src/x.ts", status: "untracked" },
-        ]),
+        files: stating(["README.md"], ["src/x.ts", "untracked"]),
       },
       files: { "before:README.md": readme, "before:src/x.ts": source },
     });
@@ -208,7 +215,7 @@ describe("POST /api/tasks/:id/checkpoint", () => {
     const claimed = (await history()).find((e) => e.type === "orchid.TaskClaimed")!;
 
     await checkpoint(taskId, {
-      fields: { phase: "claim", baseSha: "abc123", causationId: claimed.id },
+      fields: { phase: "claim", baseSha: "abc123", causationId: claimed.id, files: stating(["x.ts"]) },
       files: { "before:x.ts": "x\n" },
     });
 
@@ -226,7 +233,7 @@ describe("POST /api/tasks/:id/checkpoint", () => {
         phase: "success",
         baseSha: "abc123",
         commits: JSON.stringify(commits),
-        files: JSON.stringify([{ path: "src/x.ts", status: "modified" }]),
+        files: stating(["src/x.ts"]),
       },
       files: { "before:src/x.ts": "one\n", "after:src/x.ts": "two\n" },
     });
@@ -244,7 +251,7 @@ describe("POST /api/tasks/:id/checkpoint", () => {
 
   test("rejects commits on a claim-phase checkpoint", async () => {
     const res = await checkpoint(await dispatched(), {
-      fields: { phase: "claim", baseSha: "abc123", commits: "[]" },
+      fields: { phase: "claim", baseSha: "abc123", commits: "[]", files: "[]" },
     });
     expect(res.status).toBe(400);
     expect((await res.json()).error.code).toBe("invalid_checkpoint");
@@ -258,11 +265,7 @@ describe("POST /api/tasks/:id/checkpoint", () => {
       fields: {
         phase: "success",
         baseSha: "abc123",
-        files: JSON.stringify([
-          { path: "big.txt", status: "modified" },
-          { path: "logo.png", status: "added" },
-          { path: "small.ts", status: "modified" },
-        ]),
+        files: stating(["big.txt"], ["logo.png", "added"], ["small.ts"]),
       },
       files: {
         "before:big.txt": big,
@@ -290,7 +293,7 @@ describe("POST /api/tasks/:id/checkpoint", () => {
   test("does not store the readable side of a file whose other side was skipped", async () => {
     const taskId = await dispatched();
     await checkpoint(taskId, {
-      fields: { phase: "success", baseSha: "abc123" },
+      fields: { phase: "success", baseSha: "abc123", files: stating(["x.ts"]) },
       files: { "before:x.ts": "one\n", "after:x.ts": "x".repeat(MAX_FILE_BYTES + 1) },
     });
 
@@ -308,7 +311,7 @@ describe("POST /api/tasks/:id/checkpoint", () => {
     async (name) => {
       const taskId = await dispatched();
       const res = await checkpoint(taskId, {
-        fields: { phase: "claim", baseSha: "abc123" },
+        fields: { phase: "claim", baseSha: "abc123", files: stating(["kept.ts"]) },
         files: { "before:kept.ts": "kept\n", [name]: "escaped\n" },
       });
 
@@ -324,7 +327,7 @@ describe("POST /api/tasks/:id/checkpoint", () => {
       fields: {
         phase: "claim",
         baseSha: "abc123",
-        files: JSON.stringify([{ path: "../escape.ts", status: "modified" }]),
+        files: stating(["../escape.ts"]),
       },
     });
     expect(res.status).toBe(400);
@@ -332,7 +335,9 @@ describe("POST /api/tasks/:id/checkpoint", () => {
   });
 
   test("404s for an unknown task", async () => {
-    const res = await checkpoint("t-nope", { fields: { phase: "claim", baseSha: "abc123" } });
+    const res = await checkpoint("t-nope", {
+      fields: { phase: "claim", baseSha: "abc123", files: "[]" },
+    });
     expect(res.status).toBe(404);
     expect((await res.json()).error.code).toBe("unknown_task");
   });
@@ -345,15 +350,75 @@ describe("POST /api/tasks/:id/checkpoint", () => {
       body: JSON.stringify({ data: {} }),
     });
 
-    const claim = await checkpoint(taskId, { fields: { phase: "claim", baseSha: "abc123" } });
+    const claim = await checkpoint(taskId, {
+      fields: { phase: "claim", baseSha: "abc123", files: "[]" },
+    });
     expect(claim.status).toBe(409);
 
     const failed = await checkpoint(taskId, {
-      fields: { phase: "fail", baseSha: "abc123" },
+      fields: { phase: "fail", baseSha: "abc123", files: stating(["x.ts"]) },
       files: { "before:x.ts": "one\n" },
     });
     expect(failed.status).toBe(200);
     expect((await checkpointEvents())[0]!.payload.phase).toBe("fail");
+  });
+
+  test("counts skipped bytes against the upload ceiling", async () => {
+    // Nothing here is stored — every part is binary — so a ceiling that counted
+    // only what it keeps would let an unbounded body through.
+    const res = await checkpoint(await dispatched(), {
+      fields: { phase: "claim", baseSha: "abc123", files: stating(["a.bin"], ["b.bin"]) },
+      files: {
+        "before:a.bin": Buffer.alloc(MAX_UPLOAD_BYTES),
+        "before:b.bin": Buffer.alloc(MAX_UPLOAD_BYTES),
+      },
+    });
+    expect(res.status).toBe(413);
+    expect((await res.json()).error.code).toBe("checkpoint_too_large");
+  });
+
+  test("counts field bytes against the upload ceiling", async () => {
+    const res = await checkpoint(await dispatched(), {
+      fields: {
+        phase: "claim",
+        baseSha: "x".repeat(MAX_UPLOAD_BYTES + 1),
+        files: "[]",
+      },
+    });
+    expect(res.status).toBe(413);
+  });
+
+  test("rejects a part that is neither a field nor a side-prefixed path", async () => {
+    const res = await checkpoint(await dispatched(), {
+      fields: { phase: "claim", baseSha: "abc123", files: stating(["weird.ts"]) },
+      files: { "Before:weird.ts": "typo\n" },
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("invalid_checkpoint");
+    expect(await checkpointEvents()).toEqual([]);
+  });
+
+  test("rejects an uploaded file the `files` list does not state", async () => {
+    const res = await checkpoint(await dispatched(), {
+      fields: { phase: "claim", baseSha: "abc123", files: stating(["stated.ts"]) },
+      files: { "before:unstated.ts": "surprise\n" },
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toContain("unstated.ts");
+  });
+
+  test("records a stated file that uploaded no contents", async () => {
+    const taskId = await dispatched();
+    await checkpoint(taskId, {
+      fields: { phase: "success", baseSha: "abc123", files: stating(["gone.ts", "deleted"]) },
+      files: { "before:gone.ts": "was here\n" },
+    });
+
+    expect(ref((await checkpointEvents())[0]!.payload.files, "gone.ts")).toEqual({
+      path: "gone.ts",
+      status: "deleted",
+      before: `/changes/${taskId}/before/gone.ts`,
+    });
   });
 
   test("rejects a body that is not multipart", async () => {
@@ -371,7 +436,11 @@ describe("GET /changes/...", () => {
   test("serves stored contents byte-identical with a best-effort type", async () => {
     const taskId = await dispatched();
     await checkpoint(taskId, {
-      fields: { phase: "claim", baseSha: "abc123" },
+      fields: {
+        phase: "claim",
+        baseSha: "abc123",
+        files: stating(["pkg/data.json"], ["pkg/x.ts"]),
+      },
       files: { "before:pkg/data.json": '{"a":1}\n', "before:pkg/x.ts": "const x = 1;\n" },
     });
 
@@ -385,16 +454,22 @@ describe("GET /changes/...", () => {
     expect(await source.text()).toBe("const x = 1;\n");
   });
 
-  test("404s for an unstored path and a bad side", async () => {
+  test("404s where no ref can exist", async () => {
     const taskId = await dispatched();
     expect((await fetch(`${base}/changes/${taskId}/before/missing.ts`)).status).toBe(404);
     expect((await fetch(`${base}/changes/${taskId}/sideways/x.ts`)).status).toBe(404);
+    expect((await fetch(`${base}/changes/${taskId}/before`)).status).toBe(404);
   });
 
-  test("refuses a traversing path", async () => {
-    const res = await fetch(`${base}/changes/t-1/before/..%2F..%2Fconfig.ts`);
-    expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe("invalid_path");
+  test("refuses a traversing path or task id", async () => {
+    for (const url of [
+      `${base}/changes/t-1/before/..%2F..%2Fconfig.ts`,
+      `${base}/changes/..%2F..%2Fetc/before/passwd`,
+    ]) {
+      const res = await fetch(url);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.code).toBe("invalid_path");
+    }
   });
 });
 

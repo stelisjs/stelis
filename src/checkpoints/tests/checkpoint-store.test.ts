@@ -71,6 +71,7 @@ test("checkpointRef encodes each segment", () => {
 test("contentTypeOf never hands a browser markup to render", () => {
   expect(contentTypeOf("a.json")).toBe("application/json");
   expect(contentTypeOf("a.ts")).toBe("text/plain; charset=utf-8");
-  expect(contentTypeOf("a.html")).toBe("text/plain; charset=utf-8");
-  expect(contentTypeOf("a.svg")).toBe("text/plain; charset=utf-8");
+  for (const markup of ["a.html", "a.htm", "a.svg", "a.xml", "a.xhtml"]) {
+    expect(contentTypeOf(markup)).toBe("text/plain; charset=utf-8");
+  }
 });

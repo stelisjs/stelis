@@ -7,7 +7,8 @@ import { dirname, resolve, sep } from "node:path";
 import { HttpError } from "../utils/errors.js";
 
 // Directory under the orchid project root (where `config.ts` lives) holding
-// every task's captured contents. Gitignored by the project templates.
+// every task's captured contents. Working files, not history: a project ignores
+// it in git.
 export const CHANGES_DIR = ".changes";
 
 // URL prefix the same directory is served under.
@@ -19,11 +20,7 @@ export function isCheckpointSide(value: string): value is CheckpointSide {
   return value === "before" || value === "after";
 }
 
-/**
- * Reads and writes captured file contents under `<root>/.changes/`. Every path
- * that reaches the filesystem passes {@link assertSafeRelativePath} first, so a
- * traversal attempt is a 400 rather than a write outside the directory.
- */
+// Reads and writes captured file contents under `<root>/.changes/`.
 export class CheckpointStore {
   readonly #changes: string;
 
@@ -32,8 +29,8 @@ export class CheckpointStore {
   }
 
   // Absolute path of a stored file, or undefined when the arguments escape
-  // `.changes/`. Callers that face a client use `assertSafeRelativePath` first
-  // for the explanatory 400; this is the last line of defence.
+  // `.changes/`. The assertions below give a client the explanatory 400; this is
+  // the last line of defence behind them.
   #locate(taskId: string, side: CheckpointSide, path: string): string | undefined {
     const full = resolve(this.#changes, taskId, side, path);
     return full.startsWith(this.#changes + sep) ? full : undefined;
@@ -109,16 +106,16 @@ const CONTENT_TYPES: Record<string, string> = {
   json: "application/json",
   md: "text/markdown",
   txt: "text/plain",
-  xml: "text/xml",
   yaml: "text/yaml",
   yml: "text/yaml",
 };
 
 /**
  * Best-effort media type for a stored file. Everything unrecognised — source
- * code above all — is `text/plain`, and so is anything a browser would render as
- * markup: these files are agent-written repo contents served from the same
- * origin as the dashboard.
+ * code above all — is `text/plain`, and no entry names a type a browser renders
+ * as markup (`text/html`, `image/svg+xml`, `text/xml` and its stylesheet
+ * processing): these are agent-written repo contents served from the dashboard's
+ * own origin.
  */
 export function contentTypeOf(path: string): string {
   const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();

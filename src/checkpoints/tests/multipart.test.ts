@@ -98,6 +98,22 @@ describe("readMultipart", () => {
     expect(collected).toEqual([bytes]);
   });
 
+  test("treats content that quotes the boundary as content", async () => {
+    // A part whose bytes contain the delimiter followed by neither CRLF nor
+    // `--`: only those two bytes tell a boundary from a file that mentions one.
+    const contents = `before\r\n--${BOUNDARY}-still-content\r\nafter`;
+    const collected = await collect(body([{ name: "before:x.md", value: contents }]), 7);
+    expect(collected.map((c) => c.body)).toEqual([contents]);
+  });
+
+  test("rejects headers that never terminate", async () => {
+    const endless = Buffer.concat([
+      Buffer.from(`--${BOUNDARY}\r\ncontent-disposition: form-data; name="x"\r\n`),
+      Buffer.from("x-pad: ".padEnd(16 * 1024, "y")),
+    ]);
+    await expect(collect(endless, 1024)).rejects.toThrow(MalformedMultipart);
+  });
+
   test("rejects a body that ends before the closing boundary", async () => {
     const truncated = body([{ name: "phase", value: "claim" }]).subarray(0, 40);
     await expect(collect(truncated)).rejects.toThrow(MalformedMultipart);

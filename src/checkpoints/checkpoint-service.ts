@@ -12,6 +12,7 @@ import {
   assertSafeSegment,
   checkpointRef,
   CheckpointStore,
+  contentTypeOf,
   isCheckpointSide,
   type CheckpointSide,
 } from "./checkpoint-store.js";
@@ -21,33 +22,34 @@ import { MalformedMultipart, readMultipart, type PartConsumer } from "./multipar
 // and the log would carry a ref that costs a megabyte to fetch.
 export const DEFAULT_MAX_FILE_BYTES = 1024 * 1024;
 
-// Whole-upload ceiling, so one request cannot fill the disk with capped files.
+// Ceiling on everything one request may send, counted as bytes arrive rather
+// than as bytes are kept: reading a body is the cost being bounded, and a body
+// of nothing but skipped files would otherwise be free.
 export const DEFAULT_MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
-
-// Ceiling on a stated field. Fixed rather than tied to the per-file cap: a
-// project that caps contents tightly still has a `commits` list to state.
-const MAX_FIELD_BYTES = 1024 * 1024;
 
 // Why a file's contents were not stored. Stable tokens: a UI renders them, it
 // does not read them.
 export const SKIP_TOO_LARGE = "too-large";
 export const SKIP_BINARY = "binary";
 
-// Status is the worker's git status for the file; the server never infers it.
-const DEFAULT_STATUS = "modified";
-
 // What the CLI states about the checkpoint besides the file contents. `files`
-// carries each changed file's git status — the parts carry only bytes.
+// is the changed-file list, each with the worker's git status — the server never
+// infers a status, so every uploaded path has to appear here.
 const fields = z.object({
   phase: z.enum(["claim", "success", "fail"]),
   baseSha: z.string().min(1),
   commits: z
     .array(z.object({ sha: z.string(), message: z.string(), files: z.array(z.string()) }))
     .optional(),
-  files: z.array(z.object({ path: z.string(), status: z.string() })).optional(),
+  files: z.array(z.object({ path: z.string(), status: z.string() })),
   // The lifecycle event that prompted the checkpoint, so the log links the two.
   causationId: z.string().optional(),
 });
+
+// The part names that are fields rather than file contents. Anything else must
+// be `<side>:<path>`, so a misspelled part is a 400 and not a silently dropped
+// file.
+const FIELD_NAMES = new Set(Object.keys(fields.shape));
 
 type CheckpointFields = z.infer<typeof fields>;
 
@@ -113,7 +115,7 @@ export class CheckpointService {
   /**
    * Reads the multipart `body`, stores what it may, and appends
    * `orchid.CodeCheckpointed`. Nothing is written until the whole body has
-   * parsed, so a rejected path leaves `.changes/` untouched.
+   * parsed and validated, so a rejected upload leaves `.changes/` untouched.
    */
   async record(
     taskId: string,
@@ -140,20 +142,33 @@ export class CheckpointService {
       );
     }
 
-    for (const { path, status } of stated.files ?? []) {
+    const statuses = new Map<string, string>();
+    for (const { path, status } of stated.files) {
       assertSafeRelativePath(path);
-      capture(captures, path).status = status;
+      statuses.set(path, status);
+    }
+    for (const path of captures.keys()) {
+      if (!statuses.has(path)) {
+        throw new HttpError(
+          400,
+          "invalid_checkpoint",
+          `Uploaded file "${path}" is not in the stated \`files\` list.`,
+        );
+      }
     }
 
+    // Stated order, so the event lists the files the worker listed — including
+    // one that uploaded no contents at all, as a deletion has no after side.
     const files: CheckpointFileEntry[] = [];
-    for (const [path, held] of captures) {
-      const entry: CheckpointFileEntry = { path, status: held.status ?? DEFAULT_STATUS };
-      if (held.skipped !== undefined) {
+    for (const [path, status] of statuses) {
+      const held = captures.get(path);
+      const entry: CheckpointFileEntry = { path, status };
+      if (held?.skipped !== undefined) {
         // One unusable side makes the pair unusable, so the counterpart is not
         // stored either — a half-diff is worse than a stated skip.
         entry.skipped = { reason: held.skipped };
       } else {
-        for (const [side, contents] of Object.entries(held.contents) as [
+        for (const [side, contents] of Object.entries(held?.contents ?? {}) as [
           CheckpointSide,
           Buffer,
         ][]) {
@@ -184,9 +199,17 @@ export class CheckpointService {
     return { eventId: envelope!.id, files };
   }
 
-  // The stored contents behind a `/changes/` request.
-  read(taskId: string, side: CheckpointSide, path: string): Promise<Buffer | undefined> {
-    return this.#store.read(taskId, side, path);
+  // What a `/changes/` request should answer with, or undefined when nothing is
+  // stored under that ref.
+  async serve(
+    taskId: string,
+    side: CheckpointSide,
+    path: string,
+  ): Promise<{ contents: Buffer; contentType: string } | undefined> {
+    assertSafeSegment(taskId, "task id");
+    assertSafeRelativePath(path);
+    const contents = await this.#store.read(taskId, side, path);
+    return contents && { contents, contentType: contentTypeOf(path) };
   }
 
   // Parses the body into the stated fields plus one capture per file path,
@@ -199,11 +222,30 @@ export class CheckpointService {
     const captures = new Map<string, Capture>();
     let uploaded = 0;
 
+    // Every byte the body delivers, whether or not it is kept. Reading is the
+    // cost being bounded.
+    const count = (bytes: number) => {
+      uploaded += bytes;
+      if (uploaded > this.#maxUploadBytes) {
+        throw new HttpError(
+          413,
+          "checkpoint_too_large",
+          `Checkpoint upload exceeds ${this.#maxUploadBytes} bytes.`,
+        );
+      }
+    };
+
     const onPart = (part: { name: string }): PartConsumer => {
+      if (FIELD_NAMES.has(part.name)) return textField(part.name, raw, count);
+
       const separator = part.name.indexOf(":");
-      const side = separator === -1 ? undefined : part.name.slice(0, separator);
-      if (side === undefined || !isCheckpointSide(side)) {
-        return textField(part.name, raw);
+      const side = separator === -1 ? "" : part.name.slice(0, separator);
+      if (!isCheckpointSide(side)) {
+        throw new HttpError(
+          400,
+          "invalid_checkpoint",
+          `Part "${part.name}" is neither a checkpoint field nor "before:<path>"/"after:<path>".`,
+        );
       }
 
       const path = part.name.slice(separator + 1);
@@ -215,27 +257,17 @@ export class CheckpointService {
 
       return {
         chunk: (data) => {
+          count(data.length);
           if (skipped !== undefined) return;
           // A null byte anywhere in the file makes it binary, so every chunk is
           // sniffed rather than just the first.
           if (data.includes(0)) skipped = SKIP_BINARY;
           else if (size + data.length > this.#maxFileBytes) skipped = SKIP_TOO_LARGE;
           if (skipped !== undefined) {
-            // What was read is dead weight now, and nothing further is kept.
-            uploaded -= size;
-            size = 0;
             chunks.length = 0;
             return;
           }
           size += data.length;
-          uploaded += data.length;
-          if (uploaded > this.#maxUploadBytes) {
-            throw new HttpError(
-              413,
-              "checkpoint_too_large",
-              `Checkpoint upload exceeds ${this.#maxUploadBytes} bytes.`,
-            );
-          }
           chunks.push(data);
         },
         end: () => {
@@ -262,15 +294,17 @@ export class CheckpointService {
   }
 }
 
-// Fields arrive as parts too, and are small enough to buffer whole.
-function textField(name: string, into: Record<string, string>): PartConsumer {
+// Fields arrive as parts too, and are small enough to buffer whole. There are
+// only ever a handful of them, so the upload ceiling is the only bound they need.
+function textField(
+  name: string,
+  into: Record<string, string>,
+  count: (bytes: number) => void,
+): PartConsumer {
   const chunks: Buffer[] = [];
-  let size = 0;
   return {
     chunk: (data) => {
-      if ((size += data.length) > MAX_FIELD_BYTES) {
-        throw new HttpError(400, "invalid_checkpoint", `Field "${name}" is too large.`);
-      }
+      count(data.length);
       chunks.push(data);
     },
     end: () => {

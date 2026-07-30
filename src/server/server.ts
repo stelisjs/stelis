@@ -8,13 +8,7 @@ import type { AddressInfo } from "node:net";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import type { CheckpointService } from "../checkpoints/checkpoint-service.js";
-import {
-  assertSafeRelativePath,
-  assertSafeSegment,
-  CHANGES_ROUTE,
-  contentTypeOf,
-  isCheckpointSide,
-} from "../checkpoints/checkpoint-store.js";
+import { CHANGES_ROUTE, isCheckpointSide } from "../checkpoints/checkpoint-store.js";
 import type { EventLog } from "../event-store/event-log.js";
 import {
   CompletionValidationError,
@@ -277,21 +271,19 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   app.use(CHANGES_ROUTE, async (req: Request, res: Response, next: NextFunction) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
     const [taskId, side, ...rest] = decodeSegments(req.path);
-    if (taskId === undefined || side === undefined || !isCheckpointSide(side)) {
-      return next();
-    }
-    const path = rest.join("/");
-    assertSafeSegment(taskId, "task id");
-    assertSafeRelativePath(path);
+    // Too few segments, or a side that is neither: no such ref exists, which is
+    // a routing miss rather than a malformed request.
+    if (taskId === undefined || side === undefined || !isCheckpointSide(side)) return next();
+    if (rest.length === 0) return next();
 
-    const contents = await checkpoints.read(taskId, side, path);
-    if (contents === undefined) return next();
-    res.setHeader("content-type", contentTypeOf(path));
+    const found = await checkpoints.serve(taskId, side, rest.join("/"));
+    if (found === undefined) return next();
+    res.setHeader("content-type", found.contentType);
     // A later phase can fill in the other side of a file already fetched, so a
     // client must revalidate rather than serve its copy.
     res.setHeader("cache-control", "no-cache");
     res.setHeader("x-content-type-options", "nosniff");
-    res.send(contents);
+    res.send(found.contents);
   });
 
   // Answering an ask is this endpoint against the ask's id: a human is the worker
