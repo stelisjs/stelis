@@ -66,8 +66,9 @@ let restoreEventSource: () => void;
 beforeAll(() => {
   restoreEventSource = FetchEventSource.install();
   // The server is on a port of its own, which happy-dom's fetch treats as a
-  // cross-origin request and refuses. A real UI is served by orchid itself, so
-  // it never makes one.
+  // cross-origin request and refuses without the CORS exchange a browser would
+  // make. A real UI is cross-origin too, and the API allows loopback origins for
+  // exactly that reason; here there is no browser to run the exchange.
   const happyDom = (globalThis as { happyDOM?: { settings: { fetch: { disableSameOriginPolicy: boolean } } } })
     .happyDOM;
   if (happyDom !== undefined) happyDom.settings.fetch.disableSameOriginPolicy = true;

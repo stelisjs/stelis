@@ -17,6 +17,7 @@ import { createOrchidServer } from "../server/server.js";
 import { FeederCrashed, orchidEvents } from "../orchidEvents.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
+import { UiHost, type ServedUi } from "../ui/ui-host.js";
 import { CliError } from "./shared.js";
 import { commandHint, inputSummary } from "./task-format.js";
 
@@ -121,7 +122,16 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     feeders.start();
     started.push(async () => await feeders.stop());
 
-    printSummary(port, taskBoard, config.feeders);
+    const uiHost = new UiHost({
+      uis: config.ui,
+      projectRoot: cwd,
+      orchidUrl: `http://localhost:${port}`,
+      warn,
+    });
+    const uis = await uiHost.start();
+    started.push(async () => await uiHost.stop());
+
+    printSummary(port, uis, taskBoard, config.feeders);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -209,10 +219,14 @@ function redactUrl(db: string): string {
 // each with the command that takes it.
 function printSummary(
   port: number,
+  uis: readonly ServedUi[],
   taskBoard: TaskBoard,
   feeders: readonly FeederDef[],
 ): void {
   console.log(`orchid server    http://localhost:${port}        (api + sse firehose)`);
+  for (const ui of uis) {
+    console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
+  }
   if (feeders.length > 0) {
     console.log(`feeders          ${feeders.map((feeder) => feeder.name).join(", ")}`);
   }

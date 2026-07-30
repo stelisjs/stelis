@@ -86,6 +86,8 @@ export type {
   FeederCrash,
   FeederBackoff,
 } from "./feeders/feeder-host.js";
+export { UiHost, resolveUiEntrypoint } from "./ui/ui-host.js";
+export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui/ui-host.js";
 export { logFeederContext } from "./feeders/feeder-log.js";
 export type { FeederLog } from "./feeders/feeder-log.js";
 export { loadFeeder, FeederLoadError } from "./feeders/feeder-module.js";

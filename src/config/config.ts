@@ -9,6 +9,7 @@ import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-
 import { isFeederDef, type FeederDef } from "../feeders/feeder.js";
 import type { PipelineDef } from "../pipelines/pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
+import type { UiEntry } from "../ui/ui-host.js";
 
 // The port `orchid start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;
@@ -23,6 +24,9 @@ export interface OrchidConfig {
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
   feeders?: FeederDef[];
+  // The UIs `orchid start` serves, each on its own port. The dashboard is one of
+  // these and nothing more: `{ port: 1235, entrypoint: "event-orchid/dashboard" }`.
+  ui?: UiEntry[];
 }
 
 // An `OrchidConfig` with every default filled in.
@@ -32,16 +36,17 @@ const PORT_RANGE_ERROR = '"port" must be a whole number between 0 and 65535.';
 
 // Validates shape and applies defaults. Definitions stay opaque (`z.custom`);
 // events are further validated by `buildEventRegistry`.
+// Bounded so an out-of-range port is a config error the loader explains, rather
+// than a raw `ERR_SOCKET_BAD_PORT` out of the listen call. 0 is allowed and means
+// "any free port".
+const portNumber = z
+  .number()
+  .int()
+  .min(0, { error: PORT_RANGE_ERROR })
+  .max(65535, { error: PORT_RANGE_ERROR });
+
 const configSchema = z.object({
-  // Bounded here so an out-of-range port is a config error the loader explains,
-  // rather than a raw `ERR_SOCKET_BAD_PORT` out of the listen call. 0 is allowed
-  // and means "any free port".
-  port: z
-    .number()
-    .int()
-    .min(0, { error: PORT_RANGE_ERROR })
-    .max(65535, { error: PORT_RANGE_ERROR })
-    .default(DEFAULT_PORT),
+  port: portNumber.default(DEFAULT_PORT),
   db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
   events: z.record(z.string(), z.custom<EventDef>(), {
     error: '"events" is required (a Record<string, EventDef>).',
@@ -54,6 +59,16 @@ const configSchema = z.object({
     .array(
       z.custom<FeederDef>(isFeederDef, {
         error: 'each entry in "feeders" must be a `defineFeeder({ ... })` result.',
+      }),
+    )
+    .default([]),
+  // Entrypoints are resolved when they are served, not here: an entry that points
+  // nowhere costs that UI its port, not the boot.
+  ui: z
+    .array(
+      z.object({
+        port: portNumber,
+        entrypoint: z.string({ error: 'each entry in "ui" needs an "entrypoint".' }),
       }),
     )
     .default([]),

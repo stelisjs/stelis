@@ -43,6 +43,46 @@ const DEFAULT_HEARTBEAT_MS = 15_000;
 // The origin recorded for an emit that does not name one.
 const DEFAULT_ORIGIN = "http";
 
+// A UI is served on a port of its own, so every call it makes to the API is
+// cross-origin and the browser needs to be told the API accepts it. Only loopback
+// origins are told that: there is no auth here, and a page on the open web must
+// not be able to read the log or emit into it just because a developer has orchid
+// running.
+const ALLOWED_ORIGIN_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): void {
+  const origin = req.headers.origin;
+  if (origin === undefined || !isLoopbackOrigin(origin)) {
+    // Not answering the preflight is what refuses the request: without the
+    // headers below the browser never sends the real one.
+    next();
+    return;
+  }
+  // Echoed rather than `*`, so a response is attributable to the origin that
+  // asked for it and a cache cannot serve one origin's response to another.
+  res.setHeader("access-control-allow-origin", origin);
+  res.setHeader("vary", "origin");
+
+  if (req.method === "OPTIONS") {
+    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    // What an emit and a resumed stream send. A JSON body is what makes a POST
+    // preflighted in the first place.
+    res.setHeader("access-control-allow-headers", "content-type, last-event-id");
+    res.setHeader("access-control-max-age", "600");
+    res.status(204).end();
+    return;
+  }
+  next();
+}
+
+function isLoopbackOrigin(origin: string): boolean {
+  try {
+    return ALLOWED_ORIGIN_HOSTS.has(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+}
+
 // Bodies here are hand-written events and task completions; anything larger is a
 // mistake or an attack, and buffering it would be unbounded memory.
 const MAX_BODY_SIZE = "1mb";
@@ -206,6 +246,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
   const app = express();
   app.use(express.json({ limit: MAX_BODY_SIZE }));
+  app.use(allowLoopbackOrigins);
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, version: packageVersion() });

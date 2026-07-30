@@ -176,6 +176,45 @@ describe("GET /api/health", () => {
   });
 });
 
+// A UI is served on its own port, so it reaches the API cross-origin. Only a
+// loopback origin may: a page on the open web must not be able to read the log of
+// whatever orchid the developer happens to be running.
+describe("cross-origin access", () => {
+  test("answers a UI's preflight and names its origin on the response", async () => {
+    const origin = "http://localhost:1236";
+    const preflight = await fetch(`${base}/api/events`, {
+      method: "OPTIONS",
+      headers: {
+        origin,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+      },
+    });
+
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("content-type");
+
+    const stream = await fetch(`${base}/api/events/stream`, { headers: { origin } });
+    expect(stream.headers.get("access-control-allow-origin")).toBe(origin);
+    await stream.body?.cancel();
+  });
+
+  test("tells a browser nothing about an origin that is not loopback", async () => {
+    const origin = "https://evil.example";
+    const preflight = await fetch(`${base}/api/events`, {
+      method: "OPTIONS",
+      headers: { origin, "access-control-request-method": "POST" },
+    });
+
+    expect(preflight.headers.get("access-control-allow-origin")).toBeNull();
+    expect(preflight.status).toBe(404);
+
+    const res = await fetch(`${base}/api/health`, { headers: { origin } });
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
 describe("POST /api/events", () => {
   test("appends a registered event with the default origin", async () => {
     const res = await post({ type: "Counted", payload: { n: 1 } });
