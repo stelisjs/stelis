@@ -37,6 +37,30 @@ export async function click(target: Element | null): Promise<void> {
   });
 }
 
+// Types into a controlled input the way a user does: React tracks the DOM node's
+// value itself, so setting the property directly is a change it would not see.
+export async function type(target: Element | null, value: string): Promise<void> {
+  if (target === null) throw new Error("Nothing to type into: no such element.");
+  const setter = Object.getOwnPropertyDescriptor(
+    (target.ownerDocument.defaultView as unknown as { HTMLInputElement: { prototype: object } })
+      .HTMLInputElement.prototype,
+    "value",
+  )!.set!;
+  await act(async () => {
+    setter.call(target, value);
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+// Submits a form as pressing enter in it would, without the navigation a real
+// submit button click would attempt.
+export async function submit(form: Element | null): Promise<void> {
+  if (form === null) throw new Error("Nothing to submit: no such form.");
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+}
+
 // Lets a scheduled frame (the client's batched flush) run and React commit what
 // it produced.
 export async function settle(times = 2): Promise<void> {

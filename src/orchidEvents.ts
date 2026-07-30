@@ -4,7 +4,7 @@
 // resolve its type — nothing outside this file changes.
 
 import { z } from "zod";
-import { CHECKPOINT_PHASES } from "./checkpoints/checkpoint-store.js";
+import { CHECKPOINT_PHASES } from "./checkpoints/checkpoint-phase.js";
 import { systemEvent } from "./event-store/event.js";
 
 // A task's arbitrary, already-validated input object.

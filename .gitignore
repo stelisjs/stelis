@@ -5,6 +5,11 @@ node_modules/
 !test/fixtures/ui-project/node_modules/
 test/fixtures/ui-project/node_modules/*
 !test/fixtures/ui-project/node_modules/demo-ui/
+# Same for the dashboard: the fixture reaches it as an installed package would,
+# through a link to the directory this package ships.
+!test/fixtures/dashboard-project/node_modules/
+test/fixtures/dashboard-project/node_modules/*
+!test/fixtures/dashboard-project/node_modules/event-orchid/
 dist/
 .changes/
 .orchid/

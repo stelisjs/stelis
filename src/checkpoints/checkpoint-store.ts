@@ -6,6 +6,15 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { HttpError } from "../utils/errors.js";
+import type { CheckpointPhase, CheckpointSide } from "./checkpoint-phase.js";
+
+export {
+  CHECKPOINT_PHASES,
+  isCheckpointPhase,
+  isCheckpointSide,
+  type CheckpointPhase,
+  type CheckpointSide,
+} from "./checkpoint-phase.js";
 
 // Directory under the orchid project root (where `config.ts` lives) holding
 // every task's captured contents. Gitignored by the project templates.
@@ -13,22 +22,6 @@ export const CHANGES_DIR = ".changes";
 
 // URL prefix the same directory is served under.
 export const CHANGES_ROUTE = "/changes";
-
-export type CheckpointSide = "before" | "after";
-
-export function isCheckpointSide(value: string): value is CheckpointSide {
-  return value === "before" || value === "after";
-}
-
-// The points in a task's life a checkpoint is taken at. Declared here because
-// the phase is a path segment before it is anything else.
-export const CHECKPOINT_PHASES = ["claim", "success", "fail"] as const;
-
-export type CheckpointPhase = (typeof CHECKPOINT_PHASES)[number];
-
-export function isCheckpointPhase(value: string): value is CheckpointPhase {
-  return (CHECKPOINT_PHASES as readonly string[]).includes(value);
-}
 
 /**
  * Reads and writes captured file contents under

@@ -248,6 +248,15 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   app.use(express.json({ limit: MAX_BODY_SIZE }));
   app.use(allowLoopbackOrigins);
 
+  // Every answer under `/api` is the state of a running process at the moment it
+  // was asked. Express stamps an ETag on each of them, and without this a client
+  // polling for a change — a dashboard watching a pipeline — is handed its own
+  // earlier answer by its cache instead.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("cache-control", "no-store");
+    next();
+  });
+
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, version: packageVersion() });
   });

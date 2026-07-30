@@ -20,6 +20,20 @@ import { OrchidClient } from "./client.js";
 export { OrchidClient, OrchidError } from "./client.js";
 export type { OrchidClientOptions, OrchidListener, OrchidSnapshot } from "./client.js";
 
+// The parts of the server half a UI folds and renders with. Re-exported here
+// rather than reached for through `event-orchid`, whose barrel pulls in the
+// store and so `pg`: a browser gets the same fold, the same prompt and the same
+// event definitions the CLI works from, and nothing that cannot be bundled.
+export type { Envelope, PendingEvent, EventDef } from "../event-store/event.js";
+export { foldTask, isTerminal } from "../tasks/task-fold.js";
+export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-fold.js";
+export { taskPrompt } from "../cli/prompt.js";
+export type { TaskSnapshot } from "../cli/prompt.js";
+export { commandHint } from "../cli/task-format.js";
+export type { TaskView } from "../cli/task-format.js";
+export { ASK_TASK_TYPE } from "../orchidTasks.js";
+export * from "../orchidEvents.js";
+
 // Where a UI looks for the server when nothing says otherwise.
 export const DEFAULT_ORCHID_URL = "http://localhost:1234";
 

@@ -1,0 +1,325 @@
+// @vitest-environment happy-dom
+
+// The dashboard against a real server: real tasks, real asks, a real long poll
+// waiting on an answer, and a pipeline abandoned by a restart. Everything the
+// browser would do, minus the browser — the app is mounted here rather than
+// loaded over Vite, which `dashboard-serving.integration.test.ts` covers.
+
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { act } from "react";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { Pool } from "pg";
+import { uuidv7 } from "uuidv7";
+import { z } from "zod";
+import { CheckpointService } from "../../src/checkpoints/checkpoint-service.js";
+import { CHANGES_DIR, checkpointRef } from "../../src/checkpoints/checkpoint-store.js";
+import { buildEventRegistry, event } from "../../src/event-store/event.js";
+import { EventLog } from "../../src/event-store/event-log.js";
+import { EventStore } from "../../src/event-store/event-store.js";
+import { CodeCheckpointed, orchidEvents, TaskDispatched } from "../../src/orchidEvents.js";
+import { PipelineRouter } from "../../src/pipelines/pipeline-router.js";
+import {
+  bindTasks,
+  buildTaskRegistry,
+  installRuntime,
+  uninstallRuntime,
+} from "../../src/pipelines/runtime.js";
+// Through the package export, not the source beside it: the dashboard imports
+// the client that way, and two copies of it would be two React contexts.
+import { OrchidProvider } from "event-orchid/react";
+import { createOrchidServer, type OrchidServer } from "../../src/server/server.js";
+import { TaskBoard } from "../../src/tasks/task-board.js";
+import { TaskService } from "../../src/tasks/task-service.js";
+import { task } from "../../src/tasks/task.js";
+import { FetchEventSource } from "../../test/helpers/fetch-event-source.js";
+import { click, mount, submit, type, waitFor, type Mounted } from "../../test/helpers/react.js";
+import { App } from "../src/App.tsx";
+
+const connectionString =
+  process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid";
+
+const pool = new Pool({ connectionString });
+
+const Rebased = event("Rebased", z.object({ branch: z.string(), onto: z.string() }));
+const RebaseFailed = event("RebaseFailed", z.object({ branch: z.string(), reason: z.string() }));
+
+const rebase = task({
+  input: z.object({ branch: z.string(), prompt: z.string() }),
+  onSuccess: Rebased,
+  onFail: RebaseFailed,
+});
+
+const registry = buildEventRegistry({ ...orchidEvents, Rebased, RebaseFailed });
+const taskRegistry = buildTaskRegistry({ rebase });
+const tasks = bindTasks({ rebase }, { origin: "test" });
+
+let schema: string;
+let log: EventLog;
+let taskBoard: TaskBoard;
+let pipelineRouter: PipelineRouter;
+let taskService: TaskService;
+let server: OrchidServer;
+let base: string;
+let counter = 0;
+let mounted: Mounted | undefined;
+let projectRoot: string;
+let restoreEventSource: () => void;
+
+beforeAll(() => {
+  restoreEventSource = FetchEventSource.install();
+  // The API is on a port of its own, which happy-dom's fetch refuses without the
+  // CORS exchange a real browser would make on the dashboard's behalf.
+  const happyDom = (
+    globalThis as {
+      happyDOM?: { settings: { fetch: { disableSameOriginPolicy: boolean } } };
+    }
+  ).happyDOM;
+  if (happyDom !== undefined) happyDom.settings.fetch.disableSameOriginPolicy = true;
+});
+
+afterAll(async () => {
+  restoreEventSource();
+  await pool.end();
+});
+
+beforeEach(async () => {
+  schema = `test_dashboard_${process.pid}_${counter++}`;
+  await pool.query(`drop schema if exists "${schema}" cascade`);
+  const store = new EventStore(pool, { schema });
+  await store.ensureSchema();
+  log = new EventLog({ store, registry });
+  taskBoard = new TaskBoard({ log });
+  pipelineRouter = new PipelineRouter({ log, pipelines: [], tasks: { rebase } });
+  projectRoot = mkdtempSync(join(tmpdir(), "orchid-dashboard-"));
+  installRuntime({ log, registry: taskRegistry });
+});
+
+// Started after a test has seeded whatever history it wants replayed: an
+// abandoned pipeline is a fold over history, not something a live process does.
+async function startOrchid(): Promise<void> {
+  await taskBoard.start();
+  await pipelineRouter.start();
+  taskService = new TaskService({ log, taskBoard, taskRegistry });
+  server = createOrchidServer({
+    log,
+    events: registry,
+    pipelineRouter,
+    taskService,
+    checkpoints: new CheckpointService({ log, taskBoard, projectRoot }),
+    heartbeatMs: 50,
+  });
+  base = `http://127.0.0.1:${await server.listen(0)}`;
+}
+
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = undefined;
+  uninstallRuntime();
+  pipelineRouter.stop();
+  taskBoard.stop();
+  await server.close();
+  await pool.query(`drop schema if exists "${schema}" cascade`);
+});
+
+async function openDashboard(): Promise<Mounted> {
+  mounted = await mount(
+    <OrchidProvider url={base} app="dashboard">
+      <App />
+    </OrchidProvider>,
+  );
+  await waitFor(() => text(mounted!, "status") !== "catching up…");
+  return mounted;
+}
+
+function find(node: Mounted, testId: string): HTMLElement | null {
+  return node.container.querySelector(`[data-testid="${testId}"]`);
+}
+
+function text(node: Mounted, testId: string): string {
+  return find(node, testId)?.textContent ?? "";
+}
+
+async function show(node: Mounted, tab: string): Promise<void> {
+  await click(find(node, `tab-${tab}`));
+}
+
+// Contents where a worker's checkpoint upload would have left them, so the
+// server serves them under the ref the event carries.
+function writeChange(taskId: string, side: "before" | "after", path: string, body: string): string {
+  const file = join(projectRoot, CHANGES_DIR, taskId, "success", side, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, body);
+  return checkpointRef(taskId, "success", side, path);
+}
+
+// Opens a <details>, which is what makes the diff inside it load.
+async function expand(details: Element | null): Promise<void> {
+  if (details === null) throw new Error("Nothing to expand: no such element.");
+  await act(async () => {
+    (details as HTMLDetailsElement).open = true;
+    details.dispatchEvent(new Event("toggle", { bubbles: true }));
+  });
+}
+
+// The task a test works with, dispatched the way a pipeline action would.
+async function dispatchRebase(): Promise<string> {
+  const { taskId } = (await tasks.rebase({
+    branch: "feat",
+    prompt: "Rebase the branch onto main.",
+  })) as { taskId: string };
+  await waitFor(() => taskBoard.get(taskId) !== undefined);
+  return taskId;
+}
+
+test("a pending task shows the prompt an agent gets and the command that takes it", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+
+  const node = await openDashboard();
+  await waitFor(() => find(node, `task-${taskId}`) !== null);
+
+  expect(find(node, "column-pending")?.textContent).toContain(taskId);
+  expect(text(node, "command")).toBe(`orchid claude ${taskId}`);
+  expect(text(node, "prompt")).toContain("Rebase the branch onto main.");
+  expect(text(node, "prompt")).toContain(`orchid success --task ${taskId}`);
+});
+
+test("two questions arrive as one form, and answering it releases the waiting ask", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  const node = await openDashboard();
+
+  // What `orchid ask --q base=… --q force=…` sends: one ask carrying both.
+  const asked = await fetch(`${base}/api/tasks/${taskId}/ask`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      questions: { base: "Which base branch?", force: "May I force push?" },
+    }),
+  });
+  const { askId } = (await asked.json()) as { askId: string };
+
+  // The agent is now blocked on its ask, exactly as `orchid ask` is.
+  const waiting = fetch(`${base}/api/tasks/${askId}/wait`).then(
+    (response) => response.json() as Promise<{ status: string; data: Record<string, unknown> }>,
+  );
+
+  // The board says the task is waiting on a human without a task status for it.
+  await waitFor(() => find(node, "waiting-flag") !== null);
+
+  await show(node, "questions");
+  await waitFor(() => find(node, `ask-${askId}`) !== null);
+  const forms = node.container.querySelectorAll('[data-testid="ask-form"]');
+  expect(forms).toHaveLength(1);
+  expect(forms[0]!.querySelectorAll("input")).toHaveLength(2);
+  // The background a human needs is derived, not restated by the asker.
+  expect(text(node, "ask-background")).toContain(taskId);
+  expect(text(node, "ask-parent-prompt")).toContain("Rebase the branch onto main.");
+
+  await type(find(node, "answer-base"), "main");
+  await type(find(node, "answer-force"), "no");
+  await submit(forms[0]!);
+
+  expect(await waiting).toMatchObject({
+    status: "succeeded",
+    data: { answers: { base: "main", force: "no" } },
+  });
+
+  // And the flag clears, because the ask is no longer open.
+  await waitFor(() => find(node, "waiting-flag") === null);
+});
+
+test("a completed task moves to done, and its outcome shows in the log with its lineage", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  const node = await openDashboard();
+  await waitFor(() => find(node, `task-${taskId}`) !== null);
+
+  await taskService.succeed(taskId, { onto: "main" });
+
+  await waitFor(() => find(node, "column-succeeded")?.textContent?.includes(taskId) === true);
+  expect(text(node, "outcome")).toContain("main");
+
+  await show(node, "events");
+  const outcome = [...node.container.querySelectorAll('tr[data-testid^="event-"]')].find((row) =>
+    row.textContent?.includes("Rebased"),
+  );
+  expect(outcome, node.container.textContent ?? "").toBeDefined();
+
+  await click(outcome!);
+  const envelope = node.container.querySelector('[data-testid^="envelope-"]');
+  expect(envelope?.textContent).toContain("Rebased");
+  // The outcome's story: the dispatch that started the task is in the same
+  // correlation, and the chain reaches back to the completion that caused it.
+  expect(envelope?.querySelector('[data-testid="correlated"]')?.textContent).toContain(
+    "orchid.TaskDispatched",
+  );
+  expect(envelope?.querySelector('[data-testid="causation"]')?.textContent).toContain(
+    "orchid.TaskSucceeded",
+  );
+});
+
+test("a pipeline abandoned by a restart shows as abandoned, and its late outcome as orphaned", async () => {
+  // History as the process that died left it: an instance that dispatched a task
+  // and never came back. No machine state is in the log, so the replay can only
+  // record it abandoned.
+  const pipelineId = uuidv7();
+  const taskId = uuidv7();
+  await log.append(
+    TaskDispatched.create({ taskId, taskType: "rebase", input: { branch: "feat", prompt: "go" } }),
+    { origin: "pipeline:rebasing", taskId, pipelineId, correlationId: uuidv7() },
+  );
+
+  await startOrchid();
+  const node = await openDashboard();
+
+  await show(node, "pipelines");
+  await waitFor(() => find(node, `pipeline-${pipelineId}`) !== null);
+  expect(find(node, `pipeline-${pipelineId}`)?.textContent).toContain("abandoned");
+
+  // The work still finishes; there is simply no instance left to receive it.
+  expect(await taskService.succeed(taskId, { onto: "main" })).toBeDefined();
+
+  await waitFor(() => find(node, "pipeline-orphaned") !== null);
+  expect(text(node, "pipeline-orphaned")).toContain("re-trigger needed");
+
+  await show(node, "board");
+  await waitFor(() => find(node, "orphaned-flag") !== null);
+  expect(text(node, "orphaned-flag")).toContain("Rebased");
+});
+
+test("a checkpointed task diffs what it changed, from the contents it captured", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  await log.append(
+    CodeCheckpointed.create({
+      taskId,
+      phase: "success",
+      baseSha: "abc1234def",
+      files: [
+        {
+          path: "app.ts",
+          status: "M",
+          before: writeChange(taskId, "before", "app.ts", "one\ntwo\n"),
+          after: writeChange(taskId, "after", "app.ts", "one\nTWO\n"),
+        },
+      ],
+    }),
+    { origin: "test", taskId },
+  );
+
+  const node = await openDashboard();
+  await waitFor(() => find(node, "checkpoint-success") !== null);
+  expect(text(node, "checkpoint-success")).toContain("abc1234d");
+
+  await expand(find(node, "checkpoint-success"));
+  await expand(find(node, "file-app.ts"));
+  await waitFor(() => find(node, "diff") !== null);
+
+  const diff = text(node, "diff");
+  expect(diff).toContain(" one");
+  expect(diff).toContain("-two");
+  expect(diff).toContain("+TWO");
+});
