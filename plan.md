@@ -173,6 +173,10 @@ without git access.
   files not dirty at claim also uploads the `baseSha` version to `before/` — every changed file
   gets a complete before/after pair. Appends
   `orchid.CodeCheckpointed { taskId, phase, baseSha, commits, files: [{path, status, before, after}] }`.
+- The claim's `baseSha` and dirty set are stashed in the worked repository at
+  `.orchid/checkpoint-<task-id>.json` (a self-ignoring directory), and recovered from
+  `GET /api/tasks/:id/checkpoint` when that is gone. A checkpointing failure is a warning,
+  never the command's own failure.
 - Events carry **refs only**; the server serves `.changes/` statically at `/changes/...`; UIs
   fold the event, fetch both versions, and diff client-side. `.changes/` is in the template
   `.gitignore`.

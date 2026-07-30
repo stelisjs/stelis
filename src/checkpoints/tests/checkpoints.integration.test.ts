@@ -137,6 +137,12 @@ async function dispatched(): Promise<string> {
   return taskId;
 }
 
+const PIPELINE_ID = "pipeline-1";
+
+// A dispatch the way a live pipeline instance makes one, so the task carries the
+// routing address a checkpoint of it must not inherit.
+const pipelineTasks = bindTasks({ rebase }, { origin: "test", pipelineId: PIPELINE_ID });
+
 async function checkpointEvents(): Promise<Envelope<z.infer<typeof CodeCheckpointed.schema>>[]> {
   const events = [];
   for await (const e of log.read({ types: [CodeCheckpointed.name] })) {
@@ -200,7 +206,7 @@ describe("POST /api/tasks/:id/checkpoint", () => {
   });
 
   test("chains causation to the lifecycle event the CLI names", async () => {
-    const taskId = await dispatched();
+    const taskId = await pipelineTasks.rebase({ owner: "acme" }).then((d) => d.taskId);
     const claim = await fetch(`${base}/api/tasks/claim`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -217,6 +223,11 @@ describe("POST /api/tasks/:id/checkpoint", () => {
     const [checkpointed] = await checkpointEvents();
     expect(checkpointed!.causationId).toBe(claimed.id);
     expect(checkpointed!.correlationId).toBe(claimed.correlationId);
+    // Lineage, but no routing: an event carrying a `pipelineId` is delivered into
+    // that instance's machine, and an observation is nothing for a machine to act
+    // on — nor may it stand in as the causation of what the instance does next.
+    expect(claimed.pipelineId).toBe(PIPELINE_ID);
+    expect(checkpointed!.pipelineId).toBeUndefined();
   });
 
   test("lands the commits list on a success-phase checkpoint", async () => {

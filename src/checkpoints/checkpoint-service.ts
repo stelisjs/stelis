@@ -167,9 +167,8 @@ export class CheckpointService {
         // stored either — a half-diff is worse than a stated skip.
         entry.skipped = { reason: held.skipped };
       } else {
-        // ponytail: the phase scopes the contents, so two checkpoints of a task
-        // in the same phase still overwrite each other. Key by event id if
-        // repeated same-phase checkpoints ever matter.
+        // The phase scopes the contents, so two checkpoints of a task in the
+        // same phase overwrite each other.
         for (const [side, contents] of Object.entries(held.contents) as [
           CheckpointSide,
           Buffer,
@@ -193,12 +192,36 @@ export class CheckpointService {
         origin: SERVICE_ORIGIN,
         taskId,
         causationId: stated.causationId,
+        // Lineage, so the checkpoint belongs to the work that led here — but no
+        // `pipelineId`: that is a routing address, and the router delivers whatever
+        // carries one into the live instance's machine. A checkpoint is an
+        // observation, and nothing about a pipeline's state follows from it.
         correlationId: task.correlationId,
-        pipelineId: task.pipelineId,
       },
     );
 
     return { eventId: envelope!.id, files };
+  }
+
+  /**
+   * The claim-phase checkpoint recorded for a task, or undefined if it has none.
+   * What a worker completing a task reads to recover the `baseSha` it started
+   * from — and which files were already changed then — when its local record of
+   * them is gone. The last one wins: a re-claimed task's later checkpoint
+   * describes the tree the work actually started in.
+   */
+  async claimCheckpoint(
+    taskId: string,
+  ): Promise<{ baseSha: string; files: CheckpointFileEntry[] } | undefined> {
+    assertSafeSegment(taskId, "task id");
+    let found: { baseSha: string; files: CheckpointFileEntry[] } | undefined;
+    // Reads every checkpoint event: the log filters by type, not by task.
+    for await (const event of this.#log.read({ types: [CodeCheckpointed.name] })) {
+      if (!CodeCheckpointed.is(event)) continue;
+      const { taskId: of, phase, baseSha, files } = event.payload;
+      if (of === taskId && phase === "claim") found = { baseSha, files };
+    }
+    return found;
   }
 
   // The stored contents behind a `/changes/` request.

@@ -27,6 +27,9 @@ export async function startStubServer(): Promise<StubServer> {
 
   const server: Server = createServer((req, res) => {
     requests.push(`${req.method} ${req.url}`);
+    // Read and dropped, so a client that sends a body (a checkpoint upload) gets
+    // the queued reply rather than a reset connection.
+    req.resume();
     const reply = queue.length > 1 ? queue.shift()! : queue[0];
     if (reply.body === undefined) {
       res.writeHead(reply.status).end();

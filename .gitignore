@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .changes/
+.orchid/
 .pnpm-store/
 issues/
 .DS_Store

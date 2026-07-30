@@ -18,6 +18,10 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["src/**/tests/**/*.integration.test.ts"],
+          // A test here creates a schema, boots a server and spawns commands that
+          // shell out to git, several suites at a time. The default allowance is
+          // for tests that do none of that.
+          testTimeout: 20_000,
         },
       },
     ],

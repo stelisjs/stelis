@@ -272,6 +272,13 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     res.json(await checkpoints.record(taskIdParam(req), req.header("content-type") ?? "", req));
   });
 
+  // A task's claim-phase checkpoint, for a worker completing it that no longer has
+  // the `baseSha` locally. `null` rather than a 404: a task with no checkpoint is
+  // an answer, not a failure.
+  app.get("/api/tasks/:id/checkpoint", async (req, res) => {
+    res.json({ claim: (await checkpoints.claimCheckpoint(taskIdParam(req))) ?? null });
+  });
+
   // `/changes/<task-id>/(claim|success|fail)/(before|after)/<path>` — the
   // contents a checkpoint event refers to. Mounted rather than routed so the
   // repo-relative path arrives whole and this file, not path-to-regexp, decides
@@ -351,9 +358,9 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       });
       // Destroys every socket, in-flight requests included: an ended SSE response
       // otherwise holds `close()` open for the whole keep-alive timeout.
-      // ponytail: a POST that was already committed reads to its client as a
-      // network failure it may retry; give append an idempotency key and this can
-      // become `closeIdleConnections()`.
+      // An already-committed POST reads to its client as a retryable network
+      // failure; an idempotency key on append would allow the gentler
+      // `closeIdleConnections()` instead.
       server.closeAllConnections();
       await closed;
     },
@@ -394,9 +401,8 @@ function decodeSegments(path: string): string[] {
 // same split a claim sends as `filters.strict` / `filters.lenient`, so a list and
 // a claim select alike.
 //
-// ponytail: query filters compare as strings, so `?n=1` never matches a numeric
-// input field. Claim's JSON body takes typed values; give this endpoint typed
-// filters the same way if a non-string field ever needs listing.
+// Query filters compare as strings, so `?n=1` never matches a numeric input
+// field; claim's JSON body is the typed alternative.
 function taskQuery(query: Request["query"]): TaskQuery {
   const { type, strict, ...rest } = query;
   const strictFields = new Set(many(strict));

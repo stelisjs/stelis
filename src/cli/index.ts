@@ -42,6 +42,13 @@ program
 // commander still takes each declared flag wherever on the line it appears.
 const SERVER_FLAG = "the Orchid server to talk to (default: the project's port)";
 
+// Declared with an optional value so `--code-checkpoint=false` turns it off and a
+// bare `--code-checkpoint` asks for it where it is not the default. A value that
+// is neither is refused rather than read as a task id (see `checkpointingEnabled`).
+const CHECKPOINT_FLAG = "--code-checkpoint [true|false]";
+const CHECKPOINT_HELP =
+  "capture the repository's before/after file contents (default: on inside a git repo)";
+
 /**
  * A subcommand whose remaining `--<name> <value>` tokens are data. Commander's own
  * `--help` is off for them: a name it answers for itself would print a usage
@@ -83,9 +90,13 @@ dataCommand("tasks")
 
 dataCommand("claim")
   .description("claim a pending task and print its prompt to paste into a session")
-  .usage("[task-id] [--type <type>] [--<field> <value> ...] [--no-git-context]")
+  .usage(
+    "[task-id] [--type <type>] [--<field> <value> ...] [--no-git-context] " +
+      "[--code-checkpoint[=false]]",
+  )
   .option("--type <type>", "only tasks of this type")
   .option("--no-git-context", "do not filter by the checkout's owner/repo/branch")
+  .option(CHECKPOINT_FLAG, CHECKPOINT_HELP)
   .action(async (options: ClaimOptions, command: Command) => {
     if (helpRequested(command.args)) return void command.outputHelp();
     await claim(command.args, options);
@@ -93,9 +104,13 @@ dataCommand("claim")
 
 dataCommand("claude")
   .description("claim a pending task and open an interactive `claude` session on it")
-  .usage("[task-id] [--type <type>] [--<field> <value> ...] [--no-git-context]")
+  .usage(
+    "[task-id] [--type <type>] [--<field> <value> ...] [--no-git-context] " +
+      "[--code-checkpoint[=false]]",
+  )
   .option("--type <type>", "only tasks of this type")
   .option("--no-git-context", "do not filter by the checkout's owner/repo/branch")
+  .option(CHECKPOINT_FLAG, CHECKPOINT_HELP)
   .action(async (options: ClaimOptions, command: Command) => {
     if (helpRequested(command.args)) return void command.outputHelp();
     await claude(command.args, options);
@@ -138,10 +153,11 @@ for (const kind of ["success", "fail"] as const) {
   program
     .command(kind)
     .description(`complete a task through its ${kind === "success" ? "onSuccess" : "onFail"} event`)
-    .usage("--task <id> [--data '{\"…\": \"…\"}']")
+    .usage("--task <id> [--data '{\"…\": \"…\"}'] [--code-checkpoint[=false]]")
     .option("--task <id>", "the task being completed")
     .option("--data <json>", "the outcome's fields, as a JSON object")
     .option("--server <url>", SERVER_FLAG)
+    .option(CHECKPOINT_FLAG, CHECKPOINT_HELP)
     .action(async (options: CompleteOptions) => await complete(kind, options));
 }
 

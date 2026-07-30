@@ -73,14 +73,16 @@ export class ApiError extends CliError {
 
 export interface RequestOptions {
   method?: string;
+  // JSON, unless it is a `FormData` — the checkpoint upload, which fetch encodes
+  // and types itself.
   body?: unknown;
   signal?: AbortSignal;
 }
 
 /**
- * One JSON request against the server, with the two failures a CLI has to
- * explain rather than dump: the server not being up, and an error response.
- * Resolves with the parsed body, or undefined for a 204.
+ * One request against the server, with the two failures a CLI has to explain
+ * rather than dump: the server not being up, and an error response. Resolves with
+ * the parsed body, or undefined for a 204.
  */
 export async function request<T>(
   baseUrl: string,
@@ -90,14 +92,16 @@ export async function request<T>(
   const { method = "GET", body, signal } = options;
   // Serialised outside the try: a body that cannot be encoded is a bug in the
   // caller, not the server being unreachable.
-  const payload = body === undefined ? undefined : JSON.stringify(body);
+  const payload =
+    body === undefined || body instanceof FormData ? body : JSON.stringify(body);
 
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
       signal,
-      headers: payload === undefined ? undefined : { "content-type": "application/json" },
+      // A `FormData` is left to fetch, which types it with the boundary it chose.
+      headers: typeof payload === "string" ? { "content-type": "application/json" } : undefined,
       body: payload,
     });
   } catch (err) {

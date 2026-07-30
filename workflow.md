@@ -255,6 +255,13 @@ file contents for a task's changes, no git access needed.
   — and for files that weren't dirty at claim, also the `baseSha` version to `before/`,
   so every changed file has a complete before/after pair. appends
   `orchid.CodeCheckpointed { taskId, phase, baseSha, commits, files: [{path, status, before, after}] }`.
+- the completion needs the claim's `baseSha` and dirty set: the cli stashes them in the
+  worked repository at `.orchid/checkpoint-<task-id>.json`, a directory that ignores
+  itself so a session's `git add -A` cannot commit it. gone (another checkout, a cleaned
+  tree) it reads them back from `GET /api/tasks/:id/checkpoint`, which answers with the
+  claim-phase checkpoint.
+- a failure anywhere in checkpointing — git, the upload, the server — is a warning on
+  stderr and nothing more: claim/success/fail semantics are untouched.
 - events carry **refs only**; the server serves `.changes/` at `/changes/...`; a ui folds
   the checkpoint events, fetches both versions, and renders diffs client-side. oversized/
   binary files are skipped with a note in the event. `.changes/` ships gitignored in the
