@@ -15,6 +15,7 @@ import { createOrchidServer, type OrchidServer } from "../server.js";
 import { orchidEvents } from "../../orchidEvents.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
+import { SSE_CAUGHT_UP } from "../../utils/sse.js";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid";
@@ -323,6 +324,25 @@ describe("GET /api/events/stream", () => {
     expect(replayed.map((f) => f.id)).toEqual([1, 2]);
   });
 
+  // A client folding the log shows a loading state until this arrives; the
+  // replay-to-live bridge is otherwise invisible.
+  test("marks the switch from history to live", async () => {
+    await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
+
+    const res = await openStream();
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let written = "";
+    while (!written.includes(`event: ${SSE_CAUGHT_UP}`)) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("the stream ended before the marker");
+      written += decoder.decode(value, { stream: true });
+    }
+
+    // After both history events, not before them.
+    expect(written.indexOf('"n":1')).toBeLessThan(written.indexOf(`event: ${SSE_CAUGHT_UP}`));
+  });
+
   test("rejects an unparseable ?from rather than replaying everything", async () => {
     const res = await openStream({}, "?from=abc");
     expect(res.status).toBe(400);
@@ -334,8 +354,20 @@ describe("GET /api/events/stream", () => {
 describe("SSE lifecycle", () => {
   test("keeps an idle stream alive with heartbeat comments", async () => {
     const res = await openStream();
-    const { value } = await res.body!.getReader().read();
-    expect(new TextDecoder().decode(value)).toMatch(/^: /);
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    // The catch-up marker is written first; the heartbeat is what follows on a
+    // stream with nothing to send.
+    let written = "";
+    while (!written.includes("\n: ping")) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("the stream ended before a heartbeat");
+      written += decoder.decode(value, { stream: true });
+    }
+    // Not `startsWith`: a cold pool connection can be slower than the 20ms
+    // heartbeat this server is configured with, and which came first is not what
+    // this test is about.
+    expect(written).toContain(`event: ${SSE_CAUGHT_UP}\ndata: {}\n\n`);
   });
 
   test("detaches the log subscriber when the client disconnects", async () => {

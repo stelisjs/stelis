@@ -9,11 +9,16 @@
     "declaration": true,
     "sourceMap": true,
     "verbatimModuleSyntax": true,
+    // For the `.tsx` fixtures and tests: nothing under `src` is JSX, but this is
+    // also what tells vitest's transform to use the automatic runtime.
+    "jsx": "react-jsx",
     "erasableSyntaxOnly": true,
     "skipLibCheck": true,
     "outDir": "dist",
     "rootDir": "src"
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts"]
+  // `src/react` is the browser entrypoint: DOM globals, no Node ones. It gets
+  // its own compilation (`tsconfig.react.json`) so those libs stay out of here.
+  "exclude": ["src/**/*.test.ts", "src/react"]
 }

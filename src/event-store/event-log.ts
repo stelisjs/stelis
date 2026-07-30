@@ -49,6 +49,10 @@ export interface ReadThenLiveOptions extends LogReadOptions {
   // Cap on live events buffered during the replay-to-live bridge. See
   // `readThenLive` for what happens on overflow.
   liveBufferLimit?: number;
+  // Called once when history is exhausted and delivery switches to live. The
+  // bridge is seamless, so a consumer that shows a loading state until it is
+  // caught up cannot see the boundary from the events alone.
+  onCaughtUp?: () => void;
 }
 
 export type Subscriber = (event: Envelope) => void;
@@ -290,6 +294,8 @@ export class EventLog {
         lastPosition = envelope.position;
         yield envelope;
       }
+
+      options.onCaughtUp?.();
 
       while (true) {
         if (signal?.aborted) return;

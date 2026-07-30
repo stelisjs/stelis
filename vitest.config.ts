@@ -10,14 +10,14 @@ export default defineConfig({
       {
         test: {
           name: "unit",
-          include: ["src/**/tests/**/*.test.ts"],
-          exclude: ["src/**/tests/**/*.integration.test.ts"],
+          include: ["src/**/tests/**/*.test.{ts,tsx}"],
+          exclude: ["src/**/tests/**/*.integration.test.{ts,tsx}"],
         },
       },
       {
         test: {
           name: "integration",
-          include: ["src/**/tests/**/*.integration.test.ts"],
+          include: ["src/**/tests/**/*.integration.test.{ts,tsx}"],
           // A test here creates a schema, boots a server and spawns commands that
           // shell out to git, several suites at a time. The default allowance is
           // for tests that do none of that.

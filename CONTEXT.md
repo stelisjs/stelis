@@ -38,6 +38,12 @@ State derived by folding Events through a pure reducer. Rebuilt from the Log at 
 time; owns no facts of its own.
 _Avoid_: view model, cache
 
+**Catch-up**:
+The stretch during which a Participant is still folding replayed history rather than live
+Events. The Log marks its end, so a Projection can say it is up to date instead of
+guessing.
+_Avoid_: loading, syncing
+
 **System event**:
 An Event emitted by the framework itself (reserved `orchid.*` namespace) recording
 lifecycle facts such as task transitions and code checkpoints.

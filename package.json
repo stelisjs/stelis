@@ -15,6 +15,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js"
     }
   },
   "files": [
@@ -23,11 +27,19 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc",
-    "pretest": "tsc",
+    "build": "tsc && tsc -p tsconfig.react.json",
+    "pretest": "tsc && tsc -p tsconfig.react.json",
     "test": "vitest run --project unit",
-    "pretest:integration": "tsc",
+    "pretest:integration": "tsc && tsc -p tsconfig.react.json",
     "test:integration": "vitest run --project integration"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   },
   "dependencies": {
     "commander": "^14.0.3",
@@ -41,6 +53,11 @@
     "@types/express": "^5.0.6",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.15.0",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "happy-dom": "^20.11.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
     "typescript": "^5.8.0",
     "vitest": "^3.2.0"
   }

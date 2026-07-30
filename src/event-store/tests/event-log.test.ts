@@ -332,6 +332,30 @@ describe("readThenLive", () => {
     expect(readCalls).toBe(0);
   });
 
+  test("announces the switch to live after the last replayed event", async () => {
+    const memStore = new MemoryStore();
+    const memLog = new EventLog({ store: memStore, registry });
+    await memLog.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), { origin: "cli" });
+
+    const order: string[] = [];
+    const controller = new AbortController();
+    const iter = memLog.readThenLive({
+      signal: controller.signal,
+      onCaughtUp: () => order.push("caught-up"),
+    });
+
+    order.push(`replayed ${(await iter.next()).value!.position}`);
+    // Only the pull past the end of history reaches the switchover.
+    expect(order).toEqual(["replayed 1"]);
+
+    const pending = iter.next();
+    await memLog.append(OrderShipped.create({ orderId: "o1", carrier: "dhl" }), { origin: "cli" });
+    order.push(`live ${(await pending).value!.position}`);
+
+    expect(order).toEqual(["replayed 1", "caught-up", "live 2"]);
+    controller.abort();
+  });
+
   test("a live event also seen in a later replay page is delivered once, not duplicated or dropped", async () => {
     const memStore = new MemoryStore();
     const memLog = new EventLog({ store: memStore, registry });

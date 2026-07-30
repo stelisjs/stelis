@@ -29,6 +29,7 @@ import { isReservedEventName, type EventRegistry } from "../event-store/event.js
 import type { PipelineInstance, PipelineRouter } from "../pipelines/pipeline-router.js";
 import { pipelineNameFromOrigin } from "../pipelines/pipeline.js";
 import type { WarningHook } from "../tasks/task-board.js";
+import { SSE_CAUGHT_UP } from "../utils/sse.js";
 import type { TaskQuery, TaskService } from "../tasks/task-service.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
@@ -180,7 +181,13 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
     const heartbeat = setInterval(() => res.write(": ping\n\n"), heartbeatMs);
     try {
-      for await (const event of log.readThenLive({ fromPosition, signal: controller.signal })) {
+      for await (const event of log.readThenLive({
+        fromPosition,
+        signal: controller.signal,
+        // A named frame rather than a `data:` one: a client's message handler
+        // parses every `data:` as an event, and this is not one.
+        onCaughtUp: () => res.write(`event: ${SSE_CAUGHT_UP}\ndata: {}\n\n`),
+      })) {
         const frame = `id: ${event.position}\ndata: ${JSON.stringify(event)}\n\n`;
         // Waiting for `drain` is what makes a slow client slow: without it the
         // frames pile up in the response buffer instead, unbounded. The wait ends
