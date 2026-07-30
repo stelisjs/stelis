@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for the interactive `claude` on PATH: records how many arguments it
+# was launched with and the first of them, so a test can read the prompt
+# `orchid claude` generated. The prompt is multi-line, so it goes last, raw.
+printf 'argc=%s\n' "$#" > "$CLAUDE_STUB_ARGV"
+printf '%s' "$1" >> "$CLAUDE_STUB_ARGV"

@@ -5,9 +5,13 @@
 import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { answer, type AnswerOptions } from "./answer.js";
+import { ask, type AskOptions } from "./ask.js";
 import { claim, type ClaimOptions } from "./claim.js";
+import { claude } from "./claude.js";
+import { complete, type CompleteOptions } from "./complete.js";
 import { start } from "./start.js";
 import { tasks, type TasksOptions } from "./tasks.js";
+import { wait, type WaitOptions } from "./wait.js";
 import { exitWithError } from "./shared.js";
 
 const pkg = JSON.parse(
@@ -87,6 +91,16 @@ dataCommand("claim")
     await claim(command.args, options);
   });
 
+dataCommand("claude")
+  .description("claim a pending task and open an interactive `claude` session on it")
+  .usage("[task-id] [--type <type>] [--<field> <value> ...] [--no-git-context]")
+  .option("--type <type>", "only tasks of this type")
+  .option("--no-git-context", "do not filter by the checkout's owner/repo/branch")
+  .action(async (options: ClaimOptions, command: Command) => {
+    if (helpRequested(command.args)) return void command.outputHelp();
+    await claude(command.args, options);
+  });
+
 dataCommand("answer")
   .description("answer an ask's questions, one flag per question key")
   .usage('<ask-id> --<key> "answer" [--<key> "answer" ...]')
@@ -94,6 +108,42 @@ dataCommand("answer")
     if (helpRequested(command.args)) return void command.outputHelp();
     await answer(command.args, options, declaredFlags(command));
   });
+
+// Collects a repeated flag in the order given, since a question is one of
+// several the same ask poses.
+function collect(value: string, previous: string[] = []): string[] {
+  return [...previous, value];
+}
+
+// Unlike the commands above, every flag here is the CLI's own — a question's key
+// travels inside a `--q` value — so commander parses the whole line.
+program
+  .command("ask")
+  .description("ask the human one or more questions, and wait in place for the answers")
+  .usage('--task <id> --q <key>="question" [--q <key>="question" ...]')
+  .option("--task <id>", "the task the questions come from")
+  .option("--q <key=question>", "a question, answered under <key>; repeat for more", collect)
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (options: AskOptions) => await ask(options));
+
+program
+  .command("wait")
+  .description("resume waiting for an ask's answers, without asking again")
+  .usage("<ask-id>")
+  .argument("[ask-id]", "the ask to wait on — any task id, in fact")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (askId: string | undefined, options: WaitOptions) => await wait(askId, options));
+
+for (const kind of ["success", "fail"] as const) {
+  program
+    .command(kind)
+    .description(`complete a task through its ${kind === "success" ? "onSuccess" : "onFail"} event`)
+    .usage(`--task <id> [--data '{"…": "…"}']`)
+    .option("--task <id>", "the task being completed")
+    .option("--data <json>", "the outcome's fields, as a JSON object")
+    .option("--server <url>", SERVER_FLAG)
+    .action(async (options: CompleteOptions) => await complete(kind, options));
+}
 
 /**
  * Watches for SIGINT/SIGTERM and returns a function that resolves once `stop`
