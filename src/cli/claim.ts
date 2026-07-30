@@ -43,8 +43,6 @@ export async function claim(tokens: readonly string[], options: ClaimOptions = {
     });
   } catch (err) {
     if (err instanceof ApiError && err.code === "no_pending_task") {
-      // Nothing pending is the ordinary answer to a polling worker loop, not a
-      // failure to report — hence its own exit code and a message worth ignoring.
       // A task the caller named and cannot have is a plain failure: a loop that
       // read it as "nothing to do" would poll forever on a typo.
       if (taskId === undefined) throw new CliError("no pending task", EXIT_NO_PENDING_TASK);

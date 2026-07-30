@@ -37,7 +37,10 @@ export function parseFlags(tokens: readonly string[]): ParsedFlags {
     const next = tokens[index + 1];
     const value = inlineValue ?? (next !== undefined && !next.startsWith("--") ? tokens[++index] : undefined);
     if (value === undefined) {
-      throw new CliError(`Flag "--${name}" needs a value: --${name} <value>.`);
+      throw new CliError(
+        `Flag "--${name}" needs a value: --${name} <value>, ` +
+          `or --${name}=<value> for a value that starts with "--".`,
+      );
     }
     if (flags.has(name)) {
       throw new CliError(`Flag "--${name}" is given more than once.`);

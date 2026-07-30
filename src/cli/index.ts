@@ -18,7 +18,10 @@ const program = new Command();
 program
   .name("orchid")
   .description("Orchid — event-sourcing orchestration framework")
-  .version(pkg.version);
+  .version(pkg.version)
+  // Keeps `--version` a program flag rather than one commander also answers
+  // anywhere in a subcommand's arguments, where it is a field name like any other.
+  .enablePositionalOptions();
 
 program
   .command("start")
@@ -35,40 +38,61 @@ program
 // commander still takes each declared flag wherever on the line it appears.
 const SERVER_FLAG = "the Orchid server to talk to (default: the project's port)";
 
-program
-  .command("tasks")
+/**
+ * A subcommand whose remaining `--<name> <value>` tokens are data. Commander's own
+ * `--help` is off for them: a name it answers for itself would print a usage
+ * message and exit successfully instead of filtering on that field or answering
+ * that question. A lone `--help`, being nobody's field name, still prints help.
+ */
+function dataCommand(name: string): Command {
+  return program
+    .command(name)
+    .option("--server <url>", SERVER_FLAG)
+    .allowUnknownOption()
+    .allowExcessArguments()
+    .helpOption(false);
+}
+
+const HELP_FLAGS = ["--help", "-h"];
+
+// Whether the tokens ask for help rather than carrying a field named `help`.
+function helpRequested(tokens: readonly string[]): boolean {
+  return tokens.length === 1 && HELP_FLAGS.includes(tokens[0]);
+}
+
+// The flag names a command declares, and so the names its arguments cannot spell.
+// Read off commander rather than repeated, so the two cannot drift apart.
+function declaredFlags(command: Command): string[] {
+  return command.options
+    .map((option) => option.long?.replace(/^--(no-)?/, ""))
+    .filter((name): name is string => name !== undefined);
+}
+
+dataCommand("tasks")
   .description("list tasks, with the command that takes each pending one")
   .usage("[--type <type>] [--<field> <value> ...]")
   .option("--type <type>", "only tasks of this type")
-  .option("--server <url>", SERVER_FLAG)
-  .allowUnknownOption()
-  .allowExcessArguments()
   .action(async (options: TasksOptions, command: Command) => {
+    if (helpRequested(command.args)) return void command.outputHelp();
     await tasks(command.args, options);
   });
 
-program
-  .command("claim")
+dataCommand("claim")
   .description("claim a pending task and print its prompt to paste into a session")
   .usage("[task-id] [--type <type>] [--<field> <value> ...] [--no-git-context]")
   .option("--type <type>", "only tasks of this type")
-  .option("--server <url>", SERVER_FLAG)
   .option("--no-git-context", "do not filter by the checkout's owner/repo/branch")
-  .allowUnknownOption()
-  .allowExcessArguments()
   .action(async (options: ClaimOptions, command: Command) => {
+    if (helpRequested(command.args)) return void command.outputHelp();
     await claim(command.args, options);
   });
 
-program
-  .command("answer")
+dataCommand("answer")
   .description("answer an ask's questions, one flag per question key")
   .usage('<ask-id> --<key> "answer" [--<key> "answer" ...]')
-  .option("--server <url>", SERVER_FLAG)
-  .allowUnknownOption()
-  .allowExcessArguments()
   .action(async (options: AnswerOptions, command: Command) => {
-    await answer(command.args, options);
+    if (helpRequested(command.args)) return void command.outputHelp();
+    await answer(command.args, options, declaredFlags(command));
   });
 
 /**

@@ -1,5 +1,5 @@
-// Turning a command line into a task selection: the fields the caller named, the
-// ones the checkout implied, and the refusal to guess when the two disagree.
+// Turning a command line into a task selection: the fields the caller named and
+// the ones the checkout implied.
 
 import type { GitContext } from "./git-context.js";
 import { CliError } from "./shared.js";
@@ -22,8 +22,7 @@ export interface FilterOptions {
 /**
  * The filters a `--<field> <value>` command line selects with: what the caller
  * typed, then what git adds where the caller said nothing. A flag contradicting
- * git is an error rather than a silent winner, because either value could be the
- * mistake.
+ * git throws, since either value could be the mistake.
  */
 export function taskFilters(
   flags: ReadonlyMap<string, string>,
@@ -49,19 +48,18 @@ export function taskFilters(
 }
 
 // Parameters `GET /api/tasks` reads as its own, so a field of these names cannot
-// travel as a filter beside them. The claim body nests the two sets and has no
-// such overlap.
-const QUERY_PARAMETERS = ["type", "strict"];
+// travel as a filter beside them. `type` is not among them: commander takes
+// `--type` before a field filter could be spelled with that name.
+const QUERY_PARAMETERS = ["strict"];
 
-// `GET /api/tasks` takes the filters as query parameters, with `strict` naming
-// which of them are strict (see `taskQuery` in src/server.ts).
+// `GET /api/tasks` takes the filters as query parameters, with a repeated
+// `strict` naming which of them are strict (see `taskQuery` in
+// src/server/server.ts).
 export function taskQueryString(filters: TaskFilters): string {
   const collision = Object.keys(filters.strict).find((field) =>
     QUERY_PARAMETERS.includes(field),
   );
   if (collision !== undefined) {
-    // Sending it anyway would overwrite the parameter it shares a name with,
-    // which widens the list rather than narrowing it.
     throw new CliError(
       `\`orchid tasks\` cannot filter on a field named "${collision}". ` +
         `Select it with \`orchid claim --${collision} <value>\`, which sends filters as a body.`,
@@ -70,8 +68,9 @@ export function taskQueryString(filters: TaskFilters): string {
 
   const params = new URLSearchParams();
   if (filters.type !== undefined) params.set("type", filters.type);
-  const strictFields = Object.keys(filters.strict);
-  if (strictFields.length > 0) params.set("strict", strictFields.join(","));
+  // One parameter per strict field rather than one delimited value: a field name
+  // is the project's own and may contain whatever a delimiter would split on.
+  for (const field of Object.keys(filters.strict)) params.append("strict", field);
   for (const [field, value] of Object.entries({ ...filters.lenient, ...filters.strict })) {
     params.set(field, value);
   }

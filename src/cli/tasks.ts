@@ -11,8 +11,8 @@ export interface TasksOptions {
   server?: string;
 }
 
-// No git inference here: a list that quietly left out this checkout's neighbours
-// would be answering a question nobody asked.
+// No git inference here, unlike `claim`: a list narrowed by the checkout would
+// answer something other than what was asked.
 export async function tasks(tokens: readonly string[], options: TasksOptions = {}): Promise<void> {
   const { positionals, flags } = parseFlags(tokens);
   if (positionals.length > 0) {

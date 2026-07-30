@@ -1,5 +1,5 @@
-// `orchid answer`: completing an ask, spelled the way the human answering it
-// thinks of it — one flag per question, no hand-written JSON.
+// `orchid answer`: completing an ask with one flag per question, so answering a
+// question needs no hand-written JSON.
 
 import { ASK_TASK_TYPE } from "../orchidTasks.js";
 import { parseFlags } from "./args.js";
@@ -12,14 +12,13 @@ export interface AnswerOptions {
 
 const USAGE = 'orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]';
 
-// Flag names this command's own parsing takes before a question key could.
-const RESERVED_FLAGS = ["server", "help", "version"];
-
 const alreadyAnswered = (askId: string) => `${askId} has already been answered.`;
 
 export async function answer(
   tokens: readonly string[],
   options: AnswerOptions = {},
+  // Flag names the command declares, which it takes before a question key could.
+  reservedFlags: readonly string[] = [],
 ): Promise<void> {
   const { positionals, flags } = parseFlags(tokens);
   const [askId, extra] = positionals;
@@ -29,7 +28,8 @@ export async function answer(
   }
 
   const baseUrl = await resolveBaseUrl(options.server);
-  const answers = checkedAnswers(askId, await answerableQuestions(baseUrl, askId), flags);
+  const questions = await answerableQuestions(baseUrl, askId, reservedFlags);
+  const answers = checkedAnswers(askId, questions, flags);
 
   try {
     await request(baseUrl, `/api/tasks/${encodeURIComponent(askId)}/success`, {
@@ -53,6 +53,7 @@ export async function answer(
 async function answerableQuestions(
   baseUrl: string,
   askId: string,
+  reservedFlags: readonly string[],
 ): Promise<Record<string, string>> {
   const body = await request<{ tasks: TaskView[] }>(
     baseUrl,
@@ -76,7 +77,7 @@ async function answerableQuestions(
   if (!isStringRecord(questions)) throw new CliError(`Ask "${askId}" carries no questions.`);
   // A key commander claims for itself cannot be spelled as a flag, so say so
   // rather than leaving a question that looks answerable and never is.
-  const reserved = Object.keys(questions).filter((key) => RESERVED_FLAGS.includes(key));
+  const reserved = Object.keys(questions).filter((key) => reservedFlags.includes(key));
   if (reserved.length > 0) {
     throw new CliError(
       `Ask "${askId}" asks ${flagList(reserved)}, which \`orchid answer\` cannot spell. ` +
@@ -86,8 +87,8 @@ async function answerableQuestions(
   return questions;
 }
 
-// One answer per question and no more: an unasked key is a typo, and a question
-// left out would be recorded as an answer nobody gave.
+// Exactly one answer per question: a key the ask did not ask is a typo, and a
+// question left out would be recorded as an answer nobody gave.
 function checkedAnswers(
   askId: string,
   questions: Record<string, string>,

@@ -48,7 +48,7 @@ function trimSlash(url: string): string {
 }
 
 // The error envelope every non-2xx response from the server carries (see
-// `sendError` in `src/server.ts`).
+// `sendError` in `src/server/server.ts`).
 interface ErrorBody {
   error?: { code?: string; message?: string };
 }

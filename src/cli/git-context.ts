@@ -47,7 +47,9 @@ export function parseRemote(url: string | undefined): { owner: string; repo: str
     }
   } else {
     const colon = trimmed.indexOf(":");
-    if (colon <= 0) return undefined;
+    // A one-character host is a Windows drive letter, so `C:/dev/web` is a path to
+    // a sibling checkout rather than a repository named `dev/web`.
+    if (colon <= 1) return undefined;
     path = trimmed.slice(colon + 1);
   }
 

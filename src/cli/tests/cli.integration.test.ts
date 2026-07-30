@@ -11,6 +11,7 @@ import {
   startServer,
   stopCli,
   testDatabase,
+  waitForOutput,
   withAdmin,
   type StartedCli,
 } from "../../../test/helpers/cli.js";
@@ -79,6 +80,9 @@ describe("integration: orchid start", () => {
     });
 
     const cli = await startCli();
+    // The pending block follows the line the start is detected by, so the last of
+    // it has to arrive before the whole summary can be read.
+    await waitForOutput(cli, new RegExp(`→ orchid claude ${taskId}`));
     const summary = cli.output();
 
     expect(summary).toContain("pending tasks: 1");
@@ -128,8 +132,8 @@ describe("integration: orchid start", () => {
     await stopCli(first);
 
     const second = await startCli();
+    await waitForOutput(second, new RegExp(`→ orchid claude ${taskId}`));
     expect(second.output()).toContain("pending tasks: 1");
-    expect(second.output()).toContain(taskId);
     // The fold, not the table, is what survived: a second `ensureSchema` on an
     // existing table would have dropped the event if it were not idempotent.
     const events = await pool.query(`select count(*) from "public"."events"`);

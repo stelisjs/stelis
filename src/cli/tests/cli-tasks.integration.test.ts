@@ -31,6 +31,8 @@ let neutralDir!: string;
 let repoDir!: string;
 // The same, but on a detached HEAD: a checkout that is on no branch.
 let detachedDir!: string;
+// A checkout with no `origin`, which names no repository.
+let remotelessDir!: string;
 
 const REMOTE = "git@github.com:acme/web.git";
 const BRANCH = "feature-x";
@@ -77,6 +79,8 @@ beforeAll(async () => {
   repoDir = await fixtureRepo("orchid-repo-");
   detachedDir = await fixtureRepo("orchid-detached-");
   await run("git", ["checkout", "--detach"], { cwd: detachedDir });
+  remotelessDir = await fixtureRepo("orchid-remoteless-");
+  await run("git", ["remote", "remove", "origin"], { cwd: remotelessDir });
 });
 
 // A checkout to infer from: an `origin` remote and a branch. The commit is what
@@ -121,7 +125,6 @@ describe("integration: orchid tasks", () => {
       new RegExp(`${rebaseId}\\s+rebase\\s+pending\\s+\\{ repo: "web", branch: "main" \\}`),
     );
     expect(all.output).toContain(choreId);
-    // A pending task lists the command that takes it.
     expect(all.output).toContain(`→ orchid claude ${rebaseId}`);
 
     const byType = await orchid(["tasks", "--type", "chore"]);
@@ -175,6 +178,50 @@ describe("integration: orchid tasks", () => {
     expect(listed.output).toContain("questions: { keep:");
     // An ask is answered, not worked by an agent.
     expect(listed.output).toContain(`→ orchid answer ${askId}`);
+  });
+
+  // A field name is the project's own, so it can carry the delimiter the strict
+  // set would be joined on. Splitting it would drop the field to a lenient filter
+  // and widen the list instead of narrowing it.
+  test("filters strictly on a field whose name contains a comma", async () => {
+    const commaId = await seedPendingTask(pool, "rebase", { "a,b": "x" });
+    const otherId = await seedPendingTask(pool, "chore", { prompt: "Tidy the changelog." });
+    await startWithServer();
+
+    const listed = await orchid(["tasks", "--a,b", "x"]);
+
+    expect(listed.code).toBe(0);
+    expect(listed.output).toContain(commaId);
+    expect(listed.output).not.toContain(otherId);
+  });
+
+  // A name commander answers for itself would exit 0 having listed nothing.
+  test("filters on a field named like one of the CLI's own flags", async () => {
+    const versionId = await seedPendingTask(pool, "rebase", { version: "3" });
+    const otherId = await seedPendingTask(pool, "chore", { prompt: "Tidy the changelog." });
+    await startWithServer();
+
+    const listed = await orchid(["tasks", "--version", "3"]);
+
+    expect(listed.code).toBe(0);
+    expect(listed.output).toContain(versionId);
+    expect(listed.output).not.toContain(otherId);
+  });
+
+  // `tasks` answers what was asked, so a checkout must not quietly narrow a list
+  // the way it narrows a claim.
+  test("applies no git inference, unlike claim", async () => {
+    const otherRepoId = await seedPendingTask(pool, "rebase", {
+      owner: "acme",
+      repo: "other",
+      branch: "some-other-branch",
+    });
+    await startWithServer();
+
+    const listed = await orchid(["tasks"], repoDir);
+
+    expect(listed.code).toBe(0);
+    expect(listed.output).toContain(otherRepoId);
   });
 
   test("reports a task id given as an argument as the mistake it is", async () => {
@@ -255,7 +302,7 @@ describe("integration: orchid claim", () => {
 
     expect(claimed.code).toBe(0);
     expect(claimed.output).toContain(`claimed ${nextId}  chore`);
-    // Naming the type is the only way to take one.
+    // Naming the type is the only way to reach one.
     const named = await orchid(["claim", "--type", "orchid.ask"]);
     expect(named.code).toBe(0);
     expect(named.output).toContain(`claimed ${askId}  orchid.ask`);
@@ -310,6 +357,26 @@ describe("integration: orchid claim", () => {
     const detached = await orchid(["claim"], detachedDir);
     expect(detached.code).toBe(0);
     expect(detached.output).toContain(`claimed ${taskId}  rebase`);
+  });
+
+  // Nothing names the repository here, so only the branch narrows the claim.
+  test("infers the branch alone in a checkout with no origin", async () => {
+    const otherRepoId = await seedPendingTask(pool, "rebase", { repo: "other", branch: BRANCH });
+    const otherBranchId = await seedPendingTask(pool, "rebase", {
+      repo: "other",
+      branch: "some-other-branch",
+    });
+    await startWithServer();
+
+    const claimed = await orchid(["claim"], remotelessDir);
+    expect(claimed.code).toBe(0);
+    expect(claimed.output).toContain(`claimed ${otherRepoId}  rebase`);
+
+    // The task on another branch is all that is left, and the branch excludes it.
+    expect((await orchid(["claim"], remotelessDir)).code).toBe(2);
+    expect((await orchid(["claim", "--no-git-context"], remotelessDir)).output).toContain(
+      `claimed ${otherBranchId}`,
+    );
   });
 
   test("an explicit field filter is strict where inference is lenient", async () => {
@@ -427,6 +494,23 @@ describe("integration: orchid answer", () => {
     expect(unspellable.code).not.toBe(0);
     expect(unspellable.output).toContain("--server");
     expect(unspellable.output).toContain(`/api/tasks/${askId}/success`);
+  });
+
+  // A key commander would have answered for itself: it printed a version or a
+  // usage message and exited 0, leaving the question unanswered and the caller
+  // told nothing.
+  test("answers a question keyed like one of commander's own flags", async () => {
+    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
+    await startWithServer();
+    const askId = await askAgainst(parentId, { version: "which version?", help: "need help?" });
+
+    const waiting = api(`/api/tasks/${askId}/wait`);
+    const answered = await orchid(["answer", askId, "--version", "3", "--help", "no"]);
+
+    expect(answered.code).toBe(0);
+    expect(await (await waiting).json()).toMatchObject({
+      data: { answers: { version: "3", help: "no" } },
+    });
   });
 
   // Completing a task abandons the asks open against it, and telling the human

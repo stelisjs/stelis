@@ -338,16 +338,18 @@ function taskIdParam(req: Request): string {
 }
 
 // `?type=` and `?strict=` are the query's own parameters; every other one is a
-// filter on task input. Fields named in `strict` must be declared with the value
-// given, the rest only must not contradict it — the same split a claim sends as
-// `filters.strict` / `filters.lenient`, so a list and a claim select alike.
+// filter on task input. Fields named by `strict` — repeated once per field, since
+// a field name may contain any delimiter a single value would be split on — must
+// be declared with the value given, the rest only must not contradict it: the
+// same split a claim sends as `filters.strict` / `filters.lenient`, so a list and
+// a claim select alike.
 //
 // ponytail: query filters compare as strings, so `?n=1` never matches a numeric
 // input field. Claim's JSON body takes typed values; give this endpoint typed
 // filters the same way if a non-string field ever needs listing.
 function taskQuery(query: Request["query"]): TaskQuery {
   const { type, strict, ...rest } = query;
-  const strictFields = new Set((single(strict) ?? "").split(",").filter(Boolean));
+  const strictFields = new Set(many(strict));
   const strictFilters: Record<string, unknown> = {};
   const lenientFilters: Record<string, unknown> = {};
   for (const [field, raw] of Object.entries(rest)) {
@@ -368,6 +370,12 @@ function taskQuery(query: Request["query"]): TaskQuery {
 function single(value: unknown): string | undefined {
   if (Array.isArray(value)) return single(value.at(-1));
   return typeof value === "string" ? value : undefined;
+}
+
+// Every value of a parameter meant to be repeated.
+function many(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value];
+  return values.filter((entry): entry is string => typeof entry === "string" && entry !== "");
 }
 
 function waitTimeout(value: unknown): number | undefined {

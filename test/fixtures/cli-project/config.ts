@@ -13,7 +13,7 @@ const RebaseFailed = event(
   z.object({ repo: z.string(), branch: z.string(), reason: z.string() }),
 );
 
-// Keyed to collide with a `orchidEvents` key while its *name* cannot collide
+// Keyed to collide with an `orchidEvents` key while its *name* cannot collide
 // with a system event's: assembling the append registry by record key rather
 // than by event name would drop `orchid.TaskSucceeded` here.
 const TaskSucceeded = event("TaskSucceeded", z.object({ note: z.string() }));
