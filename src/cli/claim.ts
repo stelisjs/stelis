@@ -4,6 +4,7 @@
 import { parseFlags } from "./args.js";
 import { claimBody, taskFilters } from "./filters.js";
 import { inferGitContext } from "./git-context.js";
+import { taskPrompt, type TaskSnapshot } from "./prompt.js";
 import { ApiError, CliError, EXIT_NO_PENDING_TASK, request, resolveBaseUrl } from "./shared.js";
 
 export interface ClaimOptions {
@@ -13,18 +14,28 @@ export interface ClaimOptions {
   gitContext?: boolean;
 }
 
-// `ClaimedTask` as it arrives over HTTP.
-interface Claimed {
-  taskId: string;
-  taskType: string;
-  input: Record<string, unknown>;
+export async function claim(tokens: readonly string[], options: ClaimOptions = {}): Promise<void> {
+  const claimed = await claimTask("claim", tokens, options);
+
+  console.log(`claimed ${claimed.taskId}  ${claimed.taskType}`);
+  console.log("");
+  console.log(taskPrompt(claimed));
 }
 
-export async function claim(tokens: readonly string[], options: ClaimOptions = {}): Promise<void> {
+/**
+ * The claim itself, shared with `orchid claude`, which selects a task the same
+ * way and then opens a session on it. `command` only names the caller in the
+ * messages a bad command line earns.
+ */
+export async function claimTask(
+  command: string,
+  tokens: readonly string[],
+  options: ClaimOptions = {},
+): Promise<TaskSnapshot> {
   const { positionals, flags } = parseFlags(tokens);
   if (positionals.length > 1) {
     throw new CliError(
-      `\`orchid claim\` takes one task id (got "${positionals[0]}" and "${positionals[1]}").`,
+      `\`orchid ${command}\` takes one task id (got "${positionals[0]}" and "${positionals[1]}").`,
     );
   }
   const taskId = positionals[0];
@@ -35,9 +46,9 @@ export async function claim(tokens: readonly string[], options: ClaimOptions = {
   });
   const baseUrl = await resolveBaseUrl(options.server);
 
-  let claimed: Claimed | undefined;
+  let claimed: TaskSnapshot | undefined;
   try {
-    claimed = await request<Claimed>(baseUrl, "/api/tasks/claim", {
+    claimed = await request<TaskSnapshot>(baseUrl, "/api/tasks/claim", {
       method: "POST",
       body: claimBody(taskId, filters),
     });
@@ -51,18 +62,5 @@ export async function claim(tokens: readonly string[], options: ClaimOptions = {
     throw err;
   }
   if (claimed === undefined) throw new CliError("The server answered the claim with no task.");
-
-  console.log(`claimed ${claimed.taskId}  ${claimed.taskType}`);
-  console.log("");
-  console.log(prompt(claimed.input));
-}
-
-// What to paste into a session. Worker instructions travel as ordinary input
-// fields, so a task's own `prompt` and `context` are it; a task naming neither is
-// printed whole rather than summarised, since nothing else says what to do.
-function prompt(input: Record<string, unknown>): string {
-  const sections = ["prompt", "context"]
-    .map((field) => input[field])
-    .filter((value): value is string => typeof value === "string" && value.trim() !== "");
-  return sections.length > 0 ? sections.join("\n\n") : JSON.stringify(input, null, 2);
+  return claimed;
 }

@@ -4,7 +4,7 @@
 import { ASK_TASK_TYPE } from "../orchidTasks.js";
 import { parseFlags } from "./args.js";
 import { formatRows, type TaskView } from "./task-format.js";
-import { ApiError, CliError, request, resolveBaseUrl } from "./shared.js";
+import { ApiError, CliError, isStringRecord, request, resolveBaseUrl } from "./shared.js";
 
 export interface AnswerOptions {
   server?: string;
@@ -117,13 +117,4 @@ function checkedAnswers(
 
 function flagList(keys: readonly string[]): string {
   return keys.map((key) => `--${key}`).join(", ");
-}
-
-function isStringRecord(value: unknown): value is Record<string, string> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.values(value).every((entry) => typeof entry === "string")
-  );
 }

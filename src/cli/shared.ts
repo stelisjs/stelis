@@ -50,20 +50,24 @@ function trimSlash(url: string): string {
 // The error envelope every non-2xx response from the server carries (see
 // `sendError` in `src/server/server.ts`).
 interface ErrorBody {
-  error?: { code?: string; message?: string };
+  error?: { code?: string; message?: string; details?: unknown };
 }
 
 // A failure the server described: its code is kept so a command can branch on
-// one (a claim that matched nothing is not the same as a bad request).
+// one (a claim that matched nothing is not the same as a bad request), and its
+// details carry what a caller has to act on — the zod issues behind a rejected
+// completion above all.
 export class ApiError extends CliError {
   readonly status: number;
   readonly code: string;
+  readonly details: unknown;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -110,14 +114,26 @@ export async function request<T>(
 
   const parsed = (await response.json().catch(() => undefined)) as T | ErrorBody | undefined;
   if (!response.ok) {
-    const { code, message } = (parsed as ErrorBody | undefined)?.error ?? {};
+    const { code, message, details } = (parsed as ErrorBody | undefined)?.error ?? {};
     throw new ApiError(
       response.status,
       code ?? "unknown",
       message ?? `Request failed with status ${response.status}.`,
+      details,
     );
   }
   return parsed as T;
+}
+
+// A record of plain strings: an ask's questions, and the answers that come back
+// under the same keys.
+export function isStringRecord(value: unknown): value is Record<string, string> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((entry) => typeof entry === "string")
+  );
 }
 
 // Prints `err` the way a CLI should and exits. A `CliError` carries its own

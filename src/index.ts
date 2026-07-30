@@ -29,6 +29,10 @@ export type {
 } from "./config/config.js";
 export { task, isReservedTaskType, RESERVED_TASK_PREFIX } from "./tasks/task.js";
 export type { TaskDef, TaskSpec } from "./tasks/task.js";
+// The prompt a session works a task from, so a UI shows the one an agent is
+// given rather than a second version of it.
+export { taskPrompt } from "./cli/prompt.js";
+export type { TaskSnapshot } from "./cli/prompt.js";
 // The system events and tasks, plus the `orchidEvents`/`orchidTasks` aggregates
 // that register them.
 export * from "./orchidEvents.js";
