@@ -73,23 +73,17 @@ describe("integration: orchid start", () => {
     expect(await stopCli(cli)).toBe(0);
   });
 
-  test("prints a pre-seeded pending task with its input and claim hint", async () => {
-    const taskId = await seedPendingTask(pool, "rebase", {
-      repo: "overleaf/web",
-      branch: "feat-x",
-    });
+  test("counts a pre-seeded pending task and points at the command that lists it", async () => {
+    await seedPendingTask(pool, "rebase", { repo: "overleaf/web", branch: "feat-x" });
 
     const cli = await startCli();
-    // The pending block follows the line the start is detected by, so the last of
-    // it has to arrive before the whole summary can be read.
-    await waitForOutput(cli, new RegExp(`→ orchid claude ${taskId}`));
+    // The pending line follows the line the start is detected by, so it has to
+    // arrive before the whole summary can be read.
+    await waitForOutput(cli, /pending tasks:/);
     const summary = cli.output();
 
     expect(summary).toContain("pending tasks: 1");
-    expect(summary).toContain(`${taskId}  rebase`);
-    expect(summary).toContain(`repo: "overleaf/web"`);
-    expect(summary).toContain(`branch: "feat-x"`);
-    expect(summary).toContain(`→ orchid claude ${taskId}`);
+    expect(summary).toContain("orchid tasks --status pending");
 
     await stopCli(cli);
   });
@@ -122,17 +116,14 @@ describe("integration: orchid start", () => {
     await stopCli(cli);
   });
 
-  test("a restart reuses the schema and re-lists the still-pending task", async () => {
-    const taskId = await seedPendingTask(pool, "rebase", {
-      repo: "overleaf/web",
-      branch: "feat-x",
-    });
+  test("a restart reuses the schema and still counts the pending task", async () => {
+    await seedPendingTask(pool, "rebase", { repo: "overleaf/web", branch: "feat-x" });
 
     const first = await startCli();
     await stopCli(first);
 
     const second = await startCli();
-    await waitForOutput(second, new RegExp(`→ orchid claude ${taskId}`));
+    await waitForOutput(second, /pending tasks:/);
     expect(second.output()).toContain("pending tasks: 1");
     // The fold, not the table, is what survived: a second `ensureSchema` on an
     // existing table would have dropped the event if it were not idempotent.

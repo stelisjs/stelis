@@ -19,7 +19,6 @@ import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
 import { UiHost, type ServedUi } from "../ui/ui-host.js";
 import { CliError } from "./shared.js";
-import { commandHint, inputSummary } from "./task-format.js";
 
 // A started system and the one call that takes it down.
 export interface RunningOrchid {
@@ -217,12 +216,7 @@ function redactUrl(db: string): string {
   }
 }
 
-// How many pending tasks the startup printout lists before deferring the rest to
-// `orchid tasks`, so a backlog does not push the URLs off the screen.
-const PENDING_SHOWN = 5;
-
-// The startup printout: where the system is, then the work waiting for someone,
-// each with the command that takes it.
+// The startup printout: where the system is, then how much work is waiting.
 function printSummary(
   port: number,
   uis: readonly ServedUi[],
@@ -239,12 +233,5 @@ function printSummary(
   console.log("");
 
   const pending = taskBoard.query().filter((task) => task.status === "pending");
-  console.log(`pending tasks: ${pending.length}`);
-  for (const task of pending.slice(0, PENDING_SHOWN)) {
-    console.log(`  ${task.taskId}  ${task.taskType}  ${inputSummary(task.input)}`);
-    console.log(`        → ${commandHint(task)}`);
-  }
-  if (pending.length > PENDING_SHOWN) {
-    console.log(`  … ${pending.length - PENDING_SHOWN} more — \`orchid tasks --status pending\``);
-  }
+  console.log(`pending tasks: ${pending.length}   (\`orchid tasks --status pending\`)`);
 }
