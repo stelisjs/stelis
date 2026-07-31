@@ -48,20 +48,6 @@ nav {
   opacity: 0.6;
 }
 
-.columns {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
-  align-items: start;
-}
-
-.column h2 {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  opacity: 0.7;
-}
-
 .card {
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -125,7 +111,8 @@ pre {
   overflow-wrap: anywhere;
 }
 
-.copy {
+.copy,
+.session {
   margin-left: 0.5rem;
 }
 

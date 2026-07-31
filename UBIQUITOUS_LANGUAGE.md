@@ -51,6 +51,7 @@
 | **Bound task**        | A Task from `config.tasks` re-bound to a Pipeline action's scope, so calling it stamps Dispatch metadata automatically; the same Task imported directly is unbound and dispatches a root Event | —                       |
 | **Trigger**           | The Event type whose arrival spawns a new Pipeline instance                    | Subscription            |
 | **Feeder**            | A headless Participant that brings outside-world facts onto the Bus            | Watcher, poller, source |
+| **Launch entry**      | A command `orchid start` launches, supervises and streams to the dashboard; orchid has no opinion on what it does | Process, service, worker, daemon |
 | **UI**                | A browser Participant: a Projection with views that can also emit Events       | Frontend, app           |
 | **Dashboard**         | The built-in UI shipped with orchid; declared in config like any other UI      | Admin panel             |
 | **Orchid project**    | The directory holding config, events, tasks, pipelines, feeders, and UIs       | Repo (unqualified)      |

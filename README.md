@@ -288,7 +288,7 @@ Deliberate v0 exclusions:
   complete tasks.
 - **No checkpointed subscriptions, no migrations tooling, no SSR UIs.**
 
-One behavioural limitation beyond that list, because it shows up on the board: **an ask
+One behavioural limitation beyond that list, because it shows up in the dashboard: **an ask
 dispatched just before its parent task completes can outlive the abandonment sweep** and
 remain as a stale question. The sweep finds a parent's pending asks by querying the
 asynchronously folded task board, so an ask whose dispatch has not yet folded is absent from

@@ -81,16 +81,18 @@ describe("LaunchHost", () => {
     unsubscribe();
   });
 
-  test("ORCHID_URL is injected into the entry's environment", async () => {
+  test("ORCHID_URL and ORCHID_CLAIM_ORIGIN are injected into the entry's environment", async () => {
     await startHost({
       name: "env",
       command: "sh",
-      args: ["-c", "echo $ORCHID_URL"],
+      args: ["-c", "echo $ORCHID_URL $ORCHID_CLAIM_ORIGIN"],
       restart: "never",
     });
 
     await until(() => health("env").status === "stopped");
-    expect(host!.scrollback("env").join("")).toContain(ORCHID_URL);
+    const output = host!.scrollback("env").join("");
+    expect(output).toContain(ORCHID_URL);
+    expect(output).toContain("launch:env");
   });
 
   test("stop leaves no surviving child", async () => {

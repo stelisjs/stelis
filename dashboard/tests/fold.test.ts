@@ -13,7 +13,7 @@ import {
 } from "event-orchid/react";
 import {
   asksFor,
-  boardTasks,
+  listedTasks,
   emptyDashboard,
   foldDashboard,
   lineageOf,
@@ -83,13 +83,13 @@ test("collects a task's checkpoints under its task id", () => {
   expect(state.tasks.get("t1")?.status).toBe("pending");
 });
 
-test("asks are kept off the board and derived against the task that raised them", () => {
+test("asks are kept off the task list and derived against the task that raised them", () => {
   const state = fold([
     dispatch("t1"),
     ask("a1", "t1", { base: "Which base branch?", force: "Force push?" }),
   ]);
 
-  expect(boardTasks(state).map((task) => task.taskId)).toEqual(["t1"]);
+  expect(listedTasks(state).map((task) => task.taskId)).toEqual(["t1"]);
   expect(tasksAwaitingAnswers(state)).toEqual(new Set(["t1"]));
 
   const [open] = openAsks(state);

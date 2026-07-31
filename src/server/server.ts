@@ -122,6 +122,7 @@ const emitBody = z.object({
 const claimBody = z.object({
   taskId: z.string().optional(),
   type: z.string().optional(),
+  origin: z.string().optional(),
   filters: z
     .object({
       strict: z.record(z.string(), z.unknown()).optional(),
@@ -380,6 +381,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       await taskService.claim({
         taskId: body.taskId,
         type: body.type,
+        origin: body.origin,
         strictFilters: body.filters?.strict,
         lenientFilters: body.filters?.lenient,
       }),

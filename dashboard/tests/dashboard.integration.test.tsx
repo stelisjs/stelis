@@ -173,23 +173,62 @@ async function dispatchRebase(): Promise<string> {
   return taskId;
 }
 
+// The task's row, opened onto its card — where everything a human reads about a
+// single task lives.
+async function openTask(node: Mounted, taskId: string): Promise<void> {
+  await show(node, "tasks");
+  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
+  await click(find(node, `task-row-${taskId}`));
+  await waitFor(() => find(node, `task-${taskId}`) !== null);
+}
+
 test("a pending task shows the prompt an agent gets and the command that takes it", async () => {
   await startOrchid();
   const taskId = await dispatchRebase();
 
   const node = await openDashboard();
-  await waitFor(() => find(node, `task-${taskId}`) !== null);
+  await openTask(node, taskId);
 
-  expect(find(node, "column-pending")?.textContent).toContain(taskId);
   expect(text(node, "command")).toBe(`orchid claude ${taskId}`);
   expect(text(node, "prompt")).toContain("Rebase the branch onto main.");
   expect(text(node, "prompt")).toContain(`orchid success --task ${taskId}`);
+});
+
+test("the tasks tab lists every task flat, and a row opens into the claim's session", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  const node = await openDashboard();
+
+  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
+  expect(text(node, `task-row-${taskId}`)).toContain("pending");
+  expect(text(node, `task-row-${taskId}`)).toContain("rebase");
+  await click(find(node, `task-row-${taskId}`));
+
+  // A claim from a launched worker, as `orchid claim` sends it with
+  // ORCHID_CLAIM_ORIGIN set: the origin names the entry the worker runs in.
+  await fetch(`${base}/api/tasks/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId, origin: "launch:worker" }),
+  });
+
+  await waitFor(() => text(node, `task-row-${taskId}`).includes("running"));
+  expect(text(node, "claimed-by")).toContain("launch:worker");
+
+  // The session link lands on the launch tab, on that entry's terminal.
+  await click(find(node, "task-session"));
+  expect(find(node, "launch")).not.toBeNull();
+
+  await taskService.succeed(taskId, { onto: "main" });
+  await show(node, "tasks");
+  await waitFor(() => text(node, `task-row-${taskId}`).includes("succeeded"));
 });
 
 test("two questions arrive as one form, and answering it releases the waiting ask", async () => {
   await startOrchid();
   const taskId = await dispatchRebase();
   const node = await openDashboard();
+  await openTask(node, taskId);
 
   // What `orchid ask --q base=… --q force=…` sends: one ask carrying both.
   const asked = await fetch(`${base}/api/tasks/${taskId}/ask`, {
@@ -206,7 +245,7 @@ test("two questions arrive as one form, and answering it releases the waiting as
     (response) => response.json() as Promise<{ status: string; data: Record<string, unknown> }>,
   );
 
-  // The board says the task is waiting on a human without a task status for it.
+  // The task says it is waiting on a human without a task status for it.
   await waitFor(() => find(node, "waiting-flag") !== null);
 
   await show(node, "questions");
@@ -228,18 +267,19 @@ test("two questions arrive as one form, and answering it releases the waiting as
   });
 
   // And the flag clears, because the ask is no longer open.
+  await openTask(node, taskId);
   await waitFor(() => find(node, "waiting-flag") === null);
 });
 
-test("a completed task moves to done, and its outcome shows in the log with its lineage", async () => {
+test("a completed task shows its outcome, which the log carries with its lineage", async () => {
   await startOrchid();
   const taskId = await dispatchRebase();
   const node = await openDashboard();
-  await waitFor(() => find(node, `task-${taskId}`) !== null);
+  await openTask(node, taskId);
 
   await taskService.succeed(taskId, { onto: "main" });
 
-  await waitFor(() => find(node, "column-succeeded")?.textContent?.includes(taskId) === true);
+  await waitFor(() => text(node, `task-row-${taskId}`).includes("succeeded"));
   expect(text(node, "outcome")).toContain("main");
 
   await show(node, "events");
@@ -285,7 +325,7 @@ test("a pipeline abandoned by a restart shows as abandoned, and its late outcome
   await waitFor(() => find(node, "pipeline-orphaned") !== null);
   expect(text(node, "pipeline-orphaned")).toContain("re-trigger needed");
 
-  await show(node, "board");
+  await openTask(node, taskId);
   await waitFor(() => find(node, "orphaned-flag") !== null);
   expect(text(node, "orphaned-flag")).toContain("Rebased");
 });
@@ -311,6 +351,7 @@ test("a checkpointed task diffs what it changed, from the contents it captured",
   );
 
   const node = await openDashboard();
+  await openTask(node, taskId);
   await waitFor(() => find(node, "checkpoint-success") !== null);
   expect(text(node, "checkpoint-success")).toContain("abc1234d");
 

@@ -57,7 +57,9 @@ export async function claimTask(
   try {
     claimed = await request<TaskSnapshot>(baseUrl, "/api/tasks/claim", {
       method: "POST",
-      body: claimBody(taskId, filters),
+      // ORCHID_CLAIM_ORIGIN is what a supervisor sets so the claim event says
+      // where the worker runs — the launch host sets `launch:<entry>`.
+      body: { ...claimBody(taskId, filters), origin: process.env.ORCHID_CLAIM_ORIGIN },
     });
   } catch (err) {
     if (err instanceof ApiError && err.code === "no_pending_task") {

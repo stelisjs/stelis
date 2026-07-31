@@ -3,7 +3,7 @@
 // exposes. Terminals stay mounted while another entry (or another dashboard tab)
 // is shown — surviving scrollback is the point of having them.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import { useOrchidClient } from "event-orchid/react";
@@ -15,11 +15,14 @@ export interface LaunchProps {
   // Whether the dashboard's launch tab is the one on screen. A terminal fitted
   // while hidden has no dimensions to fit to, so this is what re-fits it.
   shown: boolean;
+  // Which entry's terminal is picked. Lifted to the app so a task's session
+  // link can land on the terminal working it.
+  selected?: string;
+  onSelect(name: string): void;
 }
 
-export function Launch({ snapshot, shown }: LaunchProps) {
+export function Launch({ snapshot, shown, selected, onSelect }: LaunchProps) {
   const entries = snapshot.value.launch;
-  const [selected, setSelected] = useState<string>();
   // Falls back to the first entry until a tab is picked (or if one disappears).
   const current = entries.some((entry) => entry.name === selected)
     ? selected
@@ -37,7 +40,7 @@ export function Launch({ snapshot, shown }: LaunchProps) {
             key={entry.name}
             data-testid={`launch-${entry.name}`}
             className={entry.name === current ? "tab current" : "tab"}
-            onClick={() => setSelected(entry.name)}
+            onClick={() => onSelect(entry.name)}
           >
             <span className={`flag ${entry.status}`}>{entry.status}</span> {entry.name}
             {entry.restarts > 0 ? ` (${entry.restarts} restarts)` : null}

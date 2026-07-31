@@ -25,6 +25,10 @@ export interface TaskState {
   // Global log position of the dispatch event — the FIFO ordering key.
   dispatchPosition: number;
   status: TaskStatus;
+  // Origin of the claim event, present once the task has been claimed. A claim
+  // from a launched worker carries `launch:<entry>`, which is what lets a
+  // dashboard link the task to the terminal working it.
+  claimedBy?: string;
   // Payload of the terminal event, present once the task is succeeded/failed.
   data?: Record<string, unknown>;
 }
@@ -77,7 +81,7 @@ export function foldTask(
         );
         return task;
       }
-      return { ...task, status: "running" };
+      return { ...task, status: "running", claimedBy: event.origin };
     });
   }
 

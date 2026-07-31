@@ -65,7 +65,9 @@ describe("foldTask lifecycle", () => {
   test("full happy path Dispatched -> Claimed -> Succeeded", () => {
     const events = [
       dispatch("t-1", { pipelineId: "p1" }),
-      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" })),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), {
+        origin: "launch:worker",
+      }),
       enveloped(
         taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: { summary: "done" } }),
       ),
@@ -73,6 +75,7 @@ describe("foldTask lifecycle", () => {
 
     const task = fold(events).get("t-1")!;
     expect(task.status).toBe("succeeded");
+    expect(task.claimedBy).toBe("launch:worker");
     expect(task.taskType).toBe("rebase");
     expect(task.input).toEqual({
       owner: "acme",

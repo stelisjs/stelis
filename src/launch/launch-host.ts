@@ -272,6 +272,9 @@ export class LaunchHost {
         env: {
           ...process.env,
           ORCHID_URL: orchidUrl,
+          // A claim made from inside this entry records where it came from, so
+          // the dashboard can link a running task back to this terminal.
+          ORCHID_CLAIM_ORIGIN: `launch:${entry.name}`,
           ...entry.env,
         } as Record<string, string>,
       });

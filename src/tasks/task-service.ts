@@ -53,6 +53,9 @@ export interface ClaimRequest extends TaskQuery {
   // Claim this specific task if it is pending; otherwise select the oldest
   // pending task matching `type` and the filters.
   taskId?: string;
+  // Recorded as the claim event's origin, so the log says who took the work —
+  // a launched worker sends `launch:<entry>`.
+  origin?: string;
 }
 
 // The snapshot handed to a worker on a successful claim. Worker instructions
@@ -168,7 +171,7 @@ export class TaskService {
     }
 
     await this.#log.append(TaskClaimed.create({ taskId: task.taskId }), {
-      origin: SERVICE_ORIGIN,
+      origin: request.origin ?? SERVICE_ORIGIN,
       taskId: task.taskId,
       correlationId: task.correlationId,
       pipelineId: task.pipelineId,

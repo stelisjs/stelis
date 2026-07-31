@@ -21,7 +21,7 @@ export type CheckpointEvent = Envelope<z.infer<typeof CodeCheckpointed.schema>>;
 
 export interface DashboardState {
   tasks: TaskMap;
-  // In log order. Copied on each fold, like the board is — a localhost log is
+  // In log order. Copied on each fold, like the task map is — a localhost log is
   // the bound, and a windowed tail is the way out if that stops being true.
   events: readonly Envelope[];
   // taskId → its checkpoints, in the order they were taken.
@@ -74,9 +74,9 @@ export function allTasks(state: DashboardState): TaskState[] {
   return [...state.tasks.values()].sort((a, b) => a.dispatchPosition - b.dispatchPosition);
 }
 
-// The tasks a board shows: everything that is not an ask, since an ask is
+// The tasks the task list shows: everything that is not an ask, since an ask is
 // rendered as a question against the task that raised it.
-export function boardTasks(state: DashboardState): TaskState[] {
+export function listedTasks(state: DashboardState): TaskState[] {
   return allTasks(state).filter((task) => !isAsk(task));
 }
 
@@ -107,7 +107,7 @@ export function openAsks(state: DashboardState): Ask[] {
     .map(asAsk);
 }
 
-// The tasks with a question open against them, so the board can say a task is
+// The tasks with a question open against them, so the task list can say a task is
 // waiting on a human without a task status that means it.
 export function tasksAwaitingAnswers(state: DashboardState): Set<string> {
   return new Set(openAsks(state).map((ask) => ask.parentTaskId));
