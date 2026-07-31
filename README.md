@@ -1,17 +1,278 @@
 # event-orchid
 
-A general-purpose **event-sourcing orchestration framework**. Events, tasks, pipelines,
-feeders, and projections are generic primitives; the CLI binary is `orchid`.
+A general-purpose **event-sourcing orchestration framework**. One append-only log of
+events in Postgres, state machines that react to them by dispatching work, and a CLI
+(`orchid`) that external workers — agent sessions, scripts, humans — use to take that
+work and report back.
 
-> Status: early bootstrap. See [`plan.md`](./plan.md) for the design and
-> [`issues/`](./issues/) for the implementation breakdown.
+The core knows nothing about AI agents or GitHub. Events, tasks, pipelines, feeders and
+projections are generic primitives; the agent workflow lives in a template.
+
+## The two-verb contract
+
+Every participant does the same two things: **fold the event stream into state, emit
+events**. The names are kept because they carry intent, not because the contract differs.
+
+| Participant         | Runs                           | Reads via             | Writes via                       |
+| ------------------- | ------------------------------ | --------------------- | -------------------------------- |
+| Feeder              | orchid process (or standalone) | `events.read()`       | `emit()`                         |
+| Pipeline            | orchid process                 | routed xstate events  | task dispatch → events           |
+| Agent (task worker) | external process               | generated prompt      | `orchid ask/success/fail` (HTTP) |
+| UI / Dashboard      | browser                        | `useProjection` (SSE) | `emit()` (HTTP)                  |
+
+**Composability principle:** _the config composes; every piece decomposes._ Anything
+declared in `config.ts` is hosted by `orchid start`; anything not declared can run
+standalone against the server's HTTP API using the same contract. A feeder runs as
+`orchid feeder ./feeders/watcher.ts --server http://localhost:1234`; a UI runs under its
+own Vite pointed at `VITE_ORCHID_URL`; the dashboard is a `ui` config entry like any
+other, with no privileged surface.
 
 ## Requirements
 
-- Node **≥ 24** to write config/pipelines in TypeScript (loaded via native type stripping); a
-  plain `config.js` works on any supported Node
-- [pnpm](https://pnpm.io/)
-- Docker (Postgres, via `docker-compose.yml`)
+- Node **≥ 24** (enforced through `engines`) — config and pipelines are TypeScript loaded
+  by Node's native type stripping, so they must be erasable syntax. A plain `config.js`
+  works on any supported Node.
+- Postgres. The templates ship a `docker-compose.yml` with one.
+
+## Quickstart
+
+```bash
+# the binary is `orchid`, so name it as well as the package
+npx --package event-orchid orchid create my-project
+# or: pnpm --package=event-orchid dlx orchid create my-project
+cd my-project
+pnpm install
+docker compose up -d                      # postgres, for the event log
+pnpm orchid start
+```
+
+```
+orchid server    http://localhost:1234    (api + sse firehose)
+dashboard        http://localhost:1235
+notes            http://localhost:1236
+```
+
+`orchid create <name> [--template minimal|dev-workflow]` scaffolds from a template bundled
+in the package, so it works offline and the template always matches the library version. It
+refuses to write into a non-empty directory.
+
+## config.ts
+
+The whole project surface, a plain object:
+
+```ts
+import type { OrchidConfig } from "event-orchid";
+
+export default {
+  port: 1234,
+  db: process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid",
+  events, // record of event() definitions — the append-time validation registry
+  tasks, // record of task() definitions — what may be dispatched
+  pipelines: [finishBranch],
+  feeders: [githubWatcher],
+  ui: [
+    { port: 1235, entrypoint: "event-orchid/dashboard" },
+    { port: 1236, entrypoint: "./ui/issues" },
+  ],
+} satisfies OrchidConfig;
+```
+
+`orchid start` is one Node process: event store, live bus, feeders, pipeline actors, task
+fold, HTTP API, and a Vite dev server per UI entry. The schema is created on first start.
+
+## Golden path: `minimal`
+
+The default template — a timer feeder, a two-state pipeline, one task, a small UI. Nothing
+external beyond Postgres.
+
+1. The `timer` feeder emits a `Tick` on start and every 30 seconds after. Its count is
+   rebuilt from history through `events.read()`, so a restart continues rather than repeats.
+2. Each `Tick` spawns a `noteOnTick` pipeline instance, which dispatches the `appendNote`
+   task and finishes on its outcome.
+3. That task is now pending work for someone outside the process:
+
+   ```bash
+   pnpm orchid tasks                    # what is waiting, and the command that takes it
+   pnpm orchid claude                   # claim the oldest one, open a claude session on it
+   pnpm orchid claim                    # or claim it and paste the prompt somewhere yourself
+   pnpm orchid success --task <id> --data '{"line": "…"}'
+   ```
+
+4. `NoteAppended` reaches the pipeline instance, which reaches its final state. The
+   dashboard and the `notes` UI both show it — each is a fold over the same log. The `notes`
+   UI's button emits a `Tick` of its own, which runs the loop without waiting for the timer.
+
+## Golden path: `dev-workflow`
+
+The product story: a GitHub issue becomes a branch, the branch is rebased, linted and tested
+by agent sessions a human launches, and it comes out ready for review.
+
+```bash
+npx --package event-orchid orchid create my-workflow --template dev-workflow
+cd my-workflow
+pnpm install
+docker compose up -d
+GITHUB_REPO=owner/repo pnpm orchid start
+```
+
+The watcher needs `gh` on your PATH (it uses your existing login), or a `GITHUB_TOKEN` with
+read access to the repository's issues.
+
+1. **Label an issue `orchid`.** Within 30 seconds the `githubWatcher` feeder emits
+   `IssueReady`. Its seen-set is rebuilt from its own past events, so a restart does not
+   re-emit.
+2. **`IssueReady` spawns `implementIssue`**, whose only job is to dispatch the
+   `implementBranch` task. The dispatch is what makes the work pending — nothing runs it yet.
+3. **Work it in a session**, from a checkout of the repository the issue belongs to:
+
+   ```bash
+   cd ../the-repo
+   orchid tasks
+   orchid claude                        # claim + open a claude session with the prompt
+   ```
+
+   `claim`/`claude` infer `owner`/`repo`/`branch` from the checkout, so a session started in
+   the right repository picks up the right work.
+4. **Answer its questions.** Inside the session the agent runs
+   `orchid ask --task <id> --q <key>="…"` — as many `--q` flags as it has questions, one
+   round trip — and blocks. The ask shows up on the dashboard and on the issues UI as one
+   form with a field per key; answering completes the ask and the same session continues
+   with its context intact. From a terminal the same thing is
+   `orchid answer <ask-id> --<key> "…"`.
+5. **`orchid success --task <id> --data '{"branch": "…"}'`** emits `BranchImplemented`,
+   which spawns `finishBranch`: `rebasing → linting → testing → done`. Each state dispatches
+   its task on entry and waits for the outcome, so steps 3–4 repeat for `rebase`, then
+   `lint`, then `test`.
+6. **`ReadyForReview`.** A stage that reports a real failure
+   (`orchid fail --task <id> --data '{"reason": "…"}'`) takes the machine to `failed`, which
+   announces `PipelineFailed` naming the stage that lost.
+
+## The worker-loop pattern
+
+Manual-first does not mean one task per session. A single claude session can poll for work
+with claude code's `/loop` skill — every minute it claims whatever is pending for this
+repository, farms the work out to a subagent, and reports back:
+
+```
+cd the-repo
+claude "/loop 1m Check for pending orchid work: run \`orchid claim\`. It auto-filters to
+this repo's owner/repo/branch from git context. If it exits non-zero there is no work
+right now — do nothing this round and keep looping; a task may appear later.
+Otherwise note the task id and generated prompt from its
+output, and spawn a subagent to carry out that prompt in this repository. If the subagent
+hits questions only a human can answer, run
+\`orchid ask --task <id> --q <key>=\"<question>\"\`
+with every outstanding question in the one call — it prints an ask id and blocks until a
+human answers (if the call times out, resume with \`orchid wait <ask-id>\`) —
+then pass the answers back to the subagent and let it continue. When the work is done and
+verified, run \`orchid success --task <id> --data '{...}'\` (fix and retry if schema
+validation rejects it); if it cannot be completed, run
+\`orchid fail --task <id> --data '{\"reason\": \"...\"}'\`. Handle one task per iteration."
+```
+
+The loop never exits on its own — an empty poll just means "nothing yet". The human is still
+the scheduler, having started it and being able to stop it; the claiming, working, asking
+and reporting are hands-off.
+
+## CLI reference
+
+```
+orchid create <name> [--template minimal|dev-workflow]   scaffold (default: minimal)
+orchid start                                             run the composed server
+orchid feeder <path> [--server <url>]                    run a feeder standalone
+
+# agent-facing (HTTP to config.port)
+orchid claim  [task-id] [--type t] [--<field> value ...] [--no-git-context] [--code-checkpoint[=false]]
+orchid claude [task-id] [--type t] [--<field> value ...] [--no-git-context] [--code-checkpoint[=false]]
+orchid ask --task <id> --q <key>="question" [--q ...]
+orchid wait <ask-id>
+orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]
+orchid fail    --task <id> [--data '{...}'] [--code-checkpoint[=false]]
+
+# human-facing
+orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]
+orchid tasks [--type t] [--<field> value ...]
+```
+
+**Task selection.** With no id, `claim`/`claude` take the oldest pending task (FIFO) whose
+type is not reserved — `orchid.*` types (today just `orchid.ask`) are work for a human, so
+taking one means naming it. `--type` filters by the task's key in `config.tasks`; any other
+flag is an equality filter on task input fields. Selection and claim are one atomic
+server-side request, so concurrent claims cannot race: one wins, the others exit non-zero.
+`orchid tasks` takes the same filters and hides nothing.
+
+**Git context.** Inside a git repository, `claim`/`claude` infer `owner`/`repo` (origin
+remote) and `branch` (current branch) as filters; `--no-git-context` turns that off. An
+explicit flag conflicting with an inferred value is a hard error, never a silent override.
+Inferred filters only exclude tasks whose input declares the field with a different value,
+so task types without repo fields still match.
+
+**Code checkpoints.** `--code-checkpoint` is on by default inside a git repository, and
+inapplicable outside one or for system tasks. At claim the CLI records `baseSha` and the
+already-dirty files; at success/fail it records the commits since and every changed file's
+before/after contents. The server stores them under `.changes/<task-id>/` and serves them at
+`/changes/…`, so a UI can show a diff without git access. A checkpointing failure is a
+warning, never the command's own failure.
+
+**Which server.** `--server`, else `ORCHID_URL`, else the port the project's `config.ts`
+declares.
+
+There is no `orchid emit`. The CLI is surface an agent can see, and a generic emit would let
+one fake an outcome.
+
+## HTTP API
+
+Everything the CLI and the UIs do goes through these. No auth in v0 — it is a localhost
+tool.
+
+| Method | Path                        | Purpose                                                                                    |
+| ------ | --------------------------- | ------------------------------------------------------------------------------------------ |
+| GET    | `/api/health`               | `{ ok, version }`                                                                            |
+| GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live                                             |
+| GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`) — for a standalone feeder rebuilding its state |
+| POST   | `/api/events`               | emit an event; validated against the registry, `orchid.*` types refused                      |
+| GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
+| POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`)                                     |
+| POST   | `/api/tasks/:id/ask`        | dispatch the built-in ask against this task → `202 { askId }`                                 |
+| GET    | `/api/tasks/:id/wait`       | long-poll a task's outcome; `204` means "ask again"                                          |
+| POST   | `/api/tasks/:id/success`    | complete through the task's `onSuccess` event                                                |
+| POST   | `/api/tasks/:id/fail`       | complete through `onFail`                                                                    |
+| POST   | `/api/tasks/:id/checkpoint` | multipart upload of a code checkpoint's file contents                                        |
+| GET    | `/api/tasks/:id/checkpoint` | the claim-phase checkpoint, for a worker that no longer has its `baseSha`                     |
+| GET    | `/api/pipelines`            | pipeline instances and their machine state (memory, not the log)                             |
+| GET    | `/api/feeders`              | feeder health (memory, not the log)                                                          |
+| GET    | `/changes/…`                | the checkpointed file contents a checkpoint event refers to                                  |
+
+Completion is accepted from any non-terminal state — claiming is bookkeeping, not a gate.
+The outcome payload is `{ ...task.input, ...data }` validated against the outcome event's
+schema; on failure the zod error comes back to the caller and the task is unchanged, so a
+worker can retry with corrected `--data`.
+
+## Limitations
+
+Deliberate v0 exclusions:
+
+- **No event schema versioning.** Changing an event's shape can make old log entries
+  unparseable — they are read back exactly as they were written.
+- **No auth on the HTTP API.** Anything that can reach the port can emit events and complete
+  tasks. It is a localhost tool.
+- **Pipelines die on restart.** Machine state lives in memory and never in the log, so every
+  in-flight pipeline instance is marked `abandoned` at boot. Tasks survive, being folded from
+  the log, and a late `orchid success` still records the work and exits 0; the outcome is
+  flagged orphaned so a human can re-trigger.
+- **No auto-spawn and no `maxWorkers`.** The human is the scheduler: dispatch marks work
+  pending and someone launches a session for it (see the worker-loop pattern above).
+- **No `orchid emit`.** The agent-reachable surface stays narrow: UIs emit over HTTP, agents
+  complete tasks.
+- **No checkpointed subscriptions, no migrations tooling, no SSR UIs.**
+
+One behavioural limitation beyond that list, because it shows up on the board: **an ask
+dispatched just before its parent task completes can outlive the abandonment sweep** and
+remain as a stale question. The sweep finds a parent's pending asks by querying the
+asynchronously folded task board, so an ask whose dispatch has not yet folded is absent from
+the result set and stays pending. The window is bounded on the far side — an ask cannot
+start once the parent's terminal event is appended — and answering a stale question costs
+nothing but the keystrokes ([ADR-0005](./docs/adr/0005-asks-are-tasks.md)).
 
 ## Development
 
@@ -24,4 +285,14 @@ pnpm test                  # unit tests (no I/O)
 
 docker compose up -d       # start Postgres
 pnpm test:integration      # integration tests (requires Postgres)
+
+./scripts/fresh-machine.sh # pack, then install and boot it in a stock node:24
+                           # container (Docker, minutes — not part of the suite)
 ```
+
+The design is in [`plan.md`](./plan.md), the domain language in [`CONTEXT.md`](./CONTEXT.md),
+and the decisions behind the model in [`docs/adr/`](./docs/adr/).
+
+## License
+
+MIT

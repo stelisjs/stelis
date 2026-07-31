@@ -72,11 +72,6 @@ export class UiHost {
   async start(): Promise<ServedUi[]> {
     if (this.#options.uis.length === 0) return [];
 
-    // A UI reads the server URL from `VITE_ORCHID_URL`, which is also what a
-    // standalone `vite` outside orchid is pointed with — so it is set here rather
-    // than defined per entry, and an explicit one from the environment wins.
-    process.env.VITE_ORCHID_URL ??= this.#options.orchidUrl;
-
     for (const [index, entry] of this.#options.uis.entries()) {
       const ui = await this.#startUi(entry, index);
       if (ui) this.#running.push(ui);
@@ -204,6 +199,13 @@ export class UiHost {
         // The entry's name, so a UI shipped as a package can tag what it emits
         // with the name it was mounted under.
         "import.meta.env.VITE_ORCHID_APP": JSON.stringify(appName),
+        // The server this host belongs to. Defined per entry rather than written
+        // into the process environment, so two hosts in one process do not point
+        // their UIs at whichever of them started first. An explicit
+        // `VITE_ORCHID_URL` still wins, as it does for a standalone `vite`.
+        "import.meta.env.VITE_ORCHID_URL": JSON.stringify(
+          process.env.VITE_ORCHID_URL ?? this.#options.orchidUrl,
+        ),
       },
       // These servers share a terminal with the orchid summary and its warnings.
       logLevel: "warn",

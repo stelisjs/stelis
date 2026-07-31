@@ -1,15 +1,16 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
+  killSpawned,
+  runProcess,
+  spawnProcess,
   testDatabase,
   waitForOutput,
   withAdmin,
-  type SpawnedCli,
 } from "../../../test/helpers/cli.js";
+import { installOrchid, packOrchid } from "../../../test/helpers/packed.js";
 
 /**
  * The golden smoke test: this package, packed and installed the way a user
@@ -18,17 +19,15 @@ import {
  * a file missing from `files` fails here rather than after a publish.
  */
 
-const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
-
 // A pack, a `pnpm install` of a whole project, a Postgres schema and a Vite dev
 // server per UI. Minutes, not seconds — and all of it once, in this one test.
 const SMOKE_TIMEOUT_MS = 300_000;
 // A UI's port answers 503 until its Vite server has finished coming up behind it.
 const UI_TIMEOUT_MS = 90_000;
+const POLL_TIMEOUT_MS = 20_000;
 
 const database = testDatabase("create");
 let workspace: string;
-const running: ChildProcessWithoutNullStreams[] = [];
 
 beforeAll(async () => {
   await withAdmin(`DROP DATABASE IF EXISTS ${database.name}`);
@@ -37,57 +36,21 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const child of running.splice(0)) child.kill("SIGKILL");
+  killSpawned();
   await rm(workspace, { recursive: true, force: true });
   await withAdmin(`DROP DATABASE IF EXISTS ${database.name}`);
 });
 
-function spawnIn(
-  cwd: string,
-  command: string,
-  args: string[],
-  env: Record<string, string> = {},
-): SpawnedCli {
-  const child = spawn(command, args, {
-    cwd,
-    env: { ...process.env, ...env },
-  }) as ChildProcessWithoutNullStreams;
-  running.push(child);
-
-  let output = "";
-  child.stdout.setEncoding("utf8");
-  child.stderr.setEncoding("utf8");
-  child.stdout.on("data", (chunk: string) => (output += chunk));
-  child.stderr.on("data", (chunk: string) => (output += chunk));
-
-  return {
-    child,
-    exited: new Promise((resolve) => child.on("exit", resolve)),
-    output: () => output,
-  };
-}
-
-async function run(
-  cwd: string,
-  command: string,
-  args: string[],
-  env: Record<string, string> = {},
-): Promise<{ code: number | null; output: string }> {
-  const cli = spawnIn(cwd, command, args, env);
-  return { code: await cli.exited, output: cli.output() };
-}
-
-// The packed tarball, as `npm install <file>` would take it.
-async function pack(): Promise<string> {
-  const { code, output } = await run(repoRoot, "pnpm", [
-    "pack",
-    "--pack-destination",
-    workspace,
-  ]);
-  expect(code, output).toBe(0);
-  const tarball = (await readdir(workspace)).find((entry) => entry.endsWith(".tgz"));
-  expect(tarball, `no tarball in ${workspace}: ${output}`).toBeDefined();
-  return join(workspace, tarball!);
+// Polls until `read` answers with something: an outcome reaches a pipeline through
+// the bus, which the caller only sees once it has.
+async function until<T>(what: string, read: () => Promise<T | undefined>): Promise<T> {
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const found = await read();
+    if (found !== undefined) return found;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`Timed out waiting for ${what}.`);
 }
 
 // Retries until the UI's Vite server is behind its port.
@@ -109,21 +72,14 @@ async function get(url: string): Promise<Response> {
 test(
   "`orchid create` scaffolds a project that installs and boots",
   async () => {
-    const tarball = await pack();
+    const tarball = await packOrchid(workspace);
 
     // A directory with the package installed, and nothing else: the CLI that
     // scaffolds is the published one.
     const host = join(workspace, "host");
-    await mkdir(host);
-    await writeFile(
-      join(host, "package.json"),
-      JSON.stringify({ name: "smoke-host", private: true }),
-    );
-    const installed = await run(host, "pnpm", ["add", "--prefer-offline", tarball]);
-    expect(installed.code, installed.output).toBe(0);
-    const orchid = join(host, "node_modules", ".bin", "orchid");
+    const orchid = await installOrchid(host, tarball);
 
-    const created = await run(host, orchid, ["create", "demo"]);
+    const created = await runProcess(orchid, ["create", "demo"], { cwd: host });
     expect(created.code, created.output).toBe(0);
     expect(created.output).toContain("cd demo");
 
@@ -159,12 +115,15 @@ test(
     const config = await readFile(configPath, "utf8");
     await writeFile(configPath, config.replace(/port: 123\d/g, "port: 0"));
 
-    const projectInstall = await run(project, "pnpm", ["install", "--prefer-offline"]);
+    const projectInstall = await runProcess("pnpm", ["install", "--prefer-offline"], {
+      cwd: project,
+    });
     expect(projectInstall.code, projectInstall.output).toBe(0);
 
     const projectOrchid = join(project, "node_modules", ".bin", "orchid");
-    const server = spawnIn(project, projectOrchid, ["start"], {
-      DATABASE_URL: database.url,
+    const server = spawnProcess(projectOrchid, ["start"], {
+      cwd: project,
+      env: { DATABASE_URL: database.url },
     });
     const summary = await waitForOutput(
       server,
@@ -182,13 +141,51 @@ test(
     // The timer feeder emits its first `Tick` on start, which spawns the pipeline,
     // which dispatches the task — all of it before anyone waits out an interval.
     const listed = await waitForOutput(
-      spawnIn(project, projectOrchid, ["tasks", "--server", `http://localhost:${apiPort}`]),
+      spawnProcess(projectOrchid, ["tasks", "--server", `http://localhost:${apiPort}`], {
+        cwd: project,
+      }),
       /appendNote/,
     );
     expect(listed[0]).toContain("appendNote");
 
+    // The rest of the template README's loop: someone outside the process reports
+    // the work, and the pipeline instance waiting on that outcome finishes.
+    const api = `http://localhost:${apiPort}`;
+    const { tasks } = (await (await get(`${api}/api/tasks`)).json()) as {
+      tasks: { taskId: string; taskType: string; status: string }[];
+    };
+    const pending = tasks.find(
+      (task) => task.taskType === "appendNote" && task.status === "pending",
+    );
+    expect(pending, JSON.stringify(tasks)).toBeDefined();
+
+    const reported = await runProcess(
+      projectOrchid,
+      [
+        "success",
+        "--task",
+        pending!.taskId,
+        "--data",
+        JSON.stringify({ line: "tick noted" }),
+        "--server",
+        api,
+      ],
+      { cwd: project },
+    );
+    expect(reported.code, reported.output).toBe(0);
+
+    const finished = await until("the pipeline instance to finish", async () => {
+      const { pipelines } = (await (await get(`${api}/api/pipelines`)).json()) as {
+        pipelines: { name: string; status: string }[];
+      };
+      return pipelines.find(
+        (instance) => instance.name === "noteOnTick" && instance.status !== "running",
+      );
+    });
+    expect(finished.status).toBe("done");
+
     // Scaffolding again, over a project that is now anything but empty.
-    const again = await run(host, orchid, ["create", "demo"]);
+    const again = await runProcess(orchid, ["create", "demo"], { cwd: host });
     expect(again.code).not.toBe(0);
     expect(again.output).toMatch(/already exists and is not empty/);
 

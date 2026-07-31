@@ -213,6 +213,20 @@ describe("cross-origin access", () => {
     const res = await fetch(`${base}/api/health`, { headers: { origin } });
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
   });
+
+  test("refuses a write from a foreign origin outright", async () => {
+    // A multipart upload is a simple request: no preflight to withhold, so the
+    // browser sends it. The page cannot read the answer either way — what has to
+    // be refused is the write.
+    const res = await fetch(`${base}/api/tasks/t-1/checkpoint`, {
+      method: "POST",
+      headers: { origin: "https://evil.example", "content-type": "multipart/form-data" },
+      body: "",
+    });
+
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("foreign_origin");
+  });
 });
 
 describe("POST /api/events", () => {

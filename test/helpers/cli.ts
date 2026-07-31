@@ -64,8 +64,21 @@ export interface SpawnOptions {
 const running: ChildProcessWithoutNullStreams[] = [];
 
 export function spawnCli(args: string[], options: SpawnOptions = {}): SpawnedCli {
-  const child = spawn(process.execPath, [cliPath, ...args], {
+  return spawnProcess(process.execPath, [cliPath, ...args], {
     cwd: options.cwd ?? projectDir,
+    env: options.env,
+  });
+}
+
+// Any command, captured the way a CLI run is: `pnpm`, `git`, or the `orchid`
+// binary out of an installed package rather than this repo's `dist`.
+export function spawnProcess(
+  command: string,
+  args: string[],
+  options: SpawnOptions & { cwd: string },
+): SpawnedCli {
+  const child = spawn(command, args, {
+    cwd: options.cwd,
     env: { ...process.env, ...options.env },
   }) as ChildProcessWithoutNullStreams;
   running.push(child);
@@ -143,6 +156,16 @@ export interface CliRun {
 export async function runCli(args: string[], options: SpawnOptions = {}): Promise<CliRun> {
   const cli = spawnCli(args, options);
   return { code: await cli.exited, output: cli.output() };
+}
+
+// One command of any kind, run to completion.
+export async function runProcess(
+  command: string,
+  args: string[],
+  options: SpawnOptions & { cwd: string },
+): Promise<CliRun> {
+  const spawned = spawnProcess(command, args, options);
+  return { code: await spawned.exited, output: spawned.output() };
 }
 
 /**

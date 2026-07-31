@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# The packed package on a machine that has nothing: a stock node image, no repo,
+# no package manager store, no global installs, no dev dependencies. The smoke
+# test proves the tarball is complete; this proves it is complete somewhere a
+# developer's own environment cannot quietly help.
+#
+# Minutes and a Docker daemon, so it is not part of `pnpm test:integration`:
+#   ./scripts/fresh-machine.sh
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+work="$(mktemp -d)"
+network="orchid-fresh-$$"
+postgres="orchid-fresh-pg-$$"
+
+cleanup() {
+  docker rm -f "$postgres" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+echo "==> packing"
+(cd "$repo" && pnpm pack --pack-destination "$work" >/dev/null)
+tarball="$(ls "$work"/*.tgz | head -1)"
+echo "    $(basename "$tarball")"
+
+echo "==> postgres"
+docker network create "$network" >/dev/null
+docker run -d --name "$postgres" --network "$network" \
+  -e POSTGRES_USER=orchid -e POSTGRES_PASSWORD=orchid -e POSTGRES_DB=orchid \
+  postgres:18.4 >/dev/null
+until docker exec "$postgres" pg_isready -U orchid -d orchid >/dev/null 2>&1; do sleep 1; done
+
+echo "==> installing and scaffolding in node:24"
+docker run --rm --network "$network" \
+  -v "$tarball:/tmp/orchid.tgz:ro" \
+  -e "DATABASE_URL=postgres://orchid:orchid@$postgres:5432/orchid" \
+  -w /work node:24 bash -euo pipefail -c '
+    npm init -y >/dev/null
+    npm install --no-fund --no-audit /tmp/orchid.tgz >/dev/null
+
+    ./node_modules/.bin/orchid create demo
+    cd demo
+    # The template pins the version that scaffolded it, which is on no registry.
+    node -e "
+      const fs = require(\"node:fs\");
+      const pkg = JSON.parse(fs.readFileSync(\"package.json\", \"utf8\"));
+      pkg.dependencies[\"event-orchid\"] = \"file:/tmp/orchid.tgz\";
+      fs.writeFileSync(\"package.json\", JSON.stringify(pkg, null, 2));
+    "
+    npm install --no-fund --no-audit >/dev/null
+
+    ./node_modules/.bin/orchid start > /tmp/start.log 2>&1 &
+    for _ in $(seq 1 60); do
+      grep -q "orchid server" /tmp/start.log && break
+      sleep 1
+    done
+    cat /tmp/start.log
+    grep -q "orchid server" /tmp/start.log || { echo "the server never came up"; exit 1; }
+
+    # The timer feeder emits on start, which spawns the pipeline, which dispatches.
+    for _ in $(seq 1 30); do
+      ./node_modules/.bin/orchid tasks | grep -q appendNote && exit 0
+      sleep 1
+    done
+    echo "no appendNote task was ever pending"
+    exit 1
+  '
+
+echo "==> fresh machine ok"

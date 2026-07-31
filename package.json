@@ -1,6 +1,6 @@
 {
   "name": "event-orchid",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "General-purpose event-sourcing orchestration framework",
   "type": "module",
   "license": "MIT",
@@ -19,13 +19,15 @@
     "./react": {
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"
-    }
+    },
+    "./dashboard": "./dashboard/index.html"
   },
   "files": [
     "dashboard/index.html",
     "dashboard/src",
     "dist",
     "templates",
+    "CHANGELOG.md",
     "README.md"
   ],
   "scripts": {
@@ -34,14 +36,6 @@
     "test": "vitest run --project unit",
     "pretest:integration": "tsc && tsc -p tsconfig.react.json && tsc -p tsconfig.dashboard.json",
     "test:integration": "vitest run --project integration"
-  },
-  "peerDependencies": {
-    "react": ">=18"
-  },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
   },
   "dependencies": {
     "commander": "^14.0.3",

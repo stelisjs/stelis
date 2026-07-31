@@ -50,12 +50,30 @@ const DEFAULT_ORIGIN = "http";
 // running.
 const ALLOWED_ORIGIN_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+// The methods a browser sends without asking first. Everything else is
+// preflighted, and a preflight this middleware does not answer is never followed
+// by the real request.
+const UNPREFLIGHTED_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
 function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): void {
   const origin = req.headers.origin;
-  if (origin === undefined || !isLoopbackOrigin(origin)) {
-    // Not answering the preflight is what refuses the request: without the
-    // headers below the browser never sends the real one.
+  if (origin === undefined) {
     next();
+    return;
+  }
+  if (!isLoopbackOrigin(origin)) {
+    // A refused preflight is enough for a JSON body, but not for every write: a
+    // multipart checkpoint upload is a simple request, which a browser sends
+    // without asking. Its response is unreadable to the page either way — the
+    // write is what has to be refused.
+    if (UNPREFLIGHTED_METHODS.has(req.method)) {
+      next();
+      return;
+    }
+    sendError(
+      res,
+      new HttpError(403, "foreign_origin", `Origin "${origin}" is not a loopback origin.`),
+    );
     return;
   }
   // Echoed rather than `*`, so a response is attributable to the origin that
@@ -245,8 +263,11 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   }
 
   const app = express();
-  app.use(express.json({ limit: MAX_BODY_SIZE }));
+  // Ahead of the body parser: a body it rejects goes straight to the error
+  // handler, skipping every middleware after it, and a 413 without the CORS
+  // header reaches a UI as an unexplained network failure.
   app.use(allowLoopbackOrigins);
+  app.use(express.json({ limit: MAX_BODY_SIZE }));
 
   // Every answer under `/api` is the state of a running process at the moment it
   // was asked. Express stamps an ETag on each of them, and without this a client

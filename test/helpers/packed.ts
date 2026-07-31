@@ -1,0 +1,82 @@
+// The package as a user gets it: packed, installed into a throwaway directory,
+// and scaffolding from its own bundled templates. A test that goes through here
+// never reaches back into the source tree, so a file missing from `files` fails
+// the test rather than the publish.
+
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runProcess } from "./cli.js";
+
+const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+
+export async function packOrchid(destination: string): Promise<string> {
+  const { code, output } = await runProcess(
+    "pnpm",
+    ["pack", "--pack-destination", destination],
+    { cwd: repoRoot },
+  );
+  if (code !== 0) throw new Error(`pnpm pack failed:\n${output}`);
+  const tarball = (await readdir(destination)).find((entry) => entry.endsWith(".tgz"));
+  if (tarball === undefined) throw new Error(`no tarball in ${destination}:\n${output}`);
+  return join(destination, tarball);
+}
+
+/**
+ * A directory with the package installed and nothing else, the way a global-style
+ * install looks to the CLI it provides. Returns that `orchid` binary.
+ */
+export async function installOrchid(host: string, tarball: string): Promise<string> {
+  await mkdir(host, { recursive: true });
+  await writeFile(
+    join(host, "package.json"),
+    JSON.stringify({ name: "orchid-host", private: true }),
+  );
+  const { code, output } = await runProcess("pnpm", ["add", "--prefer-offline", tarball], {
+    cwd: host,
+  });
+  if (code !== 0) throw new Error(`installing ${tarball} failed:\n${output}`);
+  return join(host, "node_modules", ".bin", "orchid");
+}
+
+export interface ScaffoldOptions {
+  // The installed binary doing the scaffolding, from `installOrchid`.
+  orchid: string;
+  host: string;
+  name: string;
+  template: string;
+  // The same tarball, which the created project is repointed at: the version it
+  // pins is not on any registry.
+  tarball: string;
+}
+
+/**
+ * `orchid create` from an installed package, plus the two things a test needs
+ * that a user does not: the dependency aimed at the tarball, and the declared
+ * ports replaced by ephemeral ones so a developer's own `orchid start` is no
+ * obstacle. Returns the project directory, dependencies installed.
+ */
+export async function scaffoldProject(options: ScaffoldOptions): Promise<string> {
+  const created = await runProcess(
+    options.orchid,
+    ["create", options.name, "--template", options.template],
+    { cwd: options.host },
+  );
+  if (created.code !== 0) throw new Error(`orchid create failed:\n${created.output}`);
+
+  const project = join(options.host, options.name);
+  const manifestPath = join(project, "package.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+    dependencies: Record<string, string>;
+  };
+  manifest.dependencies["event-orchid"] = `file:${options.tarball}`;
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+
+  const configPath = join(project, "config.ts");
+  const config = await readFile(configPath, "utf8");
+  await writeFile(configPath, config.replace(/port: 123\d/g, "port: 0"));
+
+  const installed = await runProcess("pnpm", ["install", "--prefer-offline"], { cwd: project });
+  if (installed.code !== 0) throw new Error(`installing ${project} failed:\n${installed.output}`);
+  return project;
+}
