@@ -217,6 +217,10 @@ function redactUrl(db: string): string {
   }
 }
 
+// How many pending tasks the startup printout lists before deferring the rest to
+// `orchid tasks`, so a backlog does not push the URLs off the screen.
+const PENDING_SHOWN = 5;
+
 // The startup printout: where the system is, then the work waiting for someone,
 // each with the command that takes it.
 function printSummary(
@@ -236,8 +240,11 @@ function printSummary(
 
   const pending = taskBoard.query().filter((task) => task.status === "pending");
   console.log(`pending tasks: ${pending.length}`);
-  for (const task of pending) {
+  for (const task of pending.slice(0, PENDING_SHOWN)) {
     console.log(`  ${task.taskId}  ${task.taskType}  ${inputSummary(task.input)}`);
     console.log(`        → ${commandHint(task)}`);
+  }
+  if (pending.length > PENDING_SHOWN) {
+    console.log(`  … ${pending.length - PENDING_SHOWN} more — \`orchid tasks --status pending\``);
   }
 }
