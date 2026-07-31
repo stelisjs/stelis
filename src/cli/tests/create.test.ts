@@ -1,0 +1,116 @@
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { create, DEFAULT_TEMPLATE, templates } from "../create.js";
+import { orchidVersion } from "../shared.js";
+
+// `create` copies the templates this package ships, so these read the real ones
+// rather than a fixture: what a template is missing, a created project is missing.
+
+let cwd: string;
+
+beforeEach(async () => {
+  cwd = await mkdtemp(join(tmpdir(), "orchid-create-"));
+  vi.spyOn(console, "log").mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await rm(cwd, { recursive: true, force: true });
+});
+
+// The layout the README and the docs promise.
+const LAYOUT = [
+  "config.ts",
+  "docker-compose.yml",
+  "tsconfig.json",
+  "package.json",
+  "README.md",
+  ".gitignore",
+  "events/events.ts",
+  "tasks/tasks.ts",
+  join("ui", "notes", "index.html"),
+];
+
+async function read(project: string, file: string): Promise<string> {
+  return await readFile(join(cwd, project, file), "utf8");
+}
+
+describe("orchid create", () => {
+  test("scaffolds the documented layout from the default template", async () => {
+    await create("demo", {}, cwd);
+
+    for (const file of LAYOUT) {
+      await expect(read("demo", file)).resolves.toBeTypeOf("string");
+    }
+  });
+
+  test("names the project and pins the library to this CLI's version", async () => {
+    await create("demo", {}, cwd);
+
+    const pkg = JSON.parse(await read("demo", "package.json")) as {
+      name: string;
+      dependencies: Record<string, string>;
+    };
+    expect(pkg.name).toBe("demo");
+    expect(pkg.dependencies["event-orchid"]).toBe(orchidVersion);
+    expect(await read("demo", "README.md")).toContain("# demo");
+  });
+
+  test("leaves the repo's own link to the library behind", async () => {
+    await create("demo", {}, cwd);
+
+    await expect(read("demo", join("node_modules", "event-orchid", "package.json"))).rejects.toThrow();
+  });
+
+  test("prints the next steps", async () => {
+    const log = vi.spyOn(console, "log");
+    await create("demo", {}, cwd);
+
+    const printed = log.mock.calls.flat().join("\n");
+    expect(printed).toContain("cd demo");
+    expect(printed).toContain("pnpm install");
+    expect(printed).toContain("docker compose up -d");
+    expect(printed).toContain("pnpm orchid start");
+  });
+
+  test("creates into an empty directory that already exists", async () => {
+    await mkdir(join(cwd, "demo"));
+
+    await create("demo", {}, cwd);
+
+    await expect(read("demo", "config.ts")).resolves.toContain("OrchidConfig");
+  });
+
+  test("refuses a directory with anything in it", async () => {
+    await mkdir(join(cwd, "demo"));
+    await writeFile(join(cwd, "demo", "notes.txt"), "mine");
+
+    await expect(create("demo", {}, cwd)).rejects.toThrow(/already exists and is not empty/);
+    // And left it alone.
+    await expect(read("demo", "notes.txt")).resolves.toBe("mine");
+  });
+
+  test("explains a target that is a file rather than dumping the copy's error", async () => {
+    await writeFile(join(cwd, "demo"), "not a directory");
+
+    await expect(create("demo", {}, cwd)).rejects.toThrow(/Cannot create/);
+  });
+
+  test("takes a template name, not a path out of the package", async () => {
+    await expect(create("demo", { template: "../src" }, cwd)).rejects.toThrow(
+      /no "\.\.\/src" template/,
+    );
+  });
+
+  test("names the templates it has when asked for one it does not", async () => {
+    await expect(create("demo", { template: "nope" }, cwd)).rejects.toThrow(
+      new RegExp(`no "nope" template.*${DEFAULT_TEMPLATE}`),
+    );
+  });
+
+  test("ships the default template", async () => {
+    expect(await templates()).toContain(DEFAULT_TEMPLATE);
+  });
+});

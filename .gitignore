@@ -10,6 +10,12 @@ test/fixtures/ui-project/node_modules/*
 !test/fixtures/dashboard-project/node_modules/
 test/fixtures/dashboard-project/node_modules/*
 !test/fixtures/dashboard-project/node_modules/event-orchid/
+# And for a template, which is a project outside this package's boundary: the link
+# is how it resolves the library it is typechecked against. `orchid create` leaves
+# it behind.
+!templates/*/node_modules/
+templates/*/node_modules/*
+!templates/*/node_modules/event-orchid
 dist/
 .changes/
 .orchid/

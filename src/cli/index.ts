@@ -2,31 +2,35 @@
 // The `orchid` binary: the program every subcommand registers on, and the top
 // level that turns a thrown failure into a printed message and an exit code.
 
-import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { answer, type AnswerOptions } from "./answer.js";
 import { ask, type AskOptions } from "./ask.js";
 import { claim, type ClaimOptions } from "./claim.js";
 import { claude } from "./claude.js";
 import { complete, type CompleteOptions } from "./complete.js";
+import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
 import { feeder, type FeederOptions } from "./feeder.js";
 import { start } from "./start.js";
 import { tasks, type TasksOptions } from "./tasks.js";
 import { wait, type WaitOptions } from "./wait.js";
-import { exitWithError } from "./shared.js";
-
-const pkg = JSON.parse(
-  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-) as { version: string };
+import { exitWithError, orchidVersion } from "./shared.js";
 
 const program = new Command();
 program
   .name("orchid")
   .description("Orchid — event-sourcing orchestration framework")
-  .version(pkg.version)
+  .version(orchidVersion)
   // Keeps `--version` a program flag rather than one commander also answers
   // anywhere in a subcommand's arguments, where it is a field name like any other.
   .enablePositionalOptions();
+
+program
+  .command("create")
+  .description("scaffold a new project from a bundled template")
+  .usage("<name> [--template <template>]")
+  .argument("<name>", "the directory to create, and the project's name")
+  .option("--template <name>", "which template to scaffold from", DEFAULT_TEMPLATE)
+  .action(async (name: string, options: CreateOptions) => await create(name, options));
 
 program
   .command("start")

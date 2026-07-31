@@ -71,7 +71,7 @@ export interface DispatchResult {
 // metadata stamped and resolves to the dispatch result.
 export type BoundTasks<R extends Record<string, TaskDef>> = {
   [K in keyof R]: R[K] extends TaskDef<infer Input>
-    ? (input: z.infer<Input>) => Promise<DispatchResult>
+    ? (input: z.input<Input>) => Promise<DispatchResult>
     : never;
 };
 
@@ -119,7 +119,7 @@ function bindTask<Input extends z.ZodObject>(
   metadata: DispatchMetadata,
 ): TaskDef<Input> {
   const original = (originalOf.get(def) ?? def) as TaskDef<Input>;
-  const bound = ((input: z.infer<Input>) =>
+  const bound = ((input: z.input<Input>) =>
     dispatchTask(original, input, metadata)) as TaskDef<Input>;
   // Carries the spec fields onto the bound callable.
   Object.assign(bound, original);

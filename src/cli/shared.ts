@@ -1,7 +1,16 @@
 // What every `orchid` subcommand needs: how a command reaches the server, how a
 // failure is reported, and the exit codes a caller (an agent, a script) reads.
 
+import { readFileSync } from "node:fs";
 import { loadConfig, DEFAULT_PORT } from "../config/config.js";
+
+// The version of orchid that is running: what `--version` prints, and what a
+// scaffolded project depends on.
+export const orchidVersion: string = (
+  JSON.parse(
+    readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+  ) as { version: string }
+).version;
 
 // Exit codes the agent-facing commands share. `FAILURE` covers everything a
 // caller cannot act on differently; a command that needs its own code adds it

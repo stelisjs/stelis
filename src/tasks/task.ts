@@ -14,8 +14,11 @@ export interface TaskSpec<Input extends z.ZodObject = z.ZodObject> {
 
 // A callable task contract: calling it validates the argument against `input`
 // and dispatches. Also exposes the schema and outcome events.
+//
+// The argument is the schema's *input* type, so a field the schema defaults —
+// `prompt`, typically — may be left out of a dispatch and filled in by the parse.
 export interface TaskDef<Input extends z.ZodObject = z.ZodObject> {
-  (input: z.infer<Input>): unknown;
+  (input: z.input<Input>): unknown;
   readonly input: Input;
   readonly onSuccess: EventDef;
   readonly onFail: EventDef;
@@ -83,7 +86,7 @@ export function dispatchTask(
  * the argument against `input` and dispatches.
  */
 export function task<Input extends z.ZodObject>(spec: TaskSpec<Input>): TaskDef<Input> {
-  const def = ((input: z.infer<Input>): unknown => dispatchTask(def, input)) as TaskDef<Input>;
+  const def = ((input: z.input<Input>): unknown => dispatchTask(def, input)) as TaskDef<Input>;
 
   Object.assign(def, spec);
 
