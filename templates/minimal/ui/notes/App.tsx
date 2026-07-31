@@ -28,7 +28,11 @@ function notes(state: State, e: Envelope): State {
     const { n } = e.payload as { n: number };
     return { ...state, notes: [...state.notes, { id: e.id, n }] };
   }
-  if (TaskDispatched.is(e)) {
+  // `appendNote` is the task's key in `config.tasks`. Naming it matters: an
+  // `orchid.ask` a session raises while working the note is dispatched against
+  // that task, so it shares the tick's correlation, and its answers are not a
+  // note's line.
+  if (TaskDispatched.is(e) && e.payload.taskType === "appendNote") {
     // A `Tick` starts a story and everything descending from it carries that
     // correlation — which is what ties this dispatch back to its own tick.
     const { taskId } = e.payload;

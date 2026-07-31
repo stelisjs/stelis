@@ -20,5 +20,7 @@ dist/
 .changes/
 .orchid/
 .pnpm-store/
-issues/
+# Anchored: only this repo's own working notes, not any directory named `issues`
+# — the dev-workflow template ships a `ui/issues`.
+/issues/
 .DS_Store

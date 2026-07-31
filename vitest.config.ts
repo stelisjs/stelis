@@ -23,6 +23,10 @@ export default defineConfig({
           // shell out to git, several suites at a time. The default allowance is
           // for tests that do none of that.
           testTimeout: 20_000,
+          // And the same work happens in a `beforeAll`: a database to create, a
+          // fixture checkout or two to build. Under the load of the whole project
+          // running at once, that is not a 10-second job either.
+          hookTimeout: 20_000,
         },
       },
     ],

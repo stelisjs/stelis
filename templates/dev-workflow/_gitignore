@@ -1,0 +1,5 @@
+node_modules/
+# Before/after file snapshots orchid writes for a task's code checkpoints.
+.changes/
+.orchid/
+.DS_Store

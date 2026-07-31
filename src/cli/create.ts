@@ -38,14 +38,16 @@ export async function create(
   cwd = process.cwd(),
 ): Promise<void> {
   const template = options.template ?? DEFAULT_TEMPLATE;
-  // A template is named, not pathed: `../src` would otherwise copy a directory of
-  // this package out as a project.
-  const source = join(TEMPLATES_DIR, template);
-  if (basename(template) !== template || !(await isDirectory(source))) {
+  // A template is named, not pathed: it has to be one of the names this package
+  // ships. Anything else — `../src`, or a `..` that names a directory and would
+  // copy this whole package out as a project — is no template at all.
+  const available = await templates();
+  if (!available.includes(template)) {
     throw new CliError(
-      `There is no "${template}" template. Available: ${(await templates()).join(", ")}.`,
+      `There is no "${template}" template. Available: ${available.join(", ")}.`,
     );
   }
+  const source = join(TEMPLATES_DIR, template);
 
   const target = resolve(cwd, name);
   const existing = await readdir(target).catch((err: NodeJS.ErrnoException) => {
@@ -94,11 +96,4 @@ export async function create(
 export async function templates(): Promise<string[]> {
   const entries = await readdir(TEMPLATES_DIR, { withFileTypes: true });
   return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-}
-
-async function isDirectory(path: string): Promise<boolean> {
-  return await readdir(path).then(
-    () => true,
-    () => false,
-  );
 }

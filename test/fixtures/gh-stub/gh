@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for the GitHub CLI on PATH: answers `gh issue list --json` with
+# whatever issues the test put in GH_STUB_ISSUES, so the watcher can poll a
+# repository that does not exist.
+printf '%s' "${GH_STUB_ISSUES:-[]}"

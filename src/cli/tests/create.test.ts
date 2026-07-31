@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -98,11 +98,18 @@ describe("orchid create", () => {
     await expect(create("demo", {}, cwd)).rejects.toThrow(/Cannot create/);
   });
 
-  test("takes a template name, not a path out of the package", async () => {
-    await expect(create("demo", { template: "../src" }, cwd)).rejects.toThrow(
-      /no "\.\.\/src" template/,
-    );
-  });
+  // Every one of these names a real directory, so a check that only asked whether
+  // the path exists would copy this package — or its `templates/` — out as a
+  // project instead of refusing.
+  test.each(["../src", "..", "."])(
+    "takes a template name, not a path out of the package: %j",
+    async (template) => {
+      await expect(create("demo", { template }, cwd)).rejects.toThrow(
+        `no "${template}" template`,
+      );
+      expect(await readdir(cwd)).toEqual([]);
+    },
+  );
 
   test("names the templates it has when asked for one it does not", async () => {
     await expect(create("demo", { template: "nope" }, cwd)).rejects.toThrow(
