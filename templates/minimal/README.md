@@ -43,16 +43,19 @@ waiting for the timer.
 
 One claude session can take the work as it appears, instead of one session per task.
 `.claude/commands/work.md` is a single round of it — claim a task, farm the work out to
-a subagent, report the outcome — and claude code's `/loop` skill runs that round on an
-interval:
+a subagent, report the outcome. A shell loop is the scheduler:
 
 ```
-claude "/loop 1m /work"
+while :; do orchid tasks --wait >/dev/null && claude -p "/work" --permission-mode acceptEdits; done
 ```
 
-An empty round means "nothing yet", not "done", so the loop keeps going and picks up
-whatever the timer feeds it a minute later. The human is still the scheduler — they
+`--wait` blocks until a task is claimable and returns the moment one is, so nothing
+polls and no round is spent on an empty board. Each round is a fresh headless session,
+which is why the loop outlives any of them. The human is still the scheduler — they
 started it and can stop it — but claiming, working and reporting are hands-off.
+
+In one interactive session instead, claude code's `/loop` skill runs the same round:
+`/loop /work`.
 
 ## Layout
 

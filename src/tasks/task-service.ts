@@ -280,6 +280,57 @@ export class TaskService {
     });
   }
 
+  /**
+   * Resolves with the oldest claimable match as soon as there is one — at once if
+   * the board already holds it — or with `undefined` when `timeoutMs` elapses, so
+   * a long-poll caller can re-enter. What lets a worker loop wait for work instead
+   * of asking for it: the answer arrives with the dispatch, not on the next poll.
+   */
+  async waitForPending(
+    query: TaskQuery = {},
+    options: WaitOptions = {},
+  ): Promise<TaskState | undefined> {
+    const { signal, timeoutMs } = options;
+    const ready = this.#claimablePending(query);
+    if (ready !== undefined) return ready;
+    if (signal?.aborted) throw signal.reason;
+
+    return new Promise<TaskState | undefined>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      const settle = (task: TaskState | undefined) => {
+        cleanup();
+        resolve(task);
+      };
+      const cleanup = () => {
+        unsubscribe();
+        if (timer !== undefined) clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(signal!.reason);
+      };
+
+      // Re-selects rather than reading the event that woke it: a task becomes
+      // claimable through several of them, and selection already knows which.
+      const unsubscribe = this.#board.onChange(() => {
+        const task = this.#claimablePending(query);
+        if (task !== undefined) settle(task);
+      });
+      signal?.addEventListener("abort", onAbort, { once: true });
+      if (timeoutMs !== undefined) timer = setTimeout(() => settle(undefined), timeoutMs);
+    });
+  }
+
+  // Selection as a claim would make it, with the in-flight sets pruned first —
+  // what both `claim` and `waitForPending` mean by "there is work".
+  #claimablePending(query: TaskQuery): TaskState | undefined {
+    this.#pruneClaimed();
+    this.#pruneCompleting();
+    return this.#selectPending(query);
+  }
+
   async succeed(taskId: string, data: Record<string, unknown>): Promise<CompletionResult> {
     return this.#complete(taskId, data, "success");
   }

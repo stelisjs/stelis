@@ -324,6 +324,29 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     res.json({ tasks: taskService.list(taskQuery(req.query)) });
   });
 
+  // Long poll for work, like the outcome wait below: 204 means "ask again", so a
+  // worker loop blocks here instead of listing the board on a timer. `timeoutMs`
+  // is the CLI's own parameter, kept out of the filters the rest of the query is.
+  app.get("/api/tasks/wait", async (req, res) => {
+    const { timeoutMs, ...filters } = req.query;
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+
+    let task;
+    try {
+      task = await taskService.waitForPending(taskQuery(filters), {
+        signal: controller.signal,
+        timeoutMs: Math.min(waitTimeout(timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+      });
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      throw err;
+    }
+
+    if (task === undefined) res.status(204).end();
+    else res.json({ task });
+  });
+
   app.post("/api/tasks/claim", async (req, res) => {
     const body = parseBody(claimBody, req.body ?? {}, "{ taskId?, type?, filters? }");
     res.json(

@@ -61,6 +61,7 @@ export class TaskBoard {
   // against applying the same event twice.
   #position = 0;
   #controller: AbortController | undefined;
+  readonly #listeners = new Set<() => void>();
 
   constructor(options: TaskBoardOptions) {
     this.#log = options.log;
@@ -73,6 +74,29 @@ export class TaskBoard {
     if (event.position <= this.#position) return;
     this.#position = event.position;
     this.#tasks = foldTask(this.#tasks, event, this.#warn);
+    this.#notify();
+  }
+
+  #notify(): void {
+    for (const listener of this.#listeners) {
+      try {
+        listener();
+      } catch (err) {
+        // A listener is a waiter's business, not the fold's: the live tail has to
+        // keep folding whatever one of them does.
+        this.#warn(
+          `TaskBoard listener threw: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+  }
+
+  // Called after every folded event; the listener re-reads the board rather than
+  // being told what changed, so a query is the only thing that decides what it
+  // was waiting for. Returns the function that removes it.
+  onChange(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
   }
 
   /**

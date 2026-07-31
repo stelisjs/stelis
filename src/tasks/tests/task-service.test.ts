@@ -274,6 +274,59 @@ describe("TaskService", () => {
     });
   });
 
+  describe("waitForPending", () => {
+    test("resolves at once when a claimable task is already on the board", async () => {
+      await dispatch("t-1", { owner: "acme", repo: "web" });
+      await board.start();
+
+      expect((await service.waitForPending())?.taskId).toBe("t-1");
+    });
+
+    test("resolves on the dispatch that makes one claimable", async () => {
+      await board.start();
+      const waiting = service.waitForPending();
+      await tick();
+
+      await dispatch("t-1", { owner: "acme", repo: "web" });
+
+      expect((await waiting)?.taskId).toBe("t-1");
+    });
+
+    test("ignores a dispatch the filters exclude", async () => {
+      await board.start();
+      const waiting = service.waitForPending({ strictFilters: { repo: "web" } });
+      await dispatch("t-other", { owner: "acme", repo: "docs" });
+      await tick();
+      await dispatch("t-1", { owner: "acme", repo: "web" });
+
+      expect((await waiting)?.taskId).toBe("t-1");
+    });
+
+    test("a claimed task is not work, so the wait stands until the next dispatch", async () => {
+      await dispatch("t-1", { owner: "acme", repo: "web" });
+      await board.start();
+      await service.claim({ taskId: "t-1" });
+      await tick();
+
+      expect(await service.waitForPending({}, { timeoutMs: 5 })).toBeUndefined();
+
+      const waiting = service.waitForPending();
+      await tick();
+      await dispatch("t-2", { owner: "acme", repo: "web" });
+      expect((await waiting)?.taskId).toBe("t-2");
+    });
+
+    test("aborts via signal", async () => {
+      await board.start();
+      const controller = new AbortController();
+      const waiting = service.waitForPending({}, { signal: controller.signal });
+      await tick();
+      controller.abort(new Error("caller went away"));
+
+      await expect(waiting).rejects.toThrow(/caller went away/);
+    });
+  });
+
   describe("waitForOutcome", () => {
     beforeEach(async () => {
       await dispatch("t-1", { owner: "acme", repo: "web" });

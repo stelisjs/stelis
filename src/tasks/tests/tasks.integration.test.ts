@@ -339,6 +339,34 @@ describe("GET /api/tasks/:id/wait", () => {
   });
 });
 
+describe("GET /api/tasks/wait", () => {
+  const waitFor = (query: string) => fetch(`${base}/api/tasks/wait${query}`);
+  const taskOf = async (res: Response) => ((await res.json()) as { task: TaskState }).task;
+
+  test("returns a matching pending task without waiting", async () => {
+    await dispatched({ owner: "other" });
+    const taskId = await dispatched({ owner: "acme" });
+
+    const res = await waitFor("?owner=acme&strict=owner&timeoutMs=10000");
+    expect(res.status).toBe(200);
+    expect((await taskOf(res)).taskId).toBe(taskId);
+  });
+
+  test("resolves with a task dispatched while the poll is open", async () => {
+    const response = waitFor("?timeoutMs=10000");
+    const taskId = await dispatched({ owner: "acme" });
+
+    expect((await taskOf(await response)).taskId).toBe(taskId);
+  });
+
+  test("times out with 204 while the only task is already claimed", async () => {
+    const taskId = await dispatched({ owner: "acme" });
+    await claimed({ taskId });
+
+    expect((await waitFor("?timeoutMs=50")).status).toBe(204);
+  });
+});
+
 describe("completion endpoints", () => {
   test("rejects data that fails the outcome schema, then accepts the retry", async () => {
     const taskId = await dispatched({ owner: "acme" });

@@ -94,8 +94,9 @@ function declaredFlags(command: Command): string[] {
 
 dataCommand("tasks")
   .description("list tasks, with the command that takes each pending one")
-  .usage("[--type <type>] [--<field> <value> ...]")
+  .usage("[--type <type>] [--<field> <value> ...] [--wait]")
   .option("--type <type>", "only tasks of this type")
+  .option("--wait", "block until a matching task is claimable, then print it")
   .action(async (options: TasksOptions, command: Command) => {
     if (helpRequested(command.args)) return void command.outputHelp();
     await tasks(command.args, options);
