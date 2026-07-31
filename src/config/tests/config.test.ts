@@ -74,6 +74,14 @@ describe("loadConfig", () => {
     );
   });
 
+  // A launch entry's name is how its terminal is addressed, so two entries must
+  // not share one — the same rule duplicate feeder names get.
+  test("rejects duplicate launch entry names", async () => {
+    await expect(loadConfig(fixture("duplicate-launch"))).rejects.toThrow(
+      /duplicate launch entry name "worker"/,
+    );
+  });
+
   test("rejects duplicate event names", async () => {
     await expect(loadConfig(fixture("duplicate-events"))).rejects.toThrow(
       /[Dd]uplicate event name/,

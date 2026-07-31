@@ -26,12 +26,22 @@ export async function packOrchid(destination: string): Promise<string> {
  * A directory with the package installed and nothing else, the way a global-style
  * install looks to the CLI it provides. Returns that `orchid` binary.
  */
+// node-pty (an optional dependency, for `config.launch`) has a postinstall
+// script, and an unapproved build script fails the whole install. Approved via
+// pnpm-workspace.yaml, which every pnpm this may run under understands — the
+// equivalent CLI flag does not exist on all of them. The file also makes the
+// directory its own workspace root, which is what a throwaway dir should be —
+// and any directory nested under one of these needs a file of its own, or pnpm
+// installs it into the outer root instead.
+export const ALLOW_NODE_PTY_BUILD = "allowBuilds:\n  node-pty: true\n";
+
 export async function installOrchid(host: string, tarball: string): Promise<string> {
   await mkdir(host, { recursive: true });
   await writeFile(
     join(host, "package.json"),
     JSON.stringify({ name: "orchid-host", private: true }),
   );
+  await writeFile(join(host, "pnpm-workspace.yaml"), ALLOW_NODE_PTY_BUILD);
   const { code, output } = await runProcess("pnpm", ["add", "--prefer-offline", tarball], {
     cwd: host,
   });
@@ -75,6 +85,10 @@ export async function scaffoldProject(options: ScaffoldOptions): Promise<string>
   const configPath = join(project, "config.ts");
   const config = await readFile(configPath, "utf8");
   await writeFile(configPath, config.replace(/port: 123\d/g, "port: 0"));
+
+  // Its own workspace root, or the host's pnpm-workspace.yaml above would claim
+  // this install for the host.
+  await writeFile(join(project, "pnpm-workspace.yaml"), ALLOW_NODE_PTY_BUILD);
 
   const installed = await runProcess("pnpm", ["install", "--prefer-offline"], { cwd: project });
   if (installed.code !== 0) throw new Error(`installing ${project} failed:\n${installed.output}`);

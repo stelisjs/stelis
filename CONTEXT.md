@@ -138,6 +138,12 @@ The Event type whose arrival spawns a new Pipeline instance.
 A headless Participant that brings outside-world facts onto the Bus.
 _Avoid_: watcher, poller, source
 
+**Launch entry**:
+A command `orchid start` launches, supervises and streams to the dashboard; orchid has
+no opinion on what it does. "Process" is bound to the outside process that fulfils a
+Task — the thing orchid does not run.
+_Avoid_: process, service, worker, daemon
+
 **UI**:
 A browser Participant: a Projection with views that can also emit Events.
 

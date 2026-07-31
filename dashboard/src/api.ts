@@ -37,6 +37,14 @@ export interface FeederHealth {
   restartInMs?: number;
 }
 
+export interface LaunchHealth {
+  name: string;
+  status: "running" | "restarting" | "stopped";
+  restarts: number;
+  exitCode?: number;
+  uptimeMs?: number;
+}
+
 export interface Snapshot<T> {
   value: T;
   // What the last fetch failed with, so a panel says the numbers are stale

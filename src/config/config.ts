@@ -9,6 +9,7 @@ import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-
 import { isFeederDef, type FeederDef } from "../feeders/feeder.js";
 import type { PipelineDef } from "../pipelines/pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
+import type { LaunchEntry } from "../launch/launch-host.js";
 import type { UiEntry } from "../ui/ui-host.js";
 
 // The port `orchid start` serves the API on when a project omits `port`.
@@ -24,6 +25,9 @@ export interface OrchidConfig {
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
   feeders?: FeederDef[];
+  // The commands `orchid start` launches, supervises and streams to the
+  // dashboard — a claiming agent loop, a watcher, a one-shot migration.
+  launch?: LaunchEntry[];
   // The UIs `orchid start` serves, each on its own port. The dashboard is one of
   // these and nothing more: `{ port: 1235, entrypoint: "event-orchid/dashboard" }`.
   ui?: UiEntry[];
@@ -62,6 +66,33 @@ const configSchema = z.object({
       }),
     )
     .default([]),
+  // A duplicate name is refused here rather than in the host: the name is how a
+  // terminal is addressed, so two entries must not share one.
+  launch: z
+    .array(
+      z.object({
+        name: z.string().min(1, { error: 'each entry in "launch" needs a "name".' }),
+        command: z.string().min(1, { error: 'each entry in "launch" needs a "command".' }),
+        args: z.array(z.string()).optional(),
+        cwd: z.string().optional(),
+        env: z.record(z.string(), z.string()).optional(),
+        restart: z.enum(["always", "on-failure", "never"]).optional(),
+      }),
+    )
+    .default([])
+    .check((ctx) => {
+      const seen = new Set<string>();
+      for (const entry of ctx.value) {
+        if (seen.has(entry.name)) {
+          ctx.issues.push({
+            code: "custom",
+            message: `duplicate launch entry name "${entry.name}".`,
+            input: ctx.value,
+          });
+        }
+        seen.add(entry.name);
+      }
+    }),
   // Entrypoints are resolved when they are served, not here: an entry that points
   // nowhere costs that UI its port, not the boot.
   ui: z

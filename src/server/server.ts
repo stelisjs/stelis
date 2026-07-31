@@ -5,7 +5,9 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
 import express, { type NextFunction, type Request, type Response } from "express";
+import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { CheckpointService } from "../checkpoints/checkpoint-service.js";
 import {
@@ -18,6 +20,7 @@ import {
 } from "../checkpoints/checkpoint-store.js";
 import type { EventLog } from "../event-store/event-log.js";
 import type { FeederHealth } from "../feeders/feeder-host.js";
+import type { LaunchHealth } from "../launch/launch-host.js";
 import {
   CompletionValidationError,
   HttpError,
@@ -131,6 +134,22 @@ const askBody = z.object({ questions: z.record(z.string(), z.string()) });
 
 const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
 
+// What a dashboard terminal is allowed to send: keystrokes and its size.
+const terminalMessage = z.union([
+  z.object({ type: z.literal("input"), data: z.string() }),
+  z.object({ type: z.literal("resize"), cols: z.number(), rows: z.number() }),
+]);
+
+// What the terminal endpoint needs of the launch host.
+export interface LaunchTerminals {
+  snapshot(): LaunchHealth[];
+  has(name: string): boolean;
+  scrollback(name: string): readonly string[];
+  subscribe(name: string, listener: (chunk: string) => void): () => void;
+  input(name: string, data: string): void;
+  resize(name: string, cols: number, rows: number): void;
+}
+
 export interface OrchidServerOptions {
   log: EventLog;
   // The append registry: `config.events` plus Orchid's own system events.
@@ -140,6 +159,9 @@ export interface OrchidServerOptions {
   checkpoints: CheckpointService;
   // The feeder host, when this server has one — only `orchid start` composes one.
   feeders?: { snapshot(): FeederHealth[] };
+  // The launch host, likewise. The wire contract the terminal endpoint needs,
+  // not the class, so a test can stand in for it.
+  launch?: LaunchTerminals;
   // Interval between SSE heartbeat comments. Tests shorten it.
   heartbeatMs?: number;
   // Where a request that failed with a 500 reports its real cause, which the
@@ -159,7 +181,7 @@ export interface OrchidServer {
  * auth — v0 is a localhost tool.
  */
 export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
-  const { log, events, pipelineRouter, taskService, checkpoints, feeders } = options;
+  const { log, events, pipelineRouter, taskService, checkpoints, feeders, launch } = options;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
 
@@ -314,6 +336,11 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     res.json({ feeders: feeders?.snapshot() ?? [] });
   });
 
+  // Launch entry health, read the same way. Absent host is an empty list.
+  app.get("/api/launch", (_req, res) => {
+    res.json({ launch: launch?.snapshot() ?? [] });
+  });
+
   // Machine state lives only in the router's memory, never in the log, so the
   // dashboard reads it here rather than folding it.
   app.get("/api/pipelines", (_req, res) => {
@@ -461,6 +488,48 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
   const server = createServer(app);
 
+  // The launch terminals: a real PTY reachable over HTTP is arbitrary command
+  // execution as whoever ran `orchid start`, and a WebSocket upgrade is not
+  // subject to CORS — `allowLoopbackOrigins` is express middleware and never
+  // runs for one. So the origin is checked here, before the socket is accepted.
+  // A missing origin is refused too: unlike the HTTP path, where it means a
+  // non-browser client such as the CLI, nothing legitimate reaches this
+  // endpoint without one.
+  const terminals = new WebSocketServer({ noServer: true });
+  server.on("upgrade", (req, socket, head) => {
+    const origin = req.headers.origin;
+    if (origin === undefined || !isLoopbackOrigin(origin)) {
+      refuseUpgrade(socket, "403 Forbidden");
+      return;
+    }
+    const name = terminalName(req.url ?? "");
+    if (name === undefined || launch === undefined || !launch.has(name)) {
+      refuseUpgrade(socket, "404 Not Found");
+      return;
+    }
+    terminals.handleUpgrade(req, socket, head, (ws) => attachTerminal(ws, name, launch));
+  });
+
+  // Scrollback first, then live output; the client sends keystrokes and its
+  // size back as JSON. The socket outlives any one run of the entry — a
+  // restarted command streams into the same terminal.
+  function attachTerminal(ws: WebSocket, name: string, host: LaunchTerminals): void {
+    for (const chunk of host.scrollback(name)) ws.send(chunk);
+    // No backpressure: a slow client buffers in ws. Drop it via bufferedAmount
+    // if terminal output ever outruns a local browser.
+    const unsubscribe = host.subscribe(name, (chunk) => ws.send(chunk));
+    ws.on("close", unsubscribe);
+    // A socket error surfaces as `close` too; the handler only has to exist so
+    // it does not take the process down.
+    ws.on("error", () => {});
+    ws.on("message", (raw) => {
+      const message = parseTerminalMessage(raw);
+      if (message === undefined) return;
+      if (message.type === "input") host.input(name, message.data);
+      else host.resize(name, message.cols, message.rows);
+    });
+  }
+
   return {
     async listen(port = 0) {
       await new Promise<void>((resolve, reject) => {
@@ -477,6 +546,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     // server that is already down is closed enough.
     async close() {
       for (const controller of streams) controller.abort();
+      for (const client of terminals.clients) client.terminate();
       const closed = new Promise<void>((resolve, reject) => {
         server.close((err) => {
           if (err && (err as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") {
@@ -495,6 +565,39 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       await closed;
     },
   };
+}
+
+// A refused upgrade is answered on the raw socket: no request ever reaches
+// express, so there is no `Response` to send an error through.
+function refuseUpgrade(socket: Duplex, statusLine: string): void {
+  socket.write(`HTTP/1.1 ${statusLine}\r\nconnection: close\r\n\r\n`);
+  socket.destroy();
+}
+
+// The entry a terminal upgrade addresses, or undefined for any other path.
+const TERMINAL_PATH = /^\/api\/launch\/([^/?#]+)\/terminal$/;
+
+function terminalName(url: string): string | undefined {
+  const match = TERMINAL_PATH.exec(url);
+  if (match === null) return undefined;
+  try {
+    return decodeURIComponent(match[1]!);
+  } catch {
+    return undefined;
+  }
+}
+
+// A frame that is not valid JSON in the declared shape is dropped: it came off
+// an open socket, and a 400 has nowhere to go.
+function parseTerminalMessage(raw: unknown): z.infer<typeof terminalMessage> | undefined {
+  let body: unknown;
+  try {
+    body = JSON.parse(String(raw));
+  } catch {
+    return undefined;
+  }
+  const parsed = terminalMessage.safeParse(body);
+  return parsed.success ? parsed.data : undefined;
 }
 
 function parseBody<T extends z.ZodType>(schema: T, body: unknown, shape: string): z.infer<T> {

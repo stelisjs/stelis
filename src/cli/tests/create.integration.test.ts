@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
   killSpawned,
@@ -10,7 +11,7 @@ import {
   waitForOutput,
   withAdmin,
 } from "../../../test/helpers/cli.js";
-import { installOrchid, packOrchid } from "../../../test/helpers/packed.js";
+import { ALLOW_NODE_PTY_BUILD, installOrchid, packOrchid } from "../../../test/helpers/packed.js";
 
 /**
  * The golden smoke test: this package, packed and installed the way a user
@@ -86,6 +87,7 @@ test(
     const project = join(host, "demo");
     // The documented layout, from the tarball's `templates/`.
     expect((await readdir(project)).sort()).toEqual([
+      ".claude",
       ".gitignore",
       "README.md",
       "config.ts",
@@ -115,15 +117,26 @@ test(
     const config = await readFile(configPath, "utf8");
     await writeFile(configPath, config.replace(/port: 123\d/g, "port: 0"));
 
+    // Its own workspace root: the host directory above it has a
+    // pnpm-workspace.yaml, and without one here the install lands there.
+    await writeFile(join(project, "pnpm-workspace.yaml"), ALLOW_NODE_PTY_BUILD);
     const projectInstall = await runProcess("pnpm", ["install", "--prefer-offline"], {
       cwd: project,
     });
     expect(projectInstall.code, projectInstall.output).toBe(0);
 
     const projectOrchid = join(project, "node_modules", ".bin", "orchid");
+    // The template's `launch` runs `claude`; the stub stands in for it, and the
+    // sleep keeps that one session alive for the whole smoke test.
+    const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));
     const server = spawnProcess(projectOrchid, ["start"], {
       cwd: project,
-      env: { DATABASE_URL: database.url },
+      env: {
+        DATABASE_URL: database.url,
+        PATH: `${stubDir}${delimiter}${process.env.PATH}`,
+        CLAUDE_STUB_ARGV: "/dev/null",
+        CLAUDE_STUB_SLEEP: "600",
+      },
     });
     const summary = await waitForOutput(
       server,
@@ -137,6 +150,15 @@ test(
       const page = await get(`http://localhost:${port}/`);
       expect(await page.text()).toContain(`<div id="root">`);
     }
+
+    // The template's worker entry came up with it: the (stubbed) claude session
+    // is a supervised launch with health the dashboard reads.
+    const launched = (await (await get(`http://localhost:${apiPort}/api/launch`)).json()) as {
+      launch: { name: string; status: string }[];
+    };
+    expect(launched.launch).toEqual([
+      expect.objectContaining({ name: "claude-worker", status: "running" }),
+    ]);
 
     // The timer feeder emits its first `Tick` on start, which spawns the pipeline,
     // which dispatches the task — all of it before anyone waits out an interval.

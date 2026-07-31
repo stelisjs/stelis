@@ -11,6 +11,8 @@ import { buildEventRegistry, type EventRegistry } from "../event-store/event.js"
 import type { FeederDef } from "../feeders/feeder.js";
 import { FeederHost } from "../feeders/feeder-host.js";
 import { logFeederContext } from "../feeders/feeder-log.js";
+import { LaunchError, LaunchHost } from "../launch/launch-host.js";
+import type { LaunchEntry } from "../launch/launch-host.js";
 import { PipelineRouter } from "../pipelines/pipeline-router.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../pipelines/runtime.js";
 import { createOrchidServer } from "../server/server.js";
@@ -103,6 +105,14 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       warn,
     });
 
+    // Launched output goes to the dashboard's terminals alone; this console
+    // keeps the summary and the warnings readable.
+    const launchHost = new LaunchHost({
+      entries: config.launch,
+      projectRoot: cwd,
+      warn,
+    });
+
     const server = createOrchidServer({
       log,
       events,
@@ -110,16 +120,20 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       taskService,
       checkpoints,
       feeders,
+      launch: launchHost,
       warn,
     });
     const port = await listenOrExplain(server, config.port);
     started.push(async () => await server.close());
 
-    // Feeders and the config-declared UIs start here, after the API is up and
-    // before the summary that lists their URLs. Pushed last, so the unwind takes
-    // them down before the log they emit into.
+    // Feeders, launched commands and the config-declared UIs start here, after
+    // the API is up and before the summary that lists their URLs. Pushed last,
+    // so the unwind takes them down before the log and server they talk to.
     feeders.start();
     started.push(async () => await feeders.stop());
+
+    await launchOrExplain(launchHost, `http://localhost:${port}`);
+    started.push(async () => await launchHost.stop());
 
     const uiHost = new UiHost({
       uis: config.ui,
@@ -130,7 +144,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     const uis = await uiHost.start();
     started.push(async () => await uiHost.stop());
 
-    printSummary(port, uis, taskBoard, config.feeders);
+    printSummary(port, uis, taskBoard, config.feeders, config.launch);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -197,6 +211,19 @@ async function listenOrExplain(
   }
 }
 
+// A LaunchError's message is already written for a human — the missing node-pty
+// above all — and the unwind in `start` takes down what already came up.
+async function launchOrExplain(launchHost: LaunchHost, orchidUrl: string): Promise<void> {
+  try {
+    await launchHost.start(orchidUrl);
+  } catch (err) {
+    if (err instanceof LaunchError) {
+      throw new CliError(err.message);
+    }
+    throw err;
+  }
+}
+
 // `pg` reports an unreachable server as the socket error it saw, and a DNS miss
 // looks the same to a user: nothing is listening where the config points.
 function isConnectionRefused(err: unknown): boolean {
@@ -222,6 +249,7 @@ function printSummary(
   uis: readonly ServedUi[],
   taskBoard: TaskBoard,
   feeders: readonly FeederDef[],
+  launches: readonly LaunchEntry[],
 ): void {
   console.log(`orchid server    http://localhost:${port}        (api + sse firehose)`);
   for (const ui of uis) {
@@ -229,6 +257,9 @@ function printSummary(
   }
   if (feeders.length > 0) {
     console.log(`feeders          ${feeders.map((feeder) => feeder.name).join(", ")}`);
+  }
+  if (launches.length > 0) {
+    console.log(`launch           ${launches.map((entry) => entry.name).join(", ")}`);
   }
   console.log("");
 

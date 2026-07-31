@@ -16,6 +16,25 @@ export default {
   tasks,
   pipelines: [noteOnTick],
   feeders: [timer],
+  launch: [
+    // The worker: one claude session that claims a task every minute
+    // (`/loop 1m /work`, see .claude/commands/work.md). It runs in a real
+    // terminal on the dashboard's launch tab — watch it, type into it. Delete
+    // this entry to bring your own sessions instead.
+    {
+      name: "claude-worker",
+      command: "claude",
+      args: [
+        "--model",
+        "opus",
+        "--effort",
+        "medium",
+        "--permission-mode",
+        "acceptEdits",
+        "/loop 1m /work",
+      ],
+    },
+  ],
   ui: [
     // The dashboard is a UI like any other — delete this entry to run without it.
     { port: 1235, entrypoint: "event-orchid/dashboard" },

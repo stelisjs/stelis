@@ -33,7 +33,8 @@ export interface FeederBackoff {
   healthyMs?: number;
 }
 
-const DEFAULT_BACKOFF: Required<FeederBackoff> = {
+// Exported for the launch host, which restarts what it supervises the same way.
+export const DEFAULT_BACKOFF: Required<FeederBackoff> = {
   firstMs: 1_000,
   maxMs: 60_000,
   healthyMs: 60_000,
@@ -174,7 +175,7 @@ export class FeederHost {
 }
 
 // Resolves after `ms`, or as soon as `signal` aborts.
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     const done = () => {

@@ -1,0 +1,112 @@
+// Real PTYs against real commands — integration for the processes it spawns,
+// not for any store.
+
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, test } from "vitest";
+import { LaunchHost, type LaunchEntry } from "../launch-host.js";
+
+const ORCHID_URL = "http://localhost:4242";
+
+// Short enough that a restart sequence runs inside a test.
+const backoff = { firstMs: 5, maxMs: 20, healthyMs: 10_000 };
+
+let host: LaunchHost | undefined;
+
+afterEach(async () => {
+  await host?.stop();
+  host = undefined;
+});
+
+function startHost(...entries: LaunchEntry[]): Promise<void> {
+  host = new LaunchHost({
+    entries,
+    projectRoot: process.cwd(),
+    backoff,
+    killTimeoutMs: 500,
+  });
+  return host.start(ORCHID_URL);
+}
+
+const until = async (done: () => boolean): Promise<void> => {
+  const deadline = Date.now() + 10_000;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+};
+
+const health = (name: string) => host!.snapshot().find((entry) => entry.name === name)!;
+
+describe("LaunchHost", () => {
+  test("a finished one-shot is stopped with exit 0 and its output in scrollback", async () => {
+    await startHost({ name: "hi", command: "sh", args: ["-c", "echo hi"], restart: "never" });
+
+    await until(() => health("hi").status === "stopped");
+    expect(health("hi").exitCode).toBe(0);
+    expect(health("hi").restarts).toBe(0);
+    expect(host!.scrollback("hi").join("")).toContain("hi");
+  });
+
+  test('restart "always" relaunches after an exit, and scrollback spans runs', async () => {
+    await startHost({ name: "loop", command: "sh", args: ["-c", "echo tick"] });
+
+    await until(() => health("loop").restarts >= 2);
+    expect(host!.scrollback("loop").join("")).toContain("tick");
+  });
+
+  test('restart "on-failure" leaves a clean exit down', async () => {
+    await startHost({
+      name: "done",
+      command: "sh",
+      args: ["-c", "echo done"],
+      restart: "on-failure",
+    });
+
+    await until(() => health("done").status === "stopped");
+    expect(health("done").restarts).toBe(0);
+  });
+
+  test("input reaches the PTY and comes back out", async () => {
+    await startHost({ name: "cat", command: "cat", restart: "never" });
+    let received = "";
+    const unsubscribe = host!.subscribe("cat", (chunk) => {
+      received += chunk;
+    });
+
+    await until(() => health("cat").status === "running");
+    host!.input("cat", "hello\r");
+    await until(() => received.includes("hello"));
+    unsubscribe();
+  });
+
+  test("ORCHID_URL is injected into the entry's environment", async () => {
+    await startHost({
+      name: "env",
+      command: "sh",
+      args: ["-c", "echo $ORCHID_URL"],
+      restart: "never",
+    });
+
+    await until(() => health("env").status === "stopped");
+    expect(host!.scrollback("env").join("")).toContain(ORCHID_URL);
+  });
+
+  test("stop leaves no surviving child", async () => {
+    const pidFile = join(mkdtempSync(join(tmpdir(), "orchid-launch-")), "pid");
+    await startHost({
+      name: "sleeper",
+      command: "sh",
+      args: ["-c", `echo $$ > ${pidFile}; exec sleep 100`],
+    });
+    await until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").trim() !== "");
+    const pid = Number(readFileSync(pidFile, "utf8").trim());
+
+    await host!.stop();
+    host = undefined;
+
+    // Signal 0 probes for existence; a reaped child is gone.
+    expect(() => process.kill(pid, 0)).toThrow();
+  });
+});

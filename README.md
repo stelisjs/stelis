@@ -70,6 +70,20 @@ export default {
   tasks, // record of task() definitions — what may be dispatched
   pipelines: [finishBranch],
   feeders: [githubWatcher],
+  launch: [
+    // commands `orchid start` launches, supervises and streams to the dashboard —
+    // each gets a real PTY and a terminal in the dashboard's launch tab
+    {
+      name: "claude-worker",
+      command: "claude",
+      args: [
+        "--model", "opus",
+        "--effort", "medium",
+        "--permission-mode", "acceptEdits",
+        "/loop 1m /work",
+      ],
+    },
+  ],
   ui: [
     { port: 1235, entrypoint: "event-orchid/dashboard" },
     { port: 1236, entrypoint: "./ui/issues" },
@@ -78,7 +92,13 @@ export default {
 ```
 
 `orchid start` is one Node process: event store, live bus, feeders, pipeline actors, task
-fold, HTTP API, and a Vite dev server per UI entry. The schema is created on first start.
+fold, HTTP API, launched commands, and a Vite dev server per UI entry. The schema is
+created on first start.
+
+Each `launch` entry runs in a real PTY with `ORCHID_URL` injected, restarted per its
+`restart` policy (`"always"`, the default; `"on-failure"`; `"never"`). Launching needs the
+optional dependency `node-pty`, a native module — a project that declares no entries never
+loads it.
 
 ## Golden path: `minimal`
 
@@ -241,6 +261,8 @@ tool.
 | GET    | `/api/tasks/:id/checkpoint` | the claim-phase checkpoint, for a worker that no longer has its `baseSha`                     |
 | GET    | `/api/pipelines`            | pipeline instances and their machine state (memory, not the log)                             |
 | GET    | `/api/feeders`              | feeder health (memory, not the log)                                                          |
+| GET    | `/api/launch`               | launch entry health (memory, not the log)                                                    |
+| WS     | `/api/launch/:name/terminal`| the entry's terminal: scrollback, then live output; input and resize back                    |
 | GET    | `/changes/…`                | the checkpointed file contents a checkpoint event refers to                                  |
 
 Completion is accepted from any non-terminal state — claiming is bookkeeping, not a gate.

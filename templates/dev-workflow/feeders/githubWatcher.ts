@@ -15,8 +15,8 @@ const EVERY_MS = 30_000;
 // Both listings default to 30 per page, which would leave the tail of a longer
 // list permanently unseen — the issues ahead of it stay open and labeled, so they
 // keep filling the page.
-// ponytail: one page of 100, no pagination. Paginate if a repository really keeps
-// more than 100 issues labeled `orchid` open at once.
+// One page of 100, no pagination. Paginate if a repository really keeps more
+// than 100 issues labeled `orchid` open at once.
 const PER_PAGE = 100;
 
 const run = promisify(execFile);

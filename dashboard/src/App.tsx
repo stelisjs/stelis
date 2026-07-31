@@ -11,13 +11,20 @@ import {
   tasksAwaitingAnswers,
   type DashboardState,
 } from "./fold.ts";
-import { useSnapshot, type FeederHealth, type OrphanedOutcome, type PipelineInstance } from "./api.ts";
+import {
+  useSnapshot,
+  type FeederHealth,
+  type LaunchHealth,
+  type OrphanedOutcome,
+  type PipelineInstance,
+} from "./api.ts";
 import { Board } from "./board.tsx";
 import { Questions } from "./questions.tsx";
 import { EventLog } from "./events.tsx";
+import { Launch } from "./launch.tsx";
 import { Feeders, Pipelines } from "./snapshots.tsx";
 
-const TABS = ["board", "questions", "pipelines", "feeders", "events"] as const;
+const TABS = ["board", "questions", "pipelines", "feeders", "launch", "events"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -28,8 +35,14 @@ export function App() {
     pipelines: [],
   });
   const feeders = useSnapshot<{ feeders: FeederHealth[] }>("/api/feeders", { feeders: [] });
+  const launch = useSnapshot<{ launch: LaunchHealth[] }>("/api/launch", { launch: [] });
 
   const [tab, setTab] = useState<Tab>("board");
+  // Terminals connect a WebSocket and an xterm each, so nothing is opened until
+  // the launch tab is first shown; from then on the panel stays mounted (hidden,
+  // not unmounted) so its scrollback survives tab switches.
+  const [launchVisited, setLaunchVisited] = useState(false);
+  if (tab === "launch" && !launchVisited) setLaunchVisited(true);
   // What the event log is filtered to. Set from here so a pipeline can link to
   // the events it produced.
   const [filter, setFilter] = useState("");
@@ -65,6 +78,11 @@ export function App() {
       {tab === "questions" && <Questions state={state} asks={asks} />}
       {tab === "pipelines" && <Pipelines snapshot={pipelines} onShowEvents={showEvents} />}
       {tab === "feeders" && <Feeders snapshot={feeders} />}
+      {launchVisited && (
+        <div style={{ display: tab === "launch" ? undefined : "none" }}>
+          <Launch snapshot={launch} shown={tab === "launch"} />
+        </div>
+      )}
       {tab === "events" && <EventLog state={state} filter={filter} onFilter={setFilter} />}
     </main>
   );

@@ -43,7 +43,15 @@ waiting for the timer.
 
 One claude session can take the work as it appears, instead of one session per task.
 `.claude/commands/work.md` is a single round of it — claim a task, farm the work out to
-a subagent, report the outcome. A shell loop is the scheduler:
+a subagent, report the outcome — and claude code's `/loop` skill repeats it.
+
+`orchid start` already launches that session: the `claude-worker` entry in
+`config.launch` runs
+`claude --model opus --effort medium --permission-mode acceptEdits "/loop 1m /work"`
+in a real terminal, shown on the dashboard's **launch** tab, where its questions can
+be answered by typing into it.
+Delete the entry to schedule workers yourself — for example a shell loop of headless
+rounds:
 
 ```
 while :; do orchid tasks --wait >/dev/null && claude -p "/work" --permission-mode acceptEdits; done
@@ -51,11 +59,9 @@ while :; do orchid tasks --wait >/dev/null && claude -p "/work" --permission-mod
 
 `--wait` blocks until a task is claimable and returns the moment one is, so nothing
 polls and no round is spent on an empty board. Each round is a fresh headless session,
-which is why the loop outlives any of them. The human is still the scheduler — they
-started it and can stop it — but claiming, working and reporting are hands-off.
-
-In one interactive session instead, claude code's `/loop` skill runs the same round:
-`/loop /work`.
+which is why the loop outlives any of them. Either way the human is still the
+scheduler — they started it and can stop it — but claiming, working and reporting are
+hands-off.
 
 ## Layout
 
