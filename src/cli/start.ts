@@ -4,7 +4,7 @@
 
 import { Pool } from "pg";
 import { CheckpointService } from "../checkpoints/checkpoint-service.js";
-import { loadConfig, ConfigError } from "../config/config.js";
+import { assertSingleOrchidCopy, loadConfig, ConfigError } from "../config/config.js";
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
@@ -156,6 +156,8 @@ function reason(err: unknown): string {
 
 async function loadConfigOrExplain(cwd: string) {
   try {
+    // Before the import below, which is where a mismatched copy would come in.
+    assertSingleOrchidCopy(cwd);
     return await loadConfig(cwd);
   } catch (err) {
     if (err instanceof ConfigError) {

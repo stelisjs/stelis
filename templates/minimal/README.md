@@ -39,6 +39,21 @@ pnpm orchid success --task <id> --data '{"line": "…"}'
 The `notes` UI's button emits a `Tick` of its own, which runs the same loop without
 waiting for the timer.
 
+## The worker loop
+
+One claude session can take the work as it appears, instead of one session per task.
+`.claude/commands/work.md` is a single round of it — claim a task, farm the work out to
+a subagent, report the outcome — and claude code's `/loop` skill runs that round on an
+interval:
+
+```
+claude "/loop 1m /work"
+```
+
+An empty round means "nothing yet", not "done", so the loop keeps going and picks up
+whatever the timer feeds it a minute later. The human is still the scheduler — they
+started it and can stop it — but claiming, working and reporting are hands-off.
+
 ## Layout
 
 ```
@@ -48,4 +63,5 @@ tasks/tasks.ts        work items for someone outside the process
 pipelines/            state machines that react to events by dispatching tasks
 feeders/              headless participants bringing outside facts onto the bus
 ui/notes/             a React app: fold the log, emit events back
+.claude/              the /work command, and `orchid …` pre-approved for a session
 ```

@@ -1,9 +1,9 @@
 // Loading a project's `config.ts`: what a project declares to Orchid, and the
 // validation and defaulting that turns it into the registries the runtime uses.
 
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
 import { isFeederDef, type FeederDef } from "../feeders/feeder.js";
@@ -145,6 +145,45 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
     events,
     taskTypeOf: (def) => taskTypes.get(def),
   };
+}
+
+// This copy of the library, from `<package>/dist/config/config.js`.
+const ORCHID_ROOT = resolve(fileURLToPath(new URL("../../", import.meta.url)));
+
+/**
+ * Refuses to run a project's own code under a copy of Orchid other than the one
+ * the project imports. Both copies work alone; mixed, they do not — a pipeline's
+ * actions are registered in one copy's module state and looked up in the other's,
+ * which fails at the first entry action with an error naming none of this. Called
+ * by the commands that load project modules into this process; a command that only
+ * reads the config's port does not care whose copy wrote it.
+ */
+export function assertSingleOrchidCopy(dir: string): void {
+  const project = projectOrchidRoot(dir);
+  if (project === undefined || project === realpathSync(ORCHID_ROOT)) return;
+
+  throw new ConfigError(
+    `This project imports its own copy of event-orchid, and the \`orchid\` running here ` +
+      `is a different one:\n` +
+      `  the project's:  ${project}\n` +
+      `  this command's: ${ORCHID_ROOT}\n` +
+      `A project's pipelines and the runtime that starts them have to be the same copy. ` +
+      `Run the project's own CLI — \`pnpm orchid\` (or \`npx orchid\`) — or drop the ` +
+      `dependency and use a global install alone.`,
+  );
+}
+
+// The copy a bare `event-orchid` import resolves to from `dir`, found the way Node
+// finds it: the nearest `node_modules/event-orchid` at or above it.
+function projectOrchidRoot(dir: string): string | undefined {
+  let at = resolve(dir);
+  for (;;) {
+    const candidate = join(at, "node_modules", "event-orchid");
+    if (existsSync(join(candidate, "package.json"))) return realpathSync(candidate);
+    const parent = dirname(at);
+    if (parent === at) return undefined;
+    at = parent;
+  }
 }
 
 const CONFIG_FILENAMES = ["config.ts", "config.js"];
