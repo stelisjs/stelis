@@ -144,8 +144,11 @@ export class UiHost {
       appName,
       port,
       close: async () => {
-        await closeHttp(server);
+        // Vite first: its HMR socket is an upgraded connection on this server, and
+        // `closeAllConnections` leaves those alone. Closing the port first would
+        // wait for the browser to disconnect; Vite's own close terminates them.
         await (await creating)?.close();
+        await closeHttp(server);
       },
     };
   }

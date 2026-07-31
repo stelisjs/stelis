@@ -129,8 +129,19 @@ test("a UI whose entrypoint does not exist is the only thing that is down", asyn
   expect((await get(ports.items, "/")).status).toBe(200);
 });
 
-// Last: it takes down the server the tests above share.
-test("stopping orchid closes the UI ports", async () => {
+// Last: it takes down the server the tests above share. The open HMR sockets are
+// the point — an upgraded connection is not one `closeAllConnections` reaches, so
+// closing a UI port before Vite has terminated its clients waits for the browser
+// and shutdown never finishes.
+test("stopping orchid closes the UI ports, with browsers still attached", async () => {
+  for (const port of [ports.items, ports.package]) {
+    const socket = new WebSocket(`ws://localhost:${port}/`, "vite-hmr");
+    await new Promise((resolve, reject) => {
+      socket.onopen = resolve;
+      socket.onerror = () => reject(new Error(`no HMR socket on ${port}`));
+    });
+  }
+
   expect(await stopCli(cli)).toBe(0);
 
   await expect(fetch(`http://localhost:${ports.items}/`)).rejects.toThrow();
