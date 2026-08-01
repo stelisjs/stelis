@@ -65,6 +65,14 @@ test("its module graph resolves through the package tree", async () => {
   const react = entry.body.match(/["']([^"']*react-dom[^"']*)["']/)?.[1];
   expect(react, entry.body).toBeDefined();
   expect((await get(react!)).status).toBe(200);
+
+  // So does a dependency only the panels use: what the dashboard imports is a
+  // dependency of orchid, and the project installing it declares none of them.
+  const panels = await get("/src/table.tsx");
+  expect(panels.status).toBe(200);
+  const tanstack = panels.body.match(/["']([^"']*tanstack[^"']*)["']/)?.[1];
+  expect(tanstack, panels.body).toBeDefined();
+  expect((await get(tanstack!)).status).toBe(200);
 });
 
 test("nothing in the serving path is special-cased for it", async () => {

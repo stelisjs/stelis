@@ -3,11 +3,41 @@
 // led to it and everything else in its correlation.
 
 import { useMemo, useState } from "react";
+import {
+  getCoreRowModel,
+  getExpandedRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type SortingState,
+} from "@tanstack/react-table";
 import type { Envelope } from "event-orchid/react";
 import { lineageOf, type DashboardState } from "./fold.ts";
+import { DataTable, useOneExpanded } from "./table.tsx";
 
 // Enough of a payload to tell two events of the same type apart in a row.
 const PREVIEW_LIMIT = 90;
+
+// Newest first: the log is read as a tail.
+const NEWEST_FIRST: SortingState = [{ id: "position", desc: true }];
+
+const COLUMNS: ColumnDef<Envelope>[] = [
+  { accessorKey: "position", header: "#", meta: { className: "count" } },
+  { accessorKey: "type", header: "type", meta: { className: "type" } },
+  { accessorKey: "origin", header: "origin" },
+  {
+    accessorKey: "timestamp",
+    header: "time",
+    cell: ({ row }) => row.original.timestamp.toLocaleTimeString(),
+  },
+  {
+    id: "payload",
+    header: "payload",
+    accessorFn: (event) => preview(event.payload),
+    enableSorting: false,
+    meta: { className: "preview" },
+  },
+];
 
 export interface EventLogProps {
   state: DashboardState;
@@ -18,11 +48,25 @@ export interface EventLogProps {
 }
 
 export function EventLog({ state, filter, onFilter }: EventLogProps) {
-  const [opened, setOpened] = useState<string>();
+  // Filtered before the table sees it: the match runs over the whole envelope,
+  // payload included, rather than over the columns on show.
   const matching = useMemo(
     () => state.events.filter((event) => matches(event, filter)),
     [state.events, filter],
   );
+  const [sorting, setSorting] = useState<SortingState>(NEWEST_FIRST);
+  const [expanded, onExpandedChange] = useOneExpanded();
+  const table = useReactTable({
+    data: matching,
+    columns: COLUMNS,
+    getRowId: (event) => event.id,
+    state: { sorting, expanded },
+    onSortingChange: setSorting,
+    onExpandedChange,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getExpandedRowModel: getExpandedRowModel(),
+  });
 
   return (
     <section data-testid="event-log">
@@ -33,48 +77,12 @@ export function EventLog({ state, filter, onFilter }: EventLogProps) {
         value={filter}
         onChange={(event) => onFilter(event.target.value)}
       />
-      <table>
-        <tbody>
-          {[...matching].reverse().map((event) => (
-            <Row
-              key={event.id}
-              event={event}
-              state={state}
-              opened={opened === event.id}
-              onToggle={() => setOpened(opened === event.id ? undefined : event.id)}
-            />
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        table={table}
+        testId={(row) => `event-${row.original.id}`}
+        expanded={(row) => <Details event={row.original} state={state} />}
+      />
     </section>
-  );
-}
-
-interface RowProps {
-  event: Envelope;
-  state: DashboardState;
-  opened: boolean;
-  onToggle(): void;
-}
-
-function Row({ event, state, opened, onToggle }: RowProps) {
-  return (
-    <>
-      <tr data-testid={`event-${event.id}`} onClick={onToggle} className="event">
-        <td className="count">{event.position}</td>
-        <td className="type">{event.type}</td>
-        <td>{event.origin}</td>
-        <td>{event.timestamp.toLocaleTimeString()}</td>
-        <td className="preview">{preview(event.payload)}</td>
-      </tr>
-      {opened && (
-        <tr>
-          <td colSpan={5}>
-            <Details event={event} state={state} />
-          </td>
-        </tr>
-      )}
-    </>
   );
 }
 

@@ -15,7 +15,6 @@ import {
   useSnapshot,
   type FeederHealth,
   type LaunchHealth,
-  type OrphanedOutcome,
   type PipelineInstance,
 } from "./api.ts";
 import { Questions } from "./questions.tsx";
@@ -60,7 +59,6 @@ export function App() {
 
   const awaiting = useMemo(() => tasksAwaitingAnswers(state), [state]);
   const asks = useMemo(() => openAsks(state), [state]);
-  const orphaned = useMemo(() => orphanedByTask(pipelines.value.pipelines), [pipelines.value]);
 
   return (
     <main>
@@ -85,7 +83,6 @@ export function App() {
         <TaskList
           state={state}
           awaiting={awaiting}
-          orphaned={orphaned}
           pipelines={pipelines.value.pipelines}
           onShowEvents={showEvents}
           onShowSession={showSession}
@@ -107,17 +104,4 @@ export function App() {
       {tab === "events" && <EventLog state={state} filter={filter} onFilter={setFilter} />}
     </main>
   );
-}
-
-// taskId → the outcome of that task that reached no live instance. A pipeline
-// keeps the work and says so; nothing re-delivers it, so the task list has to be
-// where a human notices.
-function orphanedByTask(pipelines: readonly PipelineInstance[]): Map<string, OrphanedOutcome> {
-  const byTask = new Map<string, OrphanedOutcome>();
-  for (const instance of pipelines) {
-    for (const outcome of instance.orphanedOutcomes) {
-      if (outcome.taskId !== undefined) byTask.set(outcome.taskId, outcome);
-    }
-  }
-  return byTask;
 }

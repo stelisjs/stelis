@@ -147,7 +147,31 @@ td {
   vertical-align: top;
 }
 
-tr.event {
+th {
+  border-bottom: 1px solid var(--line);
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+th.sortable:hover {
+  opacity: 1;
+}
+
+.sort {
+  padding-left: 0.25rem;
+}
+
+tr.expandable {
   cursor: pointer;
 }
 

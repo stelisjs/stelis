@@ -1,7 +1,16 @@
 // The two panels that are not a fold: pipeline instances and feeder health, both
 // read from the running process rather than from the log.
 
+import { useMemo, useState } from "react";
+import {
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type SortingState,
+} from "@tanstack/react-table";
 import type { FeederHealth, PipelineInstance, Snapshot } from "./api.ts";
+import { DataTable } from "./table.tsx";
 
 export interface PipelinesProps {
   snapshot: Snapshot<{ pipelines: PipelineInstance[] }>;
@@ -11,59 +20,99 @@ export interface PipelinesProps {
 
 export function Pipelines({ snapshot, onShowEvents }: PipelinesProps) {
   const { pipelines } = snapshot.value;
+  const columns = useMemo<ColumnDef<PipelineInstance>[]>(
+    () => [
+      { accessorKey: "name", header: "pipeline" },
+      {
+        accessorKey: "status",
+        header: "status",
+        cell: ({ row }) => (
+          <span className={`flag ${row.original.status}`} data-testid="pipeline-status">
+            {row.original.status}
+          </span>
+        ),
+      },
+      {
+        id: "state",
+        header: "state",
+        accessorFn: (instance) => stateLabel(instance.stateValue),
+      },
+      {
+        id: "orphaned",
+        header: "",
+        accessorFn: (instance) => instance.orphanedOutcomes.length,
+        cell: ({ row }) =>
+          row.original.orphanedOutcomes.length > 0 && (
+            <span className="flag orphaned" data-testid="pipeline-orphaned">
+              {row.original.orphanedOutcomes.length} orphaned — re-trigger needed
+            </span>
+          ),
+      },
+      {
+        id: "events",
+        header: "",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <button onClick={() => onShowEvents(row.original.pipelineId)}>events</button>
+        ),
+      },
+    ],
+    [onShowEvents],
+  );
+
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const table = useReactTable({
+    data: pipelines,
+    columns,
+    getRowId: (instance) => instance.pipelineId,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+
   return (
     <section data-testid="pipelines">
       <Stale error={snapshot.error} />
       {pipelines.length === 0 && <p>No pipeline instance has started.</p>}
-      <table>
-        <tbody>
-          {pipelines.map((instance) => (
-            <tr key={instance.pipelineId} data-testid={`pipeline-${instance.pipelineId}`}>
-              <td>{instance.name}</td>
-              <td>
-                <span className={`flag ${instance.status}`} data-testid="pipeline-status">
-                  {instance.status}
-                </span>
-              </td>
-              <td>{stateLabel(instance.stateValue)}</td>
-              <td>
-                {instance.orphanedOutcomes.length > 0 && (
-                  <span className="flag orphaned" data-testid="pipeline-orphaned">
-                    {instance.orphanedOutcomes.length} orphaned — re-trigger needed
-                  </span>
-                )}
-              </td>
-              <td>
-                <button onClick={() => onShowEvents(instance.pipelineId)}>events</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable table={table} testId={(row) => `pipeline-${row.original.pipelineId}`} />
     </section>
   );
 }
 
+const FEEDER_COLUMNS: ColumnDef<FeederHealth>[] = [
+  { accessorKey: "name", header: "feeder" },
+  {
+    accessorKey: "status",
+    header: "status",
+    cell: ({ row }) => <span className={`flag ${row.original.status}`}>{row.original.status}</span>,
+  },
+  {
+    accessorKey: "crashes",
+    header: "crashes",
+    cell: ({ row }) => `${row.original.crashes} crashes`,
+  },
+  { accessorKey: "lastError", header: "last error", enableSorting: false },
+];
+
 export function Feeders({ snapshot }: { snapshot: Snapshot<{ feeders: FeederHealth[] }> }) {
   const { feeders } = snapshot.value;
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const table = useReactTable({
+    data: feeders,
+    columns: FEEDER_COLUMNS,
+    getRowId: (feeder) => feeder.name,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+
   return (
     <section data-testid="feeders">
       <Stale error={snapshot.error} />
       {feeders.length === 0 && <p>This project declares no feeders.</p>}
-      <table>
-        <tbody>
-          {feeders.map((feeder) => (
-            <tr key={feeder.name} data-testid={`feeder-${feeder.name}`}>
-              <td>{feeder.name}</td>
-              <td>
-                <span className={`flag ${feeder.status}`}>{feeder.status}</span>
-              </td>
-              <td>{feeder.crashes} crashes</td>
-              <td>{feeder.lastError}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable table={table} testId={(row) => `feeder-${row.original.name}`} />
     </section>
   );
 }

@@ -324,10 +324,6 @@ test("a pipeline abandoned by a restart shows as abandoned, and its late outcome
 
   await waitFor(() => find(node, "pipeline-orphaned") !== null);
   expect(text(node, "pipeline-orphaned")).toContain("re-trigger needed");
-
-  await openTask(node, taskId);
-  await waitFor(() => find(node, "orphaned-flag") !== null);
-  expect(text(node, "orphaned-flag")).toContain("Rebased");
 });
 
 test("a checkpointed task diffs what it changed, from the contents it captured", async () => {

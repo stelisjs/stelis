@@ -1,15 +1,24 @@
-// The task list: every task as one flat table in dispatch order, which is the
-// order a claim would take them in. A row opens into a card carrying what someone
-// would need to pick the work up — the prompt an agent is given, the command that
-// starts it, and, once it is done, what it reported — plus where the work went:
-// the pipeline that dispatched it, and the launch terminal working it when the
-// claim came from one.
+// The task list: every task as one flat table, in dispatch order until a column
+// header is clicked — dispatch order being the order a claim would take them in.
+// A row opens into a card carrying what someone would need to pick the work up —
+// the prompt an agent is given, the command that starts it, and, once it is done,
+// what it reported — plus where the work went: the pipeline that dispatched it,
+// and the launch terminal working it when the claim came from one.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import {
+  getCoreRowModel,
+  getExpandedRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type SortingState,
+} from "@tanstack/react-table";
 import { commandHint, taskPrompt, type TaskState } from "event-orchid/react";
-import type { OrphanedOutcome, PipelineInstance } from "./api.ts";
+import type { PipelineInstance } from "./api.ts";
 import { FileDiff } from "./diff.tsx";
 import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.ts";
+import { DataTable, useOneExpanded } from "./table.tsx";
 
 // The origin a launch-hosted worker claims under: `launch:<entry>`.
 const LAUNCH_ORIGIN = "launch:";
@@ -19,7 +28,6 @@ export interface TaskListProps {
   // Tasks with a question open against them: derived from the asks, not from a
   // status of their own.
   awaiting: ReadonlySet<string>;
-  orphaned: ReadonlyMap<string, OrphanedOutcome>;
   // Live instances, for naming the pipeline a task belongs to.
   pipelines: readonly PipelineInstance[];
   // Sends the event log to the task's pipeline.
@@ -28,114 +36,132 @@ export interface TaskListProps {
   onShowSession(entry: string): void;
 }
 
+// A task and what the row shows beside it, which is what the columns sort on.
+interface ListedTask {
+  task: TaskState;
+  waiting: boolean;
+  pipelineName?: string;
+}
+
 export function TaskList({
   state,
   awaiting,
-  orphaned,
   pipelines,
   onShowEvents,
   onShowSession,
 }: TaskListProps) {
-  const tasks = listedTasks(state);
-  const [opened, setOpened] = useState<string>();
-  const pipelineNames = new Map(pipelines.map((p) => [p.pipelineId, p.name]));
-  return (
-    <section data-testid="tasks">
-      {tasks.length === 0 && <p>No task has been dispatched.</p>}
-      <table>
-        <tbody>
-          {tasks.map((task) => (
-            <TaskRow
-              key={task.taskId}
-              task={task}
-              waiting={awaiting.has(task.taskId)}
-              orphaned={orphaned.get(task.taskId)}
-              checkpoints={state.checkpoints.get(task.taskId) ?? []}
-              pipelineName={
-                task.pipelineId === undefined ? undefined : pipelineNames.get(task.pipelineId)
-              }
-              opened={opened === task.taskId}
-              onToggle={() => setOpened(opened === task.taskId ? undefined : task.taskId)}
-              onShowEvents={onShowEvents}
-              onShowSession={onShowSession}
-            />
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
-}
+  const rows = useMemo<ListedTask[]>(() => {
+    const pipelineNames = new Map(pipelines.map((p) => [p.pipelineId, p.name]));
+    return listedTasks(state).map((task) => ({
+      task,
+      waiting: awaiting.has(task.taskId),
+      pipelineName: task.pipelineId === undefined ? undefined : pipelineNames.get(task.pipelineId),
+    }));
+  }, [state, awaiting, pipelines]);
 
-interface TaskRowProps {
-  task: TaskState;
-  waiting: boolean;
-  orphaned?: OrphanedOutcome;
-  checkpoints: readonly CheckpointEvent[];
-  pipelineName?: string;
-  opened: boolean;
-  onToggle(): void;
-  onShowEvents(query: string): void;
-  onShowSession(entry: string): void;
-}
-
-function TaskRow({
-  task,
-  waiting,
-  orphaned,
-  checkpoints,
-  pipelineName,
-  opened,
-  onToggle,
-  onShowEvents,
-  onShowSession,
-}: TaskRowProps) {
-  return (
-    <>
-      <tr data-testid={`task-row-${task.taskId}`} className="event" onClick={onToggle}>
-        <td>
-          <span className={`flag ${task.status}`}>{task.status}</span>
-        </td>
-        <td className="type">{task.taskType}</td>
-        <td>
-          {task.pipelineId !== undefined && (
+  const columns = useMemo<ColumnDef<ListedTask>[]>(
+    () => [
+      {
+        id: "status",
+        header: "status",
+        accessorFn: ({ task }) => task.status,
+        cell: ({ row }) => (
+          <span className={`flag ${row.original.task.status}`}>{row.original.task.status}</span>
+        ),
+      },
+      {
+        id: "type",
+        header: "task",
+        accessorFn: ({ task }) => task.taskType,
+        meta: { className: "type" },
+      },
+      {
+        id: "pipeline",
+        header: "pipeline",
+        accessorFn: pipelineLabel,
+        cell: ({ row }) => {
+          const { pipelineId } = row.original.task;
+          if (pipelineId === undefined) return null;
+          return (
             <button
               data-testid="task-pipeline"
               onClick={(clicked) => {
                 // The button sits in a row whose click opens the details.
                 clicked.stopPropagation();
-                onShowEvents(task.pipelineId!);
+                onShowEvents(pipelineId);
               }}
             >
-              {pipelineName ?? task.pipelineId.slice(0, 8)}
+              {pipelineLabel(row.original)}
             </button>
-          )}
-        </td>
-        <td>{task.dispatchedAt.toLocaleString()}</td>
-        <td>
-          {waiting && <span className="flag waiting">waiting on a human</span>}{" "}
-          {orphaned !== undefined && <span className="flag orphaned">re-trigger needed</span>}
-        </td>
-      </tr>
-      {opened && (
-        <tr>
-          <td colSpan={5}>
-            <ClaimedBy claimedBy={task.claimedBy} onShowSession={onShowSession} />
-            <TaskCard task={task} waiting={waiting} orphaned={orphaned} checkpoints={checkpoints} />
-          </td>
-        </tr>
-      )}
-    </>
+          );
+        },
+      },
+      {
+        id: "dispatched",
+        header: "dispatched",
+        accessorFn: ({ task }) => task.dispatchedAt,
+        cell: ({ row }) => row.original.task.dispatchedAt.toLocaleString(),
+      },
+      {
+        id: "flags",
+        header: "",
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.waiting && <span className="flag waiting">waiting on a human</span>,
+      },
+    ],
+    [onShowEvents],
   );
+
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [expanded, onExpandedChange] = useOneExpanded();
+  const table = useReactTable({
+    data: rows,
+    columns,
+    getRowId: ({ task }) => task.taskId,
+    state: { sorting, expanded },
+    onSortingChange: setSorting,
+    onExpandedChange,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getExpandedRowModel: getExpandedRowModel(),
+  });
+
+  return (
+    <section data-testid="tasks">
+      {rows.length === 0 && <p>No task has been dispatched.</p>}
+      <DataTable
+        table={table}
+        testId={(row) => `task-row-${row.original.task.taskId}`}
+        expanded={({ original: { task, waiting } }) => (
+          <>
+            <ClaimedBy claimedBy={task.claimedBy} onShowSession={onShowSession} />
+            <TaskCard
+              task={task}
+              waiting={waiting}
+              checkpoints={state.checkpoints.get(task.taskId) ?? []}
+            />
+          </>
+        )}
+      />
+    </section>
+  );
+}
+
+// What the pipeline column shows and sorts by: the instance's name once there is
+// one to read, and enough of the id to tell two apart until then.
+function pipelineLabel({ task, pipelineName }: ListedTask): string {
+  if (task.pipelineId === undefined) return "";
+  return pipelineName ?? task.pipelineId.slice(0, 8);
 }
 
 interface TaskCardProps {
   task: TaskState;
   waiting: boolean;
-  orphaned?: OrphanedOutcome;
   checkpoints: readonly CheckpointEvent[];
 }
 
-function TaskCard({ task, waiting, orphaned, checkpoints }: TaskCardProps) {
+function TaskCard({ task, waiting, checkpoints }: TaskCardProps) {
   return (
     <article className="card" data-testid={`task-${task.taskId}`}>
       <header>
@@ -148,12 +174,6 @@ function TaskCard({ task, waiting, orphaned, checkpoints }: TaskCardProps) {
           waiting on a human — see Questions
         </p>
       )}
-      {orphaned && (
-        <p className="flag orphaned" data-testid="orphaned-flag">
-          re-trigger needed — {orphaned.type} reached no live pipeline instance
-        </p>
-      )}
-
       <Copyable label="input" text={JSON.stringify(task.input, null, 2)} />
 
       {task.status === "pending" && (
