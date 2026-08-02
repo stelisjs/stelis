@@ -7,23 +7,30 @@
 // progress output. `node-pty` is an optional dependency, imported only when a
 // project declares entries, so a machine without build tools still boots a
 // project that declares none.
+//
+// Spawning and killing are the shared PTY unit's: an entry's `command` is one
+// shell string, and shutdown signals the group. What lives here is the
+// supervision around that — restart policy, health, scrollback.
 
 import { chmodSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import type { IPty } from "node-pty";
 import { DEFAULT_BACKOFF, sleep, type FeederBackoff } from "../feeders/feeder-host.js";
+import { killProcessGroup, spawnShellPty } from "../pty/shell-pty.js";
 
 // One entry in `config.launch`.
 export interface LaunchEntry {
   name: string;
+  // One shell string, written the way it would be typed — `pnpm tsc --watch`,
+  // `DATABASE_URL=$ORCHID_DB pnpm migrate`. Shutdown signals the process group,
+  // so a compound command whose last program wants a graceful SIGTERM should
+  // `exec` it (`setup && exec worker`).
   command: string;
-  args?: string[];
   // Relative to the project root, or absolute. Not decoration: `orchid claim`
   // reads git context from its cwd, so this is what decides which repository's
   // tasks a worker takes.
   cwd?: string;
-  env?: Record<string, string>;
   // "always" for a loop that should not stay down, "on-failure" for a command
   // whose clean exit means it finished, "never" for a one-shot.
   restart?: "always" | "on-failure" | "never";
@@ -57,10 +64,6 @@ export class LaunchError extends Error {
 // byte buffer can cut an escape sequence in half, so whole oldest chunks are
 // dropped instead, capped on their total size.
 const SCROLLBACK_MAX_BYTES = 256 * 1024;
-
-// What a PTY starts as until a terminal tells it otherwise via `resize`.
-const DEFAULT_COLS = 80;
-const DEFAULT_ROWS = 24;
 
 // The restart delay after a first exit, the cap it doubles up to, and how long
 // an entry has to run before the next exit starts the sequence over — the
@@ -151,17 +154,18 @@ export class LaunchHost {
     );
   }
 
-  // Terminates every child and waits for its loop to leave: SIGTERM first, so a
-  // worker can report the task it holds, SIGKILL for whatever remains.
+  // Terminates every entry's process group and waits for its loop to leave:
+  // SIGTERM first, so a worker can report the task it holds, SIGKILL for
+  // whatever remains.
   async stop(): Promise<void> {
     this.#controller?.abort();
     this.#controller = undefined;
     const loops = this.#loops;
     this.#loops = [];
 
-    for (const state of this.#states.values()) kill(state.pty, "SIGTERM");
+    for (const state of this.#states.values()) killProcessGroup(state.pty, "SIGTERM");
     const hardKill = setTimeout(() => {
-      for (const state of this.#states.values()) kill(state.pty, "SIGKILL");
+      for (const state of this.#states.values()) killProcessGroup(state.pty, "SIGKILL");
     }, this.#options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS);
     await Promise.all(loops);
     clearTimeout(hardKill);
@@ -253,9 +257,10 @@ export class LaunchHost {
     health.status = "stopped";
   }
 
-  // One run of the command, resolving with its exit code. A command that cannot
-  // even be spawned reads as a failed run, so `on-failure` retries it and a
-  // typo'd `command` does not take the host's loop down.
+  // One run of the command, resolving with its exit code. A PTY that cannot be
+  // spawned at all reads as a failed run, so `on-failure` retries it and a
+  // broken node-pty does not take the host's loop down; a command naming a
+  // program that does not exist is the shell's own 127 exit.
   async #run(
     state: EntryState,
     pty: typeof import("node-pty"),
@@ -264,18 +269,18 @@ export class LaunchHost {
     const { entry, health } = state;
     let proc: IPty;
     try {
-      proc = pty.spawn(entry.command, [...(entry.args ?? [])], {
-        name: "xterm-256color",
-        cols: DEFAULT_COLS,
-        rows: DEFAULT_ROWS,
-        cwd: entry.cwd === undefined ? this.#options.projectRoot : resolve(this.#options.projectRoot, entry.cwd),
+      proc = spawnShellPty(pty, {
+        command: entry.command,
+        cwd:
+          entry.cwd === undefined
+            ? this.#options.projectRoot
+            : resolve(this.#options.projectRoot, entry.cwd),
         env: {
           ...process.env,
           ORCHID_URL: orchidUrl,
           // A claim made from inside this entry records where it came from, so
           // the dashboard can link a running task back to this terminal.
           ORCHID_CLAIM_ORIGIN: `launch:${entry.name}`,
-          ...entry.env,
         } as Record<string, string>,
       });
     } catch (err) {
@@ -335,16 +340,6 @@ function restoreSpawnHelperBit(): void {
     if ((statSync(helper).mode & 0o111) === 0) chmodSync(helper, 0o755);
   } catch {
     // No helper to fix.
-  }
-}
-
-// A PTY that already exited throws on a second kill; racing SIGKILL against a
-// clean exit is expected, not an error.
-function kill(pty: IPty | undefined, signal: string): void {
-  try {
-    pty?.kill(signal);
-  } catch {
-    // Already gone.
   }
 }
 

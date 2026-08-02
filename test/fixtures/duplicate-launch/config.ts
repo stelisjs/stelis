@@ -7,7 +7,7 @@ export default {
   db: "postgres://orchid:orchid@localhost:5432/orchid",
   events: { Ping },
   launch: [
-    { name: "worker", command: "sleep", args: ["1"] },
-    { name: "worker", command: "sleep", args: ["2"] },
+    { name: "worker", command: "sleep 1" },
+    { name: "worker", command: "sleep 2" },
   ],
 } satisfies OrchidConfig;

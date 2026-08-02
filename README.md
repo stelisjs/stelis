@@ -75,13 +75,8 @@ export default {
     // each gets a real PTY and a terminal in the dashboard's launch tab
     {
       name: "claude-worker",
-      command: "claude",
-      args: [
-        "--model", "opus",
-        "--effort", "medium",
-        "--permission-mode", "acceptEdits",
-        "/loop 1m /work",
-      ],
+      command:
+        "claude --model opus --effort medium --permission-mode acceptEdits '/loop 1m /work'",
     },
   ],
   ui: [
@@ -99,6 +94,11 @@ Each `launch` entry runs in a real PTY with `ORCHID_URL` injected, restarted per
 `restart` policy (`"always"`, the default; `"on-failure"`; `"never"`). Launching needs the
 optional dependency `node-pty`, a native module — a project that declares no entries never
 loads it.
+
+`command` is one shell string, run through `sh -c`: pipes, redirections and inline
+`FOO=bar` assignments all work as typed. Shutdown signals the entry's whole process group
+(SIGTERM, then SIGKILL), so nothing outlives `orchid start` — a compound command whose
+last program wants a graceful SIGTERM should `exec` it (`setup && exec worker`).
 
 ### `prompt`
 

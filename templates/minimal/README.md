@@ -47,7 +47,7 @@ a subagent, report the outcome — and claude code's `/loop` skill repeats it.
 
 `orchid start` already launches that session: the `claude-worker` entry in
 `config.launch` runs
-`claude --model opus --effort medium --permission-mode acceptEdits "/loop 1m /work"`
+`claude --model opus --effort medium --permission-mode acceptEdits '/loop 1m /work'`
 in a real terminal, shown on the dashboard's **launch** tab, where its questions can
 be answered by typing into it.
 Delete the entry to schedule workers yourself — for example a shell loop of headless

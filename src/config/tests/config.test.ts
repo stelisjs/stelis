@@ -83,6 +83,16 @@ describe("loadConfig", () => {
     );
   });
 
+  // The rewrite into one shell string is mechanical, so the error performs it.
+  test("rejects a launch entry with args or env, folded into one command string", async () => {
+    await expect(loadConfig(fixture("legacy-launch"))).rejects.toThrow(
+      /"args" and "env" are gone/,
+    );
+    await expect(loadConfig(fixture("legacy-launch"))).rejects.toThrow(
+      /command: "NODE_OPTIONS='--max-old-space-size=4096 --enable-source-maps' pnpm tsc --watch"/,
+    );
+  });
+
   test("rejects duplicate event names", async () => {
     await expect(loadConfig(fixture("duplicate-events"))).rejects.toThrow(
       /[Dd]uplicate event name/,

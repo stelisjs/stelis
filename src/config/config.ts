@@ -70,14 +70,21 @@ const configSchema = z.object({
   // terminal is addressed, so two entries must not share one.
   launch: z
     .array(
-      z.object({
-        name: z.string().min(1, { error: 'each entry in "launch" needs a "name".' }),
-        command: z.string().min(1, { error: 'each entry in "launch" needs a "command".' }),
-        args: z.array(z.string()).optional(),
-        cwd: z.string().optional(),
-        env: z.record(z.string(), z.string()).optional(),
-        restart: z.enum(["always", "on-failure", "never"]).optional(),
-      }),
+      // Loose so `args` and `env` reach the check below rather than being
+      // stripped: an entry written the old way has to fail, not half-run.
+      z
+        .looseObject({
+          name: z.string().min(1, { error: 'each entry in "launch" needs a "name".' }),
+          command: z.string().min(1, { error: 'each entry in "launch" needs a "command".' }),
+          cwd: z.string().optional(),
+          restart: z.enum(["always", "on-failure", "never"]).optional(),
+        })
+        .check((ctx) => {
+          const legacy = legacyLaunchEntryError(ctx.value);
+          if (legacy) {
+            ctx.issues.push({ code: "custom", message: legacy, input: ctx.value });
+          }
+        }),
     )
     .default([])
     .check((ctx) => {
@@ -104,6 +111,41 @@ const configSchema = z.object({
     )
     .default([]),
 });
+
+// `args` and `env` were how a launch entry passed arguments and set variables
+// back when it spawned without a shell. The rewrite into one `command` string is
+// mechanical, so the error performs it: variables become the assignment prefix a
+// shell reads them as, arguments become words.
+function legacyLaunchEntryError(entry: Record<string, unknown>): string | undefined {
+  const props = (["args", "env"] as const).filter((prop) => entry[prop] !== undefined);
+  if (props.length === 0) return undefined;
+
+  const env =
+    typeof entry.env === "object" && entry.env !== null ? Object.entries(entry.env) : [];
+  const args = Array.isArray(entry.args) ? entry.args : [];
+  const folded = [
+    ...env.map(([name, value]) => `${name}=${shellWord(String(value))}`),
+    ...(typeof entry.command === "string" ? [entry.command] : []),
+    ...args.map((arg) => shellWord(String(arg))),
+  ].join(" ");
+
+  const named = typeof entry.name === "string" ? ` "${entry.name}"` : "";
+  return (
+    `each entry in "launch" takes one shell string in "command"; ` +
+    `${props.map((prop) => `"${prop}"`).join(" and ")} ` +
+    `${props.length === 1 ? "is" : "are"} gone. ` +
+    `Write entry${named} as: command: ${JSON.stringify(folded)}`
+  );
+}
+
+// Bare where a shell would take the word as-is, single-quoted where it would
+// not: the folded command is read by a human, and `'--watch'` reads as a mistake.
+const BARE_SHELL_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;
+
+function shellWord(word: string): string {
+  if (BARE_SHELL_WORD.test(word)) return word;
+  return `'${word.replaceAll("'", `'\\''`)}'`;
+}
 
 export interface LoadedConfig {
   config: ResolvedOrchidConfig;

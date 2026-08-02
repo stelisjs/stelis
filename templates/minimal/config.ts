@@ -18,21 +18,14 @@ export default {
   feeders: [timer],
   launch: [
     // The worker: one claude session that claims a task every minute
-    // (`/loop 1m /work`, see .claude/commands/work.md). It runs in a real
-    // terminal on the dashboard's launch tab — watch it, type into it. Delete
-    // this entry to bring your own sessions instead.
+    // (`/loop 1m /work`, see .claude/commands/work.md). `command` is one shell
+    // string, run the way you would type it. It runs in a real terminal on the
+    // dashboard's launch tab — watch it, type into it. Delete this entry to
+    // bring your own sessions instead.
     {
       name: "claude-worker",
-      command: "claude",
-      args: [
-        "--model",
-        "opus",
-        "--effort",
-        "medium",
-        "--permission-mode",
-        "acceptEdits",
-        "/loop 1m /work",
-      ],
+      command:
+        "claude --model opus --effort medium --permission-mode acceptEdits '/loop 1m /work'",
     },
   ],
   ui: [
