@@ -66,7 +66,7 @@ run through the system.
 ### Tasks
 
 **Task**:
-An external work item: a contract (input schema plus Outcome events) that some outside
+An external work item: a contract (input schema, Outcome events, Prompt) that some outside
 process fulfills. Never code orchid executes itself.
 _Avoid_: job, handler
 
@@ -78,6 +78,12 @@ _Avoid_: variant, subtask
 **Claim**:
 Atomically taking responsibility for a pending Task. Bookkeeping, not a gate — completion
 is accepted from any non-terminal state.
+
+**Prompt**:
+What a claimed Task tells its worker, written by the Task itself and carried in the Claim.
+Every Task has one; orchid contributes no wording to it. Not binding: the Task requires an
+Outcome, never a particular way of asking for it.
+_Avoid_: instructions, template
 
 **System task**:
 A Task the framework defines and registers itself, under the reserved `orchid.*`

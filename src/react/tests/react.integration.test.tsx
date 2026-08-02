@@ -45,6 +45,7 @@ const rename = task({
   input: z.object({ name: z.string() }),
   onSuccess: Renamed,
   onFail: RenameFailed,
+  prompt: ({ input }) => `Rename ${input.name}.`,
 });
 
 const registry = buildEventRegistry({ ...orchidEvents, ItemAdded, Renamed, RenameFailed });

@@ -27,10 +27,18 @@ const Boom = event("Boom", z.object({}));
 const Later = event("Later", z.object({}));
 const Rogue = event("Rogue", z.object({}));
 
-const rebase = task({ input: branch, onSuccess: Rebased, onFail: RebaseFailed });
-const lint = task({ input: branch, onSuccess: Linted, onFail: LintFailed });
+// Nothing in this suite reads a prompt.
+const say = (what: string) => () => what;
+
+const rebase = task({ input: branch, onSuccess: Rebased, onFail: RebaseFailed, prompt: say("rebase") });
+const lint = task({ input: branch, onSuccess: Linted, onFail: LintFailed, prompt: say("lint") });
 // Deliberately left out of `tasks`, so dispatching it rejects.
-const unregistered = task({ input: branch, onSuccess: Linted, onFail: LintFailed });
+const unregistered = task({
+  input: branch,
+  onSuccess: Linted,
+  onFail: LintFailed,
+  prompt: say("unregistered"),
+});
 
 const tasks = { rebase, lint };
 

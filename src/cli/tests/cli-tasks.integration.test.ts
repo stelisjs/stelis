@@ -266,6 +266,34 @@ describe("integration: orchid claim", () => {
     expect(third.output).toContain("no pending task");
   });
 
+  test("prints the task definition's own prompt", async () => {
+    const taskId = await seedPendingTask(pool, "groom", { repo: "web" });
+    await startWithServer();
+
+    const claimed = await orchid(["claim"]);
+
+    expect(claimed.code).toBe(0);
+    expect(claimed.output).toContain(`claimed ${taskId}  groom`);
+    expect(claimed.output).toContain("Groom web the way this project grooms.");
+    expect(claimed.output).toContain(`orchid success --task ${taskId}`);
+    // Only what the prompt said: nothing appends the input the task did not read.
+    expect(claimed.output).not.toContain(`"repo": "web"`);
+  });
+
+  test("the prompt endpoint shows what a claim of the same task would carry", async () => {
+    const taskId = await seedPendingTask(pool, "groom", { repo: "web" });
+    await startWithServer();
+
+    const shown = (await (await api(`/api/tasks/${taskId}/prompt`)).json()) as { prompt: string };
+    const claimed = await orchid(["claim", taskId]);
+
+    expect(shown.prompt).toContain("Groom web the way this project grooms.");
+    expect(claimed.output).toContain(shown.prompt);
+
+    const unknown = await api(`/api/tasks/${taskId}-nope/prompt`);
+    expect(unknown.status).toBe(404);
+  });
+
   test("claims a task named by id, and refuses one that is not pending", async () => {
     const oldestId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
     const namedId = await seedPendingTask(pool, "chore", { prompt: "Tidy the changelog." });
@@ -306,9 +334,8 @@ describe("integration: orchid claim", () => {
     const named = await orchid(["claim", "--type", "orchid.ask"]);
     expect(named.code).toBe(0);
     expect(named.output).toContain(`claimed ${askId}  orchid.ask`);
-    // A task carrying no instructions of its own is printed whole, since nothing
-    // else says what it is.
-    expect(named.output).toContain(`"parentTaskId": "${parentId}"`);
+    expect(named.output).toContain(`Task ${parentId} is waiting on answers`);
+    expect(named.output).toContain("keep: keep both sides?");
   });
 
   test("filters by the checkout's owner, repo and branch", async () => {

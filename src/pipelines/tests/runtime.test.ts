@@ -23,6 +23,7 @@ const rebase = task({
   input: z.object({ owner: z.string(), repo: z.string() }),
   onSuccess: Rebased,
   onFail: Failed,
+  prompt: ({ input }) => `Rebase ${input.owner}/${input.repo}.`,
 });
 
 // Deliberately left out of the registry below.
@@ -30,6 +31,7 @@ const unregistered = task({
   input: z.object({ n: z.number() }),
   onSuccess: Rebased,
   onFail: Failed,
+  prompt: () => "unregistered",
 });
 
 const taskTypes = new Map<TaskDef, string>([[rebase, "rebase"]]);

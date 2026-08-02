@@ -25,6 +25,16 @@ export const askTask = task({
   }),
   onSuccess: AskAnswered,
   onFail: AskAbandoned,
+  // A human normally reaches an ask through `orchid answer` or the dashboard
+  // rather than by reading this, but an ask is an ordinary task and an ordinary
+  // task says what its work is.
+  prompt: ({ taskId, input }) =>
+    [
+      `Task ${input.parentTaskId} is waiting on answers to these questions:`,
+      ...Object.entries(input.questions).map(([key, question]) => `  ${key}: ${question}`),
+      "",
+      `Answer them with: orchid answer ${taskId} --${"<key>"}="…"`,
+    ].join("\n"),
 });
 
 // Reserved task type → definition, for every system task. Resolvable without the

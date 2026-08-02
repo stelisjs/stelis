@@ -3,14 +3,14 @@
 // submitting it completes the ask — answering is completing a task.
 //
 // The background to a question is derived, never carried on the ask: the same
-// projection already holds the parent task's input and prompt, what it has done
-// so far, and every earlier question and answer. All of it is shown beside the
-// form so the asker does not have to restate it.
+// projection already holds the parent task's input, what it has done so far, and
+// every earlier question and answer. All of it is shown beside the form so the
+// asker does not have to restate it.
 
 import { useState } from "react";
-import { taskPrompt, useOrchid } from "event-orchid/react";
+import { useOrchid } from "event-orchid/react";
 import { asksFor, type Ask, type DashboardState } from "./fold.ts";
-import { reason } from "./api.ts";
+import { reason, useTaskPrompt } from "./api.ts";
 
 export function Questions({ state, asks }: { state: DashboardState; asks: readonly Ask[] }) {
   if (asks.length === 0) {
@@ -87,6 +87,12 @@ function AskForm({ ask, state }: { ask: Ask; state: DashboardState }) {
   );
 }
 
+// The one part of the background the projection cannot derive.
+function ParentPrompt({ taskId }: { taskId: string }) {
+  const { prompt, error } = useTaskPrompt(taskId);
+  return <pre data-testid="ask-parent-prompt">{prompt ?? error ?? "loading…"}</pre>;
+}
+
 // Everything the projection already knows about the task that asked.
 function Background({ ask, state }: { ask: Ask; state: DashboardState }) {
   const parent = state.tasks.get(ask.parentTaskId);
@@ -113,7 +119,7 @@ function Background({ ask, state }: { ask: Ask; state: DashboardState }) {
 
       <details className="copyable">
         <summary>the prompt it is working from</summary>
-        <pre data-testid="ask-parent-prompt">{taskPrompt(parent)}</pre>
+        <ParentPrompt taskId={parent.taskId} />
       </details>
 
       {earlier.length > 0 && (

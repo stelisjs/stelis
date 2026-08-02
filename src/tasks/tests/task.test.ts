@@ -10,6 +10,7 @@ const shipOrder = task({
   input: z.object({ orderId: z.string(), amount: z.number() }),
   onSuccess: Shipped,
   onFail: Failed,
+  prompt: ({ input }) => `Ship order ${input.orderId}.`,
 });
 
 afterEach(() => {
@@ -17,10 +18,13 @@ afterEach(() => {
 });
 
 describe("definition", () => {
-  test("carries the input schema and outcome events", () => {
+  test("carries the input schema, the outcome events and the prompt", () => {
     expect(shipOrder.input).toBeDefined();
     expect(shipOrder.onSuccess).toBe(Shipped);
     expect(shipOrder.onFail).toBe(Failed);
+    expect(
+      shipOrder.prompt({ taskId: "t-1", taskType: "shipOrder", input: { orderId: "o1", amount: 1 } }),
+    ).toBe("Ship order o1.");
   });
 });
 
@@ -43,6 +47,7 @@ describe("dispatch", () => {
       input: z.object({ orderId: z.string(), amount: z.number().default(1) }),
       onSuccess: Shipped,
       onFail: Failed,
+      prompt: () => "ship it",
     });
     withDefault({ orderId: "o1" });
 

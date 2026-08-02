@@ -6,7 +6,7 @@ import { parseFlags } from "./args.js";
 import { checkpointClaim, checkpointingEnabled, type CheckpointFlag } from "./checkpoint.js";
 import { claimBody, taskFilters } from "./filters.js";
 import { inferGitContext } from "./git-context.js";
-import { taskPrompt, type TaskSnapshot } from "./prompt.js";
+import type { ClaimedTask } from "../tasks/task-service.js";
 import { ApiError, CliError, EXIT_NO_PENDING_TASK, request, resolveBaseUrl } from "./shared.js";
 
 export interface ClaimOptions {
@@ -23,7 +23,7 @@ export async function claim(tokens: readonly string[], options: ClaimOptions = {
 
   console.log(`claimed ${claimed.taskId}  ${claimed.taskType}`);
   console.log("");
-  console.log(taskPrompt(claimed));
+  console.log(claimed.prompt);
 }
 
 /**
@@ -35,7 +35,7 @@ export async function claimTask(
   command: string,
   tokens: readonly string[],
   options: ClaimOptions = {},
-): Promise<TaskSnapshot> {
+): Promise<ClaimedTask> {
   const { positionals, flags } = parseFlags(tokens);
   if (positionals.length > 1) {
     throw new CliError(
@@ -53,9 +53,9 @@ export async function claimTask(
   const checkpointing = await checkpointingEnabled(options.codeCheckpoint);
   const baseUrl = await resolveBaseUrl(options.server);
 
-  let claimed: TaskSnapshot | undefined;
+  let claimed: ClaimedTask | undefined;
   try {
-    claimed = await request<TaskSnapshot>(baseUrl, "/api/tasks/claim", {
+    claimed = await request<ClaimedTask>(baseUrl, "/api/tasks/claim", {
       method: "POST",
       // ORCHID_CLAIM_ORIGIN is what a supervisor sets so the claim event says
       // where the worker runs — the launch host sets `launch:<entry>`.

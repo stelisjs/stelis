@@ -49,11 +49,21 @@ const rebase = task({
   input: z.object({ branch: z.string(), prompt: z.string() }),
   onSuccess: Rebased,
   onFail: RebaseFailed,
+  prompt: ({ taskId, input }) =>
+    `${input.prompt}\n\nFinish with: orchid success --task ${taskId} --data '{"onto": "…"}'`,
+});
+
+// Wording the browser can only learn from the server.
+const groom = task({
+  input: z.object({ branch: z.string() }),
+  onSuccess: Rebased,
+  onFail: RebaseFailed,
+  prompt: ({ input }) => `Groom ${input.branch} the project's way.`,
 });
 
 const registry = buildEventRegistry({ ...orchidEvents, Rebased, RebaseFailed });
-const taskRegistry = buildTaskRegistry({ rebase });
-const tasks = bindTasks({ rebase }, { origin: "test" });
+const taskRegistry = buildTaskRegistry({ rebase, groom });
+const tasks = bindTasks({ rebase, groom }, { origin: "test" });
 
 let schema: string;
 let log: EventLog;
@@ -180,6 +190,8 @@ async function openTask(node: Mounted, taskId: string): Promise<void> {
   await waitFor(() => find(node, `task-row-${taskId}`) !== null);
   await click(find(node, `task-row-${taskId}`));
   await waitFor(() => find(node, `task-${taskId}`) !== null);
+  // A pending row fetches its prompt as it opens.
+  await waitFor(() => text(node, "prompt") !== "loading…");
 }
 
 test("a pending task shows the prompt an agent gets and the command that takes it", async () => {
@@ -194,6 +206,17 @@ test("a pending task shows the prompt an agent gets and the command that takes i
   expect(text(node, "prompt")).toContain(`orchid success --task ${taskId}`);
 });
 
+test("a task shows the prompt its own definition writes", async () => {
+  await startOrchid();
+  const { taskId } = (await tasks.groom({ branch: "feat" })) as { taskId: string };
+  await waitFor(() => taskBoard.get(taskId) !== undefined);
+
+  const node = await openDashboard();
+  await openTask(node, taskId);
+
+  expect(text(node, "prompt")).toBe("Groom feat the project's way.");
+});
+
 test("the tasks tab lists every task flat, and a row opens into the claim's session", async () => {
   await startOrchid();
   const taskId = await dispatchRebase();
@@ -203,6 +226,7 @@ test("the tasks tab lists every task flat, and a row opens into the claim's sess
   expect(text(node, `task-row-${taskId}`)).toContain("pending");
   expect(text(node, `task-row-${taskId}`)).toContain("rebase");
   await click(find(node, `task-row-${taskId}`));
+  await waitFor(() => text(node, "prompt") !== "loading…");
 
   // A claim from a launched worker, as `orchid claim` sends it with
   // ORCHID_CLAIM_ORIGIN set: the origin names the entry the worker runs in.
@@ -255,7 +279,7 @@ test("two questions arrive as one form, and answering it releases the waiting as
   expect(forms[0]!.querySelectorAll("input")).toHaveLength(2);
   // The background a human needs is derived, not restated by the asker.
   expect(text(node, "ask-background")).toContain(taskId);
-  expect(text(node, "ask-parent-prompt")).toContain("Rebase the branch onto main.");
+  await waitFor(() => text(node, "ask-parent-prompt").includes("Rebase the branch onto main."));
 
   await type(find(node, "answer-base"), "main");
   await type(find(node, "answer-force"), "no");

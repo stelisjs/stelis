@@ -96,6 +96,40 @@ export function useSnapshot<T>(path: string, initial: T): Snapshot<T> {
   return snapshot;
 }
 
+export interface TaskPrompt {
+  prompt?: string;
+  error?: string;
+}
+
+/**
+ * What a claim of this task would tell its worker. Fetched once rather than
+ * polled: a task's input is fixed at dispatch, so its prompt never changes.
+ */
+export function useTaskPrompt(taskId: string): TaskPrompt {
+  const client = useOrchidClient();
+  const [state, setState] = useState<TaskPrompt>({});
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({});
+    void (async () => {
+      try {
+        const path = `/api/tasks/${encodeURIComponent(taskId)}/prompt`;
+        const response = await fetch(`${client.url}${path}`, { signal: controller.signal });
+        const body: unknown = await response.json().catch(() => undefined);
+        if (!response.ok) throw new Error(failure(response, body));
+        setState({ prompt: (body as { prompt: string }).prompt });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setState({ error: reason(err) });
+      }
+    })();
+    return () => controller.abort();
+  }, [client, taskId]);
+
+  return state;
+}
+
 // A checkpoint's captured file contents. A ref the checkpoint does not carry —
 // a file that did not exist on that side — is the empty string.
 export async function fetchContents(
@@ -111,4 +145,11 @@ export async function fetchContents(
 
 export function reason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+// The server's own message where there is one: a broken task `prompt` names the
+// definition at fault, and "500 Internal Server Error" would lose it.
+function failure(response: Response, body: unknown): string {
+  const message = (body as { error?: { message?: string } } | undefined)?.error?.message;
+  return message ?? `${response.status} ${response.statusText}`;
 }

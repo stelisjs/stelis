@@ -5,6 +5,7 @@
 import {
   CompletionValidationError,
   NoPendingTask,
+  PromptRenderError,
   TaskAlreadyTerminal,
   UnknownTask,
   UnregisteredTaskType,
@@ -20,7 +21,7 @@ import {
 import { askTask, ASK_TASK_TYPE } from "../orchidTasks.js";
 import { isTerminal } from "./task-board.js";
 import type { TaskBoard, TaskState, WarningHook } from "./task-board.js";
-import { dispatchTask, isReservedTaskType, type TaskDef } from "./task.js";
+import { dispatchTask, isReservedTaskType, type TaskDef, type TaskSnapshot } from "./task.js";
 
 // Resolves a task type back to its definition so the service can reach the
 // input and outcome (`onSuccess`/`onFail`) schemas. The reverse of the runtime's
@@ -61,10 +62,9 @@ export interface ClaimRequest extends TaskQuery {
 // The snapshot handed to a worker on a successful claim. Worker instructions
 // travel as ordinary input fields, so `input` carries a task's `prompt` and
 // `context` and an ask's questions alike.
-export interface ClaimedTask {
-  taskId: string;
-  taskType: string;
-  input: Record<string, unknown>;
+export interface ClaimedTask extends TaskSnapshot {
+  // What to tell the worker, from the task's own `prompt`.
+  prompt: string;
 }
 
 export interface WaitOptions {
@@ -170,6 +170,10 @@ export class TaskService {
       task = selected;
     }
 
+    // Before the claim is recorded: a `prompt` that throws must not leave a task
+    // claimed with nobody able to be told what the work is.
+    const prompt = this.#promptFor(task);
+
     await this.#log.append(TaskClaimed.create({ taskId: task.taskId }), {
       origin: request.origin ?? SERVICE_ORIGIN,
       taskId: task.taskId,
@@ -182,7 +186,34 @@ export class TaskService {
       taskId: task.taskId,
       taskType: task.taskType,
       input: task.input,
+      prompt,
     };
+  }
+
+  /**
+   * The prompt a claim of `taskId` would carry, for a reader that is not claiming
+   * it. Throws {@link UnknownTask} for a task the log has never seen.
+   */
+  promptOf(taskId: string): string {
+    const task = this.#board.get(taskId);
+    if (task === undefined) throw new UnknownTask(taskId);
+    return this.#promptFor(task);
+  }
+
+  // A type with no definition has no prompt to run, the same way it has no
+  // outcome schema to validate against.
+  #promptFor(task: TaskSnapshot): string {
+    const def = this.#registry.taskDefOf(task.taskType);
+    if (def === undefined) throw new UnregisteredTaskType(task.taskType);
+    try {
+      return def.prompt({
+        taskId: task.taskId,
+        taskType: task.taskType,
+        input: task.input,
+      });
+    } catch (cause) {
+      throw new PromptRenderError(task.taskType, cause);
+    }
   }
 
   // Tasks passing both filters, in FIFO order. Strict and lenient fields are

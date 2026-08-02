@@ -287,6 +287,12 @@ describe("integration: orchid claude", () => {
     ...env,
   });
 
+  async function openedPrompt(): Promise<string> {
+    const recorded = await readFile(argvFile(), "utf8");
+    expect(recorded.split("\n")[0]).toBe("argc=1");
+    return recorded.slice(recorded.indexOf("\n") + 1);
+  }
+
   test("claims a task and opens a session on the generated prompt", async () => {
     const taskId = await seedRebase("Rebase web onto main.");
     await startWithServer();
@@ -296,15 +302,31 @@ describe("integration: orchid claude", () => {
     expect(opened.output).toContain(`claimed ${taskId}  rebase`);
 
     // Everything a session needs, as one initial prompt.
-    const recorded = await readFile(argvFile(), "utf8");
-    const prompt = recorded.slice(recorded.indexOf("\n") + 1);
-    expect(recorded.split("\n")[0]).toBe("argc=1");
+    const prompt = await openedPrompt();
     expect(prompt).toContain("Rebase web onto main.");
-    expect(prompt).toContain(`"repo": "web"`);
+    expect(prompt).toContain("Repository web, branch feature-x.");
     expect(prompt).toContain(taskId);
     expect(prompt).toContain(`orchid ask --task ${taskId}`);
     expect(prompt).toContain("orchid wait <ask-id>");
     expect(prompt).toContain(`orchid success --task ${taskId}`);
+  });
+
+  // A session run from a repository with no config of its own still gets the
+  // project's wording, because the claim carried it.
+  test("opens the session on the prompt the claim response carried", async () => {
+    const taskId = await seedPendingTask(pool, "groom", { repo: "web" });
+    await startWithServer();
+
+    const opened = await orchid(["claude"], withStub());
+    expect(opened.code).toBe(0);
+    expect(opened.output).toContain(`claimed ${taskId}  groom`);
+
+    const response = await fetch(
+      `http://localhost:${server!.port}/api/tasks/${taskId}/prompt`,
+    );
+    const { prompt } = (await response.json()) as { prompt: string };
+    expect(await openedPrompt()).toBe(prompt);
+    expect(prompt).toContain("Groom web the way this project grooms.");
   });
 
   // Ctrl-C in a session is an interrupt for the session, and it reaches every

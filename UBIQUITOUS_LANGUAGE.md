@@ -28,8 +28,9 @@
 
 | Term                 | Definition                                                                                   | Aliases to avoid      |
 | -------------------- | --------------------------------------------------------------------------------------------- | --------------------- |
-| **Task**             | An external work item: a contract (input schema + Outcome events) fulfilled by an outside process | Job, handler          |
+| **Task**             | An external work item: a contract (input schema + Outcome events + Prompt) fulfilled by an outside process | Job, handler          |
 | **Claim**            | Atomically taking responsibility for a pending Task                                            | Lock, assign          |
+| **Prompt**           | What a claimed Task tells its worker, written by the Task itself, run by the server and carried in the Claim | Instructions, template |
 | **System task**      | A Task the framework defines and registers itself, under the reserved `orchid.*` namespace, and that a user never declares in config. The Ask is today's only one | Internal task, meta task |
 | **Ask**              | A built-in Task carrying questions from an Agent session to a human, dispatched against the Task that raised them | Clarification         |
 | **Answer**           | The human's response to an Ask, one value per question key, returned as the Ask's Outcome      | Reply                 |

@@ -25,6 +25,7 @@ import {
   CompletionValidationError,
   HttpError,
   NoPendingTask,
+  PromptRenderError,
   TaskAlreadyTerminal,
   UnknownTask,
 } from "../utils/errors.js";
@@ -388,6 +389,13 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     );
   });
 
+  // What a claim of this task would tell its worker, for a reader that is not
+  // claiming it. Run here rather than in the browser: only this process has the
+  // task definitions a prompt is written in.
+  app.get("/api/tasks/:id/prompt", (req, res) => {
+    res.json({ prompt: taskService.promptOf(taskIdParam(req)) });
+  });
+
   // The one dispatch a participant can trigger. 202 rather than 200: the answers
   // are not here yet, and the caller collects them by waiting on `askId` — so an
   // agent interrupted after this response loses nothing.
@@ -706,6 +714,11 @@ function asHttpError(err: unknown): HttpError {
   if (err instanceof UnknownTask) return new HttpError(404, "unknown_task", err.message);
   if (err instanceof TaskAlreadyTerminal) {
     return new HttpError(409, "task_already_terminal", err.message);
+  }
+  // The project's bug, not the caller's, so the message says which task
+  // definition to go and fix rather than the nothing a generic 500 would say.
+  if (err instanceof PromptRenderError) {
+    return new HttpError(500, "prompt_render_failed", err.message);
   }
   // The task is untouched, so the caller can correct the data and retry — which
   // is what the issues are returned for.

@@ -6,6 +6,7 @@ import {
   NoPendingTask,
   TaskAlreadyTerminal,
   UnknownTask,
+  UnregisteredTaskType,
 } from "../../utils/errors.js";
 import { EventLog } from "../../event-store/event-log.js";
 import {
@@ -40,6 +41,7 @@ const rebase = task({
   input: z.object({ owner: z.string(), repo: z.string(), branch: z.string().optional() }),
   onSuccess: Rebased,
   onFail: Failed,
+  prompt: ({ taskId, input }) => `Rebase ${input.owner}/${input.repo}, then finish ${taskId}.`,
 });
 
 const registry = buildEventRegistry({ ...orchidEvents, Rebased, Failed });
@@ -121,6 +123,7 @@ describe("TaskService", () => {
         taskId: "t-1",
         taskType: "rebase",
         input: { owner: "acme", repo: "web", branch: "feat" },
+        prompt: "Rebase acme/web, then finish t-1.",
       });
     });
 
@@ -211,6 +214,58 @@ describe("TaskService", () => {
 
     test("naming the id claims the ask", async () => {
       expect((await service.claim({ taskId: askId })).taskId).toBe(askId);
+    });
+  });
+
+  describe("the prompt a claim carries", () => {
+    const serviceFor = (def: typeof rebase) =>
+      new TaskService({ log, taskBoard: board, taskRegistry: buildTaskRegistry({ rebase: def }) });
+
+    const throwing = task({
+      input: rebase.input,
+      onSuccess: Rebased,
+      onFail: Failed,
+      prompt: () => {
+        throw new Error("input.missing is not defined");
+      },
+    });
+
+    beforeEach(async () => {
+      await dispatch("t-1", { owner: "acme", repo: "web" });
+      await board.start();
+    });
+
+    test("is the task's own prompt, run over the claimed task", async () => {
+      const claimed = await service.claim({ taskId: "t-1" });
+
+      expect(claimed.prompt).toBe("Rebase acme/web, then finish t-1.");
+    });
+
+    test("promptOf matches what a claim of the same task would carry", async () => {
+      const shown = service.promptOf("t-1");
+
+      expect((await service.claim({ taskId: "t-1" })).prompt).toBe(shown);
+    });
+
+    test("promptOf throws UnknownTask for a task the log has never seen", () => {
+      expect(() => service.promptOf("t-nope")).toThrow(UnknownTask);
+    });
+
+    // No definition, so no prompt to run.
+    test("an unregistered task type cannot be claimed", async () => {
+      const empty = new TaskService({ log, taskBoard: board, taskRegistry: buildTaskRegistry() });
+
+      await expect(empty.claim({ taskId: "t-1" })).rejects.toBeInstanceOf(UnregisteredTaskType);
+    });
+
+    test("a prompt that throws fails the claim and leaves the task pending", async () => {
+      await expect(serviceFor(throwing).claim({ taskId: "t-1" })).rejects.toThrow(
+        /task type "rebase".*input.missing is not defined/s,
+      );
+
+      await tick();
+      expect(board.get("t-1")?.status).toBe("pending");
+      expect(await eventsOfType("orchid.TaskClaimed")).toHaveLength(0);
     });
   });
 

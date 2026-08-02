@@ -40,10 +40,26 @@ const rebase = task({
   input: z.object({ owner: z.string(), branch: z.string().optional() }),
   onSuccess: Rebased,
   onFail: RebaseFailed,
+  prompt: ({ taskId, input }) => `Rebase ${input.owner}. Finish task ${taskId}.`,
+});
+
+const groom = task({
+  input: z.object({ owner: z.string() }),
+  onSuccess: Rebased,
+  onFail: RebaseFailed,
+  prompt: ({ taskId, input }) => `Groom ${input.owner}, then finish ${taskId}.`,
+});
+
+// A prompt that throws: the project's bug, which a claim has to report as such.
+const brittle = task({
+  input: z.object({ owner: z.string() }),
+  onSuccess: Rebased,
+  onFail: RebaseFailed,
+  prompt: ({ input }) => (input as unknown as { missing: { deep: string } }).missing.deep,
 });
 
 const registry = buildEventRegistry({ ...orchidEvents, Rebased, RebaseFailed, Started });
-const taskRegistry = buildTaskRegistry({ rebase });
+const taskRegistry = buildTaskRegistry({ rebase, groom, brittle });
 
 // A pipeline that stays running: it exists so a task can carry the id of an
 // instance that is still live, the case `orphaned: false` reports.
@@ -70,7 +86,7 @@ let base: string;
 let counter = 0;
 
 // Dispatch as a pipeline action would, so the dispatched task carries lineage.
-const tasks = bindTasks({ rebase }, { origin: "test" });
+const tasks = bindTasks({ rebase, groom, brittle }, { origin: "test" });
 const tasksOfPipeline = (pipelineId: string) =>
   bindTasks({ rebase }, { origin: "test", pipelineId });
 
@@ -191,10 +207,11 @@ describe("the ask lifecycle over HTTP", () => {
 
     const claim = await post("/api/tasks/claim", {});
     expect(claim.status).toBe(200);
-    expect(await claim.json()).toEqual({
+    expect(await claim.json()).toMatchObject({
       taskId,
       taskType: "rebase",
       input: { owner: "acme", branch: "main" },
+      prompt: `Rebase acme. Finish task ${taskId}.`,
     });
 
     const askId = await askedOn(taskId, { base: "which base branch?" });
@@ -285,6 +302,61 @@ describe("POST /api/tasks/claim", () => {
     expect(unfiltered.status).toBe(404);
 
     expect(await claimed({ type: ASK_TASK_TYPE })).toBe(askId);
+  });
+
+  test("carries the prompt the task's definition writes", async () => {
+    const { taskId } = await tasks.groom({ owner: "acme" });
+    await folded(taskId);
+
+    const res = await post("/api/tasks/claim", { type: "groom" });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()) as { prompt: string }).toMatchObject({
+      taskId,
+      prompt: `Groom acme, then finish ${taskId}.`,
+    });
+  });
+
+  test("runs the prompt over the claimed task's own input", async () => {
+    const taskId = await dispatched({ owner: "acme" });
+
+    const res = await post("/api/tasks/claim", {});
+    const { prompt } = (await res.json()) as { prompt: string };
+
+    expect(prompt).toBe(`Rebase acme. Finish task ${taskId}.`);
+  });
+
+  test("names the task type when its prompt throws, leaving the task pending", async () => {
+    const { taskId } = await tasks.brittle({ owner: "acme" });
+    await folded(taskId);
+
+    const res = await post("/api/tasks/claim", { type: "brittle" });
+
+    const error = await errorOf(res);
+    expect(error.code).toBe("prompt_render_failed");
+    expect(error.message).toContain('task type "brittle"');
+    expect(taskBoard.get(taskId)?.status).toBe("pending");
+  });
+});
+
+describe("GET /api/tasks/:id/prompt", () => {
+  test("matches what a claim of the same task would carry", async () => {
+    const { taskId } = await tasks.groom({ owner: "acme" });
+    await folded(taskId);
+
+    const shown = await fetch(`${base}/api/tasks/${taskId}/prompt`);
+    expect(shown.status).toBe(200);
+    const { prompt } = (await shown.json()) as { prompt: string };
+
+    const claim = await post("/api/tasks/claim", { taskId });
+    expect(((await claim.json()) as { prompt: string }).prompt).toBe(prompt);
+  });
+
+  test("is a 404 for a task the log has never seen", async () => {
+    const res = await fetch(`${base}/api/tasks/nope/prompt`);
+
+    expect(res.status).toBe(404);
+    expect((await errorOf(res)).code).toBe("unknown_task");
   });
 });
 

@@ -4,24 +4,43 @@
 import type { z } from "zod";
 import type { EventDef } from "../event-store/event.js";
 
-// A task's input schema plus the outcome events a worker may report. Input is
-// always an object — its fields are what a dispatch records.
+// A claimed task, as its prompt reads it. Generic in `Input` so a task's own
+// `prompt` reaches its fields without casting them.
+export interface TaskSnapshot<Input = Record<string, unknown>> {
+  taskId: string;
+  taskType: string;
+  input: Input;
+}
+
+export type PromptRenderer<Input = Record<string, unknown>> = (
+  task: TaskSnapshot<Input>,
+) => string;
+
+// A task's input schema, the outcome events a worker may report, and what a claim
+// tells that worker. Input is always an object — its fields are what a dispatch
+// records.
 export interface TaskSpec<Input extends z.ZodObject = z.ZodObject> {
   input: Input;
   onSuccess: EventDef;
   onFail: EventDef;
+  // Handed to the worker verbatim; orchid contributes nothing to it. Required —
+  // a task that cannot say what its work is has no work to give — but not
+  // binding: the task only requires an outcome, so a human who claims one may
+  // tell their own session anything.
+  prompt: PromptRenderer<z.output<Input>>;
 }
 
 // A callable task contract: calling it validates the argument against `input`
-// and dispatches. Also exposes the schema and outcome events.
+// and dispatches. Also exposes the schema, outcome events and prompt.
 //
-// The argument is the schema's *input* type, so a field the schema defaults —
-// `prompt`, typically — may be left out of a dispatch and filled in by the parse.
+// The argument is the schema's *input* type, so a field the schema defaults may
+// be left out of a dispatch and filled in by the parse.
 export interface TaskDef<Input extends z.ZodObject = z.ZodObject> {
   (input: z.input<Input>): unknown;
   readonly input: Input;
   readonly onSuccess: EventDef;
   readonly onFail: EventDef;
+  readonly prompt: PromptRenderer<z.output<Input>>;
 }
 
 // The task-type namespace Orchid owns: the types of the tasks it ships itself.

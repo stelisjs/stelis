@@ -56,6 +56,7 @@ describe("loadConfig", () => {
 
     const unregistered = task({
       input: z.object({}),
+      prompt: () => "unregistered",
       onSuccess: event("Unregistered", z.object({})),
       onFail: event("UnregisteredFail", z.object({})),
     });

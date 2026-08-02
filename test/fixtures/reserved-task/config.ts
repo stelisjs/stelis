@@ -8,6 +8,7 @@ const shipOrder = task({
   input: z.object({ orderId: z.string() }),
   onSuccess: Shipped,
   onFail: ShipFailed,
+  prompt: ({ input }) => `Ship order ${input.orderId}.`,
 });
 
 export default {

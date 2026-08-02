@@ -14,8 +14,8 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { commandHint, taskPrompt, type TaskState } from "event-orchid/react";
-import type { PipelineInstance } from "./api.ts";
+import { commandHint, type TaskState } from "event-orchid/react";
+import { useTaskPrompt, type PipelineInstance } from "./api.ts";
 import { FileDiff } from "./diff.tsx";
 import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.ts";
 import { DataTable, useOneExpanded } from "./table.tsx";
@@ -178,7 +178,7 @@ function TaskCard({ task, waiting, checkpoints }: TaskCardProps) {
 
       {task.status === "pending" && (
         <>
-          <Copyable label="prompt" text={taskPrompt(task)} testId="prompt" />
+          <Prompt taskId={task.taskId} />
           <Copyable label="command" text={commandHint(task)} testId="command" open />
         </>
       )}
@@ -192,6 +192,11 @@ function TaskCard({ task, waiting, checkpoints }: TaskCardProps) {
       ))}
     </article>
   );
+}
+
+function Prompt({ taskId }: { taskId: string }) {
+  const { prompt, error } = useTaskPrompt(taskId);
+  return <Copyable label="prompt" text={prompt ?? error ?? "loading…"} testId="prompt" />;
 }
 
 function Checkpoint({ checkpoint }: { checkpoint: CheckpointEvent }) {

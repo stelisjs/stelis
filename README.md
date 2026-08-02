@@ -100,6 +100,36 @@ Each `launch` entry runs in a real PTY with `ORCHID_URL` injected, restarted per
 optional dependency `node-pty`, a native module — a project that declares no entries never
 loads it.
 
+### `prompt`
+
+What a claimed task tells its worker is part of the task's contract, alongside its input
+schema and its outcome events — so every `task()` writes one:
+
+```ts
+const appendNote = task({
+  input: z.object({ n: z.number() }),
+  onSuccess: NoteAppended,
+  onFail: NoteFailed,
+  prompt: ({ taskId, input }) => `Append one line to NOTES.md describing tick ${input.n}.
+
+When the line is written:
+  orchid success --task ${taskId} --data '{"line": "…"}'
+If something is a human's call to make:
+  orchid ask --task ${taskId} --q <key>="question"`,
+});
+```
+
+It is handed to the worker verbatim. orchid adds nothing to it, supplies none of it, and
+has no wording of its own to fall back on: if the agent should know something — how to
+report the outcome, that `orchid ask` exists — it has to be written here. `input` arrives
+parsed against the task's own schema, so its fields are typed.
+
+The server runs it, being the one participant that always has the definitions, and the
+claim response carries the result, so `orchid claim`, `orchid claude` and the dashboard all
+show the same text. Nothing in the lifecycle makes an agent follow it — the task only
+requires an outcome — so a human who claims one can say whatever they like to their own
+session.
+
 ## Golden path: `minimal`
 
 The default template — a timer feeder, a two-state pipeline, one task, a small UI. Nothing
@@ -252,7 +282,8 @@ tool.
 | GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`) — for a standalone feeder rebuilding its state |
 | POST   | `/api/events`               | emit an event; validated against the registry, `orchid.*` types refused                      |
 | GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
-| POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`)                                     |
+| POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt` |
+| GET    | `/api/tasks/:id/prompt`     | the prompt a claim of this task would carry, for a reader that is not claiming it            |
 | POST   | `/api/tasks/:id/ask`        | dispatch the built-in ask against this task → `202 { askId }`                                 |
 | GET    | `/api/tasks/:id/wait`       | long-poll a task's outcome; `204` means "ask again"                                          |
 | POST   | `/api/tasks/:id/success`    | complete through the task's `onSuccess` event                                                |

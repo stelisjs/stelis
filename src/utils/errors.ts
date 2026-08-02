@@ -66,6 +66,20 @@ export class TaskAlreadyTerminal extends Error {
   }
 }
 
+export class PromptRenderError extends Error {
+  readonly taskType: string;
+
+  constructor(taskType: string, cause: unknown) {
+    super(
+      `The \`prompt\` of task type "${taskType}" threw: ` +
+        `${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause },
+    );
+    this.name = "PromptRenderError";
+    this.taskType = taskType;
+  }
+}
+
 // Completion data failed its outcome schema. Carries the zod issues; a matching
 // `orchid.TaskCompletionRejected` is emitted before this is thrown.
 export class CompletionValidationError extends Error {

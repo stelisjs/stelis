@@ -1,6 +1,7 @@
 # Tasks are external work items, not in-process handlers
 
-`task()` declares a contract only — input schema and outcome events. There is no
+`task()` declares a contract only — input schema, outcome events, and the prompt a claim
+hands its worker. There is no
 `run()` body: an external process (typically a manually launched agent session)
 claims the task and completes it through the CLI (`orchid ask/success/fail` → HTTP).
 Asks are blocking: the session waits for the human answer and continues in place

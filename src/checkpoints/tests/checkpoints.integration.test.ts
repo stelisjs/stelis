@@ -33,6 +33,7 @@ const rebase = task({
   input: z.object({ owner: z.string() }),
   onSuccess: Rebased,
   onFail: RebaseFailed,
+  prompt: ({ input }) => `Rebase ${input.owner}.`,
 });
 
 const registry = buildEventRegistry({ ...orchidEvents, Rebased, RebaseFailed });

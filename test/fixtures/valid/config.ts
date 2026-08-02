@@ -19,11 +19,13 @@ const shipOrder = task({
   input: z.object({ orderId: z.string() }),
   onSuccess: OrderShipped,
   onFail: OrderShipFailed,
+  prompt: ({ input }) => `Ship order ${input.orderId}.`,
 });
 const cancelOrder = task({
   input: z.object({ orderId: z.string() }),
   onSuccess: OrderShipped,
   onFail: OrderShipFailed,
+  prompt: ({ input }) => `Cancel order ${input.orderId}.`,
 });
 
 const tasks = { shipOrder, cancelOrder };
