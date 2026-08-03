@@ -178,6 +178,9 @@ export interface OrchidServerOptions {
   // endpoints answer with nothing recorded rather than 404: a UI asks the same
   // question either way.
   taskLogs?: TaskLogReads;
+  // The task types the config declares, in declaration order. System tasks are
+  // not among them, the same way they are not in `config.tasks`.
+  taskTypes?: readonly string[];
   // Interval between SSE heartbeat comments. Tests shorten it.
   heartbeatMs?: number;
   // Where a request that failed with a 500 reports its real cause, which the
@@ -208,6 +211,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   } = options;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
+  const taskTypes = options.taskTypes ?? [];
 
   // One controller per open SSE stream. A stream never ends by itself, so
   // `close()` has to abort them or it would wait forever for the connections.
@@ -364,6 +368,13 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // dashboard reads it here rather than folding it.
   app.get("/api/pipelines", (_req, res) => {
     res.json({ pipelines: pipelineRouter.snapshot().map(serialisable) });
+  });
+
+  // The definition side of the board: the tasks a run can be a run of.
+  // `/api/tasks` only knows dispatches, so a task that has never been dispatched
+  // is invisible there — a dashboard listing the available tasks reads this.
+  app.get("/api/task-types", (_req, res) => {
+    res.json({ taskTypes });
   });
 
   app.get("/api/tasks", (req, res) => {

@@ -1,321 +1,119 @@
-// The task list: every task as one flat table, in dispatch order until a column
-// header is clicked — dispatch order being the order a claim would take them in.
-// A row opens into a card carrying what someone would need to pick the work up —
-// the prompt an agent is given, the command that starts it, and, once it is done,
-// what it reported — plus where the work went: the pipeline that dispatched it,
-// and the task session's own terminal when orchid spawned one for it.
+// The tasks panel: every task the config declares, one row each, with its runs
+// counted by where they stand — queued (dispatched, unclaimed), running, and
+// how many there have ever been. The declared types come from the server, since
+// only it has the config and a task with no run yet is invisible to the fold;
+// the counts are folded here. A type the fold has runs for but the config no
+// longer declares is still listed, flagged.
 
 import { useMemo, useState } from "react";
 import {
   getCoreRowModel,
-  getExpandedRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { commandHint, SessionTerminal, type TaskState } from "event-orchid/react";
-import { useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
-import { FileDiff } from "./diff.tsx";
-import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.ts";
-import { LogText } from "./logs.tsx";
-import { DataTable, useOneExpanded } from "./table.tsx";
+import { runCountsByType, zeroRunCounts, type DashboardState, type RunCounts } from "./fold.ts";
+import { DataTable } from "./table.tsx";
 
-// The origin a task session claims under: `session:<task id>`.
-const SESSION_ORIGIN = "session:";
-
-export interface TaskListProps {
+export interface TasksProps {
   state: DashboardState;
-  // Tasks with a question open against them: derived from the asks, not from a
-  // status of their own.
-  awaiting: ReadonlySet<string>;
-  // Live instances, for naming the pipeline a task belongs to.
-  pipelines: readonly PipelineInstance[];
-  // Live sessions, for the terminal an expanded row renders.
-  sessions: readonly SessionHealth[];
-  // Sends the event log to the task's pipeline.
-  onShowEvents(query: string): void;
-  // Opens the logs tab on this task's recorded session output.
-  onShowLogs(taskId: string): void;
+  // The task types the config declares, in declaration order.
+  taskTypes: readonly string[];
+  // Opens the runs tab narrowed to this task.
+  onShowRuns(taskType: string): void;
 }
 
-// A task and what the row shows beside it, which is what the columns sort on.
-interface ListedTask {
-  task: TaskState;
-  waiting: boolean;
-  pipelineName?: string;
+// A task and its runs' counts — declared in the config, or surviving it.
+interface ListedTaskType {
+  type: string;
+  declared: boolean;
+  counts: RunCounts;
 }
 
-export function TaskList({
-  state,
-  awaiting,
-  pipelines,
-  sessions,
-  onShowEvents,
-  onShowLogs,
-}: TaskListProps) {
-  const rows = useMemo<ListedTask[]>(() => {
-    const pipelineNames = new Map(pipelines.map((p) => [p.pipelineId, p.name]));
-    return listedTasks(state).map((task) => ({
-      task,
-      waiting: awaiting.has(task.taskId),
-      pipelineName: task.pipelineId === undefined ? undefined : pipelineNames.get(task.pipelineId),
-    }));
-  }, [state, awaiting, pipelines]);
+export function Tasks({ state, taskTypes, onShowRuns }: TasksProps) {
+  const rows = useMemo<ListedTaskType[]>(() => {
+    const counts = runCountsByType(state);
+    const undeclared = [...counts.keys()].filter((type) => !taskTypes.includes(type));
+    return [
+      ...taskTypes.map((type) => ({
+        type,
+        declared: true,
+        counts: counts.get(type) ?? zeroRunCounts,
+      })),
+      ...undeclared.map((type) => ({ type, declared: false, counts: counts.get(type)! })),
+    ];
+  }, [state, taskTypes]);
 
-  const columns = useMemo<ColumnDef<ListedTask>[]>(
+  const columns = useMemo<ColumnDef<ListedTaskType>[]>(
     () => [
-      {
-        id: "status",
-        header: "status",
-        accessorFn: ({ task }) => task.status,
-        cell: ({ row }) => (
-          <span className={`flag ${row.original.task.status}`}>{row.original.task.status}</span>
-        ),
-      },
       {
         id: "type",
         header: "task",
-        accessorFn: ({ task }) => task.taskType,
+        accessorFn: ({ type }) => type,
+        cell: ({ row }) => (
+          <>
+            {row.original.type}
+            {!row.original.declared && <span className="flag failed"> not in config</span>}
+          </>
+        ),
         meta: { className: "type" },
       },
       {
-        id: "pipeline",
-        header: "pipeline",
-        accessorFn: pipelineLabel,
-        cell: ({ row }) => {
-          const { pipelineId } = row.original.task;
-          if (pipelineId === undefined) return null;
-          return (
-            <button
-              data-testid="task-pipeline"
-              onClick={(clicked) => {
-                // The button sits in a row whose click opens the details.
-                clicked.stopPropagation();
-                onShowEvents(pipelineId);
-              }}
-            >
-              {pipelineLabel(row.original)}
-            </button>
-          );
-        },
+        id: "runs",
+        header: "runs",
+        accessorFn: ({ counts }) => counts.total,
+        cell: ({ row }) => (
+          <button
+            data-testid={`task-runs-${row.original.type}`}
+            onClick={() => onShowRuns(row.original.type)}
+          >
+            {row.original.counts.total}
+          </button>
+        ),
+        meta: { className: "count" },
       },
       {
-        id: "dispatched",
-        header: "dispatched",
-        accessorFn: ({ task }) => task.dispatchedAt,
-        cell: ({ row }) => row.original.task.dispatchedAt.toLocaleString(),
+        id: "queued",
+        header: "queued",
+        accessorFn: ({ counts }) => counts.queued,
+        cell: ({ row }) => (
+          <span data-testid={`task-queued-${row.original.type}`}>
+            {row.original.counts.queued}
+          </span>
+        ),
+        meta: { className: "count" },
       },
       {
-        id: "flags",
-        header: "",
-        enableSorting: false,
-        cell: ({ row }) =>
-          row.original.waiting && <span className="flag waiting">waiting on a human</span>,
+        id: "running",
+        header: "running",
+        accessorFn: ({ counts }) => counts.running,
+        cell: ({ row }) => (
+          <span data-testid={`task-running-${row.original.type}`}>
+            {row.original.counts.running}
+          </span>
+        ),
+        meta: { className: "count" },
       },
     ],
-    [onShowEvents],
+    [onShowRuns],
   );
 
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [expanded, onExpandedChange] = useOneExpanded();
   const table = useReactTable({
     data: rows,
     columns,
-    getRowId: ({ task }) => task.taskId,
-    state: { sorting, expanded },
+    getRowId: ({ type }) => type,
+    state: { sorting },
     onSortingChange: setSorting,
-    onExpandedChange,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getExpandedRowModel: getExpandedRowModel(),
   });
 
   return (
     <section data-testid="tasks">
-      {rows.length === 0 && <p>No task has been dispatched.</p>}
-      <DataTable
-        table={table}
-        testId={(row) => `task-row-${row.original.task.taskId}`}
-        expanded={({ original: { task, waiting } }) => (
-          <>
-            <ClaimedBy
-              taskId={task.taskId}
-              claimedBy={task.claimedBy}
-              onShowLogs={onShowLogs}
-            />
-            <TaskCard
-              task={task}
-              waiting={waiting}
-              checkpoints={state.checkpoints.get(task.taskId) ?? []}
-            />
-            <Session task={task} session={sessions.find((s) => s.taskId === task.taskId)} />
-          </>
-        )}
-      />
+      {rows.length === 0 && <p>No task is declared in the config, and none has ever run.</p>}
+      <DataTable table={table} testId={(row) => `task-type-${row.original.type}`} />
     </section>
-  );
-}
-
-// What the pipeline column shows and sorts by: the instance's name once there is
-// one to read, and enough of the id to tell two apart until then.
-function pipelineLabel({ task, pipelineName }: ListedTask): string {
-  if (task.pipelineId === undefined) return "";
-  return pipelineName ?? task.pipelineId.slice(0, 8);
-}
-
-interface TaskCardProps {
-  task: TaskState;
-  waiting: boolean;
-  checkpoints: readonly CheckpointEvent[];
-}
-
-function TaskCard({ task, waiting, checkpoints }: TaskCardProps) {
-  return (
-    <article className="card" data-testid={`task-${task.taskId}`}>
-      <header>
-        <span className="type">{task.taskType}</span>
-        <code className="id">{task.taskId}</code>
-      </header>
-
-      {waiting && (
-        <p className="flag waiting" data-testid="waiting-flag">
-          waiting on a human — see Questions
-        </p>
-      )}
-      <Copyable label="input" text={JSON.stringify(task.input, null, 2)} />
-
-      {task.status === "pending" && (
-        <>
-          <Prompt taskId={task.taskId} />
-          <Copyable label="command" text={commandHint(task)} testId="command" open />
-        </>
-      )}
-
-      {task.data !== undefined && (
-        <Copyable label="outcome" text={JSON.stringify(task.data, null, 2)} testId="outcome" />
-      )}
-
-      {checkpoints.map((checkpoint) => (
-        <Checkpoint key={checkpoint.id} checkpoint={checkpoint} />
-      ))}
-    </article>
-  );
-}
-
-function Prompt({ taskId }: { taskId: string }) {
-  const { prompt, error } = useTaskPrompt(taskId);
-  // `null` is an answer: this task type defines no prompt, and its input above is
-  // the whole brief. Distinct from the fetch not having landed yet.
-  const text =
-    prompt === null ? "no prompt — this task type defines none" : prompt ?? error ?? "loading…";
-  return <Copyable label="prompt" text={text} testId="prompt" />;
-}
-
-function Checkpoint({ checkpoint }: { checkpoint: CheckpointEvent }) {
-  const { phase, baseSha, files } = checkpoint.payload;
-  return (
-    <details className="checkpoint" data-testid={`checkpoint-${phase}`}>
-      <summary>
-        checkpoint: {phase} <code>{baseSha.slice(0, 8)}</code> · {files.length} files
-      </summary>
-      {files.map((file) => (
-        <FileDiff key={file.path} file={file} />
-      ))}
-    </details>
-  );
-}
-
-// A block a human copies out: the button when the browser allows it, the text
-// itself either way — a dashboard that hides what it would copy is no use when
-// the clipboard is unavailable, which it is over plain http on anything but
-// localhost.
-function Copyable({
-  label,
-  text,
-  testId,
-  open,
-}: {
-  label: string;
-  text: string;
-  testId?: string;
-  open?: boolean;
-}) {
-  return (
-    <details className="copyable" open={open}>
-      <summary>
-        {label}
-        <button
-          className="copy"
-          onClick={(clicked) => {
-            // The button is inside the summary, so its click would fold the
-            // block away as well.
-            clicked.preventDefault();
-            // A denied or unfocused clipboard is not worth an unhandled rejection;
-            // the text below the summary is there to copy by hand either way.
-            void navigator.clipboard?.writeText(text).catch(() => {});
-          }}
-        >
-          copy
-        </button>
-      </summary>
-      <pre data-testid={testId}>{text}</pre>
-    </details>
-  );
-}
-
-// Driven by the session snapshot rather than by `claimedBy`: a session exists
-// from the moment it is spawned, before it has claimed anything, and is gone
-// after a restart even though its claim is still in the log.
-function Session({ task, session }: { task: TaskState; session?: SessionHealth }) {
-  if (session !== undefined) {
-    return (
-      <div className="session-terminal" data-testid={`session-${session.taskId}`}>
-        <p>
-          <span className={`flag ${session.status}`}>{session.status}</span> task session
-          {session.status === "exited" && session.exitCode !== undefined
-            ? ` — exit ${session.exitCode}`
-            : null}
-        </p>
-        <SessionTerminal taskId={session.taskId} running={session.status === "running"} />
-      </div>
-    );
-  }
-
-  // No live session, but the claim says one worked this task: the PTY is gone —
-  // dropped to make room, or lost with the process that hosted it — and what it
-  // wrote is in Postgres. Text where the terminal was; there is nothing to type into.
-  if (!task.claimedBy?.startsWith(SESSION_ORIGIN)) return null;
-  return (
-    <div data-testid={`session-log-${task.taskId}`}>
-      <p>
-        <span className="flag exited">recorded</span> task session — output kept after the session
-      </p>
-      <LogText taskId={task.taskId} />
-    </div>
-  );
-}
-
-// Where the claim came from, once there has been one — and the way into what it
-// wrote: the log a task session left behind.
-function ClaimedBy({
-  taskId,
-  claimedBy,
-  onShowLogs,
-}: {
-  taskId: string;
-  claimedBy?: string;
-  onShowLogs(taskId: string): void;
-}) {
-  if (claimedBy === undefined) return null;
-  return (
-    <p data-testid="claimed-by">
-      claimed by <code>{claimedBy}</code>
-      {claimedBy.startsWith(SESSION_ORIGIN) && (
-        <button data-testid="task-logs" className="session" onClick={() => onShowLogs(taskId)}>
-          open recorded log
-        </button>
-      )}
-    </p>
   );
 }

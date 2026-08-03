@@ -141,7 +141,7 @@ export interface TaskLog {
 
 /**
  * One task's recorded session output. Fetched once rather than polled: a session
- * still writing has a live terminal on the tasks tab. Reopening the row re-reads it.
+ * still writing has a live terminal on the runs tab. Reopening the row re-reads it.
  */
 export function useTaskLog(taskId: string): TaskLog {
   const client = useOrchidClient();

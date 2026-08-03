@@ -18,6 +18,7 @@ import {
   foldDashboard,
   lineageOf,
   openAsks,
+  runCountsByType,
   tasksAwaitingAnswers,
   type DashboardState,
 } from "../src/fold.ts";
@@ -124,6 +125,24 @@ test("an ask abandoned when its task finished carries the reason", () => {
   const [abandoned] = asksFor(state, "t1");
   expect(abandoned?.answers).toBeUndefined();
   expect(abandoned?.abandonedReason).toBe('Task "t1" succeeded first.');
+});
+
+test("counts a task's runs by where they stand, keeping asks out", () => {
+  const state = fold([
+    dispatch("t1"),
+    dispatch("t2"),
+    dispatch("t3"),
+    dispatch("g1", "groom"),
+    enveloped(TaskClaimed.create({ taskId: "t2" })),
+    enveloped(TaskSucceeded.create({ taskId: "t3", data: {} })),
+    ask("a1", "t1", { base: "Which base branch?" }),
+  ]);
+
+  const counts = runCountsByType(state);
+  // A succeeded run still counts toward the total; queued means still pending.
+  expect(counts.get("rebase")).toEqual({ total: 3, queued: 1, running: 1 });
+  expect(counts.get("groom")).toEqual({ total: 1, queued: 1, running: 0 });
+  expect(counts.has(ASK_TASK_TYPE)).toBe(false);
 });
 
 test("lineage walks the causation chain and groups the correlation", () => {

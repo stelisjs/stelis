@@ -32,4 +32,27 @@ describe("loadConfig under native Node", () => {
       events: ["OrderPlaced", "OrderShipped"],
     });
   });
+
+  // Only native Node raises this: vite-node resolves the import graph itself, so
+  // under vitest the missing export never reaches the loader as a `SyntaxError`.
+  test("a missing export in the import graph is reported instead of blamed on type stripping", () => {
+    const stderr = loadFailureStderr(resolve(fixtures, "missing-export"));
+
+    expect(stderr).toContain("does not provide an export named 'defineFeeder'");
+    expect(stderr).toContain("helper.ts");
+    expect(stderr).not.toContain("type stripping");
+  });
 });
+
+function loadFailureStderr(dir: string): string {
+  try {
+    execFileSync(process.execPath, [resolve(fixtures, "native-runner.mjs"), dir], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+  } catch (error) {
+    return (error as { stderr?: string }).stderr ?? "";
+  }
+  throw new Error(`Expected loading the config in "${dir}" to fail.`);
+}

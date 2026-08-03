@@ -113,6 +113,30 @@ export function tasksAwaitingAnswers(state: DashboardState): Set<string> {
   return new Set(openAsks(state).map((ask) => ask.parentTaskId));
 }
 
+// One task's runs — its dispatches — counted by where they stand. Queued is a
+// run still pending: dispatched, not yet claimed.
+export interface RunCounts {
+  total: number;
+  queued: number;
+  running: number;
+}
+
+export const zeroRunCounts: RunCounts = { total: 0, queued: 0, running: 0 };
+
+// Task type → the counts of its runs. Asks stay out, as they do off the run
+// list: they are runs of a system task, not of anything the config declares.
+export function runCountsByType(state: DashboardState): ReadonlyMap<string, RunCounts> {
+  const counts = new Map<string, RunCounts>();
+  for (const task of listedTasks(state)) {
+    const entry = counts.get(task.taskType) ?? { ...zeroRunCounts };
+    entry.total += 1;
+    if (task.status === "pending") entry.queued += 1;
+    if (task.status === "running") entry.running += 1;
+    counts.set(task.taskType, entry);
+  }
+  return counts;
+}
+
 // An event's story: the causation chain from the root down to it, then everything
 // else sharing its correlation. Both are what makes a lone outcome event
 // readable — the dispatch that caused it and the trigger that started it all.

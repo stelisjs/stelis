@@ -69,7 +69,7 @@ export default {
   pipelines: [finishBranch],
   sessionConfig: [
     // which task types get a task session when they are dispatched, and where —
-    // one PTY per task, terminal in the task's own row on the tasks tab
+    // one PTY per task, terminal in the run's own row on the runs tab
     { types: ["implement", "review"], cwd: "../the-repo", maxConcurrent: 3 },
   ],
   ui: [

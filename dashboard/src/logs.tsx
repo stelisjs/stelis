@@ -6,7 +6,7 @@
 // a task whose claim was released has no session on the board and no terminal in
 // memory, but its log is still in Postgres.
 //
-// Text, not a terminal: terminals are live things to type into, and the tasks tab
+// Text, not a terminal: terminals are live things to type into, and the runs tab
 // is where those are.
 
 import { useMemo, useState } from "react";
@@ -138,7 +138,7 @@ export function Logs({ state, filter, onFilter }: LogsProps) {
 }
 
 /**
- * A task's recorded output as text. Rendered here and on the tasks tab, which shows
+ * A task's recorded output as text. Rendered here and on the runs tab, which shows
  * the same log where a live session's terminal would have been.
  */
 export function LogText({ taskId }: { taskId: string }) {

@@ -132,6 +132,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       checkpoints,
       sessions: sessionHost,
       taskLogs,
+      taskTypes: Object.keys(config.tasks),
       warn,
     });
     const port = await listenOrExplain(server, config.port);

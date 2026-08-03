@@ -155,6 +155,7 @@ async function startOrchid(): Promise<void> {
     checkpoints: new CheckpointService({ log, taskBoard, projectRoot }),
     sessions,
     taskLogs,
+    taskTypes: ["rebase", "groom"],
     heartbeatMs: 50,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -227,12 +228,12 @@ async function dispatchRebase(): Promise<string> {
   return taskId;
 }
 
-// The task's row, opened onto its card — where everything a human reads about a
-// single task lives.
+// The task's run row, opened onto its card — where everything a human reads
+// about a single run lives.
 async function openTask(node: Mounted, taskId: string): Promise<void> {
-  await show(node, "tasks");
-  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
-  await click(find(node, `task-row-${taskId}`));
+  await show(node, "runs");
+  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
+  await click(find(node, `run-row-${taskId}`));
   await waitFor(() => find(node, `task-${taskId}`) !== null);
   // A pending row fetches its prompt as it opens.
   await waitFor(() => text(node, "prompt") !== "loading…");
@@ -261,15 +262,16 @@ test("a task shows the prompt its own definition writes", async () => {
   expect(text(node, "prompt")).toBe("Groom feat the project's way.");
 });
 
-test("the tasks tab lists every task flat, and a row opens into the claim", async () => {
+test("the runs tab lists every run flat, and a row opens into the claim", async () => {
   await startOrchid();
   const taskId = await dispatchRebase();
   const node = await openDashboard();
 
-  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
-  expect(text(node, `task-row-${taskId}`)).toContain("pending");
-  expect(text(node, `task-row-${taskId}`)).toContain("rebase");
-  await click(find(node, `task-row-${taskId}`));
+  await show(node, "runs");
+  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
+  expect(text(node, `run-row-${taskId}`)).toContain("pending");
+  expect(text(node, `run-row-${taskId}`)).toContain("rebase");
+  await click(find(node, `run-row-${taskId}`));
   await waitFor(() => text(node, "prompt") !== "loading…");
 
   // A claim from a worker orchid does not host, as `orchid claim` sends it with
@@ -280,11 +282,37 @@ test("the tasks tab lists every task flat, and a row opens into the claim", asyn
     body: JSON.stringify({ taskId, origin: "worker-loop" }),
   });
 
-  await waitFor(() => text(node, `task-row-${taskId}`).includes("running"));
+  await waitFor(() => text(node, `run-row-${taskId}`).includes("running"));
   expect(text(node, "claimed-by")).toContain("worker-loop");
 
   await taskService.succeed(taskId, { onto: "main" });
-  await waitFor(() => text(node, `task-row-${taskId}`).includes("succeeded"));
+  await waitFor(() => text(node, `run-row-${taskId}`).includes("succeeded"));
+});
+
+test("the tasks tab counts each declared task's runs and links into them", async () => {
+  await startOrchid();
+  const claimed = await dispatchRebase();
+  await dispatchRebase();
+  await fetch(`${base}/api/tasks/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId: claimed, origin: "worker-loop" }),
+  });
+  const node = await openDashboard();
+
+  // One row per declared task, its runs counted by status.
+  await waitFor(() => text(node, "task-runs-rebase") === "2");
+  await waitFor(() => text(node, "task-queued-rebase") === "1");
+  expect(text(node, "task-running-rebase")).toBe("1");
+  // Declared but never dispatched: listed all the same, at zero.
+  expect(text(node, "task-runs-groom")).toBe("0");
+  expect(text(node, "task-queued-groom")).toBe("0");
+
+  // The count is the way in: the runs tab, narrowed to the task.
+  await click(find(node, "task-runs-rebase"));
+  await waitFor(() => find(node, "runs") !== null);
+  expect((find(node, "run-filter") as HTMLInputElement).value).toBe("rebase");
+  expect(find(node, `run-row-${claimed}`)).not.toBeNull();
 });
 
 test("an expanded task row carries the terminal of the session working it", async () => {
@@ -298,9 +326,9 @@ test("an expanded task row carries the terminal of the session working it", asyn
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
   });
-  await show(node, "tasks");
-  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
-  await click(find(node, `task-row-${taskId}`));
+  await show(node, "runs");
+  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
+  await click(find(node, `run-row-${taskId}`));
 
   // The snapshot is polled, so the terminal appears a beat after the row opens.
   await waitFor(() => find(node, `session-${taskId}`) !== null);
@@ -326,9 +354,9 @@ test("a task whose session is gone shows the log the session recorded", async ()
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
   });
-  await show(node, "tasks");
-  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
-  await click(find(node, `task-row-${taskId}`));
+  await show(node, "runs");
+  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
+  await click(find(node, `run-row-${taskId}`));
 
   // Text where the terminal would have been: no PTY, no terminal.
   await waitFor(() => find(node, `session-log-${taskId}`) !== null);
@@ -378,9 +406,9 @@ test("a task claimed by a session links to the logs tab, filtered to it", async 
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
   });
-  await show(node, "tasks");
-  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
-  await click(find(node, `task-row-${taskId}`));
+  await show(node, "runs");
+  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
+  await click(find(node, `run-row-${taskId}`));
   await waitFor(() => find(node, "task-logs") !== null);
 
   await click(find(node, "task-logs"));
@@ -445,7 +473,7 @@ test("a completed task shows its outcome, which the log carries with its lineage
 
   await taskService.succeed(taskId, { onto: "main" });
 
-  await waitFor(() => text(node, `task-row-${taskId}`).includes("succeeded"));
+  await waitFor(() => text(node, `run-row-${taskId}`).includes("succeeded"));
   expect(text(node, "outcome")).toContain("main");
 
   await show(node, "events");

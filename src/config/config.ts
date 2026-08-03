@@ -235,20 +235,29 @@ function resolveConfigPath(dir: string): string {
   throw new ConfigError(`No config.ts or config.js found in "${dir}".`);
 }
 
-// The Node-version hint applies only to `.ts` type stripping; anything else
-// (including a `.js` syntax error) surfaces the underlying error as-is.
+// The Node-version hint is earned only by the two error codes that actually mean
+// type stripping failed. A plain `SyntaxError` does not: Node also raises one for a
+// missing export anywhere in the config's import graph, and blaming type stripping
+// for that hides the module and name that are really wrong. The underlying message
+// rides along either way.
+const TYPE_STRIPPING_CODES = new Set([
+  // Node < 24, which will not load a `.ts` file at all.
+  "ERR_UNKNOWN_FILE_EXTENSION",
+  // Syntax that needs a transform rather than erasure, e.g. an enum.
+  "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
+]);
+
 function configLoadErrorMessage(configPath: string, cause: unknown): string {
   const code = (cause as { code?: string } | undefined)?.code;
   const message = cause instanceof Error ? cause.message : String(cause);
 
-  const isTypeScript = configPath.endsWith(".ts");
-  if (isTypeScript && (code === "ERR_UNKNOWN_FILE_EXTENSION" || cause instanceof SyntaxError)) {
+  if (configPath.endsWith(".ts") && code !== undefined && TYPE_STRIPPING_CODES.has(code)) {
     return (
-      `Failed to load config from "${configPath}". Orchid runs a TypeScript config directly ` +
-      `via Node's native type stripping, which requires Node >= 24 and erasable-syntax ` +
-      `TypeScript only. Check your Node version (\`node --version\`) and that the config uses ` +
-      `only type annotations Node can strip (no enums, namespaces, or parameter properties) — ` +
-      `or use a plain config.js instead.`
+      `Failed to load config from "${configPath}": ${message}\n` +
+      `Orchid runs a TypeScript config directly via Node's native type stripping, which ` +
+      `requires Node >= 24 and erasable-syntax TypeScript only. Check your Node version ` +
+      `(\`node --version\`) and that the config uses only type annotations Node can strip ` +
+      `(no enums, namespaces, or parameter properties) — or use a plain config.js instead.`
     );
   }
 

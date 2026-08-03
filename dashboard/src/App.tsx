@@ -1,4 +1,4 @@
-// The dashboard: one projection over the log, two snapshots over HTTP, and the
+// The dashboard: one projection over the log, three snapshots over HTTP, and the
 // panels that read them. Everything the panels show is derived here or in
 // `fold.ts` — no panel opens a connection of its own.
 
@@ -16,9 +16,10 @@ import { Questions } from "./questions.tsx";
 import { EventLog } from "./events.tsx";
 import { Logs } from "./logs.tsx";
 import { Pipelines } from "./snapshots.tsx";
-import { TaskList } from "./tasks.tsx";
+import { RunList } from "./runs.tsx";
+import { Tasks } from "./tasks.tsx";
 
-const TABS = ["tasks", "questions", "pipelines", "logs", "events"] as const;
+const TABS = ["tasks", "runs", "questions", "pipelines", "logs", "events"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -30,6 +31,9 @@ export function App() {
   });
   const sessions = useSnapshot<{ sessions: SessionHealth[] }>("/api/sessions", {
     sessions: [],
+  });
+  const taskTypes = useSnapshot<{ taskTypes: string[] }>("/api/task-types", {
+    taskTypes: [],
   });
 
   const [tab, setTab] = useState<Tab>("tasks");
@@ -45,6 +49,12 @@ export function App() {
   const showLogs = (taskId: string) => {
     setLogFilter(taskId);
     setTab("logs");
+  };
+  // And what the runs tab is narrowed to, so a task links to its runs.
+  const [runFilter, setRunFilter] = useState("");
+  const showRuns = (taskType: string) => {
+    setRunFilter(taskType);
+    setTab("runs");
   };
 
   const awaiting = useMemo(() => tasksAwaitingAnswers(state), [state]);
@@ -70,11 +80,16 @@ export function App() {
       </nav>
 
       {tab === "tasks" && (
-        <TaskList
+        <Tasks state={state} taskTypes={taskTypes.value.taskTypes} onShowRuns={showRuns} />
+      )}
+      {tab === "runs" && (
+        <RunList
           state={state}
           awaiting={awaiting}
           pipelines={pipelines.value.pipelines}
           sessions={sessions.value.sessions}
+          filter={runFilter}
+          onFilter={setRunFilter}
           onShowEvents={showEvents}
           onShowLogs={showLogs}
         />

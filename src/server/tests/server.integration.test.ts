@@ -70,6 +70,7 @@ beforeEach(async () => {
     pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
     checkpoints: new CheckpointService({ log, taskBoard, projectRoot: mkdtempSync(tmp) }),
+    taskTypes: ["rebase", "groom"],
     heartbeatMs: 20,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -512,6 +513,14 @@ describe("SSE lifecycle", () => {
 
     await server.close();
     await expect(fetch(`${base}/api/health`)).rejects.toThrow();
+  });
+});
+
+describe("GET /api/task-types", () => {
+  test("lists the declared task types in declaration order", async () => {
+    const res = await fetch(`${base}/api/task-types`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ taskTypes: ["rebase", "groom"] });
   });
 });
 

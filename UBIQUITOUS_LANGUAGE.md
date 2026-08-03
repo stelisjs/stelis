@@ -22,13 +22,14 @@
 | --------------- | ------------------------------------------------------------------------------- | ---------------- |
 | **Causation**   | The link from an Event to the one message that directly caused it               | Parent           |
 | **Correlation** | The grouping of all Events descending from one initial Event                    | Session, trace   |
-| **Story**       | Everything sharing one Correlation — the biography of one run through the system | Run, saga        |
+| **Story**       | Everything sharing one Correlation — the biography of one journey through the system | Run, saga        |
 
 ## Tasks
 
 | Term                 | Definition                                                                                   | Aliases to avoid      |
 | -------------------- | --------------------------------------------------------------------------------------------- | --------------------- |
 | **Task**             | An external work item: a contract (input schema + Outcome events, and a Prompt where prose is needed) fulfilled by an outside process | Job, handler          |
+| **Run**              | One dispatched execution of a Task — what the board folds per task id: queued while pending, running from its Claim to its Outcome | Execution, instance, task (unqualified) |
 | **Claim**            | Atomically taking responsibility for a pending Task                                            | Lock, assign          |
 | **Prompt**           | What a claimed Task tells its worker, written by the Task itself, run by the server and carried in the Claim. Optional — a Task whose type and input are the whole brief has none | Instructions, template |
 | **System task**      | A Task the framework defines and registers itself, under the reserved `orchid.*` namespace, and that a user never declares in config. The Ask is today's only one | Internal task, meta task |
@@ -64,6 +65,7 @@
 - Every **Event** belongs to exactly one **Stream** — the unversioned default `$all` when none is named — and, on a named Stream, carries a 1-based **Version**
 - Every **Event** belongs to exactly one **Story**; **Causation** links form a tree inside it
 - A **Pipeline instance** is spawned by exactly one **Trigger** Event and is backed by exactly one **Actor**
+- A **Task** is the contract; each dispatch creates one **Run** of it — queued until its **Claim**, closed by its **Outcome**
 - A **Task** is dispatched by at most one **Pipeline instance** — or none (a standalone Task)
 - A **Task** dispatched from a **Pipeline instance** carries **Dispatch metadata** it assembles from its context and the current event; a standalone **Task** passes none and becomes a root Event
 - A **Task** declares one **Outcome event** per outcome kind (success / fail)
@@ -96,3 +98,4 @@
 - **"repo"** meant two different directories in the code-checkpoint discussion: the **Orchid project** (where config and `.changes/` live) and the **Target repository** (where the agent works). Always qualify.
 - **"dispatch"** originally suggested command-bus vocabulary ("fire-and-forget command dispatch" in the first sketch). There are no commands in orchid — dispatching is just *calling a Task*, which records a pending work item. Avoid "command" entirely.
 - **"Story"** was coined mid-design and never explicitly ratified — it names the correlation group well, but if it doesn't stick, "correlation group" is the fallback.
+- **"run"** unqualified could mean a **Run** (one dispatched execution of a Task) or the informal "one run through the system" that **Story** names. Say **Run** only for the Task execution; a Story typically spans several Runs. The code still keys a Run by its task id and folds it as task state — the split is vocabulary-first.

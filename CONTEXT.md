@@ -60,7 +60,7 @@ pipelines or tasks the chain crosses.
 
 **Story**:
 The informal name for everything sharing one Correlation — the complete biography of one
-run through the system.
+journey through the system.
 
 ### Tasks
 
@@ -68,6 +68,11 @@ run through the system.
 An external work item: a contract (input schema, Outcome events, and a Prompt where prose is
 needed) that some outside process fulfills. Never code orchid executes itself.
 _Avoid_: job, handler
+
+**Run**:
+One dispatched execution of a Task — queued while pending, running from its Claim, closed by
+its Outcome. What the task board folds per task id, and what the dashboard counts per Task.
+_Avoid_: execution, instance, task (unqualified)
 
 **Preset**:
 A specialization of a Task by partial application, overriding its prompt, context, or
