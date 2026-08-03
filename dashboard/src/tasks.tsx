@@ -3,7 +3,8 @@
 // A row opens into a card carrying what someone would need to pick the work up —
 // the prompt an agent is given, the command that starts it, and, once it is done,
 // what it reported — plus where the work went: the pipeline that dispatched it,
-// and the launch terminal working it when the claim came from one.
+// the launch terminal working it when the claim came from one, and the task
+// session's own terminal when orchid spawned one for it.
 
 import { useMemo, useState } from "react";
 import {
@@ -15,10 +16,11 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { commandHint, type TaskState } from "event-orchid/react";
-import { useTaskPrompt, type PipelineInstance } from "./api.ts";
+import { useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
 import { FileDiff } from "./diff.tsx";
 import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.ts";
 import { DataTable, useOneExpanded } from "./table.tsx";
+import { TerminalPane } from "./terminal.tsx";
 
 // The origin a launch-hosted worker claims under: `launch:<entry>`.
 const LAUNCH_ORIGIN = "launch:";
@@ -30,6 +32,8 @@ export interface TaskListProps {
   awaiting: ReadonlySet<string>;
   // Live instances, for naming the pipeline a task belongs to.
   pipelines: readonly PipelineInstance[];
+  // Live sessions, for the terminal an expanded row renders.
+  sessions: readonly SessionHealth[];
   // Sends the event log to the task's pipeline.
   onShowEvents(query: string): void;
   // Opens the launch terminal the claiming worker runs in.
@@ -47,6 +51,7 @@ export function TaskList({
   state,
   awaiting,
   pipelines,
+  sessions,
   onShowEvents,
   onShowSession,
 }: TaskListProps) {
@@ -141,6 +146,7 @@ export function TaskList({
               waiting={waiting}
               checkpoints={state.checkpoints.get(task.taskId) ?? []}
             />
+            <Session session={sessions.find((s) => s.taskId === task.taskId)} />
           </>
         )}
       />
@@ -196,7 +202,11 @@ function TaskCard({ task, waiting, checkpoints }: TaskCardProps) {
 
 function Prompt({ taskId }: { taskId: string }) {
   const { prompt, error } = useTaskPrompt(taskId);
-  return <Copyable label="prompt" text={prompt ?? error ?? "loading…"} testId="prompt" />;
+  // `null` is an answer: this task type defines no prompt, and its input above is
+  // the whole brief. Distinct from the fetch not having landed yet.
+  const text =
+    prompt === null ? "no prompt — this task type defines none" : prompt ?? error ?? "loading…";
+  return <Copyable label="prompt" text={text} testId="prompt" />;
 }
 
 function Checkpoint({ checkpoint }: { checkpoint: CheckpointEvent }) {
@@ -248,6 +258,29 @@ function Copyable({
       </summary>
       <pre data-testid={testId}>{text}</pre>
     </details>
+  );
+}
+
+// Driven by the session snapshot rather than by `claimedBy`: a session exists
+// from the moment it is spawned, before it has claimed anything, and is gone
+// after a restart even though its claim is still in the log.
+function Session({ session }: { session?: SessionHealth }) {
+  if (session === undefined) return null;
+  return (
+    <div className="session-terminal" data-testid={`session-${session.taskId}`}>
+      <p>
+        <span className={`flag ${session.status}`}>{session.status}</span> task session
+        {session.status === "exited" && session.exitCode !== undefined
+          ? ` — exit ${session.exitCode}`
+          : null}
+      </p>
+      <TerminalPane
+        path={`/api/sessions/${encodeURIComponent(session.taskId)}/terminal`}
+        testId={`terminal-${session.taskId}`}
+        running={session.status === "running"}
+        visible
+      />
+    </div>
   );
 }
 

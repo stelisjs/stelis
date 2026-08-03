@@ -1,6 +1,7 @@
-// The terminal endpoint and its security boundary. A WebSocket upgrade is not
-// subject to CORS and the express middleware never runs for one, so the origin
-// check in the upgrade handler is all there is — these tests are what hold it.
+// The terminal endpoint and its security boundary, for both PTY hosts. A
+// WebSocket upgrade is not subject to CORS and the express middleware never runs
+// for one, so the origin check in the upgrade handler is all there is — these
+// tests are what hold it.
 //
 // The store is in memory: what is under test is the HTTP surface, not the log.
 
@@ -19,19 +20,24 @@ import { buildTaskRegistry } from "../../pipelines/runtime.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
-import { createOrchidServer, type LaunchTerminals, type OrchidServer } from "../server.js";
+import {
+  createOrchidServer,
+  type LaunchTerminals,
+  type OrchidServer,
+  type SessionTerminals,
+} from "../server.js";
 
-// A launch host with one entry, recording everything the endpoint forwards.
-class StubTerminals implements LaunchTerminals {
+// A PTY host with one terminal, recording everything the endpoint forwards.
+// Both hosts look the same to this endpoint, so one stub covers both.
+class StubTerminals {
   inputs: string[] = [];
   resizes: { cols: number; rows: number }[] = [];
   listeners = new Set<(chunk: string) => void>();
 
-  snapshot() {
-    return [{ name: "worker", status: "running" as const, restarts: 0 }];
-  }
+  constructor(readonly name: string) {}
+
   has(name: string) {
-    return name === "worker";
+    return name === this.name;
   }
   scrollback() {
     return ["scroll-1 ", "scroll-2 "];
@@ -51,9 +57,36 @@ class StubTerminals implements LaunchTerminals {
   }
 }
 
-let stub: StubTerminals;
+class StubLaunch extends StubTerminals implements LaunchTerminals {
+  constructor() {
+    super("worker");
+  }
+  snapshot() {
+    return [{ name: "worker", status: "running" as const, restarts: 0 }];
+  }
+}
+
+class StubSessions extends StubTerminals implements SessionTerminals {
+  constructor() {
+    super("task-1");
+  }
+  snapshot() {
+    return [
+      { taskId: "task-1", taskType: "implement", status: "running" as const },
+    ];
+  }
+}
+
+let stub: StubLaunch;
+let sessionStub: StubSessions;
 let server: OrchidServer;
 let base: string;
+// The services this suite is not about, so a second server — one composed
+// without a PTY host — can be stood up from the same pieces.
+let services: Pick<
+  Parameters<typeof createOrchidServer>[0],
+  "log" | "events" | "pipelineRouter" | "taskService" | "checkpoints"
+>;
 
 beforeEach(async () => {
   const log = new EventLog({ store: new MemoryStore(), registry: buildEventRegistry(orchidEvents) });
@@ -61,15 +94,16 @@ beforeEach(async () => {
   await taskBoard.start();
   const pipelineRouter = new PipelineRouter({ log, pipelines: [] });
   await pipelineRouter.start();
-  stub = new StubTerminals();
-  server = createOrchidServer({
+  services = {
     log,
     events: buildEventRegistry(orchidEvents),
     pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
     checkpoints: new CheckpointService({ log, taskBoard, projectRoot: mkdtempSync(join(tmpdir(), "orchid-launch-srv-")) }),
-    launch: stub,
-  });
+  };
+  stub = new StubLaunch();
+  sessionStub = new StubSessions();
+  server = createOrchidServer({ ...services, launch: stub, sessions: sessionStub });
   base = `http://127.0.0.1:${await server.listen(0)}`;
 });
 
@@ -77,7 +111,9 @@ afterEach(async () => {
   await server.close();
 });
 
-const terminalUrl = () => `${base.replace(/^http/, "ws")}/api/launch/worker/terminal`;
+const wsBase = () => base.replace(/^http/, "ws");
+const terminalUrl = () => `${wsBase()}/api/launch/worker/terminal`;
+const sessionUrl = () => `${wsBase()}/api/sessions/task-1/terminal`;
 
 // Collects everything the socket receives into one string.
 function record(socket: WebSocket): () => string {
@@ -146,7 +182,67 @@ describe("the terminal WebSocket", () => {
   });
 
   test("answers 404 for an entry that does not exist", async () => {
-    const socket = new WebSocket(`${base.replace(/^http/, "ws")}/api/launch/nope/terminal`, {
+    const socket = new WebSocket(`${wsBase()}/api/launch/nope/terminal`, {
+      origin: "http://localhost:1235",
+    });
+    const [error] = (await once(socket, "error")) as [Error];
+
+    expect(error.message).toContain("404");
+  });
+});
+
+describe("GET /api/sessions", () => {
+  test("serves the session host's snapshot", async () => {
+    const response = await fetch(`${base}/api/sessions`);
+    expect(await response.json()).toEqual({
+      sessions: [{ taskId: "task-1", taskType: "implement", status: "running" }],
+    });
+  });
+
+  test("is an empty list when the server was composed without a session host", async () => {
+    const bare = createOrchidServer(services);
+    const barePort = await bare.listen(0);
+    try {
+      const response = await fetch(`http://127.0.0.1:${barePort}/api/sessions`);
+      expect(await response.json()).toEqual({ sessions: [] });
+    } finally {
+      await bare.close();
+    }
+  });
+});
+
+// The same endpoint addressed by task id: the path picks the host, and
+// everything after it — the origin check above all — is one code path.
+describe("the session terminal WebSocket", () => {
+  test("streams a session's terminal and forwards input", async () => {
+    const socket = new WebSocket(sessionUrl(), { origin: "http://localhost:1235" });
+    const received = record(socket);
+    await once(socket, "open");
+
+    await until(() => received().includes("scroll-2"));
+    sessionStub.emit("agent output");
+    await until(() => received().includes("agent output"));
+
+    socket.send(JSON.stringify({ type: "input", data: "y\r" }));
+    await until(() => sessionStub.inputs.length > 0);
+    expect(sessionStub.inputs).toEqual(["y\r"]);
+    // The two hosts are addressed separately: nothing crossed over.
+    expect(stub.inputs).toEqual([]);
+
+    socket.close();
+  });
+
+  test("refuses an upgrade from a foreign origin, and nothing is written", async () => {
+    const socket = new WebSocket(sessionUrl(), { origin: "http://evil.example" });
+    const [error] = (await once(socket, "error")) as [Error];
+
+    expect(error.message).toContain("403");
+    expect(sessionStub.listeners.size).toBe(0);
+    expect(sessionStub.inputs).toEqual([]);
+  });
+
+  test("answers 404 for a task with no session", async () => {
+    const socket = new WebSocket(`${wsBase()}/api/sessions/task-99/terminal`, {
       origin: "http://localhost:1235",
     });
     const [error] = (await once(socket, "error")) as [Error];

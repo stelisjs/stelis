@@ -92,6 +92,27 @@ export type {
   LaunchHostOptions,
   LaunchBackoff,
 } from "./launch/launch-host.js";
+export {
+  SessionHost,
+  SessionError,
+  sessionOrigin,
+  SESSION_ORIGIN_PREFIX,
+} from "./sessions/session-host.js";
+export type {
+  SessionConfig,
+  SessionCommand,
+  SessionTask,
+  SessionHealth,
+  SessionStatus,
+  SessionHostOptions,
+  SessionTaskBoard,
+  TaskRelease,
+} from "./sessions/session-host.js";
+export { PtyTerminal, PtyError, loadNodePty } from "./pty/pty-terminal.js";
+export type { PtyTerminalOptions } from "./pty/pty-terminal.js";
+export { shellQuote } from "./pty/shell-quote.js";
+export { spawnShellPty, killProcessGroup } from "./pty/shell-pty.js";
+export type { ShellPtyOptions } from "./pty/shell-pty.js";
 export { logFeederContext } from "./feeders/feeder-log.js";
 export type { FeederLog } from "./feeders/feeder-log.js";
 export { loadFeeder, FeederLoadError } from "./feeders/feeder-module.js";

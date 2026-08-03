@@ -45,6 +45,14 @@ export interface LaunchHealth {
   uptimeMs?: number;
 }
 
+export interface SessionHealth {
+  taskId: string;
+  taskType: string;
+  status: "running" | "exited";
+  exitCode?: number;
+  uptimeMs?: number;
+}
+
 export interface Snapshot<T> {
   value: T;
   // What the last fetch failed with, so a panel says the numbers are stale
@@ -97,7 +105,9 @@ export function useSnapshot<T>(path: string, initial: T): Snapshot<T> {
 }
 
 export interface TaskPrompt {
-  prompt?: string;
+  // The prompt, or `null` for a task type that defines none. Undefined while the
+  // fetch is still in flight.
+  prompt?: string | null;
   error?: string;
 }
 
@@ -118,7 +128,7 @@ export function useTaskPrompt(taskId: string): TaskPrompt {
         const response = await fetch(`${client.url}${path}`, { signal: controller.signal });
         const body: unknown = await response.json().catch(() => undefined);
         if (!response.ok) throw new Error(failure(response, body));
-        setState({ prompt: (body as { prompt: string }).prompt });
+        setState({ prompt: (body as { prompt: string | null }).prompt });
       } catch (err) {
         if (controller.signal.aborted) return;
         setState({ error: reason(err) });

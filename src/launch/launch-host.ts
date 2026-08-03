@@ -8,16 +8,13 @@
 // project declares entries, so a machine without build tools still boots a
 // project that declares none.
 //
-// Spawning and killing are the shared PTY unit's: an entry's `command` is one
-// shell string, and shutdown signals the group. What lives here is the
-// supervision around that — restart policy, health, scrollback.
+// The PTY itself is `PtyTerminal`'s: spawning, scrollback, listeners, input,
+// resize and killing the process group. What lives here is the supervision
+// around it — restart policy and health.
 
-import { chmodSync, statSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
-import type { IPty } from "node-pty";
+import { resolve } from "node:path";
 import { DEFAULT_BACKOFF, sleep, type FeederBackoff } from "../feeders/feeder-host.js";
-import { killProcessGroup, spawnShellPty } from "../pty/shell-pty.js";
+import { loadNodePty, PtyError, PtyTerminal } from "../pty/pty-terminal.js";
 
 // One entry in `config.launch`.
 export interface LaunchEntry {
@@ -51,19 +48,14 @@ export interface LaunchHealth {
   uptimeMs?: number;
 }
 
-// A failure whose message is already written for a human — the missing
-// node-pty above all. `orchid start` turns it into a CliError.
-export class LaunchError extends Error {
+// Kept as its own name because `config.launch` is what a project sees fail;
+// `PtyError` is the shared cause.
+export class LaunchError extends PtyError {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = "LaunchError";
   }
 }
-
-// Scrollback is a bounded buffer of raw chunks, not lines or bytes: trimming a
-// byte buffer can cut an escape sequence in half, so whole oldest chunks are
-// dropped instead, capped on their total size.
-const SCROLLBACK_MAX_BYTES = 256 * 1024;
 
 // The restart delay after a first exit, the cap it doubles up to, and how long
 // an entry has to run before the next exit starts the sequence over — the
@@ -86,11 +78,7 @@ export interface LaunchHostOptions {
 interface EntryState {
   entry: LaunchEntry;
   health: LaunchHealth;
-  pty?: IPty;
-  startedAt?: number;
-  chunks: string[];
-  bytes: number;
-  listeners: Set<(chunk: string) => void>;
+  terminal: PtyTerminal;
 }
 
 /**
@@ -118,9 +106,7 @@ export class LaunchHost {
       this.#states.set(entry.name, {
         entry,
         health: { name: entry.name, status: "stopped", restarts: 0 },
-        chunks: [],
-        bytes: 0,
-        listeners: new Set(),
+        terminal: new PtyTerminal({ label: entry.name, warn: this.#warn }),
       });
     }
   }
@@ -135,16 +121,9 @@ export class LaunchHost {
 
     let pty: typeof import("node-pty");
     try {
-      pty = await import("node-pty");
-      restoreSpawnHelperBit();
-    } catch (cause) {
-      throw new LaunchError(
-        "`config.launch` needs node-pty, an optional dependency that did not install on " +
-          "this machine (it is a native module and needs build tools). " +
-          "Run `pnpm rebuild node-pty` (or reinstall with build tools available), " +
-          "or remove `launch` from the config.",
-        { cause },
-      );
+      pty = await loadNodePty("launch");
+    } catch (err) {
+      throw new LaunchError(reason(err), { cause: err });
     }
 
     const controller = new AbortController();
@@ -163,9 +142,9 @@ export class LaunchHost {
     const loops = this.#loops;
     this.#loops = [];
 
-    for (const state of this.#states.values()) killProcessGroup(state.pty, "SIGTERM");
+    for (const state of this.#states.values()) state.terminal.kill("SIGTERM");
     const hardKill = setTimeout(() => {
-      for (const state of this.#states.values()) killProcessGroup(state.pty, "SIGKILL");
+      for (const state of this.#states.values()) state.terminal.kill("SIGKILL");
     }, this.#options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS);
     await Promise.all(loops);
     clearTimeout(hardKill);
@@ -177,9 +156,9 @@ export class LaunchHost {
 
   // Copies, so a reader cannot mutate host state.
   snapshot(): LaunchHealth[] {
-    return [...this.#states.values()].map(({ health, startedAt }) => ({
+    return [...this.#states.values()].map(({ health, terminal }) => ({
       ...health,
-      uptimeMs: startedAt === undefined ? undefined : Date.now() - startedAt,
+      uptimeMs: terminal.startedAt === undefined ? undefined : Date.now() - terminal.startedAt,
     }));
   }
 
@@ -187,37 +166,20 @@ export class LaunchHost {
   // the raw chunks it was written in. Survives a restart: the run before the
   // current one is the context a human reads a crash by.
   scrollback(name: string): readonly string[] {
-    return this.#state(name).chunks;
+    return this.#state(name).terminal.scrollback();
   }
 
   // Live output from now on. Returns the unsubscribe.
   subscribe(name: string, listener: (chunk: string) => void): () => void {
-    const { listeners } = this.#state(name);
-    listeners.add(listener);
-    return () => listeners.delete(listener);
+    return this.#state(name).terminal.subscribe(listener);
   }
 
-  // Keystrokes into the entry's PTY. Silently dropped while it is not running:
-  // typing into a dead terminal does nothing, as it should. The try covers the
-  // window between the process exiting and `onExit` clearing the handle — both
-  // calls throw on an exited PTY, and they are reached from a ws message
-  // handler, where a throw is an uncaught exception for the whole process.
   input(name: string, data: string): void {
-    try {
-      this.#state(name).pty?.write(data);
-    } catch {
-      // Died mid-keystroke.
-    }
+    this.#state(name).terminal.input(data);
   }
 
-  // The PTY has to be told the terminal's size or anything full-screen wraps
-  // wrong. Bad numbers are clamped rather than thrown: they come off a socket.
   resize(name: string, cols: number, rows: number): void {
-    try {
-      this.#state(name).pty?.resize(dimension(cols), dimension(rows));
-    } catch {
-      // Died mid-resize.
-    }
+    this.#state(name).terminal.resize(cols, rows);
   }
 
   #state(name: string): EntryState {
@@ -266,10 +228,10 @@ export class LaunchHost {
     pty: typeof import("node-pty"),
     orchidUrl: string,
   ): Promise<number> {
-    const { entry, health } = state;
-    let proc: IPty;
+    const { entry, health, terminal } = state;
+    let exited: Promise<number>;
     try {
-      proc = spawnShellPty(pty, {
+      exited = terminal.spawn(pty, {
         command: entry.command,
         cwd:
           entry.cwd === undefined
@@ -284,67 +246,12 @@ export class LaunchHost {
         } as Record<string, string>,
       });
     } catch (err) {
-      // pnpm extracts node-pty's prebuilds without the execute bit, and the
-      // resulting failure names neither the file nor the fix.
-      const hint = reason(err).includes("posix_spawnp")
-        ? " (if this repeats for every entry, node-pty's bundled `spawn-helper` may not be " +
-          "executable — `chmod +x` it under node-pty's prebuilds directory)"
-        : "";
-      this.#warn(`Launch "${entry.name}" could not start: ${reason(err)}${hint}`);
+      this.#warn(`Launch "${entry.name}" could not start: ${reason(err)}`);
       return 1;
     }
-
-    state.pty = proc;
-    state.startedAt = Date.now();
     health.status = "running";
-    proc.onData((chunk) => this.#record(state, chunk));
-
-    const { exitCode } = await new Promise<{ exitCode: number }>((resolve) =>
-      proc.onExit(resolve),
-    );
-    state.pty = undefined;
-    state.startedAt = undefined;
-    return exitCode;
+    return await exited;
   }
-
-  #record(state: EntryState, chunk: string): void {
-    state.chunks.push(chunk);
-    state.bytes += Buffer.byteLength(chunk);
-    // The newest chunk always stays, even alone over the cap.
-    while (state.bytes > SCROLLBACK_MAX_BYTES && state.chunks.length > 1) {
-      state.bytes -= Buffer.byteLength(state.chunks.shift()!);
-    }
-    for (const listener of state.listeners) {
-      try {
-        listener(chunk);
-      } catch (err) {
-        this.#warn(`A terminal listener for "${state.entry.name}" threw: ${reason(err)}`);
-      }
-    }
-  }
-}
-
-// pnpm extracts node-pty's prebuilds without the execute bit, and without it
-// every spawn fails with an opaque `posix_spawnp failed`. Restored here so a
-// fresh install works; nothing to do on platforms without the helper (Windows),
-// or when an install actually built from source.
-function restoreSpawnHelperBit(): void {
-  try {
-    const require = createRequire(import.meta.url);
-    const helper = join(
-      dirname(require.resolve("node-pty/package.json")),
-      "prebuilds",
-      `${process.platform}-${process.arch}`,
-      "spawn-helper",
-    );
-    if ((statSync(helper).mode & 0o111) === 0) chmodSync(helper, 0o755);
-  } catch {
-    // No helper to fix.
-  }
-}
-
-function dimension(value: number): number {
-  return Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1;
 }
 
 function reason(err: unknown): string {

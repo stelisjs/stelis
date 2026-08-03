@@ -40,9 +40,9 @@ const SAFE_TASK_ID = /^[A-Za-z0-9._-]+$/;
 const REQUEST_TIMEOUT_MS = 60_000;
 
 // The claim-phase upload's own, much shorter, ceiling. It is the one checkpoint a
-// human waits on — the task is already claimed, and neither the prompt nor a
-// `claude` session appears until it is done — so a slow or stalling server costs
-// seconds and a warning rather than a minute of silence.
+// human waits on — the task is already claimed, and neither the prompt nor
+// whatever the claim runs in front of appears until it is done — so a slow or
+// stalling server costs seconds and a warning rather than a minute of silence.
 const CLAIM_UPLOAD_TIMEOUT_MS = 5_000;
 
 // `--code-checkpoint` as commander hands it over: absent, `true` for the bare

@@ -146,6 +146,71 @@ describe("foldTask lifecycle", () => {
     expect(task.data).toEqual({ reason: "x" });
   });
 
+  test("a release puts a running task back to pending and forgets the claim", () => {
+    const claimed = fold([
+      dispatch("t-1"),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), {
+        origin: "session:t-1",
+      }),
+    ]);
+    expect(claimed.get("t-1")!.claimedBy).toBe("session:t-1");
+
+    const task = foldTask(
+      claimed,
+      enveloped(
+        taskLifecycleEvents.TaskReleased.create({ taskId: "t-1", reason: "session died" }),
+      ),
+    ).get("t-1")!;
+    expect(task.status).toBe("pending");
+    expect(task.claimedBy).toBeUndefined();
+    // Released is not failed: nothing was reported, so there is no outcome data.
+    expect(task.data).toBeUndefined();
+  });
+
+  test("a released task can be claimed again", () => {
+    const task = fold([
+      dispatch("t-1"),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), {
+        origin: "session:t-1",
+      }),
+      enveloped(taskLifecycleEvents.TaskReleased.create({ taskId: "t-1", reason: "crashed" })),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), {
+        origin: "launch:worker",
+      }),
+    ]).get("t-1")!;
+    expect(task.status).toBe("running");
+    expect(task.claimedBy).toBe("launch:worker");
+  });
+
+  test("a release of a task that is not running is ignored", () => {
+    const warn = vi.fn();
+    const state = fold([dispatch("t-1")]);
+    const after = foldTask(
+      state,
+      enveloped(taskLifecycleEvents.TaskReleased.create({ taskId: "t-1", reason: "x" })),
+      warn,
+    );
+    expect(after).toBe(state);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/not running \(pending\)/));
+  });
+
+  test("a release after the task completed is ignored", () => {
+    const warn = vi.fn();
+    const state = fold([
+      dispatch("t-1"),
+      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" })),
+      enveloped(taskLifecycleEvents.TaskFailed.create({ taskId: "t-1", data: { reason: "x" } })),
+    ]);
+    const after = foldTask(
+      state,
+      enveloped(taskLifecycleEvents.TaskReleased.create({ taskId: "t-1", reason: "late" })),
+      warn,
+    );
+    expect(after).toBe(state);
+    expect(after.get("t-1")!.status).toBe("failed");
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/already-terminal/));
+  });
+
   test("completion on an already-terminal task leaves state unchanged", () => {
     const warn = vi.fn();
     const first = fold([

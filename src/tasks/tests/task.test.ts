@@ -28,6 +28,22 @@ describe("definition", () => {
   });
 });
 
+// A task whose type and input say what the work is needs no prose, and nothing
+// stands in for the prompt it does not have.
+describe("a definition with no prompt", () => {
+  const sweep = task({
+    input: z.object({ path: z.string() }),
+    onSuccess: Shipped,
+    onFail: Failed,
+  });
+
+  test("is a task like any other, with no prompt to render", () => {
+    expect(sweep.prompt).toBeUndefined();
+    expect(sweep.onSuccess).toBe(Shipped);
+    expect(sweep.input.parse({ path: "/tmp" })).toEqual({ path: "/tmp" });
+  });
+});
+
 describe("dispatch", () => {
   test("invokes the injected hook with the definition and validated input", () => {
     const hook = vi.fn<DispatchHook>();

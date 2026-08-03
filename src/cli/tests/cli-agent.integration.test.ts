@@ -1,12 +1,11 @@
-// The in-session CLI end to end: `orchid ask`, `orchid wait`, `orchid success`,
-// `orchid fail` and `orchid claude` as spawned processes against a live
-// `orchid start`. Blocking, resumption and exit codes are the thing under test,
-// so nothing here is called in-process.
+// The in-session CLI end to end: `orchid ask`, `orchid wait`, `orchid success` and
+// `orchid fail` as spawned processes against a live `orchid start`. Blocking,
+// resumption and exit codes are the thing under test, so nothing here is called
+// in-process.
 
-import { mkdtemp, readFile } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { mkdtemp } from "node:fs/promises";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
 import {
@@ -23,10 +22,6 @@ import {
 } from "../../../test/helpers/cli.js";
 
 const { name: testDb, url: testUrl } = testDatabase("cli_agent_test");
-
-// A directory holding an executable named `claude` that records its argv, so
-// `orchid claude` can be run without an interactive session.
-const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));
 
 let pool!: Pool;
 // A directory in no git repository: nothing here is about git inference.
@@ -275,99 +270,5 @@ describe("integration: orchid success / orchid fail", () => {
     // No double completion, whichever way the second one is spelled.
     const again = await orchid(["success", "--task", taskId, "--data", `{"sha": "abc123"}`]);
     expect(again.code).not.toBe(0);
-  });
-});
-
-describe("integration: orchid claude", () => {
-  const argvFile = () => join(neutralDir, "claude-argv.txt");
-
-  const withStub = (env: Record<string, string> = {}) => ({
-    PATH: `${stubDir}${delimiter}${process.env.PATH}`,
-    CLAUDE_STUB_ARGV: argvFile(),
-    ...env,
-  });
-
-  async function openedPrompt(): Promise<string> {
-    const recorded = await readFile(argvFile(), "utf8");
-    expect(recorded.split("\n")[0]).toBe("argc=1");
-    return recorded.slice(recorded.indexOf("\n") + 1);
-  }
-
-  test("claims a task and opens a session on the generated prompt", async () => {
-    const taskId = await seedRebase("Rebase web onto main.");
-    await startWithServer();
-
-    const opened = await orchid(["claude"], withStub());
-    expect(opened.code).toBe(0);
-    expect(opened.output).toContain(`claimed ${taskId}  rebase`);
-
-    // Everything a session needs, as one initial prompt.
-    const prompt = await openedPrompt();
-    expect(prompt).toContain("Rebase web onto main.");
-    expect(prompt).toContain("Repository web, branch feature-x.");
-    expect(prompt).toContain(taskId);
-    expect(prompt).toContain(`orchid ask --task ${taskId}`);
-    expect(prompt).toContain("orchid wait <ask-id>");
-    expect(prompt).toContain(`orchid success --task ${taskId}`);
-  });
-
-  // A session run from a repository with no config of its own still gets the
-  // project's wording, because the claim carried it.
-  test("opens the session on the prompt the claim response carried", async () => {
-    const taskId = await seedPendingTask(pool, "groom", { repo: "web" });
-    await startWithServer();
-
-    const opened = await orchid(["claude"], withStub());
-    expect(opened.code).toBe(0);
-    expect(opened.output).toContain(`claimed ${taskId}  groom`);
-
-    const response = await fetch(
-      `http://localhost:${server!.port}/api/tasks/${taskId}/prompt`,
-    );
-    const { prompt } = (await response.json()) as { prompt: string };
-    expect(await openedPrompt()).toBe(prompt);
-    expect(prompt).toContain("Groom web the way this project grooms.");
-  });
-
-  // Ctrl-C in a session is an interrupt for the session, and it reaches every
-  // process in the terminal's group. Taking the default action here would leave
-  // a session running with nobody to report its exit.
-  test("leaves an interrupt to the session rather than exiting under it", async () => {
-    await seedRebase();
-    await startWithServer();
-
-    const opened = backgroundOrchid(["claude"], withStub({ CLAUDE_STUB_SLEEP: "2" }));
-    await waitForOutput(opened, /claimed /);
-    opened.child.kill("SIGINT");
-
-    expect(await stillRunning(opened)).toBe(true);
-    expect(await opened.exited).toBe(0);
-  });
-
-  // Whatever happened in the session is the only thing that happened after the
-  // claim, so it is what the command reports.
-  test("exits with the session's own code", async () => {
-    await seedRebase();
-    await startWithServer();
-
-    const opened = await orchid(["claude"], withStub({ CLAUDE_STUB_EXIT: "3" }));
-
-    expect(opened.code).toBe(3);
-  });
-
-  test("without `claude` on PATH it prints the prompt and leaves the task claimed", async () => {
-    const taskId = await seedRebase();
-    await startWithServer();
-
-    const missing = await orchid(["claude", taskId], { PATH: neutralDir });
-
-    expect(missing.code).not.toBe(0);
-    expect(missing.output).toContain("No `claude` on PATH");
-    // The prompt, so the human can paste it into a session of their own.
-    expect(missing.output).toContain("Rebase web onto main.");
-    expect(missing.output).toContain(`orchid success --task ${taskId}`);
-
-    const listed = await orchid(["tasks"]);
-    expect(listed.output).toMatch(new RegExp(`${taskId}\\s+rebase\\s+running`));
   });
 });

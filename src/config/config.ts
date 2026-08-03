@@ -10,6 +10,8 @@ import { isFeederDef, type FeederDef } from "../feeders/feeder.js";
 import type { PipelineDef } from "../pipelines/pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
 import type { LaunchEntry } from "../launch/launch-host.js";
+import { shellQuote } from "../pty/shell-quote.js";
+import type { SessionConfig, SessionTask } from "../sessions/session-host.js";
 import type { UiEntry } from "../ui/ui-host.js";
 
 // The port `orchid start` serves the API on when a project omits `port`.
@@ -28,6 +30,9 @@ export interface OrchidConfig {
   // The commands `orchid start` launches, supervises and streams to the
   // dashboard — a claiming agent loop, a watcher, a one-shot migration.
   launch?: LaunchEntry[];
+  // Which task types get a task session when they are dispatched, and where each
+  // one runs.
+  sessionConfig?: SessionConfig[];
   // The UIs `orchid start` serves, each on its own port. The dashboard is one of
   // these and nothing more: `{ port: 1235, entrypoint: "event-orchid/dashboard" }`.
   ui?: UiEntry[];
@@ -48,6 +53,8 @@ const portNumber = z
   .int()
   .min(0, { error: PORT_RANGE_ERROR })
   .max(65535, { error: PORT_RANGE_ERROR });
+
+const isFunction = (value: unknown): boolean => typeof value === "function";
 
 const configSchema = z.object({
   port: portNumber.default(DEFAULT_PORT),
@@ -100,6 +107,48 @@ const configSchema = z.object({
         seen.add(entry.name);
       }
     }),
+  // No name per entry: the task type is what identifies one. Two entries claiming
+  // a type is refused, as a duplicate launch name is — it would resolve to either.
+  sessionConfig: z
+    .array(
+      z.object({
+        types: z
+          .array(z.string().min(1))
+          .min(1, { error: 'each entry in "sessionConfig" needs at least one task type.' }),
+        cwd: z.string().optional(),
+        maxConcurrent: z
+          .number()
+          .int()
+          .min(1, { error: '"maxConcurrent" must be a whole number of 1 or more.' })
+          .optional(),
+        // Required: what works a task is the project's own, and orchid has no
+        // command of its own to fall back on.
+        command: z.union(
+          [z.string().min(1), z.custom<(task: SessionTask) => string>(isFunction)],
+          {
+            error:
+              'each entry in "sessionConfig" takes one shell string in "command", or a ' +
+              "function of the task that returns one.",
+          },
+        ),
+      }),
+    )
+    .default([])
+    .check((ctx) => {
+      const seen = new Set<string>();
+      for (const entry of ctx.value) {
+        for (const type of entry.types) {
+          if (seen.has(type)) {
+            ctx.issues.push({
+              code: "custom",
+              message: `task type "${type}" is claimed by two entries in "sessionConfig".`,
+              input: ctx.value,
+            });
+          }
+          seen.add(type);
+        }
+      }
+    }),
   // Entrypoints are resolved when they are served, not here: an entry that points
   // nowhere costs that UI its port, not the boot.
   ui: z
@@ -124,9 +173,9 @@ function legacyLaunchEntryError(entry: Record<string, unknown>): string | undefi
     typeof entry.env === "object" && entry.env !== null ? Object.entries(entry.env) : [];
   const args = Array.isArray(entry.args) ? entry.args : [];
   const folded = [
-    ...env.map(([name, value]) => `${name}=${shellWord(String(value))}`),
+    ...env.map(([name, value]) => `${name}=${shellQuote(String(value))}`),
     ...(typeof entry.command === "string" ? [entry.command] : []),
-    ...args.map((arg) => shellWord(String(arg))),
+    ...args.map((arg) => shellQuote(String(arg))),
   ].join(" ");
 
   const named = typeof entry.name === "string" ? ` "${entry.name}"` : "";
@@ -136,15 +185,6 @@ function legacyLaunchEntryError(entry: Record<string, unknown>): string | undefi
     `${props.length === 1 ? "is" : "are"} gone. ` +
     `Write entry${named} as: command: ${JSON.stringify(folded)}`
   );
-}
-
-// Bare where a shell would take the word as-is, single-quoted where it would
-// not: the folded command is read by a human, and `'--watch'` reads as a mistake.
-const BARE_SHELL_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;
-
-function shellWord(word: string): string {
-  if (BARE_SHELL_WORD.test(word)) return word;
-  return `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
 export interface LoadedConfig {

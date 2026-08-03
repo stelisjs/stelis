@@ -185,10 +185,10 @@ without git access.
 ## 8. Agent sessions
 
 - **Manual-first launch.** Dispatch marks a task pending; the dashboard/`orchid tasks` list it
-  with a copyable prompt and the `orchid claude <task-id>` command.
-- `orchid claude <task-id>` = claim + exec the interactive `claude` CLI with a generated prompt
-  (task prompt + input + reporting instructions). `orchid claim <task-id>` supports
-  bring-your-own-session.
+  with a copyable prompt and the `orchid claim <task-id>` command.
+- `orchid claim <task-id>` = claim + print the generated prompt (task prompt + input +
+  reporting instructions), for a session the human brings. A `config.sessionConfig` entry is
+  how the same claim and session are run by orchid instead.
 - **An ask is a task.** `orchid ask --task <id> --q <key>="question" [--q …]` has
   the server dispatch the built-in ask task against `<id>`, then long-polls its outcome; the
   answers print to stdout and the same session continues. Several `--q` flags pose several
@@ -310,8 +310,7 @@ orchid start                                             run the composed server
 orchid feeder <path> [--server url]                      run a feeder standalone
 
 # agent-facing (HTTP to config.port)
-orchid claim  [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
-orchid claude [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
+orchid claim [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
 orchid ask --task <id> --q <key>="question" [--q ...]
 orchid wait <ask-id>
 orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]
@@ -352,7 +351,7 @@ Both live in `templates/`, bundled into the package:
   tasks; the `finishBranch` pipeline from the
   sketch; `githubWatcher` feeder (polls issues labeled "orchid" via `gh`/`GITHUB_TOKEN`,
   seen-set rebuilt from history); `ui/issues` React app; README with the golden path
-  (label issue → claim → `orchid claude` → answer asks → ready for review).
+  (label issue → `orchid claim` → answer asks → ready for review).
 
 ## 15. Testing
 

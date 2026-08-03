@@ -6,7 +6,6 @@ import { Command } from "commander";
 import { answer, type AnswerOptions } from "./answer.js";
 import { ask, type AskOptions } from "./ask.js";
 import { claim, type ClaimOptions } from "./claim.js";
-import { claude } from "./claude.js";
 import { complete, type CompleteOptions } from "./complete.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
 import { feeder, type FeederOptions } from "./feeder.js";
@@ -116,20 +115,6 @@ dataCommand("claim")
     await claim(command.args, options);
   });
 
-dataCommand("claude")
-  .description("claim a pending task and open an interactive `claude` session on it")
-  .usage(
-    "[task-id] [--type <type>] [--<field> <value> ...] [--no-git-context] " +
-      "[--code-checkpoint[=false]]",
-  )
-  .option("--type <type>", "only tasks of this type")
-  .option("--no-git-context", "do not filter by the checkout's owner/repo/branch")
-  .option(CHECKPOINT_FLAG, CHECKPOINT_HELP)
-  .action(async (options: ClaimOptions, command: Command) => {
-    if (helpRequested(command.args)) return void command.outputHelp();
-    await claude(command.args, options);
-  });
-
 dataCommand("answer")
   .description("answer an ask's questions, one flag per question key")
   .usage('<ask-id> --<key> "answer" [--<key> "answer" ...]')
@@ -205,7 +190,7 @@ function onSignal(): (stop: () => Promise<void>) => Promise<void> {
 }
 
 try {
-  await program.parseAsync();
+  await program.parseAsync(process.argv);
 } catch (err) {
   exitWithError(err);
 }

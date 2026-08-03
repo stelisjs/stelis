@@ -24,6 +24,14 @@ export const TaskClaimed = systemEvent(
   z.object({ taskId: z.string() }),
 );
 
+// A claim given up without an outcome: the task goes back to pending, claimable
+// again. Not a failure — no outcome event fires and the work is still to be
+// done. Recorded when a task session dies still holding its task.
+export const TaskReleased = systemEvent(
+  "orchid.TaskReleased",
+  z.object({ taskId: z.string(), reason: z.string() }),
+);
+
 export const TaskSucceeded = systemEvent(
   "orchid.TaskSucceeded",
   z.object({ taskId: z.string(), data: inputObject }),
@@ -48,6 +56,7 @@ export const TaskCompletionRejected = systemEvent(
 export const taskLifecycleEvents = {
   TaskDispatched,
   TaskClaimed,
+  TaskReleased,
   TaskSucceeded,
   TaskFailed,
   TaskCompletionRejected,

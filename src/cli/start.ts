@@ -11,12 +11,14 @@ import { buildEventRegistry, type EventRegistry } from "../event-store/event.js"
 import type { FeederDef } from "../feeders/feeder.js";
 import { FeederHost } from "../feeders/feeder-host.js";
 import { logFeederContext } from "../feeders/feeder-log.js";
-import { LaunchError, LaunchHost } from "../launch/launch-host.js";
+import { LaunchHost } from "../launch/launch-host.js";
 import type { LaunchEntry } from "../launch/launch-host.js";
+import { PtyError } from "../pty/pty-terminal.js";
+import { SessionHost, type SessionConfig } from "../sessions/session-host.js";
 import { PipelineRouter } from "../pipelines/pipeline-router.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../pipelines/runtime.js";
 import { createOrchidServer } from "../server/server.js";
-import { FeederCrashed, orchidEvents } from "../orchidEvents.js";
+import { FeederCrashed, orchidEvents, TaskReleased } from "../orchidEvents.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
 import { UiHost, type ServedUi } from "../ui/ui-host.js";
@@ -113,6 +115,25 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       warn,
     });
 
+    // One PTY per dispatched task of a type `sessionConfig` declares. A release
+    // is a lifecycle event like any other, so it goes on the log from here.
+    const sessionHost = new SessionHost({
+      entries: config.sessionConfig,
+      projectRoot: cwd,
+      taskBoard,
+      taskPrompt: (taskId) => taskService.promptOf(taskId),
+      onRelease: async ({ taskId, reason: why }) => {
+        const task = taskBoard.get(taskId);
+        await log.append(TaskReleased.create({ taskId, reason: why }), {
+          origin: SYSTEM_ORIGIN,
+          taskId,
+          correlationId: task?.correlationId,
+          pipelineId: task?.pipelineId,
+        });
+      },
+      warn,
+    });
+
     const server = createOrchidServer({
       log,
       events,
@@ -121,6 +142,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       checkpoints,
       feeders,
       launch: launchHost,
+      sessions: sessionHost,
       warn,
     });
     const port = await listenOrExplain(server, config.port);
@@ -132,8 +154,11 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     feeders.start();
     started.push(async () => await feeders.stop());
 
-    await launchOrExplain(launchHost, `http://localhost:${port}`);
+    await ptyHostOrExplain(() => launchHost.start(`http://localhost:${port}`));
     started.push(async () => await launchHost.stop());
+
+    await ptyHostOrExplain(() => sessionHost.start(`http://localhost:${port}`));
+    started.push(async () => await sessionHost.stop());
 
     const uiHost = new UiHost({
       uis: config.ui,
@@ -144,7 +169,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     const uis = await uiHost.start();
     started.push(async () => await uiHost.stop());
 
-    printSummary(port, uis, taskBoard, config.feeders, config.launch);
+    printSummary(port, uis, taskBoard, config.feeders, config.launch, config.sessionConfig);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -211,13 +236,13 @@ async function listenOrExplain(
   }
 }
 
-// A LaunchError's message is already written for a human — the missing node-pty
+// A PtyError's message is already written for a human — the missing node-pty
 // above all — and the unwind in `start` takes down what already came up.
-async function launchOrExplain(launchHost: LaunchHost, orchidUrl: string): Promise<void> {
+async function ptyHostOrExplain(startHost: () => Promise<void>): Promise<void> {
   try {
-    await launchHost.start(orchidUrl);
+    await startHost();
   } catch (err) {
-    if (err instanceof LaunchError) {
+    if (err instanceof PtyError) {
       throw new CliError(err.message);
     }
     throw err;
@@ -250,6 +275,7 @@ function printSummary(
   taskBoard: TaskBoard,
   feeders: readonly FeederDef[],
   launches: readonly LaunchEntry[],
+  sessionConfig: readonly SessionConfig[],
 ): void {
   console.log(`orchid server    http://localhost:${port}        (api + sse firehose)`);
   for (const ui of uis) {
@@ -260,6 +286,9 @@ function printSummary(
   }
   if (launches.length > 0) {
     console.log(`launch           ${launches.map((entry) => entry.name).join(", ")}`);
+  }
+  if (sessionConfig.length > 0) {
+    console.log(`sessions         ${sessionConfig.flatMap((entry) => entry.types).join(", ")}`);
   }
   console.log("");
 

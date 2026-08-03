@@ -29,7 +29,12 @@ import {
 // Through the package export, not the source beside it: the dashboard imports
 // the client that way, and two copies of it would be two React contexts.
 import { OrchidProvider } from "event-orchid/react";
-import { createOrchidServer, type OrchidServer } from "../../src/server/server.js";
+import {
+  createOrchidServer,
+  type OrchidServer,
+  type SessionTerminals,
+} from "../../src/server/server.js";
+import type { SessionHealth } from "../../src/sessions/session-host.js";
 import { TaskBoard } from "../../src/tasks/task-board.js";
 import { TaskService } from "../../src/tasks/task-service.js";
 import { task } from "../../src/tasks/task.js";
@@ -70,6 +75,7 @@ let log: EventLog;
 let taskBoard: TaskBoard;
 let pipelineRouter: PipelineRouter;
 let taskService: TaskService;
+let sessions: StubSessions;
 let server: OrchidServer;
 let base: string;
 let counter = 0;
@@ -106,18 +112,44 @@ beforeEach(async () => {
   installRuntime({ log, registry: taskRegistry });
 });
 
+// A session host with one task session, so the tasks tab has a terminal to
+// render.
+class StubSessions implements SessionTerminals {
+  #health: SessionHealth[] = [];
+
+  hosting(taskId: string): void {
+    this.#health = [{ taskId, taskType: "rebase", status: "running" }];
+  }
+  snapshot() {
+    return this.#health;
+  }
+  has(name: string) {
+    return this.#health.some((session) => session.taskId === name);
+  }
+  scrollback() {
+    return ["working…"];
+  }
+  subscribe() {
+    return () => {};
+  }
+  input() {}
+  resize() {}
+}
+
 // Started after a test has seeded whatever history it wants replayed: an
 // abandoned pipeline is a fold over history, not something a live process does.
 async function startOrchid(): Promise<void> {
   await taskBoard.start();
   await pipelineRouter.start();
   taskService = new TaskService({ log, taskBoard, taskRegistry });
+  sessions = new StubSessions();
   server = createOrchidServer({
     log,
     events: registry,
     pipelineRouter,
     taskService,
     checkpoints: new CheckpointService({ log, taskBoard, projectRoot }),
+    sessions,
     heartbeatMs: 50,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -201,7 +233,7 @@ test("a pending task shows the prompt an agent gets and the command that takes i
   const node = await openDashboard();
   await openTask(node, taskId);
 
-  expect(text(node, "command")).toBe(`orchid claude ${taskId}`);
+  expect(text(node, "command")).toBe(`orchid claim ${taskId}`);
   expect(text(node, "prompt")).toContain("Rebase the branch onto main.");
   expect(text(node, "prompt")).toContain(`orchid success --task ${taskId}`);
 });
@@ -246,6 +278,29 @@ test("the tasks tab lists every task flat, and a row opens into the claim's sess
   await taskService.succeed(taskId, { onto: "main" });
   await show(node, "tasks");
   await waitFor(() => text(node, `task-row-${taskId}`).includes("succeeded"));
+});
+
+test("an expanded task row carries the terminal of the session working it", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  sessions.hosting(taskId);
+  const node = await openDashboard();
+
+  await fetch(`${base}/api/tasks/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
+  });
+  await show(node, "tasks");
+  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
+  await click(find(node, `task-row-${taskId}`));
+
+  // The snapshot is polled, so the terminal appears a beat after the row opens.
+  await waitFor(() => find(node, `session-${taskId}`) !== null);
+  expect(text(node, `session-${taskId}`)).toContain("running");
+  expect(text(node, "claimed-by")).toContain(`session:${taskId}`);
+  // The terminal is right here, so there is nowhere else to send a reader.
+  expect(find(node, "task-session")).toBeNull();
 });
 
 test("two questions arrive as one form, and answering it releases the waiting ask", async () => {

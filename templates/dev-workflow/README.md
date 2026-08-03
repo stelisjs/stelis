@@ -36,11 +36,11 @@ The watcher needs `gh` on your PATH (it uses your existing login), or a
    ```
    cd ../the-repo
    orchid tasks                   # what is waiting, and the command that takes it
-   orchid claude                  # claim the oldest one and open a claude session
+   orchid claim                   # claim the oldest one and paste its prompt into a session
    ```
 
-   `claim`/`claude` infer `owner`/`repo`/`branch` from the checkout, so a session
-   started in the right repository picks up the right work.
+   `claim` infers `owner`/`repo`/`branch` from the checkout, so a session started in
+   the right repository picks up the right work.
 4. **Answer its questions.** Inside the session the agent runs
    `orchid ask --task <id> --q <key>="…"` and blocks. The question shows up on the
    dashboard and on the issues UI — one form, a field per key. Answering completes

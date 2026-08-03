@@ -258,6 +258,21 @@ describe("TaskService", () => {
       await expect(empty.claim({ taskId: "t-1" })).rejects.toBeInstanceOf(UnregisteredTaskType);
     });
 
+    // A task worked from its type and input alone: there is nothing to render, and
+    // nothing stands in for it.
+    test("a definition with no prompt claims with none, and shows none", async () => {
+      const promptless = serviceFor(
+        task({ input: rebase.input, onSuccess: Rebased, onFail: Failed }),
+      );
+
+      expect(promptless.promptOf("t-1")).toBeUndefined();
+      const claimed = await promptless.claim({ taskId: "t-1" });
+      expect(claimed.prompt).toBeUndefined();
+      // Claimed like any other task: the missing prompt is not a failure.
+      expect(claimed).toMatchObject({ taskId: "t-1", input: { owner: "acme", repo: "web" } });
+      expect(board.get("t-1")?.status).toBe("running");
+    });
+
     test("a prompt that throws fails the claim and leaves the task pending", async () => {
       await expect(serviceFor(throwing).claim({ taskId: "t-1" })).rejects.toThrow(
         /task type "rebase".*input.missing is not defined/s,

@@ -206,3 +206,9 @@ tr.expandable {
 .terminal.dead {
   opacity: 0.6;
 }
+
+/* Inside an expanded row, where a full-height terminal would push the rest of
+   the board off screen. */
+.session-terminal .terminal {
+  height: 24rem;
+}

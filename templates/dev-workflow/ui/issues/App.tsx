@@ -64,7 +64,7 @@ function Work({ task, state }: { task: TaskState; state: IssuesState }) {
   return (
     <li>
       {task.taskType} — {task.status}
-      {task.status === "pending" ? <code> orchid claude {task.taskId}</code> : null}
+      {task.status === "pending" ? <code> orchid claim {task.taskId}</code> : null}
       {files.length > 0 ? (
         <ul>
           {files.map((file) => (

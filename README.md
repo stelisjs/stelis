@@ -79,6 +79,11 @@ export default {
         "claude --model opus --effort medium --permission-mode acceptEdits '/loop 1m /work'",
     },
   ],
+  sessionConfig: [
+    // which task types get a task session when they are dispatched, and where —
+    // one PTY per task, terminal in the task's own row on the tasks tab
+    { types: ["implement", "review"], cwd: "../the-repo", maxConcurrent: 3 },
+  ],
   ui: [
     { port: 1235, entrypoint: "event-orchid/dashboard" },
     { port: 1236, entrypoint: "./ui/issues" },
@@ -95,15 +100,97 @@ Each `launch` entry runs in a real PTY with `ORCHID_URL` injected, restarted per
 optional dependency `node-pty`, a native module — a project that declares no entries never
 loads it.
 
+Every run echoes its command line into its own terminal, dimmed and prompt-prefixed,
+ahead of the program's output — for a launched entry and a task session alike. These are
+commands nobody typed: a config wrote them, arguments were appended to them, and the run
+above in the scrollback may have been a different string.
+
 `command` is one shell string, run through `sh -c`: pipes, redirections and inline
 `FOO=bar` assignments all work as typed. Shutdown signals the entry's whole process group
 (SIGTERM, then SIGKILL), so nothing outlives `orchid start` — a compound command whose
 last program wants a graceful SIGTERM should `exec` it (`setup && exec worker`).
 
+### Task sessions
+
+A `sessionConfig` entry declares which task types get a **task session**: when a task of
+one of them is dispatched, `orchid start` spawns a PTY running the entry's `command` for
+that task, supervises it until it exits, and streams it to the expanded task row on the
+dashboard. One task, one session, one terminal.
+
+```ts
+sessionConfig: [
+  {
+    types: ["implement", "review"], // built-in `orchid.*` types are never eligible
+    cwd: "../the-repo", // git context and checkpoints, as for a launch entry
+    maxConcurrent: 3, // pending tasks beyond it wait, oldest first
+    command: "./work-on-task --model opus", // required; the task id is appended to it
+  },
+  { types: ["write-docs"], cwd: "../the-docs", command: "./write-docs" },
+],
+```
+
+A task type may be claimed by only one entry. `command` is one shell string like a launch
+entry's — so a variable is set inline (`ANTHROPIC_MODEL=opus claude -p …`) rather than
+through a prop — and `ORCHID_URL` and `ORCHID_CLAIM_ORIGIN=session:<taskId>` are injected.
+A written string gets the task id appended as its last argument; anything that claims that
+task, works it and reports an outcome is a valid session command.
+
+Where the command depends on the task, write `command` as a function of it instead. It is
+called once per session, just before the spawn, and returns the same one shell string:
+
+```ts
+sessionConfig: [
+  {
+    types: ["implement", "review"],
+    command: ({ taskId, taskType, input }) =>
+      taskType === "review"
+        ? `./work-on-task --model sonnet ${taskId}`
+        : `./work-on-task --model ${input.big ? "opus" : "sonnet"} ${taskId}`,
+  },
+],
+```
+
+The task arrives as `{ taskId, taskType, input, correlationId, pipelineId, prompt }` — the
+dispatched task, before any claim, with `prompt` rendered by its task definition on the
+first read. Nothing is appended to what a function returns: it has the task id and places
+it where the command it builds takes one, which is what lets a command run the agent
+itself:
+
+```ts
+command: (task) =>
+  `claude -p ${shellQuote(task.prompt)} --allowedTools "Read,Edit,Write,Bash(orchid:*)"`,
+```
+
+`shellQuote` (exported by `event-orchid`) makes a value one shell word, which a prompt has
+to be — it is prose, with quotes and newlines in it. A command that wants the task marked
+as being worked, and a checkpoint to measure its outcome against, claims first:
+`orchid claim ${task.taskId} > /dev/null && claude -p …`. Nothing else claims for it.
+
+A function that throws, or returns anything but a non-empty string, costs that one task its
+session: the failure is logged and the task stays pending for a human, as any command that
+cannot spawn does.
+
+A session lasts as long as its task. Once the task reaches an outcome the host closes the
+session — an interactive agent goes back to its prompt after reporting rather than
+exiting, and the entry's capacity has to come back — with a grace first, because
+`orchid success` uploads its completion checkpoint after the append that records the
+outcome. The PTY is all that goes: the session stays on `GET /api/sessions` as `exited`
+with its scrollback intact, and the last 20 finished sessions are kept to read.
+
+A session runs once. There is no restart policy: a session that exits leaving its task
+still pending is not respawned, and one that dies holding its claim records
+`orchid.TaskReleased`, putting the task back to pending for a human or a later boot to
+take fresh. `orchid start` sweeps the same way at boot, for tasks a killed process left
+claimed by a session that no longer exists.
+
+`sessionConfig` adds to the existing ways of working tasks rather than replacing them: a
+project can still run worker-loop `launch` entries or hand-claim with `orchid claim`, and
+the claim origins (`launch:`, `session:`, none) coexist on one board.
+
 ### `prompt`
 
 What a claimed task tells its worker is part of the task's contract, alongside its input
-schema and its outcome events — so every `task()` writes one:
+schema and its outcome events — so a `task()` normally writes one:
 
 ```ts
 const appendNote = task({
@@ -125,10 +212,23 @@ report the outcome, that `orchid ask` exists — it has to be written here. `inp
 parsed against the task's own schema, so its fields are typed.
 
 The server runs it, being the one participant that always has the definitions, and the
-claim response carries the result, so `orchid claim`, `orchid claude` and the dashboard all
-show the same text. Nothing in the lifecycle makes an agent follow it — the task only
+claim response carries the result, so `orchid claim`, a task session's command and the
+dashboard all show the same text. Nothing in the lifecycle makes an agent follow it — the task only
 requires an outcome — so a human who claims one can say whatever they like to their own
 session.
+
+**`prompt` is optional, and nothing stands in for one a task does not write.** Not every
+task is worked by an agent that has to be told what to do in prose: for one whose type and
+input already say it, a prompt would be a restatement, and a `sessionConfig` command that
+carries its own instructions needs none either. Leave it out and the absence travels:
+
+- a claim carries no `prompt` field, and `orchid claim` prints the task's input instead —
+  the dispatch verbatim, not a prompt dressed up as one;
+- `GET /api/tasks/:id/prompt` answers `{ "prompt": null }`, which the dashboard's prompt
+  panel shows as "no prompt — this task type defines none";
+- a `sessionConfig` command function that reads `task.prompt` for such a type fails that
+  session with a message naming the type — a command asking a task to state its work and a
+  task with nothing to state is a config at odds with itself.
 
 ## Golden path: `minimal`
 
@@ -143,8 +243,7 @@ external beyond Postgres.
 
    ```bash
    pnpm orchid tasks                    # what is waiting, and the command that takes it
-   pnpm orchid claude                   # claim the oldest one, open a claude session on it
-   pnpm orchid claim                    # or claim it and paste the prompt somewhere yourself
+   pnpm orchid claim                    # claim the oldest one and paste its prompt into a session
    pnpm orchid success --task <id> --data '{"line": "…"}'
    ```
 
@@ -178,11 +277,11 @@ read access to the repository's issues.
    ```bash
    cd ../the-repo
    orchid tasks
-   orchid claude                        # claim + open a claude session with the prompt
+   orchid claim                         # claim the oldest one and paste its prompt into a session
    ```
 
-   `claim`/`claude` infer `owner`/`repo`/`branch` from the checkout, so a session started in
-   the right repository picks up the right work.
+   `claim` infers `owner`/`repo`/`branch` from the checkout, so a session started in the
+   right repository picks up the right work.
 4. **Answer its questions.** Inside the session the agent runs
    `orchid ask --task <id> --q <key>="…"` — as many `--q` flags as it has questions, one
    round trip — and blocks. The ask shows up on the dashboard and on the issues UI as one
@@ -232,8 +331,7 @@ orchid start                                             run the composed server
 orchid feeder <path> [--server <url>]                    run a feeder standalone
 
 # agent-facing (HTTP to config.port)
-orchid claim  [task-id] [--type t] [--<field> value ...] [--no-git-context] [--code-checkpoint[=false]]
-orchid claude [task-id] [--type t] [--<field> value ...] [--no-git-context] [--code-checkpoint[=false]]
+orchid claim [task-id] [--type t] [--<field> value ...] [--no-git-context] [--code-checkpoint[=false]]
 orchid ask --task <id> --q <key>="question" [--q ...]
 orchid wait <ask-id>
 orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]
@@ -244,14 +342,14 @@ orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]
 orchid tasks [--type t] [--<field> value ...]
 ```
 
-**Task selection.** With no id, `claim`/`claude` take the oldest pending task (FIFO) whose
+**Task selection.** With no id, `claim` takes the oldest pending task (FIFO) whose
 type is not reserved — `orchid.*` types (today just `orchid.ask`) are work for a human, so
 taking one means naming it. `--type` filters by the task's key in `config.tasks`; any other
 flag is an equality filter on task input fields. Selection and claim are one atomic
 server-side request, so concurrent claims cannot race: one wins, the others exit non-zero.
 `orchid tasks` takes the same filters and hides nothing.
 
-**Git context.** Inside a git repository, `claim`/`claude` infer `owner`/`repo` (origin
+**Git context.** Inside a git repository, `claim` infers `owner`/`repo` (origin
 remote) and `branch` (current branch) as filters; `--no-git-context` turns that off. An
 explicit flag conflicting with an inferred value is a hard error, never a silent override.
 Inferred filters only exclude tasks whose input declares the field with a different value,
@@ -294,6 +392,8 @@ tool.
 | GET    | `/api/feeders`              | feeder health (memory, not the log)                                                          |
 | GET    | `/api/launch`               | launch entry health (memory, not the log)                                                    |
 | WS     | `/api/launch/:name/terminal`| the entry's terminal: scrollback, then live output; input and resize back                    |
+| GET    | `/api/sessions`             | task session health (memory, not the log)                                                    |
+| WS     | `/api/sessions/:taskId/terminal` | the session's terminal, the same protocol as a launch entry's                           |
 | GET    | `/changes/…`                | the checkpointed file contents a checkpoint event refers to                                  |
 
 Completion is accepted from any non-terminal state — claiming is bookkeeping, not a gate.
@@ -313,8 +413,8 @@ Deliberate v0 exclusions:
   in-flight pipeline instance is marked `abandoned` at boot. Tasks survive, being folded from
   the log, and a late `orchid success` still records the work and exits 0; the outcome is
   flagged orphaned so a human can re-trigger.
-- **No auto-spawn and no `maxWorkers`.** The human is the scheduler: dispatch marks work
-  pending and someone launches a session for it (see the worker-loop pattern above).
+- **No global `maxWorkers`.** Capacity is per `sessionConfig` entry (`maxConcurrent`), and a
+  task type no entry names is still the human's to pick up.
 - **No `orchid emit`.** The agent-reachable surface stays narrow: UIs emit over HTTP, agents
   complete tasks.
 - **No checkpointed subscriptions, no migrations tooling, no SSR UIs.**

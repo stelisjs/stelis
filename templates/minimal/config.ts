@@ -1,7 +1,7 @@
 // What this project declares to orchid. Everything listed here is hosted by
 // `orchid start`; anything not listed can still run standalone against the
 // server's HTTP API.
-import type { OrchidConfig } from "event-orchid";
+import { shellQuote, type OrchidConfig } from "event-orchid";
 import * as events from "./events/events.ts";
 import * as tasks from "./tasks/tasks.ts";
 import { noteOnTick } from "./pipelines/noteOnTick.ts";
@@ -16,16 +16,23 @@ export default {
   tasks,
   pipelines: [noteOnTick],
   feeders: [timer],
-  launch: [
-    // The worker: one claude session that claims a task every minute
-    // (`/loop 1m /work`, see .claude/commands/work.md). `command` is one shell
-    // string, run the way you would type it. It runs in a real terminal on the
-    // dashboard's launch tab — watch it, type into it. Delete this entry to
-    // bring your own sessions instead.
+  sessionConfig: [
     {
-      name: "claude-worker",
-      command:
-        "claude --model opus --effort medium --permission-mode acceptEdits '/loop 1m /work'",
+      types: ["appendNote"],
+      // One at a time: further ticks queue and are worked oldest first.
+      maxConcurrent: 1,
+      // Written as a function of the task, so the task's own prompt goes on the
+      // command line — `shellQuote` because a prompt is prose, with quotes and
+      // newlines in it, and this is one shell string. The claim in front marks the
+      // task as being worked and records the checkpoint the outcome's diff is
+      // measured against.
+      //
+      // The shell the session gets is `orchid` and nothing else: the prompt asks
+      // for `orchid success` / `ask` / `fail`, and `Bash(orchid:*)` is exactly
+      // that much.
+      command: (task) =>
+        `orchid claim ${task.taskId} > /dev/null && ` +
+        `claude -p ${shellQuote(task.prompt)} --allowedTools "Read,Edit,Write,Bash(orchid:*)"`,
     },
   ],
   ui: [

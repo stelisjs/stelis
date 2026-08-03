@@ -28,15 +28,15 @@
 
 | Term                 | Definition                                                                                   | Aliases to avoid      |
 | -------------------- | --------------------------------------------------------------------------------------------- | --------------------- |
-| **Task**             | An external work item: a contract (input schema + Outcome events + Prompt) fulfilled by an outside process | Job, handler          |
+| **Task**             | An external work item: a contract (input schema + Outcome events, and a Prompt where prose is needed) fulfilled by an outside process | Job, handler          |
 | **Claim**            | Atomically taking responsibility for a pending Task                                            | Lock, assign          |
-| **Prompt**           | What a claimed Task tells its worker, written by the Task itself, run by the server and carried in the Claim | Instructions, template |
+| **Prompt**           | What a claimed Task tells its worker, written by the Task itself, run by the server and carried in the Claim. Optional — a Task whose type and input are the whole brief has none | Instructions, template |
 | **System task**      | A Task the framework defines and registers itself, under the reserved `orchid.*` namespace, and that a user never declares in config. The Ask is today's only one | Internal task, meta task |
 | **Ask**              | A built-in Task carrying questions from an Agent session to a human, dispatched against the Task that raised them | Clarification         |
 | **Answer**           | The human's response to an Ask, one value per question key, returned as the Ask's Outcome      | Reply                 |
 | **Outcome**          | The terminal completion of a Task — success or failure — announced by its Outcome event        | Result                |
 | **Outcome event**    | The user-defined Event a Task emits on completion                                              | Callback event        |
-| **Agent session**    | An external LLM session working a claimed Task, reporting back through the CLI                 | Bot, worker           |
+| **Agent session**    | An external LLM session working a claimed Task, reporting back through the CLI. Outlives orchid restarts when a human hosts it; a Task session's does not | Bot, worker           |
 | **Orphaned outcome** | An Outcome whose Pipeline instance no longer exists; the work is kept, a human re-triggers     | Lost result           |
 | **Code checkpoint**  | The before/after snapshot of a Target repository's changed files tied to a Task                | Diff, snapshot        |
 | **Base SHA**         | The commit a Task's Code checkpoints are measured from — HEAD at Claim time                    | Start commit          |
@@ -53,6 +53,7 @@
 | **Trigger**           | The Event type whose arrival spawns a new Pipeline instance                    | Subscription            |
 | **Feeder**            | A headless Participant that brings outside-world facts onto the Bus            | Watcher, poller, source |
 | **Launch entry**      | A command `orchid start` launches, supervises and streams to the dashboard; orchid has no opinion on what it does | Process, service, worker, daemon |
+| **Task session**      | An orchid-owned PTY running an Agent session on one claimed Task; spawned at dispatch, closed on the Task's Outcome, its terminal kept to read afterwards | Worker, terminal (unqualified) |
 | **UI**                | A browser Participant: a Projection with views that can also emit Events       | Frontend, app           |
 | **Dashboard**         | The built-in UI shipped with orchid; declared in config like any other UI      | Admin panel             |
 | **Orchid project**    | The directory holding config, events, tasks, pipelines, feeders, and UIs       | Repo (unqualified)      |
@@ -69,6 +70,7 @@
 - A **Task** declares one **Outcome event** per outcome kind (success / fail)
 - An **Ask** is a **Task** naming the Task that raised it as its parent; a Task's **Outcome** abandons any Ask still pending against it
 - One **Ask** carries as many questions as the **Agent session** can pose at once; questions whose wording depends on an **Answer** go in a later Ask
+- A **Task session** hosts one **Agent session** on exactly one **Task**; the Task's **Outcome** closes the session, and a Task it leaves claimed with no Outcome is released back to pending
 - A **Code checkpoint** belongs to exactly one **Task** and one **Target repository**, in phases (claim, success/fail) measured from its **Base SHA**
 - A **Feeder**, a **Pipeline instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
 - The **Log** is history to replay; the **Bus** is live delivery — nothing is delivered *from* the Log

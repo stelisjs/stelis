@@ -125,7 +125,7 @@ describe("integration: orchid tasks", () => {
       new RegExp(`${rebaseId}\\s+rebase\\s+pending\\s+\\{ repo: "web", branch: "main" \\}`),
     );
     expect(all.output).toContain(choreId);
-    expect(all.output).toContain(`→ orchid claude ${rebaseId}`);
+    expect(all.output).toContain(`→ orchid claim ${rebaseId}`);
 
     const byType = await orchid(["tasks", "--type", "chore"]);
     expect(byType.output).toContain(choreId);

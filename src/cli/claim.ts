@@ -19,27 +19,10 @@ export interface ClaimOptions {
 }
 
 export async function claim(tokens: readonly string[], options: ClaimOptions = {}): Promise<void> {
-  const claimed = await claimTask("claim", tokens, options);
-
-  console.log(`claimed ${claimed.taskId}  ${claimed.taskType}`);
-  console.log("");
-  console.log(claimed.prompt);
-}
-
-/**
- * The claim itself, shared with `orchid claude`, which selects a task the same
- * way and then opens a session on it. `command` only names the caller in the
- * messages a bad command line earns.
- */
-export async function claimTask(
-  command: string,
-  tokens: readonly string[],
-  options: ClaimOptions = {},
-): Promise<ClaimedTask> {
   const { positionals, flags } = parseFlags(tokens);
   if (positionals.length > 1) {
     throw new CliError(
-      `\`orchid ${command}\` takes one task id (got "${positionals[0]}" and "${positionals[1]}").`,
+      `\`orchid claim\` takes one task id (got "${positionals[0]}" and "${positionals[1]}").`,
     );
   }
   const taskId = positionals[0];
@@ -82,5 +65,10 @@ export async function claimTask(
   if (checkpointing && !isReservedTaskType(claimed.taskType)) {
     await checkpointClaim(baseUrl, claimed.taskId);
   }
-  return claimed;
+
+  console.log(`claimed ${claimed.taskId}  ${claimed.taskType}`);
+  console.log("");
+  // A task type that defines no prompt has its input as the whole brief, so that
+  // is what is printed. Not dressed up as a prompt: it is the dispatch, verbatim.
+  console.log(claimed.prompt ?? JSON.stringify(claimed.input, null, 2));
 }

@@ -21,6 +21,7 @@ import {
 import type { EventLog } from "../event-store/event-log.js";
 import type { FeederHealth } from "../feeders/feeder-host.js";
 import type { LaunchHealth } from "../launch/launch-host.js";
+import type { SessionHealth } from "../sessions/session-host.js";
 import {
   CompletionValidationError,
   HttpError,
@@ -142,14 +143,23 @@ const terminalMessage = z.union([
   z.object({ type: z.literal("resize"), cols: z.number(), rows: z.number() }),
 ]);
 
-// What the terminal endpoint needs of the launch host.
-export interface LaunchTerminals {
-  snapshot(): LaunchHealth[];
+// What the terminal endpoint needs of a PTY host: one terminal per name. The
+// launch host names them by entry, the session host by task id, and this
+// endpoint cannot tell the difference.
+export interface TerminalHost {
   has(name: string): boolean;
   scrollback(name: string): readonly string[];
   subscribe(name: string, listener: (chunk: string) => void): () => void;
   input(name: string, data: string): void;
   resize(name: string, cols: number, rows: number): void;
+}
+
+export interface LaunchTerminals extends TerminalHost {
+  snapshot(): LaunchHealth[];
+}
+
+export interface SessionTerminals extends TerminalHost {
+  snapshot(): SessionHealth[];
 }
 
 export interface OrchidServerOptions {
@@ -164,6 +174,8 @@ export interface OrchidServerOptions {
   // The launch host, likewise. The wire contract the terminal endpoint needs,
   // not the class, so a test can stand in for it.
   launch?: LaunchTerminals;
+  // The session host, addressed by task id rather than by entry name.
+  sessions?: SessionTerminals;
   // Interval between SSE heartbeat comments. Tests shorten it.
   heartbeatMs?: number;
   // Where a request that failed with a 500 reports its real cause, which the
@@ -183,7 +195,8 @@ export interface OrchidServer {
  * auth — v0 is a localhost tool.
  */
 export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
-  const { log, events, pipelineRouter, taskService, checkpoints, feeders, launch } = options;
+  const { log, events, pipelineRouter, taskService, checkpoints, feeders, launch, sessions } =
+    options;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
 
@@ -343,6 +356,11 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     res.json({ launch: launch?.snapshot() ?? [] });
   });
 
+  // One entry per session this process has spawned, live and finished alike.
+  app.get("/api/sessions", (_req, res) => {
+    res.json({ sessions: sessions?.snapshot() ?? [] });
+  });
+
   // Machine state lives only in the router's memory, never in the log, so the
   // dashboard reads it here rather than folding it.
   app.get("/api/pipelines", (_req, res) => {
@@ -392,8 +410,10 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // What a claim of this task would tell its worker, for a reader that is not
   // claiming it. Run here rather than in the browser: only this process has the
   // task definitions a prompt is written in.
+  // `null`, not a missing key, for a task type that defines no prompt: a reader
+  // has to be able to tell "nothing to say" from a response it failed to parse.
   app.get("/api/tasks/:id/prompt", (req, res) => {
-    res.json({ prompt: taskService.promptOf(taskIdParam(req)) });
+    res.json({ prompt: taskService.promptOf(taskIdParam(req)) ?? null });
   });
 
   // The one dispatch a participant can trigger. 202 rather than 200: the answers
@@ -498,13 +518,12 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
   const server = createServer(app);
 
-  // The launch terminals: a real PTY reachable over HTTP is arbitrary command
-  // execution as whoever ran `orchid start`, and a WebSocket upgrade is not
-  // subject to CORS — `allowLoopbackOrigins` is express middleware and never
-  // runs for one. So the origin is checked here, before the socket is accepted.
-  // A missing origin is refused too: unlike the HTTP path, where it means a
-  // non-browser client such as the CLI, nothing legitimate reaches this
-  // endpoint without one.
+  // The terminals of both PTY hosts. A real PTY reachable over HTTP is arbitrary
+  // command execution as whoever ran `orchid start`, and a WebSocket upgrade is
+  // not subject to CORS — `allowLoopbackOrigins` is express middleware and never
+  // runs for one — so the origin is checked here, before the socket is accepted.
+  // A missing origin is refused too: nothing legitimate reaches this endpoint
+  // without one, unlike the HTTP path where it means a non-browser client.
   const terminals = new WebSocketServer({ noServer: true });
   server.on("upgrade", (req, socket, head) => {
     const origin = req.headers.origin;
@@ -512,18 +531,21 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       refuseUpgrade(socket, "403 Forbidden");
       return;
     }
-    const name = terminalName(req.url ?? "");
-    if (name === undefined || launch === undefined || !launch.has(name)) {
+    const addressed = terminalAddress(req.url ?? "");
+    const host = addressed?.kind === "launch" ? launch : sessions;
+    if (addressed === undefined || host === undefined || !host.has(addressed.name)) {
       refuseUpgrade(socket, "404 Not Found");
       return;
     }
-    terminals.handleUpgrade(req, socket, head, (ws) => attachTerminal(ws, name, launch));
+    terminals.handleUpgrade(req, socket, head, (ws) =>
+      attachTerminal(ws, addressed.name, host),
+    );
   });
 
   // Scrollback first, then live output; the client sends keystrokes and its
   // size back as JSON. The socket outlives any one run of the entry — a
   // restarted command streams into the same terminal.
-  function attachTerminal(ws: WebSocket, name: string, host: LaunchTerminals): void {
+  function attachTerminal(ws: WebSocket, name: string, host: TerminalHost): void {
     for (const chunk of host.scrollback(name)) ws.send(chunk);
     // No backpressure: a slow client buffers in ws. Drop it via bufferedAmount
     // if terminal output ever outruns a local browser.
@@ -584,14 +606,19 @@ function refuseUpgrade(socket: Duplex, statusLine: string): void {
   socket.destroy();
 }
 
-// The entry a terminal upgrade addresses, or undefined for any other path.
-const TERMINAL_PATH = /^\/api\/launch\/([^/?#]+)\/terminal$/;
+// Which host a terminal upgrade addresses, and the name it addresses within it.
+const TERMINAL_PATH = /^\/api\/(launch|sessions)\/([^/?#]+)\/terminal$/;
 
-function terminalName(url: string): string | undefined {
+interface TerminalAddress {
+  kind: "launch" | "sessions";
+  name: string;
+}
+
+function terminalAddress(url: string): TerminalAddress | undefined {
   const match = TERMINAL_PATH.exec(url);
   if (match === null) return undefined;
   try {
-    return decodeURIComponent(match[1]!);
+    return { kind: match[1] as TerminalAddress["kind"], name: decodeURIComponent(match[2]!) };
   } catch {
     return undefined;
   }

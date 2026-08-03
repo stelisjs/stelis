@@ -66,8 +66,8 @@ run through the system.
 ### Tasks
 
 **Task**:
-An external work item: a contract (input schema, Outcome events, Prompt) that some outside
-process fulfills. Never code orchid executes itself.
+An external work item: a contract (input schema, Outcome events, and a Prompt where prose is
+needed) that some outside process fulfills. Never code orchid executes itself.
 _Avoid_: job, handler
 
 **Preset**:
@@ -81,8 +81,10 @@ is accepted from any non-terminal state.
 
 **Prompt**:
 What a claimed Task tells its worker, written by the Task itself and carried in the Claim.
-Every Task has one; orchid contributes no wording to it. Not binding: the Task requires an
-Outcome, never a particular way of asking for it.
+orchid contributes no wording to it. Optional, and absent it stays absent: a Task whose type
+and input are the whole brief has no Prompt, and nothing stands in for one — an Agent session
+is then the wrong way to work it. Not binding either: the Task requires an Outcome, never a
+particular way of asking for it.
 _Avoid_: instructions, template
 
 **System task**:
@@ -110,7 +112,8 @@ Preset).
 
 **Agent session**:
 An external LLM session (e.g. claude) working a claimed Task and reporting back through
-the CLI. It outlives orchid restarts.
+the CLI. It outlives orchid restarts when a human hosts it — one inside a Task session
+does not.
 _Avoid_: bot, worker
 
 **Orphaned outcome**:
@@ -149,6 +152,15 @@ A command `orchid start` launches, supervises and streams to the dashboard; orch
 no opinion on what it does. "Process" is bound to the outside process that fulfils a
 Task — the thing orchid does not run.
 _Avoid_: process, service, worker, daemon
+
+**Task session**:
+An orchid-owned PTY running an Agent session on one claimed Task, spawned when the Task is
+dispatched and closed when the Task reaches its Outcome. Not the Agent session itself —
+that term stays bound to the external LLM session — and not a Launch entry, which is
+config-enumerated and restartable. A `sessionConfig` entry is the rule that produces many
+of them, keyed by task type; a session is addressed by its task id. Its terminal outlives
+it: an exited session's scrollback is what says how the work went.
+_Avoid_: worker, terminal (unqualified)
 
 **UI**:
 A browser Participant: a Projection with views that can also emit Events.

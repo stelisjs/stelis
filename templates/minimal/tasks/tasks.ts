@@ -1,6 +1,6 @@
 // A task is an external work item: an input schema plus the events its outcomes
 // emit. Nothing here runs — a human or an agent session does the work and reports
-// back through the CLI (`orchid claim`, `orchid claude`, `orchid success`).
+// back through the CLI (`orchid claim`, `orchid success`, `orchid fail`).
 import { task } from "event-orchid";
 import { z } from "zod";
 import { NoteAppended, NoteFailed } from "../events/events.ts";

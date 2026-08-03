@@ -76,6 +76,18 @@ describe("LaunchHost", () => {
     unsubscribe();
   });
 
+  // Nobody typed these commands, so the terminal says what it is running — once
+  // per run, which is also what a restart is.
+  test("each run echoes its command into the terminal, ahead of the output", async () => {
+    await startHost({ name: "echoed", command: "echo tick" });
+    const echoes = () => host!.scrollback("echoed").join("").split("$ echo tick").length - 1;
+
+    // One echo per run, not one for the terminal.
+    await until(() => echoes() >= 2);
+    const output = host!.scrollback("echoed").join("");
+    expect(output.indexOf("$ echo tick")).toBeLessThan(output.indexOf("tick\r\n"));
+  });
+
   test("ORCHID_URL and ORCHID_CLAIM_ORIGIN are injected into the entry's environment", async () => {
     await startHost({
       name: "env",
@@ -111,8 +123,8 @@ describe("LaunchHost", () => {
   });
 
   // A sole simple command is exec'd by the shell in front, which then no longer
-  // exists to swallow the signal — this is what the `orchid claude` hand-back
-  // depends on.
+  // exists to swallow the signal — this is what a program that shuts down on
+  // SIGTERM depends on.
   test("a sole simple command receives SIGTERM itself", async () => {
     const dir = mkdtempSync(join(tmpdir(), "orchid-launch-"));
     const marker = join(dir, "caught");

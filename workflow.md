@@ -181,23 +181,22 @@ manual-first. dispatch just marks the task pending; the dashboard (and `orchid t
 show it with a copyable prompt and the launch command:
 
 ```
-orchid claude t-91                        # claim + open `claude` with the generated prompt
-orchid claude                             # no id: claim the oldest pending task
-orchid claude --type rebase               # oldest pending task of type "rebase"
-orchid claude --type rebase --repo web    # unknown flags = equality filters on input fields
-orchid claim [t-91|--type ...|--repo ...] # same selection, but paste the prompt yourself
+orchid claim t-91                        # claim it and print the generated prompt
+orchid claim                             # no id: claim the oldest pending task
+orchid claim --type rebase               # oldest pending task of type "rebase"
+orchid claim --type rebase --repo web    # unknown flags = equality filters on input fields
 ```
 
 task type = the task's key in the config `tasks` registry (`tasks.rebase` → `rebase`).
 selection + claim happen server-side in one atomic request, so two humans running
-`orchid claude` at the same moment can't grab the same task. `orchid tasks` accepts the
+`orchid claim` at the same moment can't grab the same task. `orchid tasks` accepts the
 same filters.
 
 an unfiltered claim only ever takes your own task types. asks are tasks too, but they live
 under the reserved `orchid.ask` type and are skipped unless asked for by name — so a polling
 agent can't pick up a question that was meant for a human.
 
-**git context**: when run inside a git repository, `claim`/`claude` infer `owner`/`repo`
+**git context**: when run inside a git repository, `claim` infers `owner`/`repo`
 (from the origin remote) and `branch` (current branch) as filters automatically. explicit
 flags that conflict with the inferred values are an error — no silent override. inferred
 filters only exclude tasks whose input actually declares that field with a different
@@ -296,7 +295,7 @@ validation rejects it); if it cannot be completed, run
 the loop never exits on its own — an empty poll just means "nothing yet", and it checks
 again a minute later. the human is still the scheduler — they started (and can stop) the
 loop — but the claiming, working, asking, and reporting are hands-off. this is the
-stepping stone between manual `orchid claude t-91` and future auto-spawn.
+stepping stone between manual `orchid claim t-91` and future auto-spawn.
 
 ## pipelines
 
@@ -502,7 +501,7 @@ issues ui        http://localhost:1236
 
 pending tasks: 1
   t-91  rebase  { repo: "overleaf/web", branch: "feat-x" }
-        → orchid claude t-91
+        → orchid claim t-91
 ```
 
 ## cli summary
@@ -513,8 +512,7 @@ orchid start
 orchid feeder <path> [--server url]
 
 # agent-facing (http to the server)
-orchid claim  [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
-orchid claude [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
+orchid claim [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
 orchid ask --task <id> --q <key>="question" [--q ...]
 orchid wait <ask-id>
 orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]

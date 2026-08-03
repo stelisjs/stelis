@@ -14,10 +14,10 @@ export interface TaskView {
   input: Record<string, unknown>;
 }
 
-// A reserved type is work for a human — an `orchid.ask` is answered, not handed
-// to an agent — so the hint names the command that can take it.
+// A reserved type is work for a human — an `orchid.ask` is answered, not claimed
+// and worked — so the hint names the command that can take it.
 export function commandHint(task: TaskView): string {
-  const command = isReservedTaskType(task.taskType) ? "answer" : "claude";
+  const command = isReservedTaskType(task.taskType) ? "answer" : "claim";
   return `orchid ${command} ${task.taskId}`;
 }
 

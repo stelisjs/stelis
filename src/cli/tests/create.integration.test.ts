@@ -126,8 +126,9 @@ test(
     expect(projectInstall.code, projectInstall.output).toBe(0);
 
     const projectOrchid = join(project, "node_modules", ".bin", "orchid");
-    // The template's `launch` runs `claude`; the stub stands in for it, and the
-    // sleep keeps that one session alive for the whole smoke test.
+    // The template's `sessionConfig` claims the task and then runs `claude -p`;
+    // the stub stands in for the binary, and the sleep keeps the session alive for
+    // the whole smoke test.
     const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));
     const server = spawnProcess(projectOrchid, ["start"], {
       cwd: project,
@@ -151,15 +152,6 @@ test(
       expect(await page.text()).toContain(`<div id="root">`);
     }
 
-    // The template's worker entry came up with it: the (stubbed) claude session
-    // is a supervised launch with health the dashboard reads.
-    const launched = (await (await get(`http://localhost:${apiPort}/api/launch`)).json()) as {
-      launch: { name: string; status: string }[];
-    };
-    expect(launched.launch).toEqual([
-      expect.objectContaining({ name: "claude-worker", status: "running" }),
-    ]);
-
     // The timer feeder emits its first `Tick` on start, which spawns the pipeline,
     // which dispatches the task — all of it before anyone waits out an interval.
     const listed = await waitForOutput(
@@ -170,23 +162,38 @@ test(
     );
     expect(listed[0]).toContain("appendNote");
 
-    // The rest of the template README's loop: someone outside the process reports
-    // the work, and the pipeline instance waiting on that outcome finishes.
+    // The template's `sessionConfig` gave that dispatch its own session, which
+    // claimed the task it was spawned for — health the dashboard reads, and a
+    // claim origin naming the same task.
     const api = `http://localhost:${apiPort}`;
-    const { tasks } = (await (await get(`${api}/api/tasks`)).json()) as {
-      tasks: { taskId: string; taskType: string; status: string }[];
-    };
-    const pending = tasks.find(
-      (task) => task.taskType === "appendNote" && task.status === "pending",
-    );
-    expect(pending, JSON.stringify(tasks)).toBeDefined();
+    const claimed = await until("the task session to claim its task", async () => {
+      const { tasks } = (await (await get(`${api}/api/tasks`)).json()) as {
+        tasks: { taskId: string; taskType: string; status: string; claimedBy?: string }[];
+      };
+      return tasks.find((task) => task.taskType === "appendNote" && task.status === "running");
+    });
+    expect(claimed.claimedBy).toBe(`session:${claimed.taskId}`);
 
+    const { sessions } = (await (await get(`${api}/api/sessions`)).json()) as {
+      sessions: { taskId: string; taskType: string; status: string }[];
+    };
+    expect(sessions).toEqual([
+      expect.objectContaining({
+        taskId: claimed.taskId,
+        taskType: "appendNote",
+        status: "running",
+      }),
+    ]);
+
+    // The rest of the template README's loop: the outcome is reported — here by
+    // the test, standing in for the session — and the pipeline instance waiting
+    // on it finishes.
     const reported = await runProcess(
       projectOrchid,
       [
         "success",
         "--task",
-        pending!.taskId,
+        claimed.taskId,
         "--data",
         JSON.stringify({ line: "tick noted" }),
         "--server",

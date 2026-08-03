@@ -23,11 +23,14 @@ export interface TaskSpec<Input extends z.ZodObject = z.ZodObject> {
   input: Input;
   onSuccess: EventDef;
   onFail: EventDef;
-  // Handed to the worker verbatim; orchid contributes nothing to it. Required —
-  // a task that cannot say what its work is has no work to give — but not
-  // binding: the task only requires an outcome, so a human who claims one may
-  // tell their own session anything.
-  prompt: PromptRenderer<z.output<Input>>;
+  // Handed to the worker verbatim; orchid contributes nothing to it, and it binds
+  // nothing: the task only requires an outcome, so a human who claims one may tell
+  // their own session anything. Optional, and left out it stays absent — nothing
+  // stands in for it. Not every task is worked by an agent that has to be told
+  // what to do in prose: for one whose type and input say it, the prompt would be
+  // a restatement, and a `sessionConfig` command that carries its own instructions
+  // needs none either.
+  prompt?: PromptRenderer<z.output<Input>>;
 }
 
 // A callable task contract: calling it validates the argument against `input`
@@ -40,7 +43,7 @@ export interface TaskDef<Input extends z.ZodObject = z.ZodObject> {
   readonly input: Input;
   readonly onSuccess: EventDef;
   readonly onFail: EventDef;
-  readonly prompt: PromptRenderer<z.output<Input>>;
+  readonly prompt?: PromptRenderer<z.output<Input>>;
 }
 
 // The task-type namespace Orchid owns: the types of the tasks it ships itself.

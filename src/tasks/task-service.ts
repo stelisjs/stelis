@@ -63,8 +63,9 @@ export interface ClaimRequest extends TaskQuery {
 // travel as ordinary input fields, so `input` carries a task's `prompt` and
 // `context` and an ask's questions alike.
 export interface ClaimedTask extends TaskSnapshot {
-  // What to tell the worker, from the task's own `prompt`.
-  prompt: string;
+  // What to tell the worker, from the task's own `prompt`. Absent for a task type
+  // that defines none: its type and input are the whole brief.
+  prompt?: string;
 }
 
 export interface WaitOptions {
@@ -171,7 +172,9 @@ export class TaskService {
     }
 
     // Before the claim is recorded: a `prompt` that throws must not leave a task
-    // claimed with nobody able to be told what the work is.
+    // claimed with nobody able to be told what the work is. A task type with no
+    // prompt at all is not that case — there is nothing to render, and its type
+    // and input travel with the claim regardless.
     const prompt = this.#promptFor(task);
 
     await this.#log.append(TaskClaimed.create({ taskId: task.taskId }), {
@@ -192,19 +195,22 @@ export class TaskService {
 
   /**
    * The prompt a claim of `taskId` would carry, for a reader that is not claiming
-   * it. Throws {@link UnknownTask} for a task the log has never seen.
+   * it — undefined for a task type that defines none. Throws {@link UnknownTask}
+   * for a task the log has never seen.
    */
-  promptOf(taskId: string): string {
+  promptOf(taskId: string): string | undefined {
     const task = this.#board.get(taskId);
     if (task === undefined) throw new UnknownTask(taskId);
     return this.#promptFor(task);
   }
 
   // A type with no definition has no prompt to run, the same way it has no
-  // outcome schema to validate against.
-  #promptFor(task: TaskSnapshot): string {
+  // outcome schema to validate against — while a definition with no `prompt` has
+  // nothing to say beyond its type and input, which is a task, not an error.
+  #promptFor(task: TaskSnapshot): string | undefined {
     const def = this.#registry.taskDefOf(task.taskType);
     if (def === undefined) throw new UnregisteredTaskType(task.taskType);
+    if (def.prompt === undefined) return undefined;
     try {
       return def.prompt({
         taskId: task.taskId,

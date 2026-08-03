@@ -16,6 +16,7 @@ import {
   type FeederHealth,
   type LaunchHealth,
   type PipelineInstance,
+  type SessionHealth,
 } from "./api.ts";
 import { Questions } from "./questions.tsx";
 import { EventLog } from "./events.tsx";
@@ -35,6 +36,9 @@ export function App() {
   });
   const feeders = useSnapshot<{ feeders: FeederHealth[] }>("/api/feeders", { feeders: [] });
   const launch = useSnapshot<{ launch: LaunchHealth[] }>("/api/launch", { launch: [] });
+  const sessions = useSnapshot<{ sessions: SessionHealth[] }>("/api/sessions", {
+    sessions: [],
+  });
 
   const [tab, setTab] = useState<Tab>("tasks");
   // Terminals connect a WebSocket and an xterm each, so nothing is opened until
@@ -84,6 +88,7 @@ export function App() {
           state={state}
           awaiting={awaiting}
           pipelines={pipelines.value.pipelines}
+          sessions={sessions.value.sessions}
           onShowEvents={showEvents}
           onShowSession={showSession}
         />

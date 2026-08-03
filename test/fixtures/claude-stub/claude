@@ -1,9 +1,20 @@
 #!/bin/sh
-# Stands in for the interactive `claude` on PATH: records how many arguments it
-# was launched with and the first of them, so a test can read the prompt
-# `orchid claude` generated. The prompt is multi-line, so it goes last, raw.
+# Stands in for the `claude` on PATH: records how many arguments it was launched
+# with, the flags in front of the prompt, and the prompt itself, so a test can
+# read what a session command built. The prompt is multi-line, so it goes last,
+# raw.
 printf 'argc=%s\n' "$#" > "$CLAUDE_STUB_ARGV"
+flags=""
+while [ "$#" -gt 1 ]; do
+  flags="$flags $1"
+  shift
+done
+printf 'flags=%s\n' "${flags# }" >> "$CLAUDE_STUB_ARGV"
 printf '%s' "$1" >> "$CLAUDE_STUB_ARGV"
+# Its pid, for a test that has to signal it.
+if [ -n "$CLAUDE_STUB_PID" ]; then
+  printf '%s' "$$" > "$CLAUDE_STUB_PID"
+fi
 # A session that outlives the moment it started, for a test about signals.
 if [ -n "$CLAUDE_STUB_SLEEP" ]; then
   sleep "$CLAUDE_STUB_SLEEP"

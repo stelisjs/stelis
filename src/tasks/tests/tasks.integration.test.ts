@@ -50,6 +50,13 @@ const groom = task({
   prompt: ({ taskId, input }) => `Groom ${input.owner}, then finish ${taskId}.`,
 });
 
+// No prompt at all: a task whose type and input are the whole brief.
+const sweep = task({
+  input: z.object({ owner: z.string() }),
+  onSuccess: Rebased,
+  onFail: RebaseFailed,
+});
+
 // A prompt that throws: the project's bug, which a claim has to report as such.
 const brittle = task({
   input: z.object({ owner: z.string() }),
@@ -59,7 +66,7 @@ const brittle = task({
 });
 
 const registry = buildEventRegistry({ ...orchidEvents, Rebased, RebaseFailed, Started });
-const taskRegistry = buildTaskRegistry({ rebase, groom, brittle });
+const taskRegistry = buildTaskRegistry({ rebase, groom, brittle, sweep });
 
 // A pipeline that stays running: it exists so a task can carry the id of an
 // instance that is still live, the case `orphaned: false` reports.
@@ -86,7 +93,7 @@ let base: string;
 let counter = 0;
 
 // Dispatch as a pipeline action would, so the dispatched task carries lineage.
-const tasks = bindTasks({ rebase, groom, brittle }, { origin: "test" });
+const tasks = bindTasks({ rebase, groom, brittle, sweep }, { origin: "test" });
 const tasksOfPipeline = (pipelineId: string) =>
   bindTasks({ rebase }, { origin: "test", pipelineId });
 
@@ -357,6 +364,23 @@ describe("GET /api/tasks/:id/prompt", () => {
 
     expect(res.status).toBe(404);
     expect((await errorOf(res)).code).toBe("unknown_task");
+  });
+
+  // `prompt` is optional on a definition, and nothing stands in for one it does
+  // not write: `null` is the answer, and a claim carries no prompt either.
+  test("is null for a task type that defines no prompt, which claims all the same", async () => {
+    const { taskId } = await tasks.sweep({ owner: "acme" });
+    await folded(taskId);
+
+    const shown = await fetch(`${base}/api/tasks/${taskId}/prompt`);
+    expect(shown.status).toBe(200);
+    expect(await shown.json()).toEqual({ prompt: null });
+
+    const claim = await post("/api/tasks/claim", { taskId });
+    expect(claim.status).toBe(200);
+    const claimed = (await claim.json()) as { taskId: string; prompt?: string };
+    expect(claimed.taskId).toBe(taskId);
+    expect(claimed.prompt).toBeUndefined();
   });
 });
 

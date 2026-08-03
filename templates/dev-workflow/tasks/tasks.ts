@@ -1,7 +1,7 @@
 // A task is an external work item: an input schema, the events its outcomes
 // emit, and what a claim of it tells its worker. Nothing here runs — an agent
 // session a human launched does the work and reports back through the CLI
-// (`orchid claude`, `orchid ask`, `orchid success`).
+// (`orchid claim`, `orchid ask`, `orchid success`).
 //
 // No task here declares an ask. Asking is the framework's own task, dispatched by
 // `orchid ask` from inside the session; a prompt below only has to say that the
