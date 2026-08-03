@@ -183,6 +183,13 @@ function text(node: Mounted, testId: string): string {
   return find(node, testId)?.textContent ?? "";
 }
 
+// What xterm has drawn inside a terminal, which is where its socket's output ends
+// up. Read from the rows rather than from the element, whose text also carries the
+// stylesheet xterm writes into it.
+function rendered(node: Mounted, testId: string): string {
+  return find(node, testId)?.querySelector(".xterm-rows")?.textContent ?? "";
+}
+
 async function show(node: Mounted, tab: string): Promise<void> {
   await click(find(node, `tab-${tab}`));
 }
@@ -299,6 +306,9 @@ test("an expanded task row carries the terminal of the session working it", asyn
   await waitFor(() => find(node, `session-${taskId}`) !== null);
   expect(text(node, `session-${taskId}`)).toContain("running");
   expect(text(node, "claimed-by")).toContain(`session:${taskId}`);
+  // Through `SessionTerminal` from the package, connected to the real endpoint:
+  // what the row shows is the session's own scrollback.
+  await waitFor(() => rendered(node, `terminal-${taskId}`).includes("working…"));
   // The terminal is right here, so there is nowhere else to send a reader.
   expect(find(node, "task-session")).toBeNull();
 });

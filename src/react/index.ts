@@ -1,24 +1,22 @@
 // `event-orchid/react` — the two primitives every Orchid UI is built on: fold
-// the log with a pure reducer, emit validated events back.
-//
-// Written with `createElement` rather than JSX so this entrypoint compiles with
-// the rest of the package and needs no JSX toolchain of its own.
+// the log with a pure reducer, emit validated events back. Everything else the
+// entrypoint offers is re-exported through here: the provider a UI mounts under,
+// the terminals it renders, and the server's own fold and event definitions.
 
-import {
-  createContext,
-  createElement,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Envelope, PendingEvent } from "../event-store/event.js";
-import { OrchidClient } from "./client.js";
+import { useOrchidClient } from "./provider.js";
 
 export { OrchidClient, OrchidError } from "./client.js";
 export type { OrchidClientOptions, OrchidListener, OrchidSnapshot } from "./client.js";
+export { DEFAULT_ORCHID_URL, OrchidProvider, useOrchidClient } from "./provider.js";
+export type { OrchidProviderProps } from "./provider.js";
+
+// The terminals the server streams: what a UI shows behind a task claimed by a
+// session, or beside a launch entry. xterm loads with the first one mounted, so
+// a UI that renders none never pays for it.
+export { LaunchTerminal, SessionTerminal } from "./terminal.js";
+export type { LaunchTerminalProps, SessionTerminalProps, TerminalProps } from "./terminal.js";
 
 // The parts of the server half a UI folds and renders with. Re-exported here
 // rather than reached for through `event-orchid`, whose barrel pulls in the
@@ -34,31 +32,6 @@ export { commandHint } from "../cli/task-format.js";
 export type { TaskView } from "../cli/task-format.js";
 export { ASK_TASK_TYPE } from "../orchidTasks.js";
 export * from "../orchidEvents.js";
-
-// Where a UI looks for the server when nothing says otherwise.
-export const DEFAULT_ORCHID_URL = "http://localhost:1234";
-
-const OrchidContext = createContext<OrchidClient | undefined>(undefined);
-
-export interface OrchidProviderProps {
-  // Base URL of the Orchid server. Defaults to `VITE_ORCHID_URL`, then
-  // `http://localhost:1234`.
-  url?: string;
-  // Names this UI in the `origin` of everything it emits (`ui:<app>`).
-  app?: string;
-  children?: ReactNode;
-}
-
-/**
- * Carries the server connection every hook below uses. One `EventSource` per
- * provider, shared by every projection mounted under it.
- */
-export function OrchidProvider(props: OrchidProviderProps) {
-  const { url = defaultUrl(), app } = props;
-  const client = useMemo(() => new OrchidClient({ url, app }), [url, app]);
-  useEffect(() => () => client.close(), [client]);
-  return createElement(OrchidContext.Provider, { value: client }, props.children);
-}
 
 export interface Projection<State> {
   state: State;
@@ -135,21 +108,4 @@ export function useOrchid(): OrchidWrites {
     }),
     [client],
   );
-}
-
-// The provider's client. Exported because a UI that needs the raw connection
-// (the dashboard's event log) should share it rather than open a second one.
-export function useOrchidClient(): OrchidClient {
-  const client = useContext(OrchidContext);
-  if (client === undefined) {
-    throw new Error("Orchid hooks must be used inside an <OrchidProvider>.");
-  }
-  return client;
-}
-
-// Vite substitutes `import.meta.env` at build time; under plain Node (a test, a
-// server-side import) there is nothing there to read.
-function defaultUrl(): string {
-  const env = (import.meta as { env?: Record<string, string | undefined> }).env;
-  return env?.VITE_ORCHID_URL ?? DEFAULT_ORCHID_URL;
 }

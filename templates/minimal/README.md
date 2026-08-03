@@ -31,7 +31,8 @@ notes            http://localhost:1236
    `command` is a function of the task, which is how the task's own `prompt` gets onto the
    command line. `Bash(orchid:*)` is the only shell it gets: enough for the `orchid
    success` / `ask` / `fail` the prompt asks for, and nothing else. Expand the task's row
-   on the dashboard's **tasks** tab to watch that terminal.
+   on the dashboard's **tasks** tab to watch that terminal — or open the same one from the
+   note it belongs to in the `notes` UI, where the **terminal** button puts it in a popup.
 4. The prompt tells the agent to finish with `orchid success`, so the session reports the
    outcome itself and exits. `NoteAppended` reaches the pipeline instance, which reaches
    its final state. The dashboard and the `notes` UI both show it — each is a fold over
@@ -56,7 +57,7 @@ stranded by a crash or a killed `orchid start`.
 
 `claude -p` is a one-shot: it works the task and exits, and typing into its terminal does
 nothing. An entry whose command opens an interactive agent instead — `claude` on the same
-prompt, without `-p` — gets a terminal you can type into, on the dashboard's task row.
+prompt, without `-p` — gets a terminal you can type into, wherever it is shown.
 
 ## Layout
 
@@ -66,6 +67,6 @@ events/events.ts      the event registry — nothing outside it can be appended
 tasks/tasks.ts        work items for someone outside the process
 pipelines/            state machines that react to events by dispatching tasks
 feeders/              headless participants bringing outside facts onto the bus
-ui/notes/             a React app: fold the log, emit events back
+ui/notes/             a React app: fold the log, emit events back, watch a session
 .claude/              `orchid …` pre-approved for a session
 ```

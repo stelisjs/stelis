@@ -323,6 +323,56 @@ The loop never exits on its own — an empty poll just means "nothing yet". The 
 the scheduler, having started it and being able to stop it; the claiming, working, asking
 and reporting are hands-off.
 
+## Terminals in a UI you write
+
+The terminal behind a task is not the dashboard's to keep — a project's own `ui` entry
+renders the same component:
+
+```tsx
+import { SessionTerminal, type TaskState } from "event-orchid/react";
+
+function Work({ task }: { task: TaskState }) {
+  return task.claimedBy?.startsWith("session:") ? (
+    <SessionTerminal taskId={task.taskId} />
+  ) : (
+    <Prompt task={task} />
+  );
+}
+```
+
+`<LaunchTerminal name="claude-worker" />` is the same terminal addressed at a launch entry.
+Both take `running` (false leaves the scrollback readable and refuses keystrokes, which is
+what an exited session gets), `visible` (false hides the terminal without unmounting it, so
+scrollback survives a tab switch) and `testId`. Both connect to the server the surrounding
+`OrchidProvider` names rather than to the origin the page came from — a UI is served on a
+port of its own — and both load `@xterm/xterm` and its stylesheet with the first terminal
+mounted, so a UI that renders none never pays for them.
+
+The element they render is a `div.terminal` (`div.terminal.dead` when not running) and
+nothing more. Give it a height in your own CSS: the terminal fits itself to the box it is
+in, and a box with no height fits to nothing.
+
+Which tasks have a session to show is already in the folded task state: `claimedBy` reads
+`session:<taskId>`. Whether that session is still alive is `GET /api/sessions`. There is no
+discovery API beyond those two. The `minimal` template's `notes` UI is this in full: it
+polls the sessions, puts a **terminal** button on every note whose task has one, and opens
+it in a `<dialog>`.
+
+For a client that is not React, the protocol on `WS /api/sessions/:taskId/terminal` — and
+on `WS /api/launch/:name/terminal`, which is the same one — is:
+
+- on connect the server sends the terminal's bounded scrollback as text frames, then live
+  output as the PTY produces it;
+- the client may send `{"type": "input", "data": "y\r"}` and
+  `{"type": "resize", "cols": 120, "rows": 40}`. Anything else is dropped, and the socket
+  outlives any one run of the command.
+
+These endpoints have no auth, and what makes that tolerable is that the upgrade is refused
+unless the request's `Origin` is loopback: a real PTY over HTTP is arbitrary command
+execution as whoever ran `orchid start`. A UI written against this qualifies because Vite
+serves it on `localhost`, not because it is trusted. Reaching a terminal from another
+machine is an authentication design, not a matter of loosening the check.
+
 ## CLI reference
 
 ```

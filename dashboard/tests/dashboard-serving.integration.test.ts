@@ -75,6 +75,25 @@ test("its module graph resolves through the package tree", async () => {
   expect((await get(tanstack!)).status).toBe(200);
 });
 
+// The terminal component loads xterm and its stylesheet only once a terminal is
+// mounted, which is a request no other test makes: these are the specifiers Vite
+// rewrote for the browser to follow, and every one has to be reachable.
+test("the terminal component's lazy imports are served, stylesheet included", async () => {
+  const entry = await get("/src/main.tsx");
+  const client = entry.body.match(/["']([^"']*dist\/react\/index\.js[^"']*)["']/)![1]!;
+  const clientBody = (await get(client)).body;
+
+  const terminal = clientBody.match(/["']([^"']*dist\/react\/terminal\.js[^"']*)["']/)?.[1];
+  expect(terminal, clientBody).toBeDefined();
+  const module = await get(terminal!);
+  expect(module.status).toBe(200);
+
+  const lazy = [...module.body.matchAll(/import\(["']([^"']+)["']\)/g)].map(([, url]) => url!);
+  expect(lazy.filter((url) => url.includes("xterm")), module.body).toHaveLength(3);
+  expect(lazy.some((url) => url.includes(".css"))).toBe(true);
+  for (const url of lazy) expect((await get(url)).status, url).toBe(200);
+});
+
 test("nothing in the serving path is special-cased for it", async () => {
   // The dashboard is a `ui` entry like any other, so its failures are the same
   // ones: an unknown path inside a Vite root falls back to the SPA entry.

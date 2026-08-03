@@ -2,8 +2,8 @@
 // terminal per entry. Terminals stay mounted while another entry or tab is
 // shown — surviving scrollback is the point of having them.
 
+import { LaunchTerminal } from "event-orchid/react";
 import type { LaunchHealth, Snapshot } from "./api.ts";
-import { TerminalPane } from "./terminal.tsx";
 
 export interface LaunchProps {
   snapshot: Snapshot<{ launch: LaunchHealth[] }>;
@@ -44,10 +44,9 @@ export function Launch({ snapshot, shown, selected, onSelect }: LaunchProps) {
         ))}
       </nav>
       {entries.map((entry) => (
-        <TerminalPane
+        <LaunchTerminal
           key={entry.name}
-          path={`/api/launch/${encodeURIComponent(entry.name)}/terminal`}
-          testId={`terminal-${entry.name}`}
+          name={entry.name}
           running={entry.status === "running"}
           visible={shown && entry.name === current}
         />

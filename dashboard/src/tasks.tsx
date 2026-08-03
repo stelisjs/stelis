@@ -15,12 +15,11 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { commandHint, type TaskState } from "event-orchid/react";
+import { commandHint, SessionTerminal, type TaskState } from "event-orchid/react";
 import { useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
 import { FileDiff } from "./diff.tsx";
 import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.ts";
 import { DataTable, useOneExpanded } from "./table.tsx";
-import { TerminalPane } from "./terminal.tsx";
 
 // The origin a launch-hosted worker claims under: `launch:<entry>`.
 const LAUNCH_ORIGIN = "launch:";
@@ -274,12 +273,7 @@ function Session({ session }: { session?: SessionHealth }) {
           ? ` — exit ${session.exitCode}`
           : null}
       </p>
-      <TerminalPane
-        path={`/api/sessions/${encodeURIComponent(session.taskId)}/terminal`}
-        testId={`terminal-${session.taskId}`}
-        running={session.status === "running"}
-        visible
-      />
+      <SessionTerminal taskId={session.taskId} running={session.status === "running"} />
     </div>
   );
 }

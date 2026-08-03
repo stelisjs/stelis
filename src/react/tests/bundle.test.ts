@@ -10,8 +10,15 @@ import { expect, test } from "vitest";
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../../../dist");
 
 // Bare specifiers the browser entrypoint is allowed to pull in. `zod` comes with
-// the event definitions a UI folds and emits against.
-const ALLOWED_PACKAGES = new Set(["react", "zod"]);
+// the event definitions a UI folds and emits against; the xterm three are the
+// terminal component's, and are reached only through its lazy imports.
+const ALLOWED_PACKAGES = new Set([
+  "react",
+  "zod",
+  "@xterm/xterm",
+  "@xterm/xterm/css/xterm.css",
+  "@xterm/addon-fit",
+]);
 
 // Every specifier the emitted code can name: a `from` clause, a bare
 // side-effect import, and a dynamic one. Missing a form would mean walking less
