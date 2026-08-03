@@ -6,7 +6,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
-import { isFeederDef, type FeederDef } from "../feeders/feeder.js";
 import type { PipelineDef } from "../pipelines/pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
 import type { SessionConfig, SessionTask } from "../sessions/session-host.js";
@@ -24,7 +23,6 @@ export interface OrchidConfig {
   events: Record<string, EventDef>;
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
-  feeders?: FeederDef[];
   // Which task types get a task session when they are dispatched, and where each
   // one runs.
   sessionConfig?: SessionConfig[];
@@ -59,15 +57,6 @@ const configSchema = z.object({
   }),
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   pipelines: z.array(z.custom<PipelineDef>()).default([]),
-  // Checked rather than opaque: a plain object here would pass config load and
-  // then fail on every restart the host attempted, once per backoff.
-  feeders: z
-    .array(
-      z.custom<FeederDef>(isFeederDef, {
-        error: 'each entry in "feeders" must be a `defineFeeder({ ... })` result.',
-      }),
-    )
-    .default([]),
   // No name per entry: the task type is what identifies one. Two entries claiming
   // a type is refused — a dispatched task of that type would resolve to either.
   sessionConfig: z

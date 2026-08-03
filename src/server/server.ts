@@ -19,7 +19,6 @@ import {
   isCheckpointSide,
 } from "../checkpoints/checkpoint-store.js";
 import type { EventLog } from "../event-store/event-log.js";
-import type { FeederHealth } from "../feeders/feeder-host.js";
 import type { TaskLogSummary } from "../logs/task-log-store.js";
 import type { SessionHealth } from "../sessions/session-host.js";
 import {
@@ -171,10 +170,9 @@ export interface OrchidServerOptions {
   pipelineRouter: PipelineRouter;
   taskService: TaskService;
   checkpoints: CheckpointService;
-  // The feeder host, when this server has one — only `orchid start` composes one.
-  feeders?: { snapshot(): FeederHealth[] };
-  // The session host, likewise. The wire contract the terminal endpoint needs,
-  // not the class, so a test can stand in for it.
+  // The session host, when this server has one — only `orchid start` composes
+  // one. The wire contract the terminal endpoint needs, not the class, so a test
+  // can stand in for it.
   sessions?: SessionTerminals;
   // Where the sessions' output was recorded, likewise. Without one the log
   // endpoints answer with nothing recorded rather than 404: a UI asks the same
@@ -205,7 +203,6 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     pipelineRouter,
     taskService,
     checkpoints,
-    feeders,
     sessions,
     taskLogs,
   } = options;
@@ -336,8 +333,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   });
 
   // History as one JSON body, for a client that folds the log once and is done
-  // with it — a standalone feeder rebuilding its state before it goes live. Live
-  // consumers take the SSE stream instead.
+  // with it. Live consumers take the SSE stream instead.
   //
   // The whole selected history is buffered to answer: a localhost tool reading its
   // own log, so the log is the bound. A `limit` and a paging cursor is the way out
@@ -357,14 +353,9 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
   app.get("/api/events/stream", stream);
 
-  // Feeder state lives in the host's memory, like a pipeline's. Absent host — a
-  // server composed without one — is an empty list, not a 404.
-  app.get("/api/feeders", (_req, res) => {
-    res.json({ feeders: feeders?.snapshot() ?? [] });
-  });
-
   // One entry per session this process has spawned, live and finished alike.
-  // Absent host is an empty list too.
+  // Session state lives in the host's memory, like a pipeline's; a server
+  // composed without one answers with an empty list, not a 404.
   app.get("/api/sessions", (_req, res) => {
     res.json({ sessions: sessions?.snapshot() ?? [] });
   });

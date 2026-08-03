@@ -5,7 +5,7 @@ events in Postgres, state machines that react to them by dispatching work, and a
 (`orchid`) that external workers — agent sessions, scripts, humans — use to take that
 work and report back.
 
-The core knows nothing about AI agents or GitHub. Events, tasks, pipelines, feeders and
+The core knows nothing about AI agents or GitHub. Events, tasks, pipelines and
 projections are generic primitives; the agent workflow lives in a template.
 
 ## The two-verb contract
@@ -15,17 +15,15 @@ events**. The names are kept because they carry intent, not because the contract
 
 | Participant         | Runs                           | Reads via             | Writes via                       |
 | ------------------- | ------------------------------ | --------------------- | -------------------------------- |
-| Feeder              | orchid process (or standalone) | `events.read()`       | `emit()`                         |
 | Pipeline            | orchid process                 | routed xstate events  | task dispatch → events           |
 | Agent (task worker) | external process               | generated prompt      | `orchid ask/success/fail` (HTTP) |
 | UI / Dashboard      | browser                        | `useProjection` (SSE) | `emit()` (HTTP)                  |
 
 **Composability principle:** _the config composes; every piece decomposes._ Anything
 declared in `config.ts` is hosted by `orchid start`; anything not declared can run
-standalone against the server's HTTP API using the same contract. A feeder runs as
-`orchid feeder ./feeders/watcher.ts --server http://localhost:1234`; a UI runs under its
-own Vite pointed at `VITE_ORCHID_URL`; the dashboard is a `ui` config entry like any
-other, with no privileged surface.
+standalone against the server's HTTP API using the same contract. A UI runs under its own
+Vite pointed at `VITE_ORCHID_URL`; the dashboard is a `ui` config entry like any other,
+with no privileged surface.
 
 ## Requirements
 
@@ -69,7 +67,6 @@ export default {
   events, // record of event() definitions — the append-time validation registry
   tasks, // record of task() definitions — what may be dispatched
   pipelines: [finishBranch],
-  feeders: [githubWatcher],
   sessionConfig: [
     // which task types get a task session when they are dispatched, and where —
     // one PTY per task, terminal in the task's own row on the tasks tab
@@ -82,8 +79,8 @@ export default {
 } satisfies OrchidConfig;
 ```
 
-`orchid start` is one Node process: event store, live bus, feeders, pipeline actors, task
-fold, HTTP API, task sessions, and a Vite dev server per UI entry. The schema is created on
+`orchid start` is one Node process: event store, live bus, pipeline actors, task fold,
+HTTP API, task sessions, and a Vite dev server per UI entry. The schema is created on
 first start.
 
 ### Task sessions
@@ -278,11 +275,10 @@ carries its own instructions needs none either. Leave it out and the absence tra
 
 ## Golden path: `minimal`
 
-The default template — a timer feeder, a two-state pipeline, one task, a small UI. Nothing
-external beyond Postgres.
+The default template — a two-state pipeline, one task, a small UI. Nothing external beyond
+Postgres.
 
-1. The `timer` feeder emits a `Tick` on start and every 30 seconds after. Its count is
-   rebuilt from history through `events.read()`, so a restart continues rather than repeats.
+1. The `notes` UI's **Tick** button emits a `Tick`.
 2. Each `Tick` spawns a `noteOnTick` pipeline instance, which dispatches the `appendNote`
    task and finishes on its outcome.
 3. That task is now pending work for someone outside the process:
@@ -294,8 +290,7 @@ external beyond Postgres.
    ```
 
 4. `NoteAppended` reaches the pipeline instance, which reaches its final state. The
-   dashboard and the `notes` UI both show it — each is a fold over the same log. The `notes`
-   UI's button emits a `Tick` of its own, which runs the loop without waiting for the timer.
+   dashboard and the `notes` UI both show it — each is a fold over the same log.
 
 ## Golden path: `dev-workflow`
 
@@ -427,7 +422,6 @@ machine is an authentication design, not a matter of loosening the check.
 ```
 orchid create <name> [--template minimal|dev-workflow]   scaffold (default: minimal)
 orchid start                                             run the composed server
-orchid feeder <path> [--server <url>]                    run a feeder standalone
 
 # agent-facing (HTTP to config.port)
 orchid claim [task-id] [--type t] [--<field> value ...] [--no-git-context] [--code-checkpoint[=false]]
@@ -482,7 +476,7 @@ tool.
 | ------ | --------------------------- | ------------------------------------------------------------------------------------------ |
 | GET    | `/api/health`               | `{ ok, version }`                                                                            |
 | GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live                                             |
-| GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`) — for a standalone feeder rebuilding its state |
+| GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`) — for a client that folds the log once         |
 | POST   | `/api/events`               | emit an event; validated against the registry, `orchid.*` types refused                      |
 | GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
 | POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt` |
@@ -494,7 +488,6 @@ tool.
 | POST   | `/api/tasks/:id/checkpoint` | multipart upload of a code checkpoint's file contents                                        |
 | GET    | `/api/tasks/:id/checkpoint` | the claim-phase checkpoint, for a worker that no longer has its `baseSha`                     |
 | GET    | `/api/pipelines`            | pipeline instances and their machine state (memory, not the log)                             |
-| GET    | `/api/feeders`              | feeder health (memory, not the log)                                                          |
 | GET    | `/api/sessions`             | task session health (memory, not the log)                                                    |
 | WS     | `/api/sessions/:taskId/terminal` | the session's terminal: scrollback, then live output; input and resize back              |
 | GET    | `/api/tasks/:id/logs`       | `{ chunks }` — what the task's session wrote, recorded in Postgres and outliving the session  |

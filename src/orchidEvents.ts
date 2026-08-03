@@ -121,13 +121,6 @@ export const CodeCheckpointed = systemEvent(
   }),
 );
 
-// Recorded when a hosted feeder's `start` throws or rejects: a crash is a fact
-// about the system, and `restartInMs` says when the host will try again.
-export const FeederCrashed = systemEvent(
-  "orchid.FeederCrashed",
-  z.object({ name: z.string(), error: z.string(), restartInMs: z.number() }),
-);
-
 // Every `orchid.*` event definition, keyed for the append registry. An append
 // resolves its type here and throws on a miss, so every system event belongs in
 // this aggregate — including each system task's outcome events.
@@ -135,5 +128,4 @@ export const orchidEvents = {
   ...taskLifecycleEvents,
   ...askEvents,
   CodeCheckpointed,
-  FeederCrashed,
 } as const;

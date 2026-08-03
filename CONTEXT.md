@@ -1,8 +1,8 @@
 # Orchid
 
 A general-purpose event-sourcing orchestration framework. Every participant folds the
-event stream into state and emits events; named roles (feeder, pipeline, task, UI) are
-flavors of that one contract.
+event stream into state and emits events; named roles (pipeline, task, UI) are flavors of
+that one contract.
 
 ## Language
 
@@ -29,8 +29,7 @@ not history.
 _Avoid_: broker, event bus (when the Log is meant)
 
 **Participant**:
-Anything that folds the Log into state and emits Events — feeders, pipelines, agent
-sessions, UIs.
+Anything that folds the Log into state and emits Events — pipelines, agent sessions, UIs.
 _Avoid_: worker, consumer, subscriber
 
 **Projection**:
@@ -142,10 +141,6 @@ pipeline id.
 The Event type whose arrival spawns a new Pipeline instance.
 
 ### Periphery
-
-**Feeder**:
-A headless Participant that brings outside-world facts onto the Bus.
-_Avoid_: watcher, poller, source
 
 **Task session**:
 An orchid-owned PTY running an Agent session on one claimed Task, spawned when the Task is

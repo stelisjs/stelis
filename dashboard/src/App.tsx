@@ -11,19 +11,14 @@ import {
   tasksAwaitingAnswers,
   type DashboardState,
 } from "./fold.ts";
-import {
-  useSnapshot,
-  type FeederHealth,
-  type PipelineInstance,
-  type SessionHealth,
-} from "./api.ts";
+import { useSnapshot, type PipelineInstance, type SessionHealth } from "./api.ts";
 import { Questions } from "./questions.tsx";
 import { EventLog } from "./events.tsx";
 import { Logs } from "./logs.tsx";
-import { Feeders, Pipelines } from "./snapshots.tsx";
+import { Pipelines } from "./snapshots.tsx";
 import { TaskList } from "./tasks.tsx";
 
-const TABS = ["tasks", "questions", "pipelines", "feeders", "logs", "events"] as const;
+const TABS = ["tasks", "questions", "pipelines", "logs", "events"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -33,7 +28,6 @@ export function App() {
   const pipelines = useSnapshot<{ pipelines: PipelineInstance[] }>("/api/pipelines", {
     pipelines: [],
   });
-  const feeders = useSnapshot<{ feeders: FeederHealth[] }>("/api/feeders", { feeders: [] });
   const sessions = useSnapshot<{ sessions: SessionHealth[] }>("/api/sessions", {
     sessions: [],
   });
@@ -87,7 +81,6 @@ export function App() {
       )}
       {tab === "questions" && <Questions state={state} asks={asks} />}
       {tab === "pipelines" && <Pipelines snapshot={pipelines} onShowEvents={showEvents} />}
-      {tab === "feeders" && <Feeders snapshot={feeders} />}
       {tab === "logs" && <Logs state={state} filter={logFilter} onFilter={setLogFilter} />}
       {tab === "events" && <EventLog state={state} filter={filter} onFilter={setFilter} />}
     </main>

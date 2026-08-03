@@ -116,7 +116,7 @@ describe("stream versioning", () => {
 describe("read", () => {
   test("maps stored rows back to envelopes", async () => {
     const appended = await log.append([counted(0), counted(1)], {
-      origin: "feeder:x",
+      origin: "cli",
       pipelineId: "p1",
     });
 
@@ -127,7 +127,7 @@ describe("read", () => {
     expect(history[0]!.id).toBe(appended[0]!.id);
     expect(history[0]!.type).toBe("Counted");
     expect(history[0]!.payload).toEqual({ n: 0 });
-    expect(history[0]!.origin).toBe("feeder:x");
+    expect(history[0]!.origin).toBe("cli");
     expect(history[0]!.pipelineId).toBe("p1");
     expect(history[0]!.correlationId).toBe(appended[0]!.id);
     expect(history[0]!.causationId).toBeUndefined();

@@ -1,4 +1,4 @@
-// The parts of the system that are not in the log: machine state and feeder
+// The parts of the system that are not in the log: machine state and session
 // health live in the running process's memory, so they are read over HTTP rather
 // than folded. Refetched whenever the projection grows, since everything that
 // changes either of them is an event.
@@ -27,14 +27,6 @@ export interface PipelineInstance {
   triggerEventId?: string;
   endedAtPosition?: number;
   orphanedOutcomes: OrphanedOutcome[];
-}
-
-export interface FeederHealth {
-  name: string;
-  status: string;
-  crashes: number;
-  lastError?: string;
-  restartInMs?: number;
 }
 
 export interface SessionHealth {

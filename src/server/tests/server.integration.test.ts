@@ -330,15 +330,6 @@ describe("GET /api/events", () => {
   });
 });
 
-// This server is composed without a feeder host, as any server but `orchid start`'s
-// is.
-describe("GET /api/feeders", () => {
-  test("answers with an empty list when nothing hosts feeders", async () => {
-    const res = await fetch(`${base}/api/feeders`);
-    expect(await res.json()).toEqual({ feeders: [] });
-  });
-});
-
 describe("GET /api/tasks/:id/logs", () => {
   // A server of its own, composed with a store: the one above has none, which is
   // what the last case in each block here covers.

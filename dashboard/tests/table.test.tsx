@@ -16,21 +16,21 @@ import { afterEach, expect, test } from "vitest";
 import { click, mount, type Mounted } from "../../test/helpers/react.js";
 import { DataTable, useOneExpanded } from "../src/table.tsx";
 
-interface Feeder {
+interface Row {
   name: string;
-  crashes: number;
+  count: number;
 }
 
-const FEEDERS: Feeder[] = [
-  { name: "beta", crashes: 2 },
-  { name: "alpha", crashes: 3 },
-  { name: "gamma", crashes: 1 },
+const ROWS: Row[] = [
+  { name: "beta", count: 2 },
+  { name: "alpha", count: 3 },
+  { name: "gamma", count: 1 },
 ];
 
-const COLUMNS: ColumnDef<Feeder>[] = [
-  { accessorKey: "name", header: "feeder" },
-  { accessorKey: "crashes", header: "crashes" },
-  { id: "actions", header: "", enableSorting: false, cell: () => <button>restart</button> },
+const COLUMNS: ColumnDef<Row>[] = [
+  { accessorKey: "name", header: "name" },
+  { accessorKey: "count", header: "count" },
+  { id: "actions", header: "", enableSorting: false, cell: () => <button>act</button> },
 ];
 
 let mounted: Mounted | undefined;
@@ -44,9 +44,9 @@ function Panel({ openable = true }: { openable?: boolean }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [expanded, onExpandedChange] = useOneExpanded();
   const table = useReactTable({
-    data: FEEDERS,
+    data: ROWS,
     columns: COLUMNS,
-    getRowId: (feeder) => feeder.name,
+    getRowId: (row) => row.name,
     state: { sorting, expanded },
     onSortingChange: setSorting,
     onExpandedChange,
@@ -85,7 +85,7 @@ function cards(node: Mounted): string[] {
 
 test("rows keep the order they arrive in until a header sorts them", async () => {
   mounted = await mount(<Panel />);
-  expect(headers(mounted).map((header) => header.textContent)).toEqual(["feeder", "crashes", ""]);
+  expect(headers(mounted).map((header) => header.textContent)).toEqual(["name", "count", ""]);
   expect(order(mounted)).toEqual(["beta", "alpha", "gamma"]);
 
   await click(headers(mounted)[0]!);

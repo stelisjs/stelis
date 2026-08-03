@@ -59,7 +59,17 @@ docker run --rm --network "$network" \
     cat /tmp/start.log
     grep -q "orchid server" /tmp/start.log || { echo "the server never came up"; exit 1; }
 
-    # The timer feeder emits on start, which spawns the pipeline, which dispatches.
+    # A `Tick` starts the loop, as the notes UI button does: it spawns the
+    # pipeline, which dispatches.
+    node --input-type=module -e "
+      const res = await fetch(\"http://localhost:1234/api/events\", {
+        method: \"POST\",
+        headers: { \"content-type\": \"application/json\" },
+        body: JSON.stringify({ type: \"Tick\", payload: { n: 1 }, origin: \"ui:notes\" }),
+      });
+      if (!res.ok) throw new Error(\"emit failed: \" + res.status + \" \" + (await res.text()));
+    "
+
     for _ in $(seq 1 30); do
       ./node_modules/.bin/orchid tasks | grep -q appendNote && exit 0
       sleep 1

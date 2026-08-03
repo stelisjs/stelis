@@ -5,7 +5,6 @@ import { shellQuote, type OrchidConfig } from "event-orchid";
 import * as events from "./events/events.ts";
 import * as tasks from "./tasks/tasks.ts";
 import { noteOnTick } from "./pipelines/noteOnTick.ts";
-import { timer } from "./feeders/timer.ts";
 
 export default {
   port: 1234,
@@ -15,7 +14,6 @@ export default {
   events,
   tasks,
   pipelines: [noteOnTick],
-  feeders: [timer],
   sessionConfig: [
     {
       types: ["appendNote"],

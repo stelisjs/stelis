@@ -13,8 +13,8 @@ import {
 import { TaskDispatched, TaskSucceeded } from "event-orchid/react";
 
 interface Note {
-  // The `Tick` this note is for. Its own count is display only: the button below
-  // and the timer feeder can pick the same number, and they are still two ticks.
+  // The `Tick` this note is for. Its own count is display only: two clicks of the
+  // button below can pick the same number, and they are still two ticks.
   id: string;
   n: number;
   // The task dispatched for this tick, once that dispatch has been folded. It is

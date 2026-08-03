@@ -1,7 +1,7 @@
 # {{name}}
 
-An [orchid](https://www.npmjs.com/package/event-orchid) project: a timer feeder, a
-two-state pipeline, one task worked in its own agent session, and a small UI. Nothing
+An [orchid](https://www.npmjs.com/package/event-orchid) project: a two-state pipeline,
+one task worked in its own agent session, and a small UI that starts the loop. Nothing
 external is needed beyond Postgres and Node >= 24.
 
 ## Run it
@@ -20,8 +20,7 @@ notes            http://localhost:1236
 
 ## The loop
 
-1. The `timer` feeder emits a `Tick` on start and every 30 seconds after that. Its
-   count is rebuilt from history, so a restart continues rather than repeats.
+1. The `notes` UI's **Tick** button emits a `Tick`.
 2. Each `Tick` spawns a `noteOnTick` pipeline instance, which dispatches the
    `appendNote` task and finishes on its outcome.
 3. That task is now pending work for someone outside the process — and the
@@ -37,9 +36,6 @@ notes            http://localhost:1236
    outcome itself and exits. `NoteAppended` reaches the pipeline instance, which reaches
    its final state. The dashboard and the `notes` UI both show it — each is a fold over
    the same log.
-
-The `notes` UI's button emits a `Tick` of its own, which runs the same loop without
-waiting for the timer.
 
 ## Working a task yourself
 
@@ -66,7 +62,6 @@ config.ts             what this project declares to orchid
 events/events.ts      the event registry — nothing outside it can be appended
 tasks/tasks.ts        work items for someone outside the process
 pipelines/            state machines that react to events by dispatching tasks
-feeders/              headless participants bringing outside facts onto the bus
 ui/notes/             a React app: fold the log, emit events back, watch a session
 .claude/              `orchid …` pre-approved for a session
 ```

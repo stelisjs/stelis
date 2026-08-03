@@ -51,12 +51,11 @@
 | **Dispatch metadata** | The lineage stamped onto a dispatched Task's Envelope — `pipelineId`, `correlationId`, `origin`, `causationId`. Carried by the `tasks` registry orchid re-binds per Pipeline action (seeded at spawn + the event being handled); an unbound Task (imported directly) carries none, so it is a root Event | Scope                   |
 | **Bound task**        | A Task from `config.tasks` re-bound to a Pipeline action's scope, so calling it stamps Dispatch metadata automatically; the same Task imported directly is unbound and dispatches a root Event | —                       |
 | **Trigger**           | The Event type whose arrival spawns a new Pipeline instance                    | Subscription            |
-| **Feeder**            | A headless Participant that brings outside-world facts onto the Bus            | Watcher, poller, source |
 | **Task session**      | An orchid-owned PTY running an Agent session on one claimed Task; spawned at dispatch, closed on the Task's Outcome, its terminal kept to read afterwards | Worker, terminal (unqualified), process |
 | **Task log**          | Everything a Task session wrote, recorded in Postgres (`task_logs`) as it was written. Diagnostics, not history: keyed by Task id, read back rather than folded, and outliving both the PTY and the process that hosted it | Event log, audit trail |
 | **UI**                | A browser Participant: a Projection with views that can also emit Events       | Frontend, app           |
 | **Dashboard**         | The built-in UI shipped with orchid; declared in config like any other UI      | Admin panel             |
-| **Orchid project**    | The directory holding config, events, tasks, pipelines, feeders, and UIs       | Repo (unqualified)      |
+| **Orchid project**    | The directory holding config, events, tasks, pipelines, and UIs                | Repo (unqualified)      |
 | **Target repository** | The git repository an Agent session works in, measured by Code checkpoints     | Repo (unqualified)      |
 | **Template**          | A scaffolded starter project (`minimal`, `dev-workflow`)                       | Example, boilerplate    |
 
@@ -73,7 +72,7 @@
 - A **Task session** hosts one **Agent session** on exactly one **Task**; the Task's **Outcome** closes the session, and a Task it leaves claimed with no Outcome is released back to pending
 - A **Task session**'s output is recorded as the **Task log** of the Task it works; the log survives the session, so a Task worked in an earlier `orchid start` can still be read
 - A **Code checkpoint** belongs to exactly one **Task** and one **Target repository**, in phases (claim, success/fail) measured from its **Base SHA**
-- A **Feeder**, a **Pipeline instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
+- A **Pipeline instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
 - The **Log** is history to replay; the **Bus** is live delivery — nothing is delivered *from* the Log
 
 ## Example dialogue
@@ -92,7 +91,7 @@
 
 ## Flagged ambiguities
 
-- **"worker"** was used for the unifying concept ("isn't a feeder just another kind of worker?") but also looms in future scheduling vocabulary (`maxWorkers`, auto-spawned workers). Canonical term for the unifying concept: **Participant**. Reserve *worker* for the future scheduling feature.
+- **"worker"** was used for the unifying concept but also looms in future scheduling vocabulary (`maxWorkers`, auto-spawned workers). Canonical term for the unifying concept: **Participant**. Reserve *worker* for the future scheduling feature.
 - **"event"** is overloaded across layers: an orchid **Event** (in the Log) versus an xstate *machine event* (what a Pipeline's machine receives). They meet — a forwarded Event becomes a machine event with the same name — but they are different objects. Say **Event** for the Log's, "machine event" when speaking xstate.
 - **"repo"** meant two different directories in the code-checkpoint discussion: the **Orchid project** (where config and `.changes/` live) and the **Target repository** (where the agent works). Always qualify.
 - **"dispatch"** originally suggested command-bus vocabulary ("fire-and-forget command dispatch" in the first sketch). There are no commands in orchid — dispatching is just *calling a Task*, which records a pending work item. Avoid "command" entirely.

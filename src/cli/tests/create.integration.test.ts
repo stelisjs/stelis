@@ -93,7 +93,6 @@ test(
       "config.ts",
       "docker-compose.yml",
       "events",
-      "feeders",
       "package.json",
       "pipelines",
       "tasks",
@@ -152,12 +151,18 @@ test(
       expect(await page.text()).toContain(`<div id="root">`);
     }
 
-    // The timer feeder emits its first `Tick` on start, which spawns the pipeline,
-    // which dispatches the task — all of it before anyone waits out an interval.
+    const api = `http://localhost:${apiPort}`;
+    // A `Tick` starts the template's loop, the way the `notes` UI's button does:
+    // it spawns the pipeline, which dispatches the task.
+    const ticked = await fetch(`${api}/api/events`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "Tick", payload: { n: 1 }, origin: "ui:notes" }),
+    });
+    expect(ticked.status, await ticked.text()).toBe(200);
+
     const listed = await waitForOutput(
-      spawnProcess(projectOrchid, ["tasks", "--server", `http://localhost:${apiPort}`], {
-        cwd: project,
-      }),
+      spawnProcess(projectOrchid, ["tasks", "--server", api], { cwd: project }),
       /appendNote/,
     );
     expect(listed[0]).toContain("appendNote");
@@ -165,7 +170,6 @@ test(
     // The template's `sessionConfig` gave that dispatch its own session, which
     // claimed the task it was spawned for — health the dashboard reads, and a
     // claim origin naming the same task.
-    const api = `http://localhost:${apiPort}`;
     const claimed = await until("the task session to claim its task", async () => {
       const { tasks } = (await (await get(`${api}/api/tasks`)).json()) as {
         tasks: { taskId: string; taskType: string; status: string; claimedBy?: string }[];

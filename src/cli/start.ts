@@ -8,9 +8,6 @@ import { assertSingleOrchidCopy, loadConfig, ConfigError } from "../config/confi
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
-import type { FeederDef } from "../feeders/feeder.js";
-import { FeederHost } from "../feeders/feeder-host.js";
-import { logFeederContext } from "../feeders/feeder-log.js";
 import { TaskLogRecorder } from "../logs/task-log-recorder.js";
 import { TaskLogStore } from "../logs/task-log-store.js";
 import { PtyError } from "../pty/pty-terminal.js";
@@ -18,7 +15,7 @@ import { SessionHost, type SessionConfig } from "../sessions/session-host.js";
 import { PipelineRouter } from "../pipelines/pipeline-router.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../pipelines/runtime.js";
 import { createOrchidServer } from "../server/server.js";
-import { FeederCrashed, orchidEvents, TaskReleased } from "../orchidEvents.js";
+import { orchidEvents, TaskReleased } from "../orchidEvents.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
 import { UiHost, type ServedUi } from "../ui/ui-host.js";
@@ -107,15 +104,6 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     // config — so `.changes/` lands beside it.
     const checkpoints = new CheckpointService({ log, taskBoard, projectRoot: cwd });
 
-    const feeders = new FeederHost({
-      feeders: config.feeders,
-      context: (feeder, signal) => logFeederContext(log, feeder.name, signal),
-      onCrash: async (crash) => {
-        await log.append(FeederCrashed.create(crash), { origin: SYSTEM_ORIGIN });
-      },
-      warn,
-    });
-
     // One PTY per dispatched task of a type `sessionConfig` declares. A release
     // is a lifecycle event like any other, so it goes on the log from here.
     const sessionHost = new SessionHost({
@@ -142,7 +130,6 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       pipelineRouter,
       taskService,
       checkpoints,
-      feeders,
       sessions: sessionHost,
       taskLogs,
       warn,
@@ -150,12 +137,9 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     const port = await listenOrExplain(server, config.port);
     started.push(async () => await server.close());
 
-    // Feeders, task sessions and the config-declared UIs start here, after the
-    // API is up and before the summary that lists their URLs. Pushed last, so
-    // the unwind takes them down before the log and server they talk to.
-    feeders.start();
-    started.push(async () => await feeders.stop());
-
+    // Task sessions and the config-declared UIs start here, after the API is up
+    // and before the summary that lists their URLs. Pushed last, so the unwind
+    // takes them down before the log and server they talk to.
     await ptyHostOrExplain(() => sessionHost.start(`http://localhost:${port}`));
     started.push(async () => await sessionHost.stop());
 
@@ -168,7 +152,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     const uis = await uiHost.start();
     started.push(async () => await uiHost.stop());
 
-    printSummary(port, uis, taskBoard, config.feeders, config.sessionConfig);
+    printSummary(port, uis, taskBoard, config.sessionConfig);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -275,15 +259,11 @@ function printSummary(
   port: number,
   uis: readonly ServedUi[],
   taskBoard: TaskBoard,
-  feeders: readonly FeederDef[],
   sessionConfig: readonly SessionConfig[],
 ): void {
   console.log(`orchid server    http://localhost:${port}        (api + sse firehose)`);
   for (const ui of uis) {
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
-  }
-  if (feeders.length > 0) {
-    console.log(`feeders          ${feeders.map((feeder) => feeder.name).join(", ")}`);
   }
   if (sessionConfig.length > 0) {
     console.log(`sessions         ${sessionConfig.flatMap((entry) => entry.types).join(", ")}`);

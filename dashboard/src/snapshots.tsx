@@ -1,5 +1,5 @@
-// The two panels that are not a fold: pipeline instances and feeder health, both
-// read from the running process rather than from the log.
+// The panel that is not a fold: pipeline instances, read from the running process
+// rather than from the log.
 
 import { useMemo, useState } from "react";
 import {
@@ -9,7 +9,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import type { FeederHealth, PipelineInstance, Snapshot } from "./api.ts";
+import type { PipelineInstance, Snapshot } from "./api.ts";
 import { DataTable } from "./table.tsx";
 
 export interface PipelinesProps {
@@ -76,43 +76,6 @@ export function Pipelines({ snapshot, onShowEvents }: PipelinesProps) {
       <Stale error={snapshot.error} />
       {pipelines.length === 0 && <p>No pipeline instance has started.</p>}
       <DataTable table={table} testId={(row) => `pipeline-${row.original.pipelineId}`} />
-    </section>
-  );
-}
-
-const FEEDER_COLUMNS: ColumnDef<FeederHealth>[] = [
-  { accessorKey: "name", header: "feeder" },
-  {
-    accessorKey: "status",
-    header: "status",
-    cell: ({ row }) => <span className={`flag ${row.original.status}`}>{row.original.status}</span>,
-  },
-  {
-    accessorKey: "crashes",
-    header: "crashes",
-    cell: ({ row }) => `${row.original.crashes} crashes`,
-  },
-  { accessorKey: "lastError", header: "last error", enableSorting: false },
-];
-
-export function Feeders({ snapshot }: { snapshot: Snapshot<{ feeders: FeederHealth[] }> }) {
-  const { feeders } = snapshot.value;
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const table = useReactTable({
-    data: feeders,
-    columns: FEEDER_COLUMNS,
-    getRowId: (feeder) => feeder.name,
-    state: { sorting },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-  });
-
-  return (
-    <section data-testid="feeders">
-      <Stale error={snapshot.error} />
-      {feeders.length === 0 && <p>This project declares no feeders.</p>}
-      <DataTable table={table} testId={(row) => `feeder-${row.original.name}`} />
     </section>
   );
 }
