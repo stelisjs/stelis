@@ -13,8 +13,9 @@ export { DEFAULT_ORCHID_URL, OrchidProvider, useOrchidClient } from "./provider.
 export type { OrchidProviderProps } from "./provider.js";
 
 // The terminals the server streams: what a UI shows behind a task claimed by a
-// session, or beside a launch entry. xterm loads with the first one mounted, so
-// a UI that renders none never pays for it.
+// session, or beside a launch entry. Live PTYs, both of them — a recorded log is
+// text, which is what `plainText` below is for. xterm loads with the first
+// terminal mounted, so a UI that renders none never pays for it.
 export { LaunchTerminal, SessionTerminal } from "./terminal.js";
 export type { LaunchTerminalProps, SessionTerminalProps, TerminalProps } from "./terminal.js";
 
@@ -28,6 +29,9 @@ export type { LaunchTerminalProps, SessionTerminalProps, TerminalProps } from ".
 export type { Envelope, PendingEvent, EventDef } from "../event-store/event.js";
 export { foldTask, isTerminal } from "../tasks/task-fold.js";
 export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-fold.js";
+// Recorded session output as text, for a UI showing a task log rather than a
+// terminal.
+export { plainText } from "../logs/plain-text.js";
 export { commandHint } from "../cli/task-format.js";
 export type { TaskView } from "../cli/task-format.js";
 export { ASK_TASK_TYPE } from "../orchidTasks.js";

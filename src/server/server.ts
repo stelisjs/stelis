@@ -21,6 +21,7 @@ import {
 import type { EventLog } from "../event-store/event-log.js";
 import type { FeederHealth } from "../feeders/feeder-host.js";
 import type { LaunchHealth } from "../launch/launch-host.js";
+import type { TaskLogSummary } from "../logs/task-log-store.js";
 import type { SessionHealth } from "../sessions/session-host.js";
 import {
   CompletionValidationError,
@@ -162,6 +163,13 @@ export interface SessionTerminals extends TerminalHost {
   snapshot(): SessionHealth[];
 }
 
+// What the log endpoints need of the store: the index a reader finds a log in,
+// and the log itself.
+export interface TaskLogReads {
+  index(taskId?: string): Promise<readonly TaskLogSummary[]>;
+  read(taskId: string): Promise<readonly string[]>;
+}
+
 export interface OrchidServerOptions {
   log: EventLog;
   // The append registry: `config.events` plus Orchid's own system events.
@@ -176,6 +184,10 @@ export interface OrchidServerOptions {
   launch?: LaunchTerminals;
   // The session host, addressed by task id rather than by entry name.
   sessions?: SessionTerminals;
+  // Where the sessions' output was recorded, likewise. Without one the log
+  // endpoints answer with nothing recorded rather than 404: a UI asks the same
+  // question either way.
+  taskLogs?: TaskLogReads;
   // Interval between SSE heartbeat comments. Tests shorten it.
   heartbeatMs?: number;
   // Where a request that failed with a 500 reports its real cause, which the
@@ -195,8 +207,17 @@ export interface OrchidServer {
  * auth — v0 is a localhost tool.
  */
 export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
-  const { log, events, pipelineRouter, taskService, checkpoints, feeders, launch, sessions } =
-    options;
+  const {
+    log,
+    events,
+    pipelineRouter,
+    taskService,
+    checkpoints,
+    feeders,
+    launch,
+    sessions,
+    taskLogs,
+  } = options;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
 
@@ -457,6 +478,23 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // the whole repository state never has to sit in one buffer.
   app.post("/api/tasks/:id/checkpoint", async (req, res) => {
     res.json(await checkpoints.record(taskIdParam(req), req.header("content-type") ?? "", req));
+  });
+
+  // Which tasks have a recorded log, most recent first. `?task=` narrows by task
+  // id substring server-side: the answer is capped, so a filter has to reach the
+  // whole table rather than what one page of it happened to hold.
+  app.get("/api/logs", async (req, res) => {
+    const taskId = typeof req.query.task === "string" ? req.query.task : undefined;
+    res.json({ logs: (await taskLogs?.index(taskId)) ?? [] });
+  });
+
+  // Everything the session working this task wrote, in the chunks it was written
+  // in. Served per task because it outlives the session: after a restart the PTY
+  // and its scrollback are gone, and this is what is left of them. Output still
+  // buffered in the recorder is not here yet — a read racing a live session trails
+  // it by a flush, and that session has a terminal to watch instead.
+  app.get("/api/tasks/:id/logs", async (req, res) => {
+    res.json({ chunks: (await taskLogs?.read(taskIdParam(req))) ?? [] });
   });
 
   // A task's claim-phase checkpoint, for a worker completing it that no longer has

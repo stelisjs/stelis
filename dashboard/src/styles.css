@@ -212,3 +212,11 @@ tr.expandable {
 .session-terminal .terminal {
   height: 24rem;
 }
+
+/* Scrolled rather than as long as the session was, and unwrapped so the columns
+   a session printed still line up. */
+.log {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre;
+}

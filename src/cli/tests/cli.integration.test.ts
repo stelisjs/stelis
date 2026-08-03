@@ -4,8 +4,10 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
+import { TaskLogStore } from "../../logs/task-log-store.js";
 import {
   killSpawned,
+  runCli,
   seedPendingTask,
   spawnCli,
   startServer,
@@ -34,13 +36,16 @@ beforeAll(async () => {
   pool = new Pool({ connectionString: testUrl });
 });
 
-beforeEach(async () => {
+const dropTables = async () => {
   await pool.query(`drop table if exists "public"."events"`);
-});
+  await pool.query(`drop table if exists "public"."task_logs"`);
+};
+
+beforeEach(dropTables);
 
 afterEach(async () => {
   killSpawned();
-  await pool.query(`drop table if exists "public"."events"`);
+  await dropTables();
 });
 
 afterAll(async () => {
@@ -53,18 +58,23 @@ afterAll(async () => {
 const startCli = (env: Record<string, string> = {}): Promise<StartedCli> =>
   startServer(serverEnv(env));
 
+// Which of the tables a start creates are there.
+const tables = async (): Promise<string[]> =>
+  (
+    await pool.query<{ table_name: string }>(
+      `select table_name from information_schema.tables
+       where table_schema = 'public' and table_name in ('events', 'task_logs')
+       order by table_name`,
+    )
+  ).rows.map((row) => row.table_name);
+
 describe("integration: orchid start", () => {
   test("creates the schema on a first start and serves the API", async () => {
-    const tables = async () =>
-      (
-        await pool.query(
-          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'events'`,
-        )
-      ).rowCount;
-    expect(await tables()).toBe(0);
+    expect(await tables()).toEqual([]);
 
     const cli = await startCli();
-    expect(await tables()).toBe(1);
+    // The log, and the table a task session's output is recorded in beside it.
+    expect(await tables()).toEqual(["events", "task_logs"]);
 
     const response = await fetch(`http://localhost:${cli.port}/api/health`);
     expect(response.status).toBe(200);
@@ -136,6 +146,58 @@ describe("integration: orchid start", () => {
   test("SIGTERM shuts down cleanly too", async () => {
     const cli = await startCli();
     expect(await stopCli(cli, "SIGTERM")).toBe(0);
+  });
+
+  // `orchid logs` reads through the API, so it needs a start to talk to.
+  describe("orchid logs", () => {
+    const RECORDED = ["\x1b[2m$ claude\x1b[0m\r\n", "rebased and pushed\r\n"];
+
+    const logs = async (args: string[], cli: StartedCli) =>
+      await runCli(["logs", ...args], {
+        env: { ORCHID_URL: `http://localhost:${cli.port}` },
+      });
+
+    test("prints what the session wrote, escape sequences included", async () => {
+      const cli = await startCli();
+      await new TaskLogStore(pool).append("t-1", RECORDED);
+
+      const run = await logs(["t-1"], cli);
+      expect(run.code).toBe(0);
+      expect(run.output).toBe(RECORDED.join(""));
+
+      await stopCli(cli);
+    });
+
+    test("--plain strips them, for a pipe or a file", async () => {
+      const cli = await startCli();
+      await new TaskLogStore(pool).append("t-1", RECORDED);
+
+      const run = await logs(["t-1", "--plain"], cli);
+      expect(run.output).toBe("$ claude\nrebased and pushed\n");
+
+      await stopCli(cli);
+    });
+
+    test("says so, without failing, when nothing was recorded for the task", async () => {
+      const cli = await startCli();
+
+      const run = await logs(["t-nothing"], cli);
+      // Not a failure: a task worked by a human or a launch entry has no session.
+      expect(run.code).toBe(0);
+      expect(run.output).toContain('No session output recorded for task "t-nothing"');
+
+      await stopCli(cli);
+    });
+
+    test("without a task id it prints its usage", async () => {
+      const cli = await startCli();
+
+      const run = await logs([], cli);
+      expect(run.code).toBe(1);
+      expect(run.output).toContain("Usage: orchid logs <task-id>");
+
+      await stopCli(cli);
+    });
   });
 
   test("without Postgres it prints the docker-compose hint and exits non-zero", async () => {

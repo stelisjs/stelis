@@ -53,6 +53,14 @@ export interface SessionHealth {
   uptimeMs?: number;
 }
 
+// One task's recorded session output as `GET /api/logs` lists it. `lastAt` is a
+// date over JSON, so it arrives as a string.
+export interface TaskLogSummary {
+  taskId: string;
+  bytes: number;
+  lastAt: string;
+}
+
 export interface Snapshot<T> {
   value: T;
   // What the last fetch failed with, so a panel says the numbers are stale
@@ -129,6 +137,42 @@ export function useTaskPrompt(taskId: string): TaskPrompt {
         const body: unknown = await response.json().catch(() => undefined);
         if (!response.ok) throw new Error(failure(response, body));
         setState({ prompt: (body as { prompt: string | null }).prompt });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setState({ error: reason(err) });
+      }
+    })();
+    return () => controller.abort();
+  }, [client, taskId]);
+
+  return state;
+}
+
+export interface TaskLog {
+  // The recorded output, joined as it was written. Undefined while the fetch is
+  // still in flight; the empty string for a task with nothing recorded.
+  output?: string;
+  error?: string;
+}
+
+/**
+ * One task's recorded session output. Fetched once rather than polled: a session
+ * still writing has a live terminal on the tasks tab. Reopening the row re-reads it.
+ */
+export function useTaskLog(taskId: string): TaskLog {
+  const client = useOrchidClient();
+  const [state, setState] = useState<TaskLog>({});
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({});
+    void (async () => {
+      try {
+        const path = `/api/tasks/${encodeURIComponent(taskId)}/logs`;
+        const response = await fetch(`${client.url}${path}`, { signal: controller.signal });
+        const body: unknown = await response.json().catch(() => undefined);
+        if (!response.ok) throw new Error(failure(response, body));
+        setState({ output: (body as { chunks: string[] }).chunks.join("") });
       } catch (err) {
         if (controller.signal.aborted) return;
         setState({ error: reason(err) });

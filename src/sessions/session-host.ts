@@ -129,6 +129,10 @@ export interface SessionHostOptions {
   taskPrompt?(taskId: string): string | undefined;
   // Records a claim given back — a crashed session, or the boot sweep.
   onRelease(release: TaskRelease): Promise<void>;
+  // Everything a session writes, as it writes it, for a store that keeps it past
+  // the session's lifetime. Called from the PTY's data handler, so it must be
+  // synchronous and must not throw. Absent, output lives only in the scrollback.
+  recordOutput?(taskId: string, chunk: string): void;
   warn?(message: string): void;
   killTimeoutMs?: number;
   releaseGraceMs?: number;
@@ -435,6 +439,13 @@ export class SessionHost {
     this.#attempted.add(taskId);
     this.#sessions.set(taskId, session);
 
+    // Subscribed before the spawn, so the log opens with the echo of the command
+    // that produced everything after it.
+    const { recordOutput } = this.#options;
+    if (recordOutput !== undefined) {
+      terminal.subscribe((chunk) => recordOutput(taskId, chunk));
+    }
+
     let exited: Promise<number>;
     try {
       exited = terminal.spawn(this.#pty!, {
@@ -451,6 +462,7 @@ export class SessionHost {
       });
     } catch (err) {
       this.#warn(`Session for task "${taskId}" could not start: ${reason(err)}`);
+      recordOutput?.(taskId, note(`session could not start: ${reason(err)}`));
       this.#finish(session, 1);
       this.#prune();
       return;
@@ -481,6 +493,12 @@ export class SessionHost {
     session.health.status = "exited";
     session.health.exitCode = exitCode;
     session.finishedAt = Date.now();
+    // A log read after this process is gone has only what is in the output: the
+    // exit code beside the terminal on screen went with the process.
+    this.#options.recordOutput?.(
+      session.health.taskId,
+      note(`session exited with code ${exitCode}`),
+    );
   }
 
   /**
@@ -546,6 +564,12 @@ export class SessionHost {
       excess -= 1;
     }
   }
+}
+
+// The host's own word in a recorded log, dim and bracketed so it does not read as
+// something the session printed.
+function note(text: string): string {
+  return `\x1b[2m[orchid] ${text}\x1b[0m\r\n`;
 }
 
 function describe(value: unknown): string {

@@ -187,6 +187,66 @@ claimed by a session that no longer exists.
 project can still run worker-loop `launch` entries or hand-claim with `orchid claim`, and
 the claim origins (`launch:`, `session:`, none) coexist on one board.
 
+#### Task logs
+
+A terminal's scrollback lives in the process that spawned it, so a restart takes it. What
+a session wrote is also recorded in Postgres as it writes it, in a `task_logs` table
+`orchid start` creates beside `events`:
+
+| column       | |
+| ------------ | ---------------------------------------------------------- |
+| `id`         | `bigserial` — write order, which is read order             |
+| `task_id`    | the task the session worked                                |
+| `chunk`      | raw terminal output, escape sequences and all              |
+| `created_at` | when the chunk was written                                 |
+
+This is not the event log: no envelope, no type, nothing folds it. Terminal output is not
+a fact anyone replays, so it is stored as what it is — diagnostics.
+
+A PTY gives the program one tty, so stdout and stderr arrive interleaved exactly as the
+terminal showed them; there is no separate stderr to read. Recorded around that output are
+the echo of the command line the host built (`$ …`) and, at the end,
+`[orchid] session exited with code N` — a log that stops mid-output otherwise cannot say
+whether the work stopped or the recording did.
+
+Read it back three ways:
+
+```sh
+orchid logs <task-id>            # the raw output, as the session wrote it
+orchid logs <task-id> --plain    # escape sequences stripped, for a pipe or a file
+```
+
+```
+GET /api/logs                    # { logs: [...] } — which tasks have one, newest first
+GET /api/logs?task=fc754         # narrowed by task id substring, case-insensitive
+GET /api/tasks/:id/logs          # { chunks: [...] } — one task's log, in write order
+```
+
+In the dashboard, the **logs tab** lists every recorded log with a filter box that narrows
+by task id — a substring, because the tail of a uuid is what a reader actually has. Each row
+carries the task's type and status where the board still knows them, the size and when it
+was last written; opening one shows the log as text. An **expanded task row** shows the same
+thing where its terminal was, once the session is gone. The tab is the one that always
+works: a task row needs `claimedBy` to still name a session, and a session that crashed had
+its claim released, whereas the tab reads the table itself. Its filtering is server-side
+because the index is capped at 200 tasks, so a filter has to reach the whole table.
+
+A terminal in the dashboard is always a live PTY — something to type into. A recording never
+is: it is a table's contents, shown as text. `plainText` (exported from `event-orchid/react`)
+does that flattening, and a UI of your own can use it on `GET /api/tasks/:id/logs` the same
+way: escape sequences dropped and carriage-return overwrites resolved, so a session's spinner
+reads as `100%` rather than as forty frames of nothing. The stored chunks are untouched —
+`orchid logs` without `--plain` hands them over as written, for piping into something that
+does interpret them.
+
+Writes are buffered and flushed every 250ms, so a read racing a live session trails it by a
+flush, and an opened log is fetched once rather than tailed. A read is a task's whole log in
+one response — no paging. Nothing is pruned either: logs are kept until something deletes
+them, and `delete from task_logs where created_at < now() - interval '30 days'` is a cron job
+away if that is not what a project wants. A database that cannot be written to costs the log,
+never the session: the failure is warned about, the oldest buffered output is dropped, and
+the session runs on.
+
 ### `prompt`
 
 What a claimed task tells its worker is part of the task's contract, alongside its input
@@ -341,6 +401,9 @@ function Work({ task }: { task: TaskState }) {
 ```
 
 `<LaunchTerminal name="claude-worker" />` is the same terminal addressed at a launch entry.
+There is no third component: a session this process no longer hosts has no PTY to attach to,
+so a UI shows its [task log](#task-logs) as text instead.
+
 Both take `running` (false leaves the scrollback readable and refuses keystrokes, which is
 what an exited session gets), `visible` (false hides the terminal without unmounting it, so
 scrollback survives a tab switch) and `testId`. Both connect to the server the surrounding
@@ -353,10 +416,12 @@ nothing more. Give it a height in your own CSS: the terminal fits itself to the 
 in, and a box with no height fits to nothing.
 
 Which tasks have a session to show is already in the folded task state: `claimedBy` reads
-`session:<taskId>`. Whether that session is still alive is `GET /api/sessions`. There is no
-discovery API beyond those two. The `minimal` template's `notes` UI is this in full: it
+`session:<taskId>`. Whether that session is still alive is `GET /api/sessions`; a task whose
+claim names a session the snapshot no longer lists has a log rather than a terminal. There is
+no discovery API beyond those. The `minimal` template's `notes` UI is this in full: it
 polls the sessions, puts a **terminal** button on every note whose task has one, and opens
-it in a `<dialog>`.
+it in a `<dialog>`. The dashboard adds the fallback: the live terminal while the session is
+up, `GET /api/tasks/:id/logs` through `plainText` once it is gone.
 
 For a client that is not React, the protocol on `WS /api/sessions/:taskId/terminal` — and
 on `WS /api/launch/:name/terminal`, which is the same one — is:
@@ -390,6 +455,7 @@ orchid fail    --task <id> [--data '{...}'] [--code-checkpoint[=false]]
 # human-facing
 orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]
 orchid tasks [--type t] [--<field> value ...]
+orchid logs <task-id> [--plain]
 ```
 
 **Task selection.** With no id, `claim` takes the oldest pending task (FIFO) whose
@@ -411,6 +477,11 @@ already-dirty files; at success/fail it records the commits since and every chan
 before/after contents. The server stores them under `.changes/<task-id>/` and serves them at
 `/changes/…`, so a UI can show a diff without git access. A checkpointing failure is a
 warning, never the command's own failure.
+
+**Session logs.** `orchid logs <task-id>` prints what the task session working that task
+wrote — from Postgres, so it works for a session that ended in an earlier `orchid start`.
+A task no session ever ran for is not a failure: it says so and exits 0. See
+[Task logs](#task-logs).
 
 **Which server.** `--server`, else `ORCHID_URL`, else the port the project's `config.ts`
 declares.
@@ -444,6 +515,8 @@ tool.
 | WS     | `/api/launch/:name/terminal`| the entry's terminal: scrollback, then live output; input and resize back                    |
 | GET    | `/api/sessions`             | task session health (memory, not the log)                                                    |
 | WS     | `/api/sessions/:taskId/terminal` | the session's terminal, the same protocol as a launch entry's                           |
+| GET    | `/api/tasks/:id/logs`       | `{ chunks }` — what the task's session wrote, recorded in Postgres and outliving the session  |
+| GET    | `/api/logs`                 | `{ logs }` — which tasks have a recorded log, newest first (`?task=` substring)               |
 | GET    | `/changes/…`                | the checkpointed file contents a checkpoint event refers to                                  |
 
 Completion is accepted from any non-terminal state — claiming is bookkeeping, not a gate.

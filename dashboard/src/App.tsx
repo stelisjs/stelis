@@ -21,10 +21,19 @@ import {
 import { Questions } from "./questions.tsx";
 import { EventLog } from "./events.tsx";
 import { Launch } from "./launch.tsx";
+import { Logs } from "./logs.tsx";
 import { Feeders, Pipelines } from "./snapshots.tsx";
 import { TaskList } from "./tasks.tsx";
 
-const TABS = ["tasks", "questions", "pipelines", "feeders", "launch", "events"] as const;
+const TABS = [
+  "tasks",
+  "questions",
+  "pipelines",
+  "feeders",
+  "launch",
+  "logs",
+  "events",
+] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -60,6 +69,12 @@ export function App() {
     setFilter(query);
     setTab("events");
   };
+  // And what the logs tab is filtered to, so a task can link to its own.
+  const [logFilter, setLogFilter] = useState("");
+  const showLogs = (taskId: string) => {
+    setLogFilter(taskId);
+    setTab("logs");
+  };
 
   const awaiting = useMemo(() => tasksAwaitingAnswers(state), [state]);
   const asks = useMemo(() => openAsks(state), [state]);
@@ -91,6 +106,7 @@ export function App() {
           sessions={sessions.value.sessions}
           onShowEvents={showEvents}
           onShowSession={showSession}
+          onShowLogs={showLogs}
         />
       )}
       {tab === "questions" && <Questions state={state} asks={asks} />}
@@ -106,6 +122,7 @@ export function App() {
           />
         </div>
       )}
+      {tab === "logs" && <Logs state={state} filter={logFilter} onFilter={setLogFilter} />}
       {tab === "events" && <EventLog state={state} filter={filter} onFilter={setFilter} />}
     </main>
   );

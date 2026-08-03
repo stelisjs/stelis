@@ -19,10 +19,13 @@ import { commandHint, SessionTerminal, type TaskState } from "event-orchid/react
 import { useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
 import { FileDiff } from "./diff.tsx";
 import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.ts";
+import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
 // The origin a launch-hosted worker claims under: `launch:<entry>`.
 const LAUNCH_ORIGIN = "launch:";
+// And the one a task session claims under: `session:<task id>`.
+const SESSION_ORIGIN = "session:";
 
 export interface TaskListProps {
   state: DashboardState;
@@ -37,6 +40,8 @@ export interface TaskListProps {
   onShowEvents(query: string): void;
   // Opens the launch terminal the claiming worker runs in.
   onShowSession(entry: string): void;
+  // Opens the logs tab on this task's recorded session output.
+  onShowLogs(taskId: string): void;
 }
 
 // A task and what the row shows beside it, which is what the columns sort on.
@@ -53,6 +58,7 @@ export function TaskList({
   sessions,
   onShowEvents,
   onShowSession,
+  onShowLogs,
 }: TaskListProps) {
   const rows = useMemo<ListedTask[]>(() => {
     const pipelineNames = new Map(pipelines.map((p) => [p.pipelineId, p.name]));
@@ -139,13 +145,18 @@ export function TaskList({
         testId={(row) => `task-row-${row.original.task.taskId}`}
         expanded={({ original: { task, waiting } }) => (
           <>
-            <ClaimedBy claimedBy={task.claimedBy} onShowSession={onShowSession} />
+            <ClaimedBy
+              taskId={task.taskId}
+              claimedBy={task.claimedBy}
+              onShowSession={onShowSession}
+              onShowLogs={onShowLogs}
+            />
             <TaskCard
               task={task}
               waiting={waiting}
               checkpoints={state.checkpoints.get(task.taskId) ?? []}
             />
-            <Session session={sessions.find((s) => s.taskId === task.taskId)} />
+            <Session task={task} session={sessions.find((s) => s.taskId === task.taskId)} />
           </>
         )}
       />
@@ -263,29 +274,47 @@ function Copyable({
 // Driven by the session snapshot rather than by `claimedBy`: a session exists
 // from the moment it is spawned, before it has claimed anything, and is gone
 // after a restart even though its claim is still in the log.
-function Session({ session }: { session?: SessionHealth }) {
-  if (session === undefined) return null;
+function Session({ task, session }: { task: TaskState; session?: SessionHealth }) {
+  if (session !== undefined) {
+    return (
+      <div className="session-terminal" data-testid={`session-${session.taskId}`}>
+        <p>
+          <span className={`flag ${session.status}`}>{session.status}</span> task session
+          {session.status === "exited" && session.exitCode !== undefined
+            ? ` — exit ${session.exitCode}`
+            : null}
+        </p>
+        <SessionTerminal taskId={session.taskId} running={session.status === "running"} />
+      </div>
+    );
+  }
+
+  // No live session, but the claim says one worked this task: the PTY is gone —
+  // dropped to make room, or lost with the process that hosted it — and what it
+  // wrote is in Postgres. Text where the terminal was; there is nothing to type into.
+  if (!task.claimedBy?.startsWith(SESSION_ORIGIN)) return null;
   return (
-    <div className="session-terminal" data-testid={`session-${session.taskId}`}>
+    <div data-testid={`session-log-${task.taskId}`}>
       <p>
-        <span className={`flag ${session.status}`}>{session.status}</span> task session
-        {session.status === "exited" && session.exitCode !== undefined
-          ? ` — exit ${session.exitCode}`
-          : null}
+        <span className="flag exited">recorded</span> task session — output kept after the session
       </p>
-      <SessionTerminal taskId={session.taskId} running={session.status === "running"} />
+      <LogText taskId={task.taskId} />
     </div>
   );
 }
 
-// Where the claim came from, once there has been one — and the way into the
-// terminal it runs in, when the origin names a launch entry.
+// Where the claim came from, once there has been one — and the way into what it
+// wrote: the launch entry's terminal, or the log a task session left behind.
 function ClaimedBy({
+  taskId,
   claimedBy,
   onShowSession,
+  onShowLogs,
 }: {
+  taskId: string;
   claimedBy?: string;
   onShowSession(entry: string): void;
+  onShowLogs(taskId: string): void;
 }) {
   if (claimedBy === undefined) return null;
   return (
@@ -298,6 +327,11 @@ function ClaimedBy({
           onClick={() => onShowSession(claimedBy.slice(LAUNCH_ORIGIN.length))}
         >
           open terminal
+        </button>
+      )}
+      {claimedBy.startsWith(SESSION_ORIGIN) && (
+        <button data-testid="task-logs" className="session" onClick={() => onShowLogs(taskId)}>
+          open recorded log
         </button>
       )}
     </p>

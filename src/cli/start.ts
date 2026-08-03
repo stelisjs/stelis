@@ -13,6 +13,8 @@ import { FeederHost } from "../feeders/feeder-host.js";
 import { logFeederContext } from "../feeders/feeder-log.js";
 import { LaunchHost } from "../launch/launch-host.js";
 import type { LaunchEntry } from "../launch/launch-host.js";
+import { TaskLogRecorder } from "../logs/task-log-recorder.js";
+import { TaskLogStore } from "../logs/task-log-store.js";
 import { PtyError } from "../pty/pty-terminal.js";
 import { SessionHost, type SessionConfig } from "../sessions/session-host.js";
 import { PipelineRouter } from "../pipelines/pipeline-router.js";
@@ -58,6 +60,15 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
   try {
     const store = new EventStore(pool);
     await ensureSchemaOrExplain(store, config.db);
+
+    // Composed whatever the config declares: a project that ran sessions yesterday
+    // and declares none today still has logs to read.
+    const taskLogs = new TaskLogStore(pool);
+    await ensureSchemaOrExplain(taskLogs, config.db);
+    const taskLogRecorder = new TaskLogRecorder({ store: taskLogs, warn });
+    // Pushed before the session host, so the unwind flushes what a session wrote
+    // on its way down — and before the pool it writes through is closed.
+    started.push(async () => await taskLogRecorder.close());
 
     // The append registry is the project's events *plus* Orchid's own: an append
     // resolves its type here and throws on a miss, and every task lifecycle
@@ -122,6 +133,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       projectRoot: cwd,
       taskBoard,
       taskPrompt: (taskId) => taskService.promptOf(taskId),
+      recordOutput: (taskId, chunk) => taskLogRecorder.record(taskId, chunk),
       onRelease: async ({ taskId, reason: why }) => {
         const task = taskBoard.get(taskId);
         await log.append(TaskReleased.create({ taskId, reason: why }), {
@@ -143,6 +155,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       feeders,
       launch: launchHost,
       sessions: sessionHost,
+      taskLogs,
       warn,
     });
     const port = await listenOrExplain(server, config.port);
@@ -205,7 +218,10 @@ async function loadConfigOrExplain(cwd: string) {
   }
 }
 
-async function ensureSchemaOrExplain(store: EventStore, db: string): Promise<void> {
+async function ensureSchemaOrExplain(
+  store: { ensureSchema(): Promise<void> },
+  db: string,
+): Promise<void> {
   try {
     await store.ensureSchema();
   } catch (err) {

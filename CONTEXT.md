@@ -162,6 +162,13 @@ of them, keyed by task type; a session is addressed by its task id. Its terminal
 it: an exited session's scrollback is what says how the work went.
 _Avoid_: worker, terminal (unqualified)
 
+**Task log**:
+Everything a Task session wrote, recorded in Postgres as it was written. Diagnostics
+rather than history — no Envelope, nothing folds it — so it lives in its own
+`task_logs` table beside the Log, keyed by task id. It outlives the session's terminal
+and the process that hosted it, so a task worked two restarts ago is still readable.
+_Avoid_: event log, audit trail
+
 **UI**:
 A browser Participant: a Projection with views that can also emit Events.
 

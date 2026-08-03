@@ -3,6 +3,7 @@
 // envelopes or event definitions — it stores the rows it is handed.
 
 import type { Pool } from "pg";
+import { assertSafeIdentifier } from "../utils/sql.js";
 
 // A row ready to append: the store stamps no envelope fields;
 // it persists exactly what it is given.
@@ -107,14 +108,6 @@ export interface EventStoreOptions {
 }
 
 const DEFAULT_BATCH_SIZE = 500;
-
-// Rejects anything that would need quoting beyond the identifier rules we rely on,
-// so the schema name can be interpolated into DDL without an injection surface.
-function assertSafeIdentifier(name: string): void {
-  if (!/^[a-z_][a-z0-9_$]*$/i.test(name)) {
-    throw new Error(`Unsafe SQL identifier: "${name}".`);
-  }
-}
 
 function assertPositiveBatchSize(batchSize: number): void {
   if (!Number.isInteger(batchSize) || batchSize < 1) {

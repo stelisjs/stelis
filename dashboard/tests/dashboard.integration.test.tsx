@@ -34,6 +34,7 @@ import {
   type OrchidServer,
   type SessionTerminals,
 } from "../../src/server/server.js";
+import { TaskLogStore } from "../../src/logs/task-log-store.js";
 import type { SessionHealth } from "../../src/sessions/session-host.js";
 import { TaskBoard } from "../../src/tasks/task-board.js";
 import { TaskService } from "../../src/tasks/task-service.js";
@@ -76,6 +77,7 @@ let taskBoard: TaskBoard;
 let pipelineRouter: PipelineRouter;
 let taskService: TaskService;
 let sessions: StubSessions;
+let taskLogs: TaskLogStore;
 let server: OrchidServer;
 let base: string;
 let counter = 0;
@@ -143,6 +145,8 @@ async function startOrchid(): Promise<void> {
   await pipelineRouter.start();
   taskService = new TaskService({ log, taskBoard, taskRegistry });
   sessions = new StubSessions();
+  taskLogs = new TaskLogStore(pool, { schema });
+  await taskLogs.ensureSchema();
   server = createOrchidServer({
     log,
     events: registry,
@@ -150,6 +154,7 @@ async function startOrchid(): Promise<void> {
     taskService,
     checkpoints: new CheckpointService({ log, taskBoard, projectRoot }),
     sessions,
+    taskLogs,
     heartbeatMs: 50,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -311,6 +316,83 @@ test("an expanded task row carries the terminal of the session working it", asyn
   await waitFor(() => rendered(node, `terminal-${taskId}`).includes("working…"));
   // The terminal is right here, so there is nowhere else to send a reader.
   expect(find(node, "task-session")).toBeNull();
+});
+
+// The session is gone — dropped from the host, or lost with a restart — and the
+// row still has to be able to show what it wrote.
+test("a task whose session is gone shows the log the session recorded", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  await taskLogs.append(taskId, ["\x1b[2m$ claude\x1b[0m\r\n", "rebased and pushed\r\n"]);
+  const node = await openDashboard();
+
+  await fetch(`${base}/api/tasks/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
+  });
+  await show(node, "tasks");
+  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
+  await click(find(node, `task-row-${taskId}`));
+
+  // Text where the terminal would have been: no PTY, no terminal.
+  await waitFor(() => find(node, `session-log-${taskId}`) !== null);
+  await waitFor(() => text(node, `log-text-${taskId}`).includes("rebased and pushed"));
+  expect(text(node, `log-text-${taskId}`)).toBe("$ claude\nrebased and pushed\n");
+  expect(find(node, `session-${taskId}`)).toBeNull();
+  expect(find(node, `terminal-${taskId}`)).toBeNull();
+});
+
+// The tab exists because a task row cannot always show a log: a released claim
+// leaves the task with no session origin at all, and the log is still there.
+test("the logs tab lists recorded logs, filters them by task id, and opens one", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  await taskLogs.append(taskId, ["\x1b[2m$ claude\x1b[0m\r\n", "10%\r100%\r\ndone\r\n"]);
+  await taskLogs.append("some-other-task", ["not this one\r\n"]);
+  const node = await openDashboard();
+
+  await show(node, "logs");
+  // Both logs, and the task's type off the fold — which the other log has no task for.
+  await waitFor(() => find(node, `log-${taskId}`) !== null);
+  expect(text(node, "log-some-other-task")).toContain("no such task");
+  expect(text(node, `log-${taskId}`)).toContain("rebase");
+
+  // Filtering runs server-side, so what comes back is the narrowed list.
+  await type(find(node, "log-filter"), taskId.slice(-6));
+  await waitFor(() => find(node, "log-some-other-task") === null);
+  expect(find(node, `log-${taskId}`)).not.toBeNull();
+
+  // Text out of the table, not a terminal: the escape sequences are gone and the
+  // spinner's overwrites resolved to what the line ended up saying.
+  await click(find(node, `log-${taskId}`));
+  await waitFor(() => text(node, `log-text-${taskId}`) !== "loading…");
+  expect(text(node, `log-text-${taskId}`)).toBe("$ claude\n100%\ndone\n");
+  expect(find(node, `terminal-${taskId}`)).toBeNull();
+});
+
+// The way in from the work itself: a task worked by a session links to its log.
+test("a task claimed by a session links to the logs tab, filtered to it", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  await taskLogs.append(taskId, ["rebased and pushed\r\n"]);
+  const node = await openDashboard();
+
+  await fetch(`${base}/api/tasks/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
+  });
+  await show(node, "tasks");
+  await waitFor(() => find(node, `task-row-${taskId}`) !== null);
+  await click(find(node, `task-row-${taskId}`));
+  await waitFor(() => find(node, "task-logs") !== null);
+
+  await click(find(node, "task-logs"));
+  // On the logs tab, narrowed to the task that was open.
+  await waitFor(() => find(node, "logs") !== null);
+  expect((find(node, "log-filter") as HTMLInputElement).value).toBe(taskId);
+  await waitFor(() => find(node, `log-${taskId}`) !== null);
 });
 
 test("two questions arrive as one form, and answering it releases the waiting ask", async () => {

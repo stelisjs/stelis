@@ -14,6 +14,7 @@ import WebSocket from "ws";
 import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { buildEventRegistry } from "../../event-store/event.js";
+import { TaskLogStore } from "../../logs/task-log-store.js";
 import { orchidEvents } from "../../orchidEvents.js";
 import { TaskBoard, type TaskState } from "../../tasks/task-board.js";
 import {
@@ -273,6 +274,30 @@ describe("integration: config.sessionConfig", () => {
     expect(await taskEvents(taskId)).toContain("orchid.TaskReleased");
   });
 
+  // The terminal is memory; `task_logs` is not.
+  test("a session's output is recorded, and outlives the process that hosted it", async () => {
+    const taskId = await seedPendingTask(pool, "chore", { prompt: "Tidy the imports." });
+    const stub = await stubFiles();
+    const cli = await startWithSessions(stub);
+
+    await until(async () => (await tasks())[0]?.status === "running");
+    // What the session itself printed, not the echo of its command line — awaited,
+    // because the recorder buffers before it writes.
+    await until(async () => (await taskLog(taskId)).includes(`claimed ${taskId}`));
+    expect(await servedLog(taskId)).toContain(`claimed ${taskId}`);
+
+    expect(await stopCli(cli)).toBe(0);
+    server = undefined;
+
+    const recordedLog = await taskLog(taskId);
+    expect(recordedLog).toContain(`claimed ${taskId}`);
+    // The echo of the command the host built, and the session's end: a log that
+    // stops mid-output cannot say whether the work stopped or the log did.
+    expect(recordedLog).toContain("$ orchid claim");
+    expect(recordedLog).toContain("Tidy the imports.");
+    expect(recordedLog).toContain("[orchid] session exited with code");
+  });
+
   // A session is ephemeral by construction; the task it held is not.
   test("boot releases a task left claimed by a session the last process took with it", async () => {
     const taskId = await seedPendingTask(pool, "chore", { prompt: "Tidy the imports." });
@@ -298,6 +323,20 @@ describe("integration: config.sessionConfig", () => {
     expect(events.filter((type) => type === "orchid.TaskClaimed")).toHaveLength(2);
   });
 });
+
+// What is in `task_logs` for a task, read straight from Postgres — the only way
+// left once the server that recorded it is gone.
+async function taskLog(taskId: string): Promise<string> {
+  return (await new TaskLogStore(pool).read(taskId)).join("");
+}
+
+// The same log as the dashboard reads it.
+async function servedLog(taskId: string): Promise<string> {
+  const response = await fetch(
+    `http://localhost:${server!.port}/api/tasks/${encodeURIComponent(taskId)}/logs`,
+  );
+  return ((await response.json()) as { chunks: string[] }).chunks.join("");
+}
 
 // Every event recorded against a task, in order.
 async function taskEvents(taskId: string): Promise<string[]> {

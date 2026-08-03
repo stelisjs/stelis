@@ -9,6 +9,7 @@ import { claim, type ClaimOptions } from "./claim.js";
 import { complete, type CompleteOptions } from "./complete.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
 import { feeder, type FeederOptions } from "./feeder.js";
+import { logs, type LogsOptions } from "./logs.js";
 import { start } from "./start.js";
 import { tasks, type TasksOptions } from "./tasks.js";
 import { wait, type WaitOptions } from "./wait.js";
@@ -139,6 +140,15 @@ program
   .option("--q <key=question>", "a question, answered under <key>; repeat for more", collect)
   .option("--server <url>", SERVER_FLAG)
   .action(async (options: AskOptions) => await ask(options));
+
+program
+  .command("logs")
+  .description("print what the task session working a task wrote")
+  .usage("<task-id> [--plain]")
+  .argument("[task-id]", "the task whose session output to print")
+  .option("--plain", "strip the escape sequences, for a pipe or a file")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (taskId: string | undefined, options: LogsOptions) => await logs(taskId, options));
 
 program
   .command("wait")

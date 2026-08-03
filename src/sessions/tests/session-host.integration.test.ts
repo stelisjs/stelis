@@ -104,6 +104,7 @@ interface Overrides {
   maxFinishedSessions?: number;
   warn?(message: string): void;
   taskPrompt?(taskId: string): string | undefined;
+  recordOutput?(taskId: string, chunk: string): void;
 }
 
 function newHost(entries: SessionConfig[], overrides: Overrides = {}): SessionHost {
@@ -117,6 +118,7 @@ function newHost(entries: SessionConfig[], overrides: Overrides = {}): SessionHo
       releases.push(release);
       board.release(release.taskId);
     },
+    recordOutput: overrides.recordOutput,
     warn: overrides.warn,
     killTimeoutMs: 500,
     releaseGraceMs: overrides.releaseGraceMs ?? 100,
@@ -581,7 +583,49 @@ describe("SessionHost", () => {
     // Only as many as the excess, oldest first — and only ones whose task is done.
     expect(host!.snapshot().map((s) => s.taskId)).toEqual(["t-2", "t-3"]);
   });
+
+  // Recorded straight from the terminal, so it is the same bytes.
+  describe("recorded output", () => {
+    test("is everything the terminal showed, plus how the session ended", async () => {
+      reset();
+      const recorded: string[] = [];
+      const taskId = board.dispatch("t-1", "implement");
+      await startHost([{ types: ["implement"], command: "echo working" }], {
+        recordOutput: (id, chunk) => {
+          expect(id).toBe(taskId);
+          recorded.push(chunk);
+        },
+      });
+
+      await until(() => exited(taskId) && recorded.join("").includes("exited with code"));
+      const log = recorded.join("");
+      // The echo first: output alone leaves a reader guessing what produced it.
+      expect(log).toContain(`$ echo working ${taskId}`);
+      expect(log).toContain("working");
+      expect(log).toContain("[orchid] session exited with code 0");
+      expect(log.indexOf("working")).toBeLessThan(log.indexOf("exited with code"));
+      expect(log).toBe(output(taskId) + note("session exited with code 0"));
+    });
+
+    test("says so when the session could not start at all", async () => {
+      reset();
+      const recorded: string[] = [];
+      board.dispatch("t-1", "implement");
+      await startHost([{ types: ["implement"], command: () => "" }], {
+        warn: () => {},
+        recordOutput: (_id, chunk) => recorded.push(chunk),
+      });
+
+      await until(() => recorded.join("").includes("exited with code"));
+      expect(recorded.join("")).toContain("[orchid] session could not start:");
+    });
+  });
 });
+
+// The host's own line in a recorded log, as `session-host.ts` formats it.
+function note(text: string): string {
+  return `\x1b[2m[orchid] ${text}\x1b[0m\r\n`;
+}
 
 function isExited(session: { status: string }): boolean {
   return session.status === "exited";

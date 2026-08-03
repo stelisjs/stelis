@@ -11,6 +11,7 @@ import { EventLog } from "../../event-store/event-log.js";
 import { definePipeline, type PipelineSetup } from "../../pipelines/pipeline.js";
 import { PipelineRouter, type PipelineInstance } from "../../pipelines/pipeline-router.js";
 import { buildTaskRegistry } from "../../pipelines/runtime.js";
+import { TaskLogStore } from "../../logs/task-log-store.js";
 import { createOrchidServer, type OrchidServer } from "../server.js";
 import { orchidEvents } from "../../orchidEvents.js";
 import { TaskBoard } from "../../tasks/task-board.js";
@@ -335,6 +336,84 @@ describe("GET /api/feeders", () => {
   test("answers with an empty list when nothing hosts feeders", async () => {
     const res = await fetch(`${base}/api/feeders`);
     expect(await res.json()).toEqual({ feeders: [] });
+  });
+});
+
+describe("GET /api/tasks/:id/logs", () => {
+  // A server of its own, composed with a store: the one above has none, which is
+  // what the last case in each block here covers.
+  let logged: OrchidServer;
+  let loggedBase: string;
+  let taskLogs: TaskLogStore;
+
+  beforeEach(async () => {
+    taskLogs = new TaskLogStore(pool, { schema });
+    await taskLogs.ensureSchema();
+    logged = createOrchidServer({
+      log,
+      events: registry,
+      pipelineRouter,
+      taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
+      checkpoints: new CheckpointService({ log, taskBoard, projectRoot: mkdtempSync(tmp) }),
+      taskLogs,
+    });
+    loggedBase = `http://127.0.0.1:${await logged.listen(0)}`;
+  });
+
+  afterEach(async () => {
+    await logged.close();
+  });
+
+  test("returns what the session recorded, in the chunks it was recorded in", async () => {
+    await taskLogs.append("t-1", ["\x1b[2m$ claude\x1b[0m\r\n", "working…\r\n"]);
+    const res = await fetch(`${loggedBase}/api/tasks/t-1/logs`);
+    expect(await res.json()).toEqual({
+      chunks: ["\x1b[2m$ claude\x1b[0m\r\n", "working…\r\n"],
+    });
+  });
+
+  test("answers with nothing recorded for a task no session ran for", async () => {
+    const res = await fetch(`${loggedBase}/api/tasks/never-worked/logs`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ chunks: [] });
+  });
+
+  test("answers the same way when nothing recorded logs at all", async () => {
+    const res = await fetch(`${base}/api/tasks/t-1/logs`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ chunks: [] });
+  });
+
+  describe("the index at GET /api/logs", () => {
+    const listed = async (query = "") => {
+      const res = await fetch(`${loggedBase}/api/logs${query}`);
+      const { logs } = (await res.json()) as { logs: { taskId: string; bytes: number }[] };
+      return logs;
+    };
+
+    test("lists which tasks have a log, most recently written first", async () => {
+      await taskLogs.append("t-1", ["one"]);
+      await taskLogs.append("t-2", ["two", "more"]);
+
+      expect(await listed()).toEqual([
+        expect.objectContaining({ taskId: "t-2", bytes: 7 }),
+        expect.objectContaining({ taskId: "t-1", bytes: 3 }),
+      ]);
+    });
+
+    test("narrows to a task id substring", async () => {
+      await taskLogs.append("019fc754-aaaa", ["one"]);
+      await taskLogs.append("019fc999-bbbb", ["two"]);
+
+      expect((await listed("?task=fc754")).map((log) => log.taskId)).toEqual(["019fc754-aaaa"]);
+      expect(await listed("?task=no-such-task")).toEqual([]);
+    });
+
+    test("is empty when nothing recorded logs at all", async () => {
+      const res = await fetch(`${base}/api/logs`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ logs: [] });
+    });
   });
 });
 

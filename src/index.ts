@@ -108,6 +108,12 @@ export type {
   SessionTaskBoard,
   TaskRelease,
 } from "./sessions/session-host.js";
+// Where a task session's output is kept once the session is gone: the table, and
+// the buffer that writes into it.
+export { TaskLogStore } from "./logs/task-log-store.js";
+export type { TaskLogStoreOptions, TaskLogSummary } from "./logs/task-log-store.js";
+export { TaskLogRecorder } from "./logs/task-log-recorder.js";
+export type { TaskLogRecorderOptions, TaskLogSink } from "./logs/task-log-recorder.js";
 export { PtyTerminal, PtyError, loadNodePty } from "./pty/pty-terminal.js";
 export type { PtyTerminalOptions } from "./pty/pty-terminal.js";
 export { shellQuote } from "./pty/shell-quote.js";
