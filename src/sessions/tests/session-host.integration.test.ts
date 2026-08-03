@@ -524,12 +524,12 @@ describe("SessionHost", () => {
     await startHost([{ types: ["implement"], command: "sleep 0.1" }]);
 
     await until(() => host!.has(taskId));
-    board.claim(taskId, "launch:worker");
+    board.claim(taskId, "worker-loop");
 
     await until(() => exited(taskId));
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(releases).toEqual([]);
-    expect(board.get(taskId)!.claimedBy).toBe("launch:worker");
+    expect(board.get(taskId)!.claimedBy).toBe("worker-loop");
   });
 
   test("boot sweep releases a running task claimed by a session with no PTY", async () => {
@@ -537,14 +537,14 @@ describe("SessionHost", () => {
     const taskId = board.dispatch("t-1", "implement");
     board.claim(taskId, sessionOrigin(taskId));
     const other = board.dispatch("t-2", "implement");
-    board.claim(other, "launch:worker");
+    board.claim(other, "worker-loop");
 
     await startHost([{ types: ["implement"], command: "true" }]);
 
     expect(releases).toEqual([
       { taskId, reason: expect.stringContaining("did not survive") },
     ]);
-    // A launch entry's claim is its own host's business.
+    // A claim this host did not make is not its to hand back.
     expect(board.get(other)!.status).toBe("running");
   });
 

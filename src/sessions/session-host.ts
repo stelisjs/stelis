@@ -3,8 +3,7 @@
 // task, one session, one terminal.
 //
 // A session runs once: there is no restart policy, and a task whose session died
-// without reporting anything is released rather than re-run. That is the whole
-// difference from `LaunchHost`; the PTY underneath is the same unit.
+// without reporting anything is released rather than re-run.
 
 import { resolve } from "node:path";
 import { loadNodePty, PtyError, PtyTerminal } from "../pty/pty-terminal.js";
@@ -20,7 +19,7 @@ export interface SessionConfig {
   // regardless: every ask would otherwise spawn an agent to answer it.
   types: string[];
   // Relative to the project root, or absolute. Decides the git context and the
-  // checkpoints the session records, as a launch entry's cwd does.
+  // checkpoints the session records.
   cwd?: string;
   // Concurrent sessions for this entry; pending tasks beyond it wait, oldest
   // first. Entries fill independently, so one busy repository cannot starve
@@ -52,7 +51,7 @@ export interface SessionTask
 // id and places it wherever the command it builds takes one, if at all.
 export type SessionCommand = string | ((task: SessionTask) => string);
 
-// The claim origin a session injects, beside a launch entry's `launch:<name>`.
+// The claim origin a session injects.
 export const SESSION_ORIGIN_PREFIX = "session:";
 
 export function sessionOrigin(taskId: string): string {

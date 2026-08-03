@@ -147,20 +147,13 @@ The Event type whose arrival spawns a new Pipeline instance.
 A headless Participant that brings outside-world facts onto the Bus.
 _Avoid_: watcher, poller, source
 
-**Launch entry**:
-A command `orchid start` launches, supervises and streams to the dashboard; orchid has
-no opinion on what it does. "Process" is bound to the outside process that fulfils a
-Task — the thing orchid does not run.
-_Avoid_: process, service, worker, daemon
-
 **Task session**:
 An orchid-owned PTY running an Agent session on one claimed Task, spawned when the Task is
 dispatched and closed when the Task reaches its Outcome. Not the Agent session itself —
-that term stays bound to the external LLM session — and not a Launch entry, which is
-config-enumerated and restartable. A `sessionConfig` entry is the rule that produces many
-of them, keyed by task type; a session is addressed by its task id. Its terminal outlives
-it: an exited session's scrollback is what says how the work went.
-_Avoid_: worker, terminal (unqualified)
+that term stays bound to the external LLM session. A `sessionConfig` entry is the rule that
+produces many of them, keyed by task type; a session is addressed by its task id. Its
+terminal outlives it: an exited session's scrollback is what says how the work went.
+_Avoid_: worker, terminal (unqualified), process
 
 **Task log**:
 Everything a Task session wrote, recorded in Postgres as it was written. Diagnostics

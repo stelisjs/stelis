@@ -37,14 +37,6 @@ export interface FeederHealth {
   restartInMs?: number;
 }
 
-export interface LaunchHealth {
-  name: string;
-  status: "running" | "restarting" | "stopped";
-  restarts: number;
-  exitCode?: number;
-  uptimeMs?: number;
-}
-
 export interface SessionHealth {
   taskId: string;
   taskType: string;

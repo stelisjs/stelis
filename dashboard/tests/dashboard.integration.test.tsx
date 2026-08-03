@@ -261,7 +261,7 @@ test("a task shows the prompt its own definition writes", async () => {
   expect(text(node, "prompt")).toBe("Groom feat the project's way.");
 });
 
-test("the tasks tab lists every task flat, and a row opens into the claim's session", async () => {
+test("the tasks tab lists every task flat, and a row opens into the claim", async () => {
   await startOrchid();
   const taskId = await dispatchRebase();
   const node = await openDashboard();
@@ -272,23 +272,18 @@ test("the tasks tab lists every task flat, and a row opens into the claim's sess
   await click(find(node, `task-row-${taskId}`));
   await waitFor(() => text(node, "prompt") !== "loading…");
 
-  // A claim from a launched worker, as `orchid claim` sends it with
-  // ORCHID_CLAIM_ORIGIN set: the origin names the entry the worker runs in.
+  // A claim from a worker orchid does not host, as `orchid claim` sends it with
+  // ORCHID_CLAIM_ORIGIN set: the origin is whatever the supervisor named itself.
   await fetch(`${base}/api/tasks/claim`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ taskId, origin: "launch:worker" }),
+    body: JSON.stringify({ taskId, origin: "worker-loop" }),
   });
 
   await waitFor(() => text(node, `task-row-${taskId}`).includes("running"));
-  expect(text(node, "claimed-by")).toContain("launch:worker");
-
-  // The session link lands on the launch tab, on that entry's terminal.
-  await click(find(node, "task-session"));
-  expect(find(node, "launch")).not.toBeNull();
+  expect(text(node, "claimed-by")).toContain("worker-loop");
 
   await taskService.succeed(taskId, { onto: "main" });
-  await show(node, "tasks");
   await waitFor(() => text(node, `task-row-${taskId}`).includes("succeeded"));
 });
 

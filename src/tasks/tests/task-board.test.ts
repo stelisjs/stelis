@@ -66,7 +66,7 @@ describe("foldTask lifecycle", () => {
     const events = [
       dispatch("t-1", { pipelineId: "p1" }),
       enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), {
-        origin: "launch:worker",
+        origin: "worker-loop",
       }),
       enveloped(
         taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: { summary: "done" } }),
@@ -75,7 +75,7 @@ describe("foldTask lifecycle", () => {
 
     const task = fold(events).get("t-1")!;
     expect(task.status).toBe("succeeded");
-    expect(task.claimedBy).toBe("launch:worker");
+    expect(task.claimedBy).toBe("worker-loop");
     expect(task.taskType).toBe("rebase");
     expect(task.input).toEqual({
       owner: "acme",
@@ -175,11 +175,11 @@ describe("foldTask lifecycle", () => {
       }),
       enveloped(taskLifecycleEvents.TaskReleased.create({ taskId: "t-1", reason: "crashed" })),
       enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), {
-        origin: "launch:worker",
+        origin: "worker-loop",
       }),
     ]).get("t-1")!;
     expect(task.status).toBe("running");
-    expect(task.claimedBy).toBe("launch:worker");
+    expect(task.claimedBy).toBe("worker-loop");
   });
 
   test("a release of a task that is not running is ignored", () => {

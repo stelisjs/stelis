@@ -70,15 +70,6 @@ export default {
   tasks, // record of task() definitions — what may be dispatched
   pipelines: [finishBranch],
   feeders: [githubWatcher],
-  launch: [
-    // commands `orchid start` launches, supervises and streams to the dashboard —
-    // each gets a real PTY and a terminal in the dashboard's launch tab
-    {
-      name: "claude-worker",
-      command:
-        "claude --model opus --effort medium --permission-mode acceptEdits '/loop 1m /work'",
-    },
-  ],
   sessionConfig: [
     // which task types get a task session when they are dispatched, and where —
     // one PTY per task, terminal in the task's own row on the tasks tab
@@ -92,23 +83,8 @@ export default {
 ```
 
 `orchid start` is one Node process: event store, live bus, feeders, pipeline actors, task
-fold, HTTP API, launched commands, and a Vite dev server per UI entry. The schema is
-created on first start.
-
-Each `launch` entry runs in a real PTY with `ORCHID_URL` injected, restarted per its
-`restart` policy (`"always"`, the default; `"on-failure"`; `"never"`). Launching needs the
-optional dependency `node-pty`, a native module — a project that declares no entries never
-loads it.
-
-Every run echoes its command line into its own terminal, dimmed and prompt-prefixed,
-ahead of the program's output — for a launched entry and a task session alike. These are
-commands nobody typed: a config wrote them, arguments were appended to them, and the run
-above in the scrollback may have been a different string.
-
-`command` is one shell string, run through `sh -c`: pipes, redirections and inline
-`FOO=bar` assignments all work as typed. Shutdown signals the entry's whole process group
-(SIGTERM, then SIGKILL), so nothing outlives `orchid start` — a compound command whose
-last program wants a graceful SIGTERM should `exec` it (`setup && exec worker`).
+fold, HTTP API, task sessions, and a Vite dev server per UI entry. The schema is created on
+first start.
 
 ### Task sessions
 
@@ -121,7 +97,7 @@ dashboard. One task, one session, one terminal.
 sessionConfig: [
   {
     types: ["implement", "review"], // built-in `orchid.*` types are never eligible
-    cwd: "../the-repo", // git context and checkpoints, as for a launch entry
+    cwd: "../the-repo", // where the session runs: git context and checkpoints
     maxConcurrent: 3, // pending tasks beyond it wait, oldest first
     command: "./work-on-task --model opus", // required; the task id is appended to it
   },
@@ -129,11 +105,20 @@ sessionConfig: [
 ],
 ```
 
-A task type may be claimed by only one entry. `command` is one shell string like a launch
-entry's — so a variable is set inline (`ANTHROPIC_MODEL=opus claude -p …`) rather than
-through a prop — and `ORCHID_URL` and `ORCHID_CLAIM_ORIGIN=session:<taskId>` are injected.
-A written string gets the task id appended as its last argument; anything that claims that
-task, works it and reports an outcome is a valid session command.
+A task type may be claimed by only one entry. `command` is one shell string, run through
+`sh -c`: pipes, redirections and inline `FOO=bar` assignments all work as typed, so a
+variable is set inline (`ANTHROPIC_MODEL=opus claude -p …`) rather than through a prop.
+`ORCHID_URL` and `ORCHID_CLAIM_ORIGIN=session:<taskId>` are injected. A written string gets
+the task id appended as its last argument; anything that claims that task, works it and
+reports an outcome is a valid session command.
+
+Each session runs in a real PTY, which needs the optional dependency `node-pty`, a native
+module — a project that declares no `sessionConfig` never loads it. Shutdown signals the
+session's whole process group (SIGTERM, then SIGKILL), so nothing outlives `orchid start` —
+a compound command whose last program wants a graceful SIGTERM should `exec` it
+(`setup && exec worker`). Every session echoes its command line into its own terminal,
+dimmed and prompt-prefixed, ahead of the program's output: these are commands nobody typed,
+a config wrote them and the task id was appended to them.
 
 Where the command depends on the task, write `command` as a function of it instead. It is
 called once per session, just before the spawn, and returns the same one shell string:
@@ -184,8 +169,9 @@ take fresh. `orchid start` sweeps the same way at boot, for tasks a killed proce
 claimed by a session that no longer exists.
 
 `sessionConfig` adds to the existing ways of working tasks rather than replacing them: a
-project can still run worker-loop `launch` entries or hand-claim with `orchid claim`, and
-the claim origins (`launch:`, `session:`, none) coexist on one board.
+task can still be hand-claimed with `orchid claim`, or claimed by a worker orchid does not
+host (one that names itself through `ORCHID_CLAIM_ORIGIN`), and those claim origins coexist
+with `session:` on one board.
 
 #### Task logs
 
@@ -400,18 +386,17 @@ function Work({ task }: { task: TaskState }) {
 }
 ```
 
-`<LaunchTerminal name="claude-worker" />` is the same terminal addressed at a launch entry.
-There is no third component: a session this process no longer hosts has no PTY to attach to,
+There is no second component: a session this process no longer hosts has no PTY to attach to,
 so a UI shows its [task log](#task-logs) as text instead.
 
-Both take `running` (false leaves the scrollback readable and refuses keystrokes, which is
+It takes `running` (false leaves the scrollback readable and refuses keystrokes, which is
 what an exited session gets), `visible` (false hides the terminal without unmounting it, so
-scrollback survives a tab switch) and `testId`. Both connect to the server the surrounding
+scrollback survives a tab switch) and `testId`. It connects to the server the surrounding
 `OrchidProvider` names rather than to the origin the page came from — a UI is served on a
-port of its own — and both load `@xterm/xterm` and its stylesheet with the first terminal
+port of its own — and loads `@xterm/xterm` and its stylesheet with the first terminal
 mounted, so a UI that renders none never pays for them.
 
-The element they render is a `div.terminal` (`div.terminal.dead` when not running) and
+The element it renders is a `div.terminal` (`div.terminal.dead` when not running) and
 nothing more. Give it a height in your own CSS: the terminal fits itself to the box it is
 in, and a box with no height fits to nothing.
 
@@ -423,14 +408,13 @@ polls the sessions, puts a **terminal** button on every note whose task has one,
 it in a `<dialog>`. The dashboard adds the fallback: the live terminal while the session is
 up, `GET /api/tasks/:id/logs` through `plainText` once it is gone.
 
-For a client that is not React, the protocol on `WS /api/sessions/:taskId/terminal` — and
-on `WS /api/launch/:name/terminal`, which is the same one — is:
+For a client that is not React, the protocol on `WS /api/sessions/:taskId/terminal` is:
 
 - on connect the server sends the terminal's bounded scrollback as text frames, then live
   output as the PTY produces it;
 - the client may send `{"type": "input", "data": "y\r"}` and
   `{"type": "resize", "cols": 120, "rows": 40}`. Anything else is dropped, and the socket
-  outlives any one run of the command.
+  outlives the session's process — what an exited session wrote stays readable on it.
 
 These endpoints have no auth, and what makes that tolerable is that the upgrade is refused
 unless the request's `Origin` is loopback: a real PTY over HTTP is arbitrary command
@@ -511,10 +495,8 @@ tool.
 | GET    | `/api/tasks/:id/checkpoint` | the claim-phase checkpoint, for a worker that no longer has its `baseSha`                     |
 | GET    | `/api/pipelines`            | pipeline instances and their machine state (memory, not the log)                             |
 | GET    | `/api/feeders`              | feeder health (memory, not the log)                                                          |
-| GET    | `/api/launch`               | launch entry health (memory, not the log)                                                    |
-| WS     | `/api/launch/:name/terminal`| the entry's terminal: scrollback, then live output; input and resize back                    |
 | GET    | `/api/sessions`             | task session health (memory, not the log)                                                    |
-| WS     | `/api/sessions/:taskId/terminal` | the session's terminal, the same protocol as a launch entry's                           |
+| WS     | `/api/sessions/:taskId/terminal` | the session's terminal: scrollback, then live output; input and resize back              |
 | GET    | `/api/tasks/:id/logs`       | `{ chunks }` — what the task's session wrote, recorded in Postgres and outliving the session  |
 | GET    | `/api/logs`                 | `{ logs }` — which tasks have a recorded log, newest first (`?task=` substring)               |
 | GET    | `/changes/…`                | the checkpointed file contents a checkpoint event refers to                                  |

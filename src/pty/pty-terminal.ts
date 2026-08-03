@@ -2,9 +2,8 @@
 // the scrollback a late reader catches up from, the listeners a live one
 // streams through, and input, resize and kill going the other way.
 //
-// The unit both PTY-owning hosts compose. Policy is not here: `LaunchHost`
-// restarts a finished entry, `SessionHost` releases the task a finished session
-// stranded.
+// The unit a PTY-owning host composes. Policy is not here: `SessionHost` is what
+// releases the task a finished session stranded.
 
 import { chmodSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -49,7 +48,7 @@ export async function loadNodePty(configKey: string): Promise<typeof import("nod
 }
 
 export interface PtyTerminalOptions {
-  // Names this terminal in warnings — a launch entry, a task id.
+  // Names this terminal in warnings — a task id.
   label: string;
   warn?(message: string): void;
   maxScrollbackBytes?: number;
@@ -113,8 +112,7 @@ export class PtyTerminal {
     this.#startedAt = Date.now();
     // What ran, ahead of what it wrote. A terminal showing output alone leaves a
     // reader to guess which command produced it — and these are commands nobody
-    // typed: a config wrote them, a host derived the arguments, and a relaunch
-    // may be running a different string than the run above it in the scrollback.
+    // typed: a config wrote them and a host derived the arguments.
     this.#record(echoOf(options));
     proc.onData((chunk) => this.#record(chunk));
 

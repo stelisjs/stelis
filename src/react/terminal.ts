@@ -1,7 +1,5 @@
 // One real terminal, rendered through xterm over the WebSocket the server
-// exposes for it. A task session's terminal and a launch entry's are the same
-// thing addressed differently, so both components here are one implementation
-// behind the path it connects to.
+// exposes for it.
 //
 // The socket URL comes from the provider's base URL, not from the page's own
 // origin: a UI is served on a port of its own, next to the server rather than by
@@ -14,14 +12,14 @@ import { useOrchidClient } from "./provider.js";
 
 export interface TerminalProps {
   // A live PTY takes keystrokes; a dead one's scrollback stays readable.
-  // Liveness is `GET /api/sessions` (or `/api/launch`); a UI that does not read
-  // it gets a terminal that accepts input the server drops.
+  // Liveness is `GET /api/sessions`; a UI that does not read it gets a terminal
+  // that accepts input the server drops.
   running?: boolean;
   // False hides the terminal without unmounting it, which is how scrollback
   // survives a tab switch. A terminal fitted while hidden has no dimensions to
   // fit to, so this is also what re-fits it on the way back in.
   visible?: boolean;
-  // Defaults to `terminal-<task id>` / `terminal-<entry name>`.
+  // Defaults to `terminal-<task id>`.
   testId?: string;
 }
 
@@ -42,21 +40,8 @@ export function SessionTerminal({ taskId, ...props }: SessionTerminalProps) {
   });
 }
 
-export interface LaunchTerminalProps extends TerminalProps {
-  name: string;
-}
-
-/** The terminal of a launch entry — the command `orchid start` supervises. */
-export function LaunchTerminal({ name, ...props }: LaunchTerminalProps) {
-  return createElement(TerminalPane, {
-    ...props,
-    path: `/api/launch/${encodeURIComponent(name)}/terminal`,
-    name,
-  });
-}
-
 interface TerminalPaneProps extends TerminalProps {
-  // The WebSocket path, e.g. `/api/launch/worker/terminal`.
+  // The WebSocket path, e.g. `/api/sessions/t-91/terminal`.
   path: string;
   // What the terminal addresses, for the default test id.
   name: string;

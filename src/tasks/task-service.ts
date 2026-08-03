@@ -55,7 +55,7 @@ export interface ClaimRequest extends TaskQuery {
   // pending task matching `type` and the filters.
   taskId?: string;
   // Recorded as the claim event's origin, so the log says who took the work —
-  // a launched worker sends `launch:<entry>`.
+  // a task session sends `session:<taskId>`.
   origin?: string;
 }
 

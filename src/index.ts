@@ -84,14 +84,6 @@ export type {
 } from "./feeders/feeder-host.js";
 export { UiHost, resolveUiEntrypoint } from "./ui/ui-host.js";
 export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui/ui-host.js";
-export { LaunchHost, LaunchError } from "./launch/launch-host.js";
-export type {
-  LaunchEntry,
-  LaunchHealth,
-  LaunchStatus,
-  LaunchHostOptions,
-  LaunchBackoff,
-} from "./launch/launch-host.js";
 export {
   SessionHost,
   SessionError,

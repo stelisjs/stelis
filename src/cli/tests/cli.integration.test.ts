@@ -182,7 +182,7 @@ describe("integration: orchid start", () => {
       const cli = await startCli();
 
       const run = await logs(["t-nothing"], cli);
-      // Not a failure: a task worked by a human or a launch entry has no session.
+      // Not a failure: a task worked by a human has no session.
       expect(run.code).toBe(0);
       expect(run.output).toContain('No session output recorded for task "t-nothing"');
 

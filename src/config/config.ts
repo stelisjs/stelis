@@ -9,8 +9,6 @@ import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-
 import { isFeederDef, type FeederDef } from "../feeders/feeder.js";
 import type { PipelineDef } from "../pipelines/pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
-import type { LaunchEntry } from "../launch/launch-host.js";
-import { shellQuote } from "../pty/shell-quote.js";
 import type { SessionConfig, SessionTask } from "../sessions/session-host.js";
 import type { UiEntry } from "../ui/ui-host.js";
 
@@ -27,9 +25,6 @@ export interface OrchidConfig {
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
   feeders?: FeederDef[];
-  // The commands `orchid start` launches, supervises and streams to the
-  // dashboard — a claiming agent loop, a watcher, a one-shot migration.
-  launch?: LaunchEntry[];
   // Which task types get a task session when they are dispatched, and where each
   // one runs.
   sessionConfig?: SessionConfig[];
@@ -73,42 +68,8 @@ const configSchema = z.object({
       }),
     )
     .default([]),
-  // A duplicate name is refused here rather than in the host: the name is how a
-  // terminal is addressed, so two entries must not share one.
-  launch: z
-    .array(
-      // Loose so `args` and `env` reach the check below rather than being
-      // stripped: an entry written the old way has to fail, not half-run.
-      z
-        .looseObject({
-          name: z.string().min(1, { error: 'each entry in "launch" needs a "name".' }),
-          command: z.string().min(1, { error: 'each entry in "launch" needs a "command".' }),
-          cwd: z.string().optional(),
-          restart: z.enum(["always", "on-failure", "never"]).optional(),
-        })
-        .check((ctx) => {
-          const legacy = legacyLaunchEntryError(ctx.value);
-          if (legacy) {
-            ctx.issues.push({ code: "custom", message: legacy, input: ctx.value });
-          }
-        }),
-    )
-    .default([])
-    .check((ctx) => {
-      const seen = new Set<string>();
-      for (const entry of ctx.value) {
-        if (seen.has(entry.name)) {
-          ctx.issues.push({
-            code: "custom",
-            message: `duplicate launch entry name "${entry.name}".`,
-            input: ctx.value,
-          });
-        }
-        seen.add(entry.name);
-      }
-    }),
   // No name per entry: the task type is what identifies one. Two entries claiming
-  // a type is refused, as a duplicate launch name is — it would resolve to either.
+  // a type is refused — a dispatched task of that type would resolve to either.
   sessionConfig: z
     .array(
       z.object({
@@ -160,32 +121,6 @@ const configSchema = z.object({
     )
     .default([]),
 });
-
-// `args` and `env` were how a launch entry passed arguments and set variables
-// back when it spawned without a shell. The rewrite into one `command` string is
-// mechanical, so the error performs it: variables become the assignment prefix a
-// shell reads them as, arguments become words.
-function legacyLaunchEntryError(entry: Record<string, unknown>): string | undefined {
-  const props = (["args", "env"] as const).filter((prop) => entry[prop] !== undefined);
-  if (props.length === 0) return undefined;
-
-  const env =
-    typeof entry.env === "object" && entry.env !== null ? Object.entries(entry.env) : [];
-  const args = Array.isArray(entry.args) ? entry.args : [];
-  const folded = [
-    ...env.map(([name, value]) => `${name}=${shellQuote(String(value))}`),
-    ...(typeof entry.command === "string" ? [entry.command] : []),
-    ...args.map((arg) => shellQuote(String(arg))),
-  ].join(" ");
-
-  const named = typeof entry.name === "string" ? ` "${entry.name}"` : "";
-  return (
-    `each entry in "launch" takes one shell string in "command"; ` +
-    `${props.map((prop) => `"${prop}"`).join(" and ")} ` +
-    `${props.length === 1 ? "is" : "are"} gone. ` +
-    `Write entry${named} as: command: ${JSON.stringify(folded)}`
-  );
-}
 
 export interface LoadedConfig {
   config: ResolvedOrchidConfig;

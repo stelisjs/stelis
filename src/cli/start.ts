@@ -11,8 +11,6 @@ import { buildEventRegistry, type EventRegistry } from "../event-store/event.js"
 import type { FeederDef } from "../feeders/feeder.js";
 import { FeederHost } from "../feeders/feeder-host.js";
 import { logFeederContext } from "../feeders/feeder-log.js";
-import { LaunchHost } from "../launch/launch-host.js";
-import type { LaunchEntry } from "../launch/launch-host.js";
 import { TaskLogRecorder } from "../logs/task-log-recorder.js";
 import { TaskLogStore } from "../logs/task-log-store.js";
 import { PtyError } from "../pty/pty-terminal.js";
@@ -118,14 +116,6 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       warn,
     });
 
-    // Launched output goes to the dashboard's terminals alone; this console
-    // keeps the summary and the warnings readable.
-    const launchHost = new LaunchHost({
-      entries: config.launch,
-      projectRoot: cwd,
-      warn,
-    });
-
     // One PTY per dispatched task of a type `sessionConfig` declares. A release
     // is a lifecycle event like any other, so it goes on the log from here.
     const sessionHost = new SessionHost({
@@ -153,7 +143,6 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       taskService,
       checkpoints,
       feeders,
-      launch: launchHost,
       sessions: sessionHost,
       taskLogs,
       warn,
@@ -161,14 +150,11 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     const port = await listenOrExplain(server, config.port);
     started.push(async () => await server.close());
 
-    // Feeders, launched commands and the config-declared UIs start here, after
-    // the API is up and before the summary that lists their URLs. Pushed last,
-    // so the unwind takes them down before the log and server they talk to.
+    // Feeders, task sessions and the config-declared UIs start here, after the
+    // API is up and before the summary that lists their URLs. Pushed last, so
+    // the unwind takes them down before the log and server they talk to.
     feeders.start();
     started.push(async () => await feeders.stop());
-
-    await ptyHostOrExplain(() => launchHost.start(`http://localhost:${port}`));
-    started.push(async () => await launchHost.stop());
 
     await ptyHostOrExplain(() => sessionHost.start(`http://localhost:${port}`));
     started.push(async () => await sessionHost.stop());
@@ -182,7 +168,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     const uis = await uiHost.start();
     started.push(async () => await uiHost.stop());
 
-    printSummary(port, uis, taskBoard, config.feeders, config.launch, config.sessionConfig);
+    printSummary(port, uis, taskBoard, config.feeders, config.sessionConfig);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -290,7 +276,6 @@ function printSummary(
   uis: readonly ServedUi[],
   taskBoard: TaskBoard,
   feeders: readonly FeederDef[],
-  launches: readonly LaunchEntry[],
   sessionConfig: readonly SessionConfig[],
 ): void {
   console.log(`orchid server    http://localhost:${port}        (api + sse firehose)`);
@@ -299,9 +284,6 @@ function printSummary(
   }
   if (feeders.length > 0) {
     console.log(`feeders          ${feeders.map((feeder) => feeder.name).join(", ")}`);
-  }
-  if (launches.length > 0) {
-    console.log(`launch           ${launches.map((entry) => entry.name).join(", ")}`);
   }
   if (sessionConfig.length > 0) {
     console.log(`sessions         ${sessionConfig.flatMap((entry) => entry.types).join(", ")}`);

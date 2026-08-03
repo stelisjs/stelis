@@ -3,8 +3,7 @@
 // A row opens into a card carrying what someone would need to pick the work up —
 // the prompt an agent is given, the command that starts it, and, once it is done,
 // what it reported — plus where the work went: the pipeline that dispatched it,
-// the launch terminal working it when the claim came from one, and the task
-// session's own terminal when orchid spawned one for it.
+// and the task session's own terminal when orchid spawned one for it.
 
 import { useMemo, useState } from "react";
 import {
@@ -22,9 +21,7 @@ import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.t
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
-// The origin a launch-hosted worker claims under: `launch:<entry>`.
-const LAUNCH_ORIGIN = "launch:";
-// And the one a task session claims under: `session:<task id>`.
+// The origin a task session claims under: `session:<task id>`.
 const SESSION_ORIGIN = "session:";
 
 export interface TaskListProps {
@@ -38,8 +35,6 @@ export interface TaskListProps {
   sessions: readonly SessionHealth[];
   // Sends the event log to the task's pipeline.
   onShowEvents(query: string): void;
-  // Opens the launch terminal the claiming worker runs in.
-  onShowSession(entry: string): void;
   // Opens the logs tab on this task's recorded session output.
   onShowLogs(taskId: string): void;
 }
@@ -57,7 +52,6 @@ export function TaskList({
   pipelines,
   sessions,
   onShowEvents,
-  onShowSession,
   onShowLogs,
 }: TaskListProps) {
   const rows = useMemo<ListedTask[]>(() => {
@@ -148,7 +142,6 @@ export function TaskList({
             <ClaimedBy
               taskId={task.taskId}
               claimedBy={task.claimedBy}
-              onShowSession={onShowSession}
               onShowLogs={onShowLogs}
             />
             <TaskCard
@@ -304,31 +297,20 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
 }
 
 // Where the claim came from, once there has been one — and the way into what it
-// wrote: the launch entry's terminal, or the log a task session left behind.
+// wrote: the log a task session left behind.
 function ClaimedBy({
   taskId,
   claimedBy,
-  onShowSession,
   onShowLogs,
 }: {
   taskId: string;
   claimedBy?: string;
-  onShowSession(entry: string): void;
   onShowLogs(taskId: string): void;
 }) {
   if (claimedBy === undefined) return null;
   return (
     <p data-testid="claimed-by">
       claimed by <code>{claimedBy}</code>
-      {claimedBy.startsWith(LAUNCH_ORIGIN) && (
-        <button
-          data-testid="task-session"
-          className="session"
-          onClick={() => onShowSession(claimedBy.slice(LAUNCH_ORIGIN.length))}
-        >
-          open terminal
-        </button>
-      )}
       {claimedBy.startsWith(SESSION_ORIGIN) && (
         <button data-testid="task-logs" className="session" onClick={() => onShowLogs(taskId)}>
           open recorded log

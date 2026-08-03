@@ -192,11 +192,6 @@ tr.expandable {
   opacity: 0.7;
 }
 
-.launch-tabs {
-  border-bottom: 1px solid var(--line);
-  position: static;
-}
-
 /* xterm brings its own colors; a fixed height keeps the fit addon honest. */
 .terminal {
   height: 70vh;

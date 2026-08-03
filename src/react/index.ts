@@ -12,12 +12,12 @@ export type { OrchidClientOptions, OrchidListener, OrchidSnapshot } from "./clie
 export { DEFAULT_ORCHID_URL, OrchidProvider, useOrchidClient } from "./provider.js";
 export type { OrchidProviderProps } from "./provider.js";
 
-// The terminals the server streams: what a UI shows behind a task claimed by a
-// session, or beside a launch entry. Live PTYs, both of them — a recorded log is
-// text, which is what `plainText` below is for. xterm loads with the first
-// terminal mounted, so a UI that renders none never pays for it.
-export { LaunchTerminal, SessionTerminal } from "./terminal.js";
-export type { LaunchTerminalProps, SessionTerminalProps, TerminalProps } from "./terminal.js";
+// The terminal the server streams: what a UI shows behind a task claimed by a
+// session. A live PTY — a recorded log is text, which is what `plainText` below
+// is for. xterm loads with the first terminal mounted, so a UI that renders none
+// never pays for it.
+export { SessionTerminal } from "./terminal.js";
+export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 
 // The parts of the server half a UI folds and renders with. Re-exported here
 // rather than reached for through `event-orchid`, whose barrel pulls in the

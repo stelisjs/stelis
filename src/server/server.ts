@@ -20,7 +20,6 @@ import {
 } from "../checkpoints/checkpoint-store.js";
 import type { EventLog } from "../event-store/event-log.js";
 import type { FeederHealth } from "../feeders/feeder-host.js";
-import type { LaunchHealth } from "../launch/launch-host.js";
 import type { TaskLogSummary } from "../logs/task-log-store.js";
 import type { SessionHealth } from "../sessions/session-host.js";
 import {
@@ -144,19 +143,14 @@ const terminalMessage = z.union([
   z.object({ type: z.literal("resize"), cols: z.number(), rows: z.number() }),
 ]);
 
-// What the terminal endpoint needs of a PTY host: one terminal per name. The
-// launch host names them by entry, the session host by task id, and this
-// endpoint cannot tell the difference.
+// What the terminal endpoint needs of a PTY host: one terminal per name — the
+// task id the session host addresses its own by.
 export interface TerminalHost {
   has(name: string): boolean;
   scrollback(name: string): readonly string[];
   subscribe(name: string, listener: (chunk: string) => void): () => void;
   input(name: string, data: string): void;
   resize(name: string, cols: number, rows: number): void;
-}
-
-export interface LaunchTerminals extends TerminalHost {
-  snapshot(): LaunchHealth[];
 }
 
 export interface SessionTerminals extends TerminalHost {
@@ -179,10 +173,8 @@ export interface OrchidServerOptions {
   checkpoints: CheckpointService;
   // The feeder host, when this server has one — only `orchid start` composes one.
   feeders?: { snapshot(): FeederHealth[] };
-  // The launch host, likewise. The wire contract the terminal endpoint needs,
+  // The session host, likewise. The wire contract the terminal endpoint needs,
   // not the class, so a test can stand in for it.
-  launch?: LaunchTerminals;
-  // The session host, addressed by task id rather than by entry name.
   sessions?: SessionTerminals;
   // Where the sessions' output was recorded, likewise. Without one the log
   // endpoints answer with nothing recorded rather than 404: a UI asks the same
@@ -214,7 +206,6 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     taskService,
     checkpoints,
     feeders,
-    launch,
     sessions,
     taskLogs,
   } = options;
@@ -372,12 +363,8 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     res.json({ feeders: feeders?.snapshot() ?? [] });
   });
 
-  // Launch entry health, read the same way. Absent host is an empty list.
-  app.get("/api/launch", (_req, res) => {
-    res.json({ launch: launch?.snapshot() ?? [] });
-  });
-
   // One entry per session this process has spawned, live and finished alike.
+  // Absent host is an empty list too.
   app.get("/api/sessions", (_req, res) => {
     res.json({ sessions: sessions?.snapshot() ?? [] });
   });
@@ -556,7 +543,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
   const server = createServer(app);
 
-  // The terminals of both PTY hosts. A real PTY reachable over HTTP is arbitrary
+  // The session host's terminals. A real PTY reachable over HTTP is arbitrary
   // command execution as whoever ran `orchid start`, and a WebSocket upgrade is
   // not subject to CORS — `allowLoopbackOrigins` is express middleware and never
   // runs for one — so the origin is checked here, before the socket is accepted.
@@ -569,20 +556,17 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       refuseUpgrade(socket, "403 Forbidden");
       return;
     }
-    const addressed = terminalAddress(req.url ?? "");
-    const host = addressed?.kind === "launch" ? launch : sessions;
-    if (addressed === undefined || host === undefined || !host.has(addressed.name)) {
+    const taskId = terminalTaskId(req.url ?? "");
+    if (taskId === undefined || sessions === undefined || !sessions.has(taskId)) {
       refuseUpgrade(socket, "404 Not Found");
       return;
     }
-    terminals.handleUpgrade(req, socket, head, (ws) =>
-      attachTerminal(ws, addressed.name, host),
-    );
+    terminals.handleUpgrade(req, socket, head, (ws) => attachTerminal(ws, taskId, sessions));
   });
 
   // Scrollback first, then live output; the client sends keystrokes and its
-  // size back as JSON. The socket outlives any one run of the entry — a
-  // restarted command streams into the same terminal.
+  // size back as JSON. The socket outlives the session's process: what an exited
+  // session wrote stays readable on it.
   function attachTerminal(ws: WebSocket, name: string, host: TerminalHost): void {
     for (const chunk of host.scrollback(name)) ws.send(chunk);
     // No backpressure: a slow client buffers in ws. Drop it via bufferedAmount
@@ -644,19 +628,14 @@ function refuseUpgrade(socket: Duplex, statusLine: string): void {
   socket.destroy();
 }
 
-// Which host a terminal upgrade addresses, and the name it addresses within it.
-const TERMINAL_PATH = /^\/api\/(launch|sessions)\/([^/?#]+)\/terminal$/;
+// Which session's terminal an upgrade addresses.
+const TERMINAL_PATH = /^\/api\/sessions\/([^/?#]+)\/terminal$/;
 
-interface TerminalAddress {
-  kind: "launch" | "sessions";
-  name: string;
-}
-
-function terminalAddress(url: string): TerminalAddress | undefined {
+function terminalTaskId(url: string): string | undefined {
   const match = TERMINAL_PATH.exec(url);
   if (match === null) return undefined;
   try {
-    return { kind: match[1] as TerminalAddress["kind"], name: decodeURIComponent(match[2]!) };
+    return decodeURIComponent(match[1]!);
   } catch {
     return undefined;
   }

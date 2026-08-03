@@ -25,8 +25,8 @@ export async function logs(taskId: string | undefined, options: LogsOptions = {}
   const output = (body?.chunks ?? []).join("");
 
   if (output === "") {
-    // Not a failure: a task worked by a human, or by a launch entry, has no
-    // session and so nothing recorded.
+    // Not a failure: a task worked by a human has no session and so nothing
+    // recorded.
     console.error(`No session output recorded for task "${id}".`);
     return;
   }
