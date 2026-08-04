@@ -116,13 +116,15 @@ export class PtyTerminal {
     this.#record(echoOf(options));
     proc.onData((chunk) => this.#record(chunk));
 
-    return new Promise<{ exitCode: number }>((resolve) => proc.onExit(resolve)).then(
-      ({ exitCode }) => {
-        this.#pty = undefined;
-        this.#startedAt = undefined;
-        return exitCode;
-      },
-    );
+    return new Promise<{ exitCode: number; signal?: number }>((resolve) =>
+      proc.onExit(resolve),
+    ).then(({ exitCode, signal }) => {
+      this.#pty = undefined;
+      this.#startedAt = undefined;
+      // A signal death reports the way a shell would, 128 + signal: node-pty's
+      // own exitCode is 0 then, and 0 has to keep meaning success.
+      return signal ? 128 + signal : exitCode;
+    });
   }
 
   // Everything written that is still buffered, oldest first, as the raw chunks

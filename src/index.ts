@@ -69,6 +69,24 @@ export type {
 export { UiHost, resolveUiEntrypoint } from "./ui/ui-host.js";
 export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui/ui-host.js";
 export {
+  CronHost,
+  CronError,
+  cronOrigin,
+  CRON_ORIGIN_PREFIX,
+  CRON_DISPATCH_ORIGIN,
+} from "./crons/cron-host.js";
+export type {
+  CronDef,
+  CronHealth,
+  CronHostOptions,
+  CronRun,
+  CronRunLog,
+  CronTaskBoard,
+  CronTimers,
+} from "./crons/cron-host.js";
+export { parseCron, CronSchedule, CronParseError } from "./crons/cron-schedule.js";
+export { combineTerminals } from "./server/terminal-mux.js";
+export {
   SessionHost,
   SessionError,
   sessionOrigin,

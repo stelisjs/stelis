@@ -1,8 +1,9 @@
 # {{name}}
 
-An [orchid](https://www.npmjs.com/package/event-orchid) project: a two-state pipeline,
-one task worked in its own agent session, and a small UI that starts the loop. Nothing
-external is needed beyond Postgres and Node >= 24.
+An [orchid](https://www.npmjs.com/package/event-orchid) project: a cron script for a
+clock, a two-state pipeline, one task worked in its own agent session, and a small UI
+that can also drive the loop by hand. Nothing external is needed beyond Postgres and
+Node >= 24.
 
 ## Run it
 
@@ -16,11 +17,17 @@ pnpm orchid start
 orchid server    http://localhost:1234    (api + sse firehose)
 dashboard        http://localhost:1235
 notes            http://localhost:1236
+sessions         appendNote
+crons            tick (* * * * *)
 ```
 
 ## The loop
 
-1. The `notes` UI's **Tick** button emits a `Tick`.
+1. Once a minute the `tick` cron entry runs `scripts/tick.ts`, which emits a `Tick`
+   numbered from the log's own history. Each execution is itself a run on the
+   dashboard — the script's terminal in its row, its exit code as its outcome. The
+   `notes` UI's **Tick** button emits one on demand; delete the `crons` entry in
+   `config.ts` to drive the loop from the button alone.
 2. Each `Tick` spawns a `noteOnTick` pipeline instance, which dispatches the
    `appendNote` task and finishes on its outcome.
 3. That task is now pending work for someone outside the process — and the
@@ -62,6 +69,7 @@ config.ts             what this project declares to orchid
 events/events.ts      the event registry — nothing outside it can be appended
 tasks/tasks.ts        work items for someone outside the process
 pipelines/            state machines that react to events by dispatching tasks
+scripts/tick.ts       the clock — a cron script emitting one Tick per run
 ui/notes/             a React app: fold the log, emit events back, watch a session
 .claude/              `orchid …` pre-approved for a session
 ```

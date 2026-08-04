@@ -8,6 +8,8 @@ import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
 import type { PipelineDef } from "../pipelines/pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
+import type { CronDef } from "../crons/cron-host.js";
+import { parseCron } from "../crons/cron-schedule.js";
 import type { SessionConfig, SessionTask } from "../sessions/session-host.js";
 import type { UiEntry } from "../ui/ui-host.js";
 
@@ -23,6 +25,10 @@ export interface OrchidConfig {
   events: Record<string, EventDef>;
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
+  // The scripts `orchid start` runs on a schedule. Keyed by the task type each
+  // entry's runs appear under, so a key shares the namespace of `tasks` without
+  // reusing any of its names.
+  crons?: Record<string, CronDef>;
   // Which task types get a task session when they are dispatched, and where each
   // one runs.
   sessionConfig?: SessionConfig[];
@@ -57,6 +63,32 @@ const configSchema = z.object({
   }),
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   pipelines: z.array(z.custom<PipelineDef>()).default([]),
+  crons: z
+    .record(
+      z.string().min(1),
+      z.object({
+        // Parsed here, and asked for a fire once: an expression that parses but
+        // never matches a date (a February 30th) is as dead as a bad one.
+        cron: z
+          .string({ error: 'each entry in "crons" needs a "cron" expression string.' })
+          .check((ctx) => {
+            try {
+              parseCron(ctx.value).next(new Date());
+            } catch (err) {
+              ctx.issues.push({
+                code: "custom",
+                message: `not a valid cron expression: ${(err as Error).message}`,
+                input: ctx.value,
+              });
+            }
+          }),
+        script: z.string({ error: 'each entry in "crons" needs a "script" path.' }).min(1, {
+          error: 'each entry in "crons" needs a "script" path.',
+        }),
+        cwd: z.string().optional(),
+      }),
+    )
+    .default({}),
   // No name per entry: the task type is what identifies one. Two entries claiming
   // a type is refused — a dispatched task of that type would resolve to either.
   sessionConfig: z
@@ -175,6 +207,34 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
       );
     }
     taskTypes.set(def, type);
+  }
+
+  // A cron entry's key is the task type its runs appear under, so it lives in
+  // the same namespace as `tasks` — and a type is worked by one rule: its
+  // script, never also a task session.
+  const sessionTypes = new Set(resolved.sessionConfig.flatMap((entry) => entry.types));
+  for (const type of Object.keys(resolved.crons)) {
+    if (isReservedTaskType(type)) {
+      throw new ConfigError(
+        `Cron "${type}" in config at "${configPath}" uses the reserved ` +
+          `"${RESERVED_TASK_PREFIX}" namespace, which belongs to the tasks Orchid ships. ` +
+          `Rename the entry in \`crons\`.`,
+      );
+    }
+    if (type in resolved.tasks) {
+      throw new ConfigError(
+        `Cron "${type}" in config at "${configPath}" reuses a task type declared in ` +
+          `\`tasks\`. A cron entry's key is the task type its runs appear under; ` +
+          `rename one of the two.`,
+      );
+    }
+    if (sessionTypes.has(type)) {
+      throw new ConfigError(
+        `Cron "${type}" in config at "${configPath}" is also claimed by a ` +
+          `"sessionConfig" entry. A cron run is worked by its script alone; ` +
+          `rename one of the two.`,
+      );
+    }
   }
 
   return {

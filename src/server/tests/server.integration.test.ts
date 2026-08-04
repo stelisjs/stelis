@@ -12,7 +12,7 @@ import { definePipeline, type PipelineSetup } from "../../pipelines/pipeline.js"
 import { PipelineRouter, type PipelineInstance } from "../../pipelines/pipeline-router.js";
 import { buildTaskRegistry } from "../../pipelines/runtime.js";
 import { TaskLogStore } from "../../logs/task-log-store.js";
-import { createOrchidServer, type OrchidServer } from "../server.js";
+import { createOrchidServer, type CronSchedules, type OrchidServer } from "../server.js";
 import { orchidEvents } from "../../orchidEvents.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
@@ -543,5 +543,71 @@ describe("unknown route", () => {
     expect(res.status).toBe(404);
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe("not_found");
+  });
+});
+
+describe("/api/crons", () => {
+  // A server of its own, composed with a cron host; the server above has none,
+  // which is what the last case covers.
+  let scheduled: OrchidServer;
+  let scheduledBase: string;
+  let triggered: string[];
+
+  beforeEach(async () => {
+    triggered = [];
+    const crons: CronSchedules = {
+      schedules: () => [
+        { taskType: "tick", cron: "*/5 * * * *", script: "scripts/tick.ts", nextAt: 1_754_000_000_000 },
+      ],
+      trigger: async (taskType) => {
+        triggered.push(taskType);
+      },
+    };
+    scheduled = createOrchidServer({
+      log,
+      events: registry,
+      pipelineRouter,
+      taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
+      checkpoints: new CheckpointService({ log, taskBoard, projectRoot: mkdtempSync(tmp) }),
+      crons,
+    });
+    scheduledBase = `http://127.0.0.1:${await scheduled.listen(0)}`;
+  });
+
+  afterEach(async () => {
+    await scheduled.close();
+  });
+
+  test("lists the declared schedules", async () => {
+    const res = await fetch(`${scheduledBase}/api/crons`);
+    expect(await res.json()).toEqual({
+      crons: [
+        {
+          taskType: "tick",
+          cron: "*/5 * * * *",
+          script: "scripts/tick.ts",
+          nextAt: 1_754_000_000_000,
+        },
+      ],
+    });
+  });
+
+  test("runs a schedule now, answering 202 before the run is done", async () => {
+    const res = await fetch(`${scheduledBase}/api/crons/tick/run`, { method: "POST" });
+    expect(res.status).toBe(202);
+    expect(triggered).toEqual(["tick"]);
+  });
+
+  test("refuses to run a schedule nobody declared", async () => {
+    const res = await fetch(`${scheduledBase}/api/crons/nope/run`, { method: "POST" });
+    expect(res.status).toBe(404);
+    expect(triggered).toEqual([]);
+  });
+
+  test("a server composed without a cron host lists nothing and runs nothing", async () => {
+    const listed = await fetch(`${base}/api/crons`);
+    expect(await listed.json()).toEqual({ crons: [] });
+    const run = await fetch(`${base}/api/crons/tick/run`, { method: "POST" });
+    expect(run.status).toBe(404);
   });
 });

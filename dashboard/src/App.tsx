@@ -11,15 +11,21 @@ import {
   tasksAwaitingAnswers,
   type DashboardState,
 } from "./fold.ts";
-import { useSnapshot, type PipelineInstance, type SessionHealth } from "./api.ts";
+import {
+  useSnapshot,
+  type CronHealth,
+  type PipelineInstance,
+  type SessionHealth,
+} from "./api.ts";
 import { Questions } from "./questions.tsx";
 import { EventLog } from "./events.tsx";
 import { Logs } from "./logs.tsx";
+import { Schedules } from "./schedules.tsx";
 import { Pipelines } from "./snapshots.tsx";
 import { RunList } from "./runs.tsx";
 import { Tasks } from "./tasks.tsx";
 
-const TABS = ["tasks", "runs", "questions", "pipelines", "logs", "events"] as const;
+const TABS = ["tasks", "runs", "schedules", "questions", "pipelines", "logs", "events"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -35,6 +41,7 @@ export function App() {
   const taskTypes = useSnapshot<{ taskTypes: string[] }>("/api/task-types", {
     taskTypes: [],
   });
+  const crons = useSnapshot<{ crons: CronHealth[] }>("/api/crons", { crons: [] });
 
   const [tab, setTab] = useState<Tab>("tasks");
   // What the event log is filtered to. Set from here so a pipeline can link to
@@ -80,7 +87,12 @@ export function App() {
       </nav>
 
       {tab === "tasks" && (
-        <Tasks state={state} taskTypes={taskTypes.value.taskTypes} onShowRuns={showRuns} />
+        <Tasks
+          state={state}
+          taskTypes={taskTypes.value.taskTypes}
+          crons={crons.value.crons}
+          onShowRuns={showRuns}
+        />
       )}
       {tab === "runs" && (
         <RunList
@@ -93,6 +105,9 @@ export function App() {
           onShowEvents={showEvents}
           onShowLogs={showLogs}
         />
+      )}
+      {tab === "schedules" && (
+        <Schedules snapshot={crons} state={state} onShowRuns={showRuns} />
       )}
       {tab === "questions" && <Questions state={state} asks={asks} />}
       {tab === "pipelines" && <Pipelines snapshot={pipelines} onShowEvents={showEvents} />}

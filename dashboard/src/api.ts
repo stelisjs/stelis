@@ -37,6 +37,16 @@ export interface SessionHealth {
   uptimeMs?: number;
 }
 
+// One `crons` entry as `GET /api/crons` lists it.
+export interface CronHealth {
+  taskType: string;
+  cron: string;
+  script: string;
+  cwd?: string;
+  nextAt?: number;
+  activeTaskId?: string;
+}
+
 // One task's recorded session output as `GET /api/logs` lists it. `lastAt` is a
 // date over JSON, so it arrives as a string.
 export interface TaskLogSummary {

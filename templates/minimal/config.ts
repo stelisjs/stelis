@@ -14,6 +14,9 @@ export default {
   events,
   tasks,
   pipelines: [noteOnTick],
+  crons: {
+    tick: { cron: "* * * * *", script: "scripts/tick.ts" },
+  },
   sessionConfig: [
     {
       types: ["appendNote"],

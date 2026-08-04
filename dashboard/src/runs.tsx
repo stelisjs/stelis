@@ -22,8 +22,18 @@ import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.t
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
-// The origin a task session claims under: `session:<task id>`.
+// The origins a hosted terminal claims under: a task session's
+// `session:<task id>`, a cron script's `cron:<task id>`. Either way orchid
+// recorded what the process wrote.
 const SESSION_ORIGIN = "session:";
+const CRON_ORIGIN = "cron:";
+
+const hostedTerminal = (claimedBy?: string) =>
+  claimedBy?.startsWith(SESSION_ORIGIN) || claimedBy?.startsWith(CRON_ORIGIN);
+
+// What kind of process wrote the terminal, for the labels beside it.
+const terminalLabel = (claimedBy?: string) =>
+  claimedBy?.startsWith(CRON_ORIGIN) ? "cron script" : "task session";
 
 export interface RunListProps {
   state: DashboardState;
@@ -296,7 +306,8 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
     return (
       <div className="session-terminal" data-testid={`session-${session.taskId}`}>
         <p>
-          <span className={`flag ${session.status}`}>{session.status}</span> task session
+          <span className={`flag ${session.status}`}>{session.status}</span>{" "}
+          {terminalLabel(task.claimedBy)}
           {session.status === "exited" && session.exitCode !== undefined
             ? ` — exit ${session.exitCode}`
             : null}
@@ -309,11 +320,12 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
   // No live session, but the claim says one worked this task: the PTY is gone —
   // dropped to make room, or lost with the process that hosted it — and what it
   // wrote is in Postgres. Text where the terminal was; there is nothing to type into.
-  if (!task.claimedBy?.startsWith(SESSION_ORIGIN)) return null;
+  if (!hostedTerminal(task.claimedBy)) return null;
   return (
     <div data-testid={`session-log-${task.taskId}`}>
       <p>
-        <span className="flag exited">recorded</span> task session — output kept after the session
+        <span className="flag exited">recorded</span> {terminalLabel(task.claimedBy)} — output
+        kept after the {task.claimedBy?.startsWith(CRON_ORIGIN) ? "run" : "session"}
       </p>
       <LogText taskId={task.taskId} />
     </div>
@@ -335,7 +347,7 @@ function ClaimedBy({
   return (
     <p data-testid="claimed-by">
       claimed by <code>{claimedBy}</code>
-      {claimedBy.startsWith(SESSION_ORIGIN) && (
+      {hostedTerminal(claimedBy) && (
         <button data-testid="task-logs" className="session" onClick={() => onShowLogs(taskId)}>
           open recorded log
         </button>

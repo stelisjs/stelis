@@ -53,6 +53,7 @@
 | **Bound task**        | A Task from `config.tasks` re-bound to a Pipeline action's scope, so calling it stamps Dispatch metadata automatically; the same Task imported directly is unbound and dispatches a root Event | —                       |
 | **Trigger**           | The Event type whose arrival spawns a new Pipeline instance                    | Subscription            |
 | **Task session**      | An orchid-owned PTY running an Agent session on one claimed Task; spawned at dispatch, closed on the Task's Outcome, its terminal kept to read afterwards | Worker, terminal (unqualified), process |
+| **Cron script**       | A config-declared schedule and script (`crons`), keyed by the task type its Runs appear under: each matching minute dispatches one Run, the script works it, its exit code is the Outcome. The one place orchid dispatches on its own clock | Cron job, scheduled task, feeder |
 | **Task log**          | Everything a Task session wrote, recorded in Postgres (`task_logs`) as it was written. Diagnostics, not history: keyed by Task id, read back rather than folded, and outliving both the PTY and the process that hosted it | Event log, audit trail |
 | **UI**                | A browser Participant: a Projection with views that can also emit Events       | Frontend, app           |
 | **Dashboard**         | The built-in UI shipped with orchid; declared in config like any other UI      | Admin panel             |
@@ -73,6 +74,7 @@
 - One **Ask** carries as many questions as the **Agent session** can pose at once; questions whose wording depends on an **Answer** go in a later Ask
 - A **Task session** hosts one **Agent session** on exactly one **Task**; the Task's **Outcome** closes the session, and a Task it leaves claimed with no Outcome is released back to pending
 - A **Task session**'s output is recorded as the **Task log** of the Task it works; the log survives the session, so a Task worked in an earlier `orchid start` can still be read
+- A **Cron script** dispatches one **Run** per matching minute — skipped while its previous Run is open, never queued — and that Run's terminal and **Task log** read like any Task session's; a Run a restart interrupts is failed, never released
 - A **Code checkpoint** belongs to exactly one **Task** and one **Target repository**, in phases (claim, success/fail) measured from its **Base SHA**
 - A **Pipeline instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
 - The **Log** is history to replay; the **Bus** is live delivery — nothing is delivered *from* the Log

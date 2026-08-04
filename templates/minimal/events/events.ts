@@ -4,8 +4,8 @@
 import { event } from "event-orchid";
 import { z } from "zod";
 
-// What the `notes` UI emits, and what spawns a pipeline instance. `n` counts
-// ticks.
+// What the `tick` cron script and the `notes` UI emit, and what spawns a
+// pipeline instance. `n` counts ticks.
 export const Tick = event("Tick", z.object({ n: z.number() }));
 
 // The note task's outcomes.

@@ -155,6 +155,15 @@ produces many of them, keyed by task type; a session is addressed by its task id
 terminal outlives it: an exited session's scrollback is what says how the work went.
 _Avoid_: worker, terminal (unqualified), process
 
+**Cron script**:
+A config-declared schedule and script (`crons`), keyed by the task type its Runs appear
+under. Each matching minute dispatches one Run, orchid spawns the script as the outside
+process that works it, and the exit code reports the Outcome — 0 success, else failure.
+Declares no contract of its own: empty input, no Prompt, no Outcome events beyond the
+lifecycle System events. The one place orchid dispatches on its own clock. A tick landing
+mid-run is skipped, never queued.
+_Avoid_: cron job, scheduled task, feeder
+
 **Task log**:
 Everything a Task session wrote, recorded in Postgres as it was written. Diagnostics
 rather than history — no Envelope, nothing folds it — so it lives in its own

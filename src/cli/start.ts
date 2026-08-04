@@ -5,6 +5,12 @@
 import { Pool } from "pg";
 import { CheckpointService } from "../checkpoints/checkpoint-service.js";
 import { assertSingleOrchidCopy, loadConfig, ConfigError } from "../config/config.js";
+import {
+  CronHost,
+  cronOrigin,
+  CRON_DISPATCH_ORIGIN,
+  type CronDef,
+} from "../crons/cron-host.js";
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
@@ -15,7 +21,15 @@ import { SessionHost, type SessionConfig } from "../sessions/session-host.js";
 import { PipelineRouter } from "../pipelines/pipeline-router.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../pipelines/runtime.js";
 import { createOrchidServer } from "../server/server.js";
-import { orchidEvents, TaskReleased } from "../orchidEvents.js";
+import { combineTerminals } from "../server/terminal-mux.js";
+import {
+  orchidEvents,
+  TaskClaimed,
+  TaskDispatched,
+  TaskFailed,
+  TaskReleased,
+  TaskSucceeded,
+} from "../orchidEvents.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
 import { UiHost, type ServedUi } from "../ui/ui-host.js";
@@ -124,15 +138,56 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       warn,
     });
 
+    // Each tick of a `crons` entry is a whole run recorded from here: the tick
+    // dispatches, the spawn claims, and the script's exit code is the outcome.
+    const cronHost = new CronHost({
+      entries: config.crons,
+      projectRoot: cwd,
+      taskBoard,
+      runLog: {
+        dispatched: async ({ taskId, taskType }) => {
+          const [dispatched] = await log.append(
+            TaskDispatched.create({ taskId, taskType, input: {} }),
+            { origin: CRON_DISPATCH_ORIGIN, taskId },
+          );
+          return dispatched!.correlationId;
+        },
+        claimed: async ({ taskId }, correlationId) => {
+          await log.append(TaskClaimed.create({ taskId }), {
+            origin: cronOrigin(taskId),
+            taskId,
+            correlationId,
+          });
+        },
+        succeeded: async ({ taskId }, correlationId, data) => {
+          await log.append(TaskSucceeded.create({ taskId, data }), {
+            origin: cronOrigin(taskId),
+            taskId,
+            correlationId,
+          });
+        },
+        failed: async ({ taskId }, correlationId, data) => {
+          await log.append(TaskFailed.create({ taskId, data }), {
+            origin: cronOrigin(taskId),
+            taskId,
+            correlationId,
+          });
+        },
+      },
+      recordOutput: (taskId, chunk) => taskLogRecorder.record(taskId, chunk),
+      warn,
+    });
+
     const server = createOrchidServer({
       log,
       events,
       pipelineRouter,
       taskService,
       checkpoints,
-      sessions: sessionHost,
+      sessions: combineTerminals([sessionHost, cronHost]),
+      crons: cronHost,
       taskLogs,
-      taskTypes: Object.keys(config.tasks),
+      taskTypes: [...Object.keys(config.tasks), ...Object.keys(config.crons)],
       warn,
     });
     const port = await listenOrExplain(server, config.port);
@@ -143,6 +198,8 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     // takes them down before the log and server they talk to.
     await ptyHostOrExplain(() => sessionHost.start(`http://localhost:${port}`));
     started.push(async () => await sessionHost.stop());
+    await ptyHostOrExplain(() => cronHost.start(`http://localhost:${port}`));
+    started.push(async () => await cronHost.stop());
 
     const uiHost = new UiHost({
       uis: config.ui,
@@ -153,7 +210,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     const uis = await uiHost.start();
     started.push(async () => await uiHost.stop());
 
-    printSummary(port, uis, taskBoard, config.sessionConfig);
+    printSummary(port, uis, taskBoard, config.sessionConfig, config.crons);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -261,6 +318,7 @@ function printSummary(
   uis: readonly ServedUi[],
   taskBoard: TaskBoard,
   sessionConfig: readonly SessionConfig[],
+  crons: Readonly<Record<string, CronDef>>,
 ): void {
   console.log(`orchid server    http://localhost:${port}        (api + sse firehose)`);
   for (const ui of uis) {
@@ -268,6 +326,12 @@ function printSummary(
   }
   if (sessionConfig.length > 0) {
     console.log(`sessions         ${sessionConfig.flatMap((entry) => entry.types).join(", ")}`);
+  }
+  const cronEntries = Object.entries(crons);
+  if (cronEntries.length > 0) {
+    console.log(
+      `crons            ${cronEntries.map(([type, def]) => `${type} (${def.cron})`).join(", ")}`,
+    );
   }
   console.log("");
 

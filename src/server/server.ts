@@ -20,6 +20,7 @@ import {
 } from "../checkpoints/checkpoint-store.js";
 import type { EventLog } from "../event-store/event-log.js";
 import type { TaskLogSummary } from "../logs/task-log-store.js";
+import type { CronHealth } from "../crons/cron-host.js";
 import type { SessionHealth } from "../sessions/session-host.js";
 import {
   CompletionValidationError,
@@ -156,6 +157,13 @@ export interface SessionTerminals extends TerminalHost {
   snapshot(): SessionHealth[];
 }
 
+// What the schedules endpoints need of the cron host: the declared entries, and
+// the seam that runs one off its schedule.
+export interface CronSchedules {
+  schedules(): CronHealth[];
+  trigger(taskType: string): Promise<void>;
+}
+
 // What the log endpoints need of the store: the index a reader finds a log in,
 // and the log itself.
 export interface TaskLogReads {
@@ -174,6 +182,8 @@ export interface OrchidServerOptions {
   // one. The wire contract the terminal endpoint needs, not the class, so a test
   // can stand in for it.
   sessions?: SessionTerminals;
+  // The cron host, likewise only composed by `orchid start`.
+  crons?: CronSchedules;
   // Where the sessions' output was recorded, likewise. Without one the log
   // endpoints answer with nothing recorded rather than 404: a UI asks the same
   // question either way.
@@ -207,6 +217,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     taskService,
     checkpoints,
     sessions,
+    crons,
     taskLogs,
   } = options;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
@@ -375,6 +386,23 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // is invisible there — a dashboard listing the available tasks reads this.
   app.get("/api/task-types", (_req, res) => {
     res.json({ taskTypes });
+  });
+
+  app.get("/api/crons", (_req, res) => {
+    res.json({ crons: crons?.schedules() ?? [] });
+  });
+
+  // Runs a cron entry now, without waiting out its schedule. 202 and done: the
+  // run lands on the board like a tick's, which is where the caller watches it.
+  app.post("/api/crons/:type/run", (req, res) => {
+    const type = req.params.type;
+    if (crons === undefined || !crons.schedules().some((entry) => entry.taskType === type)) {
+      throw new HttpError(404, "unknown_cron", `No cron entry "${type}".`);
+    }
+    crons.trigger(type).catch((err) => {
+      warn(`Cron "${type}" trigger failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+    res.status(202).json({});
   });
 
   app.get("/api/tasks", (req, res) => {

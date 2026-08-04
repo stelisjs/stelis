@@ -230,6 +230,48 @@ away if that is not what a project wants. A database that cannot be written to c
 never the session: the failure is warned about, the oldest buffered output is dropped, and
 the session runs on.
 
+### Cron scripts
+
+A `crons` entry runs a script on a schedule, and makes every execution a run on the board:
+
+```ts
+crons: {
+  // the key is the task type the runs appear under — same namespace as `tasks`
+  refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
+  nightlyReport: { cron: "30 2 * * *", script: "scripts/report.ts", cwd: "../reports" },
+},
+```
+
+Each matching minute dispatches a fresh run of the entry's type, claims it under
+`cron:<taskId>`, and spawns `node <script>` in a PTY — a `.ts` script runs the way the
+config itself does, through Node's native type stripping. The exit code is the outcome:
+0 records `orchid.TaskSucceeded`, anything else `orchid.TaskFailed`, either way with
+`{ exitCode }` in its data. The script needs no orchid awareness at all — no claim, no
+CLI — though `ORCHID_URL` and `ORCHID_TASK_ID` are in its environment for one that wants
+to talk to the API.
+
+On the dashboard the **schedules tab** lists each entry with its expression, script, next
+fire and run count. A cron type is also a row on the **tasks tab**, where opening it shows
+the schedule beside the type's latest run and a **run now** button that dispatches
+off-schedule (`POST /api/crons/:type/run`, subject to the same skip-while-running rule as
+a tick). Each execution is a row on the runs tab with the script's terminal in it while
+the host remembers it — the last 20 finished runs keep theirs — and its recorded log
+after that, exactly as task sessions do. `script` and a relative `cwd` resolve against
+the project root.
+
+The expression is the classic five fields — minute, hour, day of month, month, day of
+week — with `*`, ranges, steps and lists, matched in local time. It is validated at config
+load, including that it ever names a real date. There is no catch-up and no queue: a tick
+that lands while the entry's previous run is still going is skipped with a warning, and
+minutes that pass while `orchid start` is down are simply gone. A run interrupted by a
+restart is failed — at shutdown with the signal's exit code where possible, otherwise by
+the next boot's sweep — because nothing ever claims a cron run but the tick that
+dispatched it.
+
+A cron entry's key must not collide with `tasks` or with any `sessionConfig` type: a cron
+run is worked by its script alone. Like task sessions, `crons` needs the optional
+`node-pty`; a project that declares neither never loads it.
+
 ### `prompt`
 
 What a claimed task tells its worker is part of the task's contract, alongside its input
@@ -278,7 +320,9 @@ carries its own instructions needs none either. Leave it out and the absence tra
 The default template — a two-state pipeline, one task, a small UI. Nothing external beyond
 Postgres.
 
-1. The `notes` UI's **Tick** button emits a `Tick`.
+1. Once a minute the `tick` cron entry runs `scripts/tick.ts`, which emits a `Tick` —
+   each execution itself a run on the dashboard. The `notes` UI's **Tick** button emits
+   one on demand.
 2. Each `Tick` spawns a `noteOnTick` pipeline instance, which dispatches the `appendNote`
    task and finishes on its outcome.
 3. That task is now pending work for someone outside the process:
@@ -489,6 +533,8 @@ tool.
 | GET    | `/api/tasks/:id/checkpoint` | the claim-phase checkpoint, for a worker that no longer has its `baseSha`                     |
 | GET    | `/api/pipelines`            | pipeline instances and their machine state (memory, not the log)                             |
 | GET    | `/api/sessions`             | task session health (memory, not the log)                                                    |
+| GET    | `/api/crons`                | the declared schedules, each with its next fire and any run in flight                        |
+| POST   | `/api/crons/:type/run`      | run a schedule now, without waiting it out → `202`; skipped if a run is already going        |
 | WS     | `/api/sessions/:taskId/terminal` | the session's terminal: scrollback, then live output; input and resize back              |
 | GET    | `/api/tasks/:id/logs`       | `{ chunks }` — what the task's session wrote, recorded in Postgres and outliving the session  |
 | GET    | `/api/logs`                 | `{ logs }` — which tasks have a recorded log, newest first (`?task=` substring)               |

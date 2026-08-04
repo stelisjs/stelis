@@ -31,9 +31,11 @@ import {
 import { OrchidProvider } from "event-orchid/react";
 import {
   createOrchidServer,
+  type CronSchedules,
   type OrchidServer,
   type SessionTerminals,
 } from "../../src/server/server.js";
+import type { CronHealth } from "../../src/crons/cron-host.js";
 import { TaskLogStore } from "../../src/logs/task-log-store.js";
 import type { SessionHealth } from "../../src/sessions/session-host.js";
 import { TaskBoard } from "../../src/tasks/task-board.js";
@@ -77,6 +79,7 @@ let taskBoard: TaskBoard;
 let pipelineRouter: PipelineRouter;
 let taskService: TaskService;
 let sessions: StubSessions;
+let crons: StubCrons;
 let taskLogs: TaskLogStore;
 let server: OrchidServer;
 let base: string;
@@ -138,6 +141,19 @@ class StubSessions implements SessionTerminals {
   resize() {}
 }
 
+// A cron host with whatever schedules a test declares, recording what is run.
+class StubCrons implements CronSchedules {
+  entries: CronHealth[] = [];
+  triggered: string[] = [];
+
+  schedules() {
+    return this.entries;
+  }
+  async trigger(taskType: string) {
+    this.triggered.push(taskType);
+  }
+}
+
 // Started after a test has seeded whatever history it wants replayed: an
 // abandoned pipeline is a fold over history, not something a live process does.
 async function startOrchid(): Promise<void> {
@@ -145,6 +161,7 @@ async function startOrchid(): Promise<void> {
   await pipelineRouter.start();
   taskService = new TaskService({ log, taskBoard, taskRegistry });
   sessions = new StubSessions();
+  crons = new StubCrons();
   taskLogs = new TaskLogStore(pool, { schema });
   await taskLogs.ensureSchema();
   server = createOrchidServer({
@@ -154,6 +171,7 @@ async function startOrchid(): Promise<void> {
     taskService,
     checkpoints: new CheckpointService({ log, taskBoard, projectRoot }),
     sessions,
+    crons,
     taskLogs,
     taskTypes: ["rebase", "groom"],
     heartbeatMs: 50,
@@ -313,6 +331,63 @@ test("the tasks tab counts each declared task's runs and links into them", async
   await waitFor(() => find(node, "runs") !== null);
   expect((find(node, "run-filter") as HTMLInputElement).value).toBe("rebase");
   expect(find(node, `run-row-${claimed}`)).not.toBeNull();
+});
+
+test("the schedules tab lists cron entries and links into their runs", async () => {
+  await startOrchid();
+  crons.entries = [
+    {
+      taskType: "groom",
+      cron: "*/5 * * * *",
+      script: "scripts/groom.ts",
+      nextAt: Date.now() + 90_000,
+    },
+  ];
+  const node = await openDashboard();
+
+  await show(node, "schedules");
+  await waitFor(() => find(node, "cron-groom") !== null);
+  expect(text(node, "cron-groom")).toContain("*/5 * * * *");
+  expect(text(node, "cron-groom")).toContain("scripts/groom.ts");
+  expect(text(node, "cron-next-groom")).toMatch(/^in \d/);
+  expect(text(node, "cron-runs-groom")).toBe("0");
+
+  // The count is the way into the runs tab, narrowed to the schedule's type.
+  await click(find(node, "cron-runs-groom"));
+  await waitFor(() => find(node, "runs") !== null);
+  expect((find(node, "run-filter") as HTMLInputElement).value).toBe("groom");
+});
+
+test("a task row opens into its details, and a scheduled type runs from there", async () => {
+  await startOrchid();
+  crons.entries = [
+    {
+      taskType: "groom",
+      cron: "*/5 * * * *",
+      script: "scripts/groom.ts",
+      nextAt: Date.now() + 90_000,
+    },
+  ];
+  await dispatchRebase();
+  const node = await openDashboard();
+
+  // A plain type's details: its latest run.
+  await waitFor(() => text(node, "task-runs-rebase") === "1");
+  await click(find(node, "task-type-rebase"));
+  await waitFor(() => find(node, "task-details-rebase") !== null);
+  expect(text(node, "task-details-rebase")).toContain("latest run");
+  expect(text(node, "task-details-rebase")).toContain("pending");
+  expect(find(node, "task-cron-rebase")).toBeNull();
+
+  // A scheduled type's details carry the schedule and run it on demand.
+  await click(find(node, "task-type-groom"));
+  await waitFor(() => find(node, "task-cron-groom") !== null);
+  expect(text(node, "task-details-groom")).toContain("Never dispatched");
+  expect(text(node, "task-cron-groom")).toContain("*/5 * * * *");
+  expect(text(node, "task-cron-groom")).toMatch(/next in \d/);
+  await click(find(node, "cron-run-groom"));
+  await waitFor(() => crons.triggered.length > 0);
+  expect(crons.triggered).toEqual(["groom"]);
 });
 
 test("an expanded task row carries the terminal of the session working it", async () => {

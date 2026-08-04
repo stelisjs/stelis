@@ -41,6 +41,7 @@ describe("loadConfig", () => {
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.pipelines).toEqual([]);
     expect(loaded.config.sessionConfig).toEqual([]);
+    expect(loaded.config.crons).toEqual({});
     expect(loaded.config.port).toBe(DEFAULT_PORT);
   });
 
@@ -85,6 +86,47 @@ describe("loadConfig", () => {
   test("rejects a task type claimed by two session entries", async () => {
     await expect(loadConfig(fixture("duplicate-session-type"))).rejects.toThrow(
       /task type "review" is claimed by two entries in "sessionConfig"/,
+    );
+  });
+
+  test("keeps cron entries as declared", async () => {
+    const loaded = await loadConfig(fixture("cron-project"));
+
+    expect(loaded.config.crons).toEqual({
+      refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
+      nightlyReport: { cron: "30 2 * * *", script: "scripts/report.ts", cwd: "../reports" },
+    });
+  });
+
+  test("rejects a cron expression that does not parse", async () => {
+    await expect(loadConfig(fixture("bad-cron"))).rejects.toThrow(ConfigError);
+    await expect(loadConfig(fixture("bad-cron"))).rejects.toThrow(
+      /crons\.tick\.cron: not a valid cron expression/,
+    );
+  });
+
+  test("rejects a cron expression that never matches a date", async () => {
+    await expect(loadConfig(fixture("dead-cron"))).rejects.toThrow(
+      /never matches a date/,
+    );
+  });
+
+  test("rejects a cron entry in the reserved namespace", async () => {
+    await expect(loadConfig(fixture("reserved-cron"))).rejects.toThrow(ConfigError);
+    await expect(loadConfig(fixture("reserved-cron"))).rejects.toThrow(
+      /Cron "orchid.tick" .* reserved/,
+    );
+  });
+
+  test("rejects a cron entry reusing a task type from `tasks`", async () => {
+    await expect(loadConfig(fixture("cron-task-collision"))).rejects.toThrow(
+      /Cron "review" .* reuses a task type declared in `tasks`/,
+    );
+  });
+
+  test("rejects a cron entry whose type a session entry claims", async () => {
+    await expect(loadConfig(fixture("cron-session-collision"))).rejects.toThrow(
+      /Cron "tick" .* also claimed by a "sessionConfig" entry/,
     );
   });
 

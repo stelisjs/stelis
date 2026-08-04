@@ -95,6 +95,7 @@ test(
       "events",
       "package.json",
       "pipelines",
+      "scripts",
       "tasks",
       "tsconfig.json",
       "ui",
@@ -153,7 +154,8 @@ test(
 
     const api = `http://localhost:${apiPort}`;
     // A `Tick` starts the template's loop, the way the `notes` UI's button does:
-    // it spawns the pipeline, which dispatches the task.
+    // it spawns the pipeline, which dispatches the task. The `tick` cron may add
+    // its own, so everything below selects by task type.
     const ticked = await fetch(`${api}/api/events`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -181,7 +183,8 @@ test(
     const { sessions } = (await (await get(`${api}/api/sessions`)).json()) as {
       sessions: { taskId: string; taskType: string; status: string }[];
     };
-    expect(sessions).toEqual([
+    // Filtered: the snapshot also carries any `tick` cron runs that have fired.
+    expect(sessions.filter((session) => session.taskType === "appendNote")).toEqual([
       expect.objectContaining({
         taskId: claimed.taskId,
         taskType: "appendNote",
