@@ -54,6 +54,7 @@ describe("loadConfig", () => {
         cwd: "../the-repo",
         maxConcurrent: 3,
         command: "work-on --model opus",
+        reopen: "resume-work-on",
       },
       { types: ["write-docs"], command: "write-docs-for" },
       { types: ["review"], command: expect.any(Function) },
@@ -80,6 +81,12 @@ describe("loadConfig", () => {
   test("rejects a session entry with no command", async () => {
     await expect(loadConfig(fixture("missing-session-command"))).rejects.toThrow(
       /takes one shell string in "command", or a function of the task/,
+    );
+  });
+
+  test("rejects a session reopen that is neither a string nor a function", async () => {
+    await expect(loadConfig(fixture("bad-session-reopen"))).rejects.toThrow(
+      /"reopen" in a "sessionConfig" entry takes one shell string, or a function/,
     );
   });
 

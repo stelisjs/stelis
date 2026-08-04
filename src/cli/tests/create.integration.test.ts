@@ -126,7 +126,7 @@ test(
     expect(projectInstall.code, projectInstall.output).toBe(0);
 
     const projectOrchid = join(project, "node_modules", ".bin", "orchid");
-    // The template's `sessionConfig` claims the task and then runs `claude -p`;
+    // The template's `sessionConfig` claims the task and then runs `claude`;
     // the stub stands in for the binary, and the sleep keeps the session alive for
     // the whole smoke test.
     const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));

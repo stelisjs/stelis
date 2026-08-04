@@ -113,6 +113,14 @@ const configSchema = z.object({
               "function of the task that returns one.",
           },
         ),
+        // Optional: how a finished run of this entry is reopened for a human.
+        reopen: z
+          .union([z.string().min(1), z.custom<(task: SessionTask) => string>(isFunction)], {
+            error:
+              '"reopen" in a "sessionConfig" entry takes one shell string, or a function ' +
+              "of the task that returns one.",
+          })
+          .optional(),
       }),
     )
     .default([])

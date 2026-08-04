@@ -32,8 +32,9 @@ crons            tick (* * * * *)
    `appendNote` task and finishes on its outcome.
 3. That task is now pending work for someone outside the process — and the
    `sessionConfig` entry gives it a **task session**: `orchid start` spawns
-   `orchid claim <task-id> && claude -p '<the task's prompt>' --allowedTools
-   "Read,Edit,Write,Bash(orchid:*)"` for that one task, in a PTY of its own. The entry's
+   `orchid claim <task-id> && claude --session-id <task-id> '<the task's prompt>'
+   --allowedTools "Read,Edit,Write,Bash(orchid:*)" --permission-mode dontAsk` for that one
+   task, in a PTY of its own. The entry's
    `command` is a function of the task, which is how the task's own `prompt` gets onto the
    command line. `Bash(orchid:*)` is the only shell it gets: enough for the `orchid
    success` / `ask` / `fail` the prompt asks for, and nothing else. Expand the task's row
@@ -58,9 +59,12 @@ One session per task either way — the entry only decides whether orchid opens 
 do. A session that dies holding its claim puts the task back to pending, so nothing is
 stranded by a crash or a killed `orchid start`.
 
-`claude -p` is a one-shot: it works the task and exits, and typing into its terminal does
-nothing. An entry whose command opens an interactive agent instead — `claude` on the same
-prompt, without `-p` — gets a terminal you can type into, wherever it is shown.
+The session is interactive: its terminal takes typing wherever it is shown, and
+`--permission-mode dontAsk` keeps the allowlisted tools running when nobody is there to
+answer a prompt. `--session-id` names the agent session after the task, and the entry's
+`reopen` is what that buys: a finished run's **reopen session** button on the dashboard
+runs `claude --resume <task-id>` in the run's terminal, and the whole conversation is
+back — readable, and yours to continue.
 
 ## Layout
 

@@ -185,6 +185,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       taskService,
       checkpoints,
       sessions: combineTerminals([sessionHost, cronHost]),
+      reopens: sessionHost,
       crons: cronHost,
       taskLogs,
       taskTypes: [...Object.keys(config.tasks), ...Object.keys(config.crons)],

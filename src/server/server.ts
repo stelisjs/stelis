@@ -21,7 +21,7 @@ import {
 import type { EventLog } from "../event-store/event-log.js";
 import type { TaskLogSummary } from "../logs/task-log-store.js";
 import type { CronHealth } from "../crons/cron-host.js";
-import type { SessionHealth } from "../sessions/session-host.js";
+import type { ReopenRefusal, SessionHealth } from "../sessions/session-host.js";
 import {
   CompletionValidationError,
   HttpError,
@@ -157,6 +157,15 @@ export interface SessionTerminals extends TerminalHost {
   snapshot(): SessionHealth[];
 }
 
+// What the reopen endpoint needs of the session host: which task types declare a
+// `reopen` command, and starting one. Its own seam rather than part of
+// `SessionTerminals`: the terminal mux speaks for cron scripts too, and a cron
+// run has no reopen.
+export interface SessionReopens {
+  reopenableTypes(): readonly string[];
+  reopen(taskId: string): ReopenRefusal | undefined;
+}
+
 // What the schedules endpoints need of the cron host: the declared entries, and
 // the seam that runs one off its schedule.
 export interface CronSchedules {
@@ -182,6 +191,8 @@ export interface OrchidServerOptions {
   // one. The wire contract the terminal endpoint needs, not the class, so a test
   // can stand in for it.
   sessions?: SessionTerminals;
+  // The session host again, as the reopen seam — the mux above it cannot reopen.
+  reopens?: SessionReopens;
   // The cron host, likewise only composed by `orchid start`.
   crons?: CronSchedules;
   // Where the sessions' output was recorded, likewise. Without one the log
@@ -217,6 +228,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     taskService,
     checkpoints,
     sessions,
+    reopens,
     crons,
     taskLogs,
   } = options;
@@ -370,9 +382,24 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
   // One entry per session this process has spawned, live and finished alike.
   // Session state lives in the host's memory, like a pipeline's; a server
-  // composed without one answers with an empty list, not a 404.
+  // composed without one answers with an empty list, not a 404. `reopenable` is
+  // the task types whose entry declares `reopen` — per type, not per session,
+  // because a run stays reopenable after its session is pruned.
   app.get("/api/sessions", (_req, res) => {
-    res.json({ sessions: sessions?.snapshot() ?? [] });
+    res.json({
+      sessions: sessions?.snapshot() ?? [],
+      reopenable: reopens?.reopenableTypes() ?? [],
+    });
+  });
+
+  // Reopens a finished run's terminal with its entry's declared `reopen`
+  // command. 201 and done: the session lands in `GET /api/sessions` and its
+  // terminal on the socket, which is where the caller looks either way.
+  app.post("/api/sessions/:taskId/reopen", (req, res) => {
+    const taskId = req.params.taskId;
+    const refusal = reopens === undefined ? "not-declared" : reopens.reopen(taskId);
+    if (refusal !== undefined) throw refusedReopen(refusal);
+    res.status(201).json({});
   });
 
   // Machine state lives only in the router's memory, never in the log, so the
@@ -668,6 +695,31 @@ function terminalTaskId(url: string): string | undefined {
     return decodeURIComponent(match[1]!);
   } catch {
     return undefined;
+  }
+}
+
+// Each refusal as the HTTP answer it is: not-there is a 404, wrong-moment a 409,
+// and a host that is shutting down a 503.
+function refusedReopen(refusal: ReopenRefusal): HttpError {
+  switch (refusal) {
+    case "unknown-task":
+      return new HttpError(404, "unknown_task", "No run with this task id.");
+    case "not-declared":
+      return new HttpError(
+        404,
+        "not_reopenable",
+        'No "reopen" command is declared for this run\'s task type.',
+      );
+    case "not-finished":
+      return new HttpError(
+        409,
+        "run_not_finished",
+        "The run has not reached an outcome; reopen is for finished runs.",
+      );
+    case "already-open":
+      return new HttpError(409, "terminal_open", "This run's terminal is already open.");
+    case "unavailable":
+      return new HttpError(503, "shutting_down", "The session host is shutting down.");
   }
 }
 

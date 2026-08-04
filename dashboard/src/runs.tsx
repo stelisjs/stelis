@@ -15,8 +15,14 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { commandHint, SessionTerminal, type TaskState } from "event-orchid/react";
-import { useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
+import {
+  commandHint,
+  isTerminal,
+  SessionTerminal,
+  useOrchidClient,
+  type TaskState,
+} from "event-orchid/react";
+import { failure, reason, useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
 import { FileDiff } from "./diff.tsx";
 import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.ts";
 import { LogText } from "./logs.tsx";
@@ -44,6 +50,9 @@ export interface RunListProps {
   pipelines: readonly PipelineInstance[];
   // Live sessions, for the terminal an expanded row renders.
   sessions: readonly SessionHealth[];
+  // Task types whose `sessionConfig` entry declares a `reopen` command, gating
+  // the reopen action on finished runs.
+  reopenable: readonly string[];
   // A task-type substring narrowing the table. Lifted into `App` so the tasks
   // tab can send a task straight to its runs.
   filter: string;
@@ -66,6 +75,7 @@ export function RunList({
   awaiting,
   pipelines,
   sessions,
+  reopenable,
   filter,
   onFilter,
   onShowEvents,
@@ -183,7 +193,11 @@ export function RunList({
               waiting={waiting}
               checkpoints={state.checkpoints.get(task.taskId) ?? []}
             />
-            <Session task={task} session={sessions.find((s) => s.taskId === task.taskId)} />
+            <Session
+              task={task}
+              session={sessions.find((s) => s.taskId === task.taskId)}
+              reopenable={reopenable.includes(task.taskType)}
+            />
           </>
         )}
       />
@@ -301,7 +315,23 @@ function Copyable({
 // Driven by the session snapshot rather than by `claimedBy`: a session exists
 // from the moment it is spawned, before it has claimed anything, and is gone
 // after a restart even though its claim is still in the log.
-function Session({ task, session }: { task: TaskState; session?: SessionHealth }) {
+function Session({
+  task,
+  session,
+  reopenable,
+}: {
+  task: TaskState;
+  session?: SessionHealth;
+  reopenable: boolean;
+}) {
+  // Reopen is for a finished run a task session worked — a human's claim has no
+  // session to reattach to — and only while no terminal is open on it.
+  const reopen =
+    reopenable &&
+    isTerminal(task.status) &&
+    task.claimedBy?.startsWith(SESSION_ORIGIN) === true &&
+    session?.status !== "running";
+
   if (session !== undefined) {
     return (
       <div className="session-terminal" data-testid={`session-${session.taskId}`}>
@@ -311,6 +341,7 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
           {session.status === "exited" && session.exitCode !== undefined
             ? ` — exit ${session.exitCode}`
             : null}
+          {reopen && <ReopenButton taskId={task.taskId} />}
         </p>
         <SessionTerminal taskId={session.taskId} running={session.status === "running"} />
       </div>
@@ -326,9 +357,47 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
       <p>
         <span className="flag exited">recorded</span> {terminalLabel(task.claimedBy)} — output
         kept after the {task.claimedBy?.startsWith(CRON_ORIGIN) ? "run" : "session"}
+        {reopen && <ReopenButton taskId={task.taskId} />}
       </p>
       <LogText taskId={task.taskId} />
     </div>
+  );
+}
+
+// Asks the server to spawn the entry's `reopen` command against this run. The
+// session poll is what brings the terminal up afterwards, so success here only
+// keeps the button disabled until the snapshot catches up and hides it.
+function ReopenButton({ taskId }: { taskId: string }) {
+  const client = useOrchidClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const reopen = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const path = `/api/sessions/${encodeURIComponent(taskId)}/reopen`;
+      const response = await fetch(`${client.url}${path}`, { method: "POST" });
+      const body: unknown = await response.json().catch(() => undefined);
+      if (!response.ok) throw new Error(failure(response, body));
+    } catch (err) {
+      setError(reason(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <button
+        data-testid={`reopen-${taskId}`}
+        className="session"
+        disabled={busy}
+        onClick={() => void reopen()}
+      >
+        reopen session
+      </button>
+      {error !== undefined && <span className="flag failed">{error}</span>}
+    </>
   );
 }
 

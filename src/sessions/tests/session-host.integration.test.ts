@@ -406,7 +406,135 @@ describe("SessionHost", () => {
     expect(host!.snapshot()).toHaveLength(1);
     expect(board.get(taskId)!.status).toBe("pending");
     expect(output(taskId)).toContain("never-claimed");
+    // The exit note: back out of the alternate screen and terminal modes reset,
+    // so a replaying viewer can scroll whatever the dead command left switched
+    // on, then how the run ended.
+    expect(output(taskId)).toContain("\x1b[?1049l");
+    expect(output(taskId)).toContain("\x1b[?1000;1002;1003;1006l");
+    expect(output(taskId)).toContain("[exited: 4]");
     expect(releases).toEqual([]);
+  });
+
+  test("reopen runs the entry's reopen command in the kept terminal, and its exit releases nothing", async () => {
+    reset();
+    const recorded: string[] = [];
+    const taskId = board.dispatch("t-1", "implement");
+    await startHost(
+      [
+        {
+          types: ["implement"],
+          command: `sh -c 'echo worked' session`,
+          reopen: (task) => `echo "revisit-${task.taskId}"`,
+        },
+      ],
+      { recordOutput: (_taskId, chunk) => recorded.push(chunk) },
+    );
+    await until(() => exited(taskId));
+    board.complete(taskId);
+
+    expect(host!.reopen(taskId)).toBeUndefined();
+    await until(() => output(taskId).includes(`revisit-${taskId}`) && exited(taskId));
+
+    // The run's own scrollback stays underneath what the reopen wrote.
+    expect(output(taskId)).toContain("worked");
+    expect(releases).toEqual([]);
+    // The marker lands twice — the command echo and the output — and no more:
+    // the kept terminal was already recorded, and recording it again would
+    // double every chunk.
+    expect(recorded.join("").split(`revisit-${taskId}`)).toHaveLength(3);
+  });
+
+  test("a written reopen string runs exactly as written, nothing appended", async () => {
+    reset();
+    const taskId = board.dispatch("t-1", "implement");
+    await startHost([
+      {
+        types: ["implement"],
+        command: `sh -c 'echo worked' session`,
+        reopen: `sh -c 'echo "args=$#"' reopen`,
+      },
+    ]);
+    await until(() => exited(taskId));
+    board.complete(taskId);
+
+    expect(host!.reopen(taskId)).toBeUndefined();
+    await until(() => output(taskId).includes("args=0"));
+  });
+
+  test("reopen refuses what it cannot open", async () => {
+    reset();
+    const taskId = board.dispatch("t-1", "implement");
+    const plain = board.dispatch("t-2", "review");
+    await startHost([
+      { types: ["implement"], command: STAYS_UP, reopen: `sh -c 'echo again' reopen` },
+      { types: ["review"], command: `sh -c 'echo done' session` },
+    ]);
+    await until(() => exited(plain));
+    board.complete(plain);
+
+    expect(host!.reopenableTypes()).toEqual(["implement"]);
+    expect(host!.reopen("t-404")).toBe("unknown-task");
+    expect(host!.reopen(plain)).toBe("not-declared");
+    // t-1 has not reached an outcome, and once it has, its session — still at
+    // its prompt inside the completion grace — is the open terminal already.
+    expect(host!.reopen(taskId)).toBe("not-finished");
+    board.claim(taskId, sessionOrigin(taskId));
+    board.complete(taskId);
+    expect(host!.reopen(taskId)).toBe("already-open");
+  });
+
+  test("a reopened terminal neither holds capacity nor is wound down with completed tasks", async () => {
+    reset();
+    const first = board.dispatch("t-1", "implement");
+    await startHost(
+      [
+        {
+          types: ["implement"],
+          maxConcurrent: 1,
+          command: `sh -c 'echo "did-$1"' session`,
+          reopen: STAYS_UP,
+        },
+      ],
+      { completionGraceMs: 50 },
+    );
+    await until(() => exited(first));
+    board.complete(first);
+    expect(host!.reopen(first)).toBeUndefined();
+    await until(() => health(first)?.status === "running");
+
+    // The entry's one slot is free: a reopened terminal works nothing.
+    const second = board.dispatch("t-2", "implement");
+    await until(() => exited(second));
+    expect(output(second)).toContain("did-t-2");
+
+    // That dispatch was a board change over a completed t-1, and the reopened
+    // terminal outlived the grace a working session would have got.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(health(first)?.status).toBe("running");
+  });
+
+  test("a run whose session was pruned can still be reopened", async () => {
+    reset();
+    // Asserted on the recorded log, not the scrollback: with the cap at zero the
+    // reopened terminal is itself pruned the moment its command exits.
+    const recorded: string[] = [];
+    const taskId = board.dispatch("t-1", "implement");
+    await startHost(
+      [
+        {
+          types: ["implement"],
+          command: `sh -c 'echo first-run' session`,
+          reopen: (task) => `echo "again-${task.taskId}"`,
+        },
+      ],
+      { maxFinishedSessions: 0, recordOutput: (_taskId, chunk) => recorded.push(chunk) },
+    );
+    await until(() => exited(taskId));
+    board.complete(taskId);
+    await until(() => !host!.has(taskId));
+
+    expect(host!.reopen(taskId)).toBeUndefined();
+    await until(() => recorded.join("").includes(`again-${taskId}`));
   });
 
   test("a session that dies holding its claim releases the task", async () => {

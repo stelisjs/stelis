@@ -101,6 +101,7 @@ export type {
   SessionHostOptions,
   SessionTaskBoard,
   TaskRelease,
+  ReopenRefusal,
 } from "./sessions/session-host.js";
 // Where a task session's output is kept once the session is gone: the table, and
 // the buffer that writes into it.
@@ -126,7 +127,7 @@ export type {
   TaskOutcome,
 } from "./tasks/task-service.js";
 export { createOrchidServer } from "./server/server.js";
-export type { OrchidServer, OrchidServerOptions } from "./server/server.js";
+export type { OrchidServer, OrchidServerOptions, SessionReopens } from "./server/server.js";
 export {
   CheckpointService,
   DEFAULT_MAX_FILE_BYTES,

@@ -123,7 +123,9 @@ export class PtyTerminal {
       this.#startedAt = undefined;
       // A signal death reports the way a shell would, 128 + signal: node-pty's
       // own exitCode is 0 then, and 0 has to keep meaning success.
-      return signal ? 128 + signal : exitCode;
+      const code = signal ? 128 + signal : exitCode;
+      this.#record(exitNoteOf(code));
+      return code;
     });
   }
 
@@ -193,6 +195,21 @@ export class PtyTerminal {
 function echoOf({ command, args = [] }: ShellPtyOptions): string {
   const line = [command, ...args.map(shellQuote)].join(" ");
   return `\x1b[2m$ ${line.replaceAll("\n", "\r\n")}\x1b[0m\r\n`;
+}
+
+// A program killed mid-run leaves the terminal in whatever state it switched to,
+// and a terminal replaying the scrollback inherits it. Undone here so a finished
+// terminal stays readable: out of the alternate screen first — it has no
+// scrollback, so a viewer left there sees one frozen frame, while the normal
+// buffer underneath holds everything written before the program went full-screen
+// — then mouse tracking and friends, and how the run ended, dim like the echo.
+// The last full-screen frame is given up by that switch; it stays readable as
+// text wherever the recorded output goes.
+function exitNoteOf(code: number): string {
+  return (
+    "\x1b[?1049l\x1b[?1000;1002;1003;1006l\x1b[?2004l\x1b[?1004l\x1b[?25h" +
+    `\r\n\x1b[2m[exited: ${code}]\x1b[0m\r\n`
+  );
 }
 
 // pnpm extracts node-pty's prebuilds without the execute bit, and without it

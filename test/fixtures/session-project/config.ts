@@ -12,6 +12,7 @@ export default {
       cwd: "../the-repo",
       maxConcurrent: 3,
       command: "work-on --model opus",
+      reopen: "resume-work-on",
     },
     { types: ["write-docs"], command: "write-docs-for" },
     {

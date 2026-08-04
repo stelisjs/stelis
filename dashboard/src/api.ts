@@ -197,7 +197,7 @@ export function reason(err: unknown): string {
 
 // The server's own message where there is one: a broken task `prompt` names the
 // definition at fault, and "500 Internal Server Error" would lose it.
-function failure(response: Response, body: unknown): string {
+export function failure(response: Response, body: unknown): string {
   const message = (body as { error?: { message?: string } } | undefined)?.error?.message;
   return message ?? `${response.status} ${response.statusText}`;
 }

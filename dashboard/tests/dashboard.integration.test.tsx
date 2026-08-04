@@ -33,6 +33,7 @@ import {
   createOrchidServer,
   type CronSchedules,
   type OrchidServer,
+  type SessionReopens,
   type SessionTerminals,
 } from "../../src/server/server.js";
 import type { CronHealth } from "../../src/crons/cron-host.js";
@@ -79,6 +80,7 @@ let taskBoard: TaskBoard;
 let pipelineRouter: PipelineRouter;
 let taskService: TaskService;
 let sessions: StubSessions;
+let reopens: StubReopens;
 let crons: StubCrons;
 let taskLogs: TaskLogStore;
 let server: OrchidServer;
@@ -141,6 +143,19 @@ class StubSessions implements SessionTerminals {
   resize() {}
 }
 
+// The reopen seam, recording what the dashboard asked to reopen.
+class StubReopens implements SessionReopens {
+  reopened: string[] = [];
+
+  reopenableTypes() {
+    return ["rebase"];
+  }
+  reopen(taskId: string) {
+    this.reopened.push(taskId);
+    return undefined;
+  }
+}
+
 // A cron host with whatever schedules a test declares, recording what is run.
 class StubCrons implements CronSchedules {
   entries: CronHealth[] = [];
@@ -161,6 +176,7 @@ async function startOrchid(): Promise<void> {
   await pipelineRouter.start();
   taskService = new TaskService({ log, taskBoard, taskRegistry });
   sessions = new StubSessions();
+  reopens = new StubReopens();
   crons = new StubCrons();
   taskLogs = new TaskLogStore(pool, { schema });
   await taskLogs.ensureSchema();
@@ -171,6 +187,7 @@ async function startOrchid(): Promise<void> {
     taskService,
     checkpoints: new CheckpointService({ log, taskBoard, projectRoot }),
     sessions,
+    reopens,
     crons,
     taskLogs,
     taskTypes: ["rebase", "groom"],
@@ -439,6 +456,30 @@ test("a task whose session is gone shows the log the session recorded", async ()
   expect(text(node, `log-text-${taskId}`)).toBe("$ claude\nrebased and pushed\n");
   expect(find(node, `session-${taskId}`)).toBeNull();
   expect(find(node, `terminal-${taskId}`)).toBeNull();
+});
+
+test("a finished run of a reopenable type offers reopen, and the click reaches the host", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  await taskLogs.append(taskId, ["$ claude --session-id …\r\n"]);
+  const node = await openDashboard();
+
+  await fetch(`${base}/api/tasks/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
+  });
+  await taskService.succeed(taskId, { onto: "main" });
+  await show(node, "runs");
+  await waitFor(() => text(node, `run-row-${taskId}`).includes("succeeded"));
+  await click(find(node, `run-row-${taskId}`));
+
+  // The button waits on the polled snapshot's `reopenable`, like the terminal
+  // waits on its sessions.
+  await waitFor(() => find(node, `reopen-${taskId}`) !== null);
+  await click(find(node, `reopen-${taskId}`));
+  await waitFor(() => reopens.reopened.length > 0);
+  expect(reopens.reopened).toEqual([taskId]);
 });
 
 // The tab exists because a task row cannot always show a log: a released claim

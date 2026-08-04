@@ -35,9 +35,10 @@ export function App() {
   const pipelines = useSnapshot<{ pipelines: PipelineInstance[] }>("/api/pipelines", {
     pipelines: [],
   });
-  const sessions = useSnapshot<{ sessions: SessionHealth[] }>("/api/sessions", {
-    sessions: [],
-  });
+  const sessions = useSnapshot<{ sessions: SessionHealth[]; reopenable?: string[] }>(
+    "/api/sessions",
+    { sessions: [] },
+  );
   const taskTypes = useSnapshot<{ taskTypes: string[] }>("/api/task-types", {
     taskTypes: [],
   });
@@ -100,6 +101,7 @@ export function App() {
           awaiting={awaiting}
           pipelines={pipelines.value.pipelines}
           sessions={sessions.value.sessions}
+          reopenable={sessions.value.reopenable ?? []}
           filter={runFilter}
           onFilter={setRunFilter}
           onShowEvents={showEvents}

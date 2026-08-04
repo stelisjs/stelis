@@ -28,6 +28,13 @@ export interface SessionConfig {
   // What works the task. There is no `env` prop: a shell runs this, so a variable
   // is set the way it is typed (`ANTHROPIC_MODEL=opus claude -p …`).
   command: SessionCommand;
+  // How a finished run of this entry is reopened for a human — the command that
+  // reattaches to what the session left behind (`claude --resume` against the
+  // session id `command` assigned, a pager over a log). Unlike `command`, a
+  // written string runs exactly as written — nothing is appended; a function is
+  // handed the task the way a `command` function is. Absent, finished runs
+  // cannot be reopened.
+  reopen?: SessionCommand;
 }
 
 // What a `command` function is given: the task the session is about to work, as
@@ -79,6 +86,14 @@ export class SessionError extends PtyError {
     this.name = "SessionError";
   }
 }
+
+// Why `reopen` did not start a terminal — each maps to one HTTP answer.
+export type ReopenRefusal =
+  | "unknown-task"
+  | "not-declared"
+  | "not-finished"
+  | "already-open"
+  | "unavailable";
 
 // A claim given back. The host does not append it itself: what a release means
 // on the log belongs to whoever composed the host.
@@ -143,6 +158,10 @@ interface Session {
   entry: SessionConfig;
   health: SessionHealth;
   terminal: PtyTerminal;
+  // A terminal `reopen` spawned after the run's outcome. It works nothing, so it
+  // neither counts against the entry's capacity nor gets the completed-task
+  // wind-down: it is open for a human, and it closes when they close it.
+  reopened?: boolean;
   // When the session exited, while its state is being kept for reading.
   finishedAt?: number;
   // Set once the task's outcome has landed and this session is being taken down:
@@ -283,6 +302,70 @@ export class SessionHost {
     return session;
   }
 
+  // The task types whose entry declares `reopen` — what a dashboard gates its
+  // reopen action on.
+  reopenableTypes(): string[] {
+    return [...this.#byType.entries()]
+      .filter(([, entry]) => entry.reopen !== undefined)
+      .map(([type]) => type);
+  }
+
+  /**
+   * Reopens a finished run: spawns its entry's `reopen` command in the run's
+   * session slot. A kept session's terminal is reused, so the reopened command
+   * appears under the scrollback of the run it revisits; after a prune or a
+   * restart a fresh terminal starts from the command echo alone. Returns why
+   * nothing was spawned, or undefined once it was — a spawn that then fails is
+   * an exited session, the same as anywhere else.
+   */
+  reopen(taskId: string): ReopenRefusal | undefined {
+    const task = this.#options.taskBoard.get(taskId);
+    if (task === undefined) return "unknown-task";
+    const entry = this.#byType.get(task.taskType);
+    if (entry?.reopen === undefined) return "not-declared";
+    if (!isTerminal(task.status)) return "not-finished";
+    const kept = this.#sessions.get(taskId);
+    if (kept !== undefined && kept.health.status === "running") return "already-open";
+    if (this.#stopping || this.#pty === undefined) return "unavailable";
+
+    const terminal = kept?.terminal ?? new PtyTerminal({ label: taskId, warn: this.#warn });
+    const session: Session = {
+      entry,
+      terminal,
+      reopened: true,
+      health: { taskId, taskType: task.taskType, status: "running" },
+    };
+    this.#sessions.set(taskId, session);
+
+    // A kept terminal is already recorded; recording it again would double every
+    // chunk in the log.
+    const { recordOutput } = this.#options;
+    if (kept === undefined && recordOutput !== undefined) {
+      terminal.subscribe((chunk) => recordOutput(taskId, chunk));
+    }
+
+    let exited: Promise<number>;
+    try {
+      exited = terminal.spawn(this.#pty, {
+        ...this.#commandFor(entry.reopen, task, "reopen"),
+        cwd: this.#cwdFor(entry),
+        // No ORCHID_CLAIM_ORIGIN: a reopened terminal works nothing, so it has
+        // no claim to speak for.
+        env: { ...process.env, ORCHID_URL: this.#orchidUrl } as Record<string, string>,
+      });
+    } catch (err) {
+      this.#warn(`Reopen for task "${taskId}" could not start: ${reason(err)}`);
+      recordOutput?.(taskId, note(`reopen could not start: ${reason(err)}`));
+      this.#finish(session, 1);
+      this.#prune();
+      return undefined;
+    }
+
+    const run = this.#supervise(session, exited).finally(() => this.#runs.delete(run));
+    this.#runs.add(run);
+    return undefined;
+  }
+
   /**
    * A task session is ephemeral by construction; the task is not. A `running`
    * task claimed by a session this process cannot possibly still be hosting was
@@ -334,6 +417,7 @@ export class SessionHost {
     if (this.#stopping) return;
     const graceMs = this.#options.completionGraceMs ?? DEFAULT_COMPLETION_GRACE_MS;
     for (const session of this.#sessions.values()) {
+      if (session.reopened) continue;
       if (session.health.status !== "running" || session.ending !== undefined) continue;
       const task = this.#options.taskBoard.get(session.health.taskId);
       if (task === undefined || !isTerminal(task.status)) continue;
@@ -355,6 +439,7 @@ export class SessionHost {
   #runningFor(entry: SessionConfig): number {
     let count = 0;
     for (const session of this.#sessions.values()) {
+      if (session.reopened) continue;
       if (session.entry === entry && session.health.status === "running") count += 1;
     }
     return count;
@@ -370,33 +455,43 @@ export class SessionHost {
   }
 
   /**
-   * The shell string that works this task, and what is appended to it. A written
-   * command gets the task id as its last argument — appended positionally, never
-   * spliced into the string, so an id with any character in it still arrives as
-   * one argument. A function is handed the task instead and returns the whole
-   * command line, so nothing is appended to what it builds.
+   * The shell string `spec` produces for this task, and what is appended to it.
+   * A written `command` gets the task id as its last argument — appended
+   * positionally, never spliced into the string, so an id with any character in
+   * it still arrives as one argument. A written `reopen` runs exactly as
+   * written. A function is handed the task either way and returns the whole
+   * command line, so nothing is appended to what it builds. `prop` names the
+   * entry property the string came from, for the errors.
    */
   #commandFor(
-    entry: SessionConfig,
+    spec: SessionCommand,
     task: TaskState,
+    prop: "command" | "reopen",
   ): { command: string; args: readonly string[] } {
-    const { command } = entry;
-    if (typeof command === "string") return { command, args: [task.taskId] };
+    if (typeof spec === "string") {
+      return { command: spec, args: prop === "command" ? [task.taskId] : [] };
+    }
 
-    const produced = command(this.#sessionTask(task));
+    const produced = spec(this.#sessionTask(task, prop));
     if (typeof produced !== "string" || produced.trim() === "") {
       throw new SessionError(
-        `The "command" function in "sessionConfig" returned ${describe(produced)} for task ` +
+        `The "${prop}" function in "sessionConfig" returned ${describe(produced)} for task ` +
           `type "${task.taskType}"; it has to return a non-empty shell string.`,
       );
     }
     return { command: produced, args: [] };
   }
 
+  #cwdFor(entry: SessionConfig): string {
+    return entry.cwd === undefined
+      ? this.#options.projectRoot
+      : resolve(this.#options.projectRoot, entry.cwd);
+  }
+
   // A copy, so what a `command` function does with it cannot reach the board, and
   // with the prompt behind a getter: rendering it runs the project's own renderer,
   // which is work — and a throw — that only a command asking for it should get.
-  #sessionTask(task: TaskState): SessionTask {
+  #sessionTask(task: TaskState, prop: "command" | "reopen"): SessionTask {
     const { taskId, taskType, input, correlationId, pipelineId } = task;
     const { taskPrompt } = this.#options;
     return {
@@ -408,14 +503,14 @@ export class SessionHost {
       get prompt(): string {
         if (taskPrompt === undefined) {
           throw new SessionError(
-            `This SessionHost was composed without a prompt source, so "command" functions ` +
+            `This SessionHost was composed without a prompt source, so "${prop}" functions ` +
               `cannot read \`task.prompt\`.`,
           );
         }
         const prompt = taskPrompt(taskId);
         if (prompt === undefined) {
           throw new SessionError(
-            `The "command" function in "sessionConfig" read \`task.prompt\`, but task type ` +
+            `The "${prop}" function in "sessionConfig" read \`task.prompt\`, but task type ` +
               `"${taskType}" defines no \`prompt\` — write one, or build the command from the ` +
               `task's input instead.`,
           );
@@ -448,11 +543,8 @@ export class SessionHost {
     let exited: Promise<number>;
     try {
       exited = terminal.spawn(this.#pty!, {
-        ...this.#commandFor(entry, task),
-        cwd:
-          entry.cwd === undefined
-            ? this.#options.projectRoot
-            : resolve(this.#options.projectRoot, entry.cwd),
+        ...this.#commandFor(entry.command, task, "command"),
+        cwd: this.#cwdFor(entry),
         env: {
           ...process.env,
           ORCHID_URL: this.#orchidUrl,

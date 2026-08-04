@@ -19,7 +19,13 @@ import { buildTaskRegistry } from "../../pipelines/runtime.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
-import { createOrchidServer, type OrchidServer, type SessionTerminals } from "../server.js";
+import {
+  createOrchidServer,
+  type OrchidServer,
+  type SessionReopens,
+  type SessionTerminals,
+} from "../server.js";
+import type { ReopenRefusal } from "../../sessions/session-host.js";
 
 // A session host with one terminal, recording everything the endpoint forwards.
 class StubSessions implements SessionTerminals {
@@ -108,6 +114,7 @@ describe("GET /api/sessions", () => {
     const response = await fetch(`${base}/api/sessions`);
     expect(await response.json()).toEqual({
       sessions: [{ taskId: "task-1", taskType: "implement", status: "running" }],
+      reopenable: [],
     });
   });
 
@@ -116,10 +123,75 @@ describe("GET /api/sessions", () => {
     const barePort = await bare.listen(0);
     try {
       const response = await fetch(`http://127.0.0.1:${barePort}/api/sessions`);
-      expect(await response.json()).toEqual({ sessions: [] });
+      expect(await response.json()).toEqual({ sessions: [], reopenable: [] });
     } finally {
       await bare.close();
     }
+  });
+});
+
+// The reopen seam answered by hand: what is under test is the mapping of each
+// refusal to its status, not the host that decides them.
+class StubReopens implements SessionReopens {
+  reopened: string[] = [];
+  refusal: ReopenRefusal | undefined;
+
+  reopenableTypes() {
+    return ["implement"];
+  }
+  reopen(taskId: string) {
+    if (this.refusal !== undefined) return this.refusal;
+    this.reopened.push(taskId);
+    return undefined;
+  }
+}
+
+describe("POST /api/sessions/:taskId/reopen", () => {
+  let reopens: StubReopens;
+  let reopenBase: string;
+  let reopenServer: OrchidServer;
+
+  beforeEach(async () => {
+    reopens = new StubReopens();
+    reopenServer = createOrchidServer({ ...services, sessions: stub, reopens });
+    reopenBase = `http://127.0.0.1:${await reopenServer.listen(0)}`;
+  });
+
+  afterEach(async () => {
+    await reopenServer.close();
+  });
+
+  const reopen = (taskId = "task-1") =>
+    fetch(`${reopenBase}/api/sessions/${taskId}/reopen`, { method: "POST" });
+
+  test("lists the reopenable task types beside the snapshot", async () => {
+    const response = await fetch(`${reopenBase}/api/sessions`);
+    expect(await response.json()).toMatchObject({ reopenable: ["implement"] });
+  });
+
+  test("201 hands the task id to the host", async () => {
+    const response = await reopen();
+    expect(response.status).toBe(201);
+    expect(reopens.reopened).toEqual(["task-1"]);
+  });
+
+  test.each([
+    ["unknown-task", 404, "unknown_task"],
+    ["not-declared", 404, "not_reopenable"],
+    ["not-finished", 409, "run_not_finished"],
+    ["already-open", 409, "terminal_open"],
+    ["unavailable", 503, "shutting_down"],
+  ] as const)("a %s refusal answers %i %s", async (refusal, status, code) => {
+    reopens.refusal = refusal;
+    const response = await reopen();
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ error: { code } });
+  });
+
+  test("404s when the server was composed without the reopen seam", async () => {
+    const response = await fetch(`${base}/api/sessions/task-1/reopen`, { method: "POST" });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: { code: "not_reopenable" } });
   });
 });
 
