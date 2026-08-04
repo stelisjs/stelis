@@ -28,12 +28,9 @@ export interface SessionConfig {
   // What works the task. There is no `env` prop: a shell runs this, so a variable
   // is set the way it is typed (`ANTHROPIC_MODEL=opus claude -p …`).
   command: SessionCommand;
-  // How a finished run of this entry is reopened for a human — the command that
-  // reattaches to what the session left behind (`claude --resume` against the
-  // session id `command` assigned, a pager over a log). Unlike `command`, a
-  // written string runs exactly as written — nothing is appended; a function is
-  // handed the task the way a `command` function is. Absent, finished runs
-  // cannot be reopened.
+  // Reopens a finished run for a human (`claude --resume` against the session id
+  // `command` assigned). Unlike `command`, a written string runs exactly as
+  // written — nothing is appended.
   reopen?: SessionCommand;
 }
 
@@ -158,9 +155,8 @@ interface Session {
   entry: SessionConfig;
   health: SessionHealth;
   terminal: PtyTerminal;
-  // A terminal `reopen` spawned after the run's outcome. It works nothing, so it
-  // neither counts against the entry's capacity nor gets the completed-task
-  // wind-down: it is open for a human, and it closes when they close it.
+  // Spawned by `reopen` after the run's outcome: works nothing, holds no
+  // capacity, and is not wound down — it closes when the human closes it.
   reopened?: boolean;
   // When the session exited, while its state is being kept for reading.
   finishedAt?: number;
@@ -302,8 +298,6 @@ export class SessionHost {
     return session;
   }
 
-  // The task types whose entry declares `reopen` — what a dashboard gates its
-  // reopen action on.
   reopenableTypes(): string[] {
     return [...this.#byType.entries()]
       .filter(([, entry]) => entry.reopen !== undefined)
@@ -311,12 +305,10 @@ export class SessionHost {
   }
 
   /**
-   * Reopens a finished run: spawns its entry's `reopen` command in the run's
-   * session slot. A kept session's terminal is reused, so the reopened command
-   * appears under the scrollback of the run it revisits; after a prune or a
-   * restart a fresh terminal starts from the command echo alone. Returns why
+   * Spawns the entry's `reopen` command in the run's session slot, reusing a
+   * kept terminal so it appears under the run's own scrollback. Returns why
    * nothing was spawned, or undefined once it was — a spawn that then fails is
-   * an exited session, the same as anywhere else.
+   * an exited session like any other.
    */
   reopen(taskId: string): ReopenRefusal | undefined {
     const task = this.#options.taskBoard.get(taskId);
@@ -337,8 +329,7 @@ export class SessionHost {
     };
     this.#sessions.set(taskId, session);
 
-    // A kept terminal is already recorded; recording it again would double every
-    // chunk in the log.
+    // A kept terminal is already recorded; subscribing again would double the log.
     const { recordOutput } = this.#options;
     if (kept === undefined && recordOutput !== undefined) {
       terminal.subscribe((chunk) => recordOutput(taskId, chunk));

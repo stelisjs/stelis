@@ -50,8 +50,7 @@ export interface RunListProps {
   pipelines: readonly PipelineInstance[];
   // Live sessions, for the terminal an expanded row renders.
   sessions: readonly SessionHealth[];
-  // Task types whose `sessionConfig` entry declares a `reopen` command, gating
-  // the reopen action on finished runs.
+  // Task types whose `sessionConfig` entry declares a `reopen` command.
   reopenable: readonly string[];
   // A task-type substring narrowing the table. Lifted into `App` so the tasks
   // tab can send a task straight to its runs.
@@ -324,8 +323,7 @@ function Session({
   session?: SessionHealth;
   reopenable: boolean;
 }) {
-  // Reopen is for a finished run a task session worked — a human's claim has no
-  // session to reattach to — and only while no terminal is open on it.
+  // `session:` origins only: a human's claim has no session to reattach to.
   const reopen =
     reopenable &&
     isTerminal(task.status) &&
@@ -364,9 +362,8 @@ function Session({
   );
 }
 
-// Asks the server to spawn the entry's `reopen` command against this run. The
-// session poll is what brings the terminal up afterwards, so success here only
-// keeps the button disabled until the snapshot catches up and hides it.
+// The session poll is what brings the terminal up, so success only keeps the
+// button disabled until the snapshot catches up and hides it.
 function ReopenButton({ taskId }: { taskId: string }) {
   const client = useOrchidClient();
   const [busy, setBusy] = useState(false);

@@ -406,9 +406,7 @@ describe("SessionHost", () => {
     expect(host!.snapshot()).toHaveLength(1);
     expect(board.get(taskId)!.status).toBe("pending");
     expect(output(taskId)).toContain("never-claimed");
-    // The exit note: back out of the alternate screen and terminal modes reset,
-    // so a replaying viewer can scroll whatever the dead command left switched
-    // on, then how the run ended.
+    // The exit note: modes reset, so a replaying viewer can scroll again.
     expect(output(taskId)).toContain("\x1b[?1049l");
     expect(output(taskId)).toContain("\x1b[?1000;1002;1003;1006l");
     expect(output(taskId)).toContain("[exited: 4]");
@@ -438,9 +436,7 @@ describe("SessionHost", () => {
     // The run's own scrollback stays underneath what the reopen wrote.
     expect(output(taskId)).toContain("worked");
     expect(releases).toEqual([]);
-    // The marker lands twice — the command echo and the output — and no more:
-    // the kept terminal was already recorded, and recording it again would
-    // double every chunk.
+    // Twice — the command echo and the output; a re-subscribed terminal would double it.
     expect(recorded.join("").split(`revisit-${taskId}`)).toHaveLength(3);
   });
 
@@ -475,8 +471,8 @@ describe("SessionHost", () => {
     expect(host!.reopenableTypes()).toEqual(["implement"]);
     expect(host!.reopen("t-404")).toBe("unknown-task");
     expect(host!.reopen(plain)).toBe("not-declared");
-    // t-1 has not reached an outcome, and once it has, its session — still at
-    // its prompt inside the completion grace — is the open terminal already.
+    // Once t-1 completes, its session — inside the completion grace — is the
+    // open terminal already.
     expect(host!.reopen(taskId)).toBe("not-finished");
     board.claim(taskId, sessionOrigin(taskId));
     board.complete(taskId);

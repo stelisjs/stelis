@@ -1,3 +1,3 @@
-Comment only what is necessary and not obvious from the codebase.
+Comments: the default is zero. Before writing one, check every claim in it against the adjacent code — if the code already shows it, no comment. One line at most, unless the constraint genuinely cannot be expressed in code. A comment explains a constraint to the next reader; it never narrates the change to a reviewer, restates a flag or argument visible on the line, or tours a feature's effects elsewhere (that belongs in the README).
 Do not reference issues in the comments.
-For follow-up work, do not reference deleted code and abandoned decisions unless asked otherwise - always treat the code as something that people will read for the first time, rather than using it as a discussion platform.
+Do not reference deleted code and abandoned decisions unless asked otherwise - always treat the code as something that people will read for the first time, rather than using it as a discussion platform.

@@ -197,14 +197,11 @@ function echoOf({ command, args = [] }: ShellPtyOptions): string {
   return `\x1b[2m$ ${line.replaceAll("\n", "\r\n")}\x1b[0m\r\n`;
 }
 
-// A program killed mid-run leaves the terminal in whatever state it switched to,
-// and a terminal replaying the scrollback inherits it. Undone here so a finished
-// terminal stays readable: out of the alternate screen first — it has no
-// scrollback, so a viewer left there sees one frozen frame, while the normal
-// buffer underneath holds everything written before the program went full-screen
-// — then mouse tracking and friends, and how the run ended, dim like the echo.
-// The last full-screen frame is given up by that switch; it stays readable as
-// text wherever the recorded output goes.
+// A program killed mid-run leaves the terminal in whatever modes it switched on,
+// and a terminal replaying the scrollback inherits them — the alternate screen
+// above all, which has no scrollback and freezes a viewer on one frame. Leaving
+// it trades the final frame (still in the recorded output) for everything
+// written before it.
 function exitNoteOf(code: number): string {
   return (
     "\x1b[?1049l\x1b[?1000;1002;1003;1006l\x1b[?2004l\x1b[?1004l\x1b[?25h" +

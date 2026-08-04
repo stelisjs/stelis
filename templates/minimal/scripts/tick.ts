@@ -1,6 +1,3 @@
-// The clock: emits one `Tick` per run, numbered from the log's own history — a
-// script that exits after every tick keeps no count of its own.
-
 const url = process.env.ORCHID_URL ?? "http://localhost:1234";
 
 const past = await fetch(`${url}/api/events?types=Tick`);

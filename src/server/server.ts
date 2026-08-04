@@ -383,8 +383,8 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // One entry per session this process has spawned, live and finished alike.
   // Session state lives in the host's memory, like a pipeline's; a server
   // composed without one answers with an empty list, not a 404. `reopenable` is
-  // the task types whose entry declares `reopen` — per type, not per session,
-  // because a run stays reopenable after its session is pruned.
+  // per task type, not per session: a run stays reopenable after its session is
+  // pruned.
   app.get("/api/sessions", (_req, res) => {
     res.json({
       sessions: sessions?.snapshot() ?? [],
@@ -392,9 +392,8 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     });
   });
 
-  // Reopens a finished run's terminal with its entry's declared `reopen`
-  // command. 201 and done: the session lands in `GET /api/sessions` and its
-  // terminal on the socket, which is where the caller looks either way.
+  // 201 and done: the session lands in `GET /api/sessions` and its terminal on
+  // the socket, which is where the caller looks either way.
   app.post("/api/sessions/:taskId/reopen", (req, res) => {
     const taskId = req.params.taskId;
     const refusal = reopens === undefined ? "not-declared" : reopens.reopen(taskId);
@@ -698,8 +697,6 @@ function terminalTaskId(url: string): string | undefined {
   }
 }
 
-// Each refusal as the HTTP answer it is: not-there is a 404, wrong-moment a 409,
-// and a host that is shutting down a 503.
 function refusedReopen(refusal: ReopenRefusal): HttpError {
   switch (refusal) {
     case "unknown-task":

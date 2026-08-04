@@ -77,3 +77,25 @@ scripts/tick.ts       the clock — a cron script emitting one Tick per run
 ui/notes/             a React app: fold the log, emit events back, watch a session
 .claude/              `orchid …` pre-approved for a session
 ```
+
+The dashboard is a UI like any other — delete its `ui` entry in `config.ts` to run
+without it.
+
+## Reading the code
+
+- `tasks/tasks.ts` — a task's `prompt` is handed to the worker verbatim: anything it
+  should know, including how to report back, has to be written there.
+- `pipelines/noteOnTick.ts` — annotating `setup` with `PipelineSetup<typeof tasks>` types
+  each dispatch against its task's input schema, and the `tasks` injected into an action
+  dispatches inside that instance's scope, so the outcome finds its way back to the
+  machine.
+- `scripts/tick.ts` — the tick number comes from the log's own history: a script that
+  exits after every run keeps no count of its own.
+- `ui/notes/App.tsx` — the fold ties a task to its tick through the dispatch's
+  `correlationId`: a `Tick` starts the story and everything descending from it carries it.
+  The guards around `TaskSucceeded` exist because an `orchid ask` raised while working a
+  note completes against the same story too. Sessions are not in the log, so `useSessions`
+  polls `GET /api/sessions` — and a session outlives its task, which is why a finished
+  note still has a terminal to read.
+- `ui/notes/main.tsx` — under `orchid start` the server URL is injected; standalone
+  `vite` reads `VITE_ORCHID_URL` (default http://localhost:1234).
