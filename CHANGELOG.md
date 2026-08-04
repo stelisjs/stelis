@@ -11,6 +11,11 @@
   (`POST /api/crons/:type/run`).
 - A PTY now reports a signal death as `128 + signal` instead of node-pty's `0`, so a
   killed session or cron script never reads as a clean exit.
+- `emit` and `readEvents` from `event-orchid`: what a script outside the server writes and
+  reads the log with. They resolve the server themselves (`ORCHID_URL`, else the project's
+  `port`), stamp `origin: "script:<filename>"`, and type payloads from the event
+  definitions they are given — the `minimal` template's `tick` script no longer holds a
+  url or a cast.
 
 ## 0.1.0
 

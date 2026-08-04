@@ -62,9 +62,10 @@ stranded by a crash or a killed `orchid start`.
 The session is interactive: its terminal takes typing wherever it is shown, and
 `--permission-mode dontAsk` keeps the allowlisted tools running when nobody is there to
 answer a prompt. `--session-id` names the agent session after the task, and the entry's
-`reopen` is what that buys: a finished run's **reopen session** button on the dashboard
-runs `claude --resume <task-id>` in the run's terminal, and the whole conversation is
-back — readable, and yours to continue.
+`reopen` is what that buys: a finished run's **reopen session** button — on the dashboard,
+and in the `notes` popup once that session has exited — runs `claude --resume <task-id>`
+in the run's terminal, and the whole conversation is back — readable, and yours to
+continue.
 
 ## Layout
 
@@ -90,7 +91,9 @@ without it.
   dispatches inside that instance's scope, so the outcome finds its way back to the
   machine.
 - `scripts/tick.ts` — the tick number comes from the log's own history: a script that
-  exits after every run keeps no count of its own.
+  exits after every run keeps no count of its own. `readEvents` and `emit` find the server
+  themselves (`ORCHID_URL`, else this project's `port`) and type both sides against the
+  `Tick` definition, so the script names no url and parses no JSON.
 - `ui/notes/App.tsx` — the fold ties a task to its tick through the dispatch's
   `correlationId`: a `Tick` starts the story and everything descending from it carries it.
   The guards around `TaskSucceeded` exist because an `orchid ask` raised while working a

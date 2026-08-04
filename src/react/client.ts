@@ -6,25 +6,11 @@
 // Nothing here may import a server module that has runtime dependencies: this
 // file is bundled into the browser (see `tests/bundle.test.ts`).
 
+import { requestJson, reviveEnvelope, trimTrailingSlash } from "../client/http.js";
 import type { Envelope, PendingEvent } from "../event-store/event.js";
 import { SSE_CAUGHT_UP } from "../utils/sse.js";
 
-// What the server sends when a request is rejected. `details` carries the zod
-// issues behind an invalid payload or completion — the reason a form has
-// something to show the user.
-export class OrchidError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly details: unknown;
-
-  constructor(status: number, code: string, message: string, details?: unknown) {
-    super(message);
-    this.name = "OrchidError";
-    this.status = status;
-    this.code = code;
-    this.details = details;
-  }
-}
+export { OrchidError } from "../client/http.js";
 
 export interface OrchidSnapshot {
   // Every event seen so far, in log order. Append-only and mutated in place: a
@@ -66,7 +52,7 @@ export class OrchidClient {
   #flushing = false;
 
   constructor(options: OrchidClientOptions) {
-    this.url = options.url.replace(/\/+$/, "");
+    this.url = trimTrailingSlash(options.url);
     this.origin = options.app === undefined ? ANONYMOUS_UI_ORIGIN : `ui:${options.app}`;
   }
 
@@ -82,10 +68,13 @@ export class OrchidClient {
   }
 
   async emit(pending: PendingEvent, options: { origin?: string } = {}): Promise<Envelope> {
-    const envelope = await this.#post<Envelope>("/api/events", {
-      type: pending.type,
-      payload: pending.payload,
-      origin: options.origin ?? this.origin,
+    const envelope = await requestJson<Envelope>(this.url, "/api/events", {
+      method: "POST",
+      body: JSON.stringify({
+        type: pending.type,
+        payload: pending.payload,
+        origin: options.origin ?? this.origin,
+      }),
     });
     return reviveEnvelope(envelope);
   }
@@ -93,7 +82,10 @@ export class OrchidClient {
   // Completing a task, which is how a UI answers an ask: `emit` refuses
   // lifecycle events by design, so this is the write path for one.
   succeed(taskId: string, data: Record<string, unknown> = {}): Promise<{ orphaned: boolean }> {
-    return this.#post(`/api/tasks/${encodeURIComponent(taskId)}/success`, { data });
+    return requestJson(this.url, `/api/tasks/${encodeURIComponent(taskId)}/success`, {
+      method: "POST",
+      body: JSON.stringify({ data }),
+    });
   }
 
   // Drops the connection, keeping the log already folded. Not terminal: a later
@@ -142,33 +134,6 @@ export class OrchidClient {
     return { events: this.#events, catchingUp: this.#catchingUp };
   }
 
-  async #post<T>(path: string, body: unknown): Promise<T> {
-    const response = await fetch(`${this.url}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const parsed: unknown = await response.json().catch(() => undefined);
-    if (!response.ok) {
-      const { code, message, details } =
-        (parsed as { error?: { code?: string; message?: string; details?: unknown } } | undefined)
-          ?.error ?? {};
-      throw new OrchidError(
-        response.status,
-        code ?? "unknown",
-        message ?? `Request to ${path} failed with status ${response.status}.`,
-        details,
-      );
-    }
-    return parsed as T;
-  }
-}
-
-// `timestamp` crosses as an ISO string; the envelope type says Date, and a
-// reducer comparing timestamps would otherwise be comparing strings.
-function reviveEnvelope(event: Envelope): Envelope {
-  event.timestamp = new Date(event.timestamp);
-  return event;
 }
 
 // A frame where there is one, a microtask where there is not (Node, and any

@@ -1,0 +1,141 @@
+// What a script outside the server needs of it: append an event, read the ones
+// already there. No url, no JSON, no envelope shape — a cron script or a hook
+// defines the event and Orchid's own definitions type it.
+
+import { basename } from "node:path";
+import type { z } from "zod";
+import { DEFAULT_PORT, loadConfig } from "../config/config.js";
+import type { Envelope, EventDef, PendingEvent } from "../event-store/event.js";
+import {
+  OrchidError,
+  requestJson,
+  reviveEnvelope,
+  trimTrailingSlash,
+  type JsonRequestOptions,
+} from "./http.js";
+
+/**
+ * Where a script sends its requests: `ORCHID_URL` — injected into every cron
+ * script and task session — then the port the project's own config serves on,
+ * then the default. The same order `orchid` itself resolves in, minus the flag.
+ */
+export async function resolveOrchidUrl(cwd = process.cwd()): Promise<string> {
+  if (process.env.ORCHID_URL) return trimTrailingSlash(process.env.ORCHID_URL);
+  let port = DEFAULT_PORT;
+  try {
+    port = (await loadConfig(cwd)).config.port;
+  } catch {
+    // No config here, or one that does not load — the script is being run
+    // outside a project, which the default covers.
+  }
+  return `http://localhost:${port}`;
+}
+
+// The origin an emit carries when the script names none: the file it came from,
+// the way a UI's is the app it came from.
+function scriptOrigin(): string {
+  const entry = process.argv[1];
+  return entry === undefined || entry === "" ? "script" : `script:${basename(entry)}`;
+}
+
+export interface EmitOptions {
+  // Names this script in the `origin` of what it emits. Defaults to
+  // `script:<filename>`.
+  origin?: string;
+  // The server to talk to, in place of the resolved one.
+  url?: string;
+}
+
+/**
+ * Appends one event. The type must be in the project's registry and the payload
+ * must validate, so the safe way to build the argument is the event definition's
+ * own `create`:
+ *
+ * ```ts
+ * await emit(Tick.create({ n }));
+ * ```
+ *
+ * Rejects with an `OrchidError` whose `details` are the zod issues when the
+ * server refuses it.
+ */
+export async function emit<Payload>(
+  event: PendingEvent<Payload>,
+  options: EmitOptions = {},
+): Promise<Envelope<Payload>> {
+  // Encoded before the request, so a payload that cannot be serialised is
+  // reported as the caller's bug rather than as a server that is not up.
+  const body = JSON.stringify({
+    type: event.type,
+    payload: event.payload,
+    origin: options.origin ?? scriptOrigin(),
+  });
+  const envelope = await request<Envelope<Payload>>(await serverUrl(options.url), "/api/events", {
+    method: "POST",
+    body,
+  });
+  return reviveEnvelope(envelope);
+}
+
+// An event to read, named either by its definition — which types the payloads
+// that come back — or by its type alone.
+export type EventSelector = EventDef | string;
+
+type SelectedPayload<Selector> =
+  Selector extends EventDef<string, infer Schema extends z.ZodType> ? z.infer<Schema> : unknown;
+
+export interface ReadEventsOptions {
+  // Reads what came after this log position — exclusive, so the default 0 is the
+  // whole history and a resumed read passes the position it stopped at.
+  from?: number;
+  url?: string;
+}
+
+/**
+ * Reads history as an array — the log up to the moment of the call, filtered to
+ * `types`. A script that keeps no state of its own folds this instead:
+ *
+ * ```ts
+ * const ticks = await readEvents(Tick);
+ * const n = (ticks.at(-1)?.payload.n ?? 0) + 1;
+ * ```
+ *
+ * Passing definitions rather than names is what types `payload`; passing none
+ * reads every type.
+ */
+export async function readEvents<const Selector extends EventSelector>(
+  types?: Selector | readonly Selector[],
+  options: ReadEventsOptions = {},
+): Promise<Envelope<SelectedPayload<Selector>>[]> {
+  const query = new URLSearchParams();
+  if (options.from !== undefined) query.set("from", String(options.from));
+  for (const selector of types === undefined ? [] : [types].flat()) {
+    query.append("types", typeof selector === "string" ? selector : selector.name);
+  }
+  const suffix = query.size === 0 ? "" : `?${query.toString()}`;
+  const { events } = await request<{ events: Envelope<SelectedPayload<Selector>>[] }>(
+    await serverUrl(options.url),
+    `/api/events${suffix}`,
+  );
+  return events.map((event) => reviveEnvelope(event));
+}
+
+// An override is trimmed like the resolved url is: a base ending in a slash
+// would join into `//api/events`, which the server answers 404 for.
+async function serverUrl(override: string | undefined): Promise<string> {
+  return override === undefined ? await resolveOrchidUrl() : trimTrailingSlash(override);
+}
+
+// A server that never answered is the failure a script hits most — a project
+// whose `orchid start` is not running — and fetch calls that a TypeError.
+async function request<T>(url: string, path: string, options?: JsonRequestOptions): Promise<T> {
+  try {
+    return await requestJson<T>(url, path, options);
+  } catch (err) {
+    if (err instanceof OrchidError) throw err;
+    throw new Error(
+      `Cannot reach the Orchid server at ${url}. Is \`orchid start\` running? ` +
+        `Point elsewhere with ORCHID_URL.`,
+      { cause: err },
+    );
+  }
+}

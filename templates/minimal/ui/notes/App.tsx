@@ -47,12 +47,22 @@ function notes(state: State, e: Envelope): State {
 
 interface Session {
   taskId: string;
+  taskType: string;
   status: "running" | "exited";
 }
 
-function useSessions(): Session[] {
+// `reopenable` is the task types whose `sessionConfig` entry declares a `reopen`
+// command — the rest have no session to bring back.
+interface Sessions {
+  sessions: Session[];
+  reopenable: string[];
+}
+
+const noSessions: Sessions = { sessions: [], reopenable: [] };
+
+function useSessions(): Sessions {
   const client = useOrchidClient();
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const [snapshot, setSnapshot] = useState<Sessions>(noSessions);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,8 +71,7 @@ function useSessions(): Session[] {
         const response = await fetch(`${client.url}/api/sessions`, {
           signal: controller.signal,
         });
-        const body = (await response.json()) as { sessions: Session[] };
-        setSessions(body.sessions);
+        setSnapshot((await response.json()) as Sessions);
       } catch {
         // Keep the last answer; the next poll is a second away.
       }
@@ -76,12 +85,12 @@ function useSessions(): Session[] {
     };
   }, [client]);
 
-  return sessions;
+  return snapshot;
 }
 
 export function App() {
   const { state, catchingUp } = useProjection(notes, initial);
-  const sessions = useSessions();
+  const { sessions, reopenable } = useSessions();
   const { emit } = useOrchid();
   const [watching, setWatching] = useState<string>();
   const next = Math.max(0, ...state.notes.map((note) => note.n)) + 1;
@@ -110,24 +119,54 @@ export function App() {
         })}
       </ul>
       {watched !== undefined ? (
-        <TerminalPopup session={watched} onClose={() => setWatching(undefined)} />
+        <TerminalPopup
+          session={watched}
+          reopenable={reopenable.includes(watched.taskType)}
+          onClose={() => setWatching(undefined)}
+        />
       ) : null}
     </main>
   );
 }
 
-function TerminalPopup({ session, onClose }: { session: Session; onClose(): void }) {
+function TerminalPopup({
+  session,
+  reopenable,
+  onClose,
+}: {
+  session: Session;
+  reopenable: boolean;
+  onClose(): void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const client = useOrchidClient();
+  const [error, setError] = useState<string>();
 
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
 
+  // The poll is what brings the terminal back up, a second later, with the
+  // resumed conversation in it.
+  const reopen = async () => {
+    const path = `/api/sessions/${encodeURIComponent(session.taskId)}/reopen`;
+    try {
+      const response = await fetch(`${client.url}${path}`, { method: "POST" });
+      setError(response.ok ? undefined : `reopen refused — ${response.status}`);
+    } catch {
+      setError("reopen failed — is the server up?");
+    }
+  };
+
   return (
     <dialog ref={dialog} onClose={onClose}>
       <header>
         session for {session.taskId} — {session.status}
+        {session.status === "exited" && reopenable ? (
+          <button onClick={() => void reopen()}>reopen session</button>
+        ) : null}
         <button onClick={() => dialog.current?.close()}>close</button>
+        {error !== undefined ? <span>{error}</span> : null}
       </header>
       <SessionTerminal taskId={session.taskId} running={session.status === "running"} />
     </dialog>

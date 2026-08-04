@@ -2,7 +2,8 @@
 // failure is reported, and the exit codes a caller (an agent, a script) reads.
 
 import { readFileSync } from "node:fs";
-import { loadConfig, DEFAULT_PORT } from "../config/config.js";
+import { trimTrailingSlash } from "../client/http.js";
+import { resolveOrchidUrl } from "../client/orchid-api.js";
 
 // The version of orchid that is running: what `--version` prints, and what a
 // scaffolded project depends on.
@@ -40,20 +41,8 @@ export async function resolveBaseUrl(
   flag: string | undefined,
   cwd = process.cwd(),
 ): Promise<string> {
-  if (flag !== undefined) return trimSlash(flag);
-  if (process.env.ORCHID_URL) return trimSlash(process.env.ORCHID_URL);
-  let port = DEFAULT_PORT;
-  try {
-    port = (await loadConfig(cwd)).config.port;
-  } catch {
-    // No config here, or one that does not load — the command is being run
-    // outside a project, which the default covers.
-  }
-  return `http://localhost:${port}`;
-}
-
-function trimSlash(url: string): string {
-  return url.replace(/\/+$/, "");
+  if (flag !== undefined) return trimTrailingSlash(flag);
+  return await resolveOrchidUrl(cwd);
 }
 
 // The error envelope every non-2xx response from the server carries (see

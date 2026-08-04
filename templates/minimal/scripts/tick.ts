@@ -1,19 +1,9 @@
-const url = process.env.ORCHID_URL ?? "http://localhost:1234";
+import { emit, readEvents } from "event-orchid";
+import { Tick } from "../events/events.ts";
 
-const past = await fetch(`${url}/api/events?types=Tick`);
-if (!past.ok) {
-  throw new Error(`Reading Tick history failed: ${past.status} ${await past.text()}`);
-}
-const { events } = (await past.json()) as { events: { payload: { n: number } }[] };
-const n = (events.at(-1)?.payload.n ?? 0) + 1;
+const ticks = await readEvents(Tick);
+const n = (ticks.at(-1)?.payload.n ?? 0) + 1;
 
-const emitted = await fetch(`${url}/api/events`, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ type: "Tick", payload: { n }, origin: "timer" }),
-});
-if (!emitted.ok) {
-  throw new Error(`Emitting Tick ${n} failed: ${emitted.status} ${await emitted.text()}`);
-}
+await emit(Tick.create({ n }));
 
 console.log(`Tick ${n}`);

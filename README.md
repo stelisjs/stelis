@@ -247,8 +247,8 @@ Each matching minute dispatches a fresh run of the entry's type, claims it under
 config itself does, through Node's native type stripping. The exit code is the outcome:
 0 records `orchid.TaskSucceeded`, anything else `orchid.TaskFailed`, either way with
 `{ exitCode }` in its data. The script needs no orchid awareness at all — no claim, no
-CLI — though `ORCHID_URL` and `ORCHID_TASK_ID` are in its environment for one that wants
-to talk to the API.
+CLI — though `ORCHID_URL` and `ORCHID_TASK_ID` are in its environment, and a script that
+does want to reach the log has [`emit` and `readEvents`](#emitting-from-a-script) for it.
 
 On the dashboard the **schedules tab** lists each entry with its expression, script, next
 fire and run count. A cron type is also a row on the **tasks tab**, where opening it shows
@@ -408,6 +408,33 @@ The loop never exits on its own — an empty poll just means "nothing yet". The 
 the scheduler, having started it and being able to stop it; the claiming, working, asking
 and reporting are hands-off.
 
+## Emitting from a script
+
+Anything outside the server — a cron entry's script, a git hook, a one-off — reaches the log
+through two functions rather than through `fetch`:
+
+```ts
+import { emit, readEvents } from "event-orchid";
+import { Tick } from "../events/events.ts";
+
+const ticks = await readEvents(Tick); // payload is typed { n: number }
+await emit(Tick.create({ n: (ticks.at(-1)?.payload.n ?? 0) + 1 }));
+```
+
+Neither takes a url. Both resolve one the way the CLI does: `ORCHID_URL` — injected into
+every cron script and task session — then the project's own `port`, then the default. Pass
+`{ url }` to override it. An emit carries `origin: "script:<filename>"` unless `{ origin }`
+says otherwise, so the log records which script wrote an event, and `create` validates the
+payload before it leaves the script. A server that refuses one rejects with an `OrchidError`
+carrying its `code` and, for a payload the registry rejects, the zod issues in `details`; a
+server that is not up rejects saying which url it tried.
+
+`readEvents` reads history as an array: the whole log, or the types named — one definition,
+several, or a bare type name, which comes back typed `unknown`. `{ from }` reads only what
+came after that log position, so a script resuming where it stopped passes the last position
+it saw. It is one read and not a subscription: live events reach a UI through `useProjection`
+and anything else through the SSE stream.
+
 ## Terminals in a UI you write
 
 The terminal behind a task is not the dashboard's to keep — a project's own `ui` entry
@@ -508,8 +535,10 @@ A task no session ever ran for is not a failure: it says so and exits 0. See
 **Which server.** `--server`, else `ORCHID_URL`, else the port the project's `config.ts`
 declares.
 
-There is no `orchid emit`. The CLI is surface an agent can see, and a generic emit would let
-one fake an outcome.
+There is no `orchid emit`. The CLI is the surface an agent's allowlisted shell sees, and a
+generic emit among those commands would let one fake an outcome; a script writes by importing
+[`emit`](#emitting-from-a-script) instead. Neither is a security boundary — the port itself
+is unauthenticated, see [Limitations](#limitations).
 
 ## HTTP API
 
@@ -559,8 +588,8 @@ Deliberate v0 exclusions:
   flagged orphaned so a human can re-trigger.
 - **No global `maxWorkers`.** Capacity is per `sessionConfig` entry (`maxConcurrent`), and a
   task type no entry names is still the human's to pick up.
-- **No `orchid emit`.** The agent-reachable surface stays narrow: UIs emit over HTTP, agents
-  complete tasks.
+- **No `orchid emit`.** The command surface an agent is given stays narrow: UIs and scripts
+  emit over HTTP, agents complete tasks.
 - **No checkpointed subscriptions, no migrations tooling, no SSR UIs.**
 
 One behavioural limitation beyond that list, because it shows up in the dashboard: **an ask
