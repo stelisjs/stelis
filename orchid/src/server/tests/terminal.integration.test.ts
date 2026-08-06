@@ -5,12 +5,8 @@
 // The store is in memory: what is under test is the HTTP surface, not the log.
 
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import WebSocket from "ws";
-import { CheckpointService } from "../../checkpoints/checkpoint-service.js";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { orchidEvents } from "../../orchidEvents.js";
@@ -64,7 +60,7 @@ let base: string;
 // without a PTY host — can be stood up from the same pieces.
 let services: Pick<
   Parameters<typeof createOrchidServer>[0],
-  "log" | "events" | "pipelineRouter" | "taskService" | "checkpoints"
+  "log" | "events" | "pipelineRouter" | "taskService"
 >;
 
 beforeEach(async () => {
@@ -78,7 +74,6 @@ beforeEach(async () => {
     events: buildEventRegistry(orchidEvents),
     pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
-    checkpoints: new CheckpointService({ log, taskBoard, projectRoot: mkdtempSync(join(tmpdir(), "orchid-terminal-srv-")) }),
   };
   stub = new StubSessions();
   server = createOrchidServer({ ...services, sessions: stub });

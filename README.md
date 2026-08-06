@@ -32,12 +32,25 @@ with no privileged surface.
   works on any supported Node.
 - Postgres. The templates ship a `docker-compose.yml` with one.
 
+## Install
+
+The package is `event-orchid`; the command it installs is `orchid`.
+
+```bash
+npm install -g event-orchid     # or: pnpm add -g event-orchid
+orchid --version
+```
+
+Install it globally. Scaffolding happens before a project exists, and the agent-facing
+commands (`orchid claim`, `orchid success`, …) run from the checkout the work is in, not
+from the project directory — both need `orchid` on your PATH. A scaffolded project also
+depends on `event-orchid`, so `pnpm orchid …` inside it runs that project's pinned
+version; when the two disagree, the project's is the one that matches its `config.ts`.
+
 ## Quickstart
 
 ```bash
-# the binary is `orchid`, so name it as well as the package
-npx --package event-orchid orchid create my-project
-# or: pnpm --package=event-orchid dlx orchid create my-project
+orchid create my-project
 cd my-project
 pnpm install
 docker compose up -d                      # postgres, for the event log
@@ -94,7 +107,7 @@ dashboard. One task, one session, one terminal.
 sessionConfig: [
   {
     types: ["implement", "review"], // built-in `orchid.*` types are never eligible
-    cwd: "../the-repo", // where the session runs: git context and checkpoints
+    cwd: "../the-repo", // where the session runs: decides the git context
     maxConcurrent: 3, // pending tasks beyond it wait, oldest first
     command: "./work-on-task --model opus", // required; the task id is appended to it
   },
@@ -145,8 +158,8 @@ command: (task) =>
 
 `shellQuote` (exported by `event-orchid`) makes a value one shell word, which a prompt has
 to be — it is prose, with quotes and newlines in it. A command that wants the task marked
-as being worked, and a checkpoint to measure its outcome against, claims first:
-`orchid claim ${task.taskId} > /dev/null && claude -p …`. Nothing else claims for it.
+as being worked claims first: `orchid claim ${task.taskId} > /dev/null && claude -p …`.
+Nothing else claims for it.
 
 A function that throws, or returns anything but a non-empty string, costs that one task its
 session: the failure is logged and the task stays pending for a human, as any command that
@@ -154,9 +167,8 @@ cannot spawn does.
 
 A session lasts as long as its task. Once the task reaches an outcome the host closes the
 session — an interactive agent goes back to its prompt after reporting rather than
-exiting, and the entry's capacity has to come back — with a grace first, because
-`orchid success` uploads its completion checkpoint after the append that records the
-outcome. The PTY is all that goes: the session stays on `GET /api/sessions` as `exited`
+exiting, and the entry's capacity has to come back — with a grace first, because an agent
+may still be writing its closing summary. The PTY is all that goes: the session stays on `GET /api/sessions` as `exited`
 with its scrollback intact, and the last 20 finished sessions are kept to read.
 
 A session runs once. There is no restart policy: a session that exits leaving its task
@@ -342,7 +354,7 @@ The product story: a GitHub issue becomes a branch, the branch is rebased, linte
 by agent sessions a human launches, and it comes out ready for review.
 
 ```bash
-npx --package event-orchid orchid create my-workflow --template dev-workflow
+orchid create my-workflow --template dev-workflow
 cd my-workflow
 pnpm install
 docker compose up -d
@@ -495,11 +507,11 @@ orchid create <name> [--template minimal|dev-workflow]   scaffold (default: mini
 orchid start                                             run the composed server
 
 # agent-facing (HTTP to config.port)
-orchid claim [task-id] [--type t] [--<field> value ...] [--no-git-context] [--code-checkpoint[=false]]
+orchid claim [task-id] [--type t] [--<field> value ...] [--no-git-context]
 orchid ask --task <id> --q <key>="question" [--q ...]
 orchid wait <ask-id>
-orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]
-orchid fail    --task <id> [--data '{...}'] [--code-checkpoint[=false]]
+orchid success --task <id> [--data '{...}']
+orchid fail    --task <id> [--data '{...}']
 
 # human-facing
 orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]
@@ -519,13 +531,6 @@ remote) and `branch` (current branch) as filters; `--no-git-context` turns that 
 explicit flag conflicting with an inferred value is a hard error, never a silent override.
 Inferred filters only exclude tasks whose input declares the field with a different value,
 so task types without repo fields still match.
-
-**Code checkpoints.** `--code-checkpoint` is on by default inside a git repository, and
-inapplicable outside one or for system tasks. At claim the CLI records `baseSha` and the
-already-dirty files; at success/fail it records the commits since and every changed file's
-before/after contents. The server stores them under `.changes/<task-id>/` and serves them at
-`/changes/…`, so a UI can show a diff without git access. A checkpointing failure is a
-warning, never the command's own failure.
 
 **Session logs.** `orchid logs <task-id>` prints what the task session working that task
 wrote — from Postgres, so it works for a session that ended in an earlier `orchid start`.
@@ -558,8 +563,6 @@ tool.
 | GET    | `/api/tasks/:id/wait`       | long-poll a task's outcome; `204` means "ask again"                                          |
 | POST   | `/api/tasks/:id/success`    | complete through the task's `onSuccess` event                                                |
 | POST   | `/api/tasks/:id/fail`       | complete through `onFail`                                                                    |
-| POST   | `/api/tasks/:id/checkpoint` | multipart upload of a code checkpoint's file contents                                        |
-| GET    | `/api/tasks/:id/checkpoint` | the claim-phase checkpoint, for a worker that no longer has its `baseSha`                     |
 | GET    | `/api/pipelines`            | pipeline instances and their machine state (memory, not the log)                             |
 | GET    | `/api/sessions`             | task session health (memory, not the log)                                                    |
 | GET    | `/api/crons`                | the declared schedules, each with its next fire and any run in flight                        |
@@ -567,7 +570,6 @@ tool.
 | WS     | `/api/sessions/:taskId/terminal` | the session's terminal: scrollback, then live output; input and resize back              |
 | GET    | `/api/tasks/:id/logs`       | `{ chunks }` — what the task's session wrote, recorded in Postgres and outliving the session  |
 | GET    | `/api/logs`                 | `{ logs }` — which tasks have a recorded log, newest first (`?task=` substring)               |
-| GET    | `/changes/…`                | the checkpointed file contents a checkpoint event refers to                                  |
 
 Completion is accepted from any non-terminal state — claiming is bookkeeping, not a gate.
 The outcome payload is `{ ...task.input, ...data }` validated against the outcome event's

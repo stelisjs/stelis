@@ -3,13 +3,9 @@
 // The fixture app against a real server: real SSE frames off a real log, real
 // appends, real validation failures. Everything the unit tests fake.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { Pool } from "pg";
 import { z } from "zod";
-import { CheckpointService } from "../../checkpoints/checkpoint-service.js";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
@@ -35,7 +31,6 @@ const connectionString =
   process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid";
 
 const pool = new Pool({ connectionString });
-const tmp = join(tmpdir(), "orchid-react-");
 
 const ItemAdded = event(ITEM_ADDED, z.object({ name: z.string() }));
 const Renamed = event("Renamed", z.object({ name: z.string(), to: z.string() }));
@@ -95,7 +90,6 @@ beforeEach(async () => {
     events: registry,
     pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry }),
-    checkpoints: new CheckpointService({ log, taskBoard, projectRoot: mkdtempSync(tmp) }),
     heartbeatMs: 50,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;

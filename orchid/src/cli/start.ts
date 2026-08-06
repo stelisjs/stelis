@@ -3,7 +3,6 @@
 // takes it all down again on a signal.
 
 import { Pool } from "pg";
-import { CheckpointService } from "../checkpoints/checkpoint-service.js";
 import { assertSingleOrchidCopy, loadConfig, ConfigError } from "../config/config.js";
 import {
   CronHost,
@@ -114,10 +113,6 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     await pipelineRouter.start();
     started.push(() => pipelineRouter.stop());
 
-    // `cwd` is the orchid project root — it is where `loadConfig` just found the
-    // config — so `.changes/` lands beside it.
-    const checkpoints = new CheckpointService({ log, taskBoard, projectRoot: cwd });
-
     // One PTY per dispatched task of a type `sessionConfig` declares. A release
     // is a lifecycle event like any other, so it goes on the log from here.
     const sessionHost = new SessionHost({
@@ -183,7 +178,6 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       events,
       pipelineRouter,
       taskService,
-      checkpoints,
       sessions: combineTerminals([sessionHost, cronHost]),
       reopens: sessionHost,
       crons: cronHost,

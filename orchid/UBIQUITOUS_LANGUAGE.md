@@ -39,8 +39,6 @@
 | **Outcome event**    | The user-defined Event a Task emits on completion                                              | Callback event        |
 | **Agent session**    | An external LLM session working a claimed Task, reporting back through the CLI. Outlives orchid restarts when a human hosts it; a Task session's does not | Bot, worker           |
 | **Orphaned outcome** | An Outcome whose Pipeline instance no longer exists; the work is kept, a human re-triggers     | Lost result           |
-| **Code checkpoint**  | The before/after snapshot of a Target repository's changed files tied to a Task                | Diff, snapshot        |
-| **Base SHA**         | The commit a Task's Code checkpoints are measured from — HEAD at Claim time                    | Start commit          |
 
 ## Orchestration & periphery
 
@@ -58,7 +56,7 @@
 | **UI**                | A browser Participant: a Projection with views that can also emit Events       | Frontend, app           |
 | **Dashboard**         | The built-in UI shipped with orchid; declared in config like any other UI      | Admin panel             |
 | **Orchid project**    | The directory holding config, events, tasks, pipelines, and UIs                | Repo (unqualified)      |
-| **Target repository** | The git repository an Agent session works in, measured by Code checkpoints     | Repo (unqualified)      |
+| **Target repository** | The git repository an Agent session works in                                   | Repo (unqualified)      |
 | **Template**          | A scaffolded starter project (`minimal`, `dev-workflow`)                       | Example, boilerplate    |
 
 ## Relationships
@@ -75,7 +73,6 @@
 - A **Task session** hosts one **Agent session** on exactly one **Task**; the Task's **Outcome** closes the session, and a Task it leaves claimed with no Outcome is released back to pending
 - A **Task session**'s output is recorded as the **Task log** of the Task it works; the log survives the session, so a Task worked in an earlier `orchid start` can still be read
 - A **Cron script** dispatches one **Run** per matching minute — skipped while its previous Run is open, never queued — and that Run's terminal and **Task log** read like any Task session's; a Run a restart interrupts is failed, never released
-- A **Code checkpoint** belongs to exactly one **Task** and one **Target repository**, in phases (claim, success/fail) measured from its **Base SHA**
 - A **Pipeline instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
 - The **Log** is history to replay; the **Bus** is live delivery — nothing is delivered *from* the Log
 
@@ -85,10 +82,6 @@
 >
 > **Domain expert:** "No. The **Pipeline instance** dies — that's deliberate — but the **Task** survives, because its lifecycle is **System events** in the **Log**. When the agent later reports its **Outcome**, the **Outcome event** lands as an **orphaned outcome** and the dashboard flags it for a human to re-trigger."
 >
-> **Dev:** "And how does a **UI** show what the agent changed, without git access?"
->
-> **Domain expert:** "Through **Code checkpoints**. At **Claim** we record the **Base SHA** and the already-dirty files of the **Target repository**; at the **Outcome** we record commits and after-versions. The **UI** folds those **System events** in its **Projection** and fetches the file contents by reference."
->
 > **Dev:** "So the dashboard has special access to all this?"
 >
 > **Domain expert:** "None. The **Dashboard** is a **UI** like any other — same **Projection** over the same stream, same emit path. The only difference is where its code ships from."
@@ -97,7 +90,7 @@
 
 - **"worker"** was used for the unifying concept but also looms in future scheduling vocabulary (`maxWorkers`, auto-spawned workers). Canonical term for the unifying concept: **Participant**. Reserve *worker* for the future scheduling feature.
 - **"event"** is overloaded across layers: an orchid **Event** (in the Log) versus an xstate *machine event* (what a Pipeline's machine receives). They meet — a forwarded Event becomes a machine event with the same name — but they are different objects. Say **Event** for the Log's, "machine event" when speaking xstate.
-- **"repo"** meant two different directories in the code-checkpoint discussion: the **Orchid project** (where config and `.changes/` live) and the **Target repository** (where the agent works). Always qualify.
+- **"repo"** meant two different directories: the **Orchid project** (where config lives) and the **Target repository** (where the agent works). Always qualify.
 - **"dispatch"** originally suggested command-bus vocabulary ("fire-and-forget command dispatch" in the first sketch). There are no commands in orchid — dispatching is just *calling a Task*, which records a pending work item. Avoid "command" entirely.
 - **"Story"** was coined mid-design and never explicitly ratified — it names the correlation group well, but if it doesn't stick, "correlation group" is the fallback.
 - **"run"** unqualified could mean a **Run** (one dispatched execution of a Task) or the informal "one run through the system" that **Story** names. Say **Run** only for the Task execution; a Story typically spans several Runs. The code still keys a Run by its task id and folds it as task state — the split is vocabulary-first.

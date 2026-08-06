@@ -1,8 +1,6 @@
 // A project whose `chore` tasks get a task session each. Port and db come from
 // the environment so the test can bind an ephemeral port and point at its own
-// Postgres. Checkpoints are off in the claim: this fixture lives inside orchid's
-// own checkout, and uploading that working tree per claim is a long wait for
-// something no test here reads.
+// Postgres.
 import { z } from "zod";
 import { event, shellQuote, task, type OrchidConfig } from "event-orchid";
 
@@ -39,8 +37,7 @@ export default {
       // origin; `exec` puts the agent in the shell's place, so shutdown's SIGTERM
       // reaches it rather than a shell that would swallow it.
       command: (task) =>
-        `orchid claim ${task.taskId} --code-checkpoint=false && ` +
-        `exec claude ${shellQuote(task.prompt)}`,
+        `orchid claim ${task.taskId} && exec claude ${shellQuote(task.prompt)}`,
     },
   ],
 } satisfies OrchidConfig;

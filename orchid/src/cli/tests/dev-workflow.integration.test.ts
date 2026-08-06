@@ -7,7 +7,7 @@
 // template's own participants (see `test/fixtures/dev-workflow-project`).
 
 import { execFile } from "node:child_process";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,8 +50,8 @@ const REPO = "web";
 const BRANCH = "feat-7";
 
 let pool!: Pool;
-// A directory in no git repository: a command run here infers nothing and takes
-// no code checkpoints, which is every step but the one that is about them.
+// A directory in no git repository: a command run here infers nothing, which
+// is every step but the one that is about the git context.
 let neutralDir!: string;
 let server: StartedCli | undefined;
 
@@ -144,8 +144,7 @@ afterAll(async () => {
 });
 
 // A checkout the lint step is worked in: the remote and branch the task's input
-// names, so `orchid claim` infers its way to that task, and a dirty file so the
-// code checkpoints have something to capture.
+// names, so `orchid claim` infers its way to that task.
 async function workedCheckout(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "orchid-worked-"));
   await run("git", ["init", "--initial-branch", BRANCH], { cwd: dir });
@@ -157,7 +156,6 @@ async function workedCheckout(): Promise<string> {
     ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "--allow-empty", "-m", "init"],
     { cwd: dir },
   );
-  await writeFile(join(dir, "retry.ts"), "export const attempts = 3;\n");
   return dir;
 }
 
@@ -220,7 +218,7 @@ describe("integration: the dev-workflow template", () => {
 
     // ── linting ───────────────────────────────────────────────────────────────
     // Worked from a real checkout, so this step also proves the claim infers its
-    // way to the task and the code checkpoints capture what changed.
+    // way to the task.
     const lintId = await pendingTask("lint");
     const checkout = await workedCheckout();
     const claimed = await orchid(["claim"], checkout);

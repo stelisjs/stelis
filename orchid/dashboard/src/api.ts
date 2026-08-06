@@ -178,19 +178,6 @@ export function useTaskLog(taskId: string): TaskLog {
   return state;
 }
 
-// A checkpoint's captured file contents. A ref the checkpoint does not carry —
-// a file that did not exist on that side — is the empty string.
-export async function fetchContents(
-  baseUrl: string,
-  ref: string | undefined,
-  signal: AbortSignal,
-): Promise<string> {
-  if (ref === undefined) return "";
-  const response = await fetch(`${baseUrl}${ref}`, { signal });
-  if (!response.ok) throw new Error(`${ref}: ${response.status} ${response.statusText}`);
-  return await response.text();
-}
-
 export function reason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

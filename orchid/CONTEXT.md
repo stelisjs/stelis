@@ -45,7 +45,7 @@ _Avoid_: loading, syncing
 
 **System event**:
 An Event emitted by the framework itself (reserved `orchid.*` namespace) recording
-lifecycle facts such as task transitions and code checkpoints.
+lifecycle facts such as task transitions.
 _Avoid_: internal event, meta event
 
 ### Lineage
@@ -123,13 +123,6 @@ _Avoid_: bot, worker
 **Orphaned outcome**:
 An Outcome whose Pipeline instance no longer exists (it died in a restart). The work is
 kept; a human re-triggers.
-
-**Code checkpoint**:
-The before/after snapshot of a repository's changed files tied to a Task, taken at Claim
-and at Outcome, so UIs can show what changed.
-
-**Base SHA**:
-The commit a Task's Code checkpoints are measured from — HEAD at Claim time.
 
 ### Orchestration
 

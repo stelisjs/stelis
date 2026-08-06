@@ -11,11 +11,7 @@
 //
 // The store is in memory — what is under test is the browser half, not the log.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { CheckpointService } from "../../checkpoints/checkpoint-service.js";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { orchidEvents } from "../../orchidEvents.js";
@@ -82,11 +78,6 @@ beforeEach(async () => {
     events: registry,
     pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
-    checkpoints: new CheckpointService({
-      log,
-      taskBoard,
-      projectRoot: mkdtempSync(join(tmpdir(), "orchid-ui-terminal-")),
-    }),
     sessions,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;

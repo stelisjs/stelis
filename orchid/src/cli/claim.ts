@@ -1,9 +1,7 @@
 // `orchid claim`: take one pending task and print what a session needs to work
 // it, for a human who brings their own.
 
-import { isReservedTaskType } from "../tasks/task.js";
 import { parseFlags } from "./args.js";
-import { checkpointClaim, checkpointingEnabled, type CheckpointFlag } from "./checkpoint.js";
 import { claimBody, taskFilters } from "./filters.js";
 import { inferGitContext } from "./git-context.js";
 import type { ClaimedTask } from "../tasks/task-service.js";
@@ -14,8 +12,6 @@ export interface ClaimOptions {
   server?: string;
   // `--no-git-context`: select on the typed flags alone.
   gitContext?: boolean;
-  // `--code-checkpoint[=false]`: record the working tree the task is claimed in.
-  codeCheckpoint?: CheckpointFlag;
 }
 
 export async function claim(tokens: readonly string[], options: ClaimOptions = {}): Promise<void> {
@@ -31,9 +27,6 @@ export async function claim(tokens: readonly string[], options: ClaimOptions = {
     type: options.type,
     gitContext: options.gitContext === false ? undefined : await inferGitContext(),
   });
-  // Resolved before the claim: a flag that cannot be honoured here should not
-  // leave a task claimed by a command that then failed.
-  const checkpointing = await checkpointingEnabled(options.codeCheckpoint);
   const baseUrl = await resolveBaseUrl(options.server);
 
   let claimed: ClaimedTask | undefined;
@@ -54,17 +47,6 @@ export async function claim(tokens: readonly string[], options: ClaimOptions = {
     throw err;
   }
   if (claimed === undefined) throw new CliError("The server answered the claim with no task.");
-
-  // A system task — an ask — is worked in no repository of its own, so there is
-  // no tree of its to record.
-  //
-  // Awaited, unlike the completion-phase upload: it records the tree *as claimed*,
-  // and the moment this returns the worker starts changing that tree, while the
-  // upload is still streaming those same files from disk. `CLAIM_UPLOAD_TIMEOUT_MS`
-  // is what keeps the wait short enough to hold a human up for.
-  if (checkpointing && !isReservedTaskType(claimed.taskType)) {
-    await checkpointClaim(baseUrl, claimed.taskId);
-  }
 
   console.log(`claimed ${claimed.taskId}  ${claimed.taskType}`);
   console.log("");

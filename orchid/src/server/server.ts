@@ -9,15 +9,6 @@ import type { Duplex } from "node:stream";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import type { CheckpointService } from "../checkpoints/checkpoint-service.js";
-import {
-  assertSafeRelativePath,
-  assertSafeSegment,
-  CHANGES_ROUTE,
-  contentTypeOf,
-  isCheckpointPhase,
-  isCheckpointSide,
-} from "../checkpoints/checkpoint-store.js";
 import type { EventLog } from "../event-store/event-log.js";
 import type { TaskLogSummary } from "../logs/task-log-store.js";
 import type { CronHealth } from "../crons/cron-host.js";
@@ -68,9 +59,9 @@ function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): 
   }
   if (!isLoopbackOrigin(origin)) {
     // A refused preflight is enough for a JSON body, but not for every write: a
-    // multipart checkpoint upload is a simple request, which a browser sends
-    // without asking. Its response is unreadable to the page either way — the
-    // write is what has to be refused.
+    // multipart upload is a simple request, which a browser sends without asking.
+    // Its response is unreadable to the page either way — the write is what has
+    // to be refused.
     if (UNPREFLIGHTED_METHODS.has(req.method)) {
       next();
       return;
@@ -186,7 +177,6 @@ export interface OrchidServerOptions {
   events: EventRegistry;
   pipelineRouter: PipelineRouter;
   taskService: TaskService;
-  checkpoints: CheckpointService;
   // The session host, when this server has one — only `orchid start` composes
   // one. The wire contract the terminal endpoint needs, not the class, so a test
   // can stand in for it.
@@ -226,7 +216,6 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     events,
     pipelineRouter,
     taskService,
-    checkpoints,
     sessions,
     reopens,
     crons,
@@ -516,13 +505,6 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   app.post("/api/tasks/:id/success", (req, res) => complete(req, res, "success"));
   app.post("/api/tasks/:id/fail", (req, res) => complete(req, res, "fail"));
 
-  // The one endpoint that takes a body `express.json` never sees: the request is
-  // a multipart upload of file contents, streamed straight into the service so
-  // the whole repository state never has to sit in one buffer.
-  app.post("/api/tasks/:id/checkpoint", async (req, res) => {
-    res.json(await checkpoints.record(taskIdParam(req), req.header("content-type") ?? "", req));
-  });
-
   // Which tasks have a recorded log, most recent first. `?task=` narrows by task
   // id substring server-side: the answer is capped, so a filter has to reach the
   // whole table rather than what one page of it happened to hold.
@@ -538,36 +520,6 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // it by a flush, and that session has a terminal to watch instead.
   app.get("/api/tasks/:id/logs", async (req, res) => {
     res.json({ chunks: (await taskLogs?.read(taskIdParam(req))) ?? [] });
-  });
-
-  // A task's claim-phase checkpoint, for a worker completing it that no longer has
-  // the `baseSha` locally. `null` rather than a 404: a task with no checkpoint is
-  // an answer, not a failure.
-  app.get("/api/tasks/:id/checkpoint", async (req, res) => {
-    res.json({ claim: (await checkpoints.claimCheckpoint(taskIdParam(req))) ?? null });
-  });
-
-  // `/changes/<task-id>/(claim|success|fail)/(before|after)/<path>` — the
-  // contents a checkpoint event refers to. Mounted rather than routed so the
-  // repo-relative path arrives whole and this file, not path-to-regexp, decides
-  // what a legal one is.
-  app.use(CHANGES_ROUTE, async (req: Request, res: Response, next: NextFunction) => {
-    if (req.method !== "GET" && req.method !== "HEAD") return next();
-    const [taskId, phase, side, ...rest] = decodeSegments(req.path);
-    if (taskId === undefined || phase === undefined || !isCheckpointPhase(phase)) return next();
-    if (side === undefined || !isCheckpointSide(side)) return next();
-    const path = rest.join("/");
-    assertSafeSegment(taskId, "task id");
-    assertSafeRelativePath(path);
-
-    const contents = await checkpoints.read(taskId, phase, side, path);
-    if (contents === undefined) return next();
-    res.setHeader("content-type", contentTypeOf(path));
-    // A repeated checkpoint for the same phase replaces these contents, so a
-    // client must revalidate rather than serve its copy.
-    res.setHeader("cache-control", "no-cache");
-    res.setHeader("x-content-type-options", "nosniff");
-    res.send(contents);
   });
 
   // Answering an ask is this endpoint against the ask's id: a human is the worker
@@ -748,16 +700,6 @@ function parseBody<T extends z.ZodType>(schema: T, body: unknown, shape: string)
 
 function taskIdParam(req: Request): string {
   return req.params.id as string;
-}
-
-// The segments of a mounted request's remaining path, percent-decoded. A broken
-// escape is the client's mistake, not a 500.
-function decodeSegments(path: string): string[] {
-  try {
-    return path.split("/").slice(1).map(decodeURIComponent);
-  } catch {
-    throw new HttpError(400, "invalid_path", `Path "${path}" is not valid percent-encoding.`);
-  }
 }
 
 // `?type=` and `?strict=` are the query's own parameters; every other one is a

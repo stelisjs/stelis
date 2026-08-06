@@ -99,7 +99,6 @@ function Background({ ask, state }: { ask: Ask; state: DashboardState }) {
   const earlier = asksFor(state, ask.parentTaskId).filter(
     (other) => other.task.taskId !== ask.task.taskId && other.answers !== undefined,
   );
-  const checkpoints = state.checkpoints.get(ask.parentTaskId) ?? [];
 
   if (parent === undefined) {
     return <p className="flag orphaned">The task that asked this is not in the log.</p>;
@@ -135,20 +134,6 @@ function Background({ ask, state }: { ask: Ask; state: DashboardState }) {
               ))}
             </dl>
           ))}
-        </details>
-      )}
-
-      {checkpoints.length > 0 && (
-        <details className="copyable" data-testid="ask-checkpoints">
-          <summary>code it has touched ({checkpoints.length} checkpoints)</summary>
-          <ul>
-            {checkpoints.map((checkpoint) => (
-              <li key={checkpoint.id}>
-                {checkpoint.payload.phase}:{" "}
-                {checkpoint.payload.files.map((file) => file.path).join(", ") || "no files"}
-              </li>
-            ))}
-          </ul>
         </details>
       )}
     </section>

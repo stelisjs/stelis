@@ -33,10 +33,7 @@ describe("complete", () => {
     vi.restoreAllMocks();
   });
 
-  // Checkpointing off: what the server answers a completion with is the subject
-  // here, and the suite runs inside a git repository of its own.
-  const succeed = () =>
-    complete("success", { task: "t-1", server: stub.url, codeCheckpoint: "false" });
+  const succeed = () => complete("success", { task: "t-1", server: stub.url });
 
   test("says when the outcome reached no live pipeline", async () => {
     const printed = vi.spyOn(console, "log").mockImplementation(() => {});

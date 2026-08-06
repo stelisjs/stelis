@@ -131,8 +131,8 @@ const rebase = task({
   else: the ask joins the parent's **story** without becoming the pipeline's work item —
   outcomes reach a pipeline instance by `pipelineId` (§9), and the ask carries none. That
   shared **story** is also why the ask carries no background field: a UI folds the Log, so the
-  parent's input, its claim, earlier asks and their answers and its **code checkpoints** are
-  all already in reach of whoever renders the question (§11).
+  parent's input, its claim, earlier asks and their answers are all already in reach of
+  whoever renders the question (§11).
 - **Outcome payload = `{ ...task.input, ...agentData }`** validated against the outcome
   event's schema. On validation failure the CLI exits non-zero with the zod error **returned
   to the agent** (task state unchanged, diagnostic event on the bus) so the agent can retry
@@ -156,31 +156,6 @@ const rebase = task({
    outcome, CLI still exits 0.
 5. Any ask still pending against the task is **abandoned** (failed via its own `onFail`), so a
    human is never left answering a question whose task is already done.
-
-## 7b. Code checkpoints
-
-`--code-checkpoint` on `claim`/`claude` and `success`/`fail` — **default `true` inside a git
-repo**, inapplicable outside and inapplicable to system tasks, disable with
-`--code-checkpoint=false`. Purpose: UIs get full before/after file contents for a task's changes
-without git access.
-
-- **At claim**: CLI captures `baseSha` (HEAD) + already-dirty files (staged/unstaged/untracked)
-  with working contents, uploads via multipart HTTP; server stores under the orchid project's
-  gitignored **`.changes/<task-id>/before/<path>`** and appends
-  `orchid.CodeCheckpointed { taskId, phase: "claim", baseSha, files: [{path, status, ref}] }`.
-- **At success/fail**: CLI computes commits `baseSha..HEAD` (`[{sha, message, files}]`) plus
-  uncommitted changes; uploads current contents to `.changes/<task-id>/after/<path>`, and for
-  files not dirty at claim also uploads the `baseSha` version to `before/` — every changed file
-  gets a complete before/after pair. Appends
-  `orchid.CodeCheckpointed { taskId, phase, baseSha, commits, files: [{path, status, before, after}] }`.
-- The claim's `baseSha` and dirty set are stashed in the worked repository at
-  `.orchid/checkpoint-<task-id>.json` (a self-ignoring directory), and recovered from
-  `GET /api/tasks/:id/checkpoint` when that is gone. A checkpointing failure is a warning,
-  never the command's own failure.
-- Events carry **refs only**; the server serves `.changes/` statically at `/changes/...`; UIs
-  fold the event, fetch both versions, and diff client-side. `.changes/` is in the template
-  `.gitignore`.
-- Size-capped uploads: oversized/binary files are skipped with a note in the event.
 
 ## 8. Agent sessions
 
@@ -310,11 +285,11 @@ orchid start                                             run the composed server
 orchid feeder <path> [--server url]                      run a feeder standalone
 
 # agent-facing (HTTP to config.port)
-orchid claim [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
+orchid claim [task-id] [--type t] [--<field> value ...]
 orchid ask --task <id> --q <key>="question" [--q ...]
 orchid wait <ask-id>
-orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]
-orchid fail    --task <id> [--data '{...}'] [--code-checkpoint[=false]]
+orchid success --task <id> [--data '{...}']
+orchid fail    --task <id> [--data '{...}']
 
 # human-facing
 orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]
@@ -336,8 +311,7 @@ types without repo fields still match.
 
 HTTP API (v0): `GET /api/events/stream` (SSE, history+live), `POST /api/events`
 (registry-validated), task endpoints backing the CLI commands (incl. atomic
-`POST /api/tasks/claim` and multipart checkpoint upload), `/changes/...` statics
-(checkpointed file contents), dashboard via the UI serving path.
+`POST /api/tasks/claim`), dashboard via the UI serving path.
 
 ## 14. Templates
 
@@ -376,8 +350,7 @@ pipeline restart recovery (softened later by §7's lifecycle events) · auth on 
 2. **Tasks**: `task()`, lifecycle fold, task dispatch + runtime install.
 3. **Pipelines**: `definePipeline`, trigger spawning, pipelineId routing.
 4. **HTTP + CLI**: server, SSE firehose, generic emit endpoint, agent commands
-   (claim/ask/wait/success/fail/answer/tasks), blocking-ask long-poll, code checkpoints
-   (multipart upload, `.changes/` storage + `/changes/` statics, `orchid.CodeCheckpointed`).
+   (claim/ask/wait/success/fail/answer/tasks), blocking-ask long-poll.
 5. **Feeders**: `defineFeeder`, in-process hosting, standalone runner (HTTP context).
 6. **Client + dashboard**: `event-orchid/react` (`useProjection`, `useOrchid`), in-process
    Vite serving of config-declared UIs, dashboard as a package-shipped UI entrypoint

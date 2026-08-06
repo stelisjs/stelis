@@ -71,8 +71,7 @@ export class ApiError extends CliError {
 
 export interface RequestOptions {
   method?: string;
-  // JSON, unless it is a `FormData` — the checkpoint upload, which fetch encodes
-  // and types itself.
+  // JSON, unless it is a `FormData`, which fetch encodes and types itself.
   body?: unknown;
   signal?: AbortSignal;
 }

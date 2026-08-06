@@ -180,18 +180,6 @@ tr.expandable {
   opacity: 0.7;
 }
 
-.diff .added {
-  background: color-mix(in srgb, green 20%, transparent);
-}
-
-.diff .removed {
-  background: color-mix(in srgb, red 20%, transparent);
-}
-
-.skipped {
-  opacity: 0.7;
-}
-
 /* xterm brings its own colors; a fixed height keeps the fit addon honest. */
 .terminal {
   height: 70vh;

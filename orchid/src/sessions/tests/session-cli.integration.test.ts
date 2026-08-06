@@ -154,8 +154,8 @@ async function scrollback(taskId: string): Promise<string> {
   return received;
 }
 
-// The claim lands before the session binary is spawned — a checkpoint upload
-// sits in between — so a test reading what the stub recorded has to wait for it.
+// The claim lands before the session binary is spawned, so a test reading what
+// the stub recorded has to wait for it.
 async function recorded(path: string): Promise<string> {
   let contents = "";
   await until(async () => {

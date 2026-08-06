@@ -1,15 +1,13 @@
 // What the dashboard knows, as a fold over the log: the task board (the same
-// `foldTask` the server replays), the checkpoints taken around each task, and
-// the events themselves, which the log view tails and the lineage walk reads.
+// `foldTask` the server replays) and the events themselves, which the log view
+// tails and the lineage walk reads.
 //
 // Everything else a view shows is derived from this state rather than folded
 // into it — an ask's story, a task's asks, an event's lineage. Nothing here
 // touches the network or React, so it is all testable as the pure function it is.
 
-import type { z } from "zod";
 import {
   ASK_TASK_TYPE,
-  CodeCheckpointed,
   foldTask,
   isTerminal,
   type Envelope,
@@ -17,41 +15,23 @@ import {
   type TaskState,
 } from "event-orchid/react";
 
-export type CheckpointEvent = Envelope<z.infer<typeof CodeCheckpointed.schema>>;
-
 export interface DashboardState {
   tasks: TaskMap;
   // In log order. Copied on each fold, like the task map is — a localhost log is
   // the bound, and a windowed tail is the way out if that stops being true.
   events: readonly Envelope[];
-  // taskId → its checkpoints, in the order they were taken.
-  checkpoints: ReadonlyMap<string, readonly CheckpointEvent[]>;
 }
 
 export const emptyDashboard: DashboardState = {
   tasks: new Map(),
   events: [],
-  checkpoints: new Map(),
 };
 
 export function foldDashboard(state: DashboardState, event: Envelope): DashboardState {
   return {
     tasks: foldTask(state.tasks, event),
     events: [...state.events, event],
-    checkpoints: CodeCheckpointed.is(event)
-      ? withCheckpoint(state.checkpoints, event)
-      : state.checkpoints,
   };
-}
-
-function withCheckpoint(
-  checkpoints: DashboardState["checkpoints"],
-  event: CheckpointEvent,
-): DashboardState["checkpoints"] {
-  const { taskId } = event.payload;
-  const next = new Map(checkpoints);
-  next.set(taskId, [...(checkpoints.get(taskId) ?? []), event]);
-  return next;
 }
 
 // A pending ask, and everything derived from the projection that the human

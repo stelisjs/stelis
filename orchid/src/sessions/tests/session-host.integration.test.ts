@@ -601,8 +601,8 @@ describe("SessionHost", () => {
     expect(output(taskId)).toContain("ready");
   });
 
-  // The outcome is not the session's last act: `orchid success` uploads its
-  // checkpoint after the append that records it.
+  // The outcome is not the session's last act: an agent may still be writing
+  // its closing summary.
   test("a completed task's session gets the grace before it is taken down", async () => {
     reset();
     const taskId = board.dispatch("t-1", "implement");

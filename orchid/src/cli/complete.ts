@@ -1,7 +1,6 @@
 // `orchid success` and `orchid fail`: the two ways a session finishes a task,
 // and the rejected data it is expected to correct and send again.
 
-import { checkpointingEnabled, collectCompletion, type CheckpointFlag } from "./checkpoint.js";
 import { ApiError, CliError, request, resolveBaseUrl } from "./shared.js";
 
 export interface CompleteOptions {
@@ -9,8 +8,6 @@ export interface CompleteOptions {
   // The outcome fields, as a JSON object.
   data?: string;
   server?: string;
-  // `--code-checkpoint[=false]`: record what the task changed.
-  codeCheckpoint?: CheckpointFlag;
 }
 
 export type Completion = "success" | "fail";
@@ -28,15 +25,8 @@ export async function complete(
     throw new CliError(`Usage: orchid ${kind} --task <id> [--data '{"…": "…"}']`);
   }
   const data = parseData(options.data);
-  const checkpointing = await checkpointingEnabled(options.codeCheckpoint);
 
   const baseUrl = await resolveBaseUrl(options.server);
-  // Collected before the completion so the tree is read as it was when the task
-  // finished, uploaded after so a rejected completion the caller sends again does
-  // not record two checkpoints of one ending.
-  const checkpoint = checkpointing
-    ? await collectCompletion(kind, baseUrl, taskId)
-    : undefined;
 
   let result: { orphaned?: boolean } | undefined;
   try {
@@ -50,7 +40,6 @@ export async function complete(
     }
     throw err;
   }
-  await checkpoint?.upload();
 
   console.log(`${taskId} ${kind === "success" ? "succeeded" : "failed"}`);
   if (result?.orphaned === true) {

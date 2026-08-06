@@ -12,7 +12,7 @@
  * HTTP server, the spawned commands.
  */
 
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,8 +53,8 @@ let tarball: string;
 let project: string;
 let projectOrchid: string;
 let pool: Pool;
-// A directory in no git repository: a command run here infers no filters and
-// takes no code checkpoints, which suits every step but the ones about them.
+// A directory in no git repository: a command run here infers no filters,
+// which suits every step but the ones about them.
 let neutralDir: string;
 let serverUrl: string;
 
@@ -160,8 +160,7 @@ async function pipelines(): Promise<PipelineInstance[]> {
 
 /**
  * A checkout to work a task in: the remote and branch the flow is about, so
- * `orchid claim` infers its way to the right task, and a dirty file so the code
- * checkpoints have something to capture.
+ * `orchid claim` infers its way to the right task.
  */
 async function workedCheckout(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "orchid-worked-"));
@@ -178,7 +177,6 @@ async function workedCheckout(): Promise<string> {
     "-m",
     "init",
   ]);
-  await writeFile(join(dir, "retry.ts"), "export const attempts = 3;\n");
   return dir;
 }
 
@@ -228,27 +226,12 @@ describe("integration: the packed package, end to end", () => {
       expect(asking.output()).toContain("base: main");
       expect(asking.output()).toContain("scope: the retry only");
 
-      // Completed from the checkout too, so the outcome carries a code checkpoint
-      // of what the session changed.
       const implemented = await orchid(
         ["success", "--task", implementId, "--data", JSON.stringify({ branch: BRANCH })],
         checkout,
       );
       expect(implemented.code, implemented.output).toBe(0);
       expect((await waitForEvent("BranchImplemented")).payload).toMatchObject({ branch: BRANCH });
-
-      const phases = await until("both checkpoint phases", async () => {
-        const { events } = await api<{ events: Envelope[] }>(
-          "/api/events?types=orchid.CodeCheckpointed",
-        );
-        const recorded = events.map((event) => (event.payload as { phase: string }).phase);
-        return recorded.includes("claim") && recorded.includes("success") ? recorded : undefined;
-      });
-      expect(phases).toContain("claim");
-      // The file contents the events refer to are served, so a UI can diff them.
-      const after = await fetch(`${serverUrl}/changes/${implementId}/success/after/retry.ts`);
-      expect(after.status).toBe(200);
-      expect(await after.text()).toContain("export const attempts");
 
       // `BranchImplemented` spawned `finishBranch`: each stage dispatches on
       // entry and waits for the outcome it is named for.

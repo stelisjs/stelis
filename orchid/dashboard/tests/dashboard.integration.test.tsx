@@ -5,20 +5,14 @@
 // browser would do, minus the browser — the app is mounted here rather than
 // loaded over Vite, which `dashboard-serving.integration.test.ts` covers.
 
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { act } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { Pool } from "pg";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
-import { CheckpointService } from "../../src/checkpoints/checkpoint-service.js";
-import { CHANGES_DIR, checkpointRef } from "../../src/checkpoints/checkpoint-store.js";
 import { buildEventRegistry, event } from "../../src/event-store/event.js";
 import { EventLog } from "../../src/event-store/event-log.js";
 import { EventStore } from "../../src/event-store/event-store.js";
-import { CodeCheckpointed, orchidEvents, TaskDispatched } from "../../src/orchidEvents.js";
+import { orchidEvents, TaskDispatched } from "../../src/orchidEvents.js";
 import { PipelineRouter } from "../../src/pipelines/pipeline-router.js";
 import {
   bindTasks,
@@ -87,7 +81,6 @@ let server: OrchidServer;
 let base: string;
 let counter = 0;
 let mounted: Mounted | undefined;
-let projectRoot: string;
 let restoreEventSource: () => void;
 
 beforeAll(() => {
@@ -115,7 +108,6 @@ beforeEach(async () => {
   log = new EventLog({ store, registry });
   taskBoard = new TaskBoard({ log });
   pipelineRouter = new PipelineRouter({ log, pipelines: [], tasks: { rebase } });
-  projectRoot = mkdtempSync(join(tmpdir(), "orchid-dashboard-"));
   installRuntime({ log, registry: taskRegistry });
 });
 
@@ -185,7 +177,6 @@ async function startOrchid(): Promise<void> {
     events: registry,
     pipelineRouter,
     taskService,
-    checkpoints: new CheckpointService({ log, taskBoard, projectRoot }),
     sessions,
     reopens,
     crons,
@@ -233,24 +224,6 @@ function rendered(node: Mounted, testId: string): string {
 
 async function show(node: Mounted, tab: string): Promise<void> {
   await click(find(node, `tab-${tab}`));
-}
-
-// Contents where a worker's checkpoint upload would have left them, so the
-// server serves them under the ref the event carries.
-function writeChange(taskId: string, side: "before" | "after", path: string, body: string): string {
-  const file = join(projectRoot, CHANGES_DIR, taskId, "success", side, path);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, body);
-  return checkpointRef(taskId, "success", side, path);
-}
-
-// Opens a <details>, which is what makes the diff inside it load.
-async function expand(details: Element | null): Promise<void> {
-  if (details === null) throw new Error("Nothing to expand: no such element.");
-  await act(async () => {
-    (details as HTMLDetailsElement).open = true;
-    details.dispatchEvent(new Event("toggle", { bubbles: true }));
-  });
 }
 
 // The task a test works with, dispatched the way a pipeline action would.
@@ -634,39 +607,4 @@ test("a pipeline abandoned by a restart shows as abandoned, and its late outcome
 
   await waitFor(() => find(node, "pipeline-orphaned") !== null);
   expect(text(node, "pipeline-orphaned")).toContain("re-trigger needed");
-});
-
-test("a checkpointed task diffs what it changed, from the contents it captured", async () => {
-  await startOrchid();
-  const taskId = await dispatchRebase();
-  await log.append(
-    CodeCheckpointed.create({
-      taskId,
-      phase: "success",
-      baseSha: "abc1234def",
-      files: [
-        {
-          path: "app.ts",
-          status: "M",
-          before: writeChange(taskId, "before", "app.ts", "one\ntwo\n"),
-          after: writeChange(taskId, "after", "app.ts", "one\nTWO\n"),
-        },
-      ],
-    }),
-    { origin: "test", taskId },
-  );
-
-  const node = await openDashboard();
-  await openTask(node, taskId);
-  await waitFor(() => find(node, "checkpoint-success") !== null);
-  expect(text(node, "checkpoint-success")).toContain("abc1234d");
-
-  await expand(find(node, "checkpoint-success"));
-  await expand(find(node, "file-app.ts"));
-  await waitFor(() => find(node, "diff") !== null);
-
-  const diff = text(node, "diff");
-  expect(diff).toContain(" one");
-  expect(diff).toContain("-two");
-  expect(diff).toContain("+TWO");
 });

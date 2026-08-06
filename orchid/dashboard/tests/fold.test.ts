@@ -3,7 +3,6 @@
 import { beforeEach, expect, test } from "vitest";
 import {
   ASK_TASK_TYPE,
-  CodeCheckpointed,
   TaskClaimed,
   TaskDispatched,
   TaskFailed,
@@ -62,26 +61,6 @@ test("folds the task board and keeps every event in log order", () => {
 
   expect(state.tasks.get("t1")?.status).toBe("running");
   expect(state.events.map((event) => event.position)).toEqual([1, 2]);
-});
-
-test("collects a task's checkpoints under its task id", () => {
-  const checkpoint = (phase: "claim" | "success") =>
-    enveloped(
-      CodeCheckpointed.create({
-        taskId: "t1",
-        phase,
-        baseSha: "abc",
-        files: [{ path: "a.ts", status: "M" }],
-      }),
-    );
-  const state = fold([dispatch("t1"), checkpoint("claim"), checkpoint("success")]);
-
-  expect(state.checkpoints.get("t1")?.map((event) => event.payload.phase)).toEqual([
-    "claim",
-    "success",
-  ]);
-  // A checkpoint is an observation, not a transition.
-  expect(state.tasks.get("t1")?.status).toBe("pending");
 });
 
 test("asks are kept off the task list and derived against the task that raised them", () => {

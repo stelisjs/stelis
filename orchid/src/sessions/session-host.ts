@@ -18,8 +18,8 @@ export interface SessionConfig {
   // Task types this entry works. Built-in (`orchid.*`) types are excluded
   // regardless: every ask would otherwise spawn an agent to answer it.
   types: string[];
-  // Relative to the project root, or absolute. Decides the git context and the
-  // checkpoints the session records.
+  // Relative to the project root, or absolute. Decides the git context the
+  // session claims in.
   cwd?: string;
   // Concurrent sessions for this entry; pending tasks beyond it wait, oldest
   // first. Entries fill independently, so one busy repository cannot starve
@@ -118,10 +118,9 @@ const DEFAULT_KILL_TIMEOUT_MS = 3_000;
 const DEFAULT_RELEASE_GRACE_MS = 2_000;
 
 // How long a session gets after its task's outcome before it is taken down. The
-// outcome is not the session's last act: `orchid success` uploads the completion
-// checkpoint after the append that records it, and an agent may still be writing
-// its closing summary. Long enough for that, short enough that capacity comes
-// back while a human is still looking at the board.
+// outcome is not the session's last act: an agent may still be writing its
+// closing summary. Long enough for that, short enough that capacity comes back
+// while a human is still looking at the board.
 const DEFAULT_COMPLETION_GRACE_MS = 10_000;
 
 // How many exited sessions are kept once their tasks are done. What a session

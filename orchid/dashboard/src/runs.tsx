@@ -23,8 +23,7 @@ import {
   type TaskState,
 } from "event-orchid/react";
 import { failure, reason, useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
-import { FileDiff } from "./diff.tsx";
-import { listedTasks, type CheckpointEvent, type DashboardState } from "./fold.ts";
+import { listedTasks, type DashboardState } from "./fold.ts";
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
@@ -187,11 +186,7 @@ export function RunList({
               claimedBy={task.claimedBy}
               onShowLogs={onShowLogs}
             />
-            <TaskCard
-              task={task}
-              waiting={waiting}
-              checkpoints={state.checkpoints.get(task.taskId) ?? []}
-            />
+            <TaskCard task={task} waiting={waiting} />
             <Session
               task={task}
               session={sessions.find((s) => s.taskId === task.taskId)}
@@ -214,10 +209,9 @@ function pipelineLabel({ task, pipelineName }: ListedRun): string {
 interface TaskCardProps {
   task: TaskState;
   waiting: boolean;
-  checkpoints: readonly CheckpointEvent[];
 }
 
-function TaskCard({ task, waiting, checkpoints }: TaskCardProps) {
+function TaskCard({ task, waiting }: TaskCardProps) {
   return (
     <article className="card" data-testid={`task-${task.taskId}`}>
       <header>
@@ -242,10 +236,6 @@ function TaskCard({ task, waiting, checkpoints }: TaskCardProps) {
       {task.data !== undefined && (
         <Copyable label="outcome" text={JSON.stringify(task.data, null, 2)} testId="outcome" />
       )}
-
-      {checkpoints.map((checkpoint) => (
-        <Checkpoint key={checkpoint.id} checkpoint={checkpoint} />
-      ))}
     </article>
   );
 }
@@ -257,20 +247,6 @@ function Prompt({ taskId }: { taskId: string }) {
   const text =
     prompt === null ? "no prompt — this task type defines none" : prompt ?? error ?? "loading…";
   return <Copyable label="prompt" text={text} testId="prompt" />;
-}
-
-function Checkpoint({ checkpoint }: { checkpoint: CheckpointEvent }) {
-  const { phase, baseSha, files } = checkpoint.payload;
-  return (
-    <details className="checkpoint" data-testid={`checkpoint-${phase}`}>
-      <summary>
-        checkpoint: {phase} <code>{baseSha.slice(0, 8)}</code> · {files.length} files
-      </summary>
-      {files.map((file) => (
-        <FileDiff key={file.path} file={file} />
-      ))}
-    </details>
-  );
 }
 
 // A block a human copies out: the button when the browser allows it, the text

@@ -35,7 +35,6 @@ feeders/
 ui/
   issues/
     package.json
-.changes/                 # gitignored — before/after file snapshots for code checkpoints
 config.ts
 docker-compose.yml        # just postgres
 tsconfig.json             # erasableSyntaxOnly + verbatimModuleSyntax (what node can run)
@@ -111,7 +110,7 @@ storage: one append-only postgres `events` table (global position, type, payload
 metadata jsonb). single global log, no per-entity streams in v0. the schema is
 auto-created on first start. task lifecycle transitions are events too, in a reserved
 namespace: `orchid.TaskDispatched`, `orchid.TaskClaimed`, `orchid.TaskSucceeded`,
-`orchid.TaskFailed`, `orchid.CodeCheckpointed` — so the task board is just a fold over the
+`orchid.TaskFailed` — so the task board is just a fold over the
 log and survives restarts. event schema versioning is out of
 scope for v0.
 
@@ -221,8 +220,8 @@ already dispatched, so `orchid wait t-104` resumes the poll without re-asking.
 
 the ask carries the questions and nothing else. the background a human needs to answer is
 already in the log — the parent task's input and prompt, its claim, earlier asks and their
-answers, its code checkpoints — and a ui folds all of it, so the answer form shows the
-story rather than making the agent restate it.
+answers — and a ui folds all of it, so the answer form shows the story rather than making
+the agent restate it.
 
 pose every question you can pose at once: they land as one form for the human instead of a
 drip of separate cards. a question whose wording depends on an earlier answer is just a
@@ -237,34 +236,6 @@ bookkeeping, not a gate. on valid payload it atomically appends
 the pipeline died in a restart, the events still land and the dashboard flags an orphaned
 outcome — the agent's work is never lost. completing a task abandons any ask still pending
 against it, so nobody answers a question that no longer matters.
-
-### code checkpoints
-
-`--code-checkpoint` on `claim`/`claude` and `success`/`fail` — **true by default inside a
-git repo** (disable with `--code-checkpoint=false`). the point: uis get real before/after
-file contents for a task's changes, no git access needed.
-
-- **at claim**: the cli records `baseSha` (HEAD) and the already-dirty files
-  (staged/unstaged/untracked), uploads their working contents over http; the server
-  stores them under the orchid project's gitignored `.changes/<task-id>/before/<path>`
-  and appends
-  `orchid.CodeCheckpointed { taskId, phase: "claim", baseSha, files: [{path, status, ref}] }`.
-- **at success/fail**: the cli collects commits `baseSha..HEAD` (`[{sha, message, files}]`)
-  plus uncommitted changes, uploads current contents to `.changes/<task-id>/after/<path>`
-  — and for files that weren't dirty at claim, also the `baseSha` version to `before/`,
-  so every changed file has a complete before/after pair. appends
-  `orchid.CodeCheckpointed { taskId, phase, baseSha, commits, files: [{path, status, before, after}] }`.
-- the completion needs the claim's `baseSha` and dirty set: the cli stashes them in the
-  worked repository at `.orchid/checkpoint-<task-id>.json`, a directory that ignores
-  itself so a session's `git add -A` cannot commit it. gone (another checkout, a cleaned
-  tree) it reads them back from `GET /api/tasks/:id/checkpoint`, which answers with the
-  claim-phase checkpoint.
-- a failure anywhere in checkpointing — git, the upload, the server — is a warning on
-  stderr and nothing more: claim/success/fail semantics are untouched.
-- events carry **refs only**; the server serves `.changes/` at `/changes/...`; a ui folds
-  the checkpoint events, fetches both versions, and renders diffs client-side. oversized/
-  binary files are skipped with a note in the event. `.changes/` ships gitignored in the
-  templates.
 
 note: the cli is agent-reachable surface — every command is something an agent might
 creatively misuse. that's why there is no generic `orchid emit` in v0.
@@ -512,11 +483,11 @@ orchid start
 orchid feeder <path> [--server url]
 
 # agent-facing (http to the server)
-orchid claim [task-id] [--type t] [--<field> value ...] [--code-checkpoint[=false]]
+orchid claim [task-id] [--type t] [--<field> value ...]
 orchid ask --task <id> --q <key>="question" [--q ...]
 orchid wait <ask-id>
-orchid success --task <id> [--data '{...}'] [--code-checkpoint[=false]]
-orchid fail    --task <id> [--data '{...}'] [--code-checkpoint[=false]]
+orchid success --task <id> [--data '{...}']
+orchid fail    --task <id> [--data '{...}']
 
 # human-facing
 orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]
