@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 import {
@@ -98,5 +100,29 @@ describe("type inference", () => {
       orderId: string;
       amount: number;
     }>();
+  });
+});
+
+// This module is the `event-orchid/events` entry point, which a project's registry
+// imports and a browser therefore bundles.
+describe("the events entry point", () => {
+  test("package.json exports this module", async () => {
+    const manifest = fileURLToPath(new URL("../../../../package.json", import.meta.url));
+    const pkg = JSON.parse(await readFile(manifest, "utf8")) as {
+      exports: Record<string, { types: string; import: string }>;
+    };
+
+    expect(pkg.exports["./events"]).toEqual({
+      types: "./orchid/dist/event-store/event.d.ts",
+      import: "./orchid/dist/event-store/event.js",
+    });
+  });
+
+  test("has no runtime imports", async () => {
+    const source = await readFile(fileURLToPath(new URL("../event.ts", import.meta.url)), "utf8");
+    const imports = source.match(/^import .*$/gm) ?? [];
+
+    expect(imports).not.toEqual([]);
+    for (const line of imports) expect(line).toMatch(/^import type /);
   });
 });

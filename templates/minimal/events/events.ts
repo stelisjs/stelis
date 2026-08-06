@@ -1,4 +1,4 @@
-import { event } from "event-orchid";
+import { event } from "event-orchid/events";
 import { z } from "zod";
 
 export const Tick = event("Tick", z.object({ n: z.number() }));

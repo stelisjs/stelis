@@ -96,6 +96,47 @@ export default {
 HTTP API, task sessions, and a Vite dev server per UI entry. The schema is created on
 first start.
 
+### The event registry
+
+A project's `events/events.ts` declares its payload shapes once, and everything that reads
+or writes the log derives from it — pipelines and scripts under Node, projections in the
+browser:
+
+```ts
+import { event } from "event-orchid/events";
+import { z } from "zod";
+
+export const Tick = event("Tick", z.object({ n: z.number() }));
+```
+
+The import is `event-orchid/events` because this file has two kinds of consumer: `config.ts`
+under Node, and any UI that folds the stream. That entry point holds `event()`, `EventDef`
+and `Envelope`, and has no runtime imports of its own — a browser bundling the registry does
+not pull the server, the event store and the UI host in behind it.
+
+Three entry points in all: `event-orchid/events` for the registry, `event-orchid/react` for
+the hooks and components a UI is built from, and `event-orchid` for everything running under
+Node.
+
+A projection folds with the definitions themselves. `is` narrows an envelope to its payload
+type, and a rename in the schema fails the UI's `tsc` alongside every other consumer:
+
+```tsx
+import { Tick } from "../../events/events.ts";
+
+function notes(state: State, e: Envelope): State {
+  if (Tick.is(e)) {
+    return { notes: [...state.notes, { id: e.id, n: e.payload.n }] };
+  }
+  return state;
+}
+```
+
+`create` is the other half, and validates before anything leaves the page:
+`emit(Tick.create({ n: next }))`.
+
+The module must export nothing but `EventDef`s — `config.ts` hands it to the registry whole.
+
 ### Task sessions
 
 A `sessionConfig` entry declares which task types get a **task session**: when a task of

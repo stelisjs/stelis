@@ -373,13 +373,16 @@ describe("integration: the packed package, end to end", () => {
     expect(manifest.engines.node).toBe(">=24");
 
     // Resolved from the installed project, through the `exports` map: the library,
-    // the React client, and the dashboard's Vite root.
+    // the event definitions a registry is written against, the React client, and
+    // the dashboard's Vite root.
     const resolves = await runProcess(
       process.execPath,
       [
         "--input-type=module",
         "-e",
         `await import("event-orchid");
+         const { event } = await import("event-orchid/events");
+         if (typeof event !== "function") throw new Error("event-orchid/events has no event()");
          for (const entry of ["event-orchid/react", "event-orchid/dashboard"]) {
            import.meta.resolve(entry);
          }`,

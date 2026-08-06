@@ -7,6 +7,7 @@ import {
   type Envelope,
 } from "event-orchid/react";
 import { TaskDispatched, TaskSucceeded } from "event-orchid/react";
+import { Tick } from "../../events/events.ts";
 
 interface Note {
   id: string;
@@ -22,8 +23,8 @@ interface State {
 const initial: State = { notes: [] };
 
 function notes(state: State, e: Envelope): State {
-  if (e.type === "Tick") {
-    const { n } = e.payload as { n: number };
+  if (Tick.is(e)) {
+    const { n } = e.payload;
     return { notes: [...state.notes, { id: e.id, n }] };
   }
   if (TaskDispatched.is(e) && e.payload.taskType === "appendNote") {
@@ -99,7 +100,7 @@ export function App() {
   return (
     <main>
       <h1>notes</h1>
-      <button onClick={() => void emit({ type: "Tick", payload: { n: next } })}>
+      <button onClick={() => void emit(Tick.create({ n: next }))}>
         Tick {next}
       </button>
       {catchingUp ? <p>Catching up…</p> : null}

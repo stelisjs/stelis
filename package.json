@@ -16,12 +16,17 @@
       "types": "./orchid/dist/index.d.ts",
       "import": "./orchid/dist/index.js"
     },
+    "./events": {
+      "types": "./orchid/dist/event-store/event.d.ts",
+      "import": "./orchid/dist/event-store/event.js"
+    },
     "./react": {
       "types": "./orchid/dist/react/index.d.ts",
       "import": "./orchid/dist/react/index.js"
     },
     "./dashboard": "./orchid/dashboard/index.html"
   },
+  "sideEffects": false,
   "files": [
     "orchid/dashboard/index.html",
     "orchid/dashboard/src",
