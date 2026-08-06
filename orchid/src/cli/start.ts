@@ -9,16 +9,16 @@ import {
   cronOrigin,
   CRON_DISPATCH_ORIGIN,
   type CronDef,
-} from "../crons/cron-host.js";
+} from "../runs/cron-host.js";
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
 import { TaskLogRecorder } from "../logs/task-log-recorder.js";
 import { TaskLogStore } from "../logs/task-log-store.js";
-import { PtyError } from "../pty/pty-terminal.js";
-import { SessionHost, type SessionConfig } from "../sessions/session-host.js";
-import { PipelineRouter } from "../pipelines/pipeline-router.js";
-import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../pipelines/runtime.js";
+import { PtyError } from "../runs/pty-terminal.js";
+import { SessionHost, type SessionConfig } from "../runs/session-host.js";
+import { PipelineRouter } from "../tasks/pipeline-router.js";
+import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../tasks/runtime.js";
 import { createOrchidServer } from "../server/server.js";
 import { combineTerminals } from "../server/terminal-mux.js";
 import {

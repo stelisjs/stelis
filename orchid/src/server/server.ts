@@ -11,8 +11,8 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { EventLog } from "../event-store/event-log.js";
 import type { TaskLogSummary } from "../logs/task-log-store.js";
-import type { CronHealth } from "../crons/cron-host.js";
-import type { ReopenRefusal, SessionHealth } from "../sessions/session-host.js";
+import type { CronHealth } from "../runs/cron-host.js";
+import type { ReopenRefusal, SessionHealth } from "../runs/session-host.js";
 import {
   CompletionValidationError,
   HttpError,
@@ -20,12 +20,12 @@ import {
   PromptRenderError,
   TaskAlreadyTerminal,
   UnknownTask,
-} from "../utils/errors.js";
+} from "../tasks/errors.js";
 import { isReservedEventName, type EventRegistry } from "../event-store/event.js";
-import type { PipelineInstance, PipelineRouter } from "../pipelines/pipeline-router.js";
-import { pipelineNameFromOrigin } from "../pipelines/pipeline.js";
+import type { PipelineInstance, PipelineRouter } from "../tasks/pipeline-router.js";
+import { pipelineNameFromOrigin } from "../tasks/pipeline.js";
 import type { WarningHook } from "../tasks/task-board.js";
-import { SSE_CAUGHT_UP } from "../utils/sse.js";
+import { SSE_CAUGHT_UP } from "../client/sse.js";
 import type { TaskQuery, TaskService } from "../tasks/task-service.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a

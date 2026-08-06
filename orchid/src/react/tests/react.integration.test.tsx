@@ -10,18 +10,18 @@ import { buildEventRegistry, event, type Envelope } from "../../event-store/even
 import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { orchidEvents } from "../../orchidEvents.js";
-import { PipelineRouter } from "../../pipelines/pipeline-router.js";
+import { PipelineRouter } from "../../tasks/pipeline-router.js";
 import {
   bindTasks,
   buildTaskRegistry,
   installRuntime,
   uninstallRuntime,
-} from "../../pipelines/runtime.js";
+} from "../../tasks/runtime.js";
 import { createOrchidServer, type OrchidServer } from "../../server/server.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { task } from "../../tasks/task.js";
-import { SSE_CAUGHT_UP } from "../../utils/sse.js";
+import { SSE_CAUGHT_UP } from "../../client/sse.js";
 import { App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
 import { FetchEventSource } from "../../../test/helpers/fetch-event-source.js";
 import { click, mount, waitFor, type Mounted } from "../../../test/helpers/react.js";

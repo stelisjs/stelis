@@ -1,4 +1,4 @@
-import { SSE_CAUGHT_UP } from "../../src/utils/sse.js";
+import { SSE_CAUGHT_UP } from "../../src/client/sse.js";
 import type { Envelope } from "../../src/event-store/event.js";
 
 // Stands in for the browser's `EventSource` so a test drives the frames itself:

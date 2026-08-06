@@ -13,13 +13,13 @@ import { buildEventRegistry, event } from "../../src/event-store/event.js";
 import { EventLog } from "../../src/event-store/event-log.js";
 import { EventStore } from "../../src/event-store/event-store.js";
 import { orchidEvents, TaskDispatched } from "../../src/orchidEvents.js";
-import { PipelineRouter } from "../../src/pipelines/pipeline-router.js";
+import { PipelineRouter } from "../../src/tasks/pipeline-router.js";
 import {
   bindTasks,
   buildTaskRegistry,
   installRuntime,
   uninstallRuntime,
-} from "../../src/pipelines/runtime.js";
+} from "../../src/tasks/runtime.js";
 // Through the package export, not the source beside it: the dashboard imports
 // the client that way, and two copies of it would be two React contexts.
 import { OrchidProvider } from "event-orchid/react";
@@ -30,9 +30,9 @@ import {
   type SessionReopens,
   type SessionTerminals,
 } from "../../src/server/server.js";
-import type { CronHealth } from "../../src/crons/cron-host.js";
+import type { CronHealth } from "../../src/runs/cron-host.js";
 import { TaskLogStore } from "../../src/logs/task-log-store.js";
-import type { SessionHealth } from "../../src/sessions/session-host.js";
+import type { SessionHealth } from "../../src/runs/session-host.js";
 import { TaskBoard } from "../../src/tasks/task-board.js";
 import { TaskService } from "../../src/tasks/task-service.js";
 import { task } from "../../src/tasks/task.js";

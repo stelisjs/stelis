@@ -14,8 +14,8 @@ import {
   RESERVED_TASK_PREFIX,
   type DispatchMetadata,
   type TaskDef,
-} from "../tasks/task.js";
-import type { TaskDefRegistry } from "../tasks/task-service.js";
+} from "./task.js";
+import type { TaskDefRegistry } from "./task-service.js";
 
 // Resolves a task definition to its `config.tasks` key — the `taskType` stamped
 // on a dispatch. `LoadedConfig` satisfies this shape.

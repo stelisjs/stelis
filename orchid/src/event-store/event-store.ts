@@ -3,7 +3,7 @@
 // envelopes or event definitions — it stores the rows it is handed.
 
 import type { Pool } from "pg";
-import { assertSafeIdentifier } from "../utils/sql.js";
+import { assertSafeIdentifier } from "./sql.js";
 
 // A row ready to append: the store stamps no envelope fields;
 // it persists exactly what it is given.

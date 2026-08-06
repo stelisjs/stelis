@@ -9,9 +9,9 @@ import {
   TaskAlreadyTerminal,
   UnknownTask,
   UnregisteredTaskType,
-} from "../utils/errors.js";
+} from "./errors.js";
 import type { EventLog } from "../event-store/event-log.js";
-import type { DispatchResult } from "../pipelines/runtime.js";
+import type { DispatchResult } from "./runtime.js";
 import {
   TaskClaimed,
   TaskCompletionRejected,

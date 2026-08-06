@@ -32,8 +32,8 @@ export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-
 // Recorded session output as text, for a UI showing a task log rather than a
 // terminal.
 export { plainText } from "../logs/plain-text.js";
-export { commandHint } from "../cli/task-format.js";
-export type { TaskView } from "../cli/task-format.js";
+export { commandHint } from "../tasks/task-view.js";
+export type { TaskView } from "../tasks/task-view.js";
 export { ASK_TASK_TYPE } from "../orchidTasks.js";
 export * from "../orchidEvents.js";
 

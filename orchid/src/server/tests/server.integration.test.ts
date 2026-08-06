@@ -4,15 +4,15 @@ import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { definePipeline, type PipelineSetup } from "../../pipelines/pipeline.js";
-import { PipelineRouter, type PipelineInstance } from "../../pipelines/pipeline-router.js";
-import { buildTaskRegistry } from "../../pipelines/runtime.js";
+import { definePipeline, type PipelineSetup } from "../../tasks/pipeline.js";
+import { PipelineRouter, type PipelineInstance } from "../../tasks/pipeline-router.js";
+import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskLogStore } from "../../logs/task-log-store.js";
 import { createOrchidServer, type CronSchedules, type OrchidServer } from "../server.js";
 import { orchidEvents } from "../../orchidEvents.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
-import { SSE_CAUGHT_UP } from "../../utils/sse.js";
+import { SSE_CAUGHT_UP } from "../../client/sse.js";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid";

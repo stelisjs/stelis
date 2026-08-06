@@ -6,11 +6,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
-import type { PipelineDef } from "../pipelines/pipeline.js";
+import type { PipelineDef } from "../tasks/pipeline.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
-import type { CronDef } from "../crons/cron-host.js";
-import { parseCron } from "../crons/cron-schedule.js";
-import type { SessionConfig, SessionTask } from "../sessions/session-host.js";
+import type { CronDef } from "../runs/cron-host.js";
+import { parseCron } from "../runs/cron-schedule.js";
+import type { SessionConfig, SessionTask } from "../runs/session-host.js";
 import type { UiEntry } from "../ui/ui-host.js";
 
 // The port `orchid start` serves the API on when a project omits `port`.

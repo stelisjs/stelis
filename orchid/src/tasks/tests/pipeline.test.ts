@@ -10,9 +10,9 @@ import {
 } from "../pipeline-router.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
 import { orchidEvents, TaskDispatched } from "../../orchidEvents.js";
-import { TaskBoard } from "../../tasks/task-board.js";
-import { task } from "../../tasks/task.js";
-import { TaskService } from "../../tasks/task-service.js";
+import { TaskBoard } from "../task-board.js";
+import { task } from "../task.js";
+import { TaskService } from "../task-service.js";
 import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 
 const branch = z.object({ owner: z.string(), repo: z.string(), branch: z.string() });

@@ -4,14 +4,14 @@ import { z } from "zod";
 import { buildEventRegistry, event } from "../../event-store/event.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { definePipeline, type PipelineSetup } from "../../pipelines/pipeline.js";
-import { PipelineRouter, type PipelineInstance } from "../../pipelines/pipeline-router.js";
+import { definePipeline, type PipelineSetup } from "../pipeline.js";
+import { PipelineRouter, type PipelineInstance } from "../pipeline-router.js";
 import {
   bindTasks,
   buildTaskRegistry,
   installRuntime,
   uninstallRuntime,
-} from "../../pipelines/runtime.js";
+} from "../runtime.js";
 import { createOrchidServer, type OrchidServer } from "../../server/server.js";
 import { orchidEvents } from "../../orchidEvents.js";
 import { ASK_TASK_TYPE } from "../../orchidTasks.js";

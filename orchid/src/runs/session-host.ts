@@ -6,7 +6,7 @@
 // without reporting anything is released rather than re-run.
 
 import { resolve } from "node:path";
-import { loadNodePty, PtyError, PtyTerminal } from "../pty/pty-terminal.js";
+import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
 import { isTerminal, type TaskState } from "../tasks/task-fold.js";
 import { isReservedTaskType } from "../tasks/task.js";
 

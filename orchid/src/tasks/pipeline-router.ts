@@ -20,8 +20,8 @@ import {
 } from "./pipeline.js";
 import { bindTasks } from "./runtime.js";
 import { orchidTasks } from "../orchidTasks.js";
-import type { WarningHook } from "../tasks/task-board.js";
-import type { TaskDef } from "../tasks/task.js";
+import type { WarningHook } from "./task-board.js";
+import type { TaskDef } from "./task.js";
 
 export type PipelineStatus = "running" | "done" | "failed" | "abandoned";
 

@@ -8,7 +8,7 @@
 
 import { requestJson, reviveEnvelope, trimTrailingSlash } from "../client/http.js";
 import type { Envelope, PendingEvent } from "../event-store/event.js";
-import { SSE_CAUGHT_UP } from "../utils/sse.js";
+import { SSE_CAUGHT_UP } from "../client/sse.js";
 
 export { OrchidError } from "../client/http.js";
 

@@ -15,8 +15,8 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { orchidEvents } from "../../orchidEvents.js";
-import { PipelineRouter } from "../../pipelines/pipeline-router.js";
-import { buildTaskRegistry } from "../../pipelines/runtime.js";
+import { PipelineRouter } from "../../tasks/pipeline-router.js";
+import { buildTaskRegistry } from "../../tasks/runtime.js";
 import {
   createOrchidServer,
   type OrchidServer,

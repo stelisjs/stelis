@@ -5,7 +5,7 @@
 // keyed by task id and read back in write order.
 
 import type { Pool } from "pg";
-import { assertSafeIdentifier } from "../utils/sql.js";
+import { assertSafeIdentifier } from "../event-store/sql.js";
 
 export interface TaskLogStoreOptions {
   // Postgres schema the table lives in, beside the `events` one. Defaults to `public`.

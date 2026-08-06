@@ -3,7 +3,8 @@
 
 import { parseFlags } from "./args.js";
 import { taskFilters, taskQueryString } from "./filters.js";
-import { commandHint, formatRows, inputSummary, type TaskView } from "./task-format.js";
+import { commandHint, type TaskView } from "../tasks/task-view.js";
+import { formatRows, inputSummary } from "./task-format.js";
 import { CliError, request, resolveBaseUrl } from "./shared.js";
 
 export interface TasksOptions {

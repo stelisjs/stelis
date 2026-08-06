@@ -9,8 +9,8 @@
 
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
-import { loadNodePty, PtyError, PtyTerminal } from "../pty/pty-terminal.js";
-import type { SessionHealth } from "../sessions/session-host.js";
+import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
+import type { SessionHealth } from "./session-host.js";
 import { isTerminal, type TaskState } from "../tasks/task-fold.js";
 import { parseCron, type CronSchedule } from "./cron-schedule.js";
 

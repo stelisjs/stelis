@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { commandHint, formatRows, inputSummary } from "../task-format.js";
+import { formatRows, inputSummary } from "../task-format.js";
 
 describe("inputSummary", () => {
   test("shows the short scalars a reader tells two tasks apart by", () => {
@@ -28,16 +28,6 @@ describe("inputSummary", () => {
   test("leaves out what a line cannot carry", () => {
     expect(inputSummary({})).toBe("{}");
     expect(inputSummary({ files: ["a.ts"], nested: { deeper: { still: "x" } } })).toBe("{}");
-  });
-});
-
-describe("commandHint", () => {
-  test("names the command that can take the task", () => {
-    const task = { taskId: "t-1", status: "pending", input: {} } as const;
-
-    expect(commandHint({ ...task, taskType: "rebase" })).toBe("orchid claim t-1");
-    // A reserved type is work for a human.
-    expect(commandHint({ ...task, taskType: "orchid.ask" })).toBe("orchid answer t-1");
   });
 });
 

@@ -10,8 +10,8 @@ import WebSocket from "ws";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { orchidEvents } from "../../orchidEvents.js";
-import { PipelineRouter } from "../../pipelines/pipeline-router.js";
-import { buildTaskRegistry } from "../../pipelines/runtime.js";
+import { PipelineRouter } from "../../tasks/pipeline-router.js";
+import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
@@ -21,7 +21,7 @@ import {
   type SessionReopens,
   type SessionTerminals,
 } from "../server.js";
-import type { ReopenRefusal } from "../../sessions/session-host.js";
+import type { ReopenRefusal } from "../../runs/session-host.js";
 
 // A session host with one terminal, recording everything the endpoint forwards.
 class StubSessions implements SessionTerminals {

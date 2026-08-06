@@ -7,13 +7,13 @@ import {
   TaskAlreadyTerminal,
   UnknownTask,
   UnregisteredTaskType,
-} from "../../utils/errors.js";
+} from "../errors.js";
 import { EventLog } from "../../event-store/event-log.js";
 import {
   buildTaskRegistry,
   installRuntime,
   uninstallRuntime,
-} from "../../pipelines/runtime.js";
+} from "../runtime.js";
 import {
   AskAbandoned,
   AskAnswered,

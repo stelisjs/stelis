@@ -25,7 +25,7 @@ import type {
 import type { z } from "zod";
 import type { Envelope, EventDef, PendingEvent } from "../event-store/event.js";
 import type { BoundTasks } from "./runtime.js";
-import type { TaskDef } from "../tasks/task.js";
+import type { TaskDef } from "./task.js";
 
 // Appends an event carrying the pipeline instance's lineage — the same scope the
 // injected `tasks` dispatch with. The write path for the events a pipeline

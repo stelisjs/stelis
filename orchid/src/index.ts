@@ -54,21 +54,21 @@ export type {
   ReadThenLiveOptions,
   Subscriber,
 } from "./event-store/event-log.js";
-export { definePipeline } from "./pipelines/pipeline.js";
+export { definePipeline } from "./tasks/pipeline.js";
 export type {
   PipelineDef,
   PipelineSpec,
   PipelineSetup,
   PipelineActionInjection,
   PipelineEmit,
-} from "./pipelines/pipeline.js";
-export { PipelineRouter, UNKNOWN_PIPELINE_NAME } from "./pipelines/pipeline-router.js";
+} from "./tasks/pipeline.js";
+export { PipelineRouter, UNKNOWN_PIPELINE_NAME } from "./tasks/pipeline-router.js";
 export type {
   PipelineRouterOptions,
   PipelineInstance,
   PipelineStatus,
   OrphanedOutcome,
-} from "./pipelines/pipeline-router.js";
+} from "./tasks/pipeline-router.js";
 export { UiHost, resolveUiEntrypoint } from "./ui/ui-host.js";
 export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui/ui-host.js";
 export {
@@ -77,7 +77,7 @@ export {
   cronOrigin,
   CRON_ORIGIN_PREFIX,
   CRON_DISPATCH_ORIGIN,
-} from "./crons/cron-host.js";
+} from "./runs/cron-host.js";
 export type {
   CronDef,
   CronHealth,
@@ -86,15 +86,15 @@ export type {
   CronRunLog,
   CronTaskBoard,
   CronTimers,
-} from "./crons/cron-host.js";
-export { parseCron, CronSchedule, CronParseError } from "./crons/cron-schedule.js";
+} from "./runs/cron-host.js";
+export { parseCron, CronSchedule, CronParseError } from "./runs/cron-schedule.js";
 export { combineTerminals } from "./server/terminal-mux.js";
 export {
   SessionHost,
   SessionError,
   sessionOrigin,
   SESSION_ORIGIN_PREFIX,
-} from "./sessions/session-host.js";
+} from "./runs/session-host.js";
 export type {
   SessionConfig,
   SessionCommand,
@@ -105,18 +105,18 @@ export type {
   SessionTaskBoard,
   TaskRelease,
   ReopenRefusal,
-} from "./sessions/session-host.js";
+} from "./runs/session-host.js";
 // Where a task session's output is kept once the session is gone: the table, and
 // the buffer that writes into it.
 export { TaskLogStore } from "./logs/task-log-store.js";
 export type { TaskLogStoreOptions, TaskLogSummary } from "./logs/task-log-store.js";
 export { TaskLogRecorder } from "./logs/task-log-recorder.js";
 export type { TaskLogRecorderOptions, TaskLogSink } from "./logs/task-log-recorder.js";
-export { PtyTerminal, PtyError, loadNodePty } from "./pty/pty-terminal.js";
-export type { PtyTerminalOptions } from "./pty/pty-terminal.js";
-export { shellQuote } from "./pty/shell-quote.js";
-export { spawnShellPty, killProcessGroup } from "./pty/shell-pty.js";
-export type { ShellPtyOptions } from "./pty/shell-pty.js";
+export { PtyTerminal, PtyError, loadNodePty } from "./runs/pty-terminal.js";
+export type { PtyTerminalOptions } from "./runs/pty-terminal.js";
+export { shellQuote } from "./runs/shell-quote.js";
+export { spawnShellPty, killProcessGroup } from "./runs/shell-pty.js";
+export type { ShellPtyOptions } from "./runs/shell-pty.js";
 export { TaskService } from "./tasks/task-service.js";
 export type {
   TaskServiceOptions,
@@ -139,4 +139,4 @@ export {
   TaskAlreadyTerminal,
   CompletionValidationError,
   PromptRenderError,
-} from "./utils/errors.js";
+} from "./tasks/errors.js";

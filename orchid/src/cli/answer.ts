@@ -3,7 +3,8 @@
 
 import { ASK_TASK_TYPE } from "../orchidTasks.js";
 import { parseFlags } from "./args.js";
-import { formatRows, type TaskView } from "./task-format.js";
+import type { TaskView } from "../tasks/task-view.js";
+import { formatRows } from "./task-format.js";
 import { ApiError, CliError, isStringRecord, request, resolveBaseUrl } from "./shared.js";
 
 export interface AnswerOptions {

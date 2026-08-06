@@ -12,8 +12,8 @@ import {
 } from "../runtime.js";
 import { taskLifecycleEvents, TaskDispatched } from "../../orchidEvents.js";
 import { askTask, ASK_TASK_TYPE } from "../../orchidTasks.js";
-import { TaskBoard } from "../../tasks/task-board.js";
-import { task, type TaskDef } from "../../tasks/task.js";
+import { TaskBoard } from "../task-board.js";
+import { task, type TaskDef } from "../task.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
 
 const Rebased = event("Rebased", z.object({ ok: z.boolean() }));

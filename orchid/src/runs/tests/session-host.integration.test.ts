@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { ASK_TASK_TYPE } from "../../orchidTasks.js";
-import { shellQuote } from "../../pty/shell-quote.js";
+import { shellQuote } from "../shell-quote.js";
 import type { TaskState, TaskStatus } from "../../tasks/task-fold.js";
 import {
   SessionHost,

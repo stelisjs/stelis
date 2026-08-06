@@ -30,7 +30,7 @@ import {
 } from "../../../test/helpers/cli.js";
 import { installOrchid, packOrchid, scaffoldProject } from "../../../test/helpers/packed.js";
 import type { Envelope } from "../../event-store/event.js";
-import type { PipelineInstance } from "../../pipelines/pipeline-router.js";
+import type { PipelineInstance } from "../../tasks/pipeline-router.js";
 import type { TaskState } from "../../tasks/task-fold.js";
 
 // A pack, two `pnpm install`s and a project boot per chapter. Minutes, not

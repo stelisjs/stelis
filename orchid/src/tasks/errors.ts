@@ -2,7 +2,7 @@
 // map each to a status and a code without parsing messages.
 
 import type { z } from "zod";
-import type { TaskStatus } from "../tasks/task-board.js";
+import type { TaskStatus } from "./task-board.js";
 
 // An error carrying the status the HTTP layer should report. Anything else a
 // handler throws is a 500.
