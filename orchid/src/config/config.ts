@@ -11,7 +11,7 @@ import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks
 import type { CronDef } from "../runs/cron-host.js";
 import { parseCron } from "../runs/cron-schedule.js";
 import type { SessionConfig, SessionTask } from "../runs/session-host.js";
-import type { UiEntry } from "../ui/ui-host.js";
+import type { UiEntry } from "../ui-host/ui-host.js";
 
 // The port `orchid start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;

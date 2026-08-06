@@ -31,7 +31,7 @@ import {
 } from "../orchidEvents.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
-import { UiHost, type ServedUi } from "../ui/ui-host.js";
+import { UiHost, type ServedUi } from "../ui-host/ui-host.js";
 import { CliError } from "./shared.js";
 
 // A started system and the one call that takes it down.

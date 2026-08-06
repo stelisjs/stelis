@@ -29,7 +29,7 @@ export interface UiEntry {
 // can reach on disk.
 const HOST = "127.0.0.1";
 
-// The event-orchid package root, from `<root>/orchid/dist/ui/ui-host.js`. A
+// The event-orchid package root, from `<root>/orchid/dist/ui-host/ui-host.js`. A
 // package-shipped UI imports the React client from here, and its dependencies
 // live in this package's own tree rather than the project's.
 const ORCHID_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");

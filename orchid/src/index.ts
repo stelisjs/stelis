@@ -69,8 +69,8 @@ export type {
   PipelineStatus,
   OrphanedOutcome,
 } from "./tasks/pipeline-router.js";
-export { UiHost, resolveUiEntrypoint } from "./ui/ui-host.js";
-export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui/ui-host.js";
+export { UiHost, resolveUiEntrypoint } from "./ui-host/ui-host.js";
+export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui-host/ui-host.js";
 export {
   CronHost,
   CronError,
