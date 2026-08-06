@@ -1,0 +1,348 @@
+// Loading a project's `config.ts`: what a project declares to Orchid, and the
+// validation and defaulting that turns it into the registries the runtime uses.
+
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { z } from "zod";
+import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
+import type { PipelineDef } from "../pipelines/pipeline.js";
+import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
+import type { CronDef } from "../crons/cron-host.js";
+import { parseCron } from "../crons/cron-schedule.js";
+import type { SessionConfig, SessionTask } from "../sessions/session-host.js";
+import type { UiEntry } from "../ui/ui-host.js";
+
+// The port `orchid start` serves the API on when a project omits `port`.
+export const DEFAULT_PORT = 1234;
+
+// The contract a project's config default-exports. Only `events` and `db` are
+// required; `loadConfig` defaults the rest.
+export interface OrchidConfig {
+  // Defaults to `DEFAULT_PORT`.
+  port?: number;
+  db: string;
+  events: Record<string, EventDef>;
+  tasks?: Record<string, TaskDef>;
+  pipelines?: PipelineDef[];
+  // The scripts `orchid start` runs on a schedule. Keyed by the task type each
+  // entry's runs appear under, so a key shares the namespace of `tasks` without
+  // reusing any of its names.
+  crons?: Record<string, CronDef>;
+  // Which task types get a task session when they are dispatched, and where each
+  // one runs.
+  sessionConfig?: SessionConfig[];
+  // The UIs `orchid start` serves, each on its own port. The dashboard is one of
+  // these and nothing more: `{ port: 1235, entrypoint: "event-orchid/dashboard" }`.
+  ui?: UiEntry[];
+}
+
+// An `OrchidConfig` with every default filled in.
+export type ResolvedOrchidConfig = Required<OrchidConfig>;
+
+const PORT_RANGE_ERROR = '"port" must be a whole number between 0 and 65535.';
+
+// Validates shape and applies defaults. Definitions stay opaque (`z.custom`);
+// events are further validated by `buildEventRegistry`.
+// Bounded so an out-of-range port is a config error the loader explains, rather
+// than a raw `ERR_SOCKET_BAD_PORT` out of the listen call. 0 is allowed and means
+// "any free port".
+const portNumber = z
+  .number()
+  .int()
+  .min(0, { error: PORT_RANGE_ERROR })
+  .max(65535, { error: PORT_RANGE_ERROR });
+
+const isFunction = (value: unknown): boolean => typeof value === "function";
+
+const configSchema = z.object({
+  port: portNumber.default(DEFAULT_PORT),
+  db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
+  events: z.record(z.string(), z.custom<EventDef>(), {
+    error: '"events" is required (a Record<string, EventDef>).',
+  }),
+  tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
+  pipelines: z.array(z.custom<PipelineDef>()).default([]),
+  crons: z
+    .record(
+      z.string().min(1),
+      z.object({
+        // Parsed here, and asked for a fire once: an expression that parses but
+        // never matches a date (a February 30th) is as dead as a bad one.
+        cron: z
+          .string({ error: 'each entry in "crons" needs a "cron" expression string.' })
+          .check((ctx) => {
+            try {
+              parseCron(ctx.value).next(new Date());
+            } catch (err) {
+              ctx.issues.push({
+                code: "custom",
+                message: `not a valid cron expression: ${(err as Error).message}`,
+                input: ctx.value,
+              });
+            }
+          }),
+        script: z.string({ error: 'each entry in "crons" needs a "script" path.' }).min(1, {
+          error: 'each entry in "crons" needs a "script" path.',
+        }),
+        cwd: z.string().optional(),
+      }),
+    )
+    .default({}),
+  // No name per entry: the task type is what identifies one. Two entries claiming
+  // a type is refused — a dispatched task of that type would resolve to either.
+  sessionConfig: z
+    .array(
+      z.object({
+        types: z
+          .array(z.string().min(1))
+          .min(1, { error: 'each entry in "sessionConfig" needs at least one task type.' }),
+        cwd: z.string().optional(),
+        maxConcurrent: z
+          .number()
+          .int()
+          .min(1, { error: '"maxConcurrent" must be a whole number of 1 or more.' })
+          .optional(),
+        // Required: what works a task is the project's own, and orchid has no
+        // command of its own to fall back on.
+        command: z.union(
+          [z.string().min(1), z.custom<(task: SessionTask) => string>(isFunction)],
+          {
+            error:
+              'each entry in "sessionConfig" takes one shell string in "command", or a ' +
+              "function of the task that returns one.",
+          },
+        ),
+        // Optional: how a finished run of this entry is reopened for a human.
+        reopen: z
+          .union([z.string().min(1), z.custom<(task: SessionTask) => string>(isFunction)], {
+            error:
+              '"reopen" in a "sessionConfig" entry takes one shell string, or a function ' +
+              "of the task that returns one.",
+          })
+          .optional(),
+      }),
+    )
+    .default([])
+    .check((ctx) => {
+      const seen = new Set<string>();
+      for (const entry of ctx.value) {
+        for (const type of entry.types) {
+          if (seen.has(type)) {
+            ctx.issues.push({
+              code: "custom",
+              message: `task type "${type}" is claimed by two entries in "sessionConfig".`,
+              input: ctx.value,
+            });
+          }
+          seen.add(type);
+        }
+      }
+    }),
+  // Entrypoints are resolved when they are served, not here: an entry that points
+  // nowhere costs that UI its port, not the boot.
+  ui: z
+    .array(
+      z.object({
+        port: portNumber,
+        entrypoint: z.string({ error: 'each entry in "ui" needs an "entrypoint".' }),
+      }),
+    )
+    .default([]),
+});
+
+export interface LoadedConfig {
+  config: ResolvedOrchidConfig;
+  events: EventRegistry;
+  // A task definition's key in `config.tasks` — the CLI's `--type` name.
+  // Undefined if the definition is not registered.
+  taskTypeOf(def: TaskDef): string | undefined;
+}
+
+export class ConfigError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "ConfigError";
+  }
+}
+
+// Imports and validates the config in `dir` (`config.ts`, preferred, or
+// `config.js`). The ESM cache pins the first import per path, so repeated calls
+// for the same `dir` return the already-resolved config.
+export async function loadConfig(dir: string): Promise<LoadedConfig> {
+  const configPath = resolveConfigPath(dir);
+
+  let module: { default?: unknown };
+  try {
+    module = await import(pathToFileURL(configPath).href);
+  } catch (cause) {
+    throw new ConfigError(configLoadErrorMessage(configPath, cause), { cause });
+  }
+
+  const config = module.default;
+  if (config === null || typeof config !== "object") {
+    throw new ConfigError(
+      `Config at "${configPath}" must have a default export that is a config object ` +
+        `(\`export default { ... } satisfies OrchidConfig\`).`,
+    );
+  }
+
+  const resolved = parseConfig(config, configPath);
+
+  let events: EventRegistry;
+  try {
+    events = buildEventRegistry(resolved.events);
+  } catch (cause) {
+    throw new ConfigError(
+      `Invalid "events" in config at "${configPath}": ${(cause as Error).message}`,
+      { cause },
+    );
+  }
+
+  const taskTypes = new Map<TaskDef, string>();
+  for (const [type, def] of Object.entries(resolved.tasks)) {
+    if (isReservedTaskType(type)) {
+      throw new ConfigError(
+        `Task "${type}" in config at "${configPath}" uses the reserved ` +
+          `"${RESERVED_TASK_PREFIX}" namespace, which belongs to the tasks Orchid ships. ` +
+          `Rename the entry in \`tasks\`.`,
+      );
+    }
+    if (taskTypes.has(def)) {
+      throw new ConfigError(
+        `Task "${type}" in config at "${configPath}" reuses the same definition as ` +
+          `task "${taskTypes.get(def)}". Each entry in \`tasks\` must be a distinct definition.`,
+      );
+    }
+    taskTypes.set(def, type);
+  }
+
+  // A cron entry's key is the task type its runs appear under, so it lives in
+  // the same namespace as `tasks` — and a type is worked by one rule: its
+  // script, never also a task session.
+  const sessionTypes = new Set(resolved.sessionConfig.flatMap((entry) => entry.types));
+  for (const type of Object.keys(resolved.crons)) {
+    if (isReservedTaskType(type)) {
+      throw new ConfigError(
+        `Cron "${type}" in config at "${configPath}" uses the reserved ` +
+          `"${RESERVED_TASK_PREFIX}" namespace, which belongs to the tasks Orchid ships. ` +
+          `Rename the entry in \`crons\`.`,
+      );
+    }
+    if (type in resolved.tasks) {
+      throw new ConfigError(
+        `Cron "${type}" in config at "${configPath}" reuses a task type declared in ` +
+          `\`tasks\`. A cron entry's key is the task type its runs appear under; ` +
+          `rename one of the two.`,
+      );
+    }
+    if (sessionTypes.has(type)) {
+      throw new ConfigError(
+        `Cron "${type}" in config at "${configPath}" is also claimed by a ` +
+          `"sessionConfig" entry. A cron run is worked by its script alone; ` +
+          `rename one of the two.`,
+      );
+    }
+  }
+
+  return {
+    config: resolved,
+    events,
+    taskTypeOf: (def) => taskTypes.get(def),
+  };
+}
+
+// This copy of the library, from `<package>/orchid/dist/config/config.js`. The
+// package root, so it compares against what `projectOrchidRoot` resolves.
+const ORCHID_ROOT = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
+
+/**
+ * Refuses to run a project's own code under a copy of Orchid other than the one
+ * the project imports. Both copies work alone; mixed, they do not — a pipeline's
+ * actions are registered in one copy's module state and looked up in the other's,
+ * which fails at the first entry action with an error naming none of this. Called
+ * by the commands that load project modules into this process; a command that only
+ * reads the config's port does not care whose copy wrote it.
+ */
+export function assertSingleOrchidCopy(dir: string): void {
+  const project = projectOrchidRoot(dir);
+  if (project === undefined || project === realpathSync(ORCHID_ROOT)) return;
+
+  throw new ConfigError(
+    `This project imports its own copy of event-orchid, and the \`orchid\` running here ` +
+      `is a different one:\n` +
+      `  the project's:  ${project}\n` +
+      `  this command's: ${ORCHID_ROOT}\n` +
+      `A project's pipelines and the runtime that starts them have to be the same copy. ` +
+      `Run the project's own CLI — \`pnpm orchid\` (or \`npx orchid\`) — or drop the ` +
+      `dependency and use a global install alone.`,
+  );
+}
+
+// The copy a bare `event-orchid` import resolves to from `dir`, found the way Node
+// finds it: the nearest `node_modules/event-orchid` at or above it.
+function projectOrchidRoot(dir: string): string | undefined {
+  let at = resolve(dir);
+  for (;;) {
+    const candidate = join(at, "node_modules", "event-orchid");
+    if (existsSync(join(candidate, "package.json"))) return realpathSync(candidate);
+    const parent = dirname(at);
+    if (parent === at) return undefined;
+    at = parent;
+  }
+}
+
+const CONFIG_FILENAMES = ["config.ts", "config.js"];
+
+function resolveConfigPath(dir: string): string {
+  for (const name of CONFIG_FILENAMES) {
+    const candidate = resolve(dir, name);
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new ConfigError(`No config.ts or config.js found in "${dir}".`);
+}
+
+// The Node-version hint is earned only by the two error codes that actually mean
+// type stripping failed. A plain `SyntaxError` does not: Node also raises one for a
+// missing export anywhere in the config's import graph, and blaming type stripping
+// for that hides the module and name that are really wrong. The underlying message
+// rides along either way.
+const TYPE_STRIPPING_CODES = new Set([
+  // Node < 24, which will not load a `.ts` file at all.
+  "ERR_UNKNOWN_FILE_EXTENSION",
+  // Syntax that needs a transform rather than erasure, e.g. an enum.
+  "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
+]);
+
+function configLoadErrorMessage(configPath: string, cause: unknown): string {
+  const code = (cause as { code?: string } | undefined)?.code;
+  const message = cause instanceof Error ? cause.message : String(cause);
+
+  if (configPath.endsWith(".ts") && code !== undefined && TYPE_STRIPPING_CODES.has(code)) {
+    return (
+      `Failed to load config from "${configPath}": ${message}\n` +
+      `Orchid runs a TypeScript config directly via Node's native type stripping, which ` +
+      `requires Node >= 24 and erasable-syntax TypeScript only. Check your Node version ` +
+      `(\`node --version\`) and that the config uses only type annotations Node can strip ` +
+      `(no enums, namespaces, or parameter properties) — or use a plain config.js instead.`
+    );
+  }
+
+  return `Config at "${configPath}" threw while loading: ${message}`;
+}
+
+function parseConfig(config: unknown, configPath: string): ResolvedOrchidConfig {
+  const result = configSchema.safeParse(config);
+  if (!result.success) {
+    const details = result.error.issues
+      .map((issue) => {
+        const field = issue.path.length ? issue.path.join(".") : "config";
+        return `${field}: ${issue.message}`;
+      })
+      .join("; ");
+    throw new ConfigError(`Config at "${configPath}" is invalid: ${details}.`);
+  }
+  return result.data;
+}

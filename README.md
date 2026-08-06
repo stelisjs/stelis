@@ -598,26 +598,30 @@ remain as a stale question. The sweep finds a parent's pending asks by querying 
 asynchronously folded task board, so an ask whose dispatch has not yet folded is absent from
 the result set and stays pending. The window is bounded on the far side — an ask cannot
 start once the parent's terminal event is appended — and answering a stale question costs
-nothing but the keystrokes ([ADR-0005](./docs/adr/0005-asks-are-tasks.md)).
+nothing but the keystrokes ([ADR-0005](./orchid/docs/adr/0005-asks-are-tasks.md)).
 
 ## Development
 
+The library lives in `orchid/`; `templates/` sits beside it, outside the library's own
+boundary, because a template is a project that depends on what `orchid/` builds.
+
 ```bash
 pnpm install
-pnpm build                 # compile the library with tsc → dist/
-node dist/cli/index.js --version
+pnpm build                          # compile the library with tsc → orchid/dist/
+node orchid/dist/cli/index.js --version
 
-pnpm test                  # unit tests (no I/O)
+pnpm test                           # unit tests (no I/O)
 
-docker compose up -d       # start Postgres
-pnpm test:integration      # integration tests (requires Postgres)
+docker compose -f orchid/docker-compose.yml up -d
+pnpm test:integration               # integration tests (requires Postgres)
 
-./scripts/fresh-machine.sh # pack, then install and boot it in a stock node:24
-                           # container (Docker, minutes — not part of the suite)
+./orchid/scripts/fresh-machine.sh   # pack, then install and boot it in a stock node:24
+                                    # container (Docker, minutes — not part of the suite)
 ```
 
-The design is in [`plan.md`](./plan.md), the domain language in [`CONTEXT.md`](./CONTEXT.md),
-and the decisions behind the model in [`docs/adr/`](./docs/adr/).
+The design is in [`plan.md`](./orchid/plan.md), the domain language in
+[`CONTEXT.md`](./orchid/CONTEXT.md), and the decisions behind the model in
+[`docs/adr/`](./orchid/docs/adr/).
 
 ## License
 

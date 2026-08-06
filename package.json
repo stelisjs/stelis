@@ -9,33 +9,34 @@
   },
   "packageManager": "pnpm@11.15.0",
   "bin": {
-    "orchid": "./dist/cli/index.js"
+    "orchid": "./orchid/dist/cli/index.js"
   },
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./orchid/dist/index.d.ts",
+      "import": "./orchid/dist/index.js"
     },
     "./react": {
-      "types": "./dist/react/index.d.ts",
-      "import": "./dist/react/index.js"
+      "types": "./orchid/dist/react/index.d.ts",
+      "import": "./orchid/dist/react/index.js"
     },
-    "./dashboard": "./dashboard/index.html"
+    "./dashboard": "./orchid/dashboard/index.html"
   },
   "files": [
-    "dashboard/index.html",
-    "dashboard/src",
-    "dist",
+    "orchid/dashboard/index.html",
+    "orchid/dashboard/src",
+    "orchid/dist",
+    "orchid/CHANGELOG.md",
+    "orchid/LICENSE",
     "templates",
-    "CHANGELOG.md",
     "README.md"
   ],
   "scripts": {
-    "build": "tsc && tsc -p tsconfig.react.json && tsc -p tsconfig.dashboard.json",
-    "pretest": "tsc && tsc -p tsconfig.react.json && tsc -p tsconfig.dashboard.json",
-    "test": "vitest run --project unit",
-    "pretest:integration": "tsc && tsc -p tsconfig.react.json && tsc -p tsconfig.dashboard.json",
-    "test:integration": "vitest run --project integration"
+    "build": "tsc -p orchid && tsc -p orchid/tsconfig.react.json && tsc -p orchid/tsconfig.dashboard.json",
+    "pretest": "pnpm build",
+    "test": "vitest run --root orchid --project unit",
+    "pretest:integration": "pnpm build",
+    "test:integration": "vitest run --root orchid --project integration"
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.3",

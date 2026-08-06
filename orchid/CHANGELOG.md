@@ -1,0 +1,25 @@
+# Changelog
+
+## Unreleased
+
+- `crons` in config: scripts run on a five-field cron schedule, each execution a run on
+  the board — dispatched, claimed (`cron:<taskId>`) and completed from the exit code,
+  with the script's terminal and recorded log on the dashboard like a task session's.
+- A schedules tab on the dashboard: each cron entry with its next fire and run count
+  (`GET /api/crons`). A task row on the tasks tab opens into the type's details — its
+  latest run, and for a scheduled type the schedule and a "run now" button
+  (`POST /api/crons/:type/run`).
+- A PTY now reports a signal death as `128 + signal` instead of node-pty's `0`, so a
+  killed session or cron script never reads as a clean exit.
+- `emit` and `readEvents` from `event-orchid`: what a script outside the server writes and
+  reads the log with. They resolve the server themselves (`ORCHID_URL`, else the project's
+  `port`), stamp `origin: "script:<filename>"`, and type payloads from the event
+  definitions they are given — the `minimal` template's `tick` script no longer holds a
+  url or a cast.
+
+## 0.1.0
+
+First release. Events, tasks, pipelines and projections over a Postgres
+event log; the `orchid` CLI; the React client and dashboard; the `minimal` and
+`dev-workflow` templates. See [README](../README.md#limitations) for what v0
+deliberately leaves out.

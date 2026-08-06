@@ -2,14 +2,14 @@ node_modules/
 # A package-shipped UI has to be *in* a node_modules to be resolved like one, so
 # the fixture that proves it is committed — and only it: anything installed beside
 # it, or cached there by Vite, stays ignored.
-!test/fixtures/ui-project/node_modules/
-test/fixtures/ui-project/node_modules/*
-!test/fixtures/ui-project/node_modules/demo-ui/
+!orchid/test/fixtures/ui-project/node_modules/
+orchid/test/fixtures/ui-project/node_modules/*
+!orchid/test/fixtures/ui-project/node_modules/demo-ui/
 # Same for the dashboard: the fixture reaches it as an installed package would,
 # through a link to the directory this package ships.
-!test/fixtures/dashboard-project/node_modules/
-test/fixtures/dashboard-project/node_modules/*
-!test/fixtures/dashboard-project/node_modules/event-orchid/
+!orchid/test/fixtures/dashboard-project/node_modules/
+orchid/test/fixtures/dashboard-project/node_modules/*
+!orchid/test/fixtures/dashboard-project/node_modules/event-orchid/
 # And for a template, which is a project outside this package's boundary: the link
 # is how it resolves the library it is typechecked against. `orchid create` leaves
 # it behind.
