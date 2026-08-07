@@ -6,7 +6,8 @@ events in Postgres, state machines that react to them by dispatching work, and a
 work and report back.
 
 The core knows nothing about AI agents or GitHub. Events, tasks, pipelines and
-projections are generic primitives; the agent workflow lives in a template.
+projections are generic primitives, and an agent session is one kind of external worker
+taking tasks off the board.
 
 ## The two-verb contract
 
@@ -63,9 +64,38 @@ dashboard        http://localhost:1235
 notes            http://localhost:1236
 ```
 
-`orchid create <name> [--template minimal|dev-workflow]` scaffolds from a template bundled
-in the package, so it works offline and the template always matches the library version. It
-refuses to write into a non-empty directory.
+`orchid create <name> [--template minimal]` scaffolds from a template bundled in the
+package, so it works offline and the template always matches the library version. It
+refuses to write into a non-empty directory. The scaffolded project's own README walks
+through what it declares and how the loop runs.
+
+## What runs where
+
+A project is Node code and browser code in one repository, and which entry point an import
+names is what decides whether it can be bundled:
+
+| Import                   | Runs                | Holds                                                        |
+| ------------------------ | ------------------- | ------------------------------------------------------------ |
+| `event-orchid`           | Node only           | the server, event store, config loader, `emit` / `readEvents` |
+| `event-orchid/events`    | anywhere            | `event()`, `EventDef`, `Envelope` — the registry's own import |
+| `event-orchid/react`     | browser             | `useProjection`, `useOrchid`, `SessionTerminal`, and the system event definitions a UI folds |
+| `event-orchid/testing`   | anywhere            | `testLog()`, for folding a projection in a test               |
+| `event-orchid/dashboard` | browser             | the built-in UI, named as a `ui` entrypoint                   |
+
+`event-orchid` is the one to keep out of a UI: it reaches express, `ws` and `node:*`, and a
+bundler asked for it pulls the whole server in behind the one name you wanted. Everything a
+browser needs is under one of the other entries, and a test walks the emitted import graph of
+`event-orchid/react` to keep it that way — a server-only module reaching it fails this
+package's own build rather than your page.
+
+Two that surprise. The system event definitions — `TaskDispatched`, `TaskSucceeded`, the rest
+a UI folds beside its own events — come from `event-orchid/react`, because the root barrel
+that also exports them cannot be bundled. And `emit`, `emitAll` and `readEvents` are Node
+only despite being `fetch` wrappers: a script uses them, a page uses `useOrchid` and
+`useProjection`.
+
+A project's own `events/events.ts` is imported by both halves — `config.ts` under Node, a
+projection in the browser — which is why it imports `event-orchid/events` and nothing heavier.
 
 ## config.ts
 
@@ -80,6 +110,10 @@ export default {
   events, // record of event() definitions — the append-time validation registry
   tasks, // record of task() definitions — what may be dispatched
   pipelines: [finishBranch],
+  crons: {
+    // key is the task type the runs appear under; the script is the whole worker
+    refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
+  },
   sessionConfig: [
     // which task types get a task session when they are dispatched, and where —
     // one PTY per task, terminal in the run's own row on the runs tab
@@ -91,6 +125,12 @@ export default {
   ],
 } satisfies OrchidConfig;
 ```
+
+`port`, `db` and `events` are the whole requirement; a project declaring nothing else is a
+log with an HTTP API in front of it. Every other key adds a participant and can be deleted
+on its own — no pipelines, no scheduled scripts, no sessions, no UI, in any combination.
+`OrchidConfig` marks which is which, and is the thing to read when the question is what a
+key accepts.
 
 `orchid start` is one Node process: event store, live bus, pipeline actors, task fold,
 HTTP API, task sessions, and a Vite dev server per UI entry. The schema is created on
@@ -113,14 +153,8 @@ export const Tick = event("Tick", z.object({ n: z.number() }));
 and every one of them must come from `event()`. Two events sharing a sub-schema keep it a
 private const and export only its `z.infer` type.
 
-The import is `event-orchid/events` because this file has two kinds of consumer: `config.ts`
-under Node, and any UI that folds the stream. That entry point holds `event()`, `EventDef`
-and `Envelope`, and has no runtime imports of its own — a browser bundling the registry does
-not pull the server, the event store and the UI host in behind it.
-
-Three entry points in all: `event-orchid/events` for the registry, `event-orchid/react` for
-the hooks and components a UI is built from, and `event-orchid` for everything running under
-Node.
+The import is [`event-orchid/events`](#what-runs-where) because this file has two kinds of
+consumer: `config.ts` under Node, and any UI that folds the stream.
 
 A projection folds with the definitions themselves. `is` narrows an envelope to its payload
 type, and a rename in the schema fails the UI's `tsc` alongside every other consumer:
@@ -138,8 +172,6 @@ function notes(state: State, e: Envelope): State {
 
 `create` is the other half, and validates before anything leaves the page:
 `emit(Tick.create({ n: next }))`.
-
-The module must export nothing but `EventDef`s — `config.ts` hands it to the registry whole.
 
 ### Task sessions
 
@@ -310,7 +342,9 @@ CLI — though `ORCHID_URL`, `ORCHID_TASK_ID` and `ORCHID_CORRELATION_ID` are in
 environment, and a script that does want to reach the log has
 [`emit` and `readEvents`](#emitting-from-a-script) for it. What it appends belongs to the
 run: `{ exitCode: 0 }` is the host's word on the process, and the events beside it are the
-script's own account of what it did.
+script's own account of what it did. A script watching an outside system for changes is the
+common case, and [syncing an outside system](#syncing-an-outside-system) is the shape it
+takes.
 
 On the dashboard the **schedules tab** lists each entry with its expression, script, next
 fire and run count. A cron type is also a row on the **tasks tab**, where opening it shows
@@ -377,98 +411,20 @@ carries its own instructions needs none either. Leave it out and the absence tra
   session with a message naming the type — a command asking a task to state its work and a
   task with nothing to state is a config at odds with itself.
 
-## Golden path: `minimal`
+## The `minimal` template
 
-The default template — a two-state pipeline, one task, a small UI. Nothing external beyond
+What `orchid create` scaffolds, and the one worked example of every piece above fitting
+together: a cron script for a clock, a two-state pipeline, one task worked in its own agent
+session, a React UI folding the log, and a test over that fold. Nothing external beyond
 Postgres.
 
-1. Once a minute the `tick` cron entry runs `scripts/tick.ts`, which emits a `Tick` —
-   each execution itself a run on the dashboard. The `notes` UI's **Tick** button emits
-   one on demand.
-2. Each `Tick` spawns a `noteOnTick` pipeline instance, which dispatches the `appendNote`
-   task and finishes on its outcome.
-3. That task is now pending work for someone outside the process:
+Its own `README.md` is the walkthrough — the loop end to end, then a file-by-file reading of
+why each piece is written the way it is. It ships in the project, beside the code it
+describes, so it stays true to the version you scaffolded from.
 
-   ```bash
-   pnpm orchid tasks                    # what is waiting, and the command that takes it
-   pnpm orchid claim                    # claim the oldest one and paste its prompt into a session
-   pnpm orchid success --task <id> --data '{"line": "…"}'
-   ```
-
-4. `NoteAppended` reaches the pipeline instance, which reaches its final state. The
-   dashboard and the `notes` UI both show it — each is a fold over the same log.
-
-## Golden path: `dev-workflow`
-
-The product story: a GitHub issue becomes a branch, the branch is rebased, linted and tested
-by agent sessions a human launches, and it comes out ready for review.
-
-```bash
-orchid create my-workflow --template dev-workflow
-cd my-workflow
-pnpm install
-docker compose up -d
-GITHUB_REPO=owner/repo pnpm orchid start
-```
-
-The watcher needs `gh` on your PATH (it uses your existing login), or a `GITHUB_TOKEN` with
-read access to the repository's issues.
-
-1. **Label an issue `orchid`.** Within 30 seconds the `githubWatcher` feeder emits
-   `IssueReady`. Its seen-set is rebuilt from its own past events, so a restart does not
-   re-emit.
-2. **`IssueReady` spawns `implementIssue`**, whose only job is to dispatch the
-   `implementBranch` task. The dispatch is what makes the work pending — nothing runs it yet.
-3. **Work it in a session**, from a checkout of the repository the issue belongs to:
-
-   ```bash
-   cd ../the-repo
-   orchid tasks
-   orchid claim                         # claim the oldest one and paste its prompt into a session
-   ```
-
-   `claim` infers `owner`/`repo`/`branch` from the checkout, so a session started in the
-   right repository picks up the right work.
-4. **Answer its questions.** Inside the session the agent runs
-   `orchid ask --task <id> --q <key>="…"` — as many `--q` flags as it has questions, one
-   round trip — and blocks. The ask shows up on the dashboard and on the issues UI as one
-   form with a field per key; answering completes the ask and the same session continues
-   with its context intact. From a terminal the same thing is
-   `orchid answer <ask-id> --<key> "…"`.
-5. **`orchid success --task <id> --data '{"branch": "…"}'`** emits `BranchImplemented`,
-   which spawns `finishBranch`: `rebasing → linting → testing → done`. Each state dispatches
-   its task on entry and waits for the outcome, so steps 3–4 repeat for `rebase`, then
-   `lint`, then `test`.
-6. **`ReadyForReview`.** A stage that reports a real failure
-   (`orchid fail --task <id> --data '{"reason": "…"}'`) takes the machine to `failed`, which
-   announces `PipelineFailed` naming the stage that lost.
-
-## The worker-loop pattern
-
-Manual-first does not mean one task per session. A single claude session can poll for work
-with claude code's `/loop` skill — every minute it claims whatever is pending for this
-repository, farms the work out to a subagent, and reports back:
-
-```
-cd the-repo
-claude "/loop 1m Check for pending orchid work: run \`orchid claim\`. It auto-filters to
-this repo's owner/repo/branch from git context. If it exits non-zero there is no work
-right now — do nothing this round and keep looping; a task may appear later.
-Otherwise note the task id and generated prompt from its
-output, and spawn a subagent to carry out that prompt in this repository. If the subagent
-hits questions only a human can answer, run
-\`orchid ask --task <id> --q <key>=\"<question>\"\`
-with every outstanding question in the one call — it prints an ask id and blocks until a
-human answers (if the call times out, resume with \`orchid wait <ask-id>\`) —
-then pass the answers back to the subagent and let it continue. When the work is done and
-verified, run \`orchid success --task <id> --data '{...}'\` (fix and retry if schema
-validation rejects it); if it cannot be completed, run
-\`orchid fail --task <id> --data '{\"reason\": \"...\"}'\`. Handle one task per iteration."
-```
-
-The loop never exits on its own — an empty poll just means "nothing yet". The human is still
-the scheduler, having started it and being able to stop it; the claiming, working, asking
-and reporting are hands-off.
+It also ships `/work-tasks` in its `.claude/` directory: one session polling for pending
+work, farming each task out to a subagent, and reporting the outcome back. Working tasks by
+hand and running that loop reach the same board.
 
 ## Emitting from a script
 
@@ -535,6 +491,36 @@ several, or a bare type name, which comes back typed `unknown`. `{ from }` reads
 came after that log position, so a script resuming where it stopped passes the last position
 it saw. It is one read and not a subscription: live events reach a UI through `useProjection`
 and anything else through the SSE stream.
+
+### Syncing an outside system
+
+A script that watches something orchid does not own — an issue tracker, a queue, a
+directory — has to know what it has already reported, and the log it writes to is the
+record of that. It keeps no state of its own: it folds its own past events into a set of
+what it has seen, asks the outside system what is there now, and appends the difference.
+
+```ts
+const seen = new Set((await readEvents(IssueCreated)).map((e) => e.payload.key));
+
+for (const issue of await fetchOpenIssues()) {
+  if (seen.has(issue.key)) continue;
+  await emitAll([
+    IssueCreated.create(issue),
+    CommentsAdded.create({ key: issue.key, comments: issue.comments }),
+  ]);
+}
+```
+
+The set is rebuilt from history on every run, so nothing has to survive the process: a
+restart, a crash mid-loop or a `run now` between ticks re-derives exactly what was already
+emitted and re-emits none of it. Reporting each issue as one atomic append is what keeps
+that true partway through: the issue and its comments land together or not at all, so a
+fold never meets comments for an issue it has not seen, and a loop that dies at the fifth
+of twenty leaves four whole issues on the log and nothing half-told.
+
+This is why the work is a [cron script](#cron-scripts) rather than a process that stays up.
+A bounded run that exits has an outcome, a terminal and a row on the board; a long-lived
+poller has none of those, and its progress lives in memory nothing else can read.
 
 ## Testing a projection
 
@@ -634,7 +620,7 @@ machine is an authentication design, not a matter of loosening the check.
 ## CLI reference
 
 ```
-orchid create <name> [--template minimal|dev-workflow]   scaffold (default: minimal)
+orchid create <name> [--template minimal]                scaffold (default: minimal)
 orchid start                                             run the composed server
 
 # agent-facing (HTTP to config.port)

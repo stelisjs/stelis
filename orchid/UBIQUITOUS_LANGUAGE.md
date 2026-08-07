@@ -57,7 +57,7 @@
 | **Dashboard**         | The built-in UI shipped with orchid; declared in config like any other UI      | Admin panel             |
 | **Orchid project**    | The directory holding config, events, tasks, pipelines, and UIs                | Repo (unqualified)      |
 | **Target repository** | The git repository an Agent session works in                                   | Repo (unqualified)      |
-| **Template**          | A scaffolded starter project (`minimal`, `dev-workflow`)                       | Example, boilerplate    |
+| **Template**          | A scaffolded starter project (`minimal`)                                       | Example, boilerplate    |
 
 ## Relationships
 

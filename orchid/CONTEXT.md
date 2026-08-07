@@ -177,4 +177,4 @@ dispatched. The config's declarations plus the System events and System tasks th
 registers itself.
 
 **Template**:
-A scaffolded starter project (`minimal`, `dev-workflow`).
+A scaffolded starter project (`minimal`).

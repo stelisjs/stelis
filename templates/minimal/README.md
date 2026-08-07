@@ -59,6 +59,13 @@ One session per task either way — the entry only decides whether orchid opens 
 do. A session that dies holding its claim puts the task back to pending, so nothing is
 stranded by a crash or a killed `orchid start`.
 
+Between the two there is `/work-tasks`, a command in `.claude/`: one session that claims
+whatever is pending, farms each task out to a subagent, raises an `orchid ask` when only a
+human can answer, and reports the outcome. Run it with claude code's `/loop` skill from the
+repository the work is in — `claim` filters by the checkout's owner/repo/branch — and the
+claiming, working, asking and reporting are hands-off. An empty poll means "nothing yet",
+so the loop keeps going until you stop it.
+
 The session is interactive: its terminal takes typing wherever it is shown, and
 `--permission-mode dontAsk` keeps the allowlisted tools running when nobody is there to
 answer a prompt. `--session-id` names the agent session after the task, and the entry's
@@ -76,7 +83,7 @@ tasks/tasks.ts        work items for someone outside the process
 pipelines/            state machines that react to events by dispatching tasks
 scripts/tick.ts       the clock — a cron script emitting one Tick per run
 ui/notes/             a React app: fold the log, emit events back, watch a session
-.claude/              `orchid …` and `pnpm test` pre-approved for a session
+.claude/              `orchid …` and `pnpm test` pre-approved, and `/work-tasks`
 ```
 
 The dashboard is a UI like any other — delete its `ui` entry in `config.ts` to run
