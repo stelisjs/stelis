@@ -464,7 +464,7 @@ and reporting are hands-off.
 ## Emitting from a script
 
 Anything outside the server — a cron entry's script, a git hook, a one-off — reaches the log
-through two functions rather than through `fetch`:
+through three functions rather than through `fetch`:
 
 ```ts
 import { emit, readEvents } from "event-orchid";
@@ -474,13 +474,31 @@ const ticks = await readEvents(Tick); // payload is typed { n: number }
 await emit(Tick.create({ n: (ticks.at(-1)?.payload.n ?? 0) + 1 }));
 ```
 
-Neither takes a url. Both resolve one the way the CLI does: `ORCHID_URL` — injected into
+None of them takes a url. All resolve one the way the CLI does: `ORCHID_URL` — injected into
 every cron script and task session — then the project's own `port`, then the default. Pass
 `{ url }` to override it. An emit carries `origin: "script:<filename>"` unless `{ origin }`
 says otherwise, so the log records which script wrote an event, and `create` validates the
 payload before it leaves the script. A server that refuses one rejects with an `OrchidError`
 carrying its `code` and, for a payload the registry rejects, the zod issues in `details`; a
 server that is not up rejects saying which url it tried.
+
+`emitAll` appends several events as one fact. A script syncing an issue tracker meeting an
+issue for the first time has one: the issue, and the comments it already carries.
+
+```ts
+await emitAll([
+  IssueCreated.create(snapshot),
+  CommentsAdded.create({ key, comments }),
+]);
+```
+
+The batch is a single atomic append, so a projection folding the log sees both events or
+neither — comments never arrive for an issue nothing has introduced, and a fold needs no
+branch for the case where they do. It resolves with an envelope per event in argument order,
+at adjacent positions; within the batch each event's `causationId` is the one before it and
+all of them share the first's `correlationId`, so the log itself says they belong together.
+One `origin` covers the whole append, and an event the server refuses appends none of them.
+Use `emit` for the appends that really are one event.
 
 `readEvents` reads history as an array: the whole log, or the types named — one definition,
 several, or a bare type name, which comes back typed `unknown`. `{ from }` reads only what
@@ -596,7 +614,7 @@ tool.
 | GET    | `/api/health`               | `{ ok, version }`                                                                            |
 | GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live                                             |
 | GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`) — for a client that folds the log once         |
-| POST   | `/api/events`               | emit an event; validated against the registry, `orchid.*` types refused                      |
+| POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `orchid.*` types refused |
 | GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
 | POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt` |
 | GET    | `/api/tasks/:id/prompt`     | the prompt a claim of this task would carry, for a reader that is not claiming it            |

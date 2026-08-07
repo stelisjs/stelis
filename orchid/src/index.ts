@@ -21,7 +21,7 @@ export type {
   AppendToStream,
   AppendResult,
 } from "./event-store/event-store.js";
-export { emit, readEvents, resolveOrchidUrl } from "./client/orchid-api.js";
+export { emit, emitAll, readEvents, resolveOrchidUrl } from "./client/orchid-api.js";
 export type { EmitOptions, ReadEventsOptions, EventSelector } from "./client/orchid-api.js";
 export { OrchidError } from "./client/http.js";
 export { loadConfig, ConfigError, DEFAULT_PORT } from "./config/config.js";

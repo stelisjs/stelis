@@ -5,7 +5,7 @@ import { z } from "zod";
 import { DEFAULT_PORT } from "../../config/config.js";
 import { event } from "../../event-store/event.js";
 import { OrchidError } from "../http.js";
-import { emit, readEvents, resolveOrchidUrl } from "../orchid-api.js";
+import { emit, emitAll, readEvents, resolveOrchidUrl } from "../orchid-api.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -45,7 +45,7 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-function envelope(type: string, payload: unknown): unknown {
+function envelope(type: string, payload: unknown, position = 1): unknown {
   return {
     id: "018f",
     type,
@@ -53,7 +53,7 @@ function envelope(type: string, payload: unknown): unknown {
     correlationId: "018f",
     origin: "script:tick.ts",
     timestamp: "2026-01-01T00:00:00.000Z",
-    position: 1,
+    position,
     streamId: "$all",
   };
 }
@@ -151,6 +151,73 @@ describe("emit", () => {
     await expect(emit(Tick.create({ n: 1 }))).rejects.toThrow(
       /Cannot reach the Orchid server at http:\/\/orchid\.test/,
     );
+  });
+});
+
+describe("emitAll", () => {
+  test("posts the batch as one request and answers in argument order", async () => {
+    stubFetch(() =>
+      json(200, [envelope("Tick", { n: 1 }, 4), envelope("Noted", { line: "hi" }, 5)]),
+    );
+
+    const [tick, noted] = await emitAll([Tick.create({ n: 1 }), Noted.create({ line: "hi" })]);
+
+    expect(calls).toEqual([
+      {
+        url: "http://orchid.test/api/events",
+        method: "POST",
+        body: [
+          { type: "Tick", payload: { n: 1 }, origin: "script:tick.ts" },
+          { type: "Noted", payload: { line: "hi" }, origin: "script:tick.ts" },
+        ],
+      },
+    ]);
+    expect([tick.position, noted.position]).toEqual([4, 5]);
+    expect(tick.payload.n).toBe(1);
+    expect(noted.payload.line).toBe("hi");
+    expect(tick.timestamp).toBeInstanceOf(Date);
+  });
+
+  test("stamps an explicit origin on every event, and the url wins", async () => {
+    stubFetch(() => json(200, [envelope("Tick", { n: 1 })]));
+
+    await emitAll([Tick.create({ n: 1 })], { origin: "timer", url: "http://elsewhere:1111" });
+
+    expect(calls[0]).toMatchObject({
+      url: "http://elsewhere:1111/api/events",
+      body: [{ origin: "timer" }],
+    });
+  });
+
+  test("an empty batch appends nothing and asks nothing of the server", async () => {
+    stubFetch(() => json(200, []));
+
+    expect(await emitAll([])).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  test("rejects with the server's code and zod issues", async () => {
+    const issues = [{ code: "invalid_type", path: ["n"], message: "Expected number" }];
+    stubFetch(() =>
+      json(400, {
+        error: {
+          code: "invalid_payload",
+          message: 'Invalid payload for event "Tick" at index 1.',
+          details: issues,
+        },
+      }),
+    );
+
+    const rejection = await emitAll([
+      { type: "Noted", payload: { line: "hi" } },
+      { type: "Tick", payload: {} },
+    ]).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+
+    expect(rejection).toBeInstanceOf(OrchidError);
+    expect(rejection).toMatchObject({ status: 400, code: "invalid_payload", details: issues });
   });
 });
 

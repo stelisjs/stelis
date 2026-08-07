@@ -13,6 +13,7 @@ import { orchidEvents } from "../../orchidEvents.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { SSE_CAUGHT_UP } from "../../client/sse.js";
+import { emitAll } from "../../client/orchid-api.js";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid";
@@ -299,6 +300,115 @@ describe("POST /api/events", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe("invalid_json");
+  });
+
+  describe("a batch", () => {
+    test("appends as one fact: adjacent positions, one story, in the order sent", async () => {
+      const res = await post([
+        { type: "Started", payload: {} },
+        { type: "Counted", payload: { n: 1 } },
+      ]);
+      expect(res.status).toBe(200);
+
+      const envelopes = (await res.json()) as Envelope[];
+      expect(envelopes.map((e) => e.type)).toEqual(["Started", "Counted"]);
+      expect(envelopes.map((e) => e.position)).toEqual([1, 2]);
+      expect(envelopes[1]!.causationId).toBe(envelopes[0]!.id);
+      expect(envelopes[1]!.correlationId).toBe(envelopes[0]!.correlationId);
+
+      const stored = await history();
+      expect(stored.map((e) => e.id)).toEqual(envelopes.map((e) => e.id));
+      expect(stored.map((e) => e.origin)).toEqual(["http", "http"]);
+    });
+
+    test("records the origin its events name", async () => {
+      await post([
+        { type: "Started", payload: {}, origin: "script:sync.ts" },
+        { type: "Counted", payload: { n: 1 }, origin: "script:sync.ts" },
+      ]);
+
+      const stored = await history();
+      expect(stored.map((e) => e.origin)).toEqual(["script:sync.ts", "script:sync.ts"]);
+    });
+
+    test("refuses two origins in one append", async () => {
+      const res = await post([
+        { type: "Started", payload: {}, origin: "script:sync.ts" },
+        { type: "Counted", payload: { n: 1 }, origin: "ui:issues" },
+      ]);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: { code: string } };
+      expect(body.error.code).toBe("mixed_origins");
+      expect(await history()).toHaveLength(0);
+    });
+
+    test("a refused second event leaves the first out of the log", async () => {
+      const res = await post([
+        { type: "Started", payload: {} },
+        { type: "Counted", payload: { n: "one" } },
+      ]);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: { code: string; message: string } };
+      expect(body.error.code).toBe("invalid_payload");
+      expect(body.error.message).toContain("index 1");
+      expect(await history()).toHaveLength(0);
+    });
+
+    test("a system event anywhere in it refuses the whole batch", async () => {
+      const res = await post([
+        { type: "Counted", payload: { n: 1 } },
+        { type: "orchid.TaskSucceeded", payload: { taskId: "t1", taskType: "rebase", data: {} } },
+      ]);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: { code: string } };
+      expect(body.error.code).toBe("reserved_event_type");
+      expect(await history()).toHaveLength(0);
+    });
+
+    test("rejects an element that is not an event", async () => {
+      const res = await post([{ type: "Counted" }, "Counted"]);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: { code: string } };
+      expect(body.error.code).toBe("invalid_body");
+      expect(await history()).toHaveLength(0);
+    });
+
+    test("an empty batch appends nothing", async () => {
+      const res = await post([]);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual([]);
+      expect(await history()).toHaveLength(0);
+    });
+
+    test("is what the client's own emitAll sends", async () => {
+      const [started, counted] = await emitAll([Started.create({}), Counted.create({ n: 7 })], {
+        url: base,
+        origin: "script:sync.ts",
+      });
+
+      expect([started.type, counted.type]).toEqual(["Started", "Counted"]);
+      expect([started.position, counted.position]).toEqual([1, 2]);
+      expect(counted.payload.n).toBe(7);
+      expect(started.timestamp).toBeInstanceOf(Date);
+      expect((await history()).map((e) => e.origin)).toEqual([
+        "script:sync.ts",
+        "script:sync.ts",
+      ]);
+    });
+
+    test("reaches the live stream in the order it was appended", async () => {
+      const stream = await openStream();
+      const iter = frames(stream);
+
+      await post([
+        { type: "Started", payload: {} },
+        { type: "Counted", payload: { n: 1 } },
+      ]);
+
+      const seen = await take(iter, 2);
+      expect(seen.map((frame) => frame.event.type)).toEqual(["Started", "Counted"]);
+      expect(seen.map((frame) => frame.id)).toEqual([1, 2]);
+    });
   });
 });
 

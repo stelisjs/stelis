@@ -21,7 +21,11 @@ import {
   TaskAlreadyTerminal,
   UnknownTask,
 } from "../tasks/errors.js";
-import { isReservedEventName, type EventRegistry } from "../event-store/event.js";
+import {
+  isReservedEventName,
+  type EventRegistry,
+  type PendingEvent,
+} from "../event-store/event.js";
 import type { PipelineInstance, PipelineRouter } from "../tasks/pipeline-router.js";
 import { pipelineNameFromOrigin } from "../tasks/pipeline.js";
 import type { WarningHook } from "../tasks/task-board.js";
@@ -111,6 +115,8 @@ const emitBody = z.object({
   payload: z.unknown(),
   origin: z.string().optional(),
 });
+
+const emitBatchBody = z.array(emitBody);
 
 const claimBody = z.object({
   taskId: z.string().optional(),
@@ -229,12 +235,10 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // `close()` has to abort them or it would wait forever for the connections.
   const streams = new Set<AbortController>();
 
-  async function emit(body: unknown) {
-    const { type, payload, origin } = parseBody(
-      emitBody,
-      body,
-      "{ type, payload, origin? }",
-    );
+  // `at` is the index within a batch, so a rejection names which event was refused.
+  function validateEmit(body: z.infer<typeof emitBody>, at?: number): PendingEvent {
+    const { type, payload } = body;
+    const where = at === undefined ? "" : ` at index ${at}`;
 
     // System events are never accepted over generic emit: an agent or a UI must
     // not be able to fake a lifecycle transition.
@@ -242,16 +246,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       throw new HttpError(
         400,
         "reserved_event_type",
-        `Event type "${type}" is a system event and cannot be emitted.`,
-      );
-    }
-    // A pipeline origin is the only place a dead instance's name survives in the
-    // log, so a caller must not be able to stamp one.
-    if (origin !== undefined && pipelineNameFromOrigin(origin) !== undefined) {
-      throw new HttpError(
-        400,
-        "reserved_origin",
-        `Origin "${origin}" is reserved for pipeline instances.`,
+        `Event type "${type}"${where} is a system event and cannot be emitted.`,
       );
     }
     const def = events.get(type);
@@ -259,7 +254,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       throw new HttpError(
         400,
         "unknown_event_type",
-        `Event type "${type}" is not in the registry.`,
+        `Event type "${type}"${where} is not in the registry.`,
       );
     }
     const validated = def.schema.safeParse(payload);
@@ -267,16 +262,56 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       throw new HttpError(
         400,
         "invalid_payload",
-        `Invalid payload for event "${type}".`,
+        `Invalid payload for event "${type}"${where}.`,
         validated.error.issues,
       );
     }
+    return { type, payload: validated.data };
+  }
 
-    const [envelope] = await log.append(
-      { type, payload: validated.data },
-      { origin: origin ?? DEFAULT_ORIGIN },
-    );
+  // A pipeline origin is the only place a dead instance's name survives in the
+  // log, so a caller must not be able to stamp one.
+  function validateOrigin(origin: string | undefined): void {
+    if (origin !== undefined && pipelineNameFromOrigin(origin) !== undefined) {
+      throw new HttpError(
+        400,
+        "reserved_origin",
+        `Origin "${origin}" is reserved for pipeline instances.`,
+      );
+    }
+  }
+
+  async function emit(body: unknown) {
+    const parsed = parseBody(emitBody, body, "{ type, payload, origin? }");
+    validateOrigin(parsed.origin);
+    const [envelope] = await log.append(validateEmit(parsed), {
+      origin: parsed.origin ?? DEFAULT_ORIGIN,
+    });
     return envelope;
+  }
+
+  // A batch is one fact, so every event is validated before any of them is
+  // appended: one the registry refuses leaves nothing of the batch in the log.
+  async function emitBatch(body: unknown) {
+    const bodies = parseBody(
+      emitBatchBody,
+      body,
+      "an array of { type, payload, origin? }",
+    );
+    const named = new Set(bodies.flatMap((one) => (one.origin === undefined ? [] : [one.origin])));
+    if (named.size > 1) {
+      throw new HttpError(
+        400,
+        "mixed_origins",
+        `One append carries one origin, and this batch names ${named.size}: ` +
+          [...named].map((origin) => `"${origin}"`).join(", ") +
+          ".",
+      );
+    }
+    const [origin] = named;
+    validateOrigin(origin);
+    const pending = bodies.map((one, at) => validateEmit(one, at));
+    return await log.append(pending, { origin: origin ?? DEFAULT_ORIGIN });
   }
 
   // History from `from` (exclusive), then live. `id:` is the global position, so
@@ -344,8 +379,11 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     res.json({ ok: true, version: packageVersion() });
   });
 
+  // An array answers with one envelope per event, in the order they were sent; a
+  // single object with a single envelope.
   app.post("/api/events", async (req, res) => {
-    res.json(await emit(req.body));
+    const body: unknown = req.body;
+    res.json(Array.isArray(body) ? await emitBatch(body) : await emit(body));
   });
 
   // History as one JSON body, for a client that folds the log once and is done

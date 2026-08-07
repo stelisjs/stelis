@@ -1,4 +1,4 @@
-// What a script outside the server needs of it: append an event, read the ones
+// What a script outside the server needs of it: append events, read the ones
 // already there. No url, no JSON, no envelope shape — a cron script or a hook
 // defines the event and Orchid's own definitions type it.
 
@@ -74,6 +74,43 @@ export async function emit<Payload>(
     body,
   });
   return reviveEnvelope(envelope);
+}
+
+type Envelopes<Events extends readonly PendingEvent<unknown>[]> = {
+  [Index in keyof Events]: Events[Index] extends PendingEvent<infer Payload>
+    ? Envelope<Payload>
+    : never;
+};
+
+/**
+ * Appends several events as one fact — one atomic append, so a reader of the log
+ * never sees some of them:
+ *
+ * ```ts
+ * await emitAll([
+ *   IssueCreated.create(snapshot),
+ *   CommentsAdded.create({ key, comments }),
+ * ]);
+ * ```
+ *
+ * Resolves with an envelope per event in argument order, each typed by that
+ * event's payload. The whole batch carries one `origin`, and one event the server
+ * refuses appends none of them.
+ */
+export async function emitAll<const Events extends readonly PendingEvent<unknown>[]>(
+  events: Events,
+  options: EmitOptions = {},
+): Promise<Envelopes<Events>> {
+  if (events.length === 0) return [] as unknown as Envelopes<Events>;
+  const origin = options.origin ?? scriptOrigin();
+  const body = JSON.stringify(
+    events.map((event) => ({ type: event.type, payload: event.payload, origin })),
+  );
+  const envelopes = await request<Envelope[]>(await serverUrl(options.url), "/api/events", {
+    method: "POST",
+    body,
+  });
+  return envelopes.map((envelope) => reviveEnvelope(envelope)) as Envelopes<Events>;
 }
 
 // An event to read, named either by its definition — which types the payloads
