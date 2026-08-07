@@ -109,6 +109,10 @@ import { z } from "zod";
 export const Tick = event("Tick", z.object({ n: z.number() }));
 ```
 
+`config.ts` hands the module to orchid whole, so the module's value exports *are* the registry
+and every one of them must come from `event()`. Two events sharing a sub-schema keep it a
+private const and export only its `z.infer` type.
+
 The import is `event-orchid/events` because this file has two kinds of consumer: `config.ts`
 under Node, and any UI that folds the stream. That entry point holds `event()`, `EventDef`
 and `Envelope`, and has no runtime imports of its own — a browser bundling the registry does

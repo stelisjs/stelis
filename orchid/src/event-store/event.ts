@@ -85,14 +85,30 @@ export function systemEvent<Name extends string, Schema extends z.ZodType>(
 
 export type EventRegistry = Map<string, EventDef>;
 
+function isEventDef(value: unknown): value is EventDef {
+  const def = value as EventDef | undefined;
+  return typeof def?.name === "string" && typeof def?.create === "function";
+}
+
 export function buildEventRegistry(
   events: Record<string, EventDef>,
 ): EventRegistry {
   const registry: EventRegistry = new Map();
-  for (const def of Object.values(events)) {
-    if (registry.has(def.name)) {
-      throw new Error(`Duplicate event name: "${def.name}".`);
+  const exportedAs = new Map<string, string>();
+  for (const [key, def] of Object.entries(events)) {
+    if (!isEventDef(def)) {
+      throw new Error(
+        `Export "${key}" is not an event definition — every value in the events ` +
+          `record must come from event(). Types may be exported freely.`,
+      );
     }
+    const first = exportedAs.get(def.name);
+    if (first !== undefined) {
+      throw new Error(
+        `Duplicate event name "${def.name}": exported as both "${first}" and "${key}".`,
+      );
+    }
+    exportedAs.set(def.name, key);
     registry.set(def.name, def);
   }
   return registry;

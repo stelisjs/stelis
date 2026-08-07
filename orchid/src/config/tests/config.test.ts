@@ -176,6 +176,12 @@ describe("loadConfig", () => {
     );
   });
 
+  test("rejects an events record holding a value that is not an event definition", async () => {
+    await expect(loadConfig(fixture("non-event-export"))).rejects.toThrow(
+      /Export "comment" is not an event definition/,
+    );
+  });
+
   test("reports a missing config file distinctly from a Node-version problem", async () => {
     await expect(loadConfig(fixture("does-not-exist"))).rejects.toThrow(
       /No config\.ts or config\.js found/,

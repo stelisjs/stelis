@@ -87,9 +87,25 @@ describe("buildEventRegistry", () => {
     expect(registry.get("OrderPlaced")).toBe(OrderPlaced);
   });
 
-  test("rejects duplicate event names", () => {
+  test("rejects duplicate event names, naming both exports", () => {
     const Dup = event("OrderPlaced", z.object({ x: z.number() }));
-    expect(() => buildEventRegistry({ OrderPlaced, Dup })).toThrow(/[Dd]uplicate/);
+    expect(() => buildEventRegistry({ OrderPlaced, Dup })).toThrow(
+      'Duplicate event name "OrderPlaced": exported as both "OrderPlaced" and "Dup".',
+    );
+  });
+
+  test("rejects a value that is not an event definition, naming the export", () => {
+    const shared = z.object({ id: z.string() });
+    expect(() =>
+      // @ts-expect-error — a zod schema is not an EventDef
+      buildEventRegistry({ OrderPlaced, shared }),
+    ).toThrow(/^Export "shared" is not an event definition/);
+  });
+
+  test("accepts system event definitions", () => {
+    const Started = systemEvent("orchid.Started", z.object({ pid: z.number() }));
+    const registry = buildEventRegistry({ Started });
+    expect(registry.get("orchid.Started")).toBe(Started);
   });
 });
 
