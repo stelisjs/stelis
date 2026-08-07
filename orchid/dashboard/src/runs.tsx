@@ -4,7 +4,8 @@
 // someone would need to pick the work up — the prompt an agent is given, the
 // command that starts it, and, once it is done, what it reported — plus where
 // the work went: the pipeline that dispatched it, and the task session's own
-// terminal when orchid spawned one for it.
+// terminal when orchid spawned one for it. The events column counts what the
+// run appended and opens the event log on it.
 
 import { useMemo, useState } from "react";
 import {
@@ -23,7 +24,7 @@ import {
   type TaskState,
 } from "event-orchid/react";
 import { failure, reason, useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
-import { listedTasks, type DashboardState } from "./fold.ts";
+import { eventCountsByTask, listedTasks, type DashboardState } from "./fold.ts";
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
@@ -55,7 +56,7 @@ export interface RunListProps {
   // tab can send a task straight to its runs.
   filter: string;
   onFilter(filter: string): void;
-  // Sends the event log to the run's pipeline.
+  // Sends the event log to the run's pipeline, or to the run.
   onShowEvents(query: string): void;
   // Opens the logs tab on this run's recorded session output.
   onShowLogs(taskId: string): void;
@@ -66,6 +67,7 @@ interface ListedRun {
   task: TaskState;
   waiting: boolean;
   pipelineName?: string;
+  events: number;
 }
 
 export function RunList({
@@ -82,6 +84,7 @@ export function RunList({
   const query = filter.trim();
   const rows = useMemo<ListedRun[]>(() => {
     const pipelineNames = new Map(pipelines.map((p) => [p.pipelineId, p.name]));
+    const events = eventCountsByTask(state);
     return listedTasks(state)
       .filter((task) => task.taskType.includes(query))
       .map((task) => ({
@@ -89,6 +92,7 @@ export function RunList({
         waiting: awaiting.has(task.taskId),
         pipelineName:
           task.pipelineId === undefined ? undefined : pipelineNames.get(task.pipelineId),
+        events: events.get(task.taskId) ?? 0,
       }));
   }, [state, awaiting, pipelines, query]);
 
@@ -128,6 +132,27 @@ export function RunList({
             </button>
           );
         },
+      },
+      {
+        id: "events",
+        header: "events",
+        accessorFn: ({ events }) => events,
+        cell: ({ row }) => {
+          const { task, events } = row.original;
+          if (events === 0) return 0;
+          return (
+            <button
+              data-testid={`run-events-${task.taskId}`}
+              onClick={(clicked) => {
+                clicked.stopPropagation();
+                onShowEvents(task.taskId);
+              }}
+            >
+              {events}
+            </button>
+          );
+        },
+        meta: { className: "count" },
       },
       {
         id: "dispatched",

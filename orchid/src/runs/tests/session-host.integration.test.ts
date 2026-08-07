@@ -27,13 +27,19 @@ class FakeBoard implements SessionTaskBoard {
   readonly #listeners = new Set<() => void>();
   #position = 0;
 
-  dispatch(taskId: string, taskType: string, input: Record<string, unknown> = {}): string {
+  dispatch(
+    taskId: string,
+    taskType: string,
+    input: Record<string, unknown> = {},
+    pipelineId?: string,
+  ): string {
     this.#position += 1;
     this.#tasks.set(taskId, {
       taskId,
       taskType,
       input,
       correlationId: "corr",
+      pipelineId,
       dispatchedAt: new Date(),
       dispatchPosition: this.#position,
       status: "pending",
@@ -177,6 +183,25 @@ describe("SessionHost", () => {
     expect(output(taskId)).toContain(`url=${ORCHID_URL}`);
     expect(output(taskId)).toContain(`origin=${sessionOrigin(taskId)}`);
     expect(health(taskId)).toMatchObject({ taskType: "implement", exitCode: 0 });
+  });
+
+  // What an `emit` from the session's own script attributes to.
+  test("the task's lineage is in the session's environment", async () => {
+    reset();
+    const solo = board.dispatch("t-1", "implement");
+    const routed = board.dispatch("t-2", "implement", {}, "p-1");
+    await startHost([
+      {
+        types: ["implement"],
+        maxConcurrent: 2,
+        command:
+          'printf "task=$ORCHID_TASK_ID corr=$ORCHID_CORRELATION_ID pipe=[$ORCHID_PIPELINE_ID]\n"',
+      },
+    ]);
+
+    await until(() => exited(solo) && exited(routed));
+    expect(output(solo)).toContain(`task=${solo} corr=corr pipe=[]`);
+    expect(output(routed)).toContain(`task=${routed} corr=corr pipe=[]`);
   });
 
   // A session's command is assembled from an entry and a task, so the terminal

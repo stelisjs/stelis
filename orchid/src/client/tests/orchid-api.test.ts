@@ -119,6 +119,51 @@ describe("emit", () => {
     });
   });
 
+  test("belongs to the run the spawning host named in the environment", async () => {
+    vi.stubEnv("ORCHID_TASK_ID", "t-1");
+    vi.stubEnv("ORCHID_CORRELATION_ID", "c-1");
+    stubFetch(() => json(200, envelope("Tick", { n: 1 })));
+
+    await emit(Tick.create({ n: 1 }));
+
+    expect(calls[0]!.body).toEqual({
+      type: "Tick",
+      payload: { n: 1 },
+      origin: "script:tick.ts",
+      taskId: "t-1",
+      correlationId: "c-1",
+    });
+  });
+
+  test("a script nothing spawned names no run", async () => {
+    stubFetch(() => json(200, envelope("Tick", { n: 1 })));
+
+    await emit(Tick.create({ n: 1 }));
+
+    expect(calls[0]!.body).toEqual({
+      type: "Tick",
+      payload: { n: 1 },
+      origin: "script:tick.ts",
+    });
+  });
+
+  test("an explicit run wins, and `null` appends a story of its own", async () => {
+    vi.stubEnv("ORCHID_TASK_ID", "t-1");
+    vi.stubEnv("ORCHID_CORRELATION_ID", "c-1");
+    stubFetch(() => json(200, envelope("Tick", { n: 1 })));
+
+    await emit(Tick.create({ n: 1 }), { run: { taskId: "t-2" } });
+    await emit(Tick.create({ n: 2 }), { run: null });
+
+    expect(calls[0]!.body).toMatchObject({ taskId: "t-2" });
+    expect(calls[0]!.body).not.toHaveProperty("correlationId");
+    expect(calls[1]!.body).toEqual({
+      type: "Tick",
+      payload: { n: 2 },
+      origin: "script:tick.ts",
+    });
+  });
+
   test("rejects with the server's code and zod issues", async () => {
     const issues = [{ code: "invalid_type", path: ["n"], message: "Expected number" }];
     stubFetch(() =>
@@ -187,6 +232,33 @@ describe("emitAll", () => {
       url: "http://elsewhere:1111/api/events",
       body: [{ origin: "timer" }],
     });
+  });
+
+  test("attributes every event in the batch to the run in the environment", async () => {
+    vi.stubEnv("ORCHID_TASK_ID", "t-1");
+    vi.stubEnv("ORCHID_CORRELATION_ID", "c-1");
+    stubFetch(() =>
+      json(200, [envelope("Tick", { n: 1 }, 4), envelope("Noted", { line: "hi" }, 5)]),
+    );
+
+    await emitAll([Tick.create({ n: 1 }), Noted.create({ line: "hi" })]);
+
+    expect(calls[0]!.body).toEqual([
+      {
+        type: "Tick",
+        payload: { n: 1 },
+        origin: "script:tick.ts",
+        taskId: "t-1",
+        correlationId: "c-1",
+      },
+      {
+        type: "Noted",
+        payload: { line: "hi" },
+        origin: "script:tick.ts",
+        taskId: "t-1",
+        correlationId: "c-1",
+      },
+    ]);
   });
 
   test("an empty batch appends nothing and asks nothing of the server", async () => {

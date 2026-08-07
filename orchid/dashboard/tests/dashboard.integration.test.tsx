@@ -297,6 +297,50 @@ test("the runs tab lists every run flat, and a row opens into the claim", async 
   await waitFor(() => text(node, `run-row-${taskId}`).includes("succeeded"));
 });
 
+test("a run's row counts the events it appended and opens the log on them", async () => {
+  await startOrchid();
+  const quiet = await dispatchRebase();
+  const taskId = await dispatchRebase();
+  const { correlationId } = taskBoard.get(taskId)!;
+  await fetch(`${base}/api/tasks/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
+  });
+  // What `emit` sends from a script the session spawned.
+  const appended = await fetch(`${base}/api/events`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      type: "Rebased",
+      payload: { branch: "feat", onto: "main" },
+      origin: "script:rebase.ts",
+      taskId,
+      correlationId,
+    }),
+  });
+  const { id } = (await appended.json()) as { id: string };
+  await taskService.succeed(taskId, { onto: "main" });
+
+  const node = await openDashboard();
+  await show(node, "runs");
+  // The script's event and the `onSuccess` fact, not the run's lifecycle.
+  await waitFor(() => text(node, `run-events-${taskId}`) === "2");
+  expect(find(node, `run-events-${quiet}`)).toBeNull();
+
+  await click(find(node, `run-events-${taskId}`));
+  await waitFor(() => find(node, "event-log") !== null);
+  expect((find(node, "event-filter") as HTMLInputElement).value).toBe(taskId);
+  await waitFor(() => find(node, `event-${id}`) !== null);
+
+  // The run's own story around it: they share a correlation.
+  await click(find(node, `event-${id}`));
+  await waitFor(() => find(node, "correlated") !== null);
+  expect(text(node, "correlated")).toContain("orchid.TaskDispatched");
+  expect(text(node, "correlated")).toContain("orchid.TaskClaimed");
+  expect(text(node, "correlated")).toContain("orchid.TaskSucceeded");
+});
+
 test("the tasks tab counts each declared task's runs and links into them", async () => {
   await startOrchid();
   const claimed = await dispatchRebase();

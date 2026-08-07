@@ -38,12 +38,35 @@ function scriptOrigin(): string {
   return entry === undefined || entry === "" ? "script" : `script:${basename(entry)}`;
 }
 
+// A run, as `ORCHID_TASK_ID` and `ORCHID_CORRELATION_ID` in a spawned script's
+// environment name it.
+export interface RunLineage {
+  taskId?: string;
+  correlationId?: string;
+}
+
 export interface EmitOptions {
   // Names this script in the `origin` of what it emits. Defaults to
   // `script:<filename>`.
   origin?: string;
   // The server to talk to, in place of the resolved one.
   url?: string;
+  // The run these events belong to. Defaults to the one in the environment.
+  // `null` appends them as a story of their own.
+  run?: RunLineage | null;
+}
+
+function fromEnv(value: string | undefined): string | undefined {
+  return value === undefined || value === "" ? undefined : value;
+}
+
+function runLineage(run: RunLineage | null | undefined): RunLineage {
+  if (run === null) return {};
+  if (run !== undefined) return run;
+  return {
+    taskId: fromEnv(process.env.ORCHID_TASK_ID),
+    correlationId: fromEnv(process.env.ORCHID_CORRELATION_ID),
+  };
 }
 
 /**
@@ -54,6 +77,8 @@ export interface EmitOptions {
  * ```ts
  * await emit(Tick.create({ n }));
  * ```
+ *
+ * The event belongs to the run named in the environment; `{ run: null }` opts out.
  *
  * Rejects with an `OrchidError` whose `details` are the zod issues when the
  * server refuses it.
@@ -68,6 +93,7 @@ export async function emit<Payload>(
     type: event.type,
     payload: event.payload,
     origin: options.origin ?? scriptOrigin(),
+    ...runLineage(options.run),
   });
   const envelope = await request<Envelope<Payload>>(await serverUrl(options.url), "/api/events", {
     method: "POST",
@@ -94,8 +120,8 @@ type Envelopes<Events extends readonly PendingEvent<unknown>[]> = {
  * ```
  *
  * Resolves with an envelope per event in argument order, each typed by that
- * event's payload. The whole batch carries one `origin`, and one event the server
- * refuses appends none of them.
+ * event's payload. The whole batch carries one `origin` and belongs to one run,
+ * and one event the server refuses appends none of them.
  */
 export async function emitAll<const Events extends readonly PendingEvent<unknown>[]>(
   events: Events,
@@ -103,8 +129,9 @@ export async function emitAll<const Events extends readonly PendingEvent<unknown
 ): Promise<Envelopes<Events>> {
   if (events.length === 0) return [] as unknown as Envelopes<Events>;
   const origin = options.origin ?? scriptOrigin();
+  const run = runLineage(options.run);
   const body = JSON.stringify(
-    events.map((event) => ({ type: event.type, payload: event.payload, origin })),
+    events.map((event) => ({ type: event.type, payload: event.payload, origin, ...run })),
   );
   const envelopes = await request<Envelope[]>(await serverUrl(options.url), "/api/events", {
     method: "POST",

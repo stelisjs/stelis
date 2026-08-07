@@ -9,6 +9,7 @@
 import {
   ASK_TASK_TYPE,
   foldTask,
+  isReservedEventName,
   isTerminal,
   type Envelope,
   type TaskMap,
@@ -113,6 +114,17 @@ export function runCountsByType(state: DashboardState): ReadonlyMap<string, RunC
     if (task.status === "pending") entry.queued += 1;
     if (task.status === "running") entry.running += 1;
     counts.set(task.taskType, entry);
+  }
+  return counts;
+}
+
+// Task id → how many events the run appended. Lifecycle events carry the same
+// task id and are not the run's work.
+export function eventCountsByTask(state: DashboardState): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const event of state.events) {
+    if (event.taskId === undefined || isReservedEventName(event.type)) continue;
+    counts.set(event.taskId, (counts.get(event.taskId) ?? 0) + 1);
   }
   return counts;
 }

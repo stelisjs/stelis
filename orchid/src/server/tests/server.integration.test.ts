@@ -34,7 +34,7 @@ const watched = definePipeline({
       id: "watched",
       context: () => ({}),
       initial: "working",
-      states: { working: {} },
+      states: { working: { on: { Counted: "done" } }, done: { type: "final" } },
     }),
 });
 
@@ -252,6 +252,35 @@ describe("POST /api/events", () => {
     expect(await history()).toHaveLength(0);
   });
 
+  test("threads the run the body names through to the envelope", async () => {
+    await post({
+      type: "Counted",
+      payload: { n: 1 },
+      origin: "script:sync.ts",
+      taskId: "t-1",
+      correlationId: "c-1",
+    });
+
+    const [stored] = await history();
+    expect(stored).toMatchObject({ taskId: "t-1", correlationId: "c-1" });
+  });
+
+  test("a pipeline id on the body reaches no envelope", async () => {
+    await post({ type: "Counted", payload: { n: 1 }, pipelineId: "p-1" });
+
+    const [stored] = await history();
+    expect(stored!.pipelineId).toBeUndefined();
+  });
+
+  test("a body naming no run opens a story of its own", async () => {
+    const res = await post({ type: "Counted", payload: { n: 1 } });
+    const envelope = (await res.json()) as Envelope;
+
+    expect(envelope.taskId).toBeUndefined();
+    expect(envelope.pipelineId).toBeUndefined();
+    expect(envelope.correlationId).toBe(envelope.id);
+  });
+
   test("rejects an unregistered type", async () => {
     const res = await post({ type: "Nope", payload: {} });
     expect(res.status).toBe(400);
@@ -339,6 +368,31 @@ describe("POST /api/events", () => {
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: { code: string } };
       expect(body.error.code).toBe("mixed_origins");
+      expect(await history()).toHaveLength(0);
+    });
+
+    test("one run covers the whole append, causation chain and all", async () => {
+      await post([
+        { type: "Started", payload: {}, taskId: "t-1", correlationId: "c-1" },
+        { type: "Counted", payload: { n: 1 }, taskId: "t-1", correlationId: "c-1" },
+      ]);
+
+      const stored = await history();
+      expect(stored.map((e) => e.taskId)).toEqual(["t-1", "t-1"]);
+      expect(stored.map((e) => e.correlationId)).toEqual(["c-1", "c-1"]);
+      expect(stored[1]!.causationId).toBe(stored[0]!.id);
+    });
+
+    test("refuses two runs in one append", async () => {
+      const res = await post([
+        { type: "Started", payload: {}, taskId: "t-1" },
+        { type: "Counted", payload: { n: 1 }, taskId: "t-2" },
+      ]);
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: { code: string; message: string } };
+      expect(body.error.code).toBe("mixed_runs");
+      expect(body.error.message).toContain('task "t-1"');
+      expect(body.error.message).toContain('task "t-2"');
       expect(await history()).toHaveLength(0);
     });
 
@@ -634,6 +688,26 @@ describe("GET /api/pipelines", () => {
     expect(instance.stateValue).toBe("working");
     expect(instance.startedAtPosition).toBe(1);
     expect(instance.orphanedOutcomes).toEqual([]);
+  });
+
+  test("an emit cannot drive a live instance, whatever pipeline id it names", async () => {
+    await post({ type: "Started", payload: {} });
+    const [instance] = await pipelines((list) => list.length > 0);
+
+    await post({
+      type: "Counted",
+      payload: { n: 1 },
+      origin: "script:work.ts",
+      pipelineId: instance.pipelineId,
+    });
+
+    // A second trigger, so the wait below cannot race the emit.
+    await post({ type: "Started", payload: {} });
+    const list = await pipelines((seen) => seen.length > 1);
+
+    const after = list.find((one) => one.pipelineId === instance.pipelineId)!;
+    expect(after.status).toBe("running");
+    expect(after.stateValue).toBe("working");
   });
 });
 

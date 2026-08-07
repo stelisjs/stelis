@@ -159,9 +159,11 @@ sessionConfig: [
 A task type may be claimed by only one entry. `command` is one shell string, run through
 `sh -c`: pipes, redirections and inline `FOO=bar` assignments all work as typed, so a
 variable is set inline (`ANTHROPIC_MODEL=opus claude -p …`) rather than through a prop.
-`ORCHID_URL` and `ORCHID_CLAIM_ORIGIN=session:<taskId>` are injected. A written string gets
-the task id appended as its last argument; anything that claims that task, works it and
-reports an outcome is a valid session command.
+`ORCHID_URL` and `ORCHID_CLAIM_ORIGIN=session:<taskId>` are injected, along with the run's
+lineage — `ORCHID_TASK_ID` and `ORCHID_CORRELATION_ID` — which is what puts anything the
+session [emits](#emitting-from-a-script) on the run's own thread. A written string gets the
+task id appended as its last argument; anything that claims that task, works it and reports
+an outcome is a valid session command.
 
 Each session runs in a real PTY, which needs the optional dependency `node-pty`, a native
 module — a project that declares no `sessionConfig` never loads it. Shutdown signals the
@@ -300,17 +302,20 @@ Each matching minute dispatches a fresh run of the entry's type, claims it under
 config itself does, through Node's native type stripping. The exit code is the outcome:
 0 records `orchid.TaskSucceeded`, anything else `orchid.TaskFailed`, either way with
 `{ exitCode }` in its data. The script needs no orchid awareness at all — no claim, no
-CLI — though `ORCHID_URL` and `ORCHID_TASK_ID` are in its environment, and a script that
-does want to reach the log has [`emit` and `readEvents`](#emitting-from-a-script) for it.
+CLI — though `ORCHID_URL`, `ORCHID_TASK_ID` and `ORCHID_CORRELATION_ID` are in its
+environment, and a script that does want to reach the log has
+[`emit` and `readEvents`](#emitting-from-a-script) for it. What it appends belongs to the
+run: `{ exitCode: 0 }` is the host's word on the process, and the events beside it are the
+script's own account of what it did.
 
 On the dashboard the **schedules tab** lists each entry with its expression, script, next
 fire and run count. A cron type is also a row on the **tasks tab**, where opening it shows
 the schedule beside the type's latest run and a **run now** button that dispatches
 off-schedule (`POST /api/crons/:type/run`, subject to the same skip-while-running rule as
-a tick). Each execution is a row on the runs tab with the script's terminal in it while
-the host remembers it — the last 20 finished runs keep theirs — and its recorded log
-after that, exactly as task sessions do. `script` and a relative `cwd` resolve against
-the project root.
+a tick). Each execution is a row on the runs tab, with an **events** count that opens the
+event log on what the run appended, the script's terminal in it while the host remembers
+it — the last 20 finished runs keep theirs — and its recorded log after that, exactly as
+task sessions do. `script` and a relative `cwd` resolve against the project root.
 
 The expression is the classic five fields — minute, hour, day of month, month, day of
 week — with `*`, ranges, steps and lists, matched in local time. It is validated at config
@@ -500,6 +505,27 @@ all of them share the first's `correlationId`, so the log itself says they belon
 One `origin` covers the whole append, and an event the server refuses appends none of them.
 Use `emit` for the appends that really are one event.
 
+### The run a script's events belong to
+
+A script orchid spawned — a cron entry's, a task session's — runs for a run, and what it
+appends is the account of what that run did. It says nothing to become part of it: the host
+puts the lineage in the environment, `emit` and `emitAll` read it there beside `ORCHID_URL`,
+and the events land carrying the run's task id and the correlation id its dispatch opened.
+The runs tab counts them on the run's row and opens the event log on them; the event's own
+lineage panel lists the dispatch, the claim and the outcome beside it. A pipeline dispatches
+its tasks under its own correlation id, so a run it started has its script's events in the
+pipeline's story too.
+
+```ts
+await emit(IssueCreated.create(snapshot));                                  // the run's
+await emit(IssueCreated.create(snapshot), { run: { taskId, correlationId } }); // another's
+await emit(HeartbeatSent.create({}), { run: null });                        // no run
+```
+
+A batch belongs to one run the way it carries one `origin`: two runs in the same `emitAll`
+is a 400 that appends none of them. A script run by hand has no variables to read, so its
+events open a story of their own — their own correlation id, no task id.
+
 `readEvents` reads history as an array: the whole log, or the types named — one definition,
 several, or a bare type name, which comes back typed `unknown`. `{ from }` reads only what
 came after that log position, so a script resuming where it stopped passes the last position
@@ -614,7 +640,7 @@ tool.
 | GET    | `/api/health`               | `{ ok, version }`                                                                            |
 | GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live                                             |
 | GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`) — for a client that folds the log once         |
-| POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `orchid.*` types refused |
+| POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `orchid.*` types refused; `taskId`/`correlationId` on the body file it under a run |
 | GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
 | POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt` |
 | GET    | `/api/tasks/:id/prompt`     | the prompt a claim of this task would carry, for a reader that is not claiming it            |

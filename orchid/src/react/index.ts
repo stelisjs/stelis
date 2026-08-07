@@ -27,6 +27,7 @@ export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 // A task's prompt is not among them — a UI fetches it from
 // `GET /api/tasks/:id/prompt`.
 export type { Envelope, PendingEvent, EventDef } from "../event-store/event.js";
+export { isReservedEventName } from "../event-store/event.js";
 export { foldTask, isTerminal } from "../tasks/task-fold.js";
 export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-fold.js";
 // Recorded session output as text, for a UI showing a task log rather than a

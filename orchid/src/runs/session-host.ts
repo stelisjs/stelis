@@ -339,9 +339,14 @@ export class SessionHost {
       exited = terminal.spawn(this.#pty, {
         ...this.#commandFor(entry.reopen, task, "reopen"),
         cwd: this.#cwdFor(entry),
-        // No ORCHID_CLAIM_ORIGIN: a reopened terminal works nothing, so it has
-        // no claim to speak for.
-        env: { ...process.env, ORCHID_URL: this.#orchidUrl } as Record<string, string>,
+        // A reopened terminal works nothing. Blanked rather than left out: the
+        // inherited environment may hold another run's.
+        env: {
+          ...process.env,
+          ORCHID_URL: this.#orchidUrl,
+          ORCHID_TASK_ID: "",
+          ORCHID_CORRELATION_ID: "",
+        } as Record<string, string>,
       });
     } catch (err) {
       this.#warn(`Reopen for task "${taskId}" could not start: ${reason(err)}`);
@@ -539,6 +544,8 @@ export class SessionHost {
           ...process.env,
           ORCHID_URL: this.#orchidUrl,
           ORCHID_CLAIM_ORIGIN: sessionOrigin(taskId),
+          ORCHID_TASK_ID: taskId,
+          ORCHID_CORRELATION_ID: task.correlationId,
         } as Record<string, string>,
       });
     } catch (err) {

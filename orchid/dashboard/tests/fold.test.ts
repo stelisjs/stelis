@@ -12,6 +12,7 @@ import {
 } from "event-orchid/react";
 import {
   asksFor,
+  eventCountsByTask,
   listedTasks,
   emptyDashboard,
   foldDashboard,
@@ -122,6 +123,23 @@ test("counts a task's runs by where they stand, keeping asks out", () => {
   expect(counts.get("rebase")).toEqual({ total: 3, queued: 1, running: 1 });
   expect(counts.get("groom")).toEqual({ total: 1, queued: 1, running: 0 });
   expect(counts.has(ASK_TASK_TYPE)).toBe(false);
+});
+
+test("counts what a run appended, leaving its own lifecycle out", () => {
+  const state = fold([
+    dispatch("t1"),
+    dispatch("t2"),
+    enveloped(TaskClaimed.create({ taskId: "t1" }), { taskId: "t1" }),
+    enveloped({ type: "Rebased", payload: {} }, { taskId: "t1" }),
+    enveloped({ type: "Rebased", payload: {} }, { taskId: "t1" }),
+    enveloped(TaskSucceeded.create({ taskId: "t1", data: {} }), { taskId: "t1" }),
+    // A script nothing spawned.
+    enveloped({ type: "Rebased", payload: {} }),
+  ]);
+
+  const counts = eventCountsByTask(state);
+  expect(counts.get("t1")).toBe(2);
+  expect(counts.has("t2")).toBe(false);
 });
 
 test("lineage walks the causation chain and groups the correlation", () => {

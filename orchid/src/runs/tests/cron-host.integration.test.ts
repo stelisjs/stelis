@@ -135,7 +135,8 @@ describe("CronHost", () => {
     const ok = script(
       "ok.ts",
       `const greeting: string = "hello from";\n` +
-        `console.log(greeting, process.env.ORCHID_TASK_ID, process.env.ORCHID_URL);\n`,
+        `console.log(greeting, process.env.ORCHID_TASK_ID, process.env.ORCHID_URL);\n` +
+        `console.log("run", process.env.ORCHID_CORRELATION_ID);\n`,
     );
     await startHost({ tick: { cron: NEVER_SOON, script: ok } });
 
@@ -154,6 +155,7 @@ describe("CronHost", () => {
       { taskId, taskType: "tick", status: "exited", exitCode: 0 },
     ]);
     expect(output(taskId)).toContain(`hello from ${taskId} ${ORCHID_URL}`);
+    expect(output(taskId)).toContain(`run corr-${taskId}`);
     // The terminal opens with the echo of what ran.
     expect(output(taskId)).toContain("$ node");
     expect(cronOrigin(taskId)).toBe(`cron:${taskId}`);

@@ -400,6 +400,7 @@ export class CronHost {
           ...process.env,
           ORCHID_URL: this.#orchidUrl,
           ORCHID_TASK_ID: taskId,
+          ORCHID_CORRELATION_ID: correlationId,
         } as Record<string, string>,
       });
     } catch (err) {

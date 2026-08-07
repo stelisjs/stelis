@@ -114,9 +114,34 @@ const emitBody = z.object({
   type: z.string(),
   payload: z.unknown(),
   origin: z.string().optional(),
+  // No `pipelineId`: the router delivers an event carrying one into that
+  // instance's machine, so an emit must not be able to name one.
+  taskId: z.string().optional(),
+  correlationId: z.string().optional(),
 });
 
 const emitBatchBody = z.array(emitBody);
+
+const EMIT_SHAPE = "{ type, payload, origin?, taskId?, correlationId? }";
+
+type RunLineage = Pick<z.infer<typeof emitBody>, "taskId" | "correlationId">;
+
+function runOf({ taskId, correlationId }: RunLineage): RunLineage {
+  return { taskId, correlationId };
+}
+
+function namesRun(run: RunLineage): boolean {
+  return Object.values(run).some((field) => field !== undefined);
+}
+
+function describeRun({ taskId, correlationId }: RunLineage): string {
+  return [
+    taskId === undefined ? undefined : `task "${taskId}"`,
+    correlationId === undefined ? undefined : `correlation "${correlationId}"`,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" ");
+}
 
 const claimBody = z.object({
   taskId: z.string().optional(),
@@ -282,10 +307,11 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   }
 
   async function emit(body: unknown) {
-    const parsed = parseBody(emitBody, body, "{ type, payload, origin? }");
+    const parsed = parseBody(emitBody, body, EMIT_SHAPE);
     validateOrigin(parsed.origin);
     const [envelope] = await log.append(validateEmit(parsed), {
       origin: parsed.origin ?? DEFAULT_ORIGIN,
+      ...runOf(parsed),
     });
     return envelope;
   }
@@ -293,11 +319,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // A batch is one fact, so every event is validated before any of them is
   // appended: one the registry refuses leaves nothing of the batch in the log.
   async function emitBatch(body: unknown) {
-    const bodies = parseBody(
-      emitBatchBody,
-      body,
-      "an array of { type, payload, origin? }",
-    );
+    const bodies = parseBody(emitBatchBody, body, `an array of ${EMIT_SHAPE}`);
     const named = new Set(bodies.flatMap((one) => (one.origin === undefined ? [] : [one.origin])));
     if (named.size > 1) {
       throw new HttpError(
@@ -310,8 +332,25 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     }
     const [origin] = named;
     validateOrigin(origin);
+
+    const runs = new Map<string, RunLineage>();
+    for (const one of bodies) {
+      const run = runOf(one);
+      if (namesRun(run)) runs.set(JSON.stringify(run), run);
+    }
+    if (runs.size > 1) {
+      throw new HttpError(
+        400,
+        "mixed_runs",
+        `One append belongs to one run, and this batch names ${runs.size}: ` +
+          [...runs.values()].map(describeRun).join("; ") +
+          ".",
+      );
+    }
+    const [run] = runs.values();
+
     const pending = bodies.map((one, at) => validateEmit(one, at));
-    return await log.append(pending, { origin: origin ?? DEFAULT_ORIGIN });
+    return await log.append(pending, { origin: origin ?? DEFAULT_ORIGIN, ...run });
   }
 
   // History from `from` (exclusive), then live. `id:` is the global position, so
