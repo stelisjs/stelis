@@ -1,5 +1,5 @@
 {
   "permissions": {
-    "allow": ["Bash(orchid:*)", "Bash(pnpm orchid:*)"]
+    "allow": ["Bash(orchid:*)", "Bash(pnpm orchid:*)", "Bash(pnpm test:*)"]
   }
 }

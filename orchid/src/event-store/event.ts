@@ -22,6 +22,8 @@ export interface Envelope<Payload = unknown> {
   version?: number;
 }
 
+export const DEFAULT_STREAM = "$all";
+
 // A constructed but not-yet-appended event: name + validated payload, no envelope.
 export interface PendingEvent<Payload = unknown> {
   type: string;
@@ -87,7 +89,12 @@ export type EventRegistry = Map<string, EventDef>;
 
 function isEventDef(value: unknown): value is EventDef {
   const def = value as EventDef | undefined;
-  return typeof def?.name === "string" && typeof def?.create === "function";
+  return (
+    typeof def?.name === "string" &&
+    typeof def?.create === "function" &&
+    typeof def?.is === "function" &&
+    typeof def?.schema?.parse === "function"
+  );
 }
 
 export function buildEventRegistry(

@@ -3,6 +3,7 @@
 // envelopes or event definitions — it stores the rows it is handed.
 
 import type { Pool } from "pg";
+import { DEFAULT_STREAM } from "./event.js";
 import { assertSafeIdentifier } from "./sql.js";
 
 // A row ready to append: the store stamps no envelope fields;
@@ -78,7 +79,6 @@ export class AppendConflictError extends Error {
   }
 }
 
-export const DEFAULT_STREAM = "$all";
 const PG_UNIQUE_VIOLATION = "23505";
 
 // A version race lost by an "any" writer is retried rather than surfaced; the

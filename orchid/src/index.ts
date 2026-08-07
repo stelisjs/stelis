@@ -3,6 +3,7 @@ export {
   event,
   buildEventRegistry,
   isReservedEventName,
+  DEFAULT_STREAM,
   RESERVED_EVENT_PREFIX,
 } from "./event-store/event.js";
 export type {
@@ -11,7 +12,7 @@ export type {
   PendingEvent,
   EventRegistry,
 } from "./event-store/event.js";
-export { EventStore, DEFAULT_STREAM, ConcurrencyError, AppendConflictError } from "./event-store/event-store.js";
+export { EventStore, ConcurrencyError, AppendConflictError } from "./event-store/event-store.js";
 export type {
   NewEventRow,
   StoredEventRow,

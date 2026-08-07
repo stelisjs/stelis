@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { buildEventRegistry, event, type Envelope } from "../event.js";
+import { buildEventRegistry, DEFAULT_STREAM, event, type Envelope } from "../event.js";
 import { EventLog, type EventLogStore } from "../event-log.js";
-import { DEFAULT_STREAM } from "../event-store.js";
 import type {
   AppendResult,
   AppendToStream,

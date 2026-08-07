@@ -11,7 +11,7 @@ import {
   waitForOutput,
   withAdmin,
 } from "../../../test/helpers/cli.js";
-import { ALLOW_NODE_PTY_BUILD, installOrchid, packOrchid } from "../../../test/helpers/packed.js";
+import { installOrchid, packOrchid } from "../../../test/helpers/packed.js";
 
 /**
  * The golden smoke test: this package, packed and installed the way a user
@@ -95,6 +95,7 @@ test(
       "events",
       "package.json",
       "pipelines",
+      "pnpm-workspace.yaml",
       "scripts",
       "tasks",
       "tsconfig.json",
@@ -117,13 +118,16 @@ test(
     const config = await readFile(configPath, "utf8");
     await writeFile(configPath, config.replace(/port: 123\d/g, "port: 0"));
 
-    // Its own workspace root: the host directory above it has a
-    // pnpm-workspace.yaml, and without one here the install lands there.
-    await writeFile(join(project, "pnpm-workspace.yaml"), ALLOW_NODE_PTY_BUILD);
     const projectInstall = await runProcess("pnpm", ["install", "--prefer-offline"], {
       cwd: project,
     });
     expect(projectInstall.code, projectInstall.output).toBe(0);
+
+    // The template's own suite, folding its projection — and the first thing to
+    // resolve `event-orchid/testing` out of the tarball rather than the repo.
+    const tested = await runProcess("pnpm", ["test"], { cwd: project });
+    expect(tested.code, tested.output).toBe(0);
+    expect(tested.output).toContain("projection.test.ts");
 
     const projectOrchid = join(project, "node_modules", ".bin", "orchid");
     // The template's `sessionConfig` claims the task and then runs `claude`;

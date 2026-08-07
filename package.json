@@ -24,6 +24,10 @@
       "types": "./orchid/dist/react/index.d.ts",
       "import": "./orchid/dist/react/index.js"
     },
+    "./testing": {
+      "types": "./orchid/dist/testing/index.d.ts",
+      "import": "./orchid/dist/testing/index.js"
+    },
     "./dashboard": "./orchid/dashboard/index.html"
   },
   "sideEffects": false,

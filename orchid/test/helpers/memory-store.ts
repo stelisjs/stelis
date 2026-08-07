@@ -1,5 +1,5 @@
 import type { EventLogStore } from "../../src/event-store/event-log.js";
-import { DEFAULT_STREAM } from "../../src/event-store/event-store.js";
+import { DEFAULT_STREAM } from "../../src/event-store/event.js";
 import type {
   AppendResult,
   AppendToStream,

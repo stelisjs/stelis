@@ -76,7 +76,7 @@ tasks/tasks.ts        work items for someone outside the process
 pipelines/            state machines that react to events by dispatching tasks
 scripts/tick.ts       the clock — a cron script emitting one Tick per run
 ui/notes/             a React app: fold the log, emit events back, watch a session
-.claude/              `orchid …` pre-approved for a session
+.claude/              `orchid …` and `pnpm test` pre-approved for a session
 ```
 
 The dashboard is a UI like any other — delete its `ui` entry in `config.ts` to run
@@ -94,11 +94,14 @@ without it.
   exits after every run keeps no count of its own. `readEvents` and `emit` find the server
   themselves (`ORCHID_URL`, else this project's `port`) and type both sides against the
   `Tick` definition, so the script names no url and parses no JSON.
-- `ui/notes/App.tsx` — the fold ties a task to its tick through the dispatch's
+- `ui/notes/projection.ts` — the fold ties a task to its tick through the dispatch's
   `correlationId`: a `Tick` starts the story and everything descending from it carries it.
   The guards around `TaskSucceeded` exist because an `orchid ask` raised while working a
-  note completes against the same story too. Sessions are not in the log, so `useSessions`
-  polls `GET /api/sessions` — and a session outlives its task, which is why a finished
-  note still has a terminal to read.
+  note completes against the same story too. It is a pure function of the log, which is
+  what lets `ui/notes/tests/projection.test.ts` hand it events and assert on the state —
+  `pnpm test` runs it, and needs neither the server nor a browser.
+- `ui/notes/App.tsx` — the projection, rendered. Sessions are not in the log, so
+  `useSessions` polls `GET /api/sessions` — and a session outlives its task, which is why
+  a finished note still has a terminal to read.
 - `ui/notes/main.tsx` — under `orchid start` the server URL is injected; standalone
   `vite` reads `VITE_ORCHID_URL` (default http://localhost:1234).

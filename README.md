@@ -536,6 +536,48 @@ came after that log position, so a script resuming where it stopped passes the l
 it saw. It is one read and not a subscription: live events reach a UI through `useProjection`
 and anything else through the SSE stream.
 
+## Testing a projection
+
+A projection is a pure function of the log, so testing one stands nothing up: hand it
+envelopes, assert on the state. No server, no DOM, no fixtures. The one piece of ceremony
+is the envelope itself — a projection reads `type`, `payload` and the odd `correlationId`,
+while the rest of an `Envelope` is what the server stamps — and `event-orchid/testing`
+fills that in.
+
+```ts
+import { TaskDispatched } from "event-orchid/react";
+import { testLog } from "event-orchid/testing";
+import { Tick } from "../../../events/events.ts";
+import { initial, notes } from "../projection.ts";
+
+const log = testLog();
+const tick = log(Tick.create({ n: 1 }));
+const dispatched = log(
+  TaskDispatched.create({ taskId: "t-1", taskType: "appendNote", input: { n: 1 } }),
+  { correlationId: tick.id },
+);
+
+expect([tick, dispatched].reduce(notes, initial).notes).toEqual([
+  { id: tick.id, n: 1, taskId: "t-1" },
+]);
+```
+
+`testLog()` is a log's worth of positions: each call stamps the next `id`, `position` and
+`timestamp`, counting from the call that made the log, so a test folds the same events
+every run. The second argument sets what the fold under test actually reads — the
+`correlationId` above is the thread tying a dispatch to the tick that caused it. Passing
+`create()`'s pending event rather than a type and an object is what types the payload and
+validates it against the registry, so a test cannot fold an event the log would refuse.
+
+This is what a reducer in a file of its own buys: `minimal` keeps the notes fold in
+`ui/notes/projection.ts`, imports it into `ui/notes/App.tsx`, and tests it beside it in
+`ui/notes/tests/projection.test.ts`. `pnpm test` in a scaffolded project runs it.
+
+The other direction is `readEvents()` in a script, folded through the same reducer,
+printing what the page would show. The two catch different things: the real log proves the
+projection survives the data the project has actually produced, and a built array reaches
+the orderings, duplicates and absent predecessors it has not produced yet.
+
 ## Terminals in a UI you write
 
 The terminal behind a task is not the dashboard's to keep — a project's own `ui` entry

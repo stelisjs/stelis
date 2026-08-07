@@ -3,8 +3,12 @@
 // to live subscribers.
 
 import { uuidv7 } from "uuidv7";
-import type { Envelope, EventRegistry, PendingEvent } from "./event.js";
-import { DEFAULT_STREAM } from "./event-store.js";
+import {
+  DEFAULT_STREAM,
+  type Envelope,
+  type EventRegistry,
+  type PendingEvent,
+} from "./event.js";
 import type {
   AppendResult,
   AppendToStream,

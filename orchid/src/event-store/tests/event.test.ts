@@ -102,6 +102,17 @@ describe("buildEventRegistry", () => {
     ).toThrow(/^Export "shared" is not an event definition/);
   });
 
+  test("rejects a definition carrying no schema to validate an append with", () => {
+    const OrderRefunded = {
+      name: "OrderRefunded",
+      create: () => ({ type: "OrderRefunded", payload: {} }),
+    };
+    expect(() =>
+      // @ts-expect-error — a name and a create are not an EventDef
+      buildEventRegistry({ OrderRefunded }),
+    ).toThrow(/^Export "OrderRefunded" is not an event definition/);
+  });
+
   test("accepts system event definitions", () => {
     const Started = systemEvent("orchid.Started", z.object({ pid: z.number() }));
     const registry = buildEventRegistry({ Started });

@@ -4,47 +4,9 @@ import {
   useOrchid,
   useOrchidClient,
   useProjection,
-  type Envelope,
 } from "event-orchid/react";
-import { TaskDispatched, TaskSucceeded } from "event-orchid/react";
 import { Tick } from "../../events/events.ts";
-
-interface Note {
-  id: string;
-  n: number;
-  taskId?: string;
-  line?: string;
-}
-
-interface State {
-  notes: Note[];
-}
-
-const initial: State = { notes: [] };
-
-function notes(state: State, e: Envelope): State {
-  if (Tick.is(e)) {
-    const { n } = e.payload;
-    return { notes: [...state.notes, { id: e.id, n }] };
-  }
-  if (TaskDispatched.is(e) && e.payload.taskType === "appendNote") {
-    const { taskId } = e.payload;
-    return {
-      notes: state.notes.map((note) =>
-        note.id === e.correlationId ? { ...note, taskId } : note,
-      ),
-    };
-  }
-  if (TaskSucceeded.is(e)) {
-    const { taskId, data } = e.payload;
-    if (!state.notes.some((note) => note.taskId === taskId)) return state;
-    const line = typeof data["line"] === "string" ? data["line"] : "";
-    return {
-      notes: state.notes.map((note) => (note.taskId === taskId ? { ...note, line } : note)),
-    };
-  }
-  return state;
-}
+import { initial, notes } from "./projection.ts";
 
 interface Session {
   taskId: string;

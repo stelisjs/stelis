@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { buildEventRegistry, type Envelope, type PendingEvent } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { DEFAULT_STREAM } from "../../event-store/event-store.js";
+import { DEFAULT_STREAM } from "../../event-store/event.js";
 import type { ReadOptions, StoredEventRow } from "../../event-store/event-store.js";
 import {
   AskAbandoned,
