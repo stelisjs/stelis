@@ -15,6 +15,7 @@ import {
   sessionOrigin,
   type SessionConfig,
   type SessionTaskBoard,
+  type TaskFailure,
   type TaskRelease,
 } from "../session-host.js";
 
@@ -97,6 +98,7 @@ class FakeBoard implements SessionTaskBoard {
 let host: SessionHost | undefined;
 let board: FakeBoard;
 let releases: TaskRelease[];
+let fails: TaskFailure[];
 let dir: string;
 
 afterEach(async () => {
@@ -111,6 +113,9 @@ interface Overrides {
   warn?(message: string): void;
   taskPrompt?(taskId: string): string | undefined;
   recordOutput?(taskId: string, chunk: string): void;
+  // Replaces what a settle records: a project whose `onFail` rejects the host's
+  // data, or a test that drives the board's outcomes itself.
+  onFail?(failure: TaskFailure): Promise<void>;
 }
 
 function newHost(entries: SessionConfig[], overrides: Overrides = {}): SessionHost {
@@ -123,6 +128,11 @@ function newHost(entries: SessionConfig[], overrides: Overrides = {}): SessionHo
     onRelease: async (release) => {
       releases.push(release);
       board.release(release.taskId);
+    },
+    onFail: async (failure) => {
+      if (overrides.onFail !== undefined) return overrides.onFail(failure);
+      fails.push(failure);
+      board.complete(failure.taskId, "failed");
     },
     recordOutput: overrides.recordOutput,
     warn: overrides.warn,
@@ -142,6 +152,7 @@ async function startHost(entries: SessionConfig[], overrides: Overrides = {}): P
 function reset(): void {
   board = new FakeBoard();
   releases = [];
+  fails = [];
   dir = mkdtempSync(join(tmpdir(), "orchid-session-"));
 }
 
@@ -157,6 +168,8 @@ const health = (taskId: string) =>
   host!.snapshot().find((session) => session.taskId === taskId);
 
 const exited = (taskId: string) => health(taskId)?.status === "exited";
+
+const failure = (taskId: string) => fails.find((recorded) => recorded.taskId === taskId);
 
 const output = (taskId: string) => host!.scrollback(taskId).join("");
 
@@ -307,9 +320,9 @@ describe("SessionHost", () => {
       warn: (message) => warnings.push(message),
     });
 
-    await until(() => exited("t-1"));
+    await until(() => board.get("t-1")!.status === "failed");
     expect(warnings[0]).toContain('task type "implement" defines no `prompt`');
-    expect(board.get("t-1")!.status).toBe("pending");
+    expect(failure("t-1")?.reason).toContain("defines no `prompt`");
   });
 
   // A config's own bug, so it costs that task its one attempt and nothing else.
@@ -340,7 +353,10 @@ describe("SessionHost", () => {
     expect(warnings[1]).toContain("returned an empty string");
     // The third task's session is unaffected, and neither failed one is retried.
     expect(output("t-3")).toContain("ran");
-    expect(board.get("t-1")!.status).toBe("pending");
+    // Their one attempt is spent, so each task carries what went wrong.
+    await until(() => board.get("t-1")!.status === "failed");
+    expect(failure("t-1")?.reason).toContain("no model configured");
+    expect(failure("t-2")?.reason).toContain("returned an empty string");
     expect(releases).toEqual([]);
   });
 
@@ -414,7 +430,7 @@ describe("SessionHost", () => {
     ).toThrow(/"implement" is claimed by two session entries/);
   });
 
-  test("a session that exits leaving its task pending is not respawned, and its scrollback stays", async () => {
+  test("a session that exits having never claimed fails its task, and its scrollback stays", async () => {
     reset();
     const taskId = board.dispatch("t-1", "implement");
     await startHost([
@@ -423,13 +439,14 @@ describe("SessionHost", () => {
 
     await until(() => exited(taskId));
     expect(health(taskId)?.exitCode).toBe(4);
-    // Still pending, and every board change is another chance to relaunch it.
+    // Nothing here claims a task twice, so no board change relaunches this one.
     board.dispatch("t-2", "review");
     board.dispatch("t-3", "review");
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     expect(host!.snapshot()).toHaveLength(1);
-    expect(board.get(taskId)!.status).toBe("pending");
+    expect(board.get(taskId)!.status).toBe("failed");
+    expect(failure(taskId)?.reason).toContain("exited with code 4");
     expect(output(taskId)).toContain("never-claimed");
     // The exit note: modes reset, so a replaying viewer can scroll again.
     expect(output(taskId)).toContain("\x1b[?1049l");
@@ -452,14 +469,16 @@ describe("SessionHost", () => {
       ],
       { recordOutput: (_taskId, chunk) => recorded.push(chunk) },
     );
-    await until(() => exited(taskId));
-    board.complete(taskId);
+    // The run's end settled the task, which is what makes it reopenable.
+    await until(() => board.get(taskId)!.status === "failed");
 
     expect(host!.reopen(taskId)).toBeUndefined();
     await until(() => output(taskId).includes(`revisit-${taskId}`) && exited(taskId));
 
     // The run's own scrollback stays underneath what the reopen wrote.
     expect(output(taskId)).toContain("worked");
+    // One settle, from the run — the reopened terminal works nothing.
+    expect(fails).toHaveLength(1);
     expect(releases).toEqual([]);
     // Twice — the command echo and the output; a re-subscribed terminal would double it.
     expect(recorded.join("").split(`revisit-${taskId}`)).toHaveLength(3);
@@ -475,8 +494,7 @@ describe("SessionHost", () => {
         reopen: `sh -c 'echo "args=$#"' reopen`,
       },
     ]);
-    await until(() => exited(taskId));
-    board.complete(taskId);
+    await until(() => board.get(taskId)!.status === "failed");
 
     expect(host!.reopen(taskId)).toBeUndefined();
     await until(() => output(taskId).includes("args=0"));
@@ -490,8 +508,7 @@ describe("SessionHost", () => {
       { types: ["implement"], command: STAYS_UP, reopen: `sh -c 'echo again' reopen` },
       { types: ["review"], command: `sh -c 'echo done' session` },
     ]);
-    await until(() => exited(plain));
-    board.complete(plain);
+    await until(() => board.get(plain)!.status === "failed");
 
     expect(host!.reopenableTypes()).toEqual(["implement"]);
     expect(host!.reopen("t-404")).toBe("unknown-task");
@@ -518,8 +535,7 @@ describe("SessionHost", () => {
       ],
       { completionGraceMs: 50 },
     );
-    await until(() => exited(first));
-    board.complete(first);
+    await until(() => board.get(first)!.status === "failed");
     expect(host!.reopen(first)).toBeUndefined();
     await until(() => health(first)?.status === "running");
 
@@ -550,15 +566,14 @@ describe("SessionHost", () => {
       ],
       { maxFinishedSessions: 0, recordOutput: (_taskId, chunk) => recorded.push(chunk) },
     );
-    await until(() => exited(taskId));
-    board.complete(taskId);
+    await until(() => board.get(taskId)!.status === "failed");
     await until(() => !host!.has(taskId));
 
     expect(host!.reopen(taskId)).toBeUndefined();
     await until(() => recorded.join("").includes(`again-${taskId}`));
   });
 
-  test("a session that dies holding its claim releases the task", async () => {
+  test("a session that dies holding its claim fails the task", async () => {
     reset();
     const gate = join(dir, "gate");
     const taskId = board.dispatch("t-1", "implement");
@@ -573,18 +588,81 @@ describe("SessionHost", () => {
     board.claim(taskId, sessionOrigin(taskId));
     writeFileSync(gate, "");
 
-    await until(() => releases.length > 0);
-    expect(releases[0]!.taskId).toBe(taskId);
-    expect(releases[0]!.reason).toContain("exited with code 9");
-    // Claimable again, and not respawned: the exited session is kept to read.
-    expect(board.get(taskId)!.status).toBe("pending");
-    expect(board.get(taskId)!.claimedBy).toBeUndefined();
+    await until(() => fails.length > 0);
+    expect(fails[0]!.taskId).toBe(taskId);
+    expect(fails[0]!.reason).toContain("exited with code 9");
+    // Settled rather than handed back, and the exited session is kept to read.
+    expect(releases).toEqual([]);
+    expect(board.get(taskId)!.status).toBe("failed");
     expect(host!.snapshot()).toHaveLength(1);
   });
 
-  // A session's own completion can land as it is exiting. The host must not race
-  // it into a release the task did not need.
-  test("a session whose task reached an outcome is not released", async () => {
+  // An `onFail` demanding data only the agent could know cannot be satisfied by
+  // the host, so the task is left exactly where an unsettled one would be.
+  test("a completion the task's own onFail rejects hands the claim back", async () => {
+    reset();
+    const gate = join(dir, "gate");
+    const warnings: string[] = [];
+    const taskId = board.dispatch("t-1", "implement");
+    await startHost(
+      [
+        {
+          types: ["implement"],
+          command: `sh -c 'echo ready; while [ ! -f ${gate} ]; do sleep 0.02; done' session`,
+        },
+      ],
+      {
+        warn: (message) => warnings.push(message),
+        onFail: () => Promise.reject(new Error("Completion data is invalid.")),
+      },
+    );
+
+    await until(() => output(taskId).includes("ready"));
+    board.claim(taskId, sessionOrigin(taskId));
+    writeFileSync(gate, "");
+
+    await until(() => releases.length > 0);
+    expect(releases[0]!.taskId).toBe(taskId);
+    expect(board.get(taskId)!.status).toBe("pending");
+    expect(warnings.some((message) => message.includes("could not be failed"))).toBe(true);
+  });
+
+  test("a rejected completion for a task that never claimed records nothing", async () => {
+    reset();
+    const warnings: string[] = [];
+    const taskId = board.dispatch("t-1", "implement");
+    await startHost([{ types: ["implement"], command: `sh -c 'echo never-claimed' session` }], {
+      warn: (message) => warnings.push(message),
+      onFail: () => Promise.reject(new Error("Completion data is invalid.")),
+    });
+
+    await until(() => warnings.some((message) => message.includes("could not be failed")));
+    // No claim to hand back, so the warning is the whole of it.
+    expect(releases).toEqual([]);
+    expect(board.get(taskId)!.status).toBe("pending");
+  });
+
+  // Shutdown cut the attempt short rather than ending it: the task is waiting to
+  // be picked up, and the next boot has an empty attempt list to do it with.
+  test("a claim held when the host stops is released, not failed", async () => {
+    reset();
+    const taskId = board.dispatch("t-1", "implement");
+    await startHost([{ types: ["implement"], command: STAYS_UP }]);
+
+    await until(() => output(taskId).includes("ready"));
+    board.claim(taskId, sessionOrigin(taskId));
+
+    await host!.stop();
+    host = undefined;
+
+    expect(fails).toEqual([]);
+    expect(releases[0]!.taskId).toBe(taskId);
+    expect(board.get(taskId)!.status).toBe("pending");
+  });
+
+  // A session's own outcome can land as it is exiting. The host must not race it
+  // into a second one over the top.
+  test("an outcome landing as the session exits wins, and nothing is appended over it", async () => {
     reset();
     const gate = join(dir, "gate");
     const taskId = board.dispatch("t-1", "implement");
@@ -603,6 +681,7 @@ describe("SessionHost", () => {
     await until(() => exited(taskId));
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(releases).toEqual([]);
+    expect(fails).toEqual([]);
   });
 
   // The reason a session is not left to close itself: an interactive agent sits
@@ -619,8 +698,9 @@ describe("SessionHost", () => {
     board.complete(taskId);
 
     await until(() => exited(taskId));
-    // Killed, not stranded: the outcome is already recorded.
+    // Killed, not settled again: the outcome is already recorded.
     expect(releases).toEqual([]);
+    expect(fails).toEqual([]);
     // The corpse is the interesting part — still listed, still readable.
     expect(host!.snapshot()).toHaveLength(1);
     expect(output(taskId)).toContain("ready");
@@ -666,8 +746,8 @@ describe("SessionHost", () => {
   });
 
   // A human took the task first; the session's claim failed and it exited. The
-  // task is theirs, not this host's to hand back.
-  test("a task claimed by someone else is not released", async () => {
+  // task is theirs, not this host's to settle.
+  test("a task claimed by someone else is left alone", async () => {
     reset();
     const taskId = board.dispatch("t-1", "implement");
     await startHost([{ types: ["implement"], command: "sleep 0.1" }]);
@@ -678,6 +758,7 @@ describe("SessionHost", () => {
     await until(() => exited(taskId));
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(releases).toEqual([]);
+    expect(fails).toEqual([]);
     expect(board.get(taskId)!.claimedBy).toBe("worker-loop");
   });
 
@@ -718,8 +799,11 @@ describe("SessionHost", () => {
     board.dispatch("t-1", "implement");
     board.dispatch("t-2", "implement");
     board.dispatch("t-3", "implement");
+    // Nothing recorded for the ends, so which sessions are droppable is the
+    // completions this test drives and nothing else.
     await startHost([{ types: ["implement"], command: "true" }], {
       maxFinishedSessions: 2,
+      onFail: async () => {},
     });
 
     await until(() => host!.snapshot().length === 3 && host!.snapshot().every(isExited));

@@ -130,6 +130,11 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
           pipelineId: task?.pipelineId,
         });
       },
+      // The completion path an agent's `orchid fail` takes, so the task's own
+      // `onFail` event is what a pipeline waiting on it receives.
+      onFail: async ({ taskId, reason: why }) => {
+        await taskService.fail(taskId, { reason: why });
+      },
       warn,
     });
 

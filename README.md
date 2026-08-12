@@ -241,8 +241,8 @@ as being worked claims first: `orchid claim ${task.taskId} > /dev/null && claude
 Nothing else claims for it.
 
 A function that throws, or returns anything but a non-empty string, costs that one task its
-session: the failure is logged and the task stays pending for a human, as any command that
-cannot spawn does.
+session: the failure is logged, and the task is failed with it as the reason, as any command
+that cannot spawn does.
 
 A session lasts as long as its task. Once the task reaches an outcome the host closes the
 session — an interactive agent goes back to its prompt after reporting rather than
@@ -250,11 +250,24 @@ exiting, and the entry's capacity has to come back — with a grace first, becau
 may still be writing its closing summary. The PTY is all that goes: the session stays on `GET /api/sessions` as `exited`
 with its scrollback intact, and the last 20 finished sessions are kept to read.
 
-A session runs once. There is no restart policy: a session that exits leaving its task
-still pending is not respawned, and one that dies holding its claim records
-`orchid.TaskReleased`, putting the task back to pending for a human or a later boot to
-take fresh. `orchid start` sweeps the same way at boot, for tasks a killed process left
-claimed by a session that no longer exists.
+A session runs once. There is no restart policy, so the end of a session is the outcome of
+the task it was working: a session that exits — interrupted, crashed, or having claimed
+nothing at all — without its task reporting one fails that task through the task's own
+`onFail`, with the exit code in the reason. Exit 0 is no different: nothing was reported.
+Pipelines finish on it like any other failure, and a task worth another go is a fresh
+dispatch. Two ends mean something else: a task a human claimed with `orchid claim` out from
+under the session is left alone, and a session cut short by shutting `orchid start` down
+records `orchid.TaskReleased` instead — that work is waiting to be picked up, and the next
+boot takes it fresh. `orchid start` sweeps the same way at boot, for tasks a killed process
+left claimed by a session that no longer exists.
+
+An `onFail` whose schema demands data only the agent could know cannot be satisfied by the
+host. The rejection is warned about and recorded as `orchid.TaskCompletionRejected`, and the
+claim is handed back instead.
+
+An entry's `reopen` command brings a finished run back at a prompt, to read and carry on by
+hand. Its task is settled by then, so an outcome the resumed agent wants to report belongs to
+a fresh dispatch rather than that task.
 
 `sessionConfig` adds to the existing ways of working tasks rather than replacing them: a
 task can still be hand-claimed with `orchid claim`, or claimed by a worker orchid does not

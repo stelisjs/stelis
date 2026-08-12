@@ -110,6 +110,7 @@ export type {
   SessionHostOptions,
   SessionTaskBoard,
   TaskRelease,
+  TaskFailure,
   ReopenRefusal,
 } from "./runs/session-host.js";
 // Where a task session's output is kept once the session is gone: the table, and

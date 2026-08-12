@@ -120,6 +120,28 @@ async function tasks(): Promise<TaskState[]> {
   return ((await response.json()) as { tasks: TaskState[] }).tasks;
 }
 
+interface PipelineInstance {
+  name: string;
+  status: string;
+  stateValue?: unknown;
+}
+
+// Machine state lives in the router's memory, so this is the only way to read it.
+async function pipelines(): Promise<PipelineInstance[]> {
+  const response = await fetch(`http://localhost:${server!.port}/api/pipelines`);
+  return ((await response.json()) as { pipelines: PipelineInstance[] }).pipelines;
+}
+
+// A trigger event, appended the way anything outside the process appends one.
+async function emit(pending: { type: string; payload: unknown }): Promise<void> {
+  const response = await fetch(`http://localhost:${server!.port}/api/events`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(pending),
+  });
+  if (!response.ok) throw new Error(`emit failed: ${response.status} ${await response.text()}`);
+}
+
 // An outcome reported the way anything outside the process reports one.
 async function succeed(taskId: string, data: Record<string, unknown>): Promise<void> {
   const response = await fetch(
@@ -296,6 +318,44 @@ describe("integration: config.sessionConfig", () => {
     expect(recordedLog).toContain("$ orchid claim");
     expect(recordedLog).toContain("Tidy the imports.");
     expect(recordedLog).toContain("[orchid] session exited with code");
+  });
+
+  // A human interrupts the agent: `claude` prints its resume line and exits 0
+  // with nothing reported. The end of the session is the task's outcome — no
+  // second session is coming, so `pending` would say it was waiting for one.
+  test("a session that exits without reporting fails its task through the task's own onFail", async () => {
+    const taskId = await seedPendingTask(pool, "chore", { prompt: "Tidy the imports." });
+    const stub = await stubFiles();
+    // The stub claims through the fixture's command, then exits at once.
+    await startWithSessions(stub, "0");
+
+    await until(async () => (await tasks())[0]?.status === "failed");
+    const task = (await tasks())[0]!;
+    expect(task.data).toMatchObject({
+      reason: expect.stringContaining("exited with code 0"),
+    });
+
+    const events = await taskEvents(taskId);
+    expect(events).toContain("orchid.TaskClaimed");
+    expect(events).toContain("orchid.TaskFailed");
+    // The project's own outcome event, which is what a pipeline waits for.
+    expect(events).toContain("ChoreFailed");
+    expect(events).not.toContain("orchid.TaskReleased");
+  });
+
+  // The consequence that matters most: a run whose one step was interrupted ends,
+  // rather than sitting in its working state until a restart abandons it.
+  test("a pipeline whose dispatched session is interrupted reaches its final state", async () => {
+    await startWithSessions(await stubFiles(), "0");
+    await emit({ type: "ChoreRequested", payload: { prompt: "Tidy the imports." } });
+
+    await until(async () => (await pipelines())[0]?.status === "done");
+    expect((await pipelines())[0]).toMatchObject({
+      name: "tidyOnRequest",
+      status: "done",
+      stateValue: "failed",
+    });
+    expect((await tasks())[0]!.status).toBe("failed");
   });
 
   // A session is ephemeral by construction; the task it held is not.

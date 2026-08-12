@@ -2,8 +2,9 @@
 // that works it, supervised until it exits and streamed to the dashboard. One
 // task, one session, one terminal.
 //
-// A session runs once: there is no restart policy, and a task whose session died
-// without reporting anything is released rather than re-run.
+// A session runs once: there is no restart policy, and a session that ends
+// without its task reporting an outcome is itself the outcome — the task is
+// failed rather than left for another attempt that will not come.
 
 import { resolve } from "node:path";
 import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
@@ -99,6 +100,13 @@ export interface TaskRelease {
   reason: string;
 }
 
+// A task settled by the end of the session that was working it, for the same
+// reason a release is not appended here.
+export interface TaskFailure {
+  taskId: string;
+  reason: string;
+}
+
 // What the host needs of the live board. Structural, so a test can drive it
 // without a log.
 export interface SessionTaskBoard {
@@ -111,10 +119,10 @@ export interface SessionTaskBoard {
 const DEFAULT_KILL_TIMEOUT_MS = 3_000;
 
 // How long an exited session's task has to reach a terminal state before the
-// host calls it stranded. A session reports its outcome and only then exits, but
-// the board folds that append from the log's live tail, so the exit can arrive
-// first. Without the wait every clean shutdown would record a release the task
-// did not need.
+// host settles it. A session reports its outcome and only then exits, but the
+// board folds that append from the log's live tail, so the exit can arrive
+// first. Without the wait every clean shutdown would record an outcome over the
+// one the session had already reported.
 const DEFAULT_RELEASE_GRACE_MS = 2_000;
 
 // How long a session gets after its task's outcome before it is taken down. The
@@ -137,8 +145,12 @@ export interface SessionHostOptions {
   // builds it into the command line — undefined for a task type that defines none.
   // Called only when one reads `task.prompt`.
   taskPrompt?(taskId: string): string | undefined;
-  // Records a claim given back — a crashed session, or the boot sweep.
+  // Records a claim given back — the boot sweep, or a session shutdown cut short.
   onRelease(release: TaskRelease): Promise<void>;
+  // Records the outcome the end of a session is: its exit without a report, or a
+  // spawn that never happened. `reason` is what the task's `onFail` carries.
+  // Rejecting leaves the task open, and the claim is handed back instead.
+  onFail(failure: TaskFailure): Promise<void>;
   // Everything a session writes, as it writes it, for a store that keeps it past
   // the session's lifetime. Called from the PTY's data handler, so it must be
   // synchronous and must not throw. Absent, output lives only in the scrollback.
@@ -169,8 +181,8 @@ interface Session {
 /**
  * Spawns and supervises a task session per dispatched eligible task, for the
  * lifetime of `orchid start`. Nothing here throws after `start`: a session that
- * cannot be spawned is recorded as exited, and a task left stranded by one is
- * released back to pending.
+ * cannot be spawned is recorded as exited, and a task whose session ended without
+ * an outcome is failed with the reason its session ended.
  */
 export class SessionHost {
   readonly #options: SessionHostOptions;
@@ -253,7 +265,7 @@ export class SessionHost {
     const hardKill = setTimeout(() => {
       for (const session of this.#sessions.values()) session.terminal.kill("SIGKILL");
     }, this.#options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS);
-    // Looped: a supervision that settles a release can outlive the exit that
+    // Looped: a supervision that settles its task can outlive the exit that
     // started it, and finishing one must not leave another unawaited.
     while (this.#runs.size > 0) {
       await Promise.all([...this.#runs]);
@@ -552,7 +564,17 @@ export class SessionHost {
       this.#warn(`Session for task "${taskId}" could not start: ${reason(err)}`);
       recordOutput?.(taskId, note(`session could not start: ${reason(err)}`));
       this.#finish(session, 1);
-      this.#prune();
+      // Its one attempt is spent, so the spawn that never happened settles the
+      // task as an exit does; on `#runs` because it appends.
+      const run = this.#settleOnEnd(session, `The task session could not start: ${reason(err)}`)
+        .catch((failure: unknown) =>
+          this.#warn(`Task "${taskId}" could not be settled: ${reason(failure)}`),
+        )
+        .finally(() => {
+          this.#runs.delete(run);
+          this.#prune();
+        });
+      this.#runs.add(run);
       return;
     }
 
@@ -563,10 +585,14 @@ export class SessionHost {
   async #supervise(session: Session, exited: Promise<number>): Promise<void> {
     const { taskId } = session.health;
     this.#finish(session, await exited);
+    const { exitCode } = session.health;
     try {
-      await this.#releaseIfStranded(session);
+      await this.#settleOnEnd(
+        session,
+        `The task session exited with code ${exitCode} without reporting an outcome.`,
+      );
     } catch (err) {
-      this.#warn(`Task "${taskId}" could not be released: ${reason(err)}`);
+      this.#warn(`Task "${taskId}" could not be settled: ${reason(err)}`);
     }
     this.#prune();
     // A finished session frees its entry's capacity for whatever is waiting.
@@ -590,27 +616,42 @@ export class SessionHost {
   }
 
   /**
-   * A session that exits without its task reaching an outcome has stranded it:
-   * nobody is working it and `claim` cannot re-offer it. A task left `pending` —
-   * a command that never claimed — is already claimable and needs nothing; one
-   * a human claimed out from under the session is theirs, not this host's.
+   * The end of a session is the outcome of the task it was working: one spawn per
+   * task, so nothing here will work it again, and `pending` would say it was
+   * waiting to be picked up. Two ends need something else: a task a human claimed
+   * out from under the session is theirs, and a shutdown that cut the attempt
+   * short leaves work the next boot takes fresh, which is what a release says.
    */
-  async #releaseIfStranded(session: Session): Promise<void> {
-    const { taskId, exitCode } = session.health;
+  async #settleOnEnd(session: Session, why: string): Promise<void> {
+    const { taskId } = session.health;
     const origin = sessionOrigin(taskId);
-    const stranded = () => {
+    const claimedHere = () => this.#options.taskBoard.get(taskId)?.claimedBy === origin;
+    const settled = () => {
       const task = this.#options.taskBoard.get(taskId);
-      return task?.status === "running" && task.claimedBy === origin;
+      return (
+        task === undefined ||
+        isTerminal(task.status) ||
+        (task.claimedBy !== undefined && task.claimedBy !== origin)
+      );
     };
-    if (!stranded()) return;
+    if (settled()) return;
 
-    await this.#settle(() => !stranded());
-    if (!stranded()) return;
+    await this.#settle(settled);
+    if (settled()) return;
 
-    await this.#release(
-      taskId,
-      `The task session exited with code ${exitCode} without reporting an outcome.`,
-    );
+    if (this.#stopping) {
+      if (claimedHere()) await this.#release(taskId, why);
+      return;
+    }
+
+    try {
+      await this.#options.onFail({ taskId, reason: why });
+    } catch (err) {
+      this.#warn(`Task "${taskId}" could not be failed: ${reason(err)}`);
+      // An `onFail` demanding data only the agent could know rejects the append;
+      // a claim handed back leaves the task where an unsettled one would be.
+      if (claimedHere()) await this.#release(taskId, why);
+    }
   }
 
   async #release(taskId: string, reason: string): Promise<void> {
