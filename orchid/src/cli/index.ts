@@ -8,8 +8,10 @@ import { ask, type AskOptions } from "./ask.js";
 import { claim, type ClaimOptions } from "./claim.js";
 import { complete, type CompleteOptions } from "./complete.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
+import { events, type EventsOptions } from "./events.js";
 import { logs, type LogsOptions } from "./logs.js";
 import { start } from "./start.js";
+import { task, type TaskOptions } from "./task.js";
 import { tasks, type TasksOptions } from "./tasks.js";
 import { wait, type WaitOptions } from "./wait.js";
 import { exitWithError, orchidVersion } from "./shared.js";
@@ -85,6 +87,26 @@ dataCommand("tasks")
     if (helpRequested(command.args)) return void command.outputHelp();
     await tasks(command.args, options);
   });
+
+dataCommand("events")
+  .description("read the log: recent events, narrowed by type and payload field")
+  .usage("[--type <type> ...] [--<field> <value> ...] [--from <position>] [--last <n>] [--json]")
+  .option("--type <type>", "only events of this type; repeat for more", collect)
+  .option("--from <position>", "history after this global position, however much of it")
+  .option("--last <n>", "only the last <n> matches (default 20, unless --from is given)")
+  .option("--json", "print whole envelopes as JSON, for jq")
+  .action(async (options: EventsOptions, command: Command) => {
+    if (helpRequested(command.args)) return void command.outputHelp();
+    await events(command.args, options);
+  });
+
+program
+  .command("task")
+  .description("show one task in full: status, input, claim, outcome, pipeline")
+  .usage("<task-id>")
+  .argument("[task-id]", "the task to show")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (taskId: string | undefined, options: TaskOptions) => await task(taskId, options));
 
 dataCommand("claim")
   .description("claim a pending task and print its prompt to paste into a session")

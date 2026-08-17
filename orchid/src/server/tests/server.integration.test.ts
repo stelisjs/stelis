@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Pool } from "pg";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
@@ -9,7 +9,12 @@ import { PipelineRouter, type PipelineInstance } from "../../tasks/pipeline-rout
 import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskLogStore } from "../../logs/task-log-store.js";
 import { createOrchidServer, type CronSchedules, type OrchidServer } from "../server.js";
-import { orchidEvents } from "../../orchidEvents.js";
+import {
+  orchidEvents,
+  TaskClaimed,
+  TaskDispatched,
+  TaskSucceeded,
+} from "../../orchidEvents.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { SSE_CAUGHT_UP } from "../../client/sse.js";
@@ -22,8 +27,9 @@ const pool = new Pool({ connectionString });
 
 const Counted = event("Counted", z.object({ n: z.number() }));
 const Started = event("Started", z.object({}));
+const Keyed = event("Keyed", z.object({ key: z.string() }));
 // The append registry the server sees: user events plus Orchid's own.
-const registry = buildEventRegistry({ ...orchidEvents, Counted, Started });
+const registry = buildEventRegistry({ ...orchidEvents, Counted, Started, Keyed });
 
 const watched = definePipeline({
   name: "watched",
@@ -483,6 +489,118 @@ describe("GET /api/events", () => {
     const res = await fetch(`${base}/api/events?from=abc`);
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_from");
+  });
+
+  test("a payload filter and a type filter compose", async () => {
+    await log.append(
+      [
+        Keyed.create({ key: "o/r#1" }),
+        Keyed.create({ key: "o/r#2" }),
+        Counted.create({ n: 1 }),
+      ],
+      { origin: "cli" },
+    );
+
+    const res = await fetch(`${base}/api/events?types=Keyed&key=${encodeURIComponent("o/r#2")}`);
+    const body = (await res.json()) as { events: Envelope[] };
+
+    expect(body.events).toHaveLength(1);
+    expect(body.events[0]!.payload).toEqual({ key: "o/r#2" });
+  });
+
+  test("?limit keeps only the last matches", async () => {
+    await log.append(
+      [Counted.create({ n: 1 }), Counted.create({ n: 2 }), Counted.create({ n: 3 })],
+      { origin: "cli" },
+    );
+
+    const res = await fetch(`${base}/api/events?limit=2`);
+    const body = (await res.json()) as { events: Envelope[] };
+
+    expect(body.events.map((event) => event.position)).toEqual([2, 3]);
+  });
+
+  test("rejects an unparseable ?limit", async () => {
+    const res = await fetch(`${base}/api/events?limit=0`);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_limit");
+  });
+});
+
+describe("GET /api/tasks/:id", () => {
+  // Board state is a fold over the live tail, which trails the append by a tick.
+  async function folded(taskId: string): Promise<void> {
+    await vi.waitFor(() => {
+      if (taskBoard.get(taskId) === undefined) throw new Error(`task "${taskId}" not folded`);
+    });
+  }
+
+  async function terminal(taskId: string): Promise<void> {
+    await vi.waitFor(() => {
+      if (taskBoard.get(taskId)?.status !== "succeeded") {
+        throw new Error(`task "${taskId}" not terminal`);
+      }
+    });
+  }
+
+  test("serves the fold for a pending task, with its pipeline and correlation", async () => {
+    await log.append(
+      TaskDispatched.create({ taskId: "t-1", taskType: "rebase", input: { repo: "o/r" } }),
+      {
+        origin: "pipeline:flow:p-1",
+        taskId: "t-1",
+        correlationId: "corr-1",
+        pipelineId: "p-1",
+      },
+    );
+    await folded("t-1");
+
+    const res = await fetch(`${base}/api/tasks/t-1`);
+    const { task } = (await res.json()) as { task: Record<string, unknown> };
+
+    expect(res.status).toBe(200);
+    expect(task).toMatchObject({
+      taskId: "t-1",
+      taskType: "rebase",
+      status: "pending",
+      input: { repo: "o/r" },
+      pipelineId: "p-1",
+      correlationId: "corr-1",
+    });
+    expect(typeof task.dispatchedAt).toBe("string");
+    expect(task.claimedBy).toBeUndefined();
+  });
+
+  test("shows the claim origin and, once finished, the outcome payload", async () => {
+    await log.append(
+      TaskDispatched.create({ taskId: "t-2", taskType: "groom", input: {} }),
+      { origin: "server", taskId: "t-2", correlationId: "corr-2" },
+    );
+    await log.append(TaskClaimed.create({ taskId: "t-2" }), {
+      origin: "session:t-2",
+      taskId: "t-2",
+      correlationId: "corr-2",
+    });
+    await log.append(
+      TaskSucceeded.create({ taskId: "t-2", data: { branch: "feature/x" } }),
+      { origin: "server", taskId: "t-2", correlationId: "corr-2" },
+    );
+    await terminal("t-2");
+
+    const res = await fetch(`${base}/api/tasks/t-2`);
+    const { task } = (await res.json()) as { task: Record<string, unknown> };
+
+    expect(task).toMatchObject({
+      status: "succeeded",
+      claimedBy: "session:t-2",
+      data: { branch: "feature/x" },
+    });
+  });
+
+  test("answers 404 for a task the log has never seen", async () => {
+    const res = await fetch(`${base}/api/tasks/no-such-task`);
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("unknown_task");
   });
 });
 

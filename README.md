@@ -646,6 +646,8 @@ orchid fail    --task <id> [--data '{...}']
 # human-facing
 orchid answer <ask-id> --<key> "answer" [--<key> "answer" ...]
 orchid tasks [--type t] [--<field> value ...]
+orchid task <task-id>
+orchid events [--type t ...] [--<field> value ...] [--from p] [--last n] [--json]
 orchid logs <task-id> [--plain]
 ```
 
@@ -661,6 +663,14 @@ remote) and `branch` (current branch) as filters; `--no-git-context` turns that 
 explicit flag conflicting with an inferred value is a hard error, never a silent override.
 Inferred filters only exclude tasks whose input declares the field with a different value,
 so task types without repo fields still match.
+
+**Reading the Log.** `orchid events` prints the last stretch of the Log — position, type,
+time and a payload summary — so asking what happened never needs a database client.
+`--type` (repeatable) filters by event type, `--<field> <value>` is an equality filter on a
+top-level payload field, `--from <position>` reads forward from a cursor, `--last <n>` caps
+the answer (default 20, unless `--from` is given), and `--json` prints whole envelopes for
+`jq`. `orchid task <task-id>` shows one run in full: status, input, who claimed it, the
+outcome's payload, and the pipeline instance that dispatched it.
 
 **Session logs.** `orchid logs <task-id>` prints what the task session working that task
 wrote — from Postgres, so it works for a session that ended in an earlier `orchid start`.
@@ -684,9 +694,10 @@ tool.
 | ------ | --------------------------- | ------------------------------------------------------------------------------------------ |
 | GET    | `/api/health`               | `{ ok, version }`                                                                            |
 | GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live                                             |
-| GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`) — for a client that folds the log once         |
+| GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`, `?limit=`, any other parameter a payload-field equality filter) |
 | POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `orchid.*` types refused; `taskId`/`correlationId` on the body file it under a run |
 | GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
+| GET    | `/api/tasks/:id`            | one task's folded state: status, input, claim origin, outcome data, pipeline                 |
 | POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt` |
 | GET    | `/api/tasks/:id/prompt`     | the prompt a claim of this task would carry, for a reader that is not claiming it            |
 | POST   | `/api/tasks/:id/ask`        | dispatch the built-in ask against this task → `202 { askId }`                                 |

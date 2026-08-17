@@ -139,6 +139,16 @@ export class TaskService {
     return this.#matching(query);
   }
 
+  /**
+   * The full folded state of one task, whatever its status. Throws
+   * {@link UnknownTask} for a task the log has never seen.
+   */
+  get(taskId: string): TaskState {
+    const task = this.#board.get(taskId);
+    if (task === undefined) throw new UnknownTask(taskId);
+    return task;
+  }
+
   // Open long-poll waits across all tasks. The observable for a caller that has
   // to release a waiter when its client disconnects.
   get waiterCount(): number {

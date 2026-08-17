@@ -159,6 +159,17 @@ const askBody = z.object({ questions: z.record(z.string(), z.string()) });
 
 const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
 
+const positionParam = z.string().regex(/^\d+$/).transform(Number);
+const limitParam = z.string().regex(/^[1-9]\d*$/).transform(Number);
+
+const eventsQuery = z
+  .object({
+    from: positionParam.optional(),
+    limit: limitParam.optional(),
+    types: z.union([z.string(), z.array(z.string())]).optional(),
+  })
+  .catchall(z.unknown());
+
 // What a dashboard terminal is allowed to send: keystrokes and its size.
 const terminalMessage = z.union([
   z.object({ type: z.literal("input"), data: z.string() }),
@@ -428,18 +439,28 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // History as one JSON body, for a client that folds the log once and is done
   // with it. Live consumers take the SSE stream instead.
   //
-  // The whole selected history is buffered to answer: a localhost tool reading its
-  // own log, so the log is the bound. A `limit` and a paging cursor is the way out
-  // if that stops being true.
+  // `?from=` and `?types=` narrow at the store; every other parameter is an
+  // equality filter on a top-level payload field, and `?limit=` keeps only the
+  // last so many matches — what bounds this handler's buffering for a reader
+  // after the recent past. Without a `limit` the whole selection is buffered: a
+  // localhost tool reading its own log, so the log is the bound.
   app.get("/api/events", async (req, res) => {
-    const fromPosition = fromQuery(req.query.from) ?? 0;
-    const types = many(req.query.types);
+    const { from, types, limit, ...rest } = parseQuery(eventsQuery, req.query);
+    const typeList = many(types);
+    const filters: Record<string, string> = {};
+    for (const [field, raw] of Object.entries(rest)) {
+      const value = single(raw);
+      if (value !== undefined) filters[field] = value;
+    }
+
     const collected = [];
     for await (const event of log.read({
-      fromPosition,
-      types: types.length > 0 ? types : undefined,
+      fromPosition: from ?? 0,
+      types: typeList.length > 0 ? typeList : undefined,
     })) {
+      if (!matchesPayload(event.payload, filters)) continue;
       collected.push(event);
+      if (limit !== undefined && collected.length > limit) collected.shift();
     }
     res.json({ events: collected });
   });
@@ -522,6 +543,10 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
     if (task === undefined) res.status(204).end();
     else res.json({ task });
+  });
+
+  app.get("/api/tasks/:id", (req, res) => {
+    res.json({ task: taskService.get(taskIdParam(req)) });
   });
 
   app.post("/api/tasks/claim", async (req, res) => {
@@ -773,6 +798,30 @@ function parseBody<T extends z.ZodType>(schema: T, body: unknown, shape: string)
     );
   }
   return parsed.data as z.infer<T>;
+}
+
+function parseQuery<T extends z.ZodType>(schema: T, query: unknown): z.infer<T> {
+  const parsed = schema.safeParse(query);
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "query");
+    throw new HttpError(
+      400,
+      `invalid_${field}`,
+      `Query parameter \`${field}\` is invalid.`,
+      parsed.error.issues,
+    );
+  }
+  return parsed.data as z.infer<T>;
+}
+
+function matchesPayload(payload: unknown, filters: Record<string, string>): boolean {
+  const fields = Object.entries(filters);
+  if (fields.length === 0) return true;
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    return false;
+  }
+  const record = payload as Record<string, unknown>;
+  return fields.every(([field, value]) => record[field] === value);
 }
 
 function taskIdParam(req: Request): string {
