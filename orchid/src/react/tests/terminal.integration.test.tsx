@@ -6,10 +6,10 @@
 //
 // The page is on a port of its own, as a UI declared in `config.ui` is: nothing
 // is served on 5173, so a terminal that reached for the page's own origin would
-// connect to nothing — and the upgrade is accepted because that origin is
+// connect to nothing, and the upgrade is accepted because that origin is
 // loopback, which is the whole reason these endpoints need no auth.
 //
-// The store is in memory — what is under test is the browser half, not the log.
+// The store is in memory: what is under test is the browser half, not the log.
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { buildEventRegistry } from "../../event-store/event.js";

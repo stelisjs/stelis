@@ -3,7 +3,7 @@
 // tails and the lineage walk reads.
 //
 // Everything else a view shows is derived from this state rather than folded
-// into it — an ask's story, a task's asks, an event's lineage. Nothing here
+// into it: an ask's story, a task's asks, an event's lineage. Nothing here
 // touches the network or React, so it is all testable as the pure function it is.
 
 import {
@@ -18,7 +18,7 @@ import {
 
 export interface DashboardState {
   tasks: TaskMap;
-  // In log order. Copied on each fold, like the task map is — a localhost log is
+  // In log order. Copied on each fold, like the task map is; a localhost log is
   // the bound, and a windowed tail is the way out if that stops being true.
   events: readonly Envelope[];
 }
@@ -36,8 +36,8 @@ export function foldDashboard(state: DashboardState, event: Envelope): Dashboard
 }
 
 // A pending ask, and everything derived from the projection that the human
-// answering it would otherwise have to be told: the questions, and — once it is
-// closed — what was answered or why it was abandoned.
+// answering it would otherwise have to be told: the questions, and once it is
+// closed, what was answered or why it was abandoned.
 export interface Ask {
   task: TaskState;
   parentTaskId: string;
@@ -94,7 +94,7 @@ export function tasksAwaitingAnswers(state: DashboardState): Set<string> {
   return new Set(openAsks(state).map((ask) => ask.parentTaskId));
 }
 
-// One task's runs — its dispatches — counted by where they stand. Queued is a
+// One task's runs, its dispatches, counted by where they stand. Queued is a
 // run still pending: dispatched, not yet claimed.
 export interface RunCounts {
   total: number;
@@ -131,7 +131,7 @@ export function eventCountsByTask(state: DashboardState): ReadonlyMap<string, nu
 
 // An event's story: the causation chain from the root down to it, then everything
 // else sharing its correlation. Both are what makes a lone outcome event
-// readable — the dispatch that caused it and the trigger that started it all.
+// readable: the dispatch that caused it and the trigger that started it all.
 export interface Lineage {
   causation: Envelope[];
   correlated: Envelope[];
@@ -142,7 +142,7 @@ export function lineageOf(state: DashboardState, event: Envelope): Lineage {
   const causation: Envelope[] = [];
   let current: Envelope | undefined = event;
   // A cycle cannot happen in a log that only ever cites earlier events, but a
-  // truncated or hand-seeded history can repeat an id — and this walk runs on
+  // truncated or hand-seeded history can repeat an id, and this walk runs on
   // every expand.
   const seen = new Set<string>();
   while (current !== undefined && !seen.has(current.id)) {

@@ -16,7 +16,7 @@ describe("plainText", () => {
   });
 
   test("drops a window title, which carries a bracket of its own", () => {
-    expect(plainText("\x1b]0;claude — [working]\x07done")).toBe("done");
+    expect(plainText("\x1b]0;claude [working]\x07done")).toBe("done");
   });
 
   test("drops charset designators and other short escapes", () => {

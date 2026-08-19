@@ -1,4 +1,4 @@
-// `task()` — the contract for a work item done outside the process, and the one
+// `task()`: the contract for a work item done outside the process, and the one
 // dispatch path a call to it goes through.
 
 import type { z } from "zod";
@@ -17,7 +17,7 @@ export type PromptRenderer<Input = Record<string, unknown>> = (
 ) => string;
 
 // A task's input schema, the outcome events a worker may report, and what a claim
-// tells that worker. Input is always an object — its fields are what a dispatch
+// tells that worker. Input is always an object, and its fields are what a dispatch
 // records.
 export interface TaskSpec<Input extends z.ZodObject = z.ZodObject> {
   input: Input;
@@ -25,7 +25,7 @@ export interface TaskSpec<Input extends z.ZodObject = z.ZodObject> {
   onFail: EventDef;
   // Handed to the worker verbatim; orchid contributes nothing to it, and it binds
   // nothing: the task only requires an outcome, so a human who claims one may tell
-  // their own session anything. Optional, and left out it stays absent — nothing
+  // their own session anything. Optional, and left out it stays absent: nothing
   // stands in for it. Not every task is worked by an agent that has to be told
   // what to do in prose: for one whose type and input say it, the prompt would be
   // a restatement, and a `sessionConfig` command that carries its own instructions

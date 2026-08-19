@@ -30,7 +30,7 @@ export interface PollOptions {
 const FIRST_RETRY_MS = 50;
 const MAX_RETRY_MS = 500;
 
-// `orchid wait`: the poll on its own, with nothing asked. Takes any task id —
+// `orchid wait`: the poll on its own, with nothing asked. Takes any task id,
 // waiting is not ask-specific.
 export async function wait(
   taskId: string | undefined,
@@ -46,7 +46,7 @@ export async function wait(
 /**
  * Blocks until the task completes. The endpoint answers 204 once its own wait
  * elapses, which means "ask again" rather than "no outcome", so the poll simply
- * re-enters — a completion landing in between is still waiting for it.
+ * re-enters, and a completion landing in between is still waiting for it.
  */
 export async function pollOutcome(
   baseUrl: string,
@@ -75,8 +75,8 @@ export async function pollOutcome(
 
 /**
  * Prints what the wait was for: the answers, keyed as they were asked. A failed
- * outcome — an ask abandoned because its parent task completed underneath it, or
- * any other task that ended badly — means nothing is coming, so the caller hears
+ * outcome, whether an ask abandoned because its parent task completed underneath
+ * it or any other task that ended badly, means nothing is coming, so the caller hears
  * about it as a failure.
  */
 export function reportOutcome(taskId: string, outcome: Outcome): void {

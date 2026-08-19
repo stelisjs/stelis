@@ -1,6 +1,6 @@
 // The questions waiting on a human. Every question an agent asked in one call
 // arrives as one ask, so it is rendered as one form with a field per key, and
-// submitting it completes the ask — answering is completing a task.
+// submitting it completes the ask: answering is completing a task.
 //
 // The background to a question is derived, never carried on the ask: the same
 // projection already holds the parent task's input, what it has done so far, and

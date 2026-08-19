@@ -14,7 +14,7 @@ export interface AskOptions {
 const USAGE = 'orchid ask --task <id> --q <key>="question" [--q <key>="question" ...]';
 
 // The ask exists from the moment the server answers, but the board it is waited
-// on through folds the dispatch behind that — so the wait entered right here
+// on through folds the dispatch behind that, so the wait entered right here
 // gives the fold this long to catch up before calling the ask unknown.
 const FOLD_GRACE_MS = 10_000;
 
@@ -35,7 +35,7 @@ export async function ask(options: AskOptions = {}): Promise<void> {
   // Printed before the wait rather than after it: the ask is dispatched already,
   // so a call that is cut off here is resumed rather than asked again.
   console.log(
-    `asked ${askId} — if this call is interrupted, resume it with \`orchid wait ${askId}\`.`,
+    `asked ${askId}. If this call is interrupted, resume it with \`orchid wait ${askId}\`.`,
   );
   reportOutcome(askId, await pollOutcome(baseUrl, askId, { unknownGraceMs: FOLD_GRACE_MS }));
 }

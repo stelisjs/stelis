@@ -1,4 +1,4 @@
-// Starting a command in a PTY and taking it down again — the mechanics every
+// Starting a command in a PTY and taking it down again: the mechanics every
 // host that owns PTYs shares.
 //
 // A command is one shell string, run through `sh -c`, so a config declares what
@@ -46,7 +46,7 @@ export function spawnShellPty(
 // The PTY child is a session leader, so its pid is also its process group id and
 // a negated pid reaches everything started under it. `IPty.kill` signals that
 // one pid, which a shell in front would not pass on to the program it is
-// waiting for. Killing an already-exited group throws — racing SIGKILL against
+// waiting for. Killing an already-exited group throws, since racing SIGKILL against
 // a clean exit is expected, not an error.
 export function killProcessGroup(proc: IPty | undefined, signal: NodeJS.Signals): void {
   if (!proc) return;

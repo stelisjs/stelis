@@ -76,7 +76,7 @@ export function event<Name extends string, Schema extends z.ZodType>(
   return makeEventDef(name, schema);
 }
 
-// Bypasses the reserved-namespace guard. Not part of the public API — used only
+// Bypasses the reserved-namespace guard. Not part of the public API: used only
 // to define Orchid's own system events.
 export function systemEvent<Name extends string, Schema extends z.ZodType>(
   name: Name,
@@ -105,7 +105,7 @@ export function buildEventRegistry(
   for (const [key, def] of Object.entries(events)) {
     if (!isEventDef(def)) {
       throw new Error(
-        `Export "${key}" is not an event definition — every value in the events ` +
+        `Export "${key}" is not an event definition. Every value in the events ` +
           `record must come from event(). Types may be exported freely.`,
       );
     }

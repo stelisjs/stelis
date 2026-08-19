@@ -3,7 +3,7 @@
 // task, one session, one terminal.
 //
 // A session runs once: there is no restart policy, and a session that ends
-// without its task reporting an outcome is itself the outcome — the task is
+// without its task reporting an outcome is itself the outcome: the task is
 // failed rather than left for another attempt that will not come.
 
 import { resolve } from "node:path";
@@ -12,7 +12,7 @@ import { isTerminal, type TaskState } from "../tasks/task-fold.js";
 import { isReservedTaskType } from "../tasks/task.js";
 
 // One entry in `config.sessionConfig`: the rule that produces sessions, not a
-// session itself. Keyed by task type — an entry declares which types it works
+// session itself. Keyed by task type: an entry declares which types it works
 // and where, so different types can run in different repositories with their
 // own capacity and flags.
 export interface SessionConfig {
@@ -31,7 +31,7 @@ export interface SessionConfig {
   command: SessionCommand;
   // Reopens a finished run for a human (`claude --resume` against the session id
   // `command` assigned). Unlike `command`, a written string runs exactly as
-  // written — nothing is appended.
+  // written, with nothing appended.
   reopen?: SessionCommand;
 }
 
@@ -41,7 +41,7 @@ export interface SessionTask
   extends Readonly<
     Pick<TaskState, "taskId" | "taskType" | "input" | "correlationId" | "pipelineId">
   > {
-  // The prompt a claim of this task would carry — the task definition's renderer
+  // The prompt a claim of this task would carry, the task definition's renderer
   // run over this input. Rendered on the first read, so an entry that never asks
   // for it never runs the renderer. Reading it throws for a task type that defines
   // no prompt: a command asking a task to state its work, and a task with nothing
@@ -52,7 +52,7 @@ export interface SessionTask
 
 // One shell string. Written out where every task of a type is worked the same way,
 // and the task id is appended as its last argument; derived per task where it is
-// not, and then the string is the whole command line — the function has the task
+// not, and then the string is the whole command line: the function has the task
 // id and places it wherever the command it builds takes one, if at all.
 export type SessionCommand = string | ((task: SessionTask) => string);
 
@@ -85,7 +85,7 @@ export class SessionError extends PtyError {
   }
 }
 
-// Why `reopen` did not start a terminal — each maps to one HTTP answer.
+// Why `reopen` did not start a terminal. Each maps to one HTTP answer.
 export type ReopenRefusal =
   | "unknown-task"
   | "not-declared"
@@ -142,10 +142,10 @@ export interface SessionHostOptions {
   projectRoot: string;
   taskBoard: SessionTaskBoard;
   // The prompt a claim of `taskId` would carry, for a `command` function that
-  // builds it into the command line — undefined for a task type that defines none.
+  // builds it into the command line, and undefined for a task type that defines none.
   // Called only when one reads `task.prompt`.
   taskPrompt?(taskId: string): string | undefined;
-  // Records a claim given back — the boot sweep, or a session shutdown cut short.
+  // Records a claim given back by the boot sweep, or by a session shutdown cut short.
   onRelease(release: TaskRelease): Promise<void>;
   // Records the outcome the end of a session is: its exit without a report, or a
   // spawn that never happened. `reason` is what the task's `onFail` carries.
@@ -167,7 +167,7 @@ interface Session {
   health: SessionHealth;
   terminal: PtyTerminal;
   // Spawned by `reopen` after the run's outcome: works nothing, holds no
-  // capacity, and is not wound down — it closes when the human closes it.
+  // capacity, and is not wound down: it closes when the human closes it.
   reopened?: boolean;
   // When the session exited, while its state is being kept for reading.
   finishedAt?: number;
@@ -318,7 +318,7 @@ export class SessionHost {
   /**
    * Spawns the entry's `reopen` command in the run's session slot, reusing a
    * kept terminal so it appears under the run's own scrollback. Returns why
-   * nothing was spawned, or undefined once it was — a spawn that then fails is
+   * nothing was spawned, or undefined once it was. A spawn that then fails is
    * an exited session like any other.
    */
   reopen(taskId: string): ReopenRefusal | undefined {
@@ -414,7 +414,7 @@ export class SessionHost {
 
   /**
    * Takes down a session whose task has reached its outcome. The work is
-   * reported, so the session has nothing left to do — and an interactive agent
+   * reported, so the session has nothing left to do, and an interactive agent
    * would otherwise sit at its prompt holding the entry's capacity until a human
    * closed it. What it wrote stays: only the PTY goes, the session's state and
    * scrollback are kept exactly as a crashed one's are, and `#prune` is what
@@ -463,7 +463,7 @@ export class SessionHost {
 
   /**
    * The shell string `spec` produces for this task, and what is appended to it.
-   * A written `command` gets the task id as its last argument — appended
+   * A written `command` gets the task id as its last argument, appended
    * positionally, never spliced into the string, so an id with any character in
    * it still arrives as one argument. A written `reopen` runs exactly as
    * written. A function is handed the task either way and returns the whole
@@ -497,7 +497,7 @@ export class SessionHost {
 
   // A copy, so what a `command` function does with it cannot reach the board, and
   // with the prompt behind a getter: rendering it runs the project's own renderer,
-  // which is work — and a throw — that only a command asking for it should get.
+  // which is work, and a throw, that only a command asking for it should get.
   #sessionTask(task: TaskState, prop: "command" | "reopen"): SessionTask {
     const { taskId, taskType, input, correlationId, pipelineId } = task;
     const { taskPrompt } = this.#options;
@@ -518,7 +518,7 @@ export class SessionHost {
         if (prompt === undefined) {
           throw new SessionError(
             `The "${prop}" function in "sessionConfig" read \`task.prompt\`, but task type ` +
-              `"${taskType}" defines no \`prompt\` — write one, or build the command from the ` +
+              `"${taskType}" defines no \`prompt\`. Write one, or build the command from the ` +
               `task's input instead.`,
           );
         }
@@ -600,7 +600,7 @@ export class SessionHost {
   }
 
   #finish(session: Session, exitCode: number): void {
-    // It is gone, so nothing is left to signal — whether it was told to go or
+    // It is gone, so nothing is left to signal, whether it was told to go or
     // went on its own.
     clearTimeout(session.ending);
     session.ending = undefined;

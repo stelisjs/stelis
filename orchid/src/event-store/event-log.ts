@@ -53,9 +53,9 @@ export interface ReadThenLiveOptions extends LogReadOptions {
   // Cap on live events buffered during the replay-to-live bridge. See
   // `readThenLive` for what happens on overflow.
   liveBufferLimit?: number;
-  // Called once when history is exhausted and delivery switches to live. The
-  // bridge is seamless, so a consumer that shows a loading state until it is
-  // caught up cannot see the boundary from the events alone.
+  // Called once when history is exhausted and delivery switches to live. Nothing
+  // in the events marks that boundary, so a consumer showing a loading state
+  // until it is caught up cannot find it without this.
   onCaughtUp?: () => void;
 }
 
@@ -74,7 +74,7 @@ interface EnvelopeMetadata {
 }
 
 function rowToEnvelope(row: StoredEventRow): Envelope {
-  // Trusts the shape of `row.metadata` — only this module ever writes it.
+  // Trusts the shape of `row.metadata`; only this module ever writes it.
   const meta = row.metadata as EnvelopeMetadata;
   return {
     id: meta.id,
@@ -217,7 +217,7 @@ export class EventLog {
           // Events are already committed by this point, so a subscriber that
           // throws (or returns a rejecting promise) must not fail `append`,
           // and must not stop remaining handlers or remaining envelopes from
-          // being delivered — it's swallowed here rather than rethrown.
+          // being delivered, so it's swallowed here rather than rethrown.
           Promise.resolve(handler(envelope)).catch(() => {});
         } catch {
           // Synchronous throw from `handler` itself; same reasoning as above.
@@ -242,7 +242,7 @@ export class EventLog {
     }
   }
 
-  // History followed by a seamless switchover to live events. Subscribes before
+  // History followed by a switchover to live events. Subscribes before
   // replaying so nothing committed during the read is lost, buffers live events
   // during replay, then dedups by position (only positions past the last one
   // replayed are yielded) to bridge the two streams without gaps or duplicates.
@@ -250,7 +250,7 @@ export class EventLog {
   // The live buffer is bounded (`liveBufferLimit`): a consumer that abandons the
   // iterator without aborting or fully consuming it (which would run the cleanup
   // in `finally`) leaves the subscriber attached, and a consumer slower than the
-  // append rate can't drain fast enough — either way the buffer would grow
+  // append rate can't drain fast enough. Either way the buffer would grow
   // without limit. On overflow the generator throws rather than dropping events,
   // since a silent gap in an event stream is worse than a surfaced failure.
   // Callers should abort via `signal` or fully consume the iterator when done.

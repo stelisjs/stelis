@@ -1,6 +1,6 @@
 // The browser half of the log: one SSE connection per provider, batched into
 // snapshots that any number of projections fold independently, plus the two
-// writes a UI makes. Framework-free on purpose — the React hooks in `index.ts`
+// writes a UI makes. Framework-free on purpose: the React hooks in `index.ts`
 // are a thin wrapper over this, and it is what the tests drive.
 //
 // Nothing here may import a server module that has runtime dependencies: this

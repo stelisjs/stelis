@@ -17,7 +17,7 @@ import {
 } from "./task.js";
 import type { TaskDefRegistry } from "./task-service.js";
 
-// Resolves a task definition to its `config.tasks` key — the `taskType` stamped
+// Resolves a task definition to its `config.tasks` key, the `taskType` stamped
 // on a dispatch. `LoadedConfig` satisfies this shape.
 export interface TaskTypeRegistry {
   taskTypeOf(def: TaskDef): string | undefined;
@@ -75,7 +75,7 @@ export type BoundTasks<R extends Record<string, TaskDef>> = {
     : never;
 };
 
-// Origin for an unbound dispatch — a task called directly (CLI, a standalone
+// Origin for an unbound dispatch: a task called directly (CLI, a standalone
 // script) rather than through a pipeline.
 const UNBOUND_ORIGIN = "cli";
 
@@ -101,7 +101,7 @@ const originalOf = new WeakMap<TaskDef, TaskDef>();
 
 /**
  * Returns a registry of the same shape whose task calls dispatch with `metadata`
- * stamped as lineage — the only way correlation reaches a dispatch.
+ * stamped as lineage, the only way correlation reaches a dispatch.
  */
 export function bindTasks<R extends Record<string, TaskDef>>(
   registry: R,

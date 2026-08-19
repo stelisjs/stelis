@@ -2,7 +2,7 @@
 // per tick running the entry's script, supervised until it exits and streamed
 // to the dashboard the way a task session is. One tick, one run, one terminal.
 //
-// The whole run lifecycle is host-driven — the tick dispatches, the spawn
+// The whole run lifecycle is host-driven: the tick dispatches, the spawn
 // claims, and the script's exit code reports the outcome: 0 succeeds, anything
 // else fails. A tick that lands while the previous run is still going is
 // skipped, never queued: a schedule names moments, not a backlog.
@@ -17,7 +17,7 @@ import { parseCron, type CronSchedule } from "./cron-schedule.js";
 // One entry in `config.crons`, keyed there by the task type its runs appear
 // under.
 export interface CronDef {
-  // Five fields — minute hour day-of-month month day-of-week — matched in
+  // Five fields, minute hour day-of-month month day-of-week, matched in
   // local time.
   cron: string;
   // What each tick runs: a path relative to the project root, handed to
@@ -29,7 +29,7 @@ export interface CronDef {
   cwd?: string;
 }
 
-// The claim origin a cron run carries — what lets a dashboard link the run to
+// The claim origin a cron run carries, which lets a dashboard link the run to
 // the terminal and recorded log of the script that worked it.
 export const CRON_ORIGIN_PREFIX = "cron:";
 
@@ -141,7 +141,7 @@ interface Entry {
   // computes a fresh one.
   nextAt?: number;
   timer?: unknown;
-  // The run in flight, while one is — what a tick checks before skipping.
+  // The run in flight, while one is: what a tick checks before skipping.
   activeTaskId?: string;
 }
 
@@ -295,7 +295,7 @@ export class CronHost {
    * A cron run never outlives the process that spawned it, so any still open on
    * the board was left by whatever killed the last one. Failed rather than
    * released: a release would leave it pending, and nothing ever claims a cron
-   * run but the tick that dispatched it — the next tick brings a fresh one. A
+   * run but the tick that dispatched it, and the next tick brings a fresh one. A
    * run someone else claimed is theirs, not this host's.
    */
   async #sweep(): Promise<void> {

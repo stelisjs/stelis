@@ -49,7 +49,7 @@ export async function answer(
 
 // The questions of an ask that is still open and whose keys this command can
 // spell. Fetched before anything is appended, because the completion endpoint is
-// generic — it takes whatever record it is handed, so a typo'd key is caught here
+// generic: it takes whatever record it is handed, so a typo'd key is caught here
 // or nowhere.
 async function answerableQuestions(
   baseUrl: string,
@@ -103,8 +103,8 @@ function checkedAnswers(
     throw new CliError(
       [
         `Ask "${askId}" cannot be answered as given:`,
-        unasked.length > 0 ? `  ${flagList(unasked)} — not asked` : undefined,
-        missing.length > 0 ? `  ${flagList(missing)} — no answer given` : undefined,
+        unasked.length > 0 ? `  ${flagList(unasked)}: not asked` : undefined,
+        missing.length > 0 ? `  ${flagList(missing)}: no answer given` : undefined,
         "It asks:",
         ...formatRows(asked.map((key) => [`  --${key}`, questions[key]])),
       ]

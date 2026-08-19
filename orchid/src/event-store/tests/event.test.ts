@@ -44,7 +44,7 @@ describe("create", () => {
 
   test("throws a ZodError on invalid payload", () => {
     expect(() =>
-      // @ts-expect-error — amount must be a number
+      // @ts-expect-error amount must be a number
       OrderPlaced.create({ orderId: "o1", amount: "nope" }),
     ).toThrow(z.ZodError);
   });
@@ -97,7 +97,7 @@ describe("buildEventRegistry", () => {
   test("rejects a value that is not an event definition, naming the export", () => {
     const shared = z.object({ id: z.string() });
     expect(() =>
-      // @ts-expect-error — a zod schema is not an EventDef
+      // @ts-expect-error a zod schema is not an EventDef
       buildEventRegistry({ OrderPlaced, shared }),
     ).toThrow(/^Export "shared" is not an event definition/);
   });
@@ -108,7 +108,7 @@ describe("buildEventRegistry", () => {
       create: () => ({ type: "OrderRefunded", payload: {} }),
     };
     expect(() =>
-      // @ts-expect-error — a name and a create are not an EventDef
+      // @ts-expect-error a name and a create are not an EventDef
       buildEventRegistry({ OrderRefunded }),
     ).toThrow(/^Export "OrderRefunded" is not an event definition/);
   });

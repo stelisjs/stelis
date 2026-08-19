@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 // `event-orchid/react` is bundled into a browser. Walking the emitted import
-// graph is a stricter check than bundling it would be — a `pg` or `node:fs`
+// graph is a stricter check than bundling it would be: a `pg` or `node:fs`
 // import anywhere in the graph fails here even if a bundler would tree-shake it.
 
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../../../dist");

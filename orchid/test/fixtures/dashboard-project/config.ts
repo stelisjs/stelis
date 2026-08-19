@@ -1,4 +1,4 @@
-// A project whose only UI is the dashboard the package ships — one `ui` entry
+// A project whose only UI is the dashboard the package ships: one `ui` entry
 // pointing at a package specifier, and nothing else about it. `ORCHID_NO_DASHBOARD`
 // takes the entry away again, which is the other thing the tests boot: a project
 // that declares no dashboard has no dashboard and no complaint about it.

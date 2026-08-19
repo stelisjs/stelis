@@ -1,4 +1,4 @@
-// `orchid task`: one run in full — the folded state behind a task list's
+// `orchid task`: one run in full, the folded state behind a task list's
 // summary line, and where to read what its session wrote.
 
 import type { TaskStatus } from "../tasks/task-fold.js";

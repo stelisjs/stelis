@@ -68,7 +68,7 @@ async function dispatchedAsks(): Promise<number> {
   return Number(rows[0].count);
 }
 
-// Whether a spawned command is still running — a blocking one has not answered
+// Whether a spawned command is still running: a blocking one has not answered
 // and has not given up either.
 async function stillRunning(cli: SpawnedCli): Promise<boolean> {
   let exited = false;

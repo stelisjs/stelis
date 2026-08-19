@@ -53,7 +53,7 @@ interface ErrorBody {
 
 // A failure the server described: its code is kept so a command can branch on
 // one (a claim that matched nothing is not the same as a bad request), and its
-// details carry what a caller has to act on — the zod issues behind a rejected
+// details carry what a caller has to act on, the zod issues behind a rejected
 // completion above all.
 export class ApiError extends CliError {
   readonly status: number;
@@ -102,7 +102,7 @@ export async function request<T>(
       body: payload,
     });
   } catch (err) {
-    // An abort is the caller's own doing — a command that gave up waiting — and
+    // An abort is the caller's own doing, a command that gave up waiting, and
     // saying the server is down would be the opposite of what happened.
     if ((err as Error | undefined)?.name === "AbortError") throw err;
     throw new CliError(

@@ -1,7 +1,7 @@
 // Every event Orchid emits itself, under the reserved `orchid.*` namespace: the
 // task lifecycle transitions, and each Orchid task's outcome events. Adding one
 // means declaring it here and folding it into `orchidEvents`, so an append can
-// resolve its type — nothing outside this file changes.
+// resolve its type. Nothing outside this file changes.
 
 import { z } from "zod";
 import { systemEvent } from "./event-store/event.js";
@@ -24,7 +24,7 @@ export const TaskClaimed = systemEvent(
 );
 
 // A claim given up without an outcome: the task goes back to pending, claimable
-// again. Not a failure — no outcome event fires and the work is still to be
+// again. Not a failure: no outcome event fires and the work is still to be
 // done. Recorded when a task session dies still holding its task.
 export const TaskReleased = systemEvent(
   "orchid.TaskReleased",
@@ -63,7 +63,7 @@ export const taskLifecycleEvents = {
 
 // The names of the lifecycle events, and nothing else: exactly what the task
 // board folds, and the `types` filter for a board rebuild. A system task's
-// outcome events do not belong here — the board folds such a task's own
+// outcome events do not belong here. The board folds such a task's own
 // dispatch, claim and completion, like any task's, and never its outcome.
 export const TASK_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(
   taskLifecycleEvents,
@@ -89,7 +89,7 @@ export const askEvents = { AskAnswered, AskAbandoned } as const;
 
 // Every `orchid.*` event definition, keyed for the append registry. An append
 // resolves its type here and throws on a miss, so every system event belongs in
-// this aggregate — including each system task's outcome events.
+// this aggregate, including each system task's outcome events.
 export const orchidEvents = {
   ...taskLifecycleEvents,
   ...askEvents,

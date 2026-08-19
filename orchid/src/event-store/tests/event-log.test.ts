@@ -372,7 +372,7 @@ describe("readThenLive", () => {
     // Append while replay is still iterating: this both lands in the live
     // buffer (subscribe-before-read means it's already subscribed) AND, since
     // MemoryStore's `read` walks its backing array live, shows up as the next
-    // row of the *same* replay pass — the scenario the position-based dedup
+    // row of the *same* replay pass, the scenario the position-based dedup
     // guards against.
     await memLog.append(OrderShipped.create({ orderId: "o1", carrier: "dhl" }), {
       origin: "cli",

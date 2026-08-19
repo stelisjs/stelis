@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 // What every panel's table does, on a table of nothing in particular: a header
-// that sorts, and a row that opens — one at a time.
+// that sorts, and a row that opens, one at a time.
 
 import { useState } from "react";
 import {

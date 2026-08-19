@@ -22,7 +22,7 @@ export interface TaskFilter {
   fields?: Record<string, unknown>;
   // strict (default): the task must declare each field with the matching value.
   // lenient: a task passes unless it declares the field with a *different*
-  // value — a task whose input omits the field still matches.
+  // value. A task whose input omits the field still matches.
   mode?: "strict" | "lenient";
 }
 

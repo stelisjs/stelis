@@ -1,5 +1,5 @@
 // The live tail of the log, newest first, and what one event turns into when it
-// is opened: the envelope as stored, and its lineage — the causation chain that
+// is opened: the envelope as stored, and its lineage, the causation chain that
 // led to it and everything else in its correlation.
 
 import { useMemo, useState } from "react";

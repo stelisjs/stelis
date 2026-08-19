@@ -1,4 +1,4 @@
-// The HTTP surface: every route, the shape of an error response, and the query
+// The HTTP layer: every route, the shape of an error response, and the query
 // and body parsing in front of the services that do the work.
 
 import { once } from "node:events";
@@ -64,7 +64,7 @@ function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): 
   if (!isLoopbackOrigin(origin)) {
     // A refused preflight is enough for a JSON body, but not for every write: a
     // multipart upload is a simple request, which a browser sends without asking.
-    // Its response is unreadable to the page either way — the write is what has
+    // Its response is unreadable to the page either way. The write is what has
     // to be refused.
     if (UNPREFLIGHTED_METHODS.has(req.method)) {
       next();
@@ -106,7 +106,7 @@ function isLoopbackOrigin(origin: string): boolean {
 const MAX_BODY_SIZE = "1mb";
 
 // How long a `wait` holds a connection before answering 204. Kept under the
-// timeouts of what sits in front of it — a proxy, or an agent's tool call — so
+// timeouts of what sits in front of it, a proxy or an agent's tool call, so
 // the client, not the middle, decides whether to re-enter.
 const DEFAULT_WAIT_TIMEOUT_MS = 25_000;
 
@@ -176,7 +176,7 @@ const terminalMessage = z.union([
   z.object({ type: z.literal("resize"), cols: z.number(), rows: z.number() }),
 ]);
 
-// What the terminal endpoint needs of a PTY host: one terminal per name — the
+// What the terminal endpoint needs of a PTY host: one terminal per name, the
 // task id the session host addresses its own by.
 export interface TerminalHost {
   has(name: string): boolean;
@@ -219,11 +219,11 @@ export interface OrchidServerOptions {
   events: EventRegistry;
   pipelineRouter: PipelineRouter;
   taskService: TaskService;
-  // The session host, when this server has one — only `orchid start` composes
+  // The session host, when this server has one; only `orchid start` composes
   // one. The wire contract the terminal endpoint needs, not the class, so a test
   // can stand in for it.
   sessions?: SessionTerminals;
-  // The session host again, as the reopen seam — the mux above it cannot reopen.
+  // The session host again, as the reopen seam, because the mux above it cannot reopen.
   reopens?: SessionReopens;
   // The cron host, likewise only composed by `orchid start`.
   crons?: CronSchedules;
@@ -250,7 +250,7 @@ export interface OrchidServer {
 /**
  * The Orchid HTTP API: generic validated emit, the SSE event firehose, the
  * pipeline snapshot, and the task endpoints the agent-facing CLI talks to. No
- * auth — v0 is a localhost tool.
+ * auth: v0 is a localhost tool.
  */
 export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   const {
@@ -380,7 +380,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       "cache-control": "no-cache",
       connection: "keep-alive",
     });
-    // Nothing is written until the first event, which may never come — the
+    // Nothing is written until the first event, which may never come, and the
     // client's request only resolves once the headers are out.
     res.flushHeaders();
 
@@ -418,7 +418,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
   // Every answer under `/api` is the state of a running process at the moment it
   // was asked. Express stamps an ETag on each of them, and without this a client
-  // polling for a change — a dashboard watching a pipeline — is handed its own
+  // polling for a change, a dashboard watching a pipeline, is handed its own
   // earlier answer by its cache instead.
   app.use("/api", (_req, res, next) => {
     res.setHeader("cache-control", "no-store");
@@ -441,7 +441,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   //
   // `?from=` and `?types=` narrow at the store; every other parameter is an
   // equality filter on a top-level payload field, and `?limit=` keeps only the
-  // last so many matches — what bounds this handler's buffering for a reader
+  // last so many matches, which is what bounds this handler's buffering for a reader
   // after the recent past. Without a `limit` the whole selection is buffered: a
   // localhost tool reading its own log, so the log is the bound.
   app.get("/api/events", async (req, res) => {
@@ -496,7 +496,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
   // The definition side of the board: the tasks a run can be a run of.
   // `/api/tasks` only knows dispatches, so a task that has never been dispatched
-  // is invisible there — a dashboard listing the available tasks reads this.
+  // is invisible there. A dashboard listing the available tasks reads this.
   app.get("/api/task-types", (_req, res) => {
     res.json({ taskTypes });
   });
@@ -572,7 +572,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   });
 
   // The one dispatch a participant can trigger. 202 rather than 200: the answers
-  // are not here yet, and the caller collects them by waiting on `askId` — so an
+  // are not here yet, and the caller collects them by waiting on `askId`, so an
   // agent interrupted after this response loses nothing.
   app.post("/api/tasks/:id/ask", async (req, res) => {
     const { questions } = parseBody(askBody, req.body ?? {}, '{ questions: { key: "…" } }');
@@ -618,7 +618,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
   // Everything the session working this task wrote, in the chunks it was written
   // in. Served per task because it outlives the session: after a restart the PTY
   // and its scrollback are gone, and this is what is left of them. Output still
-  // buffered in the recorder is not here yet — a read racing a live session trails
+  // buffered in the recorder is not here yet. A read racing a live session trails
   // it by a flush, and that session has a terminal to watch instead.
   app.get("/api/tasks/:id/logs", async (req, res) => {
     res.json({ chunks: (await taskLogs?.read(taskIdParam(req))) ?? [] });
@@ -633,7 +633,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       kind === "success"
         ? await taskService.succeed(taskId, data ?? {})
         : await taskService.fail(taskId, data ?? {});
-    // The completion itself succeeded either way — the flag tells the caller the
+    // The completion itself succeeded either way. The flag tells the caller the
     // outcome event reached no live pipeline instance and a human has to re-trigger.
     res.json({ orphaned: pipelineId !== undefined && !pipelineRouter.isLive(pipelineId) });
   }
@@ -655,8 +655,8 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
 
   // The session host's terminals. A real PTY reachable over HTTP is arbitrary
   // command execution as whoever ran `orchid start`, and a WebSocket upgrade is
-  // not subject to CORS — `allowLoopbackOrigins` is express middleware and never
-  // runs for one — so the origin is checked here, before the socket is accepted.
+  // not subject to CORS, since `allowLoopbackOrigins` is express middleware and never
+  // runs for one, so the origin is checked here, before the socket is accepted.
   // A missing origin is refused too: nothing legitimate reaches this endpoint
   // without one, unlike the HTTP path where it means a non-browser client.
   const terminals = new WebSocketServer({ noServer: true });
@@ -829,8 +829,8 @@ function taskIdParam(req: Request): string {
 }
 
 // `?type=` and `?strict=` are the query's own parameters; every other one is a
-// filter on task input. Fields named by `strict` — repeated once per field, since
-// a field name may contain any delimiter a single value would be split on — must
+// filter on task input. Fields named by `strict`, repeated once per field because
+// a field name may contain any delimiter a single value would be split on, must
 // be declared with the value given, the rest only must not contradict it: the
 // same split a claim sends as `filters.strict` / `filters.lenient`, so a list and
 // a claim select alike.
@@ -883,7 +883,7 @@ function waitTimeout(value: unknown): number | undefined {
 
 function sendError(res: Response, err: HttpError): void {
   // A handler that already started writing (a stream that failed mid-flight) can
-  // only be cut off — the status is long gone.
+  // only be cut off; the status is long gone.
   if (res.headersSent) {
     if (!res.writableEnded) res.end();
     return;
@@ -911,7 +911,7 @@ function asHttpError(err: unknown): HttpError {
   if (err instanceof PromptRenderError) {
     return new HttpError(500, "prompt_render_failed", err.message);
   }
-  // The task is untouched, so the caller can correct the data and retry — which
+  // The task is untouched, so the caller can correct the data and retry, which
   // is what the issues are returned for.
   if (err instanceof CompletionValidationError) {
     return new HttpError(400, "invalid_completion_data", err.message, err.issues);
@@ -943,8 +943,8 @@ function packageVersion(): string {
   }
 }
 
-// A context xstate is happy to hold can still be unserialisable — a circular
-// reference, a bigint — and one such instance must not fail the whole snapshot.
+// A context xstate is happy to hold can still be unserialisable, a circular
+// reference or a bigint, and one such instance must not fail the whole snapshot.
 function serialisable(instance: PipelineInstance): PipelineInstance {
   try {
     JSON.stringify(instance.context);

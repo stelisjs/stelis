@@ -7,7 +7,7 @@
 import type { Envelope } from "../event-store/event.js";
 
 // What the server sends when a request is rejected. `details` carries the zod
-// issues behind an invalid payload or completion — the reason a form has
+// issues behind an invalid payload or completion, which is why a form has
 // something to show the user.
 export class OrchidError extends Error {
   readonly status: number;
@@ -25,8 +25,8 @@ export class OrchidError extends Error {
 
 export interface JsonRequestOptions {
   method?: string;
-  // Already encoded, so a body that cannot be serialised fails in the caller —
-  // where the bug is — rather than in here among the transport failures.
+  // Already encoded, so a body that cannot be serialised fails in the caller,
+  // where the bug is, rather than in here among the transport failures.
   body?: string;
 }
 

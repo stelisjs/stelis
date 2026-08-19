@@ -6,7 +6,7 @@ import { CliError } from "./shared.js";
 
 // Filters as the server takes them (`TaskQuery`): a `strict` field must be
 // declared on the task's input with the value given, while a `lenient` one only
-// must not contradict it — so a task type that declares no `repo` at all still
+// must not contradict it, so a task type that declares no `repo` at all still
 // matches an inferred one.
 export interface TaskFilters {
   type?: string;

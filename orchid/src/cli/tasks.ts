@@ -41,7 +41,7 @@ export async function tasks(tokens: readonly string[], options: TasksOptions = {
 /**
  * Blocks until a task the filters match is claimable. The endpoint answers 204
  * once its own wait elapses, which means "ask again" rather than "no work", so
- * the poll re-enters — a dispatch landing in between is still waiting for it.
+ * the poll re-enters, and a dispatch landing in between is still waiting for it.
  */
 async function waitForPending(baseUrl: string, query: string): Promise<TaskView> {
   const path = `/api/tasks/wait${query}`;

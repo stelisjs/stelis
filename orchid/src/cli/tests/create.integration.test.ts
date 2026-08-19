@@ -16,12 +16,12 @@ import { installOrchid, packOrchid } from "../../../test/helpers/packed.js";
 /**
  * The golden smoke test: this package, packed and installed the way a user
  * installs it, scaffolding a project that then boots. Nothing here reaches into
- * the repo — the CLI, the template and the library all come out of the tarball, so
+ * the repo: the CLI, the template and the library all come out of the tarball, so
  * a file missing from `files` fails here rather than after a publish.
  */
 
 // A pack, a `pnpm install` of a whole project, a Postgres schema and a Vite dev
-// server per UI. Minutes, not seconds — and all of it once, in this one test.
+// server per UI. Minutes, not seconds, and all of it once in this one test.
 const SMOKE_TIMEOUT_MS = 300_000;
 // A UI's port answers 503 until its Vite server has finished coming up behind it.
 const UI_TIMEOUT_MS = 90_000;
@@ -123,7 +123,7 @@ test(
     });
     expect(projectInstall.code, projectInstall.output).toBe(0);
 
-    // The template's own suite, folding its projection — and the first thing to
+    // The template's own suite, folding its projection, and the first thing to
     // resolve `event-orchid/testing` out of the tarball rather than the repo.
     const tested = await runProcess("pnpm", ["test"], { cwd: project });
     expect(tested.code, tested.output).toBe(0);
@@ -174,7 +174,7 @@ test(
     expect(listed[0]).toContain("appendNote");
 
     // The template's `sessionConfig` gave that dispatch its own session, which
-    // claimed the task it was spawned for — health the dashboard reads, and a
+    // claimed the task it was spawned for: health the dashboard reads, and a
     // claim origin naming the same task.
     const claimed = await until("the task session to claim its task", async () => {
       const { tasks } = (await (await get(`${api}/api/tasks`)).json()) as {
@@ -196,8 +196,8 @@ test(
       }),
     ]);
 
-    // The rest of the template README's loop: the outcome is reported — here by
-    // the test, standing in for the session — and the pipeline instance waiting
+    // The rest of the template README's loop: the outcome is reported, here by
+    // the test standing in for the session, and the pipeline instance waiting
     // on it finishes.
     const reported = await runProcess(
       projectOrchid,

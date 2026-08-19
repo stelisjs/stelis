@@ -3,7 +3,7 @@
 // `--experimental-eventsource`) dispatches Node `Event`s into happy-dom's
 // `EventTarget`, which rejects them.
 //
-// Deliberately just the parser and nothing else — no automatic reconnect. What
+// Deliberately just the parser and nothing else, with no automatic reconnect. What
 // the client does with a reconnect is covered against a mock, and the server's
 // half of the resume is asserted over raw HTTP.
 

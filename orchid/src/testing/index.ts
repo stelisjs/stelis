@@ -1,4 +1,4 @@
-// `event-orchid/testing` — envelopes for a test to fold. A projection is a pure
+// `event-orchid/testing`: envelopes for a test to fold. A projection is a pure
 // function of the log, so testing one is a matter of handing it events; these are
 // the fields the server would have stamped, which a projection rarely reads.
 
@@ -19,8 +19,8 @@ export type TestLog = <Payload>(
  * ```
  *
  * Positions, ids and timestamps count from the call that made the log, so a test
- * folds the same events every run. Each event opens a story of its own — an
- * append with no correlation id gets its own id as one — and `overrides` is what
+ * folds the same events every run. Each event opens a story of its own, since an
+ * append with no correlation id gets its own id as one, and `overrides` is what
  * joins one to an existing story, or sets the stream or task a fold reads.
  */
 export function testLog(): TestLog {

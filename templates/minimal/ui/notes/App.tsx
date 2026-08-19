@@ -15,7 +15,7 @@ interface Session {
 }
 
 // `reopenable` is the task types whose `sessionConfig` entry declares a `reopen`
-// command — the rest have no session to bring back.
+// command; the rest have no session to bring back.
 interface Sessions {
   sessions: Session[];
   reopenable: string[];
@@ -71,7 +71,7 @@ export function App() {
           const session = sessions.find((entry) => entry.taskId === note.taskId);
           return (
             <li key={note.id}>
-              tick {note.n} — {note.line ?? "waiting for a worker"}
+              tick {note.n}: {note.line ?? "waiting for a worker"}
               {session !== undefined ? (
                 <button onClick={() => setWatching(session.taskId)}>
                   terminal ({session.status})
@@ -115,16 +115,16 @@ function TerminalPopup({
     const path = `/api/sessions/${encodeURIComponent(session.taskId)}/reopen`;
     try {
       const response = await fetch(`${client.url}${path}`, { method: "POST" });
-      setError(response.ok ? undefined : `reopen refused — ${response.status}`);
+      setError(response.ok ? undefined : `reopen refused: ${response.status}`);
     } catch {
-      setError("reopen failed — is the server up?");
+      setError("reopen failed. Is the server up?");
     }
   };
 
   return (
     <dialog ref={dialog} onClose={onClose}>
       <header>
-        session for {session.taskId} — {session.status}
+        session for {session.taskId}: {session.status}
         {session.status === "exited" && reopenable ? (
           <button onClick={() => void reopen()}>reopen session</button>
         ) : null}

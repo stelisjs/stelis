@@ -27,7 +27,7 @@ import type { Envelope, EventDef, PendingEvent } from "../event-store/event.js";
 import type { BoundTasks } from "./runtime.js";
 import type { TaskDef } from "./task.js";
 
-// Appends an event carrying the pipeline instance's lineage — the same scope the
+// Appends an event carrying the pipeline instance's lineage, the same scope the
 // injected `tasks` dispatch with. The write path for the events a pipeline
 // announces itself.
 export type PipelineEmit = (pending: PendingEvent) => Promise<Envelope>;
@@ -48,8 +48,8 @@ type ToParameterizedObject<
 
 /**
  * xstate's `setup`, except each action in the `actions` block also receives
- * `tasks` and `emit` beside `{ context, event }`. Everything else — `types`,
- * `actors`, `guards`, `delays`, and the returned `createMachine` — is xstate's
+ * `tasks` and `emit` beside `{ context, event }`. Everything else is xstate's
+ * unchanged: `types`, `actors`, `guards`, `delays`, and the returned
  * unchanged.
  */
 export type PipelineSetup<Tasks extends Record<string, TaskDef>> = <
@@ -190,7 +190,7 @@ function injectActions(actions: Record<string, NamedAction>): Record<string, Nam
   const injected: Record<string, NamedAction> = {};
   for (const [name, action] of Object.entries(actions)) {
     // xstate recognises its own action creators (`assign`, `raise`, …) by
-    // properties on the function, so those pass through unwrapped — and need no
+    // properties on the function, so those pass through unwrapped, and need no
     // injection, being pure state updates.
     if ("resolve" in action) {
       injected[name] = action;

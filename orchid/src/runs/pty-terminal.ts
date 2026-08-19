@@ -17,7 +17,7 @@ import { shellQuote } from "./shell-quote.js";
 // dropped instead, capped on their total size.
 export const SCROLLBACK_MAX_BYTES = 256 * 1024;
 
-// A failure whose message is already written for a human — the missing node-pty
+// A failure whose message is already written for a human, the missing node-pty
 // above all. `orchid start` turns it into a CliError.
 export class PtyError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -48,7 +48,7 @@ export async function loadNodePty(configKey: string): Promise<typeof import("nod
 }
 
 export interface PtyTerminalOptions {
-  // Names this terminal in warnings — a task id.
+  // Names this terminal in warnings: a task id.
   label: string;
   warn?(message: string): void;
   maxScrollbackBytes?: number;
@@ -86,7 +86,7 @@ export class PtyTerminal {
 
   /**
    * Starts `options.command`, returning the promise of its exit code. Throws
-   * {@link PtyError} — synchronously, before the promise exists — when the PTY
+   * {@link PtyError} synchronously, before the promise exists, when the PTY
    * cannot be spawned at all, so a host can tell "never started" from "ran and
    * exited" without racing its own status.
    */
@@ -103,7 +103,7 @@ export class PtyTerminal {
       // resulting failure names neither the file nor the fix.
       const hint = reason(err).includes("posix_spawnp")
         ? " (if this repeats for every command, node-pty's bundled `spawn-helper` may not be " +
-          "executable — `chmod +x` it under node-pty's prebuilds directory)"
+          "executable: `chmod +x` it under node-pty's prebuilds directory)"
         : "";
       throw new PtyError(`${reason(err)}${hint}`, { cause: err });
     }
@@ -111,7 +111,7 @@ export class PtyTerminal {
     this.#pty = proc;
     this.#startedAt = Date.now();
     // What ran, ahead of what it wrote. A terminal showing output alone leaves a
-    // reader to guess which command produced it — and these are commands nobody
+    // reader to guess which command produced it, and these are commands nobody
     // typed: a config wrote them and a host derived the arguments.
     this.#record(echoOf(options));
     proc.onData((chunk) => this.#record(chunk));
@@ -143,7 +143,7 @@ export class PtyTerminal {
 
   // Keystrokes into the PTY. Silently dropped while nothing is running: typing
   // into a dead terminal does nothing, as it should. The try covers the window
-  // between the process exiting and `onExit` clearing the handle — both calls
+  // between the process exiting and `onExit` clearing the handle. Both calls
   // throw on an exited PTY, and they are reached from a ws message handler,
   // where a throw is an uncaught exception for the whole process.
   input(data: string): void {
@@ -198,7 +198,7 @@ function echoOf({ command, args = [] }: ShellPtyOptions): string {
 }
 
 // A program killed mid-run leaves the terminal in whatever modes it switched on,
-// and a terminal replaying the scrollback inherits them — the alternate screen
+// and a terminal replaying the scrollback inherits them, the alternate screen
 // above all, which has no scrollback and freezes a viewer on one frame. Leaving
 // it trades the final frame (still in the recorded output) for everything
 // written before it.

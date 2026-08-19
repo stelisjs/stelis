@@ -1,6 +1,6 @@
 // A cron script's events on its run's own thread: a real tick, a real PTY, a
 // real script calling `emit` against a real server, and what the log has when it
-// is over. Nothing here is stubbed — the chain runs host to script to append.
+// is over. Nothing here is stubbed: the chain runs host to script to append.
 
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -7,7 +7,7 @@
  * - a restart in the middle of it, with a claimed task and an unanswered question;
  * - two workers reaching for the same task at once.
  *
- * GitHub is a `gh` stub on PATH — the watcher shells out to the CLI when it is
+ * GitHub is a `gh` stub on PATH: the watcher shells out to the CLI when it is
  * there, so a fake one is the whole fake. Everything else is real: Postgres, the
  * HTTP server, the spawned commands.
  */
@@ -270,7 +270,7 @@ describe("integration: the packed package, end to end", () => {
       const askId = (await waitForOutput(asking, /asked (\S+)/))[1]!;
       await taskOfType("orchid.ask");
 
-      // The process dies with work in flight — no shutdown, no chance to record
+      // The process dies with work in flight: no shutdown, no chance to record
       // anything that was not already an event.
       first.child.kill("SIGKILL");
       expect(await first.exited).not.toBe(0);

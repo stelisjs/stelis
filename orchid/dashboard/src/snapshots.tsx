@@ -44,7 +44,7 @@ export function Pipelines({ snapshot, onShowEvents }: PipelinesProps) {
         cell: ({ row }) =>
           row.original.orphanedOutcomes.length > 0 && (
             <span className="flag orphaned" data-testid="pipeline-orphaned">
-              {row.original.orphanedOutcomes.length} orphaned — re-trigger needed
+              {row.original.orphanedOutcomes.length} orphaned, re-trigger needed
             </span>
           ),
       },
@@ -82,7 +82,7 @@ export function Pipelines({ snapshot, onShowEvents }: PipelinesProps) {
 
 function Stale({ error }: { error?: string }) {
   if (error === undefined) return null;
-  return <p className="flag orphaned">Showing the last good read — refresh failed: {error}</p>;
+  return <p className="flag orphaned">Showing the last good read; refresh failed: {error}</p>;
 }
 
 // A machine in a nested state reports an object rather than a string.

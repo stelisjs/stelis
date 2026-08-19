@@ -1,5 +1,5 @@
 // What a script outside the server needs of it: append events, read the ones
-// already there. No url, no JSON, no envelope shape — a cron script or a hook
+// already there. No url, no JSON, no envelope shape: a cron script or a hook
 // defines the event and Orchid's own definitions type it.
 
 import { basename } from "node:path";
@@ -15,8 +15,8 @@ import {
 } from "./http.js";
 
 /**
- * Where a script sends its requests: `ORCHID_URL` — injected into every cron
- * script and task session — then the port the project's own config serves on,
+ * Where a script sends its requests: `ORCHID_URL` first, which is injected into
+ * every cron script and task session, then the port the project's own config serves on,
  * then the default. The same order `orchid` itself resolves in, minus the flag.
  */
 export async function resolveOrchidUrl(cwd = process.cwd()): Promise<string> {
@@ -25,7 +25,7 @@ export async function resolveOrchidUrl(cwd = process.cwd()): Promise<string> {
   try {
     port = (await loadConfig(cwd)).config.port;
   } catch {
-    // No config here, or one that does not load — the script is being run
+    // No config here, or one that does not load: the script is being run
     // outside a project, which the default covers.
   }
   return `http://localhost:${port}`;
@@ -109,7 +109,7 @@ type Envelopes<Events extends readonly PendingEvent<unknown>[]> = {
 };
 
 /**
- * Appends several events as one fact — one atomic append, so a reader of the log
+ * Appends several events as one fact, one atomic append, so a reader of the log
  * never sees some of them:
  *
  * ```ts
@@ -140,22 +140,22 @@ export async function emitAll<const Events extends readonly PendingEvent<unknown
   return envelopes.map((envelope) => reviveEnvelope(envelope)) as Envelopes<Events>;
 }
 
-// An event to read, named either by its definition — which types the payloads
-// that come back — or by its type alone.
+// An event to read, named either by its definition, which types the payloads
+// that come back, or by its type alone.
 export type EventSelector = EventDef | string;
 
 type SelectedPayload<Selector> =
   Selector extends EventDef<string, infer Schema extends z.ZodType> ? z.infer<Schema> : unknown;
 
 export interface ReadEventsOptions {
-  // Reads what came after this log position — exclusive, so the default 0 is the
+  // Reads what came after this log position, exclusive, so the default 0 is the
   // whole history and a resumed read passes the position it stopped at.
   from?: number;
   url?: string;
 }
 
 /**
- * Reads history as an array — the log up to the moment of the call, filtered to
+ * Reads history as an array: the log up to the moment of the call, filtered to
  * `types`. A script that keeps no state of its own folds this instead:
  *
  * ```ts
@@ -189,8 +189,8 @@ async function serverUrl(override: string | undefined): Promise<string> {
   return override === undefined ? await resolveOrchidUrl() : trimTrailingSlash(override);
 }
 
-// A server that never answered is the failure a script hits most — a project
-// whose `orchid start` is not running — and fetch calls that a TypeError.
+// A server that never answered is the failure a script hits most, a project
+// whose `orchid start` is not running, and fetch calls that a TypeError.
 async function request<T>(url: string, path: string, options?: JsonRequestOptions): Promise<T> {
   try {
     return await requestJson<T>(url, path, options);

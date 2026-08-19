@@ -378,7 +378,7 @@ describe("TaskBoard", () => {
     );
 
     // Pause the replay before it yields, commit a lifecycle event into that
-    // window, then release — the boot-to-live handover must reflect it.
+    // window, then release. The boot-to-live handover must reflect it.
     let release!: () => void;
     store.gate = new Promise<void>((resolve) => (release = resolve));
 

@@ -31,7 +31,7 @@ export class MockEventSource extends EventTarget {
     this.closed = true;
   }
 
-  // One `data:` frame, as the server writes it — the envelope's `timestamp`
+  // One `data:` frame, as the server writes it, with the envelope's `timestamp`
   // serialised to a string included.
   deliver(...events: Partial<Envelope>[]): void {
     for (const event of events) {

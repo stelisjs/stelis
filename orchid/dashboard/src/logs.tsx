@@ -36,7 +36,7 @@ export interface LogsProps {
 }
 
 // A recorded log and what the board still knows about the task it belongs to. The
-// task can be gone from the fold entirely — the log outlives it.
+// task can be gone from the fold entirely; the log outlives it.
 interface ListedLog extends TaskLogSummary {
   task?: TaskState;
 }
@@ -119,13 +119,13 @@ export function Logs({ state, filter, onFilter }: LogsProps) {
         onChange={(event) => onFilter(event.target.value)}
       />
       {error !== undefined && (
-        <p className="flag orphaned">Showing the last good read — refresh failed: {error}</p>
+        <p className="flag orphaned">Showing the last good read; refresh failed: {error}</p>
       )}
       {rows.length === 0 && (
         <p>
           {query === ""
             ? "No task session has recorded any output yet."
-            : `No recorded log has a task id matching “${query}”.`}
+            : `No recorded log has a task id matching "${query}".`}
         </p>
       )}
       <DataTable

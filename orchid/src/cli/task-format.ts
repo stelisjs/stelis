@@ -1,8 +1,8 @@
 // How a task reads in a terminal: the one-line summary of its input, and the
 // grid it sits in. Shared by `orchid start`'s pending list and `orchid tasks`.
 
-// Enough of a value to tell two tasks apart. Long and multi-line values — a
-// task's `prompt` and `context` above all — are collapsed to one line and cut
+// Enough of a value to tell two tasks apart. Long and multi-line values, a
+// task's `prompt` and `context` above all, are collapsed to one line and cut
 // rather than shown whole, which would bury the list.
 const SUMMARY_VALUE_LIMIT = 40;
 

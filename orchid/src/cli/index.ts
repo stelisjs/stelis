@@ -19,7 +19,7 @@ import { exitWithError, orchidVersion } from "./shared.js";
 const program = new Command();
 program
   .name("orchid")
-  .description("Orchid — event-sourcing orchestration framework")
+  .description("Orchid, an event-sourcing orchestration framework")
   .version(orchidVersion)
   // Keeps `--version` a program flag rather than one commander also answers
   // anywhere in a subcommand's arguments, where it is a field name like any other.
@@ -42,8 +42,8 @@ program
     await shutdown(running.stop);
   });
 
-// A field filter's name is the project's own — a task input field, an ask's
-// question key — so there is no option schema to declare it in. The commands
+// A field filter's name is the project's own, a task input field or an ask's
+// question key, so there is no option schema to declare it in. The commands
 // below let those tokens through to `command.args` and parse them themselves;
 // commander still takes each declared flag wherever on the line it appears.
 const SERVER_FLAG = "the Orchid server to talk to (default: the project's port)";
@@ -132,8 +132,8 @@ function collect(value: string, previous: string[] = []): string[] {
   return [...previous, value];
 }
 
-// Unlike the commands above, every flag here is the CLI's own — a question's key
-// travels inside a `--q` value — so commander parses the whole line.
+// Unlike the commands above, every flag here is the CLI's own, since a question's key
+// travels inside a `--q` value, so commander parses the whole line.
 program
   .command("ask")
   .description("ask the human one or more questions, and wait in place for the answers")
@@ -156,7 +156,7 @@ program
   .command("wait")
   .description("resume waiting for an ask's answers, without asking again")
   .usage("<ask-id>")
-  .argument("[ask-id]", "the ask to wait on — any task id, in fact")
+  .argument("[ask-id]", "the ask to wait on, or any task id in fact")
   .option("--server <url>", SERVER_FLAG)
   .action(async (askId: string | undefined, options: WaitOptions) => await wait(askId, options));
 
@@ -173,7 +173,7 @@ for (const kind of ["success", "fail"] as const) {
 
 /**
  * Watches for SIGINT/SIGTERM and returns a function that resolves once `stop`
- * has run — immediately if a signal already arrived while the caller was still
+ * has run, immediately if a signal already arrived while the caller was still
  * starting up. A second signal means the first shutdown is not finishing, so it
  * stops waiting and exits.
  */
@@ -184,7 +184,7 @@ function onSignal(): (stop: () => Promise<void>) => Promise<void> {
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {
       if (requested) {
-        console.error(`\nSecond ${signal} — exiting immediately.`);
+        console.error(`\nSecond ${signal}. Exiting immediately.`);
         process.exit(1);
       }
       requested = true;

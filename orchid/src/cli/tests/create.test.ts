@@ -99,7 +99,7 @@ describe("orchid create", () => {
   });
 
   // Every one of these names a real directory, so a check that only asked whether
-  // the path exists would copy this package — or its `templates/` — out as a
+  // the path exists would copy this package, or its `templates/`, out as a
   // project instead of refusing.
   test.each(["../src", "..", "."])(
     "takes a template name, not a path out of the package: %j",

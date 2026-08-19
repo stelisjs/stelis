@@ -52,7 +52,7 @@ describe("pollOutcome", () => {
   });
 
   // Nothing was dispatched behind this call, and the board is replayed in full
-  // before the server answers anything — so the task is simply not there.
+  // before the server answers anything, so the task is not there at all.
   test("reports an unknown task at once when no grace is given", async () => {
     stub.reply(unknownTask);
 

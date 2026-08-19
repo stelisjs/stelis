@@ -1,4 +1,4 @@
-// Real PTYs against real scripts — integration for the processes a tick
+// Real PTYs against real scripts: integration for the processes a tick
 // spawns, not for any store. The run log is a recorder: what is under test is
 // which lifecycle facts a run leaves behind, in which order, and what its
 // terminal keeps.

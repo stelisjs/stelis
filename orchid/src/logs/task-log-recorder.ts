@@ -1,8 +1,8 @@
 // What stands between a PTY and the `task_logs` table: a buffer that coalesces
 // output and flushes it on a timer.
 //
-// A session writes in whatever chunks its program happens to produce — a
-// keystroke's echo, a spinner frame — which is one insert per few bytes if each
+// A session writes in whatever chunks its program happens to produce, a
+// keystroke's echo or a spinner frame, which is one insert per few bytes if each
 // goes straight to Postgres. Buffering makes a flush a row instead, and keeps the
 // data path synchronous: recording is a push onto an array, so storing a log
 // cannot slow down or fail the terminal producing it.
@@ -19,7 +19,7 @@ export interface TaskLogRecorderOptions {
   // a session producing a lot of output writes in steady batches.
   flushBytes?: number;
   // The ceiling on what is held in memory. Reached only when flushes are not
-  // draining — an unreachable database — and then the oldest output is dropped:
+  // draining, against an unreachable database, and then the oldest output is dropped:
   // a recorder must not grow until it takes the process down with it.
   maxBufferedBytes?: number;
   warn?(message: string): void;
@@ -121,7 +121,7 @@ export class TaskLogRecorder {
     }
   }
 
-  // Drops from the front — the oldest output, which is also the least likely to
+  // Drops from the front: the oldest output, which is also the least likely to
   // explain whatever is going wrong right now.
   #dropOldest(): void {
     let dropped = 0;

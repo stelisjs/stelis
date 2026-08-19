@@ -43,7 +43,7 @@ describe("complete", () => {
 
     const output = printed.mock.calls.flat().join("\n");
     expect(output).toContain("t-1 succeeded");
-    // The work is recorded either way — what is lost is the pipeline that was
+    // The work is recorded either way. What is lost is the pipeline that was
     // waiting for it.
     expect(output).toContain("orphaned outcome");
   });

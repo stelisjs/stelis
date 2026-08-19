@@ -1,8 +1,8 @@
-// The run list: every dispatch — a run of its task — as one flat table, in
+// The run list: every dispatch, a run of its task, as one flat table, in
 // dispatch order until a column header is clicked, dispatch order being the
 // order a claim would take them in. A row opens into a card carrying what
-// someone would need to pick the work up — the prompt an agent is given, the
-// command that starts it, and, once it is done, what it reported — plus where
+// someone would need to pick the work up: the prompt an agent is given, the
+// command that starts it, and once it is done what it reported. Plus where
 // the work went: the pipeline that dispatched it, and the task session's own
 // terminal when orchid spawned one for it. The events column counts what the
 // run appended and opens the event log on it.
@@ -197,8 +197,8 @@ export function RunList({
       {rows.length === 0 && (
         <p>
           {query === ""
-            ? "No run yet — dispatching a task is what creates one."
-            : `No run has a task type matching “${query}”.`}
+            ? "No run yet. Dispatching a task is what creates one."
+            : `No run has a task type matching "${query}".`}
         </p>
       )}
       <DataTable
@@ -246,7 +246,7 @@ function TaskCard({ task, waiting }: TaskCardProps) {
 
       {waiting && (
         <p className="flag waiting" data-testid="waiting-flag">
-          waiting on a human — see Questions
+          waiting on a human, see Questions
         </p>
       )}
       <Copyable label="input" text={JSON.stringify(task.input, null, 2)} />
@@ -270,12 +270,12 @@ function Prompt({ taskId }: { taskId: string }) {
   // `null` is an answer: this task type defines no prompt, and its input above is
   // the whole brief. Distinct from the fetch not having landed yet.
   const text =
-    prompt === null ? "no prompt — this task type defines none" : prompt ?? error ?? "loading…";
+    prompt === null ? "no prompt, this task type defines none" : prompt ?? error ?? "loading…";
   return <Copyable label="prompt" text={text} testId="prompt" />;
 }
 
 // A block a human copies out: the button when the browser allows it, the text
-// itself either way — a dashboard that hides what it would copy is no use when
+// itself either way, because a dashboard that hides what it would copy is no use when
 // the clipboard is unavailable, which it is over plain http on anything but
 // localhost.
 function Copyable({
@@ -338,7 +338,7 @@ function Session({
           <span className={`flag ${session.status}`}>{session.status}</span>{" "}
           {terminalLabel(task.claimedBy)}
           {session.status === "exited" && session.exitCode !== undefined
-            ? ` — exit ${session.exitCode}`
+            ? `, exit ${session.exitCode}`
             : null}
           {reopen && <ReopenButton taskId={task.taskId} />}
         </p>
@@ -347,14 +347,14 @@ function Session({
     );
   }
 
-  // No live session, but the claim says one worked this task: the PTY is gone —
-  // dropped to make room, or lost with the process that hosted it — and what it
+  // No live session, but the claim says one worked this task. The PTY is gone,
+  // dropped to make room or lost with the process that hosted it, and what it
   // wrote is in Postgres. Text where the terminal was; there is nothing to type into.
   if (!hostedTerminal(task.claimedBy)) return null;
   return (
     <div data-testid={`session-log-${task.taskId}`}>
       <p>
-        <span className="flag exited">recorded</span> {terminalLabel(task.claimedBy)} — output
+        <span className="flag exited">recorded</span> {terminalLabel(task.claimedBy)}: output
         kept after the {task.claimedBy?.startsWith(CRON_ORIGIN) ? "run" : "session"}
         {reopen && <ReopenButton taskId={task.taskId} />}
       </p>
@@ -399,7 +399,7 @@ function ReopenButton({ taskId }: { taskId: string }) {
   );
 }
 
-// Where the claim came from, once there has been one — and the way into what it
+// Where the claim came from, once there has been one, and the way into what it
 // wrote: the log a task session left behind.
 function ClaimedBy({
   taskId,

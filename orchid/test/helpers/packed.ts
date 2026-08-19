@@ -29,9 +29,9 @@ export async function packOrchid(destination: string): Promise<string> {
 // node-pty (an optional dependency, for `config.sessionConfig`) and esbuild
 // (vitest's transform) have postinstall scripts, and an unapproved build script
 // fails the whole install. Approved via pnpm-workspace.yaml, which every pnpm
-// this may run under understands — the equivalent CLI flag does not exist on all
+// this may run under understands; the equivalent CLI flag does not exist on all
 // of them. The file also makes the directory its own workspace root, which is
-// what a throwaway dir should be — and any directory nested under one of these
+// what a throwaway dir should be, and any directory nested under one of these
 // needs a file of its own, or pnpm installs it into the outer root instead.
 export const ALLOW_BUILDS = "allowBuilds:\n  esbuild: true\n  node-pty: true\n";
 

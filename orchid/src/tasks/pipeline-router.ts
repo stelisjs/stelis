@@ -35,7 +35,7 @@ export interface OrphanedOutcome {
 }
 
 // The folded-in-memory record of one pipeline instance. Machine state lives only
-// here — it is never written to the log — so the dashboard reads it through
+// here and is never written to the log, so the dashboard reads it through
 // `snapshot()`.
 export interface PipelineInstance {
   pipelineId: string;
@@ -70,7 +70,7 @@ const noop: WarningHook = () => {};
 export interface PipelineRouterOptions {
   log: EventLog;
   pipelines: readonly PipelineDef[];
-  // `config.tasks` — the registry each action's `tasks` is bound from.
+  // `config.tasks`: the registry each action's `tasks` is bound from.
   tasks?: Record<string, TaskDef>;
   // Where diagnostics go, such as a failing action or a mapping that throws.
   // Defaults to a no-op.
@@ -133,7 +133,7 @@ export class PipelineRouter {
    * the log's live tail. The returned promise resolves once history is folded;
    * routing continues in the background until `stop()` or `signal` aborts.
    *
-   * In-flight pipelines are deliberately not recovered — a machine's state is not
+   * In-flight pipelines are deliberately not recovered. A machine's state is not
    * in the log, so every `pipelineId` in history is recorded `abandoned` and a
    * human re-triggers.
    */
@@ -252,8 +252,8 @@ export class PipelineRouter {
     };
     this.#instances.set(record.pipelineId, record);
 
-    // Whatever goes wrong while starting up — the input mapping, building the
-    // actor, an entry action — the instance is recorded rather than lost.
+    // Whatever goes wrong while starting up, whether the input mapping, building
+    // the actor or an entry action, the instance is recorded rather than lost.
     try {
       this.#launch(def, record, trigger);
     } catch (err) {

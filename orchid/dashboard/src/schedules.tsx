@@ -1,4 +1,4 @@
-// The schedules panel: every `crons` entry, one row each — its expression and
+// The schedules panel: every `crons` entry, one row each, with its expression and
 // script from the running process, its runs counted from the fold. Running one
 // by hand lives on the tasks tab, in the type's own row.
 

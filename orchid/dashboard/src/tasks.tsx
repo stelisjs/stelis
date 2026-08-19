@@ -1,5 +1,5 @@
 // The tasks panel: every task the config declares, one row each, with its runs
-// counted by where they stand — queued (dispatched, unclaimed), running, and
+// counted by where they stand: queued (dispatched, unclaimed), running, and
 // how many there have ever been. The declared types come from the server, since
 // only it has the config and a task with no run yet is invisible to the fold;
 // the counts are folded here. A type the fold has runs for but the config no
@@ -39,7 +39,7 @@ export interface TasksProps {
   onShowRuns(taskType: string): void;
 }
 
-// A task and its runs' counts — declared in the config, or surviving it.
+// A task and its runs' counts, declared in the config or surviving it.
 interface ListedTaskType {
   type: string;
   declared: boolean;
@@ -192,7 +192,7 @@ function TaskTypeDetails({
         <p>Never dispatched.</p>
       ) : (
         <p>
-          latest run <span className={`flag ${latest.status}`}>{latest.status}</span> —
+          latest run <span className={`flag ${latest.status}`}>{latest.status}</span>,
           dispatched {latest.dispatchedAt.toLocaleString()}{" "}
           <button data-testid={`task-latest-${type}`} onClick={() => onShowRuns(type)}>
             open runs
@@ -201,11 +201,11 @@ function TaskTypeDetails({
       )}
       {cron !== undefined && (
         <p data-testid={`task-cron-${type}`}>
-          schedule <code>{cron.cron}</code> — <code>{cron.script}</code>
+          schedule <code>{cron.cron}</code> running <code>{cron.script}</code>
           {cron.activeTaskId !== undefined ? (
             <span className="flag running"> running</span>
           ) : (
-            <> — next {eta(cron.nextAt)}</>
+            <>, next {eta(cron.nextAt)}</>
           )}{" "}
           <button data-testid={`cron-run-${type}`} onClick={() => void onRunNow(type)}>
             run now

@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-// Task input fields inferred from git. Each is absent when git cannot say —
+// Task input fields inferred from git. Each is absent when git cannot say:
 // outside a repository, with no `origin`, on a detached HEAD.
 export interface GitContext {
   owner?: string;
@@ -28,9 +28,9 @@ export async function inferGitContext(cwd = process.cwd()): Promise<GitContext> 
 
 /**
  * The owner and repository a remote URL names, in either spelling git accepts:
- * `git@host:owner/repo.git` and `https://host/owner/repo`. A remote with no host
- * — a path to another checkout, however it is spelled — names no owner, so
- * nothing is inferred from it.
+ * `git@host:owner/repo.git` and `https://host/owner/repo`. A remote with no host,
+ * a path to another checkout however it is spelled, names no owner, so nothing is
+ * inferred from it.
  */
 export function parseRemote(url: string | undefined): { owner: string; repo: string } | undefined {
   if (url === undefined) return undefined;

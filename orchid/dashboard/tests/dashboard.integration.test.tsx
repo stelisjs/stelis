@@ -2,7 +2,7 @@
 
 // The dashboard against a real server: real tasks, real asks, a real long poll
 // waiting on an answer, and a pipeline abandoned by a restart. Everything the
-// browser would do, minus the browser — the app is mounted here rather than
+// browser would do, minus the browser: the app is mounted here rather than
 // loaded over Vite, which `dashboard-serving.integration.test.ts` covers.
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
@@ -236,7 +236,7 @@ async function dispatchRebase(): Promise<string> {
   return taskId;
 }
 
-// The task's run row, opened onto its card — where everything a human reads
+// The task's run row, opened onto its card, where everything a human reads
 // about a single run lives.
 async function openTask(node: Mounted, taskId: string): Promise<void> {
   await show(node, "runs");
@@ -450,7 +450,7 @@ test("an expanded task row carries the terminal of the session working it", asyn
   expect(find(node, "task-session")).toBeNull();
 });
 
-// The session is gone — dropped from the host, or lost with a restart — and the
+// The session is gone, dropped from the host or lost with a restart, and the
 // row still has to be able to show what it wrote.
 test("a task whose session is gone shows the log the session recorded", async () => {
   await startOrchid();
@@ -509,7 +509,7 @@ test("the logs tab lists recorded logs, filters them by task id, and opens one",
   const node = await openDashboard();
 
   await show(node, "logs");
-  // Both logs, and the task's type off the fold — which the other log has no task for.
+  // Both logs, and the task's type off the fold, which the other log has no task for.
   await waitFor(() => find(node, `log-${taskId}`) !== null);
   expect(text(node, "log-some-other-task")).toContain("no such task");
   expect(text(node, `log-${taskId}`)).toContain("rebase");

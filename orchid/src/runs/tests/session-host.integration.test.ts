@@ -1,4 +1,4 @@
-// Real PTYs against real commands — integration for the processes it spawns,
+// Real PTYs against real commands: integration for the processes it spawns,
 // not for any store. The board is a fake: what is under test is which task gets
 // a session and what happens to the task when the session goes, and a fake board
 // is the only way to drive a claim at the exact moment a test needs one.
@@ -176,7 +176,7 @@ const output = (taskId: string) => host!.scrollback(taskId).join("");
 // A session that announces itself and then stays up until something takes it
 // down. `exec` so the signal reaches `sleep` rather than a shell in front of it,
 // and the inner `sh -c` because the appended task id goes to the end of the
-// string — on `sleep` itself it would be an invalid interval.
+// string; on `sleep` itself it would be an invalid interval.
 const STAYS_UP = `sh -c 'echo ready; exec sleep 100' session`;
 
 describe("SessionHost", () => {
@@ -244,7 +244,7 @@ describe("SessionHost", () => {
 
   // What the function form is for: one entry over several types, each worked its
   // own way, off the task the session is about to be spawned for. Nothing is
-  // appended to what it returns — the command line is the function's, whole.
+  // appended to what it returns: the command line is the function's, whole.
   test("a command function is called per task and its string is the whole command line", async () => {
     reset();
     board.dispatch("t-1", "implement");
@@ -296,13 +296,13 @@ describe("SessionHost", () => {
       {
         taskPrompt: (taskId) => {
           asked.push(taskId);
-          return `work "${taskId}" — it's quoted, and\nmultiline`;
+          return `work "${taskId}", it's quoted, and\nmultiline`;
         },
       },
     );
 
     await until(() => exited("t-1") && exited("t-2"));
-    expect(output("t-1")).toContain(`work "t-1" — it's quoted, and`);
+    expect(output("t-1")).toContain(`work "t-1", it's quoted, and`);
     expect(output("t-1")).toContain("multiline");
     expect(asked).toEqual(["t-1"]);
     // A multi-line command echoes as the lines it is, each returned to column 0.
@@ -477,10 +477,10 @@ describe("SessionHost", () => {
 
     // The run's own scrollback stays underneath what the reopen wrote.
     expect(output(taskId)).toContain("worked");
-    // One settle, from the run — the reopened terminal works nothing.
+    // One settle, from the run; the reopened terminal works nothing.
     expect(fails).toHaveLength(1);
     expect(releases).toEqual([]);
-    // Twice — the command echo and the output; a re-subscribed terminal would double it.
+    // Twice: the command echo and the output; a re-subscribed terminal would double it.
     expect(recorded.join("").split(`revisit-${taskId}`)).toHaveLength(3);
   });
 
@@ -513,7 +513,7 @@ describe("SessionHost", () => {
     expect(host!.reopenableTypes()).toEqual(["implement"]);
     expect(host!.reopen("t-404")).toBe("unknown-task");
     expect(host!.reopen(plain)).toBe("not-declared");
-    // Once t-1 completes, its session — inside the completion grace — is the
+    // Once t-1 completes, its session, inside the completion grace, is the
     // open terminal already.
     expect(host!.reopen(taskId)).toBe("not-finished");
     board.claim(taskId, sessionOrigin(taskId));
@@ -701,7 +701,7 @@ describe("SessionHost", () => {
     // Killed, not settled again: the outcome is already recorded.
     expect(releases).toEqual([]);
     expect(fails).toEqual([]);
-    // The corpse is the interesting part — still listed, still readable.
+    // The corpse is the interesting part: still listed, still readable.
     expect(host!.snapshot()).toHaveLength(1);
     expect(output(taskId)).toContain("ready");
   });
@@ -813,7 +813,7 @@ describe("SessionHost", () => {
     board.complete("t-1");
     board.complete("t-2");
     await until(() => host!.snapshot().length === 2);
-    // Only as many as the excess, oldest first — and only ones whose task is done.
+    // Only as many as the excess, oldest first, and only ones whose task is done.
     expect(host!.snapshot().map((s) => s.taskId)).toEqual(["t-2", "t-3"]);
   });
 

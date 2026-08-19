@@ -65,7 +65,7 @@ export interface Snapshot<T> {
 // How often a panel refreshes. Polled rather than refetched per event: the event
 // that changes a snapshot reaches the browser and the process that folds it
 // independently, so a refetch driven by the event can read the state from just
-// before it was applied — and on a busy log it fires per event, which is a
+// before it was applied, and on a busy log it fires per event, which is a
 // request storm for two endpoints that change at human speed.
 const POLL_MS = 1_000;
 

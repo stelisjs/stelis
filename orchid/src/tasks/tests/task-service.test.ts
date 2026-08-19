@@ -532,7 +532,7 @@ describe("TaskService", () => {
       expect(outcome.correlationId).toBe(succeeded.correlationId);
       expect(outcome.pipelineId).toBe("p-1");
       expect(succeeded.pipelineId).toBe("p-1");
-      // Exactly dispatch + lifecycle + outcome — no stray append.
+      // Exactly dispatch, lifecycle and outcome, with no stray append.
       expect(events).toHaveLength(3);
     });
 

@@ -1,6 +1,6 @@
 // Postgres persistence for the append-only log: the schema, the append (with
 // optimistic concurrency per stream) and the ordered read. Knows nothing of
-// envelopes or event definitions — it stores the rows it is handed.
+// envelopes or event definitions; it stores the rows it is handed.
 
 import type { Pool } from "pg";
 import { DEFAULT_STREAM } from "./event.js";
@@ -44,7 +44,7 @@ export interface StoredEventRow {
 }
 
 // Raised when an append's expected version doesn't match the stream's actual
-// version — a concurrent writer got there first.
+// version, because a concurrent writer got there first.
 export class ConcurrencyError extends Error {
   readonly streamId: string;
   readonly expectedVersion: number;

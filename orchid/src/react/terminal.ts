@@ -28,7 +28,7 @@ export interface SessionTerminalProps extends TerminalProps {
 }
 
 /**
- * The terminal of the task session working a task — what `claimedBy` names as
+ * The terminal of the task session working a task, what `claimedBy` names as
  * `session:<taskId>`. Renders nothing until xterm has loaded, and stays readable
  * after the session exits.
  */
@@ -66,7 +66,7 @@ function TerminalPane({
     let onWindowResize: (() => void) | undefined;
 
     // Imported here rather than at the top: xterm needs a real browser, and this
-    // only runs once there is something to render — a UI that renders no
+    // only runs once there is something to render, so a UI that renders no
     // terminal loads none of it.
     void (async () => {
       const [{ Terminal }, { FitAddon }] = await Promise.all([

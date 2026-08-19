@@ -1,4 +1,4 @@
-// Task state as a fold over the lifecycle events — there is no tasks table. The
+// Task state as a fold over the lifecycle events; there is no tasks table. The
 // pure fold and nothing else: the live board that replays it lives beside this
 // file, and a browser folding the same log through `event-orchid/react` loads
 // this module alone.
@@ -15,7 +15,7 @@ import {
 export type TaskStatus = "pending" | "running" | "succeeded" | "failed";
 
 // The folded state of a single task: everything derivable from its lifecycle
-// events. Immutable — the fold replaces a task's entry rather than mutating it.
+// events. Immutable: the fold replaces a task's entry rather than mutating it.
 export interface TaskState {
   taskId: string;
   taskType: string;
@@ -23,7 +23,7 @@ export interface TaskState {
   pipelineId?: string;
   correlationId: string;
   dispatchedAt: Date;
-  // Global log position of the dispatch event — the FIFO ordering key.
+  // Global log position of the dispatch event, the FIFO ordering key.
   dispatchPosition: number;
   status: TaskStatus;
   // Origin of the claim event, present once the task has been claimed. A claim

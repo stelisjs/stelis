@@ -56,7 +56,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       try {
         await undo();
       } catch (err) {
-        // Everything still on the stack — the pool above all — has to come down
+        // Everything still on the stack, the pool above all, has to come down
         // regardless, so a failing step does not stop the unwind. It does not
         // pass silently either: on the boot-failure path it would otherwise
         // replace the error that caused the shutdown.
@@ -75,7 +75,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     await ensureSchemaOrExplain(taskLogs, config.db);
     const taskLogRecorder = new TaskLogRecorder({ store: taskLogs, warn });
     // Pushed before the session host, so the unwind flushes what a session wrote
-    // on its way down — and before the pool it writes through is closed.
+    // on its way down, and before the pool it writes through is closed.
     started.push(async () => await taskLogRecorder.close());
 
     // The append registry is the project's events *plus* Orchid's own: an append
@@ -95,7 +95,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     started.push(() => taskBoard.stop());
 
     // The registry the runtime resolves a dispatch through, which must include
-    // the system tasks — `config.tasks` alone leaves `orchid.ask` unresolvable.
+    // the system tasks; `config.tasks` alone leaves `orchid.ask` unresolvable.
     const taskRegistry = buildTaskRegistry(config.tasks);
     installRuntime({ log, registry: taskRegistry });
     started.push(() => uninstallRuntime());
@@ -272,7 +272,7 @@ async function listenOrExplain(
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EADDRINUSE") {
       throw new CliError(
-        `Port ${port} is already in use — another \`orchid start\` may be running. ` +
+        `Port ${port} is already in use. Another \`orchid start\` may be running. ` +
           `Change \`port\` in your config or stop the other process.`,
       );
     }
@@ -280,8 +280,8 @@ async function listenOrExplain(
   }
 }
 
-// A PtyError's message is already written for a human — the missing node-pty
-// above all — and the unwind in `start` takes down what already came up.
+// A PtyError's message is already written for a human, the missing node-pty
+// above all, and the unwind in `start` takes down what already came up.
 async function ptyHostOrExplain(startHost: () => Promise<void>): Promise<void> {
   try {
     await startHost();

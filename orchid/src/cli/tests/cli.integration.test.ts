@@ -100,7 +100,7 @@ describe("integration: orchid start", () => {
 
   // The append registry is assembled at boot and nowhere else, and a system
   // event missing from it surfaces only when one is appended. A claim followed
-  // by a completion writes three of them — and the fixture deliberately keys a
+  // by a completion writes three of them, and the fixture deliberately keys a
   // project event the way `orchidEvents` keys `orchid.TaskSucceeded`.
   test("registers Orchid's own events alongside the project's", async () => {
     const taskId = await seedPendingTask(pool, "rebase", {

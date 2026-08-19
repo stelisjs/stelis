@@ -1,4 +1,4 @@
-// `event-orchid/react` — the two primitives every Orchid UI is built on: fold
+// `event-orchid/react`: the two calls every Orchid UI is built on. Fold
 // the log with a pure reducer, emit validated events back. Everything else the
 // entrypoint offers is re-exported through here: the provider a UI mounts under,
 // the terminals it renders, and the server's own fold and event definitions.
@@ -13,7 +13,7 @@ export { DEFAULT_ORCHID_URL, OrchidProvider, useOrchidClient } from "./provider.
 export type { OrchidProviderProps } from "./provider.js";
 
 // The terminal the server streams: what a UI shows behind a task claimed by a
-// session. A live PTY — a recorded log is text, which is what `plainText` below
+// session. A live PTY; a recorded log is text, which is what `plainText` below
 // is for. xterm loads with the first terminal mounted, so a UI that renders none
 // never pays for it.
 export { SessionTerminal } from "./terminal.js";
@@ -24,7 +24,7 @@ export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 // store and so `pg`: a browser gets the same fold and the same event definitions
 // the CLI works from, and nothing that cannot be bundled.
 //
-// A task's prompt is not among them — a UI fetches it from
+// A task's prompt is not among them; a UI fetches it from
 // `GET /api/tasks/:id/prompt`.
 export type { Envelope, PendingEvent, EventDef } from "../event-store/event.js";
 export { isReservedEventName } from "../event-store/event.js";
@@ -46,7 +46,7 @@ export interface Projection<State> {
 }
 
 /**
- * Folds the whole log through `reducer`. The reducer must be pure — it is
+ * Folds the whole log through `reducer`. The reducer must be pure: it is
  * replayed over history on mount and, in development, invoked twice per event.
  */
 export function useProjection<State>(
@@ -81,7 +81,7 @@ export function useProjection<State>(
       const to = events.length;
       folded.current = to;
       setProjection((previous) => {
-        // A snapshot that adds nothing must not re-render — the flush that
+        // A snapshot that adds nothing must not re-render. The flush that
         // announces catch-up carries no events, and neither does the first one.
         if (!restarted && from === to && previous.catchingUp === catchingUp) return previous;
         let state = restarted ? initial.current : previous.state;
@@ -99,7 +99,7 @@ export interface OrchidWrites {
   // must validate. Rejects with an `OrchidError` whose `details` are the zod
   // issues when it does not.
   emit(event: PendingEvent, options?: { origin?: string }): Promise<Envelope>;
-  // Completes a task — how a UI answers an ask, since `emit` refuses lifecycle
+  // Completes a task, which is how a UI answers an ask, since `emit` refuses lifecycle
   // events. Same rejection shape as `emit`.
   succeed(taskId: string, data?: Record<string, unknown>): Promise<{ orphaned: boolean }>;
 }

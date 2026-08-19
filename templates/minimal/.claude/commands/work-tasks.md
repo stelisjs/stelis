@@ -5,8 +5,8 @@ description: Claim pending orchid work, carry it out, and report the outcome
 Check for pending orchid work: run `orchid claim`. It auto-filters to this repository's
 owner/repo/branch from git context.
 
-If it exits non-zero there is no work right now — do nothing this round. A task may appear
-later.
+If it exits non-zero there is no work right now, so do nothing this round. A task may
+appear later.
 
 Otherwise note the task id and the generated prompt from its output, and spawn a subagent to
 carry out that prompt in this repository.
@@ -21,7 +21,7 @@ with every outstanding question in the one call. It prints an ask id and blocks 
 answers; if the call times out, resume with `orchid wait <ask-id>`. Pass the answers back to
 the subagent and let it continue.
 
-When the work is done and verified, run `orchid success --task <id> --data '{...}'` — fix and
+When the work is done and verified, run `orchid success --task <id> --data '{...}'`. Fix and
 retry if schema validation rejects the data. If it cannot be completed, run
 `orchid fail --task <id> --data '{"reason": "..."}'`.
 

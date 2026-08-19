@@ -1,5 +1,5 @@
 // The read-side CLI end to end: `orchid events` and `orchid task` as spawned
-// processes against a live `orchid start` — the debugging session the commands
+// processes against a live `orchid start`: the debugging session the commands
 // exist for, with no database client in reach.
 
 import { mkdtemp } from "node:fs/promises";

@@ -371,7 +371,7 @@ describe("PipelineRouter", () => {
 
     await service.fail(await pendingTaskOf(instance.pipelineId), { reason: "conflicts" });
 
-    // The run completed — `failed` is one of the machine's final states, not an
+    // The run completed: `failed` is one of the machine's final states, not an
     // instance that broke.
     await until(
       () => recorded(instance.pipelineId).status === "done",

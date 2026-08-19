@@ -2,7 +2,7 @@
 // `IssueReady`, the pipelines dispatch rebase/lint/test in sequence as each
 // outcome is reported through the real CLI, and the log ends in `ReadyForReview`.
 //
-// GitHub is a `gh` stub on PATH — the watcher shells out to the CLI when it is
+// GitHub is a `gh` stub on PATH: the watcher shells out to the CLI when it is
 // there, so a fake one is the whole fake. The project under test declares the
 // template's own participants (see `test/fixtures/dev-workflow-project`).
 
@@ -114,7 +114,7 @@ async function waitForEvent(type: string): Promise<Envelope> {
   throw new Error(`Timed out waiting for a "${type}" event.`);
 }
 
-// The whole log, folded through the issues UI's own reducer — the same projection
+// The whole log, folded through the issues UI's own reducer, the same projection
 // the React app renders, so what the UI would show is asserted rather than assumed.
 async function issuesUi() {
   const { events } = await api<{ events: Envelope[] }>("/api/events");

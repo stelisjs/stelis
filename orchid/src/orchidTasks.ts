@@ -13,7 +13,7 @@ export const ASK_TASK_TYPE = `${RESERVED_TASK_PREFIX}ask`;
 /**
  * The system task for questions from an agent session to the human who can
  * answer them, dispatched against the task that raised them (see
- * `TaskService.askFor`). Everything else about it is an ordinary task — it is
+ * `TaskService.askFor`). Everything else about it is an ordinary task: it is
  * claimed, filtered, folded and completed like any other, and a human is simply
  * the worker who takes it.
  */

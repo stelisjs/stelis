@@ -1,9 +1,9 @@
 import { defineConfig } from "vitest/config";
 
-// Tests live in a `tests/` folder beside the module they cover — under `src`, and
+// Tests live in a `tests/` folder beside the module they cover: under `src`, and
 // under `dashboard`, which ships as source rather than as compiled output.
-//   unit        — no I/O, runs anywhere
-//   integration — `*.integration.test.ts`, requires the docker-compose Postgres
+//   unit          no I/O, runs anywhere
+//   integration   `*.integration.test.ts`, requires the docker-compose Postgres
 //                 (`docker compose up -d`)
 export default defineConfig({
   test: {
@@ -20,7 +20,7 @@ export default defineConfig({
           name: "integration",
           include: ["{src,dashboard}/**/tests/**/*.integration.test.{ts,tsx}"],
           // A test here creates a schema, boots a server and spawns commands that
-          // shell out to git, several suites at a time — and one suite packs the
+          // shell out to git, several suites at a time, and one suite packs the
           // package and installs it twice. A flow that takes eight seconds alone
           // takes far longer beside that, so the allowance is for the loaded run
           // rather than the quiet one.

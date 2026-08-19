@@ -91,7 +91,7 @@ async function stubFiles(): Promise<StubFiles> {
   return { argv: join(dir, "argv"), pid: join(dir, "pid") };
 }
 
-// The board as a fresh process would fold it — the only way to read task state
+// The board as a fresh process would fold it, the only way to read task state
 // once the server that held it is gone.
 async function foldedTask(taskId: string): Promise<TaskState | undefined> {
   const log = new EventLog({
@@ -166,7 +166,7 @@ async function scrollback(taskId: string): Promise<string> {
   socket.on("message", (raw) => (received += String(raw)));
   await once(socket, "open");
   // Nothing announces the end of the replay, so it is read as what has arrived
-  // once a poll adds nothing — the session is already gone, so nothing follows.
+  // once a poll adds nothing; the session is already gone, so nothing follows.
   let previous = "";
   do {
     previous = received;
@@ -242,7 +242,7 @@ describe("integration: config.sessionConfig", () => {
   });
 
   // An interactive agent does not exit when it reports: it goes back to its
-  // prompt. The session it is in has nothing left to do, so the host closes it —
+  // prompt. The session it is in has nothing left to do, so the host closes it,
   // and the terminal it wrote stays readable afterwards.
   test("a session whose task is reported is closed, and its terminal is kept", async () => {
     const taskId = await seedPendingTask(pool, "chore", { prompt: "Tidy the imports." });
@@ -268,7 +268,7 @@ describe("integration: config.sessionConfig", () => {
   });
 
   // A session taken down mid-work strands the task it claimed, so the host is what
-  // gives the claim back — the work is unfinished, not failed.
+  // gives the claim back: the work is unfinished, not failed.
   test("shutdown leaves no surviving session child, and the task released rather than claimed", async () => {
     const taskId = await seedPendingTask(pool, "chore", { prompt: "Tidy the imports." });
     const stub = await stubFiles();
@@ -303,7 +303,7 @@ describe("integration: config.sessionConfig", () => {
     const cli = await startWithSessions(stub);
 
     await until(async () => (await tasks())[0]?.status === "running");
-    // What the session itself printed, not the echo of its command line — awaited,
+    // What the session itself printed, not the echo of its command line. Awaited,
     // because the recorder buffers before it writes.
     await until(async () => (await taskLog(taskId)).includes(`claimed ${taskId}`));
     expect(await servedLog(taskId)).toContain(`claimed ${taskId}`);
@@ -321,7 +321,7 @@ describe("integration: config.sessionConfig", () => {
   });
 
   // A human interrupts the agent: `claude` prints its resume line and exits 0
-  // with nothing reported. The end of the session is the task's outcome — no
+  // with nothing reported. The end of the session is the task's outcome: no
   // second session is coming, so `pending` would say it was waiting for one.
   test("a session that exits without reporting fails its task through the task's own onFail", async () => {
     const taskId = await seedPendingTask(pool, "chore", { prompt: "Tidy the imports." });
@@ -365,7 +365,7 @@ describe("integration: config.sessionConfig", () => {
     const cli = await startWithSessions(stub);
     await until(async () => (await tasks())[0]?.status === "running");
 
-    // SIGKILL: no unwind, no hand-back — the task is stranded `running`.
+    // SIGKILL: no unwind, no hand-back, so the task is stranded `running`.
     cli.child.kill("SIGKILL");
     await cli.exited;
     server = undefined;
@@ -384,7 +384,7 @@ describe("integration: config.sessionConfig", () => {
   });
 });
 
-// What is in `task_logs` for a task, read straight from Postgres — the only way
+// What is in `task_logs` for a task, read straight from Postgres, the only way
 // left once the server that recorded it is gone.
 async function taskLog(taskId: string): Promise<string> {
   return (await new TaskLogStore(pool).read(taskId)).join("");

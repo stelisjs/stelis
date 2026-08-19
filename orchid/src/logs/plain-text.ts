@@ -1,8 +1,8 @@
 // Recorded terminal output as text: what a task log reads like outside a terminal
-// emulator — in a file, in a pipe, in a `<pre>`.
+// emulator: in a file, in a pipe, in a `<pre>`.
 //
 // Stored chunks are what the PTY produced, which is a stream of instructions as
-// much as of characters. Dropping the escapes is only half the job — a log full of
+// much as of characters. Dropping the escapes is only half the job: a log full of
 // spinner frames still needs the carriage-return overwrites resolved, or every
 // redraw arrives as its own line of nothing.
 
@@ -10,14 +10,14 @@
 // to be recognised: OSC (which can contain `[`) before CSI, and the shorter forms
 // last so they cannot eat a longer one's prefix.
 const ESCAPES: RegExp[] = [
-  // OSC: `\x1b]0;a title\x07` — terminated by BEL or ST. Its payload can contain
+  // OSC: `\x1b]0;a title\x07`, terminated by BEL or ST. Its payload can contain
   // anything, brackets included, so it goes before the CSI rule.
   /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?/g,
-  // CSI: colours, cursor movement, erases — parameters, intermediates, final byte.
+  // CSI: colours, cursor movement, erases. Parameters, intermediates, final byte.
   /\x1b\[[0-9;:?]*[ -/]*[@-~]/g,
   // The other string sequences (DCS, APC, PM), payload and terminator with them.
   /\x1b[P^_][^\x1b]*(?:\x1b\\)?/g,
-  // Everything else ESC introduces: optional intermediates, then a final byte —
+  // Everything else ESC introduces: optional intermediates, then a final byte.
   // charset designators (`\x1b(B`), keypad modes (`\x1b=`), `\x1bM`, and the rest.
   /\x1b[ -/]*[0-~]/g,
 ];

@@ -1,5 +1,5 @@
-// A five-field cron expression — minute, hour, day of month, month, day of
-// week — parsed once, then asked one question: the next local minute it
+// A five-field cron expression, minute and hour and day of month and month and
+// day of week, parsed once, then asked one question: the next local minute it
 // matches.
 //
 // The dialect is the classic one: numbers, `*`, ranges (`1-5`), steps (`*/15`,
@@ -32,7 +32,7 @@ const FIELDS: readonly FieldSpec[] = [
 const FIVE_FIELDS = "minute hour day-of-month month day-of-week";
 
 // How far `next` scans before declaring the expression unmatchable. Anything
-// that matches at all matches within this window — a leap-day schedule
+// that matches at all matches within this window, a leap-day schedule
 // included.
 const SCAN_LIMIT_DAYS = 366 * 5;
 

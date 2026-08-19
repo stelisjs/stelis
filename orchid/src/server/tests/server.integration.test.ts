@@ -216,7 +216,7 @@ describe("cross-origin access", () => {
 
   test("refuses a write from a foreign origin outright", async () => {
     // A multipart upload is a simple request: no preflight to withhold, so the
-    // browser sends it. The page cannot read the answer either way — what has to
+    // browser sends it. The page cannot read the answer either way. What has to
     // be refused is the write.
     const res = await fetch(`${base}/api/tasks/t-1/success`, {
       method: "POST",

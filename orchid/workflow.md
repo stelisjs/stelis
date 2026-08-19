@@ -1,18 +1,18 @@
-# orchid — idea, revised
+# orchid, idea revised
 
 we are creating a library + cli tool + templates. it is called "orchid"
 (npm package: `event-orchid`, cli binary: `orchid`; TypeScript config/pipelines run on node's
-native TypeScript support (Node >= 24), no tsx/loaders — or write a plain `config.js`).
+native TypeScript support (Node >= 24), no tsx/loaders, or write a plain `config.js`).
 
-orchid is a **general-purpose event-sourcing orchestration framework**. the core knows
-nothing about AI agents or GitHub — those live in the `dev-workflow` template.
+orchid is a general-purpose event-sourcing orchestration framework. the core knows nothing
+about AI agents or GitHub; those live in the `dev-workflow` template.
 
-the unifying idea: **every participant folds the event stream into state and emits
-events**. a feeder is a headless worker, an agent is a worker whose loop is an LLM
-session, a ui is a worker with views, the dashboard is a ui shipped from the npm
-package. **the config composes; every piece decomposes** — anything declared in
-`config.ts` is hosted by `orchid start`, anything not declared can run standalone
-against the server's HTTP API using the same contract.
+the unifying idea: every participant folds the event stream into state and emits events. a
+feeder is a headless worker, an agent is a worker whose loop is an LLM session, a ui is a
+worker with views, the dashboard is a ui shipped from the npm package. the config composes
+and every piece decomposes: anything declared in `config.ts` is hosted by `orchid start`,
+anything not declared can run standalone against the server's HTTP API using the same
+contract.
 
 when the tool is installed, user can invoke:
 
@@ -43,7 +43,7 @@ README.md
 ```
 
 ```ts
-// config.ts — plain object, no wrapper function
+// config.ts, a plain object with no wrapper function
 import type { OrchidConfig } from "event-orchid";
 import * as events from "./events/events.ts";
 import * as tasks from "./tasks/tasks.ts";
@@ -53,7 +53,7 @@ import { githubWatcher } from "./feeders/githubWatcher.ts";
 export default {
   port: 1234,
   db: process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid",
-  events,                       // the registry — everything appended is validated against it
+  events,                       // the registry: everything appended is validated against it
   tasks,
   pipelines: [finishBranch],
   feeders: [githubWatcher],
@@ -66,12 +66,12 @@ export default {
 
 ## events
 
-users define **name + payload only** via the `event()` helper. the framework owns the
+users define a name and a payload via the `event()` helper, and nothing else. the framework owns the
 envelope: `id`, `causationId` (id of the message that directly caused this one),
 `correlationId` (id of the first event of the whole story, copied to all descendants),
 `pipelineId?`, `taskId?`, `origin`, `timestamp`. `id`/`taskId`/`timestamp`/`position` are
 always framework-stamped; the lineage fields (`causationId`/`correlationId`/`pipelineId`/
-`origin`) come from the metadata a dispatch passes — omitted for a root event.
+`origin`) come from the metadata a dispatch passes, and are omitted for a root event.
 
 ```ts
 // events/events.ts
@@ -110,13 +110,12 @@ storage: one append-only postgres `events` table (global position, type, payload
 metadata jsonb). single global log, no per-entity streams in v0. the schema is
 auto-created on first start. task lifecycle transitions are events too, in a reserved
 namespace: `orchid.TaskDispatched`, `orchid.TaskClaimed`, `orchid.TaskSucceeded`,
-`orchid.TaskFailed` — so the task board is just a fold over the
-log and survives restarts. event schema versioning is out of
-scope for v0.
+`orchid.TaskFailed`, so the task board is a fold over the log and survives restarts. event
+schema versioning is out of scope for v0.
 
 ## tasks
 
-**a task is an external work item, not a handler.** `task()` declares a contract:
+a task is an external work item, not a handler. `task()` declares a contract:
 input schema + which events its outcomes emit. an external process (usually an agent
 session a human launched) completes it through the cli.
 
@@ -160,17 +159,17 @@ export const lint = task({
 });
 ```
 
-- **dispatch = calling the task**: `rebase({ owner, repo })` validates the payload against the
+- **dispatch is calling the task.** `rebase({ owner, repo })` validates the payload against the
   task's input and appends `TaskDispatched`. imported directly, the task is unbound and produces a
   root, uncorrelated event; inside a pipeline the action receives a `tasks` registry (`config.tasks`
   re-bound to its scope), so `tasks.rebase({...})` also stamps `pipelineId`/`correlationId`/`origin`/
-  `causationId` (see pipelines). the binding rides the injected `tasks` — an explicit argument the
+  `causationId` (see pipelines). the binding rides the injected `tasks`, an explicit argument the
   action receives.
-- **lifecycle**: `pending → (claim) → running → succeeded | failed`. asking a human is not a
-  state of the asking task — an ask is itself a task (see agent flow), so the asker stays
-  `running` while it waits. no `maxWorkers` in v0 — launches are manual, the human
+- **lifecycle.** `pending → (claim) → running → succeeded | failed`. asking a human is not a
+  state of the asking task. an ask is itself a task (see agent flow), so the asker stays
+  `running` while it waits. no `maxWorkers` in v0: launches are manual and the human
   is the scheduler.
-- **outcome payload** = `{ ...task.input, ...agentData }` validated against the outcome
+- **the outcome payload** is `{ ...task.input, ...agentData }` validated against the outcome
   event's schema. if validation fails the cli exits non-zero with the zod error so the
   agent can retry with corrected `--data`; task state is unchanged.
 
@@ -192,12 +191,12 @@ selection + claim happen server-side in one atomic request, so two humans runnin
 same filters.
 
 an unfiltered claim only ever takes your own task types. asks are tasks too, but they live
-under the reserved `orchid.ask` type and are skipped unless asked for by name — so a polling
+under the reserved `orchid.ask` type and are skipped unless asked for by name, so a polling
 agent can't pick up a question that was meant for a human.
 
-**git context**: when run inside a git repository, `claim` infers `owner`/`repo`
+**git context.** when run inside a git repository, `claim` infers `owner`/`repo`
 (from the origin remote) and `branch` (current branch) as filters automatically. explicit
-flags that conflict with the inferred values are an error — no silent override. inferred
+flags that conflict with the inferred values are an error, never a silent override. inferred
 filters only exclude tasks whose input actually declares that field with a different
 value, so task types without repo fields still match.
 
@@ -211,61 +210,61 @@ orchid success --task t-91 --data '{"summary": "rebased, 2 conflicts resolved"}'
 orchid fail --task t-91 --data '{"reason": "..."}'
 ```
 
-**an ask is a task.** `orchid ask` has the server dispatch the built-in ask task against
+an ask is a task. `orchid ask` has the server dispatch the built-in ask task against
 t-91 and prints its id (say t-104); the agent then long-polls that task's outcome. a human
-picks it up like any other work — on the dashboard, from any custom ui, or via
+picks it up like any other work: on the dashboard, from any custom ui, or via
 `orchid answer t-104 --keep "yes, keep both"`. the answers print to stdout and the same
 session continues with its context intact. if the tool call times out the ask task is
 already dispatched, so `orchid wait t-104` resumes the poll without re-asking.
 
 the ask carries the questions and nothing else. the background a human needs to answer is
-already in the log — the parent task's input and prompt, its claim, earlier asks and their
-answers — and a ui folds all of it, so the answer form shows the story rather than making
+already in the log: the parent task's input and prompt, its claim, earlier asks and their
+answers. a ui folds all of it, so the answer form shows the story rather than making
 the agent restate it.
 
 pose every question you can pose at once: they land as one form for the human instead of a
 drip of separate cards. a question whose wording depends on an earlier answer is just a
-later ask, which is why nothing needs to police "one question at a time" — a sequential
+later ask, which is why nothing needs to police "one question at a time": a sequential
 agent can't outrun itself.
 
-**success/fail sequence**: the server rejects unknown or already-completed tasks (no
-double completion) but accepts completion from any non-terminal state — claiming is
-bookkeeping, not a gate. on valid payload it atomically appends
+**success/fail sequence.** the server rejects unknown or already-completed tasks (no
+double completion) but accepts completion from any non-terminal state, since claiming is
+bookkeeping rather than a gate. on valid payload it atomically appends
 `orchid.TaskSucceeded { taskId, data }` followed by the outcome event (causation chained,
 `pipelineId` copied from the task) and the router delivers it to the pipeline actor. if
 the pipeline died in a restart, the events still land and the dashboard flags an orphaned
-outcome — the agent's work is never lost. completing a task abandons any ask still pending
+outcome, so the agent's work is never lost. completing a task abandons any ask still pending
 against it, so nobody answers a question that no longer matters.
 
-note: the cli is agent-reachable surface — every command is something an agent might
+note: an agent can reach every cli command, and every command is something an agent might
 creatively misuse. that's why there is no generic `orchid emit` in v0.
 
 ### example: a self-scheduling worker session
 
 manual-first doesn't mean one-task-per-session. a human can start a single claude
-session that polls for work using claude code's `/loop` skill — every minute it claims
+session that polls for work using claude code's `/loop` skill. every minute it claims
 whatever is pending for this repo, farms the work out to a subagent, and reports back:
 
 ```
 cd my-repo
 claude "/loop 1m Check for pending orchid work: run \`orchid claim\`. It auto-filters to
 this repo's owner/repo/branch from git context. If it exits non-zero there is no work
-right now — do nothing this round and keep looping; a task may appear later.
+right now, so do nothing this round and keep looping; a task may appear later.
 Otherwise note the task id and generated prompt from its
 output, and spawn a subagent to carry out that prompt in this repository. If the subagent
 hits questions only a human can answer, run
 \`orchid ask --task <id> --q <key>=\"<question>\"\`
-with every outstanding question in the one call — it prints an ask id and blocks until a
-human answers (if the call times out, resume with \`orchid wait <ask-id>\`) —
-then pass the answers back to the subagent and let it continue. When the work is done and
+with every outstanding question in the one call. It prints an ask id and blocks until a
+human answers; if the call times out, resume with \`orchid wait <ask-id>\`.
+Then pass the answers back to the subagent and let it continue. When the work is done and
 verified, run \`orchid success --task <id> --data '{...}'\` (fix and retry if schema
 validation rejects it); if it cannot be completed, run
 \`orchid fail --task <id> --data '{\"reason\": \"...\"}'\`. Handle one task per iteration."
 ```
 
-the loop never exits on its own — an empty poll just means "nothing yet", and it checks
-again a minute later. the human is still the scheduler — they started (and can stop) the
-loop — but the claiming, working, asking, and reporting are hands-off. this is the
+the loop never exits on its own: an empty poll just means "nothing yet", and it checks
+again a minute later. the human is still the scheduler, having started the loop and being
+able to stop it, but the claiming, working, asking and reporting are hands-off. this is the
 stepping stone between manual `orchid claim t-91` and future auto-spawn.
 
 ## pipelines
@@ -286,7 +285,7 @@ export const finishBranch = definePipeline({
   input: (e) => ({ owner: e.payload.owner, repo: e.payload.repo, branch: e.payload.branch }),
   // `definePipeline` hands you a wrapped xstate `setup`. it takes the same `types` and
   // `actions` you'd give xstate, except each action also receives `tasks` next to
-  // `context`/`event` — the config's task registry, bound to this action's scope.
+  // `context`/`event`: the config's task registry, bound to this action's scope.
   machine: (setup) =>
     setup({
       types: {
@@ -302,7 +301,7 @@ export const finishBranch = definePipeline({
         // `tasks.rebase({...})` dispatches: it validates the payload against the task's
         // input and appends TaskDispatched. `tasks` is `config.tasks` re-bound to this
         // action's scope, so pipelineId/correlationId/origin/causationId are stamped for
-        // you — you never assemble metadata by hand.
+        // you, so you never assemble metadata by hand.
         dispatchRebase: ({ context, tasks }) =>
           tasks.rebase({ owner: context.owner, repo: context.repo, branch: context.branch }),
         dispatchLint:   ({ context, tasks }) => tasks.lint(context),
@@ -315,7 +314,7 @@ export const finishBranch = definePipeline({
       context: ({ input }) => input,
       initial: "rebasing",
       states: {
-        // note: no awaiting-decision states — ask/answer is handled at the task level
+        // note: no awaiting-decision states. ask/answer is handled at the task level
         // (blocking ask), the pipeline just stays in its state until the outcome event.
         // the dashboard shows the pending question from the task fold.
         rebasing: {
@@ -336,15 +335,15 @@ task its `--type` name and the `taskType` stamped on the event). the `tasks` han
 that same registry **re-bound to the action's scope**: orchid seeds `pipelineId`/`correlationId`/
 `origin` into the actor at spawn and knows `causationId` (the event being handled), so each bound
 task stamps all four automatically. calling `tasks.rebase({...})` validates the payload against the
-task's input and appends `TaskDispatched` — the author supplies only the payload. no per-pipeline
+task's input and appends `TaskDispatched`, and the author supplies only the payload. no per-pipeline
 task list: a pipeline can dispatch anything in `config.tasks`.
 
 `tasks` is a plain argument the action receives, so a deferred call inside a `setTimeout`/`.then()`
-still works — the closure keeps it. only **named** actions in the `setup` block get the injected
+still works, because the closure keeps it. only named actions in the `setup` block get the injected
 `tasks`; inline actions written directly in `createMachine` states receive just xstate's
 `{ context, event }`, so anything that dispatches lives in a named action.
 
-the tasks imported directly from `../tasks/tasks.ts` are **unbound** — calling one there (the CLI,
+the tasks imported directly from `../tasks/tasks.ts` are unbound: calling one there (the CLI,
 a standalone script) dispatches a root, uncorrelated event. binding is what a pipeline adds:
 
 ```ts
@@ -353,10 +352,10 @@ rebase({ owner: "overleaf", repo: "web", branch: "feat-x" });   // root event, n
 ```
 
 (the injected `tasks` is typed from the project's `config.tasks`; a pipeline gets that type by
-declaring it — e.g. `definePipeline<typeof tasks>` — so `tasks.rebase` autocompletes and its
+declaring it, as in `definePipeline<typeof tasks>`, so `tasks.rebase` autocompletes and its
 payload is checked, while `tasks.deploy` is a compile error.)
 
-TBD — **string-shorthand dispatch actions.** `definePipeline` could auto-register a named action
+TBD: **string-shorthand dispatch actions.** `definePipeline` could auto-register a named action
 `"tasks.<key>"` per task so a state can write `entry: "tasks.lint"` as sugar for
 `({ context, tasks }) => tasks.lint(context)` (dispatch with `context` as the payload unchanged).
 covers the common case in one line; the explicit action stays for payload shaping. costs to weigh:
@@ -364,7 +363,7 @@ the string form loses the compile-time payload check, and an author-defined acti
 would need to take precedence over the auto-registered one.
 
 restart semantics: in-flight **pipelines die on restart** (abandoned at boot, flagged on
-the dashboard). tasks survive — their state is a fold over the log, and agent sessions
+the dashboard). tasks survive, because their state is a fold over the log, and agent sessions
 are external processes that outlive the server; a late `orchid success` whose pipeline
 died is flagged as an orphaned outcome so a human can re-trigger.
 
@@ -399,7 +398,7 @@ export const githubWatcher = defineFeeder({
 ```
 
 declared in config → runs in-process (crashes are restarted with backoff + a
-`FeederCrashed` diagnostic event). run standalone with the exact same code — the context
+`FeederCrashed` diagnostic event). run standalone with the exact same code: the context
 is then backed by the HTTP API instead of the store:
 
 ```
@@ -416,7 +415,7 @@ reducer. the write side is a generic, schema-validated emit.
 // ui/issues/src/App.tsx
 import { useProjection, useOrchid } from "event-orchid/react";
 
-// open questions are just pending asks — a task type like any other, so the same
+// open questions are just pending asks, a task type like any other, so the same
 // task events that drive the board also drive the question list.
 const issuesView = (state, e) => {
   switch (e.type) {
@@ -445,11 +444,11 @@ function App() {
 ```
 
 uis declared in `config.ui` are served by `orchid start` in-process (vite middleware
-mode, per-ui failure isolation — a broken ui degrades to "that url is down", never takes
+mode, per-ui failure isolation: a broken ui degrades to "that url is down", never takes
 orchid down; ui code itself runs in the browser). undeclared uis run themselves with
 plain vite against `VITE_ORCHID_URL` (default `http://localhost:1234`).
 
-**the dashboard is a ui like any other** — it's just a `ui` entry in config whose
+the dashboard is a ui like any other: it's a `ui` entry in config whose
 entrypoint is a package specifier (`event-orchid/dashboard`, shipped as source) instead
 of a relative path. no special-casing anywhere: delete the line and there's no
 dashboard, change the port by editing the entry. it shows the task board (claim commands,

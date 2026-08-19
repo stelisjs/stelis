@@ -34,7 +34,7 @@ export async function claim(tokens: readonly string[], options: ClaimOptions = {
     claimed = await request<ClaimedTask>(baseUrl, "/api/tasks/claim", {
       method: "POST",
       // ORCHID_CLAIM_ORIGIN is what a supervisor sets so the claim event says
-      // where the worker runs — the session host sets `session:<taskId>`.
+      // where the worker runs. The session host sets `session:<taskId>`.
       body: { ...claimBody(taskId, filters), origin: process.env.ORCHID_CLAIM_ORIGIN },
     });
   } catch (err) {

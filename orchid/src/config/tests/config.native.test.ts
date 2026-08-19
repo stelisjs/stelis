@@ -2,7 +2,7 @@
 // failure mode: under plain Node, "config.ts" specifiers are resolved by
 // Node's own ESM loader with no extension rewriting, so an import that only
 // works under vitest can still be broken for the actual `orchid start` path.
-// This test spawns a real `node` process — no vitest, no transpilation — to
+// This test spawns a real `node` process, with no vitest and no transpilation, to
 // prove the built package loads a fixture project's config.ts end to end.
 import { execFileSync, execSync } from "node:child_process";
 import { existsSync } from "node:fs";

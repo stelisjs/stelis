@@ -54,7 +54,7 @@ export interface ClaimRequest extends TaskQuery {
   // Claim this specific task if it is pending; otherwise select the oldest
   // pending task matching `type` and the filters.
   taskId?: string;
-  // Recorded as the claim event's origin, so the log says who took the work —
+  // Recorded as the claim event's origin, so the log says who took the work.
   // a task session sends `session:<taskId>`.
   origin?: string;
 }
@@ -110,10 +110,10 @@ export class TaskService {
   // `TaskClaimed` append can't interleave across concurrent callers.
   #claimQueue: Promise<void> = Promise.resolve();
   // Tasks this service has claimed but whose claim the board's async fold may
-  // not reflect yet — guards against a second claim re-selecting them.
+  // not reflect yet. Guards against a second claim re-selecting them.
   readonly #claimed = new Set<string>();
   // Tasks whose terminal event has been appended but whose terminal state the
-  // fold may not reflect yet — guards against concurrent double completion, and
+  // fold may not reflect yet. Guards against concurrent double completion, and
   // carries the outcome so a wait entered in that window still resolves.
   readonly #completing = new Map<string, TaskOutcome>();
   readonly #waiters = new Map<string, Set<Waiter>>();
@@ -183,7 +183,7 @@ export class TaskService {
 
     // Before the claim is recorded: a `prompt` that throws must not leave a task
     // claimed with nobody able to be told what the work is. A task type with no
-    // prompt at all is not that case — there is nothing to render, and its type
+    // prompt at all is not that case: there is nothing to render, and its type
     // and input travel with the claim regardless.
     const prompt = this.#promptFor(task);
 
@@ -205,7 +205,7 @@ export class TaskService {
 
   /**
    * The prompt a claim of `taskId` would carry, for a reader that is not claiming
-   * it — undefined for a task type that defines none. Throws {@link UnknownTask}
+   * it, and undefined for a task type that defines none. Throws {@link UnknownTask}
    * for a task the log has never seen.
    */
   promptOf(taskId: string): string | undefined {
@@ -215,7 +215,7 @@ export class TaskService {
   }
 
   // A type with no definition has no prompt to run, the same way it has no
-  // outcome schema to validate against — while a definition with no `prompt` has
+  // outcome schema to validate against, while a definition with no `prompt` has
   // nothing to say beyond its type and input, which is a task, not an error.
   #promptFor(task: TaskSnapshot): string | undefined {
     const def = this.#registry.taskDefOf(task.taskType);
@@ -265,7 +265,7 @@ export class TaskService {
   /**
    * Dispatches an ask against `parentTaskId`, returning the new ask task's id.
    * The parent must exist and be non-terminal. Participants reach the ask task
-   * only through here — the server dispatches it on their behalf.
+   * only through here: the server dispatches it on their behalf.
    */
   async askFor(
     parentTaskId: string,
@@ -273,7 +273,7 @@ export class TaskService {
   ): Promise<string> {
     this.#pruneCompleting();
     const parent = this.#requireNonTerminal(parentTaskId);
-    // The ask inherits the parent's correlation, so both belong to one story —
+    // The ask inherits the parent's correlation, so both belong to one story,
     // which is what lets a reader assemble the background to a question by
     // folding the story rather than being told it.
     const dispatched = (await dispatchTask(
@@ -286,7 +286,7 @@ export class TaskService {
 
   /**
    * Resolves with the task's outcome immediately if the board already shows it
-   * terminal, or once this service completes it — or with `timeout` once
+   * terminal, or once this service completes it, or with `timeout` once
    * `timeoutMs` elapses, so a long-poll caller can re-enter. Any task can be
    * waited on: an agent waiting for an answer is waiting for its ask's outcome.
    */
@@ -331,8 +331,8 @@ export class TaskService {
   }
 
   /**
-   * Resolves with the oldest claimable match as soon as there is one — at once if
-   * the board already holds it — or with `undefined` when `timeoutMs` elapses, so
+   * Resolves with the oldest claimable match as soon as there is one, at once if
+   * the board already holds it, or with `undefined` when `timeoutMs` elapses, so
    * a long-poll caller can re-enter. What lets a worker loop wait for work instead
    * of asking for it: the answer arrives with the dispatch, not on the next poll.
    */
@@ -373,7 +373,7 @@ export class TaskService {
     });
   }
 
-  // Selection as a claim would make it, with the in-flight sets pruned first —
+  // Selection as a claim would make it, with the in-flight sets pruned first:
   // what both `claim` and `waitForPending` mean by "there is work".
   #claimablePending(query: TaskQuery): TaskState | undefined {
     this.#pruneClaimed();
@@ -433,7 +433,7 @@ export class TaskService {
         pipelineId: task.pipelineId,
       });
     } catch (err) {
-      // The append never landed, so the task is still open — withdraw the mark
+      // The append never landed, so the task is still open. Withdraw the mark
       // rather than leaving it wedged behind a completion that doesn't exist.
       this.#completing.delete(taskId);
       throw err;
@@ -462,7 +462,7 @@ export class TaskService {
         await this.#complete(ask.taskId, { reason }, "fail");
       } catch (err) {
         // The parent's outcome is already recorded, so an ask that cannot be
-        // failed — one completed concurrently, say — must not undo it.
+        // failed, one completed concurrently say, must not undo it.
         const message = err instanceof Error ? err.message : String(err);
         this.#warn(
           `Failed to abandon ask "${ask.taskId}" for task "${parentTaskId}": ${message}`,

@@ -1,8 +1,8 @@
 // The terminal endpoint and its security boundary. A WebSocket upgrade is not
 // subject to CORS and the express middleware never runs for one, so the origin
-// check in the upgrade handler is all there is — these tests are what hold it.
+// check in the upgrade handler is all there is, and these tests are what hold it.
 //
-// The store is in memory: what is under test is the HTTP surface, not the log.
+// The store is in memory: what is under test is the HTTP layer, not the log.
 
 import { once } from "node:events";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -56,8 +56,8 @@ class StubSessions implements SessionTerminals {
 let stub: StubSessions;
 let server: OrchidServer;
 let base: string;
-// The services this suite is not about, so a second server — one composed
-// without a PTY host — can be stood up from the same pieces.
+// The services this suite is not about, so a second server, one composed
+// without a PTY host, can be stood up from the same pieces.
 let services: Pick<
   Parameters<typeof createOrchidServer>[0],
   "log" | "events" | "pipelineRouter" | "taskService"

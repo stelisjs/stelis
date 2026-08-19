@@ -1,7 +1,7 @@
 // Where the UIs a project declares are served from: one Vite dev server in
 // middleware mode per entry, each on its own port. Entrypoints resolve the same
 // way whether they are a directory in the project or a directory shipped inside
-// an installed package — the dashboard is a `ui` entry like any other, and
+// an installed package. The dashboard is a `ui` entry like any other, and
 // nothing here knows which one it is.
 //
 // Every failure is per entry. A UI whose root does not exist, whose Vite server
@@ -57,7 +57,7 @@ export interface ServedUi {
 /**
  * Serves `config.ui` for the lifetime of `orchid start`. `start` binds the ports
  * and returns; the Vite servers come up behind them, so a UI that takes seconds
- * to start — or never starts — does not hold up the boot.
+ * to start, or never starts, does not hold up the boot.
  */
 export class UiHost {
   readonly #options: UiHostOptions;
@@ -117,7 +117,7 @@ export class UiHost {
 
     // Not awaited: creating a Vite server crawls the app's dependencies, and a
     // failure to create one is this UI's problem alone. It is created after the
-    // http server above because its HMR socket rides on it — read by the handler
+    // http server above because its HMR socket rides on it, read by the handler
     // only once a request arrives, which is after this line.
     const creating =
       root === undefined
@@ -160,7 +160,7 @@ export class UiHost {
     index: number,
     server: Server,
   ): Promise<ViteDevServer> {
-    // Imported here so a project with no UIs — or one whose UIs are all broken —
+    // Imported here so a project with no UIs, or one whose UIs are all broken,
     // never pays for loading Vite.
     const { createServer } = await import("vite");
     return await createServer({
@@ -192,7 +192,7 @@ export class UiHost {
       },
       resolve: {
         // `event-orchid/react` must be the client of the orchid that is serving,
-        // whatever the project's `node_modules` layout would otherwise resolve —
+        // whatever the project's `node_modules` layout would otherwise resolve:
         // a UI shipped inside the package has no project dependency on it at all.
         alias: { "event-orchid/react": fileURLToPath(REACT_CLIENT) },
         // The app and the package may each reach a React of their own; two copies
@@ -255,13 +255,13 @@ export function resolveUiEntrypoint(
       appName,
       problem: isPath
         ? `"${entrypoint}" is not a directory in ${projectRoot}.`
-        : `"${entrypoint}" was not found in node_modules — is the package that ships it installed?`,
+        : `"${entrypoint}" was not found in node_modules. Is the package that ships it installed?`,
     };
   }
   if (!existsSync(join(root, "index.html"))) {
     return {
       appName,
-      problem: `"${entrypoint}" resolved to ${root}, which has no index.html — a UI entrypoint is a Vite root.`,
+      problem: `"${entrypoint}" resolved to ${root}, which has no index.html. A UI entrypoint is a Vite root.`,
     };
   }
   return { appName, root };
@@ -274,7 +274,7 @@ function appNameOf(entrypoint: string): string {
   return segments[segments.length - 1] ?? "ui";
 }
 
-// A Vite root is a directory, which an `exports` map cannot name — so a package
+// A Vite root is a directory, which an `exports` map cannot name, so a package
 // names one by exporting the `index.html` inside it, and a package with no map for
 // the subpath is found by the `node_modules` walk Node's own resolution does,
 // stopping at the directory rather than at a file.

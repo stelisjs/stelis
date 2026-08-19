@@ -1,7 +1,7 @@
 // Where a task session's output outlives the session: the `task_logs` table.
 //
-// Not the event log. Terminal output is not a fact anybody folds — no envelope,
-// no type, nothing a projection reacts to — so it is stored as diagnostics,
+// Not the event log. Terminal output is not a fact anybody folds: no envelope,
+// no type, nothing a projection reacts to. So it is stored as diagnostics,
 // keyed by task id and read back in write order.
 
 import type { Pool } from "pg";
@@ -57,7 +57,7 @@ export class TaskLogStore {
     `);
   }
 
-  // Appends chunks for one task, in argument order, as a single statement — and so
+  // Appends chunks for one task, in argument order, as a single statement and so
   // a single transaction: a flush lands whole or not at all.
   async append(taskId: string, chunks: readonly string[]): Promise<void> {
     if (chunks.length === 0) return;
@@ -118,7 +118,7 @@ export class TaskLogStore {
   }
 }
 
-// Postgres `text` cannot hold a NUL byte, and a PTY can emit one — a program
+// Postgres `text` cannot hold a NUL byte, and a PTY can emit one: a program
 // writing binary to its stdout, a terminal query's reply. Dropping them costs a
 // log nothing readable and is the difference between storing the chunk and losing
 // the flush it was in.

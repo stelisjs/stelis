@@ -90,7 +90,7 @@ test("resolves a package-shipped UI's imports through the package tree", async (
   expect(entry.body).toContain('"demo-ui"');
 
   // `event-orchid/react` resolves to the client of the orchid that is serving,
-  // and `react` to the copy in its dependency tree — neither is a dependency of
+  // and `react` to the copy in its dependency tree. Neither is a dependency of
   // the fixture project, and the app lives inside `node_modules`.
   const client = entry.body.match(/["']([^"']*dist\/react\/index\.js[^"']*)["']/)?.[1];
   expect(client, entry.body).toBeDefined();
@@ -102,7 +102,7 @@ test("resolves a package-shipped UI's imports through the package tree", async (
 });
 
 // Vite's own default is one HMR socket on a fixed port for the whole process, so
-// two UIs would fight over it — and it would be bound on every interface, not
+// two UIs would fight over it, and it would be bound on every interface, not
 // loopback. Each entry's socket rides on its own server instead.
 test("every UI has an HMR socket of its own", async () => {
   const upgrade = (port: number) =>
@@ -130,7 +130,7 @@ test("a UI whose entrypoint does not exist is the only thing that is down", asyn
 });
 
 // Last: it takes down the server the tests above share. The open HMR sockets are
-// the point — an upgraded connection is not one `closeAllConnections` reaches, so
+// the point: an upgraded connection is not one `closeAllConnections` reaches, so
 // closing a UI port before Vite has terminated its clients waits for the browser
 // and shutdown never finishes.
 test("stopping orchid closes the UI ports, with browsers still attached", async () => {

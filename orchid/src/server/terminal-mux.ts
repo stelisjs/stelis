@@ -1,6 +1,6 @@
 // One `SessionTerminals` over several hosts. `orchid start` runs task sessions
 // and cron scripts as separate hosts, and the terminal endpoint addresses them
-// all by task id — which host owns an id is nobody's business but this file's.
+// all by task id. Which host owns an id is nobody's business but this file's.
 
 import type { SessionHealth } from "../runs/session-host.js";
 import type { SessionTerminals } from "./server.js";

@@ -1,8 +1,8 @@
 # Orchid
 
 A general-purpose event-sourcing orchestration framework. Every participant folds the
-event stream into state and emits events; named roles (pipeline, task, UI) are flavors of
-that one contract.
+event stream into state and emits events. The named roles, pipeline and task and UI, are
+variations on that one contract.
 
 ## Language
 
@@ -29,7 +29,7 @@ not history.
 _Avoid_: broker, event bus (when the Log is meant)
 
 **Participant**:
-Anything that folds the Log into state and emits Events — pipelines, agent sessions, UIs.
+Anything that folds the Log into state and emits Events: pipelines, agent sessions, UIs.
 _Avoid_: worker, consumer, subscriber
 
 **Projection**:
@@ -44,8 +44,8 @@ guessing.
 _Avoid_: loading, syncing
 
 **System event**:
-An Event emitted by the framework itself (reserved `orchid.*` namespace) recording
-lifecycle facts such as task transitions.
+An Event emitted by the framework itself, under the reserved `orchid.*` namespace,
+recording lifecycle facts such as task transitions.
 _Avoid_: internal event, meta event
 
 ### Lineage
@@ -59,18 +59,18 @@ The grouping of all Events descending from one initial Event, regardless of how 
 pipelines or tasks the chain crosses.
 
 **Story**:
-The informal name for everything sharing one Correlation — the complete biography of one
+The informal name for everything sharing one Correlation, the complete biography of one
 journey through the system.
 
 ### Tasks
 
 **Task**:
-An external work item: a contract (input schema, Outcome events, and a Prompt where prose is
-needed) that some outside process fulfills. Never code orchid executes itself.
+An external work item: a contract that some outside process fulfills, made of an input
+schema, Outcome events, and a Prompt where prose is needed. Never code orchid executes itself.
 _Avoid_: job, handler
 
 **Run**:
-One dispatched execution of a Task — queued while pending, running from its Claim, closed by
+One dispatched execution of a Task: queued while pending, running from its Claim, closed by
 its Outcome. What the task board folds per task id, and what the dashboard counts per Task.
 _Avoid_: execution, instance, task (unqualified)
 
@@ -80,13 +80,13 @@ Outcome events.
 _Avoid_: variant, subtask
 
 **Claim**:
-Atomically taking responsibility for a pending Task. Bookkeeping, not a gate — completion
+Atomically taking responsibility for a pending Task. Bookkeeping, not a gate: completion
 is accepted from any non-terminal state.
 
 **Prompt**:
 What a claimed Task tells its worker, written by the Task itself and carried in the Claim.
 orchid contributes no wording to it. Optional, and absent it stays absent: a Task whose type
-and input are the whole brief has no Prompt, and nothing stands in for one — an Agent session
+and input are the whole brief has no Prompt, and nothing stands in for one, so an Agent session
 is then the wrong way to work it. Not binding either: the Task requires an Outcome, never a
 particular way of asking for it.
 _Avoid_: instructions, template
@@ -103,25 +103,25 @@ claims and completes it like any other Task.
 _Avoid_: clarification, decision request
 
 **Answer**:
-The human's response to an Ask — one value per question key — returned as the Ask's success
+The human's response to an Ask, one value per question key, returned as the Ask's success
 Outcome.
 
 **Outcome**:
-The terminal completion of a Task — success or failure — announced by emitting the Task's
+The terminal completion of a Task, success or failure, announced by emitting the Task's
 mapped Outcome event.
 
 **Outcome event**:
-The user-defined Event a Task emits on completion, declared per Task (and overridable per
-Preset).
+The user-defined Event a Task emits on completion, declared per Task and overridable per
+Preset.
 
 **Agent session**:
 An external LLM session (e.g. claude) working a claimed Task and reporting back through
-the CLI. It outlives orchid restarts when a human hosts it — one inside a Task session
+the CLI. It outlives orchid restarts when a human hosts it; one inside a Task session
 does not.
 _Avoid_: bot, worker
 
 **Orphaned outcome**:
-An Outcome whose Pipeline instance no longer exists (it died in a restart). The work is
+An Outcome whose Pipeline instance no longer exists, having died in a restart. The work is
 kept; a human re-triggers.
 
 ### Orchestration
@@ -142,7 +142,7 @@ The Event type whose arrival spawns a new Pipeline instance.
 
 **Task session**:
 An orchid-owned PTY running an Agent session on one claimed Task, spawned when the Task is
-dispatched and closed when the Task reaches its Outcome. Not the Agent session itself —
+dispatched and closed when the Task reaches its Outcome. Not the Agent session itself:
 that term stays bound to the external LLM session. A `sessionConfig` entry is the rule that
 produces many of them, keyed by task type; a session is addressed by its task id. Its
 terminal outlives it: an exited session's scrollback is what says how the work went.
@@ -151,7 +151,8 @@ _Avoid_: worker, terminal (unqualified), process
 **Cron script**:
 A config-declared schedule and script (`crons`), keyed by the task type its Runs appear
 under. Each matching minute dispatches one Run, orchid spawns the script as the outside
-process that works it, and the exit code reports the Outcome — 0 success, else failure.
+process that works it, and the exit code reports the Outcome, 0 for success and anything
+else for failure.
 Declares no contract of its own: empty input, no Prompt, no Outcome events beyond the
 lifecycle System events. The one place orchid dispatches on its own clock. A tick landing
 mid-run is skipped, never queued.
@@ -159,7 +160,7 @@ _Avoid_: cron job, scheduled task, feeder
 
 **Task log**:
 Everything a Task session wrote, recorded in Postgres as it was written. Diagnostics
-rather than history — no Envelope, nothing folds it — so it lives in its own
+rather than history, with no Envelope and nothing folding it, so it lives in its own
 `task_logs` table beside the Log, keyed by task id. It outlives the session's terminal
 and the process that hosted it, so a task worked two restarts ago is still readable.
 _Avoid_: event log, audit trail
@@ -168,11 +169,11 @@ _Avoid_: event log, audit trail
 A browser Participant: a Projection with views that can also emit Events.
 
 **Dashboard**:
-The built-in UI shipped with orchid. A UI like any other — declared in config, not
+The built-in UI shipped with orchid. A UI like any other, declared in config and not
 special-cased.
 
 **Registry**:
-The record of Events and Tasks — the source of truth for what may be appended and
+The record of Events and Tasks, the source of truth for what may be appended and
 dispatched. The config's declarations plus the System events and System tasks the framework
 registers itself.
 

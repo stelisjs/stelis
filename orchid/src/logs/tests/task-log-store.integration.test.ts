@@ -85,7 +85,7 @@ describe("index", () => {
     await store.append("t-2", ["two"]);
     await store.append("t-1", ["one again"]);
 
-    // t-1 wrote last, so it is first — and it is one row, not two.
+    // t-1 wrote last, so it is first, and it is one row rather than two.
     expect(ids(await store.index())).toEqual(["t-1", "t-2"]);
   });
 

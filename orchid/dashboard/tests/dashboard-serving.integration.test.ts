@@ -57,7 +57,7 @@ test("its module graph resolves through the package tree", async () => {
   expect(entry.body).toContain('"dashboard"');
 
   // `event-orchid/react` is the client of the orchid that is serving, and React
-  // comes from that package's own tree — the project depends on neither.
+  // comes from that package's own tree; the project depends on neither.
   const client = entry.body.match(/["']([^"']*dist\/react\/index\.js[^"']*)["']/)?.[1];
   expect(client, entry.body).toBeDefined();
   expect((await get(client!)).status).toBe(200);

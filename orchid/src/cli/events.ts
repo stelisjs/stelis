@@ -1,4 +1,4 @@
-// `orchid events`: the Log through the CLI — the recent past by default, or the
+// `orchid events`: the Log through the CLI, the recent past by default or the
 // history a set of filters selects.
 
 import type { Envelope } from "../event-store/event.js";

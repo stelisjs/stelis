@@ -44,7 +44,7 @@ export async function complete(
   console.log(`${taskId} ${kind === "success" ? "succeeded" : "failed"}`);
   if (result?.orphaned === true) {
     console.log(
-      "orphaned outcome — the pipeline that dispatched this task is no longer live, " +
+      "orphaned outcome: the pipeline that dispatched this task is no longer live, " +
         "so a human should re-trigger it. The work itself is recorded.",
     );
   }

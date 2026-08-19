@@ -1,6 +1,6 @@
 // The dashboard: one projection over the log, three snapshots over HTTP, and the
 // panels that read them. Everything the panels show is derived here or in
-// `fold.ts` — no panel opens a connection of its own.
+// `fold.ts`; no panel opens a connection of its own.
 
 import { useMemo, useState } from "react";
 import { useProjection } from "event-orchid/react";

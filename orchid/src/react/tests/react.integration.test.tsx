@@ -219,7 +219,7 @@ test("a projection mounted after catch-up still folds the whole log", async () =
 });
 
 // What the browser sends when it reconnects a dropped stream. The client folds no
-// duplicate because the server replays none — the half of reconnect resume that
+// duplicate because the server replays none, the half of reconnect resume that
 // does not live in the client.
 test("a stream resumed with Last-Event-ID replays nothing already seen", async () => {
   await added("first");
@@ -232,7 +232,7 @@ test("a stream resumed with Last-Event-ID replays nothing already seen", async (
   });
   const frames = await readFrames(response, controller);
 
-  // Only an event frame carries an `id:` — the marker itself does not.
+  // Only an event frame carries an `id:`; the marker itself does not.
   expect(frames.filter((frame) => frame.startsWith("id:"))).toEqual([]);
   expect(frames).toContain(`event: ${SSE_CAUGHT_UP}`);
 });

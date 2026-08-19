@@ -32,7 +32,7 @@ export function parseFlags(tokens: readonly string[]): ParsedFlags {
     }
 
     const [, name, inlineValue] = match;
-    // `--name value`, unless the next token is a flag of its own — swallowing it
+    // `--name value`, unless the next token is a flag of its own, since swallowing it
     // would answer the wrong question or filter on the wrong field.
     const next = tokens[index + 1];
     const value = inlineValue ?? (next !== undefined && !next.startsWith("--") ? tokens[++index] : undefined);

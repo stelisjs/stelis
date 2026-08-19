@@ -1,18 +1,18 @@
 # event-orchid
 
-A general-purpose **event-sourcing orchestration framework**. One append-only log of
+A general-purpose event-sourcing orchestration framework. One append-only log of
 events in Postgres, state machines that react to them by dispatching work, and a CLI
-(`orchid`) that external workers — agent sessions, scripts, humans — use to take that
-work and report back.
+(`orchid`) that external workers use to take that work and report back. A worker is an
+agent session, a script, or a human.
 
 The core knows nothing about AI agents or GitHub. Events, tasks, pipelines and
-projections are generic primitives, and an agent session is one kind of external worker
-taking tasks off the board.
+projections are generic building blocks, and an agent session is one kind of external
+worker taking tasks off the board.
 
 ## The two-verb contract
 
-Every participant does the same two things: **fold the event stream into state, emit
-events**. The names are kept because they carry intent, not because the contract differs.
+Every participant does the same two things: fold the event stream into state, emit
+events. The names are kept because they carry intent, not because the contract differs.
 
 | Participant         | Runs                           | Reads via             | Writes via                       |
 | ------------------- | ------------------------------ | --------------------- | -------------------------------- |
@@ -20,16 +20,16 @@ events**. The names are kept because they carry intent, not because the contract
 | Agent (task worker) | external process               | generated prompt      | `orchid ask/success/fail` (HTTP) |
 | UI / Dashboard      | browser                        | `useProjection` (SSE) | `emit()` (HTTP)                  |
 
-**Composability principle:** _the config composes; every piece decomposes._ Anything
-declared in `config.ts` is hosted by `orchid start`; anything not declared can run
-standalone against the server's HTTP API using the same contract. A UI runs under its own
-Vite pointed at `VITE_ORCHID_URL`; the dashboard is a `ui` config entry like any other,
-with no privileged surface.
+The config composes, and every piece of it decomposes. Anything declared in `config.ts` is
+hosted by `orchid start`; anything not declared can run standalone against the server's
+HTTP API using the same contract. A UI runs under its own Vite pointed at
+`VITE_ORCHID_URL`, and the dashboard is a `ui` config entry like any other, with no
+privileged access.
 
 ## Requirements
 
-- Node **≥ 24** (enforced through `engines`) — config and pipelines are TypeScript loaded
-  by Node's native type stripping, so they must be erasable syntax. A plain `config.js`
+- Node ≥ 24, enforced through `engines`. Config and pipelines are TypeScript loaded by
+  Node's native type stripping, so they must be erasable syntax. A plain `config.js`
   works on any supported Node.
 - Postgres. The templates ship a `docker-compose.yml` with one.
 
@@ -43,10 +43,10 @@ orchid --version
 ```
 
 Install it globally. Scaffolding happens before a project exists, and the agent-facing
-commands (`orchid claim`, `orchid success`, …) run from the checkout the work is in, not
-from the project directory — both need `orchid` on your PATH. A scaffolded project also
-depends on `event-orchid`, so `pnpm orchid …` inside it runs that project's pinned
-version; when the two disagree, the project's is the one that matches its `config.ts`.
+commands (`orchid claim`, `orchid success`, …) run from the checkout the work is in rather
+than from the project directory, so both need `orchid` on your PATH. A scaffolded
+project also depends on `event-orchid`, so `pnpm orchid …` inside it runs that project's
+pinned version; when the two disagree, the project's is the one that matches its `config.ts`.
 
 ## Quickstart
 
@@ -72,12 +72,12 @@ through what it declares and how the loop runs.
 ## What runs where
 
 A project is Node code and browser code in one repository, and which entry point an import
-names is what decides whether it can be bundled:
+names decides whether it can be bundled:
 
 | Import                   | Runs                | Holds                                                        |
 | ------------------------ | ------------------- | ------------------------------------------------------------ |
 | `event-orchid`           | Node only           | the server, event store, config loader, `emit` / `readEvents` |
-| `event-orchid/events`    | anywhere            | `event()`, `EventDef`, `Envelope` — the registry's own import |
+| `event-orchid/events`    | anywhere            | `event()`, `EventDef`, `Envelope`, the registry's own import |
 | `event-orchid/react`     | browser             | `useProjection`, `useOrchid`, `SessionTerminal`, and the system event definitions a UI folds |
 | `event-orchid/testing`   | anywhere            | `testLog()`, for folding a projection in a test               |
 | `event-orchid/dashboard` | browser             | the built-in UI, named as a `ui` entrypoint                   |
@@ -85,21 +85,21 @@ names is what decides whether it can be bundled:
 `event-orchid` is the one to keep out of a UI: it reaches express, `ws` and `node:*`, and a
 bundler asked for it pulls the whole server in behind the one name you wanted. Everything a
 browser needs is under one of the other entries, and a test walks the emitted import graph of
-`event-orchid/react` to keep it that way — a server-only module reaching it fails this
+`event-orchid/react` to keep it that way. A server-only module reaching it fails this
 package's own build rather than your page.
 
-Two that surprise. The system event definitions — `TaskDispatched`, `TaskSucceeded`, the rest
-a UI folds beside its own events — come from `event-orchid/react`, because the root barrel
-that also exports them cannot be bundled. And `emit`, `emitAll` and `readEvents` are Node
-only despite being `fetch` wrappers: a script uses them, a page uses `useOrchid` and
-`useProjection`.
+Two that surprise. The system event definitions come from `event-orchid/react`, because the
+root barrel that also exports them cannot be bundled. Those are `TaskDispatched`,
+`TaskSucceeded` and the rest a UI folds beside its own events. And `emit`, `emitAll` and
+`readEvents` are Node only despite being `fetch` wrappers: a script uses them, a page uses
+`useOrchid` and `useProjection`.
 
-A project's own `events/events.ts` is imported by both halves — `config.ts` under Node, a
-projection in the browser — which is why it imports `event-orchid/events` and nothing heavier.
+A project's own `events/events.ts` is imported by both halves, `config.ts` under Node and a
+projection in the browser, which is why it imports `event-orchid/events` and nothing heavier.
 
 ## config.ts
 
-The whole project surface, a plain object:
+Everything a project declares, in one plain object:
 
 ```ts
 import type { OrchidConfig } from "event-orchid";
@@ -107,16 +107,15 @@ import type { OrchidConfig } from "event-orchid";
 export default {
   port: 1234,
   db: process.env.DATABASE_URL ?? "postgres://orchid:orchid@localhost:5432/orchid",
-  events, // record of event() definitions — the append-time validation registry
-  tasks, // record of task() definitions — what may be dispatched
+  events, // record of event() definitions: the append-time validation registry
+  tasks, // record of task() definitions: what may be dispatched
   pipelines: [finishBranch],
   crons: {
     // key is the task type the runs appear under; the script is the whole worker
     refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
   },
   sessionConfig: [
-    // which task types get a task session when they are dispatched, and where —
-    // one PTY per task, terminal in the run's own row on the runs tab
+    // which task types get a task session when they are dispatched, and where
     { types: ["implement", "review"], cwd: "../the-repo", maxConcurrent: 3 },
   ],
   ui: [
@@ -128,7 +127,7 @@ export default {
 
 `port`, `db` and `events` are the whole requirement; a project declaring nothing else is a
 log with an HTTP API in front of it. Every other key adds a participant and can be deleted
-on its own — no pipelines, no scheduled scripts, no sessions, no UI, in any combination.
+on its own, in any combination: no pipelines, no scheduled scripts, no sessions, no UI.
 `OrchidConfig` marks which is which, and is the thing to read when the question is what a
 key accepts.
 
@@ -139,8 +138,8 @@ first start.
 ### The event registry
 
 A project's `events/events.ts` declares its payload shapes once, and everything that reads
-or writes the log derives from it — pipelines and scripts under Node, projections in the
-browser:
+or writes the log derives from it: pipelines and scripts under Node, projections in the
+browser.
 
 ```ts
 import { event } from "event-orchid/events";
@@ -173,12 +172,13 @@ function notes(state: State, e: Envelope): State {
 `create` is the other half, and validates before anything leaves the page:
 `emit(Tick.create({ n: next }))`.
 
+
 ### Task sessions
 
-A `sessionConfig` entry declares which task types get a **task session**: when a task of
-one of them is dispatched, `orchid start` spawns a PTY running the entry's `command` for
-that task, supervises it until it exits, and streams it to the expanded task row on the
-dashboard. One task, one session, one terminal.
+A `sessionConfig` entry declares which task types get a task session. When a task of one of
+them is dispatched, `orchid start` spawns a PTY running the entry's `command` for that task,
+supervises it until it exits, and streams it to the expanded task row on the dashboard. One
+task, one session, one terminal.
 
 ```ts
 sessionConfig: [
@@ -194,20 +194,20 @@ sessionConfig: [
 
 A task type may be claimed by only one entry. `command` is one shell string, run through
 `sh -c`: pipes, redirections and inline `FOO=bar` assignments all work as typed, so a
-variable is set inline (`ANTHROPIC_MODEL=opus claude -p …`) rather than through a prop.
+variable is set inline, `ANTHROPIC_MODEL=opus claude -p …`, rather than through a prop.
 `ORCHID_URL` and `ORCHID_CLAIM_ORIGIN=session:<taskId>` are injected, along with the run's
-lineage — `ORCHID_TASK_ID` and `ORCHID_CORRELATION_ID` — which is what puts anything the
-session [emits](#emitting-from-a-script) on the run's own thread. A written string gets the
-task id appended as its last argument; anything that claims that task, works it and reports
-an outcome is a valid session command.
+lineage in `ORCHID_TASK_ID` and `ORCHID_CORRELATION_ID`. That lineage is what puts anything
+the session [emits](#emitting-from-a-script) on the run's own thread. A written string gets
+the task id appended as its last argument; anything that claims that task, works it and
+reports an outcome is a valid session command.
 
 Each session runs in a real PTY, which needs the optional dependency `node-pty`, a native
-module — a project that declares no `sessionConfig` never loads it. Shutdown signals the
-session's whole process group (SIGTERM, then SIGKILL), so nothing outlives `orchid start` —
-a compound command whose last program wants a graceful SIGTERM should `exec` it
-(`setup && exec worker`). Every session echoes its command line into its own terminal,
-dimmed and prompt-prefixed, ahead of the program's output: these are commands nobody typed,
-a config wrote them and the task id was appended to them.
+module. A project that declares no `sessionConfig` never loads it. Shutdown signals the
+session's whole process group with SIGTERM, then SIGKILL, so nothing outlives
+`orchid start`; a compound command whose last program wants a graceful SIGTERM should
+`exec` it, as in `setup && exec worker`. Every session echoes its command line into its own
+terminal, dimmed and prompt-prefixed, ahead of the program's output. These are commands
+nobody typed: a config wrote them and the task id was appended to them.
 
 Where the command depends on the task, write `command` as a function of it instead. It is
 called once per session, just before the spawn, and returns the same one shell string:
@@ -224,10 +224,10 @@ sessionConfig: [
 ],
 ```
 
-The task arrives as `{ taskId, taskType, input, correlationId, pipelineId, prompt }` — the
-dispatched task, before any claim, with `prompt` rendered by its task definition on the
-first read. Nothing is appended to what a function returns: it has the task id and places
-it where the command it builds takes one, which is what lets a command run the agent
+The task arrives as `{ taskId, taskType, input, correlationId, pipelineId, prompt }`. That
+is the dispatched task, before any claim, with `prompt` rendered by its task definition on
+the first read. Nothing is appended to what a function returns: it has the task id and
+places it where the command it builds takes one, which is what lets a command run the agent
 itself:
 
 ```ts
@@ -235,9 +235,9 @@ command: (task) =>
   `claude -p ${shellQuote(task.prompt)} --allowedTools "Read,Edit,Write,Bash(orchid:*)"`,
 ```
 
-`shellQuote` (exported by `event-orchid`) makes a value one shell word, which a prompt has
-to be — it is prose, with quotes and newlines in it. A command that wants the task marked
-as being worked claims first: `orchid claim ${task.taskId} > /dev/null && claude -p …`.
+`shellQuote`, exported by `event-orchid`, makes a value one shell word, which a prompt has
+to be. A prompt is prose, with quotes and newlines in it. A command that wants the task
+marked as being worked claims first: `orchid claim ${task.taskId} > /dev/null && claude -p …`.
 Nothing else claims for it.
 
 A function that throws, or returns anything but a non-empty string, costs that one task its
@@ -245,21 +245,22 @@ session: the failure is logged, and the task is failed with it as the reason, as
 that cannot spawn does.
 
 A session lasts as long as its task. Once the task reaches an outcome the host closes the
-session — an interactive agent goes back to its prompt after reporting rather than
-exiting, and the entry's capacity has to come back — with a grace first, because an agent
-may still be writing its closing summary. The PTY is all that goes: the session stays on `GET /api/sessions` as `exited`
-with its scrollback intact, and the last 20 finished sessions are kept to read.
+session, with a grace period first, because an agent may still be writing its closing
+summary. An interactive agent goes back to its prompt after reporting rather than exiting,
+and the entry's capacity has to come back. The PTY is all that goes: the session stays on
+`GET /api/sessions` as `exited` with its scrollback intact, and the last 20 finished
+sessions are kept to read.
 
 A session runs once. There is no restart policy, so the end of a session is the outcome of
-the task it was working: a session that exits — interrupted, crashed, or having claimed
-nothing at all — without its task reporting one fails that task through the task's own
-`onFail`, with the exit code in the reason. Exit 0 is no different: nothing was reported.
-Pipelines finish on it like any other failure, and a task worth another go is a fresh
-dispatch. Two ends mean something else: a task a human claimed with `orchid claim` out from
-under the session is left alone, and a session cut short by shutting `orchid start` down
-records `orchid.TaskReleased` instead — that work is waiting to be picked up, and the next
-boot takes it fresh. `orchid start` sweeps the same way at boot, for tasks a killed process
-left claimed by a session that no longer exists.
+the task it was working. A session that exits without its task reporting one fails that
+task through the task's own `onFail`, with the exit code in the reason, whether it was
+interrupted, crashed, or claimed nothing at all. Exit 0 is no different: nothing was
+reported. Pipelines finish on it like any other failure, and a task worth another go is a
+fresh dispatch. Two ends mean something else. A task a human claimed with `orchid claim`
+out from under the session is left alone. And a session cut short by shutting
+`orchid start` down records `orchid.TaskReleased` instead, because that work is waiting to
+be picked up and the next boot takes it fresh. `orchid start` sweeps the same way at boot,
+for tasks a killed process left claimed by a session that no longer exists.
 
 An `onFail` whose schema demands data only the agent could know cannot be satisfied by the
 host. The rejection is warned about and recorded as `orchid.TaskCompletionRejected`, and the
@@ -269,10 +270,10 @@ An entry's `reopen` command brings a finished run back at a prompt, to read and 
 hand. Its task is settled by then, so an outcome the resumed agent wants to report belongs to
 a fresh dispatch rather than that task.
 
-`sessionConfig` adds to the existing ways of working tasks rather than replacing them: a
+`sessionConfig` adds to the existing ways of working tasks rather than replacing them. A
 task can still be hand-claimed with `orchid claim`, or claimed by a worker orchid does not
-host (one that names itself through `ORCHID_CLAIM_ORIGIN`), and those claim origins coexist
-with `session:` on one board.
+host, one that names itself through `ORCHID_CLAIM_ORIGIN`. Those claim origins coexist with
+`session:` on one board.
 
 #### Task logs
 
@@ -282,19 +283,19 @@ a session wrote is also recorded in Postgres as it writes it, in a `task_logs` t
 
 | column       | |
 | ------------ | ---------------------------------------------------------- |
-| `id`         | `bigserial` — write order, which is read order             |
+| `id`         | `bigserial`, write order, which is read order              |
 | `task_id`    | the task the session worked                                |
 | `chunk`      | raw terminal output, escape sequences and all              |
 | `created_at` | when the chunk was written                                 |
 
 This is not the event log: no envelope, no type, nothing folds it. Terminal output is not
-a fact anyone replays, so it is stored as what it is — diagnostics.
+a fact anyone replays, so it is stored as diagnostics.
 
 A PTY gives the program one tty, so stdout and stderr arrive interleaved exactly as the
 terminal showed them; there is no separate stderr to read. Recorded around that output are
-the echo of the command line the host built (`$ …`) and, at the end,
-`[orchid] session exited with code N` — a log that stops mid-output otherwise cannot say
-whether the work stopped or the recording did.
+the echo of the command line the host built, prefixed `$ `, and at the end
+`[orchid] session exited with code N`. Without that last line a log that stops mid-output
+cannot say whether the work stopped or the recording did.
 
 Read it back three ways:
 
@@ -304,31 +305,31 @@ orchid logs <task-id> --plain    # escape sequences stripped, for a pipe or a fi
 ```
 
 ```
-GET /api/logs                    # { logs: [...] } — which tasks have one, newest first
+GET /api/logs                    # { logs: [...] }, which tasks have one, newest first
 GET /api/logs?task=fc754         # narrowed by task id substring, case-insensitive
-GET /api/tasks/:id/logs          # { chunks: [...] } — one task's log, in write order
+GET /api/tasks/:id/logs          # { chunks: [...] }, one task's log, in write order
 ```
 
-In the dashboard, the **logs tab** lists every recorded log with a filter box that narrows
-by task id — a substring, because the tail of a uuid is what a reader actually has. Each row
-carries the task's type and status where the board still knows them, the size and when it
-was last written; opening one shows the log as text. An **expanded task row** shows the same
-thing where its terminal was, once the session is gone. The tab is the one that always
+In the dashboard, the logs tab lists every recorded log with a filter box that narrows by
+task id. It matches a substring, because the tail of a uuid is what a reader actually has.
+Each row carries the task's type and status where the board still knows them, the size and
+when it was last written; opening one shows the log as text. An expanded task row shows the
+same thing where its terminal was, once the session is gone. The tab is the one that always
 works: a task row needs `claimedBy` to still name a session, and a session that crashed had
 its claim released, whereas the tab reads the table itself. Its filtering is server-side
 because the index is capped at 200 tasks, so a filter has to reach the whole table.
 
-A terminal in the dashboard is always a live PTY — something to type into. A recording never
-is: it is a table's contents, shown as text. `plainText` (exported from `event-orchid/react`)
-does that flattening, and a UI of your own can use it on `GET /api/tasks/:id/logs` the same
-way: escape sequences dropped and carriage-return overwrites resolved, so a session's spinner
-reads as `100%` rather than as forty frames of nothing. The stored chunks are untouched —
-`orchid logs` without `--plain` hands them over as written, for piping into something that
-does interpret them.
+A terminal in the dashboard is always a live PTY, something to type into. A recording never
+is. It is a table's contents, shown as text. `plainText`, exported from
+`event-orchid/react`, does that flattening, and a UI of your own can use it on
+`GET /api/tasks/:id/logs` the same way: escape sequences dropped and carriage-return
+overwrites resolved, so a session's spinner reads as `100%` rather than as forty frames of
+nothing. The stored chunks are untouched, and `orchid logs` without `--plain` hands them
+over as written, for piping into something that does interpret them.
 
 Writes are buffered and flushed every 250ms, so a read racing a live session trails it by a
 flush, and an opened log is fetched once rather than tailed. A read is a task's whole log in
-one response — no paging. Nothing is pruned either: logs are kept until something deletes
+one response, with no paging. Nothing is pruned either: logs are kept until something deletes
 them, and `delete from task_logs where created_at < now() - interval '30 days'` is a cron job
 away if that is not what a project wants. A database that cannot be written to costs the log,
 never the session: the failure is warned about, the oldest buffered output is dropped, and
@@ -340,18 +341,18 @@ A `crons` entry runs a script on a schedule, and makes every execution a run on 
 
 ```ts
 crons: {
-  // the key is the task type the runs appear under — same namespace as `tasks`
+  // the key is the task type the runs appear under, same namespace as `tasks`
   refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
   nightlyReport: { cron: "30 2 * * *", script: "scripts/report.ts", cwd: "../reports" },
 },
 ```
 
 Each matching minute dispatches a fresh run of the entry's type, claims it under
-`cron:<taskId>`, and spawns `node <script>` in a PTY — a `.ts` script runs the way the
+`cron:<taskId>`, and spawns `node <script>` in a PTY. A `.ts` script runs the way the
 config itself does, through Node's native type stripping. The exit code is the outcome:
 0 records `orchid.TaskSucceeded`, anything else `orchid.TaskFailed`, either way with
-`{ exitCode }` in its data. The script needs no orchid awareness at all — no claim, no
-CLI — though `ORCHID_URL`, `ORCHID_TASK_ID` and `ORCHID_CORRELATION_ID` are in its
+`{ exitCode }` in its data. The script needs no orchid awareness at all, no claim and no
+CLI, though `ORCHID_URL`, `ORCHID_TASK_ID` and `ORCHID_CORRELATION_ID` are in its
 environment, and a script that does want to reach the log has
 [`emit` and `readEvents`](#emitting-from-a-script) for it. What it appends belongs to the
 run: `{ exitCode: 0 }` is the host's word on the process, and the events beside it are the
@@ -359,23 +360,22 @@ script's own account of what it did. A script watching an outside system for cha
 common case, and [syncing an outside system](#syncing-an-outside-system) is the shape it
 takes.
 
-On the dashboard the **schedules tab** lists each entry with its expression, script, next
-fire and run count. A cron type is also a row on the **tasks tab**, where opening it shows
-the schedule beside the type's latest run and a **run now** button that dispatches
-off-schedule (`POST /api/crons/:type/run`, subject to the same skip-while-running rule as
-a tick). Each execution is a row on the runs tab, with an **events** count that opens the
+On the dashboard the schedules tab lists each entry with its expression, script, next
+fire and run count. A cron type is also a row on the tasks tab, where opening it shows
+the schedule beside the type's latest run and a run now button that dispatches
+off-schedule through `POST /api/crons/:type/run`, subject to the same skip-while-running
+rule as a tick. Each execution is a row on the runs tab, with an events count that opens the
 event log on what the run appended, the script's terminal in it while the host remembers
-it — the last 20 finished runs keep theirs — and its recorded log after that, exactly as
-task sessions do. `script` and a relative `cwd` resolve against the project root.
+it, and its recorded log after that, exactly as task sessions do. The last 20 finished runs
+keep their terminal. `script` and a relative `cwd` resolve against the project root.
 
-The expression is the classic five fields — minute, hour, day of month, month, day of
-week — with `*`, ranges, steps and lists, matched in local time. It is validated at config
+The expression is the classic five fields, minute, hour, day of month, month and day of
+week, with `*`, ranges, steps and lists, matched in local time. It is validated at config
 load, including that it ever names a real date. There is no catch-up and no queue: a tick
 that lands while the entry's previous run is still going is skipped with a warning, and
-minutes that pass while `orchid start` is down are simply gone. A run interrupted by a
-restart is failed — at shutdown with the signal's exit code where possible, otherwise by
-the next boot's sweep — because nothing ever claims a cron run but the tick that
-dispatched it.
+minutes that pass while `orchid start` is down are gone. A run interrupted by a restart is
+failed, at shutdown with the signal's exit code where possible and otherwise by the next
+boot's sweep, because nothing ever claims a cron run but the tick that dispatched it.
 
 A cron entry's key must not collide with `tasks` or with any `sessionConfig` type: a cron
 run is worked by its script alone. Like task sessions, `crons` needs the optional
@@ -384,7 +384,7 @@ run is worked by its script alone. Like task sessions, `crons` needs the optiona
 ### `prompt`
 
 What a claimed task tells its worker is part of the task's contract, alongside its input
-schema and its outcome events — so a `task()` normally writes one:
+schema and its outcome events, so a `task()` normally writes one:
 
 ```ts
 const appendNote = task({
@@ -401,27 +401,27 @@ If something is a human's call to make:
 ```
 
 It is handed to the worker verbatim. orchid adds nothing to it, supplies none of it, and
-has no wording of its own to fall back on: if the agent should know something — how to
-report the outcome, that `orchid ask` exists — it has to be written here. `input` arrives
+has no wording of its own to fall back on. If the agent should know how to report the
+outcome, or that `orchid ask` exists, it has to be written here. `input` arrives
 parsed against the task's own schema, so its fields are typed.
 
 The server runs it, being the one participant that always has the definitions, and the
 claim response carries the result, so `orchid claim`, a task session's command and the
-dashboard all show the same text. Nothing in the lifecycle makes an agent follow it — the task only
-requires an outcome — so a human who claims one can say whatever they like to their own
-session.
+dashboard all show the same text. Nothing in the lifecycle makes an agent follow it. The
+task only requires an outcome, so a human who claims one can say whatever they like to
+their own session.
 
-**`prompt` is optional, and nothing stands in for one a task does not write.** Not every
+`prompt` is optional, and nothing stands in for one a task does not write. Not every
 task is worked by an agent that has to be told what to do in prose: for one whose type and
 input already say it, a prompt would be a restatement, and a `sessionConfig` command that
 carries its own instructions needs none either. Leave it out and the absence travels:
 
-- a claim carries no `prompt` field, and `orchid claim` prints the task's input instead —
-  the dispatch verbatim, not a prompt dressed up as one;
+- a claim carries no `prompt` field, and `orchid claim` prints the task's input instead,
+  the dispatch verbatim rather than a prompt dressed up as one;
 - `GET /api/tasks/:id/prompt` answers `{ "prompt": null }`, which the dashboard's prompt
-  panel shows as "no prompt — this task type defines none";
+  panel shows as "no prompt, this task type defines none";
 - a `sessionConfig` command function that reads `task.prompt` for such a type fails that
-  session with a message naming the type — a command asking a task to state its work and a
+  session with a message naming the type. A command asking a task to state its work and a
   task with nothing to state is a config at odds with itself.
 
 ## The `minimal` template
@@ -431,9 +431,9 @@ together: a cron script for a clock, a two-state pipeline, one task worked in it
 session, a React UI folding the log, and a test over that fold. Nothing external beyond
 Postgres.
 
-Its own `README.md` is the walkthrough — the loop end to end, then a file-by-file reading of
-why each piece is written the way it is. It ships in the project, beside the code it
-describes, so it stays true to the version you scaffolded from.
+Its own `README.md` is the walkthrough. It covers the loop end to end, then reads through
+the files one by one explaining why each piece is written the way it is. It ships in the
+project, beside the code it describes, so it stays true to the version you scaffolded from.
 
 It also ships `/work-tasks` in its `.claude/` directory: one session polling for pending
 work, farming each task out to a subagent, and reporting the outcome back. Working tasks by
@@ -441,8 +441,8 @@ hand and running that loop reach the same board.
 
 ## Emitting from a script
 
-Anything outside the server — a cron entry's script, a git hook, a one-off — reaches the log
-through three functions rather than through `fetch`:
+Anything outside the server reaches the log through three functions rather than through
+`fetch`. That covers a cron entry's script, a git hook, a one-off:
 
 ```ts
 import { emit, readEvents } from "event-orchid";
@@ -452,8 +452,9 @@ const ticks = await readEvents(Tick); // payload is typed { n: number }
 await emit(Tick.create({ n: (ticks.at(-1)?.payload.n ?? 0) + 1 }));
 ```
 
-None of them takes a url. All resolve one the way the CLI does: `ORCHID_URL` — injected into
-every cron script and task session — then the project's own `port`, then the default. Pass
+None of them takes a url. All resolve one the way the CLI does: `ORCHID_URL` first, which is
+injected into every cron script and task session, then the project's own `port`, then the
+default. Pass
 `{ url }` to override it. An emit carries `origin: "script:<filename>"` unless `{ origin }`
 says otherwise, so the log records which script wrote an event, and `create` validates the
 payload before it leaves the script. A server that refuses one rejects with an `OrchidError`
@@ -471,7 +472,7 @@ await emitAll([
 ```
 
 The batch is a single atomic append, so a projection folding the log sees both events or
-neither — comments never arrive for an issue nothing has introduced, and a fold needs no
+neither. Comments never arrive for an issue nothing has introduced, and a fold needs no
 branch for the case where they do. It resolves with an envelope per event in argument order,
 at adjacent positions; within the batch each event's `causationId` is the one before it and
 all of them share the first's `correlationId`, so the log itself says they belong together.
@@ -480,10 +481,11 @@ Use `emit` for the appends that really are one event.
 
 ### The run a script's events belong to
 
-A script orchid spawned — a cron entry's, a task session's — runs for a run, and what it
-appends is the account of what that run did. It says nothing to become part of it: the host
-puts the lineage in the environment, `emit` and `emitAll` read it there beside `ORCHID_URL`,
-and the events land carrying the run's task id and the correlation id its dispatch opened.
+A script orchid spawned, whether from a cron entry or a task session, runs for a run, and
+what it appends is the account of what that run did. It says nothing to become part of it:
+the host puts the lineage in the environment, `emit` and `emitAll` read it there beside
+`ORCHID_URL`, and the events land carrying the run's task id and the correlation id its
+dispatch opened.
 The runs tab counts them on the run's row and opens the event log on them; the event's own
 lineage panel lists the dispatch, the claim and the outcome beside it. A pipeline dispatches
 its tasks under its own correlation id, so a run it started has its script's events in the
@@ -497,18 +499,18 @@ await emit(HeartbeatSent.create({}), { run: null });                        // n
 
 A batch belongs to one run the way it carries one `origin`: two runs in the same `emitAll`
 is a 400 that appends none of them. A script run by hand has no variables to read, so its
-events open a story of their own — their own correlation id, no task id.
+events open a story of their own, under a fresh correlation id and no task id.
 
-`readEvents` reads history as an array: the whole log, or the types named — one definition,
-several, or a bare type name, which comes back typed `unknown`. `{ from }` reads only what
-came after that log position, so a script resuming where it stopped passes the last position
-it saw. It is one read and not a subscription: live events reach a UI through `useProjection`
-and anything else through the SSE stream.
+`readEvents` reads history as an array: the whole log, or the types named. Name one
+definition, several, or a bare type name, which comes back typed `unknown`. `{ from }`
+reads only what came after that log position, so a script resuming where it stopped passes
+the last position it saw. It is one read and not a subscription: live events reach a UI
+through `useProjection` and anything else through the SSE stream.
 
 ### Syncing an outside system
 
-A script that watches something orchid does not own — an issue tracker, a queue, a
-directory — has to know what it has already reported, and the log it writes to is the
+A script that watches something orchid does not own, an issue tracker or a queue or a
+directory, has to know what it has already reported, and the log it writes to is the
 record of that. It keeps no state of its own: it folds its own past events into a set of
 what it has seen, asks the outside system what is there now, and appends the difference.
 
@@ -532,15 +534,15 @@ fold never meets comments for an issue it has not seen, and a loop that dies at 
 of twenty leaves four whole issues on the log and nothing half-told.
 
 This is why the work is a [cron script](#cron-scripts) rather than a process that stays up.
-A bounded run that exits has an outcome, a terminal and a row on the board; a long-lived
-poller has none of those, and its progress lives in memory nothing else can read.
+A run that exits has an outcome, a terminal and a row on the board; a long-lived poller has
+none of those, and its progress lives in memory nothing else can read.
 
 ## Testing a projection
 
 A projection is a pure function of the log, so testing one stands nothing up: hand it
 envelopes, assert on the state. No server, no DOM, no fixtures. The one piece of ceremony
-is the envelope itself — a projection reads `type`, `payload` and the odd `correlationId`,
-while the rest of an `Envelope` is what the server stamps — and `event-orchid/testing`
+is the envelope itself. A projection reads `type`, `payload` and the odd `correlationId`,
+while the rest of an `Envelope` is what the server stamps, and `event-orchid/testing`
 fills that in.
 
 ```ts
@@ -563,7 +565,7 @@ expect([tick, dispatched].reduce(notes, initial).notes).toEqual([
 
 `testLog()` is a log's worth of positions: each call stamps the next `id`, `position` and
 `timestamp`, counting from the call that made the log, so a test folds the same events
-every run. The second argument sets what the fold under test actually reads — the
+every run. The second argument sets what the fold under test actually reads: the
 `correlationId` above is the thread tying a dispatch to the tick that caused it. Passing
 `create()`'s pending event rather than a type and an object is what types the payload and
 validates it against the registry, so a test cannot fold an event the log would refuse.
@@ -579,7 +581,7 @@ the orderings, duplicates and absent predecessors it has not produced yet.
 
 ## Terminals in a UI you write
 
-The terminal behind a task is not the dashboard's to keep — a project's own `ui` entry
+The terminal behind a task is not the dashboard's to keep. A project's own `ui` entry
 renders the same component:
 
 ```tsx
@@ -597,14 +599,14 @@ function Work({ task }: { task: TaskState }) {
 There is no second component: a session this process no longer hosts has no PTY to attach to,
 so a UI shows its [task log](#task-logs) as text instead.
 
-It takes `running` (false leaves the scrollback readable and refuses keystrokes, which is
-what an exited session gets), `visible` (false hides the terminal without unmounting it, so
-scrollback survives a tab switch) and `testId`. It connects to the server the surrounding
-`OrchidProvider` names rather than to the origin the page came from — a UI is served on a
-port of its own — and loads `@xterm/xterm` and its stylesheet with the first terminal
-mounted, so a UI that renders none never pays for them.
+It takes three props. `running: false` leaves the scrollback readable and refuses
+keystrokes, which is what an exited session gets. `visible: false` hides the terminal
+without unmounting it, so scrollback survives a tab switch. And `testId`. It connects to
+the server the surrounding `OrchidProvider` names rather than to the origin the page came
+from, because a UI is served on a port of its own, and it loads `@xterm/xterm` and its
+stylesheet with the first terminal mounted, so a UI that renders none never pays for them.
 
-The element it renders is a `div.terminal` (`div.terminal.dead` when not running) and
+The element it renders is a `div.terminal`, or `div.terminal.dead` when not running, and
 nothing more. Give it a height in your own CSS: the terminal fits itself to the box it is
 in, and a box with no height fits to nothing.
 
@@ -612,7 +614,7 @@ Which tasks have a session to show is already in the folded task state: `claimed
 `session:<taskId>`. Whether that session is still alive is `GET /api/sessions`; a task whose
 claim names a session the snapshot no longer lists has a log rather than a terminal. There is
 no discovery API beyond those. The `minimal` template's `notes` UI is this in full: it
-polls the sessions, puts a **terminal** button on every note whose task has one, and opens
+polls the sessions, puts a terminal button on every note whose task has one, and opens
 it in a `<dialog>`. The dashboard adds the fallback: the live terminal while the session is
 up, `GET /api/tasks/:id/logs` through `plainText` once it is gone.
 
@@ -622,7 +624,7 @@ For a client that is not React, the protocol on `WS /api/sessions/:taskId/termin
   output as the PTY produces it;
 - the client may send `{"type": "input", "data": "y\r"}` and
   `{"type": "resize", "cols": 120, "rows": 40}`. Anything else is dropped, and the socket
-  outlives the session's process — what an exited session wrote stays readable on it.
+  outlives the session's process, so what an exited session wrote stays readable on it.
 
 These endpoints have no auth, and what makes that tolerable is that the upgrade is refused
 unless the request's `Origin` is loopback: a real PTY over HTTP is arbitrary command
@@ -651,43 +653,44 @@ orchid events [--type t ...] [--<field> value ...] [--from p] [--last n] [--json
 orchid logs <task-id> [--plain]
 ```
 
-**Task selection.** With no id, `claim` takes the oldest pending task (FIFO) whose
-type is not reserved — `orchid.*` types (today just `orchid.ask`) are work for a human, so
+**Task selection.** With no id, `claim` takes the oldest pending task, FIFO, whose
+type is not reserved. The `orchid.*` types, today just `orchid.ask`, are work for a human, so
 taking one means naming it. `--type` filters by the task's key in `config.tasks`; any other
 flag is an equality filter on task input fields. Selection and claim are one atomic
 server-side request, so concurrent claims cannot race: one wins, the others exit non-zero.
 `orchid tasks` takes the same filters and hides nothing.
 
-**Git context.** Inside a git repository, `claim` infers `owner`/`repo` (origin
-remote) and `branch` (current branch) as filters; `--no-git-context` turns that off. An
+**Git context.** Inside a git repository, `claim` infers `owner` and `repo` from the origin
+remote and `branch` from the current branch, and uses them as filters. `--no-git-context`
+turns that off. An
 explicit flag conflicting with an inferred value is a hard error, never a silent override.
 Inferred filters only exclude tasks whose input declares the field with a different value,
 so task types without repo fields still match.
 
-**Reading the Log.** `orchid events` prints the last stretch of the Log — position, type,
-time and a payload summary — so asking what happened never needs a database client.
-`--type` (repeatable) filters by event type, `--<field> <value>` is an equality filter on a
-top-level payload field, `--from <position>` reads forward from a cursor, `--last <n>` caps
-the answer (default 20, unless `--from` is given), and `--json` prints whole envelopes for
-`jq`. `orchid task <task-id>` shows one run in full: status, input, who claimed it, the
-outcome's payload, and the pipeline instance that dispatched it.
+**Reading the log.** `orchid events` prints the last stretch of the log, each line carrying
+position, type, time and a payload summary, so asking what happened never needs a database
+client. `--type` is repeatable and filters by event type, `--<field> <value>` is an equality
+filter on a top-level payload field, `--from <position>` reads forward from a cursor,
+`--last <n>` caps the answer at 20 by default unless `--from` is given, and `--json` prints
+whole envelopes for `jq`. `orchid task <task-id>` shows one run in full: status, input, who
+claimed it, the outcome's payload, and the pipeline instance that dispatched it.
 
 **Session logs.** `orchid logs <task-id>` prints what the task session working that task
-wrote — from Postgres, so it works for a session that ended in an earlier `orchid start`.
+wrote. It reads Postgres, so it works for a session that ended in an earlier `orchid start`.
 A task no session ever ran for is not a failure: it says so and exits 0. See
 [Task logs](#task-logs).
 
 **Which server.** `--server`, else `ORCHID_URL`, else the port the project's `config.ts`
 declares.
 
-There is no `orchid emit`. The CLI is the surface an agent's allowlisted shell sees, and a
-generic emit among those commands would let one fake an outcome; a script writes by importing
-[`emit`](#emitting-from-a-script) instead. Neither is a security boundary — the port itself
-is unauthenticated, see [Limitations](#limitations).
+There is no `orchid emit`. The CLI is what an agent's allowlisted shell sees, and a generic
+emit among those commands would let one fake an outcome; a script writes by importing
+[`emit`](#emitting-from-a-script) instead. Neither is a security boundary, because the port
+itself is unauthenticated. See [Limitations](#limitations).
 
 ## HTTP API
 
-Everything the CLI and the UIs do goes through these. No auth in v0 — it is a localhost
+Everything the CLI and the UIs do goes through these. No auth in v0; it is a localhost
 tool.
 
 | Method | Path                        | Purpose                                                                                    |
@@ -709,10 +712,11 @@ tool.
 | GET    | `/api/crons`                | the declared schedules, each with its next fire and any run in flight                        |
 | POST   | `/api/crons/:type/run`      | run a schedule now, without waiting it out → `202`; skipped if a run is already going        |
 | WS     | `/api/sessions/:taskId/terminal` | the session's terminal: scrollback, then live output; input and resize back              |
-| GET    | `/api/tasks/:id/logs`       | `{ chunks }` — what the task's session wrote, recorded in Postgres and outliving the session  |
-| GET    | `/api/logs`                 | `{ logs }` — which tasks have a recorded log, newest first (`?task=` substring)               |
+| GET    | `/api/tasks/:id/logs`       | `{ chunks }`, what the task's session wrote, recorded in Postgres and outliving the session   |
+| GET    | `/api/logs`                 | `{ logs }`, which tasks have a recorded log, newest first, narrowed by `?task=` substring    |
 
-Completion is accepted from any non-terminal state — claiming is bookkeeping, not a gate.
+Completion is accepted from any non-terminal state, because claiming is bookkeeping rather
+than a gate.
 The outcome payload is `{ ...task.input, ...data }` validated against the outcome event's
 schema; on failure the zod error comes back to the caller and the task is unchanged, so a
 worker can retry with corrected `--data`.
@@ -722,7 +726,7 @@ worker can retry with corrected `--data`.
 Deliberate v0 exclusions:
 
 - **No event schema versioning.** Changing an event's shape can make old log entries
-  unparseable — they are read back exactly as they were written.
+  unparseable, because they are read back exactly as they were written.
 - **No auth on the HTTP API.** Anything that can reach the port can emit events and complete
   tasks. It is a localhost tool.
 - **Pipelines die on restart.** Machine state lives in memory and never in the log, so every
@@ -731,17 +735,17 @@ Deliberate v0 exclusions:
   flagged orphaned so a human can re-trigger.
 - **No global `maxWorkers`.** Capacity is per `sessionConfig` entry (`maxConcurrent`), and a
   task type no entry names is still the human's to pick up.
-- **No `orchid emit`.** The command surface an agent is given stays narrow: UIs and scripts
+- **No `orchid emit`.** The set of commands an agent is given stays narrow: UIs and scripts
   emit over HTTP, agents complete tasks.
 - **No checkpointed subscriptions, no migrations tooling, no SSR UIs.**
 
-One behavioural limitation beyond that list, because it shows up in the dashboard: **an ask
-dispatched just before its parent task completes can outlive the abandonment sweep** and
+One behavioural limitation beyond that list, because it shows up in the dashboard: an ask
+dispatched just before its parent task completes can outlive the abandonment sweep and
 remain as a stale question. The sweep finds a parent's pending asks by querying the
 asynchronously folded task board, so an ask whose dispatch has not yet folded is absent from
-the result set and stays pending. The window is bounded on the far side — an ask cannot
-start once the parent's terminal event is appended — and answering a stale question costs
-nothing but the keystrokes ([ADR-0005](./orchid/docs/adr/0005-asks-are-tasks.md)).
+the result set and stays pending. The window is bounded on the far side, since an ask cannot
+start once the parent's terminal event is appended, and answering a stale question costs
+nothing but the keystrokes. See [ADR-0005](./orchid/docs/adr/0005-asks-are-tasks.md).
 
 ## Development
 
@@ -759,7 +763,7 @@ docker compose -f orchid/docker-compose.yml up -d
 pnpm test:integration               # integration tests (requires Postgres)
 
 ./orchid/scripts/fresh-machine.sh   # pack, then install and boot it in a stock node:24
-                                    # container (Docker, minutes — not part of the suite)
+                                    # container (Docker, minutes, not part of the suite)
 ```
 
 The design is in [`plan.md`](./orchid/plan.md), the domain language in

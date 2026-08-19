@@ -1,7 +1,7 @@
 // The table every panel renders through. A panel declares its columns and hands
 // over its rows; sorting, and which row is open, live in the table instance.
 //
-// Rows are keyed by the thing they show — a task id, an event id — rather than by
+// Rows are keyed by the thing they show, a task id or an event id, rather than by
 // position, so the row that is open stays open as the log grows and as the sort
 // changes under it.
 
@@ -27,7 +27,7 @@ declare module "@tanstack/react-table" {
 
 export interface DataTableProps<T> {
   table: Table<T>;
-  // What identifies a row to a test — and to a human reading the DOM.
+  // What identifies a row to a test, and to a human reading the DOM.
   testId?(row: Row<T>): string;
   // What an open row shows, in a full-width row beneath it. A table without one
   // has no rows to open.

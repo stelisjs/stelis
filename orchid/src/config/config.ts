@@ -90,7 +90,7 @@ const configSchema = z.object({
     )
     .default({}),
   // No name per entry: the task type is what identifies one. Two entries claiming
-  // a type is refused — a dispatched task of that type would resolve to either.
+  // a type is refused, since a dispatched task of that type would resolve to either.
   sessionConfig: z
     .array(
       z.object({
@@ -154,7 +154,7 @@ const configSchema = z.object({
 export interface LoadedConfig {
   config: ResolvedOrchidConfig;
   events: EventRegistry;
-  // A task definition's key in `config.tasks` — the CLI's `--type` name.
+  // A task definition's key in `config.tasks`, the CLI's `--type` name.
   // Undefined if the definition is not registered.
   taskTypeOf(def: TaskDef): string | undefined;
 }
@@ -218,7 +218,7 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
   }
 
   // A cron entry's key is the task type its runs appear under, so it lives in
-  // the same namespace as `tasks` — and a type is worked by one rule: its
+  // the same namespace as `tasks`, and a type is worked by one rule: its
   // script, never also a task session.
   const sessionTypes = new Set(resolved.sessionConfig.flatMap((entry) => entry.types));
   for (const type of Object.keys(resolved.crons)) {
@@ -258,7 +258,7 @@ const ORCHID_ROOT = resolve(fileURLToPath(new URL("../../../", import.meta.url))
 
 /**
  * Refuses to run a project's own code under a copy of Orchid other than the one
- * the project imports. Both copies work alone; mixed, they do not — a pipeline's
+ * the project imports. Both copies work alone; mixed, they do not, because a pipeline's
  * actions are registered in one copy's module state and looked up in the other's,
  * which fails at the first entry action with an error naming none of this. Called
  * by the commands that load project modules into this process; a command that only
@@ -274,7 +274,7 @@ export function assertSingleOrchidCopy(dir: string): void {
       `  the project's:  ${project}\n` +
       `  this command's: ${ORCHID_ROOT}\n` +
       `A project's pipelines and the runtime that starts them have to be the same copy. ` +
-      `Run the project's own CLI — \`pnpm orchid\` (or \`npx orchid\`) — or drop the ` +
+      `Run the project's own CLI, \`pnpm orchid\` or \`npx orchid\`, or drop the ` +
       `dependency and use a global install alone.`,
   );
 }
@@ -326,7 +326,7 @@ function configLoadErrorMessage(configPath: string, cause: unknown): string {
       `Orchid runs a TypeScript config directly via Node's native type stripping, which ` +
       `requires Node >= 24 and erasable-syntax TypeScript only. Check your Node version ` +
       `(\`node --version\`) and that the config uses only type annotations Node can strip ` +
-      `(no enums, namespaces, or parameter properties) — or use a plain config.js instead.`
+      `(no enums, namespaces, or parameter properties), or use a plain config.js instead.`
     );
   }
 

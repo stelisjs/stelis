@@ -1,4 +1,4 @@
-// `orchid logs`: what the task session working a task wrote, printed to stdout —
+// `orchid logs`: what the task session working a task wrote, printed to stdout.
 // read back from Postgres, so a session that ended a process ago still has one.
 
 import { plainText } from "../logs/plain-text.js";
