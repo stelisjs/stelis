@@ -3,6 +3,7 @@
 // takes it all down again on a signal.
 
 import { Pool } from "pg";
+import type { z } from "zod";
 import { assertSingleOrchidCopy, loadConfig, ConfigError } from "../config/config.js";
 import {
   CronHost,
@@ -17,7 +18,10 @@ import { TaskLogRecorder } from "../logs/task-log-recorder.js";
 import { TaskLogStore } from "../logs/task-log-store.js";
 import { PtyError } from "../runs/pty-terminal.js";
 import { SessionHost, type SessionConfig } from "../runs/session-host.js";
+import { stepOrigin, WorkflowStepHost } from "../runs/workflow-step-host.js";
 import { PipelineRouter } from "../tasks/pipeline-router.js";
+import { WorkflowRouter } from "../tasks/workflow-router.js";
+import type { WorkflowDef } from "../tasks/workflow.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../tasks/runtime.js";
 import { createOrchidServer } from "../server/server.js";
 import { combineTerminals } from "../server/terminal-mux.js";
@@ -29,6 +33,7 @@ import {
   TaskReleased,
   TaskSucceeded,
 } from "../orchidEvents.js";
+import { WORKFLOW_STEP_TASK_TYPE } from "../orchidTasks.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
 import { UiHost, type ServedUi } from "../ui-host/ui-host.js";
@@ -100,7 +105,15 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     installRuntime({ log, registry: taskRegistry });
     started.push(() => uninstallRuntime());
 
-    const taskService = new TaskService({ log, taskBoard, taskRegistry, warn });
+    // A workflow step's `result` schema, for as long as its run is open.
+    const stepSchemas = new Map<string, z.ZodObject>();
+    const taskService = new TaskService({
+      log,
+      taskBoard,
+      taskRegistry,
+      successSchemaOf: (taskId) => stepSchemas.get(taskId),
+      warn,
+    });
 
     const pipelineRouter = new PipelineRouter({
       log,
@@ -112,6 +125,57 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     // in flight when the last process died is marked abandoned here.
     await pipelineRouter.start();
     started.push(() => pipelineRouter.stop());
+
+    // Each `execute` step is a whole run recorded from here: either the exit code
+    // or the process's own `orchid success` is the outcome.
+    const stepHost = new WorkflowStepHost({
+      projectRoot: cwd,
+      taskBoard,
+      schemas: stepSchemas,
+      stepLog: {
+        dispatched: async ({ taskId, input }, lineage) => {
+          await log.append(
+            TaskDispatched.create({
+              taskId,
+              taskType: WORKFLOW_STEP_TASK_TYPE,
+              input: { ...input },
+            }),
+            {
+              origin: lineage.origin,
+              taskId,
+              causationId: lineage.causationId,
+              correlationId: lineage.correlationId,
+              pipelineId: lineage.pipelineId,
+            },
+          );
+        },
+        claimed: async (taskId, lineage) => {
+          await log.append(TaskClaimed.create({ taskId }), {
+            origin: stepOrigin(taskId),
+            taskId,
+            correlationId: lineage.correlationId,
+            pipelineId: lineage.pipelineId,
+          });
+        },
+        succeeded: async (taskId, data) => {
+          await taskService.succeed(taskId, data);
+        },
+        failed: async (taskId, data) => {
+          await taskService.fail(taskId, data);
+        },
+      },
+      waitForOutcome: (taskId, options) => taskService.waitForOutcome(taskId, options),
+      recordOutput: (taskId, chunk) => taskLogRecorder.record(taskId, chunk),
+      warn,
+    });
+
+    const workflowRouter = new WorkflowRouter({
+      log,
+      workflows: config.workflows,
+      executor: stepHost,
+      tasks: config.tasks,
+      warn,
+    });
 
     // One PTY per dispatched task of a type `sessionConfig` declares. A release
     // is a lifecycle event like any other, so it goes on the log from here.
@@ -182,8 +246,9 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       log,
       events,
       pipelineRouter,
+      workflowRouter,
       taskService,
-      sessions: combineTerminals([sessionHost, cronHost]),
+      sessions: combineTerminals([sessionHost, cronHost, stepHost]),
       reopens: sessionHost,
       crons: cronHost,
       taskLogs,
@@ -201,6 +266,21 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     await ptyHostOrExplain(() => cronHost.start(`http://localhost:${port}`));
     started.push(async () => await cronHost.stop());
 
+    // The host before the router that hands it steps, so a live trigger never
+    // races an unstarted host; unwound the other way round.
+    if (config.workflows.length > 0) {
+      await ptyHostOrExplain(() => stepHost.start(`http://localhost:${port}`));
+      started.push(async () => await stepHost.stop());
+      // Boot replay: a handler's continuation is not in the log, so anything in
+      // flight when the last process died is marked abandoned here.
+      await workflowRouter.start();
+      started.push(() => workflowRouter.stop());
+    } else {
+      // Only the spawning side needs the workflows and their PTY; a stranded step
+      // is closed either way, since nothing but this host works one.
+      await stepHost.sweep();
+    }
+
     const uiHost = new UiHost({
       uis: config.ui,
       projectRoot: cwd,
@@ -210,7 +290,7 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
     const uis = await uiHost.start();
     started.push(async () => await uiHost.stop());
 
-    printSummary(port, uis, taskBoard, config.sessionConfig, config.crons);
+    printSummary(port, uis, taskBoard, config.sessionConfig, config.crons, config.workflows);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -319,6 +399,7 @@ function printSummary(
   taskBoard: TaskBoard,
   sessionConfig: readonly SessionConfig[],
   crons: Readonly<Record<string, CronDef>>,
+  workflows: readonly WorkflowDef[],
 ): void {
   console.log(`orchid server    http://localhost:${port}        (api + sse firehose)`);
   for (const ui of uis) {
@@ -332,6 +413,9 @@ function printSummary(
     console.log(
       `crons            ${cronEntries.map(([type, def]) => `${type} (${def.cron})`).join(", ")}`,
     );
+  }
+  if (workflows.length > 0) {
+    console.log(`workflows        ${workflows.map((def) => def.name).join(", ")}`);
   }
   console.log("");
 

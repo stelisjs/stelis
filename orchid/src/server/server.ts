@@ -28,6 +28,8 @@ import {
 } from "../event-store/event.js";
 import type { PipelineInstance, PipelineRouter } from "../tasks/pipeline-router.js";
 import { pipelineNameFromOrigin } from "../tasks/pipeline.js";
+import type { WorkflowRouter } from "../tasks/workflow-router.js";
+import { workflowNameFromOrigin } from "../tasks/workflow.js";
 import type { WarningHook } from "../tasks/task-board.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
 import type { TaskQuery, TaskService } from "../tasks/task-service.js";
@@ -218,6 +220,8 @@ export interface OrchidServerOptions {
   // The append registry: `config.events` plus Orchid's own system events.
   events: EventRegistry;
   pipelineRouter: PipelineRouter;
+  // Only `orchid start` composes one.
+  workflowRouter?: WorkflowRouter;
   taskService: TaskService;
   // The session host, when this server has one; only `orchid start` composes
   // one. The wire contract the terminal endpoint needs, not the class, so a test
@@ -257,6 +261,7 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     log,
     events,
     pipelineRouter,
+    workflowRouter,
     taskService,
     sessions,
     reopens,
@@ -305,14 +310,22 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     return { type, payload: validated.data };
   }
 
-  // A pipeline origin is the only place a dead instance's name survives in the
-  // log, so a caller must not be able to stamp one.
+  // Those origins are the only place a dead instance's name survives in the log,
+  // so a caller must not be able to stamp one.
   function validateOrigin(origin: string | undefined): void {
-    if (origin !== undefined && pipelineNameFromOrigin(origin) !== undefined) {
+    if (origin === undefined) return;
+    if (pipelineNameFromOrigin(origin) !== undefined) {
       throw new HttpError(
         400,
         "reserved_origin",
         `Origin "${origin}" is reserved for pipeline instances.`,
+      );
+    }
+    if (workflowNameFromOrigin(origin) !== undefined) {
+      throw new HttpError(
+        400,
+        "reserved_origin",
+        `Origin "${origin}" is reserved for workflow instances.`,
       );
     }
   }
@@ -494,6 +507,11 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
     res.json({ pipelines: pipelineRouter.snapshot().map(serialisable) });
   });
 
+  // Likewise held only in the router's memory.
+  app.get("/api/workflows", (_req, res) => {
+    res.json({ workflows: workflowRouter?.snapshot() ?? [] });
+  });
+
   // The definition side of the board: the tasks a run can be a run of.
   // `/api/tasks` only knows dispatches, so a task that has never been dispatched
   // is invisible there. A dashboard listing the available tasks reads this.
@@ -633,9 +651,14 @@ export function createOrchidServer(options: OrchidServerOptions): OrchidServer {
       kind === "success"
         ? await taskService.succeed(taskId, data ?? {})
         : await taskService.fail(taskId, data ?? {});
-    // The completion itself succeeded either way. The flag tells the caller the
-    // outcome event reached no live pipeline instance and a human has to re-trigger.
-    res.json({ orphaned: pipelineId !== undefined && !pipelineRouter.isLive(pipelineId) });
+    // The completion succeeded either way; the flag says the outcome reached no
+    // live instance, so a human has to re-trigger.
+    res.json({
+      orphaned:
+        pipelineId !== undefined &&
+        !pipelineRouter.isLive(pipelineId) &&
+        !(workflowRouter?.isLive(pipelineId) ?? false),
+    });
   }
 
   // Express would answer an unrouted path with HTML; every client here reads JSON.

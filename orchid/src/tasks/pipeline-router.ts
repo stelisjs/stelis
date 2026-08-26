@@ -22,6 +22,7 @@ import { bindTasks } from "./runtime.js";
 import { orchidTasks } from "../orchidTasks.js";
 import type { WarningHook } from "./task-board.js";
 import type { TaskDef } from "./task.js";
+import { workflowNameFromOrigin } from "./workflow.js";
 
 export type PipelineStatus = "running" | "done" | "failed" | "abandoned";
 
@@ -95,6 +96,7 @@ export class PipelineRouter {
   readonly #outcomeTypes = new Set<string>();
   readonly #instances = new Map<string, PipelineInstance>();
   readonly #live = new Map<string, LiveInstance>();
+  readonly #foreignIds = new Set<string>();
   // Highest position handled so far; guards the replay/live-tail handover against
   // handling the same event twice.
   #position = 0;
@@ -200,6 +202,7 @@ export class PipelineRouter {
     this.#position = Math.max(this.#position, event.position);
     const { pipelineId } = event;
     if (pipelineId === undefined) return;
+    if (this.#isForeign(pipelineId, event.origin)) return;
 
     const known = this.#instances.get(pipelineId);
     if (known === undefined) {
@@ -226,7 +229,7 @@ export class PipelineRouter {
     this.#position = event.position;
 
     try {
-      if (event.pipelineId !== undefined) {
+      if (event.pipelineId !== undefined && !this.#isForeign(event.pipelineId, event.origin)) {
         const live = this.#live.get(event.pipelineId);
         if (live === undefined) this.#recordOrphaned(event.pipelineId, event);
         else this.#deliver(live, event);
@@ -237,6 +240,18 @@ export class PipelineRouter {
     } catch (err) {
       this.#warn(`PipelineRouter failed to route "${event.type}": ${reason(err)}`);
     }
+  }
+
+  // Workflows share this envelope field. Remembered on the first sight of a
+  // `workflow:` origin: their later events carry neutral ones.
+  #isForeign(pipelineId: string, origin: string): boolean {
+    if (this.#foreignIds.has(pipelineId)) return true;
+    if (this.#instances.has(pipelineId)) return false;
+    if (workflowNameFromOrigin(origin) !== undefined) {
+      this.#foreignIds.add(pipelineId);
+      return true;
+    }
+    return false;
   }
 
   #spawn(def: PipelineDef, trigger: Envelope): void {

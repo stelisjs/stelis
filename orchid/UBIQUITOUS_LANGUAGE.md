@@ -38,18 +38,21 @@
 | **Outcome**          | The terminal completion of a Task, success or failure, announced by its Outcome event        | Result                |
 | **Outcome event**    | The user-defined Event a Task emits on completion                                              | Callback event        |
 | **Agent session**    | An external LLM session working a claimed Task, reporting back through the CLI. Outlives orchid restarts when a human hosts it; a Task session's does not | Bot, worker           |
-| **Orphaned outcome** | An Outcome whose Pipeline instance no longer exists; the work is kept, a human re-triggers     | Lost result           |
+| **Orphaned outcome** | An Outcome whose Pipeline or Workflow instance no longer exists; the work is kept, a human re-triggers | Lost result           |
 
 ## Orchestration and periphery
 
 | Term                  | Definition                                                                    | Aliases to avoid        |
 | --------------------- | ------------------------------------------------------------------------------ | ----------------------- |
-| **Pipeline**          | A state machine that reacts to Events by dispatching Tasks                     | Workflow, saga          |
+| **Pipeline**          | A state machine that reacts to Events by dispatching Tasks                     | Saga, workflow (that names the imperative sibling) |
 | **Pipeline instance** | One running occurrence of a Pipeline, spawned by a Trigger event               | Actor (unqualified)     |
+| **Workflow**          | An imperative async handler that reacts to one Trigger by running Steps in sequence, written as plain code where a Pipeline is a machine | Script, saga, pipeline  |
+| **Workflow instance** | One running occurrence of a Workflow, spawned by a Trigger event; its id travels in the Envelope's `pipelineId` field under a `workflow:<name>` origin. Memory-only: a restart abandons it | none                    |
+| **Step**              | One `execute` call inside a Workflow handler: a Run of the reserved `orchid.workflow.step` System task, worked by the process it spawns. Exit code as Outcome without a `result` schema; the process's own `orchid success --data` with one | Stage, action           |
 | **Actor**             | The xstate runtime object that backs a Pipeline instance: holds the machine's live state and receives forwarded machine events. A runtime object, not the domain concept: say *Pipeline instance* in domain talk and *Actor* only when speaking about the xstate layer | Pipeline instance (in domain talk) |
 | **Dispatch metadata** | The lineage stamped onto a dispatched Task's Envelope: `pipelineId`, `correlationId`, `origin`, `causationId`. Carried by the `tasks` registry orchid re-binds per Pipeline action, seeded at spawn plus the event being handled; a Task imported directly is unbound and carries none, so it is a root Event | Scope                   |
 | **Bound task**        | A Task from `config.tasks` re-bound to a Pipeline action's scope, so calling it stamps Dispatch metadata automatically; the same Task imported directly is unbound and dispatches a root Event | none                    |
-| **Trigger**           | The Event type whose arrival spawns a new Pipeline instance                    | Subscription            |
+| **Trigger**           | The Event type whose arrival spawns a new Pipeline or Workflow instance        | Subscription            |
 | **Task session**      | An orchid-owned PTY running an Agent session on one claimed Task; spawned at dispatch, closed on the Task's Outcome, its terminal kept to read afterwards | Worker, terminal (unqualified), process |
 | **Cron script**       | A config-declared schedule and script (`crons`), keyed by the task type its Runs appear under: each matching minute dispatches one Run, the script works it, its exit code is the Outcome. The one place orchid dispatches on its own clock | Cron job, scheduled task, feeder |
 | **Task log**          | Everything a Task session wrote, recorded in Postgres, in `task_logs`, as it was written. Diagnostics, not history: keyed by Task id, read back rather than folded, and outliving both the PTY and the process that hosted it | Event log, audit trail |
@@ -73,6 +76,7 @@
 - A **Task session** hosts one **Agent session** on exactly one **Task**; the Task's **Outcome** closes the session, and a Task it leaves claimed with no Outcome is released back to pending
 - A **Task session**'s output is recorded as the **Task log** of the Task it works; the log survives the session, so a Task worked in an earlier `orchid start` can still be read
 - A **Cron script** dispatches one **Run** per matching minute, skipped while its previous Run is open and never queued, and that Run's terminal and **Task log** read like any Task session's; a Run a restart interrupts is failed, never released
+- A **Workflow instance** runs its **Steps** one await at a time; each Step is a **Run** whose terminal and **Task log** read like any Task session's, and a Step a restart or shutdown interrupts is failed, never released
 - A **Pipeline instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
 - The **Log** is history to replay; the **Bus** is live delivery. Nothing is delivered *from* the Log
 

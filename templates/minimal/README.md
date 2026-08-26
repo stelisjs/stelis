@@ -1,9 +1,9 @@
 # {{name}}
 
 An [orchid](https://www.npmjs.com/package/event-orchid) project: a cron script for a
-clock, a two-state pipeline, one task worked in its own agent session, and a small UI
-that can also drive the loop by hand. Nothing external is needed beyond Postgres and
-Node >= 24.
+clock, a two-state pipeline, a two-step workflow, one task worked in its own agent
+session, and a small UI that can also drive the loop by hand. Nothing external is needed
+beyond Postgres and Node >= 24.
 
 ## Run it
 
@@ -19,6 +19,7 @@ dashboard        http://localhost:1235
 notes            http://localhost:1236
 sessions         appendNote
 crons            tick (* * * * *)
+workflows        summarizeNotes
 ```
 
 ## The loop
@@ -44,6 +45,26 @@ crons            tick (* * * * *)
    outcome itself and exits. `NoteAppended` reaches the pipeline instance, which reaches
    its final state. The dashboard and the `notes` UI both show it, each being a fold over
    the same log.
+
+## The workflow
+
+`workflows/summarizeNotes.ts` is the same reacting-to-an-event idea as plain code: an async
+handler triggered by `SummaryRequested`, each `await execute(...)` spawning a command as a
+run of its own. A step without a `result` schema succeeds or fails on its exit code; one
+with a schema spawns a claude session that must report
+`orchid success --task $ORCHID_TASK_ID --data '{"summary": "…"}'` matching it, and the
+await resolves with that data. Trigger it by hand:
+
+```
+curl -X POST http://localhost:1234/api/events \
+  -H 'content-type: application/json' -d '{"type": "SummaryRequested", "payload": {}}'
+```
+
+Steps appear on the dashboard's tasks tab under `orchid.workflow.step`, terminal and all.
+The handler lives only in memory: a restart abandons an instance mid-await and the
+dashboard flags it, while every finished step stays on the log. Reach for a workflow when
+the flow is a straight line passing data between steps, a pipeline when it is a state
+machine reacting to whatever arrives next.
 
 ## Working a task yourself
 
@@ -81,6 +102,7 @@ config.ts             what this project declares to orchid
 events/events.ts      the event registry: nothing outside it can be appended
 tasks/tasks.ts        work items for someone outside the process
 pipelines/            state machines that react to events by dispatching tasks
+workflows/            imperative handlers whose awaited steps are runs
 scripts/tick.ts       the clock: a cron script emitting one Tick per run
 ui/notes/             a React app: fold the log, emit events back, watch a session
 .claude/              `orchid …` and `pnpm test` pre-approved, and `/work-tasks`
@@ -97,6 +119,9 @@ without it.
   each dispatch against its task's input schema, and the `tasks` injected into an action
   dispatches inside that instance's scope, so the outcome finds its way back to the
   machine.
+- `workflows/summarizeNotes.ts`: `execute`'s `result` shape types the await, so
+  `summarized.summary` is a string the completion gate already validated. `command` is a
+  function of the step's task id, which is how the id reaches the prompt.
 - `scripts/tick.ts`: the tick number comes from the log's own history, because a script that
   exits after every run keeps no count of its own. `readEvents` and `emit` find the server
   themselves (`ORCHID_URL`, else this project's `port`) and type both sides against the

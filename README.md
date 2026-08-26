@@ -110,6 +110,7 @@ export default {
   events, // record of event() definitions: the append-time validation registry
   tasks, // record of task() definitions: what may be dispatched
   pipelines: [finishBranch],
+  workflows: [issueFlow], // imperative handlers whose awaited steps are runs
   crons: {
     // key is the task type the runs appear under; the script is the whole worker
     refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
@@ -380,6 +381,59 @@ boot's sweep, because nothing ever claims a cron run but the tick that dispatche
 A cron entry's key must not collide with `tasks` or with any `sessionConfig` type: a cron
 run is worked by its script alone. Like task sessions, `crons` needs the optional
 `node-pty`; a project that declares neither never loads it.
+
+### Workflows
+
+A `workflows` entry reacts to an event the way a pipeline does, written as plain code
+rather than a state machine: an async handler per trigger event, each `await execute(...)`
+in it spawning a command as a full run on the board.
+
+```ts
+const issueFlow = defineWorkflow({
+  name: "issueFlow",
+  trigger: IssueAssigned, // types the handler's event from its schema
+  handler: async (issue, { execute, emit }) => {
+    await execute({ cwd: "../the-repo", command: "git checkout -b fix" });
+
+    const planned = await execute({
+      cwd: "../the-repo",
+      command: ({ taskId }) =>
+        `claude --session-id ${taskId} ${shellQuote(planPrompt(taskId, issue.payload.url))}`,
+      result: { planMarkdown: z.string() }, // → Promise<{ planMarkdown: string }>
+    });
+
+    await emit(Planned.create({ plan: planned.planMarkdown }));
+  },
+});
+
+// config.ts
+workflows: [issueFlow],
+```
+
+Every step is a run of the reserved `orchid.workflow.step` type: dispatched with the
+instance's lineage, claimed under `step:<taskId>`, spawned in a PTY with `ORCHID_URL`,
+`ORCHID_TASK_ID` and `ORCHID_CORRELATION_ID` in its environment, and on the dashboard
+with its terminal and recorded log. Without a `result` schema the exit code is the
+outcome, like a cron run: 0 succeeds with `{ exitCode }`, anything else fails and the
+await rejects with a `WorkflowStepFailure` carrying the fail data, to catch and branch on
+or to let fail the instance. With one, the process reports its own outcome —
+`orchid success --task $ORCHID_TASK_ID --data '{"planMarkdown": "…"}'` — validated against
+that schema at the gate every completion goes through, so a malformed report comes back
+with the zod issues for the agent to correct, and exiting without reporting fails the
+step. The await resolves with the reported data, typed from the shape.
+
+`command` is one shell string, or a function of `{ taskId }` where the prompt needs the id
+spliced in before the step exists anywhere else. No `orchid claim`: the host claims before
+it spawns, and `ask`/`answer` works from inside a step as it does from a task session. The
+handler also gets `emit` and `tasks` (lineage-bound like a pipeline action's), so a
+workflow announces its own events and dispatches declared tasks under `workflow:<name>`.
+
+Instances live only in memory, like a pipeline's: a restart abandons one mid-await and the
+dashboard flags it, while every finished step stays on the log, and an interrupted step is
+failed rather than released. `GET /api/workflows` lists them. Reach for a workflow when the
+flow is a straight line passing data between steps, a pipeline when it is a state machine
+reacting to whatever arrives next. Like the other PTY hosts, `workflows` needs the optional
+`node-pty`.
 
 ### `prompt`
 
@@ -708,6 +762,7 @@ tool.
 | POST   | `/api/tasks/:id/success`    | complete through the task's `onSuccess` event                                                |
 | POST   | `/api/tasks/:id/fail`       | complete through `onFail`                                                                    |
 | GET    | `/api/pipelines`            | pipeline instances and their machine state (memory, not the log)                             |
+| GET    | `/api/workflows`            | workflow instances and their step progress (memory, not the log)                             |
 | GET    | `/api/sessions`             | task session health (memory, not the log)                                                    |
 | GET    | `/api/crons`                | the declared schedules, each with its next fire and any run in flight                        |
 | POST   | `/api/crons/:type/run`      | run a schedule now, without waiting it out → `202`; skipped if a run is already going        |
@@ -729,10 +784,11 @@ Deliberate v0 exclusions:
   unparseable, because they are read back exactly as they were written.
 - **No auth on the HTTP API.** Anything that can reach the port can emit events and complete
   tasks. It is a localhost tool.
-- **Pipelines die on restart.** Machine state lives in memory and never in the log, so every
-  in-flight pipeline instance is marked `abandoned` at boot. Tasks survive, being folded from
-  the log, and a late `orchid success` still records the work and exits 0; the outcome is
-  flagged orphaned so a human can re-trigger.
+- **Pipelines and workflows die on restart.** Machine state and a handler's position between
+  steps live in memory and never in the log, so every in-flight instance is marked
+  `abandoned` at boot. Tasks survive, being folded from the log, and a late `orchid success`
+  still records the work and exits 0; the outcome is flagged orphaned so a human can
+  re-trigger.
 - **No global `maxWorkers`.** Capacity is per `sessionConfig` entry (`maxConcurrent`), and a
   task type no entry names is still the human's to pick up.
 - **No `orchid emit`.** The set of commands an agent is given stays narrow: UIs and scripts

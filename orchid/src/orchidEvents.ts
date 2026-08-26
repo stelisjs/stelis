@@ -87,10 +87,26 @@ export const AskAbandoned = systemEvent(
 // these stay out of `TASK_LIFECYCLE_EVENT_TYPES`.
 export const askEvents = { AskAnswered, AskAbandoned } as const;
 
+// The real success shape is per step, from `execute({ result })`. Loose here, so
+// the append registry admits whatever that schema accepted.
+export const WorkflowStepSucceeded = systemEvent(
+  "orchid.WorkflowStepSucceeded",
+  z.looseObject({}),
+);
+
+export const WorkflowStepFailed = systemEvent(
+  "orchid.WorkflowStepFailed",
+  z.looseObject({ exitCode: z.number().optional(), reason: z.string().optional() }),
+);
+
+// Outcome events, so they stay out of `TASK_LIFECYCLE_EVENT_TYPES`.
+export const workflowStepEvents = { WorkflowStepSucceeded, WorkflowStepFailed } as const;
+
 // Every `orchid.*` event definition, keyed for the append registry. An append
 // resolves its type here and throws on a miss, so every system event belongs in
 // this aggregate, including each system task's outcome events.
 export const orchidEvents = {
   ...taskLifecycleEvents,
   ...askEvents,
+  ...workflowStepEvents,
 } as const;

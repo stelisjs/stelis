@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
 import type { PipelineDef } from "../tasks/pipeline.js";
+import type { WorkflowDef } from "../tasks/workflow.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
 import type { CronDef } from "../runs/cron-host.js";
 import { parseCron } from "../runs/cron-schedule.js";
@@ -25,6 +26,7 @@ export interface OrchidConfig {
   events: Record<string, EventDef>;
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
+  workflows?: WorkflowDef[];
   // The scripts `orchid start` runs on a schedule. Keyed by the task type each
   // entry's runs appear under, so a key shares the namespace of `tasks` without
   // reusing any of its names.
@@ -63,6 +65,7 @@ const configSchema = z.object({
   }),
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   pipelines: z.array(z.custom<PipelineDef>()).default([]),
+  workflows: z.array(z.custom<WorkflowDef>()).default([]),
   crons: z
     .record(
       z.string().min(1),
@@ -243,6 +246,17 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
           `rename one of the two.`,
       );
     }
+  }
+
+  const workflowNames = new Set<string>();
+  for (const def of resolved.workflows) {
+    if (workflowNames.has(def.name)) {
+      throw new ConfigError(
+        `Workflow "${def.name}" in config at "${configPath}" is defined twice. ` +
+          `Each entry in \`workflows\` needs its own name.`,
+      );
+    }
+    workflowNames.add(def.name);
   }
 
   return {

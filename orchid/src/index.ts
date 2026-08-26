@@ -75,6 +75,43 @@ export type {
   PipelineStatus,
   OrphanedOutcome,
 } from "./tasks/pipeline-router.js";
+export {
+  defineWorkflow,
+  workflowOrigin,
+  workflowNameFromOrigin,
+  WorkflowStepFailure,
+  WORKFLOW_ORIGIN_PREFIX,
+} from "./tasks/workflow.js";
+export type {
+  WorkflowDef,
+  WorkflowSpec,
+  WorkflowContext,
+  WorkflowEmit,
+  Execute,
+  ExecuteSpec,
+  StepCommand,
+  StepResult,
+  StepRun,
+  StepRunOptions,
+  StepExecutor,
+} from "./tasks/workflow.js";
+export { WorkflowRouter, UNKNOWN_WORKFLOW_NAME } from "./tasks/workflow-router.js";
+export type {
+  WorkflowRouterOptions,
+  WorkflowInstance,
+  WorkflowStatus,
+} from "./tasks/workflow-router.js";
+export {
+  WorkflowStepHost,
+  WorkflowStepError,
+  stepOrigin,
+  STEP_ORIGIN_PREFIX,
+} from "./runs/workflow-step-host.js";
+export type {
+  WorkflowStepHostOptions,
+  WorkflowStepLog,
+  WorkflowStepBoard,
+} from "./runs/workflow-step-host.js";
 export { UiHost, resolveUiEntrypoint } from "./ui-host/ui-host.js";
 export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui-host/ui-host.js";
 export {

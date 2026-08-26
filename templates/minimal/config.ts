@@ -2,6 +2,7 @@ import { shellQuote, type OrchidConfig } from "event-orchid";
 import * as events from "./events/events.ts";
 import * as tasks from "./tasks/tasks.ts";
 import { noteOnTick } from "./pipelines/noteOnTick.ts";
+import { summarizeNotes } from "./workflows/summarizeNotes.ts";
 
 export default {
   port: 1234,
@@ -9,6 +10,7 @@ export default {
   events,
   tasks,
   pipelines: [noteOnTick],
+  workflows: [summarizeNotes],
   crons: {
     tick: { cron: "* * * * *", script: "scripts/tick.ts" },
   },

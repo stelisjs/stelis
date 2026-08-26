@@ -93,7 +93,8 @@ _Avoid_: instructions, template
 
 **System task**:
 A Task the framework defines and registers itself, under the reserved `orchid.*`
-namespace, and that a user never declares in config. The Ask is today's only one.
+namespace, and that a user never declares in config. The Ask and the Workflow Step are
+the two today.
 _Avoid_: internal task, meta task
 
 **Ask**:
@@ -121,22 +122,38 @@ does not.
 _Avoid_: bot, worker
 
 **Orphaned outcome**:
-An Outcome whose Pipeline instance no longer exists, having died in a restart. The work is
-kept; a human re-triggers.
+An Outcome whose Pipeline or Workflow instance no longer exists, having died in a restart.
+The work is kept; a human re-triggers.
 
 ### Orchestration
 
 **Pipeline**:
 A state machine that reacts to Events by dispatching Tasks. Defined once, instantiated
-per Trigger.
-_Avoid_: workflow, saga
+per Trigger. Not a Workflow: that names the imperative sibling below.
+_Avoid_: saga
 
 **Pipeline instance**:
 One running occurrence of a Pipeline, spawned by a Trigger event, addressed by its
 pipeline id.
 
+**Workflow**:
+An imperative async handler that reacts to a Trigger by running Steps in sequence, plain
+code where a Pipeline is a machine. Defined once, instantiated per Trigger.
+_Avoid_: script, saga, pipeline
+
+**Workflow instance**:
+One running occurrence of a Workflow, addressed by a workflow id that travels in the
+Envelope's `pipelineId` field under a `workflow:<name>` origin. Memory-only like a
+Pipeline instance: a restart abandons it and a human re-triggers.
+
+**Step**:
+One `execute` call in a Workflow handler: a Run of the reserved `orchid.workflow.step`
+System task, worked by the process it spawns. Its Outcome is the exit code, or the
+process's own `orchid success --data` where a `result` schema says so.
+_Avoid_: stage, action
+
 **Trigger**:
-The Event type whose arrival spawns a new Pipeline instance.
+The Event type whose arrival spawns a new Pipeline or Workflow instance.
 
 ### Periphery
 

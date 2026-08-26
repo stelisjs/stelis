@@ -1,8 +1,8 @@
 // How a task presents wherever it is listed: the fields a listing reads off it,
 // and the command that takes it. Shared by the CLI's lists and the dashboard.
 
+import { ASK_TASK_TYPE } from "../orchidTasks.js";
 import type { TaskStatus } from "./task-fold.js";
-import { isReservedTaskType } from "./task.js";
 
 // The fields the output reads off a task: a `TaskState`, narrowed to what a line
 // of terminal output needs, and so also what survives the trip over HTTP.
@@ -13,9 +13,9 @@ export interface TaskView {
   input: Record<string, unknown>;
 }
 
-// A reserved type is work for a human. An `orchid.ask` is answered, not claimed
-// and worked, so the hint names the command that can take it.
+// An ask is answered rather than claimed and worked. Every other type is
+// claimed, including the reserved ones nobody answers.
 export function commandHint(task: TaskView): string {
-  const command = isReservedTaskType(task.taskType) ? "answer" : "claim";
+  const command = task.taskType === ASK_TASK_TYPE ? "answer" : "claim";
   return `orchid ${command} ${task.taskId}`;
 }

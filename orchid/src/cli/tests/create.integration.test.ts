@@ -100,6 +100,7 @@ test(
       "tasks",
       "tsconfig.json",
       "ui",
+      "workflows",
     ]);
 
     // The template pins the library to the version that scaffolded it, which is

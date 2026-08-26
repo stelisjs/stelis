@@ -40,6 +40,7 @@ describe("loadConfig", () => {
 
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.pipelines).toEqual([]);
+    expect(loaded.config.workflows).toEqual([]);
     expect(loaded.config.sessionConfig).toEqual([]);
     expect(loaded.config.crons).toEqual({});
     expect(loaded.config.port).toBe(DEFAULT_PORT);
@@ -93,6 +94,12 @@ describe("loadConfig", () => {
   test("rejects a task type claimed by two session entries", async () => {
     await expect(loadConfig(fixture("duplicate-session-type"))).rejects.toThrow(
       /task type "review" is claimed by two entries in "sessionConfig"/,
+    );
+  });
+
+  test("rejects two workflows sharing a name", async () => {
+    await expect(loadConfig(fixture("duplicate-workflow"))).rejects.toThrow(
+      /Workflow "issueFlow" .* is defined twice/,
     );
   });
 

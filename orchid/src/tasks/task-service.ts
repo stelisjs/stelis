@@ -2,6 +2,7 @@
 // outcome, dispatching an ask, and the completion sequence. Reads task state from
 // the board, records every transition on the log.
 
+import type { z } from "zod";
 import {
   CompletionValidationError,
   NoPendingTask,
@@ -36,6 +37,9 @@ export interface TaskServiceOptions {
   log: EventLog;
   taskBoard: TaskBoard;
   taskRegistry: TaskDefRegistry;
+  // Consulted before the task type's own `onSuccess` schema; a task resolving
+  // nothing here validates against that type schema as ever.
+  successSchemaOf?(taskId: string): z.ZodObject | undefined;
   // Where diagnostics go, such as an ask that fails to abandon. Defaults to a
   // no-op.
   warn?: WarningHook;
@@ -117,12 +121,14 @@ export class TaskService {
   // carries the outcome so a wait entered in that window still resolves.
   readonly #completing = new Map<string, TaskOutcome>();
   readonly #waiters = new Map<string, Set<Waiter>>();
+  readonly #successSchemaOf: TaskServiceOptions["successSchemaOf"];
   readonly #warn: WarningHook;
 
   constructor(options: TaskServiceOptions) {
     this.#log = options.log;
     this.#board = options.taskBoard;
     this.#registry = options.taskRegistry;
+    this.#successSchemaOf = options.successSchemaOf;
     this.#warn = options.warn ?? noop;
   }
 
@@ -402,8 +408,13 @@ export class TaskService {
     if (isTerminal(task.status)) throw new TaskAlreadyTerminal(taskId, task.status);
 
     const outcomeDef = this.#outcomeEvent(task, kind === "success" ? "onSuccess" : "onFail");
-    const merged = { ...task.input, ...data };
-    const parsed = outcomeDef.schema.safeParse(merged);
+    // A per-run schema validates what was reported and nothing else: the run's
+    // input is bookkeeping, and merging it in would let a field of it stand in
+    // for a result the worker never reported.
+    const runSchema = kind === "success" ? this.#successSchemaOf?.(taskId) : undefined;
+    const parsed = (runSchema ?? outcomeDef.schema).safeParse(
+      runSchema === undefined ? { ...task.input, ...data } : data,
+    );
     if (!parsed.success) {
       await this.#log.append(
         TaskCompletionRejected.create({ taskId, issues: parsed.error.issues }),
@@ -418,13 +429,16 @@ export class TaskService {
     }
 
     const status = kind === "success" ? "succeeded" : "failed";
+    // Parsed where a run schema shaped it, so a coercion or default reaches the
+    // log and whoever awaits the run, not just the outcome event.
+    const outcome = (runSchema === undefined ? data : parsed.data) as Record<string, unknown>;
     // Mark terminal before the await so a concurrent completion (succeed racing
     // succeed or fail) throws rather than appending a second outcome.
-    this.#completing.set(taskId, { status, data });
+    this.#completing.set(taskId, { status, data: outcome });
     const lifecycle =
       kind === "success"
-        ? TaskSucceeded.create({ taskId, data })
-        : TaskFailed.create({ taskId, data });
+        ? TaskSucceeded.create({ taskId, data: outcome })
+        : TaskFailed.create({ taskId, data: outcome });
     try {
       await this.#log.append([lifecycle, outcomeDef.create(parsed.data)], {
         origin: SERVICE_ORIGIN,
@@ -439,7 +453,7 @@ export class TaskService {
       throw err;
     }
 
-    this.#wakeWaiters(taskId, { status, data });
+    this.#wakeWaiters(taskId, { status, data: outcome });
     await this.#abandonAsks(taskId, status);
     return { pipelineId: task.pipelineId };
   }

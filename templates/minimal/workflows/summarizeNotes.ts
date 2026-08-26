@@ -1,0 +1,30 @@
+import { defineWorkflow, shellQuote } from "event-orchid";
+import { z } from "zod";
+import { NotesSummarized, SummaryRequested } from "../events/events.ts";
+
+// The imperative sibling of a pipeline: plain awaits instead of a machine. The
+// first step has no `result`, so a missing NOTES.md fails the workflow on the
+// exit code, before an agent is spawned.
+export const summarizeNotes = defineWorkflow({
+  name: "summarizeNotes",
+  trigger: SummaryRequested,
+  handler: async (_requested, { execute, emit }) => {
+    await execute({ command: "test -s NOTES.md" });
+
+    const prompt = (taskId: string) => `Read NOTES.md and summarize it in one sentence.
+
+When the summary is written:
+  orchid success --task ${taskId} --data '{"summary": "…"}'
+If it cannot be done:
+  orchid fail --task ${taskId} --data '{"reason": "…"}'`;
+
+    const summarized = await execute({
+      command: ({ taskId }) =>
+        `claude --session-id ${taskId} ${shellQuote(prompt(taskId))} ` +
+        `--allowedTools "Read,Bash(orchid:*)" --permission-mode dontAsk`,
+      result: { summary: z.string() },
+    });
+
+    await emit(NotesSummarized.create({ summary: summarized.summary }));
+  },
+});
