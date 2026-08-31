@@ -9,13 +9,13 @@ stelis/test/fixtures/ui-project/node_modules/*
 # through a link to the directory this package ships.
 !stelis/test/fixtures/dashboard-project/node_modules/
 stelis/test/fixtures/dashboard-project/node_modules/*
-!stelis/test/fixtures/dashboard-project/node_modules/event-stelis/
+!stelis/test/fixtures/dashboard-project/node_modules/stelisjs/
 # And for a template, which is a project outside this package's boundary: the link
 # is how it resolves the library it is typechecked against. `stelis create` leaves
 # it behind.
 !templates/*/node_modules/
 templates/*/node_modules/*
-!templates/*/node_modules/event-stelis
+!templates/*/node_modules/stelisjs
 dist/
 .changes/
 .stelis/

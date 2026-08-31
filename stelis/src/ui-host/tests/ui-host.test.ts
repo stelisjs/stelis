@@ -23,7 +23,7 @@ describe("resolveUiEntrypoint", () => {
   // The dashboard's own entrypoint: the name a UI is served under is the last
   // segment, not the package.
   test("names a package subdirectory after the subdirectory", () => {
-    expect(resolveUiEntrypoint("event-stelis/dashboard", projectDir).appName).toBe("dashboard");
+    expect(resolveUiEntrypoint("stelisjs/dashboard", projectDir).appName).toBe("dashboard");
   });
 
   test("reports a path that is not there without throwing", () => {

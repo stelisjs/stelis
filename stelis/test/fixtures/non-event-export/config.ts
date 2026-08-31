@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { event, type StelisConfig } from "event-stelis";
+import { event, type StelisConfig } from "stelisjs";
 
 const comment = z.object({ id: z.string() });
 const CommentsAdded = event("CommentsAdded", z.object({ comments: z.array(comment) }));

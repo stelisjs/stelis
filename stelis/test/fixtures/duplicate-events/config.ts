@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { event, type StelisConfig } from "event-stelis";
+import { event, type StelisConfig } from "stelisjs";
 
 const Placed = event("OrderPlaced", z.object({ orderId: z.string() }));
 const PlacedAgain = event("OrderPlaced", z.object({ id: z.string() }));

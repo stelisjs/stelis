@@ -17,7 +17,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { useStelisClient, type TaskState } from "event-stelis/react";
+import { useStelisClient, type TaskState } from "stelisjs/react";
 import { reason, type CronHealth } from "./api.ts";
 import {
   listedTasks,

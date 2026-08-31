@@ -7,7 +7,7 @@
 // contract, and the modules that produce them are server-only.
 
 import { useEffect, useState } from "react";
-import { useStelisClient } from "event-stelis/react";
+import { useStelisClient } from "stelisjs/react";
 
 export interface OrphanedOutcome {
   eventId: string;

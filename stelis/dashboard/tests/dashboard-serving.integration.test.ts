@@ -1,4 +1,4 @@
-// The dashboard as a project declares it: `{ entrypoint: "event-stelis/dashboard" }`
+// The dashboard as a project declares it: `{ entrypoint: "stelisjs/dashboard" }`
 // resolved out of `node_modules` and served by a spawned `stelis start`, through
 // the same path as any other UI. What matters here is what a browser would get,
 // so every assertion is an HTTP request.
@@ -56,7 +56,7 @@ test("its module graph resolves through the package tree", async () => {
   expect(entry.body).toContain(`http://localhost:${cli.port}`);
   expect(entry.body).toContain('"dashboard"');
 
-  // `event-stelis/react` is the client of the stelis that is serving, and React
+  // `stelisjs/react` is the client of the stelis that is serving, and React
   // comes from that package's own tree; the project depends on neither.
   const client = entry.body.match(/["']([^"']*dist\/react\/index\.js[^"']*)["']/)?.[1];
   expect(client, entry.body).toBeDefined();

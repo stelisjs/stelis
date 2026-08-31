@@ -18,7 +18,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { plainText, type TaskState } from "event-stelis/react";
+import { plainText, type TaskState } from "stelisjs/react";
 import { useSnapshot, useTaskLog, type TaskLogSummary } from "./api.ts";
 import type { DashboardState } from "./fold.ts";
 import { DataTable, useOneExpanded } from "./table.tsx";

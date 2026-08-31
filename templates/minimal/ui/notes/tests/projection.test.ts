@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { TaskDispatched, TaskSucceeded, type Envelope } from "event-stelis/react";
-import { testLog } from "event-stelis/testing";
+import { TaskDispatched, TaskSucceeded, type Envelope } from "stelisjs/react";
+import { testLog } from "stelisjs/testing";
 import { Tick } from "../../../events/events.ts";
 import { initial, notes } from "../projection.ts";
 

@@ -89,7 +89,7 @@ test("resolves a package-shipped UI's imports through the package tree", async (
   expect(entry.status).toBe(200);
   expect(entry.body).toContain('"demo-ui"');
 
-  // `event-stelis/react` resolves to the client of the stelis that is serving,
+  // `stelisjs/react` resolves to the client of the stelis that is serving,
   // and `react` to the copy in its dependency tree. Neither is a dependency of
   // the fixture project, and the app lives inside `node_modules`.
   const client = entry.body.match(/["']([^"']*dist\/react\/index\.js[^"']*)["']/)?.[1];

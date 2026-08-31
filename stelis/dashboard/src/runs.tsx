@@ -22,7 +22,7 @@ import {
   SessionTerminal,
   useStelisClient,
   type TaskState,
-} from "event-stelis/react";
+} from "stelisjs/react";
 import { failure, reason, useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
 import { eventCountsByTask, listedTasks, type DashboardState } from "./fold.ts";
 import { LogText } from "./logs.tsx";

@@ -20,7 +20,7 @@ import type { ViteDevServer } from "vite";
 export interface UiEntry {
   port: number;
   // A path relative to the project (`./ui/issues`), or a directory inside an
-  // installed package (`event-stelis/dashboard`). Either way it must contain an
+  // installed package (`stelisjs/dashboard`). Either way it must contain an
   // `index.html`.
   entrypoint: string;
 }
@@ -29,7 +29,7 @@ export interface UiEntry {
 // can reach on disk.
 const HOST = "127.0.0.1";
 
-// The event-stelis package root, from `<root>/stelis/dist/ui-host/ui-host.js`. A
+// The stelis package root, from `<root>/stelis/dist/ui-host/ui-host.js`. A
 // package-shipped UI imports the React client from here, and its dependencies
 // live in this package's own tree rather than the project's.
 const STELIS_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -191,10 +191,10 @@ export class UiHost {
         fs: { allow: [root, this.#options.projectRoot, STELIS_ROOT] },
       },
       resolve: {
-        // `event-stelis/react` must be the client of the stelis that is serving,
+        // `stelisjs/react` must be the client of the stelis that is serving,
         // whatever the project's `node_modules` layout would otherwise resolve:
         // a UI shipped inside the package has no project dependency on it at all.
-        alias: { "event-stelis/react": fileURLToPath(REACT_CLIENT) },
+        alias: { "stelisjs/react": fileURLToPath(REACT_CLIENT) },
         // The app and the package may each reach a React of their own; two copies
         // in one graph break every hook.
         dedupe: ["react", "react-dom"],
@@ -267,7 +267,7 @@ export function resolveUiEntrypoint(
   return { appName, root };
 }
 
-// The last segment of the entrypoint: `./ui/issues` and `event-stelis/dashboard`
+// The last segment of the entrypoint: `./ui/issues` and `stelisjs/dashboard`
 // name themselves `issues` and `dashboard`.
 function appNameOf(entrypoint: string): string {
   const segments = entrypoint.split(/[/\\]/).filter((segment) => segment !== "" && segment !== ".");

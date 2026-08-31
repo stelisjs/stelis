@@ -109,8 +109,8 @@ test(
     const pkg = JSON.parse(await readFile(manifest, "utf8")) as {
       dependencies: Record<string, string>;
     };
-    expect(pkg.dependencies["event-stelis"]).toBeDefined();
-    pkg.dependencies["event-stelis"] = `file:${tarball}`;
+    expect(pkg.dependencies["stelisjs"]).toBeDefined();
+    pkg.dependencies["stelisjs"] = `file:${tarball}`;
     await writeFile(manifest, JSON.stringify(pkg, null, 2));
 
     // Ports the developer's own `stelis start` may already hold are no use to a
@@ -125,12 +125,12 @@ test(
     expect(projectInstall.code, projectInstall.output).toBe(0);
 
     // The template's own suite, folding its projection, and the first thing to
-    // resolve `event-stelis/testing` out of the tarball rather than the repo.
+    // resolve `stelisjs/testing` out of the tarball rather than the repo.
     const tested = await runProcess("pnpm", ["test"], { cwd: project });
     expect(tested.code, tested.output).toBe(0);
     expect(tested.output).toContain("projection.test.ts");
 
-    const projectStelis = join(project, "node_modules", ".bin", "stelis");
+    const projectStelis = join(project, "node_modules", ".bin", "stelisjs");
     // The template's `sessionConfig` claims the task and then runs `claude`;
     // the stub stands in for the binary, and the sleep keeps the session alive for
     // the whole smoke test.

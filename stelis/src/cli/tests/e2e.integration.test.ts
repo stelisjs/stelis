@@ -75,7 +75,7 @@ beforeAll(async () => {
     template: "dev-workflow",
     tarball,
   });
-  projectStelis = join(project, "node_modules", ".bin", "stelis");
+  projectStelis = join(project, "node_modules", ".bin", "stelisjs");
 }, SETUP_TIMEOUT_MS);
 
 afterEach(async () => {
@@ -368,7 +368,7 @@ describe("integration: the packed package, end to end", () => {
     ]);
 
     const manifest = JSON.parse(
-      await readFile(join(project, "node_modules", "event-stelis", "package.json"), "utf8"),
+      await readFile(join(project, "node_modules", "stelisjs", "package.json"), "utf8"),
     ) as { engines: { node: string }; version: string };
     expect(manifest.engines.node).toBe(">=24");
 
@@ -380,10 +380,10 @@ describe("integration: the packed package, end to end", () => {
       [
         "--input-type=module",
         "-e",
-        `await import("event-stelis");
-         const { event } = await import("event-stelis/events");
-         if (typeof event !== "function") throw new Error("event-stelis/events has no event()");
-         for (const entry of ["event-stelis/react", "event-stelis/dashboard"]) {
+        `await import("stelisjs");
+         const { event } = await import("stelisjs/events");
+         if (typeof event !== "function") throw new Error("stelisjs/events has no event()");
+         for (const entry of ["stelisjs/react", "stelisjs/dashboard"]) {
            import.meta.resolve(entry);
          }`,
       ],

@@ -4,7 +4,7 @@
 // dist/index.js — and loads a fixture project's config.ts through it,
 // proving the whole `stelis start` load path works under native Node type
 // stripping rather than vitest's transpilation.
-import { loadConfig } from "event-stelis";
+import { loadConfig } from "stelisjs";
 
 const [dir] = process.argv.slice(2);
 const loaded = await loadConfig(dir);

@@ -3,7 +3,7 @@
 // `fold.ts`; no panel opens a connection of its own.
 
 import { useMemo, useState } from "react";
-import { useProjection } from "event-stelis/react";
+import { useProjection } from "stelisjs/react";
 import {
   emptyDashboard,
   foldDashboard,

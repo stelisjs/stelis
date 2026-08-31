@@ -1,5 +1,5 @@
 {
-  "name": "event-stelis",
+  "name": "stelisjs",
   "version": "0.1.0",
   "description": "General-purpose event-sourcing orchestration framework",
   "type": "module",

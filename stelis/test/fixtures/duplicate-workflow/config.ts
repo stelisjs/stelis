@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineWorkflow, event, type StelisConfig } from "event-stelis";
+import { defineWorkflow, event, type StelisConfig } from "stelisjs";
 
 const Ping = event("Ping", z.object({ at: z.number() }));
 

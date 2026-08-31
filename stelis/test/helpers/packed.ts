@@ -46,7 +46,7 @@ export async function installStelis(host: string, tarball: string): Promise<stri
     cwd: host,
   });
   if (code !== 0) throw new Error(`installing ${tarball} failed:\n${output}`);
-  return join(host, "node_modules", ".bin", "stelis");
+  return join(host, "node_modules", ".bin", "stelisjs");
 }
 
 export interface ScaffoldOptions {
@@ -79,7 +79,7 @@ export async function scaffoldProject(options: ScaffoldOptions): Promise<string>
   const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
     dependencies: Record<string, string>;
   };
-  manifest.dependencies["event-stelis"] = `file:${options.tarball}`;
+  manifest.dependencies["stelisjs"] = `file:${options.tarball}`;
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
 
   const configPath = join(project, "config.ts");

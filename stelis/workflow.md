@@ -1,7 +1,7 @@
 # stelis, idea revised
 
 we are creating a library + cli tool + templates. it is called "stelis"
-(npm package: `event-stelis`, cli binary: `stelis`; TypeScript config/pipelines run on node's
+(npm package: `stelisjs`, cli binary: `stelis`; TypeScript config/pipelines run on node's
 native TypeScript support (Node >= 24), no tsx/loaders, or write a plain `config.js`).
 
 stelis is a general-purpose event-sourcing orchestration framework. the core knows nothing
@@ -44,7 +44,7 @@ README.md
 
 ```ts
 // config.ts, a plain object with no wrapper function
-import type { StelisConfig } from "event-stelis";
+import type { StelisConfig } from "stelisjs";
 import * as events from "./events/events.ts";
 import * as tasks from "./tasks/tasks.ts";
 import { finishBranch } from "./pipelines/finishBranch.ts";
@@ -58,7 +58,7 @@ export default {
   pipelines: [finishBranch],
   feeders: [githubWatcher],
   ui: [
-    { port: 1235, entrypoint: "event-stelis/dashboard" }, // dashboard: a ui from the npm package
+    { port: 1235, entrypoint: "stelisjs/dashboard" }, // dashboard: a ui from the npm package
     { port: 1236, entrypoint: "./ui/issues" },            // a ui from this repo
   ],                                                      // all served in-process (vite middleware)
 } satisfies StelisConfig;
@@ -75,7 +75,7 @@ always framework-stamped; the lineage fields (`causationId`/`correlationId`/`pip
 
 ```ts
 // events/events.ts
-import { event } from "event-stelis";
+import { event } from "stelisjs";
 import { z } from "zod";
 
 export const IssueReady = event("IssueReady", z.object({
@@ -121,7 +121,7 @@ session a human launched) completes it through the cli.
 
 ```ts
 // tasks/tasks.ts
-import { task } from "event-stelis";
+import { task } from "stelisjs";
 import { z } from "zod";
 import { AgentSessionStopped, AgentSessionFailed,
          BranchRebased, BranchImplemented, LintPassed, LintFailed } from "../events/events.ts";
@@ -276,7 +276,7 @@ name, payload spread in).
 
 ```ts
 // pipelines/finishBranch.ts
-import { definePipeline } from "event-stelis";
+import { definePipeline } from "stelisjs";
 import { BranchImplemented } from "../events/events.ts";
 
 export const finishBranch = definePipeline({
@@ -374,7 +374,7 @@ a feeder brings the outside world onto the bus. imperative contract, and it gets
 
 ```ts
 // feeders/githubWatcher.ts
-import { defineFeeder } from "event-stelis";
+import { defineFeeder } from "stelisjs";
 import { IssueReady } from "../events/events.ts";
 
 export const githubWatcher = defineFeeder({
@@ -413,7 +413,7 @@ reducer. the write side is a generic, schema-validated emit.
 
 ```tsx
 // ui/issues/src/App.tsx
-import { useProjection, useStelis } from "event-stelis/react";
+import { useProjection, useStelis } from "stelisjs/react";
 
 // open questions are just pending asks, a task type like any other, so the same
 // task events that drive the board also drive the question list.
@@ -449,7 +449,7 @@ stelis down; ui code itself runs in the browser). undeclared uis run themselves 
 plain vite against `VITE_STELIS_URL` (default `http://localhost:1234`).
 
 the dashboard is a ui like any other: it's a `ui` entry in config whose
-entrypoint is a package specifier (`event-stelis/dashboard`, shipped as source) instead
+entrypoint is a package specifier (`stelisjs/dashboard`, shipped as source) instead
 of a relative path. no special-casing anywhere: delete the line and there's no
 dashboard, change the port by editing the entry. it shows the task board (claim commands,
 copyable prompts, answer boxes), pipeline instances with their current machine state,

@@ -1,7 +1,7 @@
 // The wire every client outside the server shares: the error envelope a
 // rejection carries, and the JSON request that turns one into a throw.
 //
-// Bundled into the browser through `event-stelis/react`, so nothing here may
+// Bundled into the browser through `stelisjs/react`, so nothing here may
 // depend on Node.
 
 import type { Envelope } from "../event-store/event.js";

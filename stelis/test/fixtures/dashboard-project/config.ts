@@ -3,7 +3,7 @@
 // takes the entry away again, which is the other thing the tests boot: a project
 // that declares no dashboard has no dashboard and no complaint about it.
 import { z } from "zod";
-import { event, type StelisConfig } from "event-stelis";
+import { event, type StelisConfig } from "stelisjs";
 
 const IssueReady = event("IssueReady", z.object({ number: z.number() }));
 
@@ -13,5 +13,5 @@ export default {
   events: { IssueReady },
   ui: process.env.STELIS_NO_DASHBOARD
     ? []
-    : [{ port: 0, entrypoint: "event-stelis/dashboard" }],
+    : [{ port: 0, entrypoint: "stelisjs/dashboard" }],
 } satisfies StelisConfig;

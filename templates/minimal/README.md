@@ -1,6 +1,6 @@
 # {{name}}
 
-An [stelis](https://www.npmjs.com/package/event-stelis) project: a cron script for a
+An [stelis](https://www.npmjs.com/package/stelis) project: a cron script for a
 clock, a two-state pipeline, a two-step workflow, one task worked in its own agent
 session, and a small UI that can also drive the loop by hand. Nothing external is needed
 beyond Postgres and Node >= 24.

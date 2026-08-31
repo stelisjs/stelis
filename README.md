@@ -1,4 +1,4 @@
-# event-stelis
+# stelis
 
 A general-purpose event-sourcing orchestration framework. One append-only log of
 events in Postgres, state machines that react to them by dispatching work, and a CLI
@@ -35,17 +35,17 @@ privileged access.
 
 ## Install
 
-The package is `event-stelis`; the command it installs is `stelis`.
+The package is `stelisjs`; the command it installs is `stelis`.
 
 ```bash
-npm install -g event-stelis     # or: pnpm add -g event-stelis
+npm install -g stelisjs     # or: pnpm add -g stelisjs
 stelis --version
 ```
 
 Install it globally. Scaffolding happens before a project exists, and the agent-facing
 commands (`stelis claim`, `stelis success`, …) run from the checkout the work is in rather
 than from the project directory, so both need `stelis` on your PATH. A scaffolded
-project also depends on `event-stelis`, so `pnpm stelis …` inside it runs that project's
+project also depends on `stelisjs`, so `pnpm stelis …` inside it runs that project's
 pinned version; when the two disagree, the project's is the one that matches its `config.ts`.
 
 ## Quickstart
@@ -76,33 +76,33 @@ names decides whether it can be bundled:
 
 | Import                   | Runs                | Holds                                                        |
 | ------------------------ | ------------------- | ------------------------------------------------------------ |
-| `event-stelis`           | Node only           | the server, event store, config loader, `emit` / `readEvents` |
-| `event-stelis/events`    | anywhere            | `event()`, `EventDef`, `Envelope`, the registry's own import |
-| `event-stelis/react`     | browser             | `useProjection`, `useStelis`, `SessionTerminal`, and the system event definitions a UI folds |
-| `event-stelis/testing`   | anywhere            | `testLog()`, for folding a projection in a test               |
-| `event-stelis/dashboard` | browser             | the built-in UI, named as a `ui` entrypoint                   |
+| `stelisjs`           | Node only           | the server, event store, config loader, `emit` / `readEvents` |
+| `stelisjs/events`    | anywhere            | `event()`, `EventDef`, `Envelope`, the registry's own import |
+| `stelisjs/react`     | browser             | `useProjection`, `useStelis`, `SessionTerminal`, and the system event definitions a UI folds |
+| `stelisjs/testing`   | anywhere            | `testLog()`, for folding a projection in a test               |
+| `stelisjs/dashboard` | browser             | the built-in UI, named as a `ui` entrypoint                   |
 
-`event-stelis` is the one to keep out of a UI: it reaches express, `ws` and `node:*`, and a
+`stelisjs` is the one to keep out of a UI: it reaches express, `ws` and `node:*`, and a
 bundler asked for it pulls the whole server in behind the one name you wanted. Everything a
 browser needs is under one of the other entries, and a test walks the emitted import graph of
-`event-stelis/react` to keep it that way. A server-only module reaching it fails this
+`stelisjs/react` to keep it that way. A server-only module reaching it fails this
 package's own build rather than your page.
 
-Two that surprise. The system event definitions come from `event-stelis/react`, because the
+Two that surprise. The system event definitions come from `stelisjs/react`, because the
 root barrel that also exports them cannot be bundled. Those are `TaskDispatched`,
 `TaskSucceeded` and the rest a UI folds beside its own events. And `emit`, `emitAll` and
 `readEvents` are Node only despite being `fetch` wrappers: a script uses them, a page uses
 `useStelis` and `useProjection`.
 
 A project's own `events/events.ts` is imported by both halves, `config.ts` under Node and a
-projection in the browser, which is why it imports `event-stelis/events` and nothing heavier.
+projection in the browser, which is why it imports `stelisjs/events` and nothing heavier.
 
 ## config.ts
 
 Everything a project declares, in one plain object:
 
 ```ts
-import type { StelisConfig } from "event-stelis";
+import type { StelisConfig } from "stelisjs";
 
 export default {
   port: 1234,
@@ -120,7 +120,7 @@ export default {
     { types: ["implement", "review"], cwd: "../the-repo", maxConcurrent: 3 },
   ],
   ui: [
-    { port: 1235, entrypoint: "event-stelis/dashboard" },
+    { port: 1235, entrypoint: "stelisjs/dashboard" },
     { port: 1236, entrypoint: "./ui/issues" },
   ],
 } satisfies StelisConfig;
@@ -143,7 +143,7 @@ or writes the log derives from it: pipelines and scripts under Node, projections
 browser.
 
 ```ts
-import { event } from "event-stelis/events";
+import { event } from "stelisjs/events";
 import { z } from "zod";
 
 export const Tick = event("Tick", z.object({ n: z.number() }));
@@ -153,7 +153,7 @@ export const Tick = event("Tick", z.object({ n: z.number() }));
 and every one of them must come from `event()`. Two events sharing a sub-schema keep it a
 private const and export only its `z.infer` type.
 
-The import is [`event-stelis/events`](#what-runs-where) because this file has two kinds of
+The import is [`stelisjs/events`](#what-runs-where) because this file has two kinds of
 consumer: `config.ts` under Node, and any UI that folds the stream.
 
 A projection folds with the definitions themselves. `is` narrows an envelope to its payload
@@ -236,7 +236,7 @@ command: (task) =>
   `claude -p ${shellQuote(task.prompt)} --allowedTools "Read,Edit,Write,Bash(stelis:*)"`,
 ```
 
-`shellQuote`, exported by `event-stelis`, makes a value one shell word, which a prompt has
+`shellQuote`, exported by `stelisjs`, makes a value one shell word, which a prompt has
 to be. A prompt is prose, with quotes and newlines in it. A command that wants the task
 marked as being worked claims first: `stelis claim ${task.taskId} > /dev/null && claude -p …`.
 Nothing else claims for it.
@@ -322,7 +322,7 @@ because the index is capped at 200 tasks, so a filter has to reach the whole tab
 
 A terminal in the dashboard is always a live PTY, something to type into. A recording never
 is. It is a table's contents, shown as text. `plainText`, exported from
-`event-stelis/react`, does that flattening, and a UI of your own can use it on
+`stelisjs/react`, does that flattening, and a UI of your own can use it on
 `GET /api/tasks/:id/logs` the same way: escape sequences dropped and carriage-return
 overwrites resolved, so a session's spinner reads as `100%` rather than as forty frames of
 nothing. The stored chunks are untouched, and `stelis logs` without `--plain` hands them
@@ -507,7 +507,7 @@ Anything outside the server reaches the log through three functions rather than 
 `fetch`. That covers a cron entry's script, a git hook, a one-off:
 
 ```ts
-import { emit, readEvents } from "event-stelis";
+import { emit, readEvents } from "stelisjs";
 import { Tick } from "../events/events.ts";
 
 const ticks = await readEvents(Tick); // payload is typed { n: number }
@@ -604,12 +604,12 @@ none of those, and its progress lives in memory nothing else can read.
 A projection is a pure function of the log, so testing one stands nothing up: hand it
 envelopes, assert on the state. No server, no DOM, no fixtures. The one piece of ceremony
 is the envelope itself. A projection reads `type`, `payload` and the odd `correlationId`,
-while the rest of an `Envelope` is what the server stamps, and `event-stelis/testing`
+while the rest of an `Envelope` is what the server stamps, and `stelisjs/testing`
 fills that in.
 
 ```ts
-import { TaskDispatched } from "event-stelis/react";
-import { testLog } from "event-stelis/testing";
+import { TaskDispatched } from "stelisjs/react";
+import { testLog } from "stelisjs/testing";
 import { Tick } from "../../../events/events.ts";
 import { initial, notes } from "../projection.ts";
 
@@ -647,7 +647,7 @@ The terminal behind a task is not the dashboard's to keep. A project's own `ui` 
 renders the same component:
 
 ```tsx
-import { SessionTerminal, type TaskState } from "event-stelis/react";
+import { SessionTerminal, type TaskState } from "stelisjs/react";
 
 function Work({ task }: { task: TaskState }) {
   return task.claimedBy?.startsWith("session:") ? (

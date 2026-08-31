@@ -1,4 +1,4 @@
-import { shellQuote, type StelisConfig } from "event-stelis";
+import { shellQuote, type StelisConfig } from "stelisjs";
 import * as events from "./events/events.ts";
 import * as tasks from "./tasks/tasks.ts";
 import { noteOnTick } from "./pipelines/noteOnTick.ts";
@@ -26,7 +26,7 @@ export default {
     },
   ],
   ui: [
-    { port: 1235, entrypoint: "event-stelis/dashboard" },
+    { port: 1235, entrypoint: "stelisjs/dashboard" },
     { port: 1236, entrypoint: "./ui/notes" },
   ],
 } satisfies StelisConfig;

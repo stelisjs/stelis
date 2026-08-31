@@ -1,6 +1,6 @@
 // Task state as a fold over the lifecycle events; there is no tasks table. The
 // pure fold and nothing else: the live board that replays it lives beside this
-// file, and a browser folding the same log through `event-stelis/react` loads
+// file, and a browser folding the same log through `stelisjs/react` loads
 // this module alone.
 
 import type { Envelope } from "../event-store/event.js";

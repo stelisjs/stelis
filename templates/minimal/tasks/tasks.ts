@@ -1,4 +1,4 @@
-import { task } from "event-stelis";
+import { task } from "stelisjs";
 import { z } from "zod";
 import { NoteAppended, NoteFailed } from "../events/events.ts";
 

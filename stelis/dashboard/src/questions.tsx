@@ -8,7 +8,7 @@
 // asker does not have to restate it.
 
 import { useState } from "react";
-import { useStelis } from "event-stelis/react";
+import { useStelis } from "stelisjs/react";
 import { asksFor, type Ask, type DashboardState } from "./fold.ts";
 import { reason, useTaskPrompt } from "./api.ts";
 

@@ -9,7 +9,7 @@ import {
   TaskSucceeded,
   type Envelope,
   type PendingEvent,
-} from "event-stelis/react";
+} from "stelisjs/react";
 import {
   asksFor,
   eventCountsByTask,

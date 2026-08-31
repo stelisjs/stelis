@@ -35,7 +35,7 @@ export interface StelisConfig {
   // one runs.
   sessionConfig?: SessionConfig[];
   // The UIs `stelis start` serves, each on its own port. The dashboard is one of
-  // these and nothing more: `{ port: 1235, entrypoint: "event-stelis/dashboard" }`.
+  // these and nothing more: `{ port: 1235, entrypoint: "stelisjs/dashboard" }`.
   ui?: UiEntry[];
 }
 
@@ -283,22 +283,22 @@ export function assertSingleStelisCopy(dir: string): void {
   if (project === undefined || project === realpathSync(STELIS_ROOT)) return;
 
   throw new ConfigError(
-    `This project imports its own copy of event-stelis, and the \`stelis\` running here ` +
+    `This project imports its own copy of stelis, and the \`stelis\` running here ` +
       `is a different one:\n` +
       `  the project's:  ${project}\n` +
       `  this command's: ${STELIS_ROOT}\n` +
       `A project's pipelines and the runtime that starts them have to be the same copy. ` +
-      `Run the project's own CLI, \`pnpm stelis\` or \`npx stelis\`, or drop the ` +
+      `Run the project's own CLI, \`pnpm stelis\` or \`npx stelisjs\`, or drop the ` +
       `dependency and use a global install alone.`,
   );
 }
 
-// The copy a bare `event-stelis` import resolves to from `dir`, found the way Node
-// finds it: the nearest `node_modules/event-stelis` at or above it.
+// The copy a bare `stelisjs` import resolves to from `dir`, found the way Node
+// finds it: the nearest `node_modules/stelisjs` at or above it.
 function projectStelisRoot(dir: string): string | undefined {
   let at = resolve(dir);
   for (;;) {
-    const candidate = join(at, "node_modules", "event-stelis");
+    const candidate = join(at, "node_modules", "stelisjs");
     if (existsSync(join(candidate, "package.json"))) return realpathSync(candidate);
     const parent = dirname(at);
     if (parent === at) return undefined;

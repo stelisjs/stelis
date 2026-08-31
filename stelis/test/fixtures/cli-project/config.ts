@@ -2,7 +2,7 @@
 // environment so the test can bind an ephemeral port and point at its own
 // Postgres.
 import { z } from "zod";
-import { event, task, type StelisConfig } from "event-stelis";
+import { event, task, type StelisConfig } from "stelisjs";
 
 const BranchRebased = event(
   "BranchRebased",

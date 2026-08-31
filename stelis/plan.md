@@ -25,8 +25,8 @@ HTTP API using the same contract.
 
 ## 2. Repo and packaging
 
-- One repo, one npm package: `event-stelis`, verified available, with `eventstelis` blocked
-  for others by npm punctuation rules. The CLI binary is `stelis`, and the product is
+- One repo, one npm package: `stelisjs` (npm's similarity rules block bare `stelis`
+  against `stylis`/`stylus`). The CLI binary is `stelis`, and the product is
   informally called "stelis".
 - Library exports and CLI bin in the same package, the Vite model. Users install as a
   devDependency and run via `pnpm stelis …` or `npx`.
@@ -234,7 +234,7 @@ export const githubWatcher = defineFeeder({
 
 - **Read path: client-side projection.** The server exposes the log as one SSE firehose,
   history from position 0 and then live. React apps fold it with a pure reducer,
-  `useProjection(reducer, init)` from `event-stelis/react`.
+  `useProjection(reducer, init)` from `stelisjs/react`.
 - **Write path: generic emit.** `POST /api/events` accepts any event whose type is in the
   registry and whose payload validates; `useStelis().emit(...)` wraps it. Events are
   origin-tagged, `origin: "ui:issues"`. No auth in v0, being a localhost tool.
@@ -244,9 +244,9 @@ export const githubWatcher = defineFeeder({
   browser. Undeclared UIs run standalone with their own Vite, pointing at the server via
   `VITE_STELIS_URL`, default `http://localhost:1234`.
 - **The dashboard is a UI like any other**, literally a `ui` config entry. No special
-  `dashboard` key: `{ port: 1235, entrypoint: "event-stelis/dashboard" }`. Entrypoints are
+  `dashboard` key: `{ port: 1235, entrypoint: "stelisjs/dashboard" }`. Entrypoints are
   resolved as package specifiers (into `node_modules`) or relative paths (into the repo) by one shared
-  serving path; the dashboard ships as source in the `event-stelis` package with its deps
+  serving path; the dashboard ships as source in the `stelisjs` package with its deps
   declared there. No publish-time build step. Templates include the entry by default; delete
   the line to run without it. Views: task board (claim commands, copyable prompts, answer
   boxes), pipeline instances with current machine state, feeder health, live event log. It
@@ -257,7 +257,7 @@ export const githubWatcher = defineFeeder({
 Plain object, no wrapper function:
 
 ```ts
-import type { StelisConfig } from "event-stelis";
+import type { StelisConfig } from "stelisjs";
 
 export default {
   port: 1234,
@@ -269,7 +269,7 @@ export default {
   pipelines: [finishBranch],
   feeders: [githubWatcher],
   ui: [
-    { port: 1235, entrypoint: "event-stelis/dashboard" }, // the dashboard is just a ui entry
+    { port: 1235, entrypoint: "stelisjs/dashboard" }, // the dashboard is just a ui entry
     { port: 1236, entrypoint: "./ui/issues" },
   ],
 } satisfies StelisConfig;
@@ -356,9 +356,9 @@ pipeline restart recovery, softened later by §7's lifecycle events · auth on t
 4. **HTTP + CLI**: server, SSE firehose, generic emit endpoint, agent commands
    (claim/ask/wait/success/fail/answer/tasks), blocking-ask long-poll.
 5. **Feeders**: `defineFeeder`, in-process hosting, standalone runner (HTTP context).
-6. **Client and dashboard**: `event-stelis/react` with `useProjection` and `useStelis`,
+6. **Client and dashboard**: `stelisjs/react` with `useProjection` and `useStelis`,
    in-process Vite serving of config-declared UIs, and the dashboard as a package-shipped UI
-   entrypoint, `event-stelis/dashboard`, on the same path.
+   entrypoint, `stelisjs/dashboard`, on the same path.
 7. **Create and templates**: scaffolding, `minimal`, `dev-workflow`.
-8. **Polish**: docs, README golden paths, npm publish, and in parallel a file adoption
-   request for the abandoned `stelis` name; renaming later is cheap at 0.x.
+8. **Polish**: docs, README golden paths, npm publish as `stelisjs`; renaming later is
+   cheap at 0.x.

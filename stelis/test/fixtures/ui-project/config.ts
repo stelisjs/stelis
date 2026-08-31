@@ -2,7 +2,7 @@
 // shipped inside an installed package, one pointing nowhere. Ports are 0 so the
 // test reads the bound ones out of the startup summary.
 import { z } from "zod";
-import { event, type StelisConfig } from "event-stelis";
+import { event, type StelisConfig } from "stelisjs";
 
 const ItemAdded = event("ItemAdded", z.object({ name: z.string() }));
 

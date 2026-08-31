@@ -54,14 +54,14 @@ describe("stelis create", () => {
       dependencies: Record<string, string>;
     };
     expect(pkg.name).toBe("demo");
-    expect(pkg.dependencies["event-stelis"]).toBe(stelisVersion);
+    expect(pkg.dependencies["stelisjs"]).toBe(stelisVersion);
     expect(await read("demo", "README.md")).toContain("# demo");
   });
 
   test("leaves the repo's own link to the library behind", async () => {
     await create("demo", {}, cwd);
 
-    await expect(read("demo", join("node_modules", "event-stelis", "package.json"))).rejects.toThrow();
+    await expect(read("demo", join("node_modules", "stelisjs", "package.json"))).rejects.toThrow();
   });
 
   test("prints the next steps", async () => {

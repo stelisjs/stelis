@@ -130,7 +130,7 @@ describe("type inference", () => {
   });
 });
 
-// This module is the `event-stelis/events` entry point, which a project's registry
+// This module is the `stelisjs/events` entry point, which a project's registry
 // imports and a browser therefore bundles.
 describe("the events entry point", () => {
   test("package.json exports this module", async () => {

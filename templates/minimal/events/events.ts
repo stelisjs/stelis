@@ -1,4 +1,4 @@
-import { event } from "event-stelis/events";
+import { event } from "stelisjs/events";
 import { z } from "zod";
 
 export const Tick = event("Tick", z.object({ n: z.number() }));

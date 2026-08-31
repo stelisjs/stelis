@@ -1,4 +1,4 @@
-import { defineWorkflow, shellQuote } from "event-stelis";
+import { defineWorkflow, shellQuote } from "stelisjs";
 import { z } from "zod";
 import { NotesSummarized, SummaryRequested } from "../events/events.ts";
 

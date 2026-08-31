@@ -1,4 +1,4 @@
-import type { StelisConfig } from "event-stelis";
+import type { StelisConfig } from "stelisjs";
 
 export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",

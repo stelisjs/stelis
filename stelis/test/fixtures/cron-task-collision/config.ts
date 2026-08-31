@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { event, task, type StelisConfig } from "event-stelis";
+import { event, task, type StelisConfig } from "stelisjs";
 
 const Ping = event("Ping", z.object({ at: z.number() }));
 const Reviewed = event("Reviewed", z.object({ ok: z.boolean() }));

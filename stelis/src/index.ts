@@ -1,4 +1,4 @@
-// Public API barrel for `event-stelis`.
+// Public API barrel for `stelis`.
 export {
   event,
   buildEventRegistry,

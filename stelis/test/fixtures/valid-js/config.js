@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { event } from "event-stelis";
+import { event } from "stelisjs";
 
 const OrderPlaced = event(
   "OrderPlaced",

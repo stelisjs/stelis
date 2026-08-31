@@ -1,6 +1,6 @@
 // A session entry whose `reopen` is neither a shell string nor a function.
 import { z } from "zod";
-import { event } from "event-stelis";
+import { event } from "stelisjs";
 
 const Ping = event("Ping", z.object({ at: z.number() }));
 

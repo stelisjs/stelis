@@ -2,7 +2,7 @@
 // result (after a rejected attempt), and one consuming it. Port and db come from
 // the environment so the test can bind an ephemeral port and its own Postgres.
 import { z } from "zod";
-import { defineWorkflow, event, type StelisConfig } from "event-stelis";
+import { defineWorkflow, event, type StelisConfig } from "stelisjs";
 
 const IssueAssigned = event("IssueAssigned", z.object({ url: z.string() }));
 const SlowRequested = event("SlowRequested", z.object({}));

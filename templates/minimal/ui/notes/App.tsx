@@ -4,7 +4,7 @@ import {
   useStelis,
   useStelisClient,
   useProjection,
-} from "event-stelis/react";
+} from "stelisjs/react";
 import { Tick } from "../../events/events.ts";
 import { initial, notes } from "./projection.ts";
 

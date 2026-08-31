@@ -25,7 +25,7 @@ const connectionString =
 
 const pool = new Pool({ connectionString });
 
-// A temporary directory outside the repo cannot resolve `event-stelis` by name.
+// A temporary directory outside the repo cannot resolve `stelis` by name.
 const packageEntry = fileURLToPath(new URL("../../../dist/index.js", import.meta.url));
 
 // Never fires on its own: every January 1st. Runs come from `trigger`.

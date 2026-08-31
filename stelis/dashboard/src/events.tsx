@@ -11,7 +11,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import type { Envelope } from "event-stelis/react";
+import type { Envelope } from "stelisjs/react";
 import { lineageOf, type DashboardState } from "./fold.ts";
 import { DataTable, useOneExpanded } from "./table.tsx";
 

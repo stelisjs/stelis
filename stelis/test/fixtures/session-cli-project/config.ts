@@ -9,7 +9,7 @@ import {
   task,
   type StelisConfig,
   type PipelineSetup,
-} from "event-stelis";
+} from "stelisjs";
 
 const ChoreRequested = event("ChoreRequested", z.object({ prompt: z.string() }));
 const ChoreDone = event("ChoreDone", z.object({ summary: z.string() }));

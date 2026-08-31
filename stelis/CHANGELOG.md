@@ -18,7 +18,7 @@
   `POST /api/crons/:type/run`.
 - A PTY now reports a signal death as `128 + signal` instead of node-pty's `0`, so a
   killed session or cron script never reads as a clean exit.
-- `emit`, `emitAll` and `readEvents` from `event-stelis`: what a script outside the server
+- `emit`, `emitAll` and `readEvents` from `stelisjs`: what a script outside the server
   writes and reads the log with. They resolve the server themselves (`STELIS_URL`, else the
   project's `port`), stamp `origin: "script:<filename>"`, and type payloads from the event
   definitions they are given, so the `minimal` template's `tick` script holds neither a

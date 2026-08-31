@@ -22,7 +22,7 @@ import {
 } from "../../src/tasks/runtime.js";
 // Through the package export, not the source beside it: the dashboard imports
 // the client that way, and two copies of it would be two React contexts.
-import { StelisProvider } from "event-stelis/react";
+import { StelisProvider } from "stelisjs/react";
 import {
   createStelisServer,
   type CronSchedules,

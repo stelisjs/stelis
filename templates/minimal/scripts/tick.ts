@@ -1,4 +1,4 @@
-import { emit, readEvents } from "event-stelis";
+import { emit, readEvents } from "stelisjs";
 import { Tick } from "../events/events.ts";
 
 const ticks = await readEvents(Tick);

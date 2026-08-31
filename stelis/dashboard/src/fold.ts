@@ -14,7 +14,7 @@ import {
   type Envelope,
   type TaskMap,
   type TaskState,
-} from "event-stelis/react";
+} from "stelisjs/react";
 
 export interface DashboardState {
   tasks: TaskMap;

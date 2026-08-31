@@ -1,4 +1,4 @@
-// `event-stelis/react`: the two calls every Stelis UI is built on. Fold
+// `stelisjs/react`: the two calls every Stelis UI is built on. Fold
 // the log with a pure reducer, emit validated events back. Everything else the
 // entrypoint offers is re-exported through here: the provider a UI mounts under,
 // the terminals it renders, and the server's own fold and event definitions.
@@ -20,7 +20,7 @@ export { SessionTerminal } from "./terminal.js";
 export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 
 // The parts of the server half a UI folds and renders with. Re-exported here
-// rather than reached for through `event-stelis`, whose barrel pulls in the
+// rather than reached for through `stelis`, whose barrel pulls in the
 // store and so `pg`: a browser gets the same fold and the same event definitions
 // the CLI works from, and nothing that cannot be bundled.
 //

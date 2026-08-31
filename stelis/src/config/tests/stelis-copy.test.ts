@@ -16,7 +16,7 @@ beforeEach(async () => {
 
 async function installCopy(target: string): Promise<void> {
   await mkdir(target, { recursive: true });
-  await writeFile(join(target, "package.json"), JSON.stringify({ name: "event-stelis" }));
+  await writeFile(join(target, "package.json"), JSON.stringify({ name: "stelisjs" }));
 }
 
 describe("assertSingleStelisCopy", () => {
@@ -26,20 +26,20 @@ describe("assertSingleStelisCopy", () => {
 
   test("passes when the project's copy is the running one", async () => {
     await mkdir(join(project, "node_modules"), { recursive: true });
-    await symlink(stelisRoot, join(project, "node_modules", "event-stelis"));
+    await symlink(stelisRoot, join(project, "node_modules", "stelisjs"));
 
     expect(() => assertSingleStelisCopy(project)).not.toThrow();
   });
 
   test("names both copies when they differ", async () => {
-    await installCopy(join(project, "node_modules", "event-stelis"));
+    await installCopy(join(project, "node_modules", "stelisjs"));
 
     expect(() => assertSingleStelisCopy(project)).toThrow(ConfigError);
     expect(() => assertSingleStelisCopy(project)).toThrow(stelisRoot);
   });
 
   test("finds a copy hoisted above the project directory", async () => {
-    await installCopy(join(project, "node_modules", "event-stelis"));
+    await installCopy(join(project, "node_modules", "stelisjs"));
     const nested = join(project, "packages", "app");
     await mkdir(nested, { recursive: true });
 

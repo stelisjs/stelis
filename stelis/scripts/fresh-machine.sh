@@ -46,7 +46,7 @@ docker run --rm --network "$network" \
     node -e "
       const fs = require(\"node:fs\");
       const pkg = JSON.parse(fs.readFileSync(\"package.json\", \"utf8\"));
-      pkg.dependencies[\"event-stelis\"] = \"file:/tmp/stelis.tgz\";
+      pkg.dependencies[\"stelis\"] = \"file:/tmp/stelis.tgz\";
       fs.writeFileSync(\"package.json\", JSON.stringify(pkg, null, 2));
     "
     npm install --no-fund --no-audit >/dev/null
