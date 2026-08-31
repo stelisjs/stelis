@@ -1,5 +1,5 @@
 {
-  "name": "event-orchid",
+  "name": "event-stelis",
   "version": "0.1.0",
   "description": "General-purpose event-sourcing orchestration framework",
   "type": "module",
@@ -9,43 +9,43 @@
   },
   "packageManager": "pnpm@11.15.0",
   "bin": {
-    "orchid": "./orchid/dist/cli/index.js"
+    "stelis": "./stelis/dist/cli/index.js"
   },
   "exports": {
     ".": {
-      "types": "./orchid/dist/index.d.ts",
-      "import": "./orchid/dist/index.js"
+      "types": "./stelis/dist/index.d.ts",
+      "import": "./stelis/dist/index.js"
     },
     "./events": {
-      "types": "./orchid/dist/event-store/event.d.ts",
-      "import": "./orchid/dist/event-store/event.js"
+      "types": "./stelis/dist/event-store/event.d.ts",
+      "import": "./stelis/dist/event-store/event.js"
     },
     "./react": {
-      "types": "./orchid/dist/react/index.d.ts",
-      "import": "./orchid/dist/react/index.js"
+      "types": "./stelis/dist/react/index.d.ts",
+      "import": "./stelis/dist/react/index.js"
     },
     "./testing": {
-      "types": "./orchid/dist/testing/index.d.ts",
-      "import": "./orchid/dist/testing/index.js"
+      "types": "./stelis/dist/testing/index.d.ts",
+      "import": "./stelis/dist/testing/index.js"
     },
-    "./dashboard": "./orchid/dashboard/index.html"
+    "./dashboard": "./stelis/dashboard/index.html"
   },
   "sideEffects": false,
   "files": [
-    "orchid/dashboard/index.html",
-    "orchid/dashboard/src",
-    "orchid/dist",
-    "orchid/CHANGELOG.md",
-    "orchid/LICENSE",
+    "stelis/dashboard/index.html",
+    "stelis/dashboard/src",
+    "stelis/dist",
+    "stelis/CHANGELOG.md",
+    "stelis/LICENSE",
     "templates",
     "README.md"
   ],
   "scripts": {
-    "build": "tsc -p orchid && tsc -p orchid/tsconfig.react.json && tsc -p orchid/tsconfig.dashboard.json",
+    "build": "tsc -p stelis && tsc -p stelis/tsconfig.react.json && tsc -p stelis/tsconfig.dashboard.json",
     "pretest": "pnpm build",
-    "test": "vitest run --root orchid --project unit",
+    "test": "vitest run --root stelis --project unit",
     "pretest:integration": "pnpm build",
-    "test:integration": "vitest run --root orchid --project integration"
+    "test:integration": "vitest run --root stelis --project integration"
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.3",

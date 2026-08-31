@@ -1,4 +1,4 @@
-import { defineWorkflow, shellQuote } from "event-orchid";
+import { defineWorkflow, shellQuote } from "event-stelis";
 import { z } from "zod";
 import { NotesSummarized, SummaryRequested } from "../events/events.ts";
 
@@ -14,14 +14,14 @@ export const summarizeNotes = defineWorkflow({
     const prompt = (taskId: string) => `Read NOTES.md and summarize it in one sentence.
 
 When the summary is written:
-  orchid success --task ${taskId} --data '{"summary": "…"}'
+  stelis success --task ${taskId} --data '{"summary": "…"}'
 If it cannot be done:
-  orchid fail --task ${taskId} --data '{"reason": "…"}'`;
+  stelis fail --task ${taskId} --data '{"reason": "…"}'`;
 
     const summarized = await execute({
       command: ({ taskId }) =>
         `claude --session-id ${taskId} ${shellQuote(prompt(taskId))} ` +
-        `--allowedTools "Read,Bash(orchid:*)" --permission-mode dontAsk`,
+        `--allowedTools "Read,Bash(stelis:*)" --permission-mode dontAsk`,
       result: { summary: z.string() },
       // The dashboard's reopen button resumes the session `command` named.
       reopen: ({ taskId }) => `claude --resume ${taskId}`,

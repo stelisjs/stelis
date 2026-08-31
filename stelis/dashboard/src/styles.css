@@ -1,0 +1,205 @@
+/* Enough style to read the thing on a laptop. No framework: the dashboard ships
+   as source inside the package, and every dependency it takes is one every
+   project installing stelis pays for. */
+
+:root {
+  color-scheme: light dark;
+  --line: color-mix(in srgb, currentcolor 20%, transparent);
+  --sunk: color-mix(in srgb, currentcolor 6%, transparent);
+}
+
+body {
+  margin: 0;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+main {
+  padding: 0 1rem 3rem;
+}
+
+nav {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: Canvas;
+}
+
+.tab {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.tab.current {
+  background: var(--sunk);
+  font-weight: 600;
+}
+
+.status {
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.6rem;
+  margin-bottom: 0.6rem;
+  overflow: hidden;
+}
+
+.card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.type {
+  font-weight: 600;
+}
+
+.id {
+  opacity: 0.6;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.count {
+  opacity: 0.6;
+}
+
+.flag {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  background: var(--sunk);
+}
+
+.flag.orphaned,
+.flag.failed,
+.flag.crashed {
+  background: color-mix(in srgb, red 25%, transparent);
+}
+
+.flag.waiting,
+.flag.abandoned {
+  background: color-mix(in srgb, orange 30%, transparent);
+}
+
+.flag.running {
+  background: color-mix(in srgb, green 20%, transparent);
+}
+
+summary {
+  cursor: pointer;
+}
+
+pre {
+  background: var(--sunk);
+  padding: 0.5rem;
+  border-radius: 4px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.copy,
+.session {
+  margin-left: 0.5rem;
+}
+
+.question {
+  display: block;
+  margin: 0.5rem 0;
+}
+
+.question input,
+.filter {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.35rem;
+  font: inherit;
+}
+
+.background {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.3rem 0.5rem;
+  vertical-align: top;
+}
+
+th {
+  border-bottom: 1px solid var(--line);
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+th.sortable:hover {
+  opacity: 1;
+}
+
+.sort {
+  padding-left: 0.25rem;
+}
+
+tr.expandable {
+  cursor: pointer;
+}
+
+.preview {
+  font-family: ui-monospace, monospace;
+  opacity: 0.7;
+}
+
+/* xterm brings its own colors; a fixed height keeps the fit addon honest. */
+.terminal {
+  height: 70vh;
+  padding-top: 0.5rem;
+}
+
+.terminal.dead {
+  opacity: 0.6;
+}
+
+/* Inside an expanded row, where a full-height terminal would push the rest of
+   the board off screen. */
+.session-terminal .terminal {
+  height: 24rem;
+}
+
+/* Scrolled rather than as long as the session was, and unwrapped so the columns
+   a session printed still line up. */
+.log {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre;
+}

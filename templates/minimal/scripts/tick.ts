@@ -1,4 +1,4 @@
-import { emit, readEvents } from "event-orchid";
+import { emit, readEvents } from "event-stelis";
 import { Tick } from "../events/events.ts";
 
 const ticks = await readEvents(Tick);

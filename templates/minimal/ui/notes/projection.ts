@@ -1,4 +1,4 @@
-import { TaskDispatched, TaskSucceeded, type Envelope } from "event-orchid/react";
+import { TaskDispatched, TaskSucceeded, type Envelope } from "event-stelis/react";
 import { Tick } from "../../events/events.ts";
 
 export interface Note {

@@ -1,20 +1,20 @@
-# The one piece of infrastructure orchid needs: Postgres for the event log.
+# The one piece of infrastructure stelis needs: Postgres for the event log.
 services:
   postgres:
     image: postgres:18.4
     environment:
-      POSTGRES_USER: orchid
-      POSTGRES_PASSWORD: orchid
-      POSTGRES_DB: orchid
+      POSTGRES_USER: stelis
+      POSTGRES_PASSWORD: stelis
+      POSTGRES_DB: stelis
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U orchid -d orchid"]
+      test: ["CMD-SHELL", "pg_isready -U stelis -d stelis"]
       interval: 2s
       timeout: 5s
       retries: 15
     volumes:
-      - orchid-pgdata:/var/lib/postgresql
+      - stelis-pgdata:/var/lib/postgresql
 
 volumes:
-  orchid-pgdata:
+  stelis-pgdata:

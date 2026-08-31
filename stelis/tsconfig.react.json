@@ -1,0 +1,12 @@
+{
+  // `event-stelis/react` runs in a browser: DOM globals in, Node's `@types/node`
+  // out. Dropping `types` is what makes a stray `node:fs` import a compile error
+  // rather than something the bundle check has to catch later.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": []
+  },
+  "include": ["src/react"],
+  "exclude": ["src/react/tests"]
+}

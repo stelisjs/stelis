@@ -7,12 +7,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "orchid start",
+    "start": "stelis start",
     "test": "vitest run",
     "typecheck": "tsc"
   },
   "dependencies": {
-    "event-orchid": "{{version}}",
+    "event-stelis": "{{version}}",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "zod": "^4.0.0"

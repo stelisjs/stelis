@@ -2,23 +2,23 @@ node_modules/
 # A package-shipped UI has to be *in* a node_modules to be resolved like one, so
 # the fixture that proves it is committed — and only it: anything installed beside
 # it, or cached there by Vite, stays ignored.
-!orchid/test/fixtures/ui-project/node_modules/
-orchid/test/fixtures/ui-project/node_modules/*
-!orchid/test/fixtures/ui-project/node_modules/demo-ui/
+!stelis/test/fixtures/ui-project/node_modules/
+stelis/test/fixtures/ui-project/node_modules/*
+!stelis/test/fixtures/ui-project/node_modules/demo-ui/
 # Same for the dashboard: the fixture reaches it as an installed package would,
 # through a link to the directory this package ships.
-!orchid/test/fixtures/dashboard-project/node_modules/
-orchid/test/fixtures/dashboard-project/node_modules/*
-!orchid/test/fixtures/dashboard-project/node_modules/event-orchid/
+!stelis/test/fixtures/dashboard-project/node_modules/
+stelis/test/fixtures/dashboard-project/node_modules/*
+!stelis/test/fixtures/dashboard-project/node_modules/event-stelis/
 # And for a template, which is a project outside this package's boundary: the link
-# is how it resolves the library it is typechecked against. `orchid create` leaves
+# is how it resolves the library it is typechecked against. `stelis create` leaves
 # it behind.
 !templates/*/node_modules/
 templates/*/node_modules/*
-!templates/*/node_modules/event-orchid
+!templates/*/node_modules/event-stelis
 dist/
 .changes/
-.orchid/
+.stelis/
 .pnpm-store/
 # Anchored: only this repo's own working notes, not any directory named `issues`,
 # which a template's UI may well be called.

@@ -1,0 +1,112 @@
+// Every event Stelis emits itself, under the reserved `stelis.*` namespace: the
+// task lifecycle transitions, and each Stelis task's outcome events. Adding one
+// means declaring it here and folding it into `stelisEvents`, so an append can
+// resolve its type. Nothing outside this file changes.
+
+import { z } from "zod";
+import { systemEvent } from "./event-store/event.js";
+
+// A task's arbitrary, already-validated input object.
+const inputObject = z.record(z.string(), z.unknown());
+
+export const TaskDispatched = systemEvent(
+  "stelis.TaskDispatched",
+  z.object({
+    taskId: z.string(),
+    taskType: z.string(),
+    input: inputObject,
+  }),
+);
+
+export const TaskClaimed = systemEvent(
+  "stelis.TaskClaimed",
+  z.object({ taskId: z.string() }),
+);
+
+// A claim given up without an outcome: the task goes back to pending, claimable
+// again. Not a failure: no outcome event fires and the work is still to be
+// done. Recorded when a task session dies still holding its task.
+export const TaskReleased = systemEvent(
+  "stelis.TaskReleased",
+  z.object({ taskId: z.string(), reason: z.string() }),
+);
+
+export const TaskSucceeded = systemEvent(
+  "stelis.TaskSucceeded",
+  z.object({ taskId: z.string(), data: inputObject }),
+);
+
+export const TaskFailed = systemEvent(
+  "stelis.TaskFailed",
+  z.object({ taskId: z.string(), data: inputObject }),
+);
+
+// Diagnostic, not a state transition: recorded when a completion's data fails
+// its outcome schema so the rejection is visible on the bus. The board folds it
+// through as a no-op, leaving the task's state untouched.
+export const TaskCompletionRejected = systemEvent(
+  "stelis.TaskCompletionRejected",
+  z.object({ taskId: z.string(), issues: z.array(z.unknown()) }),
+);
+
+// Every lifecycle event, keyed. The task board is a fold over these, so it
+// survives restarts. `pipelineId`/correlation live in the envelope, not the
+// payload.
+export const taskLifecycleEvents = {
+  TaskDispatched,
+  TaskClaimed,
+  TaskReleased,
+  TaskSucceeded,
+  TaskFailed,
+  TaskCompletionRejected,
+} as const;
+
+// The names of the lifecycle events, and nothing else: exactly what the task
+// board folds, and the `types` filter for a board rebuild. A system task's
+// outcome events do not belong here. The board folds such a task's own
+// dispatch, claim and completion, like any task's, and never its outcome.
+export const TASK_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(
+  taskLifecycleEvents,
+).map((def) => def.name);
+
+// One answer per question key, so an agent reads `answers.base` for the question
+// it asked under `base`.
+const keyedStrings = z.record(z.string(), z.string());
+
+export const AskAnswered = systemEvent(
+  "stelis.AskAnswered",
+  z.object({ parentTaskId: z.string(), answers: keyedStrings }),
+);
+
+export const AskAbandoned = systemEvent(
+  "stelis.AskAbandoned",
+  z.object({ parentTaskId: z.string(), reason: z.string() }),
+);
+
+// The ask's outcome events, keyed. Outcome events are not lifecycle events, so
+// these stay out of `TASK_LIFECYCLE_EVENT_TYPES`.
+export const askEvents = { AskAnswered, AskAbandoned } as const;
+
+// The real success shape is per step, from `execute({ result })`. Loose here, so
+// the append registry admits whatever that schema accepted.
+export const WorkflowStepSucceeded = systemEvent(
+  "stelis.WorkflowStepSucceeded",
+  z.looseObject({}),
+);
+
+export const WorkflowStepFailed = systemEvent(
+  "stelis.WorkflowStepFailed",
+  z.looseObject({ exitCode: z.number().optional(), reason: z.string().optional() }),
+);
+
+// Outcome events, so they stay out of `TASK_LIFECYCLE_EVENT_TYPES`.
+export const workflowStepEvents = { WorkflowStepSucceeded, WorkflowStepFailed } as const;
+
+// Every `stelis.*` event definition, keyed for the append registry. An append
+// resolves its type here and throws on a miss, so every system event belongs in
+// this aggregate, including each system task's outcome events.
+export const stelisEvents = {
+  ...taskLifecycleEvents,
+  ...askEvents,
+  ...workflowStepEvents,
+} as const;

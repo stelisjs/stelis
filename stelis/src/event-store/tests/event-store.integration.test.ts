@@ -1,0 +1,328 @@
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
+import { Pool } from "pg";
+import {
+  ConcurrencyError,
+  EventStore,
+  type NewEventRow,
+  type StoredEventRow,
+} from "../event-store.js";
+
+const connectionString =
+  process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
+
+const pool = new Pool({ connectionString });
+
+// Each test runs against its own Postgres schema so tables never collide.
+let schema: string;
+let store: EventStore;
+let counter = 0;
+
+beforeEach(async () => {
+  schema = `test_es_${process.pid}_${counter++}`;
+  await pool.query(`drop schema if exists "${schema}" cascade`);
+  store = new EventStore(pool, { schema });
+  await store.ensureSchema();
+});
+
+afterEach(async () => {
+  await pool.query(`drop schema if exists "${schema}" cascade`);
+});
+
+afterAll(async () => {
+  await pool.end();
+});
+
+function drain(iter: AsyncGenerator<StoredEventRow>): Promise<StoredEventRow[]> {
+  return (async () => {
+    const rows: StoredEventRow[] = [];
+    for await (const row of iter) rows.push(row);
+    return rows;
+  })();
+}
+
+function newRow(type: string, n: number): NewEventRow {
+  return { type, payload: { n }, metadata: { seq: n } };
+}
+
+describe("ensureSchema", () => {
+  test("is idempotent", async () => {
+    await expect(store.ensureSchema()).resolves.toBeUndefined();
+    await expect(store.ensureSchema()).resolves.toBeUndefined();
+  });
+});
+
+describe("append", () => {
+  test("assigns contiguous positions in argument order", async () => {
+    const results = await store.append({
+      events: [newRow("a", 0), newRow("b", 1), newRow("c", 2)],
+    });
+    const positions = results.map((r) => r.position);
+    expect(positions).toHaveLength(3);
+    expect(positions[1]).toBe(positions[0]! + 1);
+    expect(positions[2]).toBe(positions[1]! + 1);
+
+    const rows = await drain(store.read());
+    expect(rows.map((r) => r.type)).toEqual(["a", "b", "c"]);
+    expect(rows.map((r) => r.payload)).toEqual([{ n: 0 }, { n: 1 }, { n: 2 }]);
+    expect(rows.map((r) => r.metadata)).toEqual([
+      { seq: 0 },
+      { seq: 1 },
+      { seq: 2 },
+    ]);
+    expect(rows.every((r) => r.streamId === "$all")).toBe(true);
+    // Returned positions match the positions read back for the same rows.
+    expect(rows.map((r) => r.globalPosition)).toEqual(positions);
+  });
+
+  test("the default stream is unversioned", async () => {
+    const results = await store.append({ events: [newRow("a", 0)] });
+    expect(results[0]!.version).toBeNull();
+    const rows = await drain(store.read());
+    expect(rows[0]!.version).toBeNull();
+  });
+
+  test("empty batch is a no-op", async () => {
+    expect(await store.append({ events: [] })).toEqual([]);
+    expect(await drain(store.read())).toEqual([]);
+  });
+
+  test("a failing row rolls back the whole batch", async () => {
+    await store.append({ events: [newRow("first", 0)] });
+
+    // Force a constraint violation mid-batch: NOT NULL on type.
+    const bad = [
+      newRow("ok", 1),
+      { type: null as unknown as string, payload: {}, metadata: {} },
+      newRow("ok", 2),
+    ];
+    await expect(store.append({ events: bad })).rejects.toThrow();
+
+    const rows = await drain(store.read());
+    expect(rows.map((r) => r.type)).toEqual(["first"]);
+  });
+});
+
+describe("stream versioning", () => {
+  test("assigns 1-based versions per stream", async () => {
+    const first = await store.append({
+      streamId: "issue-1",
+      expectedVersion: 0,
+      events: [newRow("a", 0), newRow("b", 1)],
+    });
+    expect(first.map((r) => r.version)).toEqual([1, 2]);
+
+    const second = await store.append({
+      streamId: "issue-1",
+      expectedVersion: 2,
+      events: [newRow("c", 2)],
+    });
+    expect(second[0]!.version).toBe(3);
+
+    const rows = await drain(store.read());
+    expect(rows.map((r) => [r.streamId, r.version])).toEqual([
+      ["issue-1", 1],
+      ["issue-1", 2],
+      ["issue-1", 3],
+    ]);
+  });
+
+  test("versions are independent across streams", async () => {
+    await store.append({
+      streamId: "issue-1",
+      expectedVersion: 0,
+      events: [newRow("a", 0)],
+    });
+    const other = await store.append({
+      streamId: "issue-2",
+      expectedVersion: 0,
+      events: [newRow("b", 1)],
+    });
+    expect(other[0]!.version).toBe(1);
+  });
+
+  test("a stale expected version is rejected", async () => {
+    await store.append({
+      streamId: "issue-1",
+      expectedVersion: 0,
+      events: [newRow("a", 0)],
+    });
+    await expect(
+      store.append({
+        streamId: "issue-1",
+        expectedVersion: 0,
+        events: [newRow("b", 1)],
+      }),
+    ).rejects.toBeInstanceOf(ConcurrencyError);
+  });
+
+  test("an ahead expected version is rejected", async () => {
+    await expect(
+      store.append({
+        streamId: "issue-1",
+        expectedVersion: 5,
+        events: [newRow("a", 0)],
+      }),
+    ).rejects.toBeInstanceOf(ConcurrencyError);
+  });
+
+  test("the conflict reports expected and actual versions", async () => {
+    await store.append({
+      streamId: "issue-1",
+      expectedVersion: 0,
+      events: [newRow("a", 0)],
+    });
+    await store
+      .append({
+        streamId: "issue-1",
+        expectedVersion: 0,
+        events: [newRow("b", 1)],
+      })
+      .then(
+        () => {
+          throw new Error("expected a ConcurrencyError");
+        },
+        (err) => {
+          expect(err).toBeInstanceOf(ConcurrencyError);
+          expect(err.streamId).toBe("issue-1");
+          expect(err.expectedVersion).toBe(0);
+          expect(err.actualVersion).toBe(1);
+        },
+      );
+  });
+
+  test('"any" appends to a named stream keep assigning sequential versions', async () => {
+    const a = await store.append({
+      streamId: "issue-1",
+      events: [newRow("a", 0)],
+    });
+    const b = await store.append({
+      streamId: "issue-1",
+      events: [newRow("b", 1)],
+    });
+    expect(a[0]!.version).toBe(1);
+    expect(b[0]!.version).toBe(2);
+  });
+
+  test('a numeric expectedVersion targeting "$all" is rejected', async () => {
+    // No streamId defaults to the unversioned "$all" stream.
+    await expect(
+      store.append({ expectedVersion: 0, events: [newRow("a", 0)] }),
+    ).rejects.toBeInstanceOf(TypeError);
+    // Explicitly naming "$all" is the same stream, so it's rejected too.
+    await expect(
+      store.append({
+        streamId: "$all",
+        expectedVersion: 0,
+        events: [newRow("b", 1)],
+      }),
+    ).rejects.toBeInstanceOf(TypeError);
+    // Neither attempt wrote anything.
+    expect(await drain(store.read())).toEqual([]);
+  });
+
+  test('omitting expectedVersion on "$all" appends unversioned', async () => {
+    const noStream = await store.append({ events: [newRow("a", 0)] });
+    const named = await store.append({
+      streamId: "$all",
+      events: [newRow("b", 1)],
+    });
+    expect(noStream[0]!.version).toBeNull();
+    expect(named[0]!.version).toBeNull();
+    const rows = await drain(store.read());
+    expect(rows.every((r) => r.version === null)).toBe(true);
+  });
+
+  test("only one of two racing versioned appends wins", async () => {
+    const attempt = () =>
+      store.append({
+        streamId: "issue-1",
+        expectedVersion: 0,
+        events: [newRow("x", 0)],
+      });
+    const settled = await Promise.allSettled([attempt(), attempt()]);
+    const fulfilled = settled.filter((s) => s.status === "fulfilled");
+    const rejected = settled.filter((s) => s.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
+      ConcurrencyError,
+    );
+
+    const rows = await drain(store.read());
+    expect(rows).toHaveLength(1);
+  });
+});
+
+describe("read", () => {
+  test("respects fromPosition", async () => {
+    const results = await store.append({
+      events: [newRow("a", 0), newRow("b", 1), newRow("c", 2)],
+    });
+    const rows = await drain(store.read({ fromPosition: results[0]!.position }));
+    expect(rows.map((r) => r.type)).toEqual(["b", "c"]);
+  });
+
+  test("respects types filter", async () => {
+    await store.append({
+      events: [
+        newRow("keep", 0),
+        newRow("drop", 1),
+        newRow("keep", 2),
+        newRow("other", 3),
+      ],
+    });
+    const rows = await drain(store.read({ types: ["keep", "other"] }));
+    expect(rows.map((r) => r.type)).toEqual(["keep", "keep", "other"]);
+  });
+
+  test("empty types filter matches nothing", async () => {
+    await store.append({ events: [newRow("a", 0), newRow("b", 1)] });
+    expect(await drain(store.read({ types: [] }))).toEqual([]);
+  });
+
+  test("combines fromPosition and types filters", async () => {
+    const results = await store.append({
+      events: [
+        newRow("keep", 0),
+        newRow("drop", 1),
+        newRow("keep", 2),
+        newRow("keep", 3),
+      ],
+    });
+    const rows = await drain(
+      store.read({ fromPosition: results[0]!.position, types: ["keep"] }),
+    );
+    expect(rows.map((r) => (r.payload as { n: number }).n)).toEqual([2, 3]);
+  });
+
+  test("iterates across batch boundaries", async () => {
+    const batchSize = 10;
+    const total = 25;
+    const small = new EventStore(pool, { schema, batchSize });
+    const rows: NewEventRow[] = [];
+    for (let n = 0; n < total; n++) rows.push(newRow("e", n));
+    await small.append({ events: rows });
+
+    const read = await drain(small.read());
+    expect(read).toHaveLength(total);
+    expect(read.map((r) => (r.payload as { n: number }).n)).toEqual(
+      Array.from({ length: total }, (_, n) => n),
+    );
+    // Positions strictly increasing.
+    for (let i = 1; i < read.length; i++) {
+      expect(read[i]!.globalPosition).toBeGreaterThan(read[i - 1]!.globalPosition);
+    }
+  });
+
+  test("terminates when row count is an exact multiple of batchSize", async () => {
+    const batchSize = 10;
+    const total = 20;
+    const exact = new EventStore(pool, { schema, batchSize });
+    const rows: NewEventRow[] = [];
+    for (let n = 0; n < total; n++) rows.push(newRow("e", n));
+    await exact.append({ events: rows });
+
+    const read = await drain(exact.read());
+    expect(read).toHaveLength(total);
+  });
+});

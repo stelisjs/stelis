@@ -1,4 +1,4 @@
-import { definePipeline, type PipelineSetup } from "event-orchid";
+import { definePipeline, type PipelineSetup } from "event-stelis";
 import { Tick } from "../events/events.ts";
 import * as tasks from "../tasks/tasks.ts";
 

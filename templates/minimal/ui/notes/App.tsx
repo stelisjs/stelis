@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
   SessionTerminal,
-  useOrchid,
-  useOrchidClient,
+  useStelis,
+  useStelisClient,
   useProjection,
-} from "event-orchid/react";
+} from "event-stelis/react";
 import { Tick } from "../../events/events.ts";
 import { initial, notes } from "./projection.ts";
 
@@ -24,7 +24,7 @@ interface Sessions {
 const noSessions: Sessions = { sessions: [], reopenable: [] };
 
 function useSessions(): Sessions {
-  const client = useOrchidClient();
+  const client = useStelisClient();
   const [snapshot, setSnapshot] = useState<Sessions>(noSessions);
 
   useEffect(() => {
@@ -54,7 +54,7 @@ function useSessions(): Sessions {
 export function App() {
   const { state, catchingUp } = useProjection(notes, initial);
   const { sessions, reopenable } = useSessions();
-  const { emit } = useOrchid();
+  const { emit } = useStelis();
   const [watching, setWatching] = useState<string>();
   const next = Math.max(0, ...state.notes.map((note) => note.n)) + 1;
   const watched = sessions.find((session) => session.taskId === watching);
@@ -102,7 +102,7 @@ function TerminalPopup({
   onClose(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const client = useOrchidClient();
+  const client = useStelisClient();
   const [error, setError] = useState<string>();
 
   useEffect(() => {

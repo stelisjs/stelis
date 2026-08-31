@@ -1,6 +1,6 @@
 # {{name}}
 
-An [orchid](https://www.npmjs.com/package/event-orchid) project: a cron script for a
+An [stelis](https://www.npmjs.com/package/event-stelis) project: a cron script for a
 clock, a two-state pipeline, a two-step workflow, one task worked in its own agent
 session, and a small UI that can also drive the loop by hand. Nothing external is needed
 beyond Postgres and Node >= 24.
@@ -10,11 +10,11 @@ beyond Postgres and Node >= 24.
 ```
 pnpm install
 docker compose up -d      # postgres, for the event log
-pnpm orchid start
+pnpm stelis start
 ```
 
 ```
-orchid server    http://localhost:1234    (api + sse firehose)
+stelis server    http://localhost:1234    (api + sse firehose)
 dashboard        http://localhost:1235
 notes            http://localhost:1236
 sessions         appendNote
@@ -32,16 +32,16 @@ workflows        summarizeNotes
 2. Each `Tick` spawns a `noteOnTick` pipeline instance, which dispatches the
    `appendNote` task and finishes on its outcome.
 3. That task is now pending work for someone outside the process, and the `sessionConfig`
-   entry gives it a task session. `orchid start` spawns
-   `orchid claim <task-id> && claude --session-id <task-id> '<the task's prompt>'
-   --allowedTools "Read,Edit,Write,Bash(orchid:*)" --permission-mode dontAsk` for that one
+   entry gives it a task session. `stelis start` spawns
+   `stelis claim <task-id> && claude --session-id <task-id> '<the task's prompt>'
+   --allowedTools "Read,Edit,Write,Bash(stelis:*)" --permission-mode dontAsk` for that one
    task, in a PTY of its own. The entry's
    `command` is a function of the task, which is how the task's own `prompt` gets onto the
-   command line. `Bash(orchid:*)` is the only shell it gets: enough for the `orchid
+   command line. `Bash(stelis:*)` is the only shell it gets: enough for the `stelis
    success`, `ask` and `fail` the prompt asks for, and nothing else. Expand the task's row
    on the dashboard's tasks tab to watch that terminal, or open the same one from the note
    it belongs to in the `notes` UI, where the terminal button puts it in a popup.
-4. The prompt tells the agent to finish with `orchid success`, so the session reports the
+4. The prompt tells the agent to finish with `stelis success`, so the session reports the
    outcome itself and exits. `NoteAppended` reaches the pipeline instance, which reaches
    its final state. The dashboard and the `notes` UI both show it, each being a fold over
    the same log.
@@ -52,7 +52,7 @@ workflows        summarizeNotes
 handler triggered by `SummaryRequested`, each `await execute(...)` spawning a command as a
 run of its own. A step without a `result` schema succeeds or fails on its exit code; one
 with a schema spawns a claude session that must report
-`orchid success --task $ORCHID_TASK_ID --data '{"summary": "…"}'` matching it, and the
+`stelis success --task $STELIS_TASK_ID --data '{"summary": "…"}'` matching it, and the
 await resolves with that data. Trigger it by hand:
 
 ```
@@ -60,7 +60,7 @@ curl -X POST http://localhost:1234/api/events \
   -H 'content-type: application/json' -d '{"type": "SummaryRequested", "payload": {}}'
 ```
 
-Steps appear on the dashboard's tasks tab under `orchid.workflow.step`, terminal and all.
+Steps appear on the dashboard's tasks tab under `stelis.workflow.step`, terminal and all.
 The claude step also declares a `reopen` (`claude --resume` against the session id the
 command assigned), so a finished step offers a reopen button on its run to pick the
 conversation back up by hand.
@@ -74,17 +74,17 @@ machine reacting to whatever arrives next.
 Delete the `sessionConfig` entry and the same task waits for a human instead:
 
 ```
-pnpm orchid tasks                 # what is waiting, and the command that takes it
-pnpm orchid claim                 # claim the oldest one and paste its prompt into a session
-pnpm orchid success --task <id> --data '{"line": "…"}'
+pnpm stelis tasks                 # what is waiting, and the command that takes it
+pnpm stelis claim                 # claim the oldest one and paste its prompt into a session
+pnpm stelis success --task <id> --data '{"line": "…"}'
 ```
 
-One session per task either way; the entry only decides whether orchid opens it or you
+One session per task either way; the entry only decides whether stelis opens it or you
 do. A session that dies holding its claim puts the task back to pending, so nothing is
-stranded by a crash or a killed `orchid start`.
+stranded by a crash or a killed `stelis start`.
 
 Between the two there is `/work-tasks`, a command in `.claude/`: one session that claims
-whatever is pending, farms each task out to a subagent, raises an `orchid ask` when only a
+whatever is pending, farms each task out to a subagent, raises an `stelis ask` when only a
 human can answer, and reports the outcome. Run it with claude code's `/loop` skill from the
 repository the work is in, since `claim` filters by the checkout's owner, repo and branch,
 and the claiming, working, asking and reporting are hands-off. An empty poll means "nothing yet",
@@ -101,14 +101,14 @@ once that session has exited.
 ## Layout
 
 ```
-config.ts             what this project declares to orchid
+config.ts             what this project declares to stelis
 events/events.ts      the event registry: nothing outside it can be appended
 tasks/tasks.ts        work items for someone outside the process
 pipelines/            state machines that react to events by dispatching tasks
 workflows/            imperative handlers whose awaited steps are runs
 scripts/tick.ts       the clock: a cron script emitting one Tick per run
 ui/notes/             a React app: fold the log, emit events back, watch a session
-.claude/              `orchid …` and `pnpm test` pre-approved, and `/work-tasks`
+.claude/              `stelis …` and `pnpm test` pre-approved, and `/work-tasks`
 ```
 
 The dashboard is a UI like any other. Delete its `ui` entry in `config.ts` to run
@@ -127,16 +127,16 @@ without it.
   function of the step's task id, which is how the id reaches the prompt.
 - `scripts/tick.ts`: the tick number comes from the log's own history, because a script that
   exits after every run keeps no count of its own. `readEvents` and `emit` find the server
-  themselves (`ORCHID_URL`, else this project's `port`) and type both sides against the
+  themselves (`STELIS_URL`, else this project's `port`) and type both sides against the
   `Tick` definition, so the script names no url and parses no JSON.
 - `ui/notes/projection.ts`: the fold ties a task to its tick through the dispatch's
   `correlationId`. A `Tick` starts the story and everything descending from it carries it.
-  The guards around `TaskSucceeded` exist because an `orchid ask` raised while working a
+  The guards around `TaskSucceeded` exist because an `stelis ask` raised while working a
   note completes against the same story too. It is a pure function of the log, which is
   what lets `ui/notes/tests/projection.test.ts` hand it events and assert on the state.
   `pnpm test` runs it, and needs neither the server nor a browser.
 - `ui/notes/App.tsx`: the projection, rendered. Sessions are not in the log, so
   `useSessions` polls `GET /api/sessions`, and a session outlives its task, which is why
   a finished note still has a terminal to read.
-- `ui/notes/main.tsx`: under `orchid start` the server URL is injected; standalone
-  `vite` reads `VITE_ORCHID_URL` (default http://localhost:1234).
+- `ui/notes/main.tsx`: under `stelis start` the server URL is injected; standalone
+  `vite` reads `VITE_STELIS_URL` (default http://localhost:1234).

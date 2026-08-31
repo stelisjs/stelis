@@ -1,12 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { OrchidProvider } from "event-orchid/react";
+import { StelisProvider } from "event-stelis/react";
 import { App } from "./App.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <OrchidProvider app="notes">
+    <StelisProvider app="notes">
       <App />
-    </OrchidProvider>
+    </StelisProvider>
   </StrictMode>,
 );
