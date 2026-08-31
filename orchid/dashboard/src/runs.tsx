@@ -324,12 +324,14 @@ function Session({
   session?: SessionHealth;
   reopenable: boolean;
 }) {
-  // `session:` origins only: a human's claim has no session to reattach to.
+  // Hosted runs only: a human's claim has no terminal to reattach to. A task
+  // session is reopenable by its type, a workflow step by the flag on its kept
+  // run, since every step shares one type.
   const reopen =
-    reopenable &&
     isTerminal(task.status) &&
-    task.claimedBy?.startsWith(SESSION_ORIGIN) === true &&
-    session?.status !== "running";
+    session?.status !== "running" &&
+    ((reopenable && task.claimedBy?.startsWith(SESSION_ORIGIN) === true) ||
+      session?.reopenable === true);
 
   if (session !== undefined) {
     return (

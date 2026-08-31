@@ -36,6 +36,10 @@ export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined
   // Present: the process reports `orchid success --data` matching this shape, and
   // exiting without reporting fails the step. Absent: the exit code is the outcome.
   result?: Shape;
+  // Reopens the finished step for a human (`claude --resume` against the session
+  // id `command` assigned), in the step's own terminal and cwd. Held only while
+  // the host keeps the finished run: a pruned run, or a restart, loses it.
+  reopen?: StepCommand;
 }
 
 export type Execute = <Shape extends z.ZodRawShape | undefined = undefined>(
@@ -118,6 +122,7 @@ export interface StepRun {
   cwd?: string;
   // Built from `ExecuteSpec.result`.
   result?: z.ZodObject;
+  reopen?: StepCommand;
   lineage: DispatchMetadata;
 }
 

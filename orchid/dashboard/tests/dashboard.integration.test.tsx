@@ -119,6 +119,9 @@ class StubSessions implements SessionTerminals {
   hosting(taskId: string): void {
     this.#health = [{ taskId, taskType: "rebase", status: "running" }];
   }
+  finished(health: SessionHealth): void {
+    this.#health = [health];
+  }
   snapshot() {
     return this.#health;
   }
@@ -493,6 +496,37 @@ test("a finished run of a reopenable type offers reopen, and the click reaches t
 
   // The button waits on the polled snapshot's `reopenable`, like the terminal
   // waits on its sessions.
+  await waitFor(() => find(node, `reopen-${taskId}`) !== null);
+  await click(find(node, `reopen-${taskId}`));
+  await waitFor(() => reopens.reopened.length > 0);
+  expect(reopens.reopened).toEqual([taskId]);
+});
+
+// A workflow step's reopenability rides on its run's own flag, not on the
+// snapshot's per-type list: every step shares one task type, and its claim is a
+// `step:` origin the per-type gate does not cover.
+test("a finished run whose snapshot entry is reopenable offers reopen", async () => {
+  await startOrchid();
+  const taskId = await dispatchRebase();
+  const node = await openDashboard();
+
+  await fetch(`${base}/api/tasks/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId, origin: `step:${taskId}` }),
+  });
+  await taskService.succeed(taskId, { onto: "main" });
+  sessions.finished({
+    taskId,
+    taskType: "rebase",
+    status: "exited",
+    exitCode: 0,
+    reopenable: true,
+  });
+  await show(node, "runs");
+  await waitFor(() => text(node, `run-row-${taskId}`).includes("succeeded"));
+  await click(find(node, `run-row-${taskId}`));
+
   await waitFor(() => find(node, `reopen-${taskId}`) !== null);
   await click(find(node, `reopen-${taskId}`));
   await waitFor(() => reopens.reopened.length > 0);

@@ -61,6 +61,9 @@ curl -X POST http://localhost:1234/api/events \
 ```
 
 Steps appear on the dashboard's tasks tab under `orchid.workflow.step`, terminal and all.
+The claude step also declares a `reopen` (`claude --resume` against the session id the
+command assigned), so a finished step offers a reopen button on its run to pick the
+conversation back up by hand.
 The handler lives only in memory: a restart abandons an instance mid-await and the
 dashboard flags it, while every finished step stays on the log. Reach for a workflow when
 the flow is a straight line passing data between steps, a pipeline when it is a state

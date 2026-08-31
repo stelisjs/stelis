@@ -281,6 +281,7 @@ export class WorkflowRouter {
           command: spec.command,
           cwd: spec.cwd,
           result: spec.result === undefined ? undefined : z.object(spec.result),
+          reopen: spec.reopen,
           lineage: metadata,
         },
         {

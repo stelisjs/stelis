@@ -192,10 +192,10 @@ export interface SessionTerminals extends TerminalHost {
   snapshot(): SessionHealth[];
 }
 
-// What the reopen endpoint needs of the session host: which task types declare a
-// `reopen` command, and starting one. Its own seam rather than part of
-// `SessionTerminals`: the terminal mux speaks for cron scripts too, and a cron
-// run has no reopen.
+// What the reopen endpoint needs of the hosts that can reopen a run: which task
+// types declare a `reopen` command, and starting one. Its own seam rather than
+// part of `SessionTerminals`: the terminal mux speaks for cron scripts too, and
+// a cron run has no reopen.
 export interface SessionReopens {
   reopenableTypes(): readonly string[];
   reopen(taskId: string): ReopenRefusal | undefined;
@@ -227,7 +227,8 @@ export interface OrchidServerOptions {
   // one. The wire contract the terminal endpoint needs, not the class, so a test
   // can stand in for it.
   sessions?: SessionTerminals;
-  // The session host again, as the reopen seam, because the mux above it cannot reopen.
+  // The reopen seam over the session and workflow-step hosts, apart from the
+  // mux above because that mux cannot reopen.
   reopens?: SessionReopens;
   // The cron host, likewise only composed by `orchid start`.
   crons?: CronSchedules;
@@ -779,11 +780,7 @@ function refusedReopen(refusal: ReopenRefusal): HttpError {
     case "unknown-task":
       return new HttpError(404, "unknown_task", "No run with this task id.");
     case "not-declared":
-      return new HttpError(
-        404,
-        "not_reopenable",
-        'No "reopen" command is declared for this run\'s task type.',
-      );
+      return new HttpError(404, "not_reopenable", 'No "reopen" command is held for this run.');
     case "not-finished":
       return new HttpError(
         409,

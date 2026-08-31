@@ -11,10 +11,10 @@ import { isTerminal, type TaskState } from "../tasks/task-fold.js";
 import type { DispatchMetadata } from "../tasks/task.js";
 import type { TaskOutcome, WaitOptions, WaitResult } from "../tasks/task-service.js";
 import type { z } from "zod";
-import type { StepExecutor, StepRun, StepRunOptions } from "../tasks/workflow.js";
+import type { StepCommand, StepExecutor, StepRun, StepRunOptions } from "../tasks/workflow.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../orchidTasks.js";
 import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
-import type { SessionHealth } from "./session-host.js";
+import type { ReopenRefusal, SessionHealth } from "./session-host.js";
 
 // The claim origin a step carries, so a dashboard can link the run to its
 // terminal and recorded log.
@@ -36,8 +36,10 @@ export interface WorkflowStepLog {
   failed(taskId: string, data: Record<string, unknown>): Promise<void>;
 }
 
-// What the host needs of the live board: only the boot sweep reads it.
+// What the host needs of the live board: the boot sweep reads it all, and a
+// reopen asks after the one task it is about.
 export interface WorkflowStepBoard {
+  get(taskId: string): TaskState | undefined;
   all(): TaskState[];
 }
 
@@ -81,6 +83,10 @@ export class WorkflowStepError extends PtyError {
 interface Run {
   health: SessionHealth;
   terminal: PtyTerminal;
+  // Where the step ran, resolved, which is where a reopen runs too.
+  cwd: string;
+  // The step's `reopen`, alive exactly as long as this record is.
+  reopen?: StepCommand;
   finishedAt?: number;
 }
 
@@ -144,10 +150,13 @@ export class WorkflowStepHost implements StepExecutor {
     return this.#runs.has(taskId);
   }
 
-  // Copies, so a reader cannot mutate host state.
+  // Copies, so a reader cannot mutate host state. `reopenable` is per run, not
+  // per task type as a session's is: every step shares one type, and the
+  // command lives only with the kept run.
   snapshot(): SessionHealth[] {
-    return [...this.#runs.values()].map(({ health, terminal }) => ({
+    return [...this.#runs.values()].map(({ health, terminal, reopen }) => ({
       ...health,
+      ...(reopen === undefined ? {} : { reopenable: true }),
       uptimeMs: terminal.startedAt === undefined ? undefined : Date.now() - terminal.startedAt,
     }));
   }
@@ -196,6 +205,59 @@ export class WorkflowStepHost implements StepExecutor {
   }
 
   /**
+   * Spawns the step's `reopen` command in the run's kept terminal, so it appears
+   * under the step's own scrollback. Returns why nothing was spawned, or
+   * undefined once it was. The step's outcome is recorded by then, so the
+   * reopened process works nothing and reports nothing: it closes when the human
+   * closes it, and a spawn that then fails is an exited run like any other.
+   */
+  reopen(taskId: string): ReopenRefusal | undefined {
+    const task = this.#options.taskBoard.get(taskId);
+    if (task === undefined) return "unknown-task";
+    const run = this.#runs.get(taskId);
+    // A pruned run took its command with it, and a restart every run: `reopen`
+    // lives only in this host's memory, the way the instance that declared it did.
+    if (run?.reopen === undefined) return "not-declared";
+    if (!isTerminal(task.status)) return "not-finished";
+    if (run.health.status === "running") return "already-open";
+    if (this.#stopping || this.#pty === undefined) return "unavailable";
+
+    run.health = { taskId, taskType: WORKFLOW_STEP_TASK_TYPE, status: "running" };
+    run.finishedAt = undefined;
+
+    let exited: Promise<number>;
+    try {
+      exited = run.terminal.spawn(this.#pty, {
+        command: typeof run.reopen === "function" ? run.reopen({ taskId }) : run.reopen,
+        cwd: run.cwd,
+        // A reopened terminal works nothing. Blanked rather than left out: the
+        // inherited environment may hold another run's.
+        env: {
+          ...process.env,
+          ORCHID_URL: this.#orchidUrl,
+          ORCHID_TASK_ID: "",
+          ORCHID_CORRELATION_ID: "",
+        } as Record<string, string>,
+      });
+    } catch (err) {
+      this.#warn(`Reopen for step "${taskId}" could not start: ${reason(err)}`);
+      this.#options.recordOutput?.(taskId, note(`reopen could not start: ${reason(err)}`));
+      this.#finish(run, 1);
+      this.#prune();
+      return undefined;
+    }
+
+    const settle = exited
+      .then((exitCode) => {
+        this.#finish(run, exitCode);
+        this.#prune();
+      })
+      .finally(() => this.#inFlight.delete(settle));
+    this.#inFlight.add(settle);
+    return undefined;
+  }
+
+  /**
    * A step still open on the board was left by whatever killed the last process.
    * Failed rather than released: a release would leave it pending, and nothing
    * ever claims a step but the host that dispatched it.
@@ -236,6 +298,11 @@ export class WorkflowStepHost implements StepExecutor {
     const terminal = new PtyTerminal({ label: taskId, warn: this.#warn });
     const state: Run = {
       terminal,
+      cwd:
+        step.cwd === undefined
+          ? this.#options.projectRoot
+          : resolve(this.#options.projectRoot, step.cwd),
+      reopen: step.reopen,
       health: { taskId, taskType: WORKFLOW_STEP_TASK_TYPE, status: "running" },
     };
     this.#runs.set(taskId, state);
@@ -262,10 +329,7 @@ export class WorkflowStepHost implements StepExecutor {
       try {
         exited = terminal.spawn(this.#pty!, {
           command,
-          cwd:
-            step.cwd === undefined
-              ? this.#options.projectRoot
-              : resolve(this.#options.projectRoot, step.cwd),
+          cwd: state.cwd,
           env: {
             ...process.env,
             ORCHID_URL: this.#orchidUrl,

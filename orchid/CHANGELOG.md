@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `reopen` in a workflow `execute` spec: a shell string or function of `{ taskId }` that
+  brings the finished step back at a prompt in its own terminal and cwd, like a
+  `sessionConfig` entry's `reopen` does for a task session. Offered per run on the
+  dashboard (`reopenable` on the step's `GET /api/sessions` entry) and started through
+  the same `POST /api/sessions/:taskId/reopen`; held only while the host keeps the
+  finished run.
+
 - `crons` in config: scripts run on a five-field cron schedule, each execution a run on
   the board, dispatched, claimed under `cron:<taskId>` and completed from the exit code,
   with the script's terminal and recorded log on the dashboard like a task session's.

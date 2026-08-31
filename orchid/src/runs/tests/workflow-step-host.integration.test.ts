@@ -112,6 +112,8 @@ describe("WorkflowStepHost", () => {
   let host: WorkflowStepHost | undefined;
   let stepLog: FakeStepLog;
   let output: Map<string, string>;
+  // Mutable, so a test can settle a task on the board after its run.
+  let boardTasks: TaskState[];
 
   async function startHost(options: {
     boardTasks?: TaskState[];
@@ -120,9 +122,13 @@ describe("WorkflowStepHost", () => {
   } = {}): Promise<WorkflowStepHost> {
     stepLog = new FakeStepLog();
     output = new Map();
+    boardTasks = options.boardTasks ?? [];
     host = new WorkflowStepHost({
       projectRoot: process.cwd(),
-      taskBoard: { all: () => options.boardTasks ?? [] },
+      taskBoard: {
+        get: (taskId) => boardTasks.find((task) => task.taskId === taskId),
+        all: () => boardTasks,
+      },
       stepLog,
       waitForOutcome: (taskId, waitOptions) => stepLog.wait(taskId, waitOptions),
       schemas: new Map(),
@@ -297,9 +303,13 @@ describe("WorkflowStepHost", () => {
   // is loaded, and a stranded step is still closed.
   test("the sweep closes stranded steps without the host being started", async () => {
     stepLog = new FakeStepLog();
+    const tasks = [stranded("left-pending", "pending")];
     const unstarted = new WorkflowStepHost({
       projectRoot: process.cwd(),
-      taskBoard: { all: () => [stranded("left-pending", "pending")] },
+      taskBoard: {
+        get: (taskId) => tasks.find((task) => task.taskId === taskId),
+        all: () => tasks,
+      },
       stepLog,
       waitForOutcome: (taskId, options) => stepLog.wait(taskId, options),
       schemas: new Map(),
@@ -311,6 +321,53 @@ describe("WorkflowStepHost", () => {
       status: "failed",
       data: { reason: "The step did not survive the last `orchid start`." },
     });
+  });
+
+  test("reopen runs the step's reopen command in the kept terminal, and reports nothing", async () => {
+    const running = await startHost();
+    const { taskId } = await running.run(
+      step({
+        command: "echo first-pass",
+        reopen: ({ taskId: id }) => `echo "again-${id}"`,
+      }),
+    );
+    // The run's outcome settled the task, which is what makes it reopenable.
+    boardTasks.push(stranded(taskId, "succeeded"));
+
+    expect(running.reopen(taskId)).toBeUndefined();
+    await expect
+      .poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
+      .toContain(`again-${taskId}`);
+    // The step's own scrollback stays underneath what the reopen wrote.
+    expect(running.scrollback(taskId).join("")).toContain("first-pass");
+    // One outcome, from the run; the reopened terminal works nothing.
+    expect(stepLog.outcomes.size).toBe(1);
+  });
+
+  test("reopen refuses what it cannot open", async () => {
+    const running = await startHost();
+    const { taskId } = await running.run(step({ command: "true", reopen: "sleep 60" }));
+    const plain = (await running.run(step({ command: "true" }))).taskId;
+
+    expect(running.reopen("t-404")).toBe("unknown-task");
+
+    boardTasks.push(stranded(plain, "succeeded"), stranded(taskId, "running"));
+    expect(running.reopen(plain)).toBe("not-declared");
+    expect(running.reopen(taskId)).toBe("not-finished");
+
+    boardTasks.splice(0, boardTasks.length, stranded(taskId, "succeeded"));
+    expect(running.reopen(taskId)).toBeUndefined();
+    expect(running.reopen(taskId)).toBe("already-open");
+  });
+
+  test("the snapshot flags the runs holding a reopen command", async () => {
+    const running = await startHost();
+    const { taskId } = await running.run(step({ command: "true", reopen: "echo again" }));
+    const plain = (await running.run(step({ command: "true" }))).taskId;
+
+    const byId = new Map(running.snapshot().map((health) => [health.taskId, health]));
+    expect(byId.get(taskId)?.reopenable).toBe(true);
+    expect(byId.get(plain)?.reopenable).toBeUndefined();
   });
 
   test("the terminal surface serves the step's scrollback", async () => {

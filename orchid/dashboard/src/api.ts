@@ -35,6 +35,10 @@ export interface SessionHealth {
   status: "running" | "exited";
   exitCode?: number;
   uptimeMs?: number;
+  // This run holds a `reopen` command of its own: a workflow step whose
+  // `execute` declared one. Task sessions are covered per type instead, by the
+  // snapshot's `reopenable` list.
+  reopenable?: boolean;
 }
 
 // One `crons` entry as `GET /api/crons` lists it.

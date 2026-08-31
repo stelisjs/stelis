@@ -23,6 +23,8 @@ If it cannot be done:
         `claude --session-id ${taskId} ${shellQuote(prompt(taskId))} ` +
         `--allowedTools "Read,Bash(orchid:*)" --permission-mode dontAsk`,
       result: { summary: z.string() },
+      // The dashboard's reopen button resumes the session `command` named.
+      reopen: ({ taskId }) => `claude --resume ${taskId}`,
     });
 
     await emit(NotesSummarized.create({ summary: summarized.summary }));

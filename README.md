@@ -428,6 +428,14 @@ it spawns, and `ask`/`answer` works from inside a step as it does from a task se
 handler also gets `emit` and `tasks` (lineage-bound like a pipeline action's), so a
 workflow announces its own events and dispatches declared tasks under `workflow:<name>`.
 
+`reopen` in an `execute` brings the finished step back at a prompt, the way a
+`sessionConfig` entry's does for a task session: one shell string or a function of
+`{ taskId }` (`claude --resume` against the session id `command` assigned), spawned in the
+step's own terminal and cwd from the run's reopen button. The step's outcome is recorded
+by then, so the reopened process works nothing. Where a session's reopen is declared per
+task type in config, a step's lives with its kept run — the last 20 finished steps, in the
+host's memory — so a pruned run, or a restart, loses it.
+
 Instances live only in memory, like a pipeline's: a restart abandons one mid-await and the
 dashboard flags it, while every finished step stays on the log, and an interrupted step is
 failed rather than released. `GET /api/workflows` lists them. Reach for a workflow when the

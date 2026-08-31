@@ -249,7 +249,15 @@ export async function start(cwd = process.cwd()): Promise<RunningOrchid> {
       workflowRouter,
       taskService,
       sessions: combineTerminals([sessionHost, cronHost, stepHost]),
-      reopens: sessionHost,
+      // Routed by what kind of run the id names: a step's `reopen` lives with
+      // the step host's kept run, a session's with its `sessionConfig` entry.
+      reopens: {
+        reopenableTypes: () => sessionHost.reopenableTypes(),
+        reopen: (taskId) =>
+          taskBoard.get(taskId)?.taskType === WORKFLOW_STEP_TASK_TYPE
+            ? stepHost.reopen(taskId)
+            : sessionHost.reopen(taskId),
+      },
       crons: cronHost,
       taskLogs,
       taskTypes: [...Object.keys(config.tasks), ...Object.keys(config.crons)],

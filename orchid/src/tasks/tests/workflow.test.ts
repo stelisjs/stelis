@@ -75,6 +75,7 @@ test("the step task type resolves without config and is skipped by unfiltered cl
 // gate and the log are real and only the PTY is gone.
 class ScriptedExecutor implements StepExecutor {
   readonly commands: string[] = [];
+  readonly steps: StepRun[] = [];
   #counter = 0;
 
   constructor(
@@ -87,6 +88,7 @@ class ScriptedExecutor implements StepExecutor {
 
   async run(step: StepRun, options: StepRunOptions = {}) {
     const taskId = `step-${++this.#counter}`;
+    this.steps.push(step);
     if (step.result !== undefined) this.deps.schemas.set(taskId, step.result);
     try {
       const command =
@@ -220,6 +222,23 @@ describe("WorkflowRouter", () => {
     expect(seen).toEqual(["the plan"]);
     expect(recorded(instance.workflowId).stepsCompleted).toBe(2);
     expect(recorded(instance.workflowId).currentStepTaskId).toBeUndefined();
+  });
+
+  test("a spec's `cwd` and `reopen` reach the executor's step run", async () => {
+    const flow = defineWorkflow({
+      name: "issueFlow",
+      trigger: IssueAssigned,
+      handler: async (_issue, { execute }) => {
+        await execute({ command: "true", cwd: "../the-repo", reopen: "claude --resume abc" });
+      },
+    });
+    await startRouter([flow]);
+    const instance = await triggerIssue();
+    await completeStep("step-1", { exitCode: 0 });
+    await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+
+    expect(executor.steps[0]?.cwd).toBe("../the-repo");
+    expect(executor.steps[0]?.reopen).toBe("claude --resume abc");
   });
 
   test("every step dispatch carries the instance's lineage", async () => {

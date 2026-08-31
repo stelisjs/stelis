@@ -74,6 +74,10 @@ export interface SessionHealth {
   exitCode?: number;
   // How long the session has been up, while `running`.
   uptimeMs?: number;
+  // This run holds a `reopen` command of its own. Workflow steps carry one here
+  // because it lives with the kept run, not with a task type: task sessions'
+  // types are in the snapshot's `reopenable` list instead.
+  reopenable?: boolean;
 }
 
 // Kept as its own name because `config.sessionConfig` is what a project sees
