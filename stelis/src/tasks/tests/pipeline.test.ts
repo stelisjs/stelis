@@ -9,7 +9,8 @@ import {
   type PipelineInstance,
 } from "../pipeline-router.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
-import { stelisEvents, TaskDispatched } from "../../stelisEvents.js";
+import { buildCommandRegistry, command } from "../../event-store/command.js";
+import { CommandRejected, stelisEvents, TaskDispatched } from "../../stelisEvents.js";
 import { TaskBoard } from "../task-board.js";
 import { task } from "../task.js";
 import { TaskService } from "../task-service.js";
@@ -41,6 +42,9 @@ const unregistered = task({
 });
 
 const tasks = { rebase, lint };
+const Finish = command("Finish", branch);
+const Detonate = command("Detonate", z.object({}));
+const commands = buildCommandRegistry({ Finish, Detonate });
 
 const registry = buildEventRegistry({
   ...stelisEvents,
@@ -164,7 +168,44 @@ const rogue = definePipeline({
     }),
 });
 
-const allPipelines = [finishBranch, deferred, explodes, rogue];
+// The same machine as `finishBranch`, spawned by a command instead of an event.
+const finishOnCommand = definePipeline({
+  name: "finishOnCommand",
+  trigger: Finish,
+  input: (e) => ({ owner: e.payload.owner, repo: e.payload.repo, branch: e.payload.branch }),
+  machine: (setup: PipelineSetup<typeof tasks>) =>
+    setup({
+      types: { context: {} as BranchContext, input: {} as BranchContext },
+      actions: { dispatchRebase: ({ context, tasks }) => tasks.rebase(context) },
+    }).createMachine({
+      id: "finishOnCommand",
+      context: ({ input }) => input,
+      initial: "rebasing",
+      states: { rebasing: { entry: "dispatchRebase", on: { Rebased: "done" } }, done: { type: "final" } },
+    }),
+});
+
+const explodesOnCommand = definePipeline({
+  name: "explodesOnCommand",
+  trigger: Detonate,
+  input: () => aBranch,
+  machine: (setup: PipelineSetup<typeof tasks>) =>
+    setup({
+      types: { context: {} as BranchContext, input: {} as BranchContext },
+      actions: {
+        throwUp: () => {
+          throw new Error("entry blew up");
+        },
+      },
+    }).createMachine({
+      id: "explodesOnCommand",
+      context: ({ input }) => input,
+      initial: "starting",
+      states: { starting: { entry: "throwUp" } },
+    }),
+});
+
+const allPipelines = [finishBranch, deferred, explodes, rogue, finishOnCommand, explodesOnCommand];
 
 describe("PipelineRouter", () => {
   let log: EventLog;
@@ -253,7 +294,7 @@ describe("PipelineRouter", () => {
   beforeEach(async () => {
     inlineActionArgs = [];
     warn = vi.fn();
-    log = new EventLog({ store: new MemoryStore(), registry });
+    log = new EventLog({ store: new MemoryStore(), registry, commands });
     board = new TaskBoard({ log });
     await board.start();
     service = new TaskService({ log, taskBoard: board, taskRegistry });
@@ -378,6 +419,53 @@ describe("PipelineRouter", () => {
       "the instance to reach a final state",
     );
     expect(recorded(instance.pipelineId).stateValue).toBe("failed");
+  });
+
+  describe("a command trigger", () => {
+    const rejections = async () => (await loggedEvents()).filter((e) => CommandRejected.is(e));
+
+    test("spawns an instance whose dispatches are caused by the command", async () => {
+      await startRouter();
+      const [sent] = await log.append(Finish.create(aBranch), { origin: "http" });
+      await until(() => instances().some((i) => i.name === "finishOnCommand"), "the spawn");
+      const instance = instances().find((i) => i.name === "finishOnCommand")!;
+
+      await until(
+        async () => (await dispatchesFor(instance.pipelineId)).length > 0,
+        "the entry dispatch",
+      );
+      const [dispatched] = await dispatchesFor(instance.pipelineId);
+      expect(dispatched).toMatchObject({
+        causationId: sent!.id,
+        correlationId: sent!.correlationId,
+        origin: "pipeline:finishOnCommand",
+      });
+      expect(await rejections()).toEqual([]);
+    });
+
+    test("an entry action that throws before appending records the refusal", async () => {
+      await startRouter();
+      const [sent] = await log.append(Detonate.create({}), { origin: "http" });
+
+      await until(async () => (await rejections()).length > 0, "the rejection to land");
+      const [rejected] = await rejections();
+      expect(rejected).toMatchObject({
+        payload: { commandId: sent!.id, command: "Detonate", reason: "entry blew up" },
+        causationId: sent!.id,
+        correlationId: sent!.correlationId,
+        origin: "pipeline:explodesOnCommand",
+      });
+      expect(rejected!.pipelineId).toBeUndefined();
+      expect(instances().find((i) => i.name === "explodesOnCommand")!.status).toBe("failed");
+    });
+
+    test("an event trigger whose action throws is a failed instance, not a refusal", async () => {
+      await startRouter();
+      const instance = await spawnBy(Boom.create({}), "explodes");
+      await until(() => recorded(instance.pipelineId).status === "failed", "the failure");
+      await tick();
+      expect(await rejections()).toEqual([]);
+    });
   });
 
   test("an action that throws fails the instance and leaves the process alive", async () => {

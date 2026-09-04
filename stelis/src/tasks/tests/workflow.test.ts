@@ -2,7 +2,8 @@ import { beforeEach, afterEach, describe, expect, expectTypeOf, test, vi } from 
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { stelisEvents, TaskDispatched } from "../../stelisEvents.js";
+import { buildCommandRegistry, command } from "../../event-store/command.js";
+import { CommandRejected, stelisEvents, TaskDispatched } from "../../stelisEvents.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import { definePipeline, type PipelineSetup } from "../pipeline.js";
 import { PipelineRouter } from "../pipeline-router.js";
@@ -36,6 +37,8 @@ const addNote = task({
   onFail: NoteFailed,
 });
 const tasks = { addNote };
+const Summarize = command("Summarize", z.object({ url: z.string() }));
+const commands = buildCommandRegistry({ Summarize });
 
 const registry = buildEventRegistry({
   ...stelisEvents,
@@ -173,7 +176,7 @@ describe("WorkflowRouter", () => {
 
   beforeEach(async () => {
     warn = vi.fn();
-    log = new EventLog({ store: new MemoryStore(), registry });
+    log = new EventLog({ store: new MemoryStore(), registry, commands });
     board = new TaskBoard({ log });
     await board.start();
     schemas = new Map();
@@ -386,6 +389,103 @@ describe("WorkflowRouter", () => {
 
     await until(() => recorded(instance.workflowId).status === "failed", "the instance to fail");
     expect(recorded(instance.workflowId).error).toBe("handler blew up");
+  });
+
+  describe("a command trigger", () => {
+    const commandsIn = async () => {
+      const out: Envelope[] = [];
+      for await (const e of log.read({ kinds: ["command"] })) out.push(e);
+      return out;
+    };
+    const rejections = async () => (await loggedEvents()).filter((e) => CommandRejected.is(e));
+
+    async function sendSummarize(): Promise<{ command: Envelope; instance: WorkflowInstance }> {
+      const before = new Set(instances().map((i) => i.workflowId));
+      const [sent] = await log.append(Summarize.create({ url: "https://issues/9" }), {
+        origin: "http",
+      });
+      await until(
+        () => instances().some((i) => !before.has(i.workflowId)),
+        "an instance to spawn",
+      );
+      return { command: sent!, instance: instances().find((i) => !before.has(i.workflowId))! };
+    }
+
+    test("spawns the handler, whose appends are caused by the command", async () => {
+      const flow = defineWorkflow({
+        name: "summarize",
+        trigger: Summarize,
+        handler: async (sent, { emit, tasks }) => {
+          await tasks.addNote({ note: sent.payload.url });
+          await emit(PlanReady.create({ url: sent.payload.url }));
+        },
+      });
+      await startRouter([flow]);
+      const { command: sent, instance } = await sendSummarize();
+
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+      const mine = (await loggedEvents()).filter((e) => e.pipelineId === instance.workflowId);
+      expect(mine.map((e) => e.type)).toEqual(["stelis.TaskDispatched", "PlanReady"]);
+      for (const e of mine) {
+        expect(e.causationId).toBe(sent.id);
+        expect(e.correlationId).toBe(sent.correlationId);
+      }
+      expect((await commandsIn()).map((c) => c.id)).toEqual([sent.id]);
+      expect(await rejections()).toEqual([]);
+    });
+
+    test("a handler failing before it appends anything records the refusal", async () => {
+      const flow = defineWorkflow({
+        name: "refuses",
+        trigger: Summarize,
+        handler: async () => {
+          throw new Error("not today");
+        },
+      });
+      await startRouter([flow]);
+      const { command: sent, instance } = await sendSummarize();
+
+      await until(async () => (await rejections()).length > 0, "the rejection to land");
+      const [rejected] = await rejections();
+      expect(recorded(instance.workflowId).status).toBe("failed");
+      expect(rejected).toMatchObject({
+        payload: { commandId: sent.id, command: "Summarize", reason: "not today" },
+        causationId: sent.id,
+        correlationId: sent.correlationId,
+        origin: "workflow:refuses",
+      });
+      expect(rejected!.pipelineId).toBeUndefined();
+    });
+
+    test("a handler that appended before failing is a failed instance, not a refusal", async () => {
+      const flow = defineWorkflow({
+        name: "halfway",
+        trigger: Summarize,
+        handler: async (sent, { emit }) => {
+          await emit(PlanReady.create({ url: sent.payload.url }));
+          throw new Error("later on");
+        },
+      });
+      await startRouter([flow]);
+      const { instance } = await sendSummarize();
+
+      await until(() => recorded(instance.workflowId).status === "failed", "the instance to fail");
+      await tick();
+      expect(await rejections()).toEqual([]);
+    });
+
+    test("the boot replay does not re-spawn a command already in history", async () => {
+      const flow = defineWorkflow({
+        name: "summarize",
+        trigger: Summarize,
+        handler: async () => {},
+      });
+      await log.append(Summarize.create({ url: "https://issues/9" }), { origin: "http" });
+      await startRouter([flow]);
+      await tick();
+      await tick();
+      expect(instances()).toEqual([]);
+    });
   });
 
   test("ctx.emit and ctx.tasks stamp the workflow's origin and instance id", async () => {

@@ -101,15 +101,17 @@ const originalOf = new WeakMap<TaskDef, TaskDef>();
 
 /**
  * Returns a registry of the same shape whose task calls dispatch with `metadata`
- * stamped as lineage, the only way correlation reaches a dispatch.
+ * stamped as lineage, the only way correlation reaches a dispatch. `onDispatch`
+ * runs before each dispatch is attempted.
  */
 export function bindTasks<R extends Record<string, TaskDef>>(
   registry: R,
   metadata: DispatchMetadata,
+  onDispatch?: () => void,
 ): BoundTasks<R> {
   const bound: Record<string, TaskDef> = {};
   for (const [key, def] of Object.entries(registry)) {
-    bound[key] = bindTask(def, metadata);
+    bound[key] = bindTask(def, metadata, onDispatch);
   }
   return bound as unknown as BoundTasks<R>;
 }
@@ -117,10 +119,13 @@ export function bindTasks<R extends Record<string, TaskDef>>(
 function bindTask<Input extends z.ZodObject>(
   def: TaskDef<Input>,
   metadata: DispatchMetadata,
+  onDispatch?: () => void,
 ): TaskDef<Input> {
   const original = (originalOf.get(def) ?? def) as TaskDef<Input>;
-  const bound = ((input: z.input<Input>) =>
-    dispatchTask(original, input, metadata)) as TaskDef<Input>;
+  const bound = ((input: z.input<Input>) => {
+    onDispatch?.();
+    return dispatchTask(original, input, metadata);
+  }) as TaskDef<Input>;
   // Carries the spec fields onto the bound callable.
   Object.assign(bound, original);
   originalOf.set(bound, original);

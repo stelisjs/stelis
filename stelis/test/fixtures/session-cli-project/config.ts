@@ -3,6 +3,7 @@
 // Postgres.
 import { z } from "zod";
 import {
+  command,
   definePipeline,
   event,
   shellQuote,
@@ -11,7 +12,7 @@ import {
   type PipelineSetup,
 } from "stelisjs";
 
-const ChoreRequested = event("ChoreRequested", z.object({ prompt: z.string() }));
+const ChoreRequested = command("ChoreRequested", z.object({ prompt: z.string() }));
 const ChoreDone = event("ChoreDone", z.object({ summary: z.string() }));
 const ChoreFailed = event("ChoreFailed", z.object({ reason: z.string() }));
 
@@ -68,7 +69,8 @@ const tidyOnRequest = definePipeline({
 export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
-  events: { ChoreRequested, ChoreDone, ChoreFailed },
+  events: { ChoreDone, ChoreFailed },
+  commands: { ChoreRequested },
   tasks,
   pipelines: [tidyOnRequest],
   sessionConfig: [

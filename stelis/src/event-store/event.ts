@@ -5,8 +5,11 @@ import type { z } from "zod";
 
 // The framework-owned envelope wrapping every stored event. Users define name +
 // payload only (via `event()`); these fields are stamped at append time.
+export type EventKind = "event" | "command";
+
 export interface Envelope<Payload = unknown> {
   id: string;
+  kind: EventKind;
   type: string;
   payload: Payload;
   causationId?: string;
@@ -26,6 +29,7 @@ export const DEFAULT_STREAM = "$all";
 
 // A constructed but not-yet-appended event: name + validated payload, no envelope.
 export interface PendingEvent<Payload = unknown> {
+  kind?: "event";
   type: string;
   payload: Payload;
 }
@@ -34,6 +38,7 @@ export interface EventDef<
   Name extends string = string,
   Schema extends z.ZodType = z.ZodType,
 > {
+  readonly kind: "event";
   readonly name: Name;
   readonly schema: Schema;
   create(payload: z.input<Schema>): PendingEvent<z.infer<Schema>>;
@@ -45,6 +50,7 @@ function makeEventDef<Name extends string, Schema extends z.ZodType>(
   schema: Schema,
 ): EventDef<Name, Schema> {
   return {
+    kind: "event",
     name,
     schema,
     create(payload) {
@@ -87,9 +93,10 @@ export function systemEvent<Name extends string, Schema extends z.ZodType>(
 
 export type EventRegistry = Map<string, EventDef>;
 
-function isEventDef(value: unknown): value is EventDef {
+export function isEventDef(value: unknown): value is EventDef {
   const def = value as EventDef | undefined;
   return (
+    def?.kind === "event" &&
     typeof def?.name === "string" &&
     typeof def?.create === "function" &&
     typeof def?.is === "function" &&
@@ -103,6 +110,11 @@ export function buildEventRegistry(
   const registry: EventRegistry = new Map();
   const exportedAs = new Map<string, string>();
   for (const [key, def] of Object.entries(events)) {
+    if ((def as { kind?: unknown } | undefined)?.kind === "command") {
+      throw new Error(
+        `Export "${key}" is a command definition; it belongs in \`commands\`, not \`events\`.`,
+      );
+    }
     if (!isEventDef(def)) {
       throw new Error(
         `Export "${key}" is not an event definition. Every value in the events ` +

@@ -2,7 +2,8 @@
 // `execute` in the handler is a Run of the reserved `stelis.workflow.step` task.
 
 import type { z } from "zod";
-import type { Envelope, EventDef, PendingEvent } from "../event-store/event.js";
+import type { Envelope, PendingEvent } from "../event-store/event.js";
+import type { TriggerDef } from "../event-store/command.js";
 import type { BoundTasks } from "./runtime.js";
 import type { DispatchMetadata, TaskDef } from "./task.js";
 import type { TaskOutcome } from "./task-service.js";
@@ -81,11 +82,11 @@ export interface WorkflowContext<
 }
 
 export interface WorkflowSpec<
-  Trigger extends EventDef,
+  Trigger extends TriggerDef,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 > {
   name: string;
-  // The event type whose arrival spawns an instance.
+  // The event or command whose arrival spawns an instance.
   trigger: Trigger;
   handler: (
     event: Envelope<z.infer<Trigger["schema"]>>,
@@ -95,7 +96,7 @@ export interface WorkflowSpec<
 
 export interface WorkflowDef {
   readonly name: string;
-  readonly trigger: EventDef;
+  readonly trigger: TriggerDef;
   readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void>;
 }
 
@@ -104,7 +105,7 @@ export interface WorkflowDef {
  * awaiting, and a human re-triggers.
  */
 export function defineWorkflow<
-  Trigger extends EventDef,
+  Trigger extends TriggerDef,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 >(spec: WorkflowSpec<Trigger, Tasks>): WorkflowDef {
   return {

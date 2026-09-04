@@ -45,6 +45,15 @@ describe("the shared stream", () => {
     expect(MockEventSource.last.url).toBe("http://stelis.test/api/events/stream");
   });
 
+  test("asks for commands on the wire only when told to", () => {
+    const both = new StelisClient({ url: "http://stelis.test", kinds: ["event", "command"] });
+    both.subscribe(() => {});
+    expect(MockEventSource.last.url).toBe(
+      "http://stelis.test/api/events/stream?kinds=event&kinds=command",
+    );
+    both.close();
+  });
+
   test("hands a late subscriber the events it missed", async () => {
     client.subscribe(() => {});
     MockEventSource.last.deliver(envelope(1, "A"), envelope(2, "B"));
@@ -138,6 +147,24 @@ describe("the shared stream", () => {
     MockEventSource.last.deliver(envelope(1, "A"), envelope(2, "B"));
     await flush();
     expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual(["A", "B"]);
+  });
+});
+
+describe("send", () => {
+  test("posts the command to /api/commands tagged with the provider's app", async () => {
+    const seen: { path: string; body: unknown }[] = [];
+    stubFetch((path, body) => {
+      seen.push({ path, body });
+      return json(200, { ...envelope(3, "Summarize"), kind: "command" });
+    });
+
+    const sent = await client.send({ kind: "command", type: "Summarize", payload: {} });
+
+    expect(seen).toEqual([
+      { path: "/api/commands", body: { type: "Summarize", payload: {}, origin: "ui:issues" } },
+    ]);
+    expect(sent.kind).toBe("command");
+    expect(sent.timestamp).toBeInstanceOf(Date);
   });
 });
 

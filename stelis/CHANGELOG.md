@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Commands: `command(name, schema)` beside `event()`, declared under `commands` in
+  config, stored in the log with events under `kind: "command"` and handled by exactly one
+  pipeline or workflow (`trigger` accepts either). Reads default to events; `kinds` on
+  `EventLog.read`, `GET /api/events`, the SSE stream, `readEvents`, `StelisProvider` and
+  `useProjection` opts in. `POST /api/commands` and `send` on both clients issue one; a
+  handler failing before it appends anything records `stelis.CommandRejected`.
 - `reopen` in a workflow `execute` spec: a shell string or function of `{ taskId }` that
   brings the finished step back at a prompt in its own terminal and cwd, like a
   `sessionConfig` entry's `reopen` does for a task session. Offered per run on the

@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vit
 import { Pool } from "pg";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
+import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { definePipeline, type PipelineSetup } from "../../tasks/pipeline.js";
@@ -30,6 +31,26 @@ const Started = event("Started", z.object({}));
 const Keyed = event("Keyed", z.object({ key: z.string() }));
 // The append registry the server sees: user events plus Stelis's own.
 const registry = buildEventRegistry({ ...stelisEvents, Counted, Started, Keyed });
+const Summarize = command("Summarize", z.object({ n: z.number() }));
+const commands = buildCommandRegistry({ Summarize });
+
+// Handles `Summarize` by announcing a count, so the chain from command to event
+// can be read back.
+const summarizer = definePipeline({
+  name: "summarizer",
+  trigger: Summarize,
+  input: (sent) => ({ n: sent.payload.n }),
+  machine: (setup: PipelineSetup<{}>) =>
+    setup({
+      types: { context: {} as { n: number }, input: {} as { n: number } },
+      actions: { announce: ({ context, emit }) => emit(Counted.create({ n: context.n })) },
+    }).createMachine({
+      id: "summarizer",
+      context: ({ input }) => input,
+      initial: "done",
+      states: { done: { type: "final", entry: "announce" } },
+    }),
+});
 
 const watched = definePipeline({
   name: "watched",
@@ -58,14 +79,15 @@ beforeEach(async () => {
   await pool.query(`drop schema if exists "${schema}" cascade`);
   const store = new EventStore(pool, { schema });
   await store.ensureSchema();
-  log = new EventLog({ store, registry });
-  pipelineRouter = new PipelineRouter({ log, pipelines: [watched] });
+  log = new EventLog({ store, registry, commands });
+  pipelineRouter = new PipelineRouter({ log, pipelines: [watched, summarizer] });
   await pipelineRouter.start();
   taskBoard = new TaskBoard({ log });
   await taskBoard.start();
   server = createStelisServer({
     log,
     events: registry,
+    commands,
     pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
     taskTypes: ["rebase", "groom"],
@@ -472,7 +494,79 @@ describe("POST /api/events", () => {
   });
 });
 
+describe("POST /api/commands", () => {
+  const sendCommand = (body: unknown) =>
+    fetch(`${base}/api/commands`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  test("records the command and the handler's events point back at it", async () => {
+    const res = await sendCommand({ type: "Summarize", payload: { n: 5 } });
+    expect(res.status).toBe(200);
+    const sent = (await res.json()) as Envelope;
+    expect(sent.kind).toBe("command");
+    expect(sent.origin).toBe("http");
+
+    await expect
+      .poll(async () => (await history()).find((e) => e.type === "Counted"))
+      .toMatchObject({ payload: { n: 5 }, causationId: sent.id, correlationId: sent.correlationId });
+
+    // Events-only reads leave the command out; asking for both puts it first.
+    expect((await history()).some((e) => e.id === sent.id)).toBe(false);
+    const both: Envelope[] = [];
+    for await (const e of log.read({ kinds: ["event", "command"] })) both.push(e);
+    expect(both.map((e) => e.type)).toEqual(["Summarize", "Counted"]);
+  });
+
+  test("refuses an unknown command, a reserved name, a bad payload and an array", async () => {
+    const codes = async (body: unknown) =>
+      ((await (await sendCommand(body)).json()) as { error: { code: string } }).error.code;
+
+    expect(await codes({ type: "Nope", payload: {} })).toBe("unknown_command_type");
+    expect(await codes({ type: "stelis.Anything", payload: {} })).toBe("reserved_command_type");
+    expect(await codes({ type: "Summarize", payload: { n: "five" } })).toBe("invalid_payload");
+    expect(await codes([{ type: "Summarize", payload: { n: 1 } }])).toBe("invalid_body");
+    expect(await codes({ type: "Summarize", payload: { n: 1 }, origin: "workflow:x" })).toBe(
+      "reserved_origin",
+    );
+    expect(await history()).toEqual([]);
+  });
+
+  test("an event is not a command, nor a command an event", async () => {
+    const asCommand = await sendCommand({ type: "Counted", payload: { n: 1 } });
+    expect(((await asCommand.json()) as { error: { code: string } }).error.code).toBe(
+      "unknown_command_type",
+    );
+    const asEvent = await post({ type: "Summarize", payload: { n: 1 } });
+    expect(((await asEvent.json()) as { error: { code: string } }).error.code).toBe(
+      "unknown_event_type",
+    );
+  });
+});
+
 describe("GET /api/events", () => {
+  test("?kinds= selects commands, and refuses anything else", async () => {
+    await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
+    await expect
+      .poll(async () => (await history()).length)
+      .toBe(1);
+
+    const only = await fetch(`${base}/api/events?kinds=command`);
+    expect(((await only.json()) as { events: Envelope[] }).events.map((e) => e.type)).toEqual([
+      "Summarize",
+    ]);
+    const both = await fetch(`${base}/api/events?kinds=command&kinds=event`);
+    expect(((await both.json()) as { events: Envelope[] }).events.map((e) => e.type)).toEqual([
+      "Summarize",
+      "Counted",
+    ]);
+    const bad = await fetch(`${base}/api/events?kinds=thing`);
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: { code: string } }).error.code).toBe("invalid_kinds");
+  });
+
   test("answers with the selected history and nothing live", async () => {
     await log.append([Counted.create({ n: 0 }), Started.create({})], { origin: "cli" });
     await log.append(Counted.create({ n: 1 }), { origin: "cli" });
@@ -682,6 +776,29 @@ describe("GET /api/tasks/:id/logs", () => {
 });
 
 describe("GET /api/events/stream", () => {
+  test("carries commands only when ?kinds= asks for them", async () => {
+    await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
+    await expect
+      .poll(async () => (await history()).length)
+      .toBe(1);
+
+    const controller = new AbortController();
+    openStreams.push(controller);
+    const res = await fetch(`${base}/api/events/stream?kinds=event&kinds=command`, {
+      signal: controller.signal,
+    });
+    const both = await take(frames(res), 2);
+    expect(both.map((f) => f.event.type)).toEqual(["Summarize", "Counted"]);
+
+    const plain = new AbortController();
+    openStreams.push(plain);
+    const eventsOnly = await take(
+      frames(await fetch(`${base}/api/events/stream`, { signal: plain.signal })),
+      1,
+    );
+    expect(eventsOnly.map((f) => f.event.type)).toEqual(["Counted"]);
+  });
+
   test("streams history then live events, in order and without duplicates", async () => {
     await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
 

@@ -5,7 +5,8 @@
 import { basename } from "node:path";
 import type { z } from "zod";
 import { DEFAULT_PORT, loadConfig } from "../config/config.js";
-import type { Envelope, EventDef, PendingEvent } from "../event-store/event.js";
+import type { Envelope, EventDef, EventKind, PendingEvent } from "../event-store/event.js";
+import type { PendingCommand } from "../event-store/command.js";
 import {
   StelisError,
   requestJson,
@@ -102,6 +103,28 @@ export async function emit<Payload>(
   return reviveEnvelope(envelope);
 }
 
+/**
+ * Sends a command: one request for exactly one handler to act, recorded in the
+ * log beside the events it causes. Same lineage and rejection rules as `emit`.
+ */
+export async function send<Payload>(
+  command: PendingCommand<Payload>,
+  options: EmitOptions = {},
+): Promise<Envelope<Payload>> {
+  const body = JSON.stringify({
+    type: command.type,
+    payload: command.payload,
+    origin: options.origin ?? scriptOrigin(),
+    ...runLineage(options.run),
+  });
+  const envelope = await request<Envelope<Payload>>(
+    await serverUrl(options.url),
+    "/api/commands",
+    { method: "POST", body },
+  );
+  return reviveEnvelope(envelope);
+}
+
 type Envelopes<Events extends readonly PendingEvent<unknown>[]> = {
   [Index in keyof Events]: Events[Index] extends PendingEvent<infer Payload>
     ? Envelope<Payload>
@@ -151,6 +174,8 @@ export interface ReadEventsOptions {
   // Reads what came after this log position, exclusive, so the default 0 is the
   // whole history and a resumed read passes the position it stopped at.
   from?: number;
+  // Which kinds of envelope to read. Defaults to events only.
+  kinds?: EventKind[];
   url?: string;
 }
 
@@ -172,6 +197,7 @@ export async function readEvents<const Selector extends EventSelector>(
 ): Promise<Envelope<SelectedPayload<Selector>>[]> {
   const query = new URLSearchParams();
   if (options.from !== undefined) query.set("from", String(options.from));
+  for (const kind of options.kinds ?? []) query.append("kinds", kind);
   for (const selector of types === undefined ? [] : [types].flat()) {
     query.append("types", typeof selector === "string" ? selector : selector.name);
   }

@@ -1,5 +1,6 @@
 import { shellQuote, type StelisConfig } from "stelisjs";
 import * as events from "./events/events.ts";
+import * as commands from "./commands/commands.ts";
 import * as tasks from "./tasks/tasks.ts";
 import { noteOnTick } from "./pipelines/noteOnTick.ts";
 import { summarizeNotes } from "./workflows/summarizeNotes.ts";
@@ -8,6 +9,7 @@ export default {
   port: 1234,
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events,
+  commands,
   tasks,
   pipelines: [noteOnTick],
   workflows: [summarizeNotes],

@@ -11,6 +11,7 @@ describe("testLog", () => {
 
     expect(log(Tick.create({ n: 1 }))).toEqual({
       id: "e-1",
+      kind: "event",
       type: "Tick",
       payload: { n: 1 },
       correlationId: "e-1",

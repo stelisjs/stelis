@@ -16,6 +16,7 @@ import {
   withAdmin,
   type StartedCli,
 } from "../../../test/helpers/cli.js";
+import type { Envelope } from "../../event-store/event.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import type { TaskState } from "../../tasks/task-board.js";
 import type { WorkflowInstance } from "../../tasks/workflow-router.js";
@@ -81,6 +82,16 @@ async function workflows(): Promise<WorkflowInstance[]> {
   return ((await response.json()) as { workflows: WorkflowInstance[] }).workflows;
 }
 
+async function send(type: string, payload: Record<string, unknown>): Promise<Envelope> {
+  const response = await fetch(`http://localhost:${server!.port}/api/commands`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type, payload }),
+  });
+  expect(response.ok).toBe(true);
+  return (await response.json()) as Envelope;
+}
+
 async function tasks(): Promise<TaskState[]> {
   const response = await fetch(`http://localhost:${server!.port}/api/tasks`);
   return ((await response.json()) as { tasks: TaskState[] }).tasks;
@@ -91,10 +102,9 @@ async function taskLog(taskId: string): Promise<string> {
   return ((await response.json()) as { chunks: string[] }).chunks.join("");
 }
 
-async function loggedEvents(): Promise<{ type: string; payload: Record<string, unknown> }[]> {
-  const response = await fetch(`http://localhost:${server!.port}/api/events`);
-  return ((await response.json()) as { events: { type: string; payload: Record<string, unknown> }[] })
-    .events;
+async function loggedEvents(query = ""): Promise<Envelope[]> {
+  const response = await fetch(`http://localhost:${server!.port}/api/events${query}`);
+  return ((await response.json()) as { events: Envelope[] }).events;
 }
 
 test("a trigger runs the workflow's steps to done, result flowing between them", async () => {
@@ -136,7 +146,7 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
 
 test("a restart abandons the in-flight instance and closes its step", async () => {
   await startWorkflows();
-  await emit("SlowRequested", {});
+  const requested = await send("SlowRequested", {});
 
   await expect
     .poll(
@@ -145,6 +155,18 @@ test("a restart abandons the in-flight instance and closes its step", async () =
       { timeout: 30_000 },
     )
     .toBe(true);
+
+  // The command sits in the log immediately before the step it caused, and only
+  // a reader asking for commands sees it.
+  const both = await loggedEvents("?kinds=event&kinds=command");
+  const at = both.findIndex((e) => e.id === requested.id);
+  expect(both[at]).toMatchObject({ kind: "command", type: "SlowRequested" });
+  expect(both[at + 1]).toMatchObject({
+    type: "stelis.TaskDispatched",
+    causationId: requested.id,
+    correlationId: requested.correlationId,
+  });
+  expect((await loggedEvents()).some((e) => e.id === requested.id)).toBe(false);
 
   await stopCli(server!);
   await startWorkflows();

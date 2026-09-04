@@ -66,6 +66,28 @@ test("ignores an event the reducer does not care about", async () => {
   expect(text(mounted, "items")).toBe("catching-up:a,b");
 });
 
+test("drops a command from the fold unless the projection asks for them", async () => {
+  function Both() {
+    const { state } = useProjection(foldItems, [] as Item[], { kinds: ["event", "command"] });
+    return <p data-testid="both">{state.map((item) => item.name).join(",")}</p>;
+  }
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test" kinds={["event", "command"]}>
+      <Items />
+      <Both />
+    </StelisProvider>,
+  );
+  MockEventSource.last.deliver(
+    item(1, "a"),
+    { ...item(2, "sent"), kind: "command" },
+    item(3, "b"),
+  );
+  await settle();
+
+  expect(text(mounted, "items")).toBe("catching-up:a,b");
+  expect(text(mounted, "both")).toBe("a,sent,b");
+});
+
 test("renders once for a burst of history events", async () => {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">

@@ -46,7 +46,7 @@ export interface RunningStelis {
 }
 
 export async function start(cwd = process.cwd()): Promise<RunningStelis> {
-  const { config, events: projectEvents } = await loadConfigOrExplain(cwd);
+  const { config, events: projectEvents, commands } = await loadConfigOrExplain(cwd);
 
   const pool = new Pool({ connectionString: config.db });
   // Every failure from here on has to undo what already came up, or a partial
@@ -93,7 +93,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       ...buildEventRegistry(stelisEvents),
       ...projectEvents,
     ]);
-    const log = new EventLog({ store, registry: events });
+    const log = new EventLog({ store, registry: events, commands });
 
     const taskBoard = new TaskBoard({ log, warn });
     await taskBoard.start();
@@ -245,6 +245,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     const server = createStelisServer({
       log,
       events,
+      commands,
       pipelineRouter,
       workflowRouter,
       taskService,

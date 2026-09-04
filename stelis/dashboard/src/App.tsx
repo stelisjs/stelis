@@ -30,7 +30,9 @@ const TABS = ["tasks", "runs", "schedules", "questions", "pipelines", "logs", "e
 type Tab = (typeof TABS)[number];
 
 export function App() {
-  const { state, catchingUp } = useProjection<DashboardState>(foldDashboard, emptyDashboard);
+  const { state, catchingUp } = useProjection<DashboardState>(foldDashboard, emptyDashboard, {
+    kinds: ["event", "command"],
+  });
   const eventCount = state.events.length;
   const pipelines = useSnapshot<{ pipelines: PipelineInstance[] }>("/api/pipelines", {
     pipelines: [],

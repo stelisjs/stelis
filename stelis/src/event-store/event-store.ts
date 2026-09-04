@@ -3,12 +3,13 @@
 // envelopes or event definitions; it stores the rows it is handed.
 
 import type { Pool } from "pg";
-import { DEFAULT_STREAM } from "./event.js";
+import { DEFAULT_STREAM, type EventKind } from "./event.js";
 import { assertSafeIdentifier } from "./sql.js";
 
 // A row ready to append: the store stamps no envelope fields;
 // it persists exactly what it is given.
 export interface NewEventRow {
+  kind?: EventKind;
   type: string;
   payload: unknown;
   metadata: unknown;
@@ -37,6 +38,7 @@ export interface StoredEventRow {
   globalPosition: number;
   streamId: string;
   version: number | null;
+  kind: EventKind;
   type: string;
   payload: unknown;
   metadata: unknown;
@@ -96,6 +98,7 @@ function isUniqueViolation(err: unknown): boolean {
 
 export interface ReadOptions {
   fromPosition?: number;
+  kinds?: EventKind[];
   types?: string[];
   batchSize?: number;
 }
@@ -115,16 +118,17 @@ function assertPositiveBatchSize(batchSize: number): void {
   }
 }
 
-// Appends a row's (type, payload, metadata) to `params`, JSON-encoding the
+// Appends a row's (kind, type, payload, metadata) to `params`, JSON-encoding the
 // payload and metadata, and returns their positional placeholders.
 function pushRowParams(params: unknown[], row: NewEventRow): string {
   const i = params.length;
   params.push(
+    row.kind ?? "event",
     row.type,
     JSON.stringify(row.payload),
     JSON.stringify(row.metadata),
   );
-  return `$${i + 1}, $${i + 2}::jsonb, $${i + 3}::jsonb`;
+  return `$${i + 1}, $${i + 2}, $${i + 3}::jsonb, $${i + 4}::jsonb`;
 }
 
 export class EventStore {
@@ -149,6 +153,7 @@ export class EventStore {
         global_position bigserial primary key,
         stream_id text not null default '$all',
         version bigint,
+        kind text not null default 'event',
         type text not null,
         payload jsonb not null,
         metadata jsonb not null,
@@ -156,6 +161,9 @@ export class EventStore {
         unique (stream_id, version)
       )
     `);
+    await this.#pool.query(
+      `alter table ${this.#table} add column if not exists kind text not null default 'event'`,
+    );
   }
 
   // Appends a batch to one stream atomically, in argument order. On a versioned
@@ -189,7 +197,7 @@ export class EventStore {
     // A single statement is its own transaction, so the whole batch lands or
     // none of it does without an explicit begin/commit.
     const result = await this.#pool.query<{ global_position: string }>(
-      `insert into ${this.#table} (type, payload, metadata)
+      `insert into ${this.#table} (kind, type, payload, metadata)
        values ${values.join(", ")}
        returning global_position`,
       params,
@@ -232,13 +240,13 @@ export class EventStore {
       // single round trip. The unique (stream_id, version) index is the actual
       // concurrency guard: two writers reading the same max collide on it.
       const sql = `
-        insert into ${this.#table} (stream_id, version, type, payload, metadata)
+        insert into ${this.#table} (stream_id, version, kind, type, payload, metadata)
         select
           $1,
           coalesce((select max(version) from ${this.#table} where stream_id = $1), 0)
             + row_number() over (order by t.ord),
-          t.type, t.payload, t.metadata
-        from (values ${tuples.join(", ")}) as t(ord, type, payload, metadata)
+          t.kind, t.type, t.payload, t.metadata
+        from (values ${tuples.join(", ")}) as t(ord, kind, type, payload, metadata)
         ${gate}
         returning global_position, version`;
 
@@ -304,17 +312,22 @@ export class EventStore {
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
     const batchSize = options.batchSize ?? this.#batchSize;
     assertPositiveBatchSize(batchSize);
-    const types = options.types;
+    const { types, kinds } = options;
     // An empty filter list matches nothing, mirroring `IN ()` semantics.
     if (types && types.length === 0) return;
+    if (kinds && kinds.length === 0) return;
     let after = options.fromPosition ?? 0;
 
     while (true) {
       const params: unknown[] = [after];
-      let typeFilter = "";
+      let filter = "";
       if (types && types.length > 0) {
         params.push(types);
-        typeFilter = `and type = any($${params.length})`;
+        filter += ` and type = any($${params.length})`;
+      }
+      if (kinds && kinds.length > 0) {
+        params.push(kinds);
+        filter += ` and kind = any($${params.length})`;
       }
       params.push(batchSize);
 
@@ -322,14 +335,15 @@ export class EventStore {
         global_position: string;
         stream_id: string;
         version: string | null;
+        kind: EventKind;
         type: string;
         payload: unknown;
         metadata: unknown;
         created_at: Date;
       }>(
-        `select global_position, stream_id, version, type, payload, metadata, created_at
+        `select global_position, stream_id, version, kind, type, payload, metadata, created_at
          from ${this.#table}
-         where global_position > $1 ${typeFilter}
+         where global_position > $1${filter}
          order by global_position
          limit $${params.length}`,
         params,
@@ -340,6 +354,7 @@ export class EventStore {
           globalPosition: Number(row.global_position),
           streamId: row.stream_id,
           version: row.version === null ? null : Number(row.version),
+          kind: row.kind,
           type: row.type,
           payload: row.payload,
           metadata: row.metadata,

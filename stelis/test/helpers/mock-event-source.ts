@@ -48,6 +48,7 @@ export class MockEventSource extends EventTarget {
 export function envelope(position: number, type: string, payload: unknown = {}): Partial<Envelope> {
   return {
     id: `e-${position}`,
+    kind: "event",
     type,
     payload,
     correlationId: `c-${position}`,

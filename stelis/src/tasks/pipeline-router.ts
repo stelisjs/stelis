@@ -19,6 +19,7 @@ import {
   type PipelineEmit,
 } from "./pipeline.js";
 import { bindTasks } from "./runtime.js";
+import { CommandRejected } from "../stelisEvents.js";
 import { stelisTasks } from "../stelisTasks.js";
 import type { WarningHook } from "./task-board.js";
 import type { TaskDef } from "./task.js";
@@ -60,6 +61,8 @@ interface LiveInstance {
   // Id and position of the event currently being delivered.
   causationId: string;
   position: number;
+  trigger: Envelope;
+  appended: boolean;
 }
 
 // The name recorded for an instance whose pipeline cannot be identified: a boot
@@ -150,7 +153,7 @@ export class PipelineRouter {
       else signal.addEventListener("abort", () => controller.abort(), { once: true });
     }
 
-    for await (const event of this.#log.read()) {
+    for await (const event of this.#log.read({ kinds: ["event", "command"] })) {
       this.#abandon(event);
     }
 
@@ -160,7 +163,11 @@ export class PipelineRouter {
   }
 
   async #follow(signal: AbortSignal): Promise<void> {
-    const events = this.#log.readThenLive({ fromPosition: this.#position, signal });
+    const events = this.#log.readThenLive({
+      fromPosition: this.#position,
+      signal,
+      kinds: ["event", "command"],
+    });
     for await (const event of events) {
       this.#route(event);
     }
@@ -272,8 +279,10 @@ export class PipelineRouter {
     try {
       this.#launch(def, record, trigger);
     } catch (err) {
+      const live = this.#live.get(record.pipelineId);
       this.#live.delete(record.pipelineId);
       this.#fail(record, trigger.position, reason(err));
+      if (live === undefined || !live.appended) this.#reject(def.name, trigger, reason(err));
     }
   }
 
@@ -285,6 +294,8 @@ export class PipelineRouter {
       correlationId: trigger.correlationId,
       causationId: trigger.id,
       position: trigger.position,
+      trigger,
+      appended: false,
     };
     this.#live.set(record.pipelineId, instance);
     bindActorActions(actor, () => this.#binding(instance));
@@ -297,10 +308,7 @@ export class PipelineRouter {
         record.context = snapshot.context;
         if (snapshot.status === "done") this.#finish(instance);
       },
-      error: (err: unknown) => {
-        this.#live.delete(record.pipelineId);
-        this.#fail(record, instance.position, reason(err));
-      },
+      error: (err: unknown) => this.#failed(instance, reason(err)),
     });
 
     // Entry actions of the initial state run here, with the trigger event as
@@ -327,6 +335,35 @@ export class PipelineRouter {
     record.status = "failed";
     record.endedAtPosition = position;
     this.#warn(`Pipeline "${record.name}" instance ${record.pipelineId} failed: ${why}`);
+  }
+
+  // A live instance failing. Still on its trigger with nothing written means the
+  // command it answers was refused outright.
+  #failed(instance: LiveInstance, why: string): void {
+    this.#live.delete(instance.record.pipelineId);
+    instance.actor.stop();
+    this.#fail(instance.record, instance.position, why);
+    const { trigger } = instance;
+    if (trigger.kind === "command" && instance.causationId === trigger.id && !instance.appended) {
+      this.#reject(instance.record.name, trigger, why);
+    }
+  }
+
+  // No `pipelineId`: the instance produced nothing, and an id here would make the
+  // boot replay record an abandoned instance for every past refusal.
+  #reject(name: string, trigger: Envelope, why: string): void {
+    this.#log
+      .append(
+        CommandRejected.create({ commandId: trigger.id, command: trigger.type, reason: why }),
+        {
+          origin: pipelineOrigin(name),
+          causationId: trigger.id,
+          correlationId: trigger.correlationId,
+        },
+      )
+      .catch((err: unknown) => {
+        this.#warn(`Pipeline "${name}" could not record a rejected command: ${reason(err)}`);
+      });
   }
 
   // An outcome for an instance with no live actor. Its record may not exist at all
@@ -363,17 +400,16 @@ export class PipelineRouter {
       causationId: instance.causationId,
     };
     const emit: PipelineEmit = async (pending) => {
+      instance.appended = true;
       const [envelope] = await this.#log.append(pending, metadata);
       return envelope!;
     };
     return {
-      tasks: bindTasks(this.#tasks, metadata),
+      tasks: bindTasks(this.#tasks, metadata, () => {
+        instance.appended = true;
+      }),
       emit,
-      onError: (err: unknown) => {
-        this.#live.delete(instance.record.pipelineId);
-        instance.actor.stop();
-        this.#fail(instance.record, instance.position, reason(err));
-      },
+      onError: (err: unknown) => this.#failed(instance, reason(err)),
     };
   }
 }

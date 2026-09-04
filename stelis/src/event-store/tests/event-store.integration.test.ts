@@ -49,6 +49,61 @@ describe("ensureSchema", () => {
     await expect(store.ensureSchema()).resolves.toBeUndefined();
     await expect(store.ensureSchema()).resolves.toBeUndefined();
   });
+
+  test("adds the kind column to a table created without one", async () => {
+    const legacy = `test_es_legacy_${process.pid}_${counter++}`;
+    await pool.query(`drop schema if exists "${legacy}" cascade`);
+    await pool.query(`create schema "${legacy}"`);
+    await pool.query(`
+      create table "${legacy}"."events" (
+        global_position bigserial primary key,
+        stream_id text not null default '$all',
+        version bigint,
+        type text not null,
+        payload jsonb not null,
+        metadata jsonb not null,
+        created_at timestamptz not null default now(),
+        unique (stream_id, version)
+      )
+    `);
+    await pool.query(
+      `insert into "${legacy}"."events" (type, payload, metadata) values ('old', '{}', '{}')`,
+    );
+    try {
+      const upgraded = new EventStore(pool, { schema: legacy });
+      await upgraded.ensureSchema();
+      await upgraded.append({ events: [{ ...newRow("sent", 1), kind: "command" }] });
+
+      const rows = await drain(upgraded.read());
+      expect(rows.map((r) => [r.type, r.kind])).toEqual([
+        ["old", "event"],
+        ["sent", "command"],
+      ]);
+      expect((await drain(upgraded.read({ kinds: ["command"] }))).map((r) => r.type)).toEqual([
+        "sent",
+      ]);
+    } finally {
+      await pool.query(`drop schema if exists "${legacy}" cascade`);
+    }
+  });
+});
+
+describe("kind", () => {
+  test("defaults to event and is kept on both insert paths", async () => {
+    await store.append({ events: [newRow("a", 0), { ...newRow("b", 1), kind: "command" }] });
+    await store.append({
+      streamId: "s",
+      events: [newRow("c", 2), { ...newRow("d", 3), kind: "command" }],
+    });
+
+    const rows = await drain(store.read());
+    expect(rows.map((r) => r.kind)).toEqual(["event", "command", "event", "command"]);
+    expect((await drain(store.read({ kinds: ["command"] }))).map((r) => r.type)).toEqual([
+      "b",
+      "d",
+    ]);
+    expect(await drain(store.read({ kinds: [] }))).toEqual([]);
+  });
 });
 
 describe("append", () => {

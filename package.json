@@ -17,8 +17,8 @@
       "import": "./stelis/dist/index.js"
     },
     "./events": {
-      "types": "./stelis/dist/event-store/event.d.ts",
-      "import": "./stelis/dist/event-store/event.js"
+      "types": "./stelis/dist/events.d.ts",
+      "import": "./stelis/dist/events.js"
     },
     "./react": {
       "types": "./stelis/dist/react/index.d.ts",

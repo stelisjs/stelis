@@ -6,6 +6,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
+import {
+  buildCommandRegistry,
+  type CommandDef,
+  type CommandRegistry,
+} from "../event-store/command.js";
 import type { PipelineDef } from "../tasks/pipeline.js";
 import type { WorkflowDef } from "../tasks/workflow.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
@@ -24,6 +29,8 @@ export interface StelisConfig {
   port?: number;
   db: string;
   events: Record<string, EventDef>;
+  // Each command is handled by exactly one pipeline or workflow.
+  commands?: Record<string, CommandDef>;
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
   workflows?: WorkflowDef[];
@@ -63,6 +70,7 @@ const configSchema = z.object({
   events: z.record(z.string(), z.custom<EventDef>(), {
     error: '"events" is required (a Record<string, EventDef>).',
   }),
+  commands: z.record(z.string(), z.custom<CommandDef>()).default({}),
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   pipelines: z.array(z.custom<PipelineDef>()).default([]),
   workflows: z.array(z.custom<WorkflowDef>()).default([]),
@@ -157,6 +165,7 @@ const configSchema = z.object({
 export interface LoadedConfig {
   config: ResolvedStelisConfig;
   events: EventRegistry;
+  commands: CommandRegistry;
   // A task definition's key in `config.tasks`, the CLI's `--type` name.
   // Undefined if the definition is not registered.
   taskTypeOf(def: TaskDef): string | undefined;
@@ -200,6 +209,24 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
       `Invalid "events" in config at "${configPath}": ${(cause as Error).message}`,
       { cause },
     );
+  }
+
+  let commands: CommandRegistry;
+  try {
+    commands = buildCommandRegistry(resolved.commands);
+  } catch (cause) {
+    throw new ConfigError(
+      `Invalid "commands" in config at "${configPath}": ${(cause as Error).message}`,
+      { cause },
+    );
+  }
+  for (const name of commands.keys()) {
+    if (events.has(name)) {
+      throw new ConfigError(
+        `Command "${name}" in config at "${configPath}" shares its name with an event. ` +
+          `Names are unique across \`events\` and \`commands\`.`,
+      );
+    }
   }
 
   const taskTypes = new Map<TaskDef, string>();
@@ -259,11 +286,57 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
     workflowNames.add(def.name);
   }
 
+  try {
+    assertOneHandlerPerCommand(resolved.pipelines, resolved.workflows, commands);
+  } catch (cause) {
+    throw new ConfigError(`${(cause as Error).message} (config at "${configPath}")`, { cause });
+  }
+
   return {
     config: resolved,
     events,
+    commands,
     taskTypeOf: (def) => taskTypes.get(def),
   };
+}
+
+// A command is a request to one handler, so a second one is refused, and a
+// command nothing handles would be recorded and then ignored.
+export function assertOneHandlerPerCommand(
+  pipelines: readonly PipelineDef[],
+  workflows: readonly WorkflowDef[],
+  commands: CommandRegistry,
+): void {
+  const handlers = new Map<string, string>();
+  const handledBy = [
+    ...pipelines.map((def) => ({ def, label: `pipeline "${def.name}"` })),
+    ...workflows.map((def) => ({ def, label: `workflow "${def.name}"` })),
+  ];
+  for (const { def, label } of handledBy) {
+    if (def.trigger.kind !== "command") continue;
+    const name = def.trigger.name;
+    if (!commands.has(name)) {
+      throw new Error(
+        `${label} triggers on command "${name}", which is not in \`commands\`.`,
+      );
+    }
+    const first = handlers.get(name);
+    if (first !== undefined) {
+      throw new Error(
+        `Command "${name}" has two handlers: ${first} and ${label}. ` +
+          `A command is handled by exactly one pipeline or workflow.`,
+      );
+    }
+    handlers.set(name, label);
+  }
+  for (const name of commands.keys()) {
+    if (!handlers.has(name)) {
+      throw new Error(
+        `Command "${name}" has no handler. Every command in \`commands\` is the ` +
+          `trigger of exactly one pipeline or workflow.`,
+      );
+    }
+  }
 }
 
 // This copy of the library, from `<package>/stelis/dist/config/config.js`. The

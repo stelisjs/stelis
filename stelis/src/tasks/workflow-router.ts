@@ -7,6 +7,7 @@ import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
+import { CommandRejected } from "../stelisEvents.js";
 import { stelisTasks } from "../stelisTasks.js";
 import type { OrphanedOutcome } from "./pipeline-router.js";
 import { bindTasks } from "./runtime.js";
@@ -74,7 +75,7 @@ export class WorkflowRouter {
   // Which of an instance's events count as an orphan once its handler is gone.
   readonly #outcomeTypes = new Set<string>();
   readonly #instances = new Map<string, WorkflowInstance>();
-  readonly #live = new Map<string, { controller: AbortController }>();
+  readonly #live = new Map<string, { controller: AbortController; appended: boolean }>();
   readonly #foreignIds = new Set<string>();
   readonly #running = new Set<Promise<void>>();
   #position = 0;
@@ -122,7 +123,7 @@ export class WorkflowRouter {
       else signal.addEventListener("abort", () => controller.abort(), { once: true });
     }
 
-    for await (const event of this.#log.read()) {
+    for await (const event of this.#log.read({ kinds: ["event", "command"] })) {
       this.#abandon(event);
     }
 
@@ -132,7 +133,11 @@ export class WorkflowRouter {
   }
 
   async #follow(signal: AbortSignal): Promise<void> {
-    const events = this.#log.readThenLive({ fromPosition: this.#position, signal });
+    const events = this.#log.readThenLive({
+      fromPosition: this.#position,
+      signal,
+      kinds: ["event", "command"],
+    });
     for await (const event of events) {
       this.#route(event);
     }
@@ -236,14 +241,21 @@ export class WorkflowRouter {
     this.#instances.set(record.workflowId, record);
 
     const controller = new AbortController();
-    this.#live.set(record.workflowId, { controller });
-    const ctx = this.#context(def, record, trigger, controller.signal);
+    const live = { controller, appended: false };
+    this.#live.set(record.workflowId, live);
+    const ctx = this.#context(def, record, trigger, live);
 
     const run = Promise.resolve()
       .then(() => def.handler(trigger, ctx))
       .then(
         () => this.#finish(record),
-        (err: unknown) => this.#fail(record, reason(err)),
+        async (err: unknown) => {
+          const why = reason(err);
+          this.#fail(record, why);
+          if (trigger.kind === "command" && !live.appended) {
+            await this.#reject(def, trigger, why);
+          }
+        },
       )
       .finally(() => {
         this.#live.delete(record.workflowId);
@@ -258,8 +270,9 @@ export class WorkflowRouter {
     def: WorkflowDef,
     record: WorkflowInstance,
     trigger: Envelope,
-    signal: AbortSignal,
+    live: { controller: AbortController; appended: boolean },
   ): WorkflowContext {
+    const { signal } = live.controller;
     const metadata: DispatchMetadata = {
       origin: workflowOrigin(def.name),
       pipelineId: record.workflowId,
@@ -267,6 +280,7 @@ export class WorkflowRouter {
       causationId: trigger.id,
     };
     const emit: WorkflowEmit = async (pending) => {
+      live.appended = true;
       const [envelope] = await this.#log.append(pending, metadata);
       return envelope!;
     };
@@ -274,6 +288,7 @@ export class WorkflowRouter {
       if (signal.aborted) {
         throw new Error(`Workflow "${def.name}" instance ${record.workflowId} is stopped.`);
       }
+      live.appended = true;
       const { taskId, outcome } = await this.#executor.run(
         {
           workflowId: record.workflowId,
@@ -301,11 +316,30 @@ export class WorkflowRouter {
 
     return {
       execute,
-      tasks: bindTasks(this.#tasks, metadata),
+      tasks: bindTasks(this.#tasks, metadata, () => {
+        live.appended = true;
+      }),
       emit,
       workflowId: record.workflowId,
       signal,
     };
+  }
+
+  // No `pipelineId`: the instance produced nothing, and an id here would make the
+  // boot replay record an abandoned instance for every past refusal.
+  async #reject(def: WorkflowDef, trigger: Envelope, why: string): Promise<void> {
+    try {
+      await this.#log.append(
+        CommandRejected.create({ commandId: trigger.id, command: trigger.type, reason: why }),
+        {
+          origin: workflowOrigin(def.name),
+          causationId: trigger.id,
+          correlationId: trigger.correlationId,
+        },
+      );
+    } catch (err) {
+      this.#warn(`Workflow "${def.name}" could not record a rejected command: ${reason(err)}`);
+    }
   }
 
   #finish(record: WorkflowInstance): void {

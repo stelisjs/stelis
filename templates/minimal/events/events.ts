@@ -13,8 +13,6 @@ export const NoteFailed = event(
   z.object({ n: z.number(), reason: z.string() }),
 );
 
-export const SummaryRequested = event("SummaryRequested", z.object({}));
-
 export const NotesSummarized = event(
   "NotesSummarized",
   z.object({ summary: z.string() }),

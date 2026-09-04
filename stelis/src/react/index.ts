@@ -4,7 +4,8 @@
 // the terminals it renders, and the server's own fold and event definitions.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Envelope, PendingEvent } from "../event-store/event.js";
+import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
+import type { PendingCommand } from "../event-store/command.js";
 import { useStelisClient } from "./provider.js";
 
 export { StelisClient, StelisError } from "./client.js";
@@ -26,7 +27,8 @@ export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 //
 // A task's prompt is not among them; a UI fetches it from
 // `GET /api/tasks/:id/prompt`.
-export type { Envelope, PendingEvent, EventDef } from "../event-store/event.js";
+export type { Envelope, EventKind, PendingEvent, EventDef } from "../event-store/event.js";
+export type { CommandDef, PendingCommand } from "../event-store/command.js";
 export { isReservedEventName } from "../event-store/event.js";
 export { foldTask, isTerminal } from "../tasks/task-fold.js";
 export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-fold.js";
@@ -49,11 +51,19 @@ export interface Projection<State> {
  * Folds the whole log through `reducer`. The reducer must be pure: it is
  * replayed over history on mount and, in development, invoked twice per event.
  */
+export interface ProjectionOptions {
+  // Which kinds of envelope reach the reducer. Defaults to events only; a
+  // provider must also be told to stream commands for them to arrive at all.
+  kinds?: EventKind[];
+}
+
 export function useProjection<State>(
   reducer: (state: State, event: Envelope) => State,
   initialState: State,
+  options: ProjectionOptions = {},
 ): Projection<State> {
   const client = useStelisClient();
+  const kinds = useRef(new Set<EventKind>(options.kinds ?? ["event"]));
   // Held in a ref so an inline reducer (the common case) does not restart the
   // fold on every render.
   const reducerRef = useRef(reducer);
@@ -85,7 +95,10 @@ export function useProjection<State>(
         // announces catch-up carries no events, and neither does the first one.
         if (!restarted && from === to && previous.catchingUp === catchingUp) return previous;
         let state = restarted ? initial.current : previous.state;
-        for (let i = from; i < to; i++) state = reducerRef.current(state, events[i]!);
+        for (let i = from; i < to; i++) {
+          const event = events[i]!;
+          if (kinds.current.has(event.kind)) state = reducerRef.current(state, event);
+        }
         return { state, catchingUp };
       });
     });
@@ -99,6 +112,9 @@ export interface StelisWrites {
   // must validate. Rejects with an `StelisError` whose `details` are the zod
   // issues when it does not.
   emit(event: PendingEvent, options?: { origin?: string }): Promise<Envelope>;
+  // Sends a command: the type must be in the server's command registry. Same
+  // rejection shape as `emit`.
+  send(command: PendingCommand, options?: { origin?: string }): Promise<Envelope>;
   // Completes a task, which is how a UI answers an ask, since `emit` refuses lifecycle
   // events. Same rejection shape as `emit`.
   succeed(taskId: string, data?: Record<string, unknown>): Promise<{ orphaned: boolean }>;
@@ -109,6 +125,8 @@ export function useStelis(): StelisWrites {
   return useMemo(
     () => ({
       emit: (event: PendingEvent, options?: { origin?: string }) => client.emit(event, options),
+      send: (command: PendingCommand, options?: { origin?: string }) =>
+        client.send(command, options),
       succeed: (taskId: string, data?: Record<string, unknown>) => client.succeed(taskId, data),
     }),
     [client],

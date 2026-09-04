@@ -2,10 +2,11 @@
 // function of the log, so testing one is a matter of handing it events; these are
 // the fields the server would have stamped, which a projection rarely reads.
 
-import { DEFAULT_STREAM, type Envelope, type PendingEvent } from "../event-store/event.js";
+import type { Pending } from "../event-store/command.js";
+import { DEFAULT_STREAM, type Envelope } from "../event-store/event.js";
 
 export type TestLog = <Payload>(
-  pending: PendingEvent<Payload>,
+  pending: Pending<Payload>,
   overrides?: Partial<Envelope<Payload>>,
 ) => Envelope<Payload>;
 
@@ -30,6 +31,7 @@ export function testLog(): TestLog {
     const id = `e-${position}`;
     return {
       id,
+      kind: pending.kind ?? "event",
       type: pending.type,
       payload: pending.payload,
       correlationId: id,

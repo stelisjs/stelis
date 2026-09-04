@@ -5,7 +5,7 @@ import { z } from "zod";
 import { DEFAULT_PORT } from "../../config/config.js";
 import { event } from "../../event-store/event.js";
 import { StelisError } from "../http.js";
-import { emit, emitAll, readEvents, resolveStelisUrl } from "../stelis-api.js";
+import { emit, emitAll, readEvents, resolveStelisUrl, send } from "../stelis-api.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -88,6 +88,23 @@ describe("resolveStelisUrl", () => {
     expect(await resolveStelisUrl(fixture("no-such-project"))).toBe(
       `http://localhost:${DEFAULT_PORT}`,
     );
+  });
+});
+
+describe("send", () => {
+  test("posts the command to /api/commands, tagged with the script's name", async () => {
+    stubFetch(() => json(200, { ...envelope("Summarize", {}), kind: "command" }));
+
+    const sent = await send({ kind: "command", type: "Summarize", payload: {} });
+
+    expect(calls).toEqual([
+      {
+        url: "http://stelis.test/api/commands",
+        method: "POST",
+        body: { type: "Summarize", payload: {}, origin: "script:tick.ts" },
+      },
+    ]);
+    expect(sent.kind).toBe("command");
   });
 });
 

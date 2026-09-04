@@ -22,6 +22,7 @@ export class MemoryStore implements EventLogStore {
         globalPosition,
         streamId: batch.streamId ?? DEFAULT_STREAM,
         version: null,
+        kind: row.kind ?? "event",
         type: row.type,
         payload: row.payload,
         metadata: row.metadata,
@@ -35,9 +36,11 @@ export class MemoryStore implements EventLogStore {
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
     const from = options.fromPosition ?? 0;
     const types = options.types ? new Set(options.types) : undefined;
+    const kinds = options.kinds ? new Set(options.kinds) : undefined;
     for (const row of this.committed) {
       if (row.globalPosition <= from) continue;
       if (types && !types.has(row.type)) continue;
+      if (kinds && !kinds.has(row.kind)) continue;
       yield row;
     }
   }

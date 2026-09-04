@@ -189,6 +189,31 @@ describe("loadConfig", () => {
     );
   });
 
+  test("loads commands as a registry of their own", async () => {
+    const loaded = await loadConfig(fixture("workflow-project"));
+
+    expect([...loaded.commands.keys()]).toEqual(["SlowRequested"]);
+    expect(loaded.events.has("SlowRequested")).toBe(false);
+  });
+
+  test("rejects a command with two handlers, naming both", async () => {
+    await expect(loadConfig(fixture("duplicate-command-handler"))).rejects.toThrow(
+      /Command "Summarize" has two handlers: workflow "first" and workflow "second"/,
+    );
+  });
+
+  test("rejects a command nothing handles", async () => {
+    await expect(loadConfig(fixture("command-without-handler"))).rejects.toThrow(
+      /Command "Summarize" has no handler/,
+    );
+  });
+
+  test("rejects a command sharing its name with an event", async () => {
+    await expect(loadConfig(fixture("command-named-like-event"))).rejects.toThrow(
+      /Command "Summarize" .* shares its name with an event/,
+    );
+  });
+
   test("reports a missing config file distinctly from a Node-version problem", async () => {
     await expect(loadConfig(fixture("does-not-exist"))).rejects.toThrow(
       /No config\.ts or config\.js found/,

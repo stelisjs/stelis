@@ -77,7 +77,7 @@ names decides whether it can be bundled:
 | Import                   | Runs                | Holds                                                        |
 | ------------------------ | ------------------- | ------------------------------------------------------------ |
 | `stelisjs`           | Node only           | the server, event store, config loader, `emit` / `readEvents` |
-| `stelisjs/events`    | anywhere            | `event()`, `EventDef`, `Envelope`, the registry's own import |
+| `stelisjs/events`    | anywhere            | `event()`, `command()`, `EventDef`, `CommandDef`, `Envelope`, the registries' own import |
 | `stelisjs/react`     | browser             | `useProjection`, `useStelis`, `SessionTerminal`, and the system event definitions a UI folds |
 | `stelisjs/testing`   | anywhere            | `testLog()`, for folding a projection in a test               |
 | `stelisjs/dashboard` | browser             | the built-in UI, named as a `ui` entrypoint                   |
@@ -108,6 +108,7 @@ export default {
   port: 1234,
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events, // record of event() definitions: the append-time validation registry
+  commands, // record of command() definitions: each the trigger of exactly one handler
   tasks, // record of task() definitions: what may be dispatched
   pipelines: [finishBranch],
   workflows: [issueFlow], // imperative handlers whose awaited steps are runs
@@ -172,6 +173,34 @@ function notes(state: State, e: Envelope): State {
 
 `create` is the other half, and validates before anything leaves the page:
 `emit(Tick.create({ n: next }))`.
+
+### The command registry
+
+An event is a fact any number of readers fold. A command is a request for exactly one
+handler to act, and `commands/commands.ts` declares those the same way:
+
+```ts
+import { command } from "stelisjs/events";
+import { z } from "zod";
+
+export const SummarizeNotes = command("SummarizeNotes", z.object({}));
+```
+
+A pipeline or workflow names a command as its `trigger` exactly as it would an event, and
+`config.ts` refuses to load a command with two handlers, a command with none, or a command
+sharing an event's name. A command is appended to the same log as events, at the next
+position, before its handler runs; everything the handler emits or dispatches carries the
+command's id as `causationId`, so reading the log with both kinds shows the request
+immediately followed by what it caused. A handler that fails before appending anything
+answers the command with `stelis.CommandRejected`, so a refused request is never silent.
+
+Projections never meet a command unless they ask. `useProjection`, `readEvents`,
+`GET /api/events` and the stream all default to events; `kinds: ["event", "command"]`
+opts in, which is what the dashboard does. A UI or script issues one with `send`:
+
+```ts
+await send(SummarizeNotes.create({}));
+```
 
 
 ### Task sessions
@@ -384,9 +413,9 @@ run is worked by its script alone. Like task sessions, `crons` needs the optiona
 
 ### Workflows
 
-A `workflows` entry reacts to an event the way a pipeline does, written as plain code
-rather than a state machine: an async handler per trigger event, each `await execute(...)`
-in it spawning a command as a full run on the board.
+A `workflows` entry reacts to an event or a command the way a pipeline does, written as
+plain code rather than a state machine: an async handler per trigger, each
+`await execute(...)` in it spawning a shell command as a full run on the board.
 
 ```ts
 const issueFlow = defineWorkflow({
@@ -540,6 +569,10 @@ at adjacent positions; within the batch each event's `causationId` is the one be
 all of them share the first's `correlationId`, so the log itself says they belong together.
 One `origin` covers the whole append, and an event the server refuses appends none of them.
 Use `emit` for the appends that really are one event.
+
+`send` issues a command the same way, against the command registry:
+`await send(SummarizeNotes.create({}))`. `readEvents` reads events unless
+`{ kinds: ["event", "command"] }` asks for both.
 
 ### The run a script's events belong to
 
@@ -758,9 +791,10 @@ tool.
 | Method | Path                        | Purpose                                                                                    |
 | ------ | --------------------------- | ------------------------------------------------------------------------------------------ |
 | GET    | `/api/health`               | `{ ok, version }`                                                                            |
-| GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live                                             |
-| GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`, `?limit=`, any other parameter a payload-field equality filter) |
+| GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command` |
+| GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`, `?kinds=` to include commands, `?limit=`, any other parameter a payload-field equality filter) |
 | POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run |
+| POST   | `/api/commands`             | send one command; validated against the command registry with the same origin rules, recorded before its handler runs |
 | GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
 | GET    | `/api/tasks/:id`            | one task's folded state: status, input, claim origin, outcome data, pipeline                 |
 | POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt` |

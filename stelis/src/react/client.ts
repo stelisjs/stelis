@@ -7,7 +7,8 @@
 // file is bundled into the browser (see `tests/bundle.test.ts`).
 
 import { requestJson, reviveEnvelope, trimTrailingSlash } from "../client/http.js";
-import type { Envelope, PendingEvent } from "../event-store/event.js";
+import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
+import type { PendingCommand } from "../event-store/command.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
 
 export { StelisError } from "../client/http.js";
@@ -28,6 +29,8 @@ export interface StelisClientOptions {
   url: string;
   // Names this UI in the `origin` of everything it emits.
   app?: string;
+  // Which kinds of envelope the stream carries. Defaults to events only.
+  kinds?: EventKind[];
 }
 
 // The origin an emit carries when the provider names no app.
@@ -36,6 +39,7 @@ const ANONYMOUS_UI_ORIGIN = "ui";
 export class StelisClient {
   readonly url: string;
   readonly origin: string;
+  readonly #kinds: EventKind[] | undefined;
 
   readonly #listeners = new Set<StelisListener>();
   // The whole log is retained so a projection mounted later still folds from
@@ -54,6 +58,7 @@ export class StelisClient {
   constructor(options: StelisClientOptions) {
     this.url = trimTrailingSlash(options.url);
     this.origin = options.app === undefined ? ANONYMOUS_UI_ORIGIN : `ui:${options.app}`;
+    this.#kinds = options.kinds;
   }
 
   // Attaches a listener, hands it the current snapshot immediately, and opens
@@ -69,6 +74,18 @@ export class StelisClient {
 
   async emit(pending: PendingEvent, options: { origin?: string } = {}): Promise<Envelope> {
     const envelope = await requestJson<Envelope>(this.url, "/api/events", {
+      method: "POST",
+      body: JSON.stringify({
+        type: pending.type,
+        payload: pending.payload,
+        origin: options.origin ?? this.origin,
+      }),
+    });
+    return reviveEnvelope(envelope);
+  }
+
+  async send(pending: PendingCommand, options: { origin?: string } = {}): Promise<Envelope> {
+    const envelope = await requestJson<Envelope>(this.url, "/api/commands", {
       method: "POST",
       body: JSON.stringify({
         type: pending.type,
@@ -101,7 +118,10 @@ export class StelisClient {
     // No `?from=` cursor: the server prefers an explicit one over
     // `Last-Event-ID`, and the browser's own reconnects only send the header.
     // A replay that overlaps what is already folded is dropped by position.
-    const source = new EventSource(`${this.url}/api/events/stream`);
+    const query = new URLSearchParams();
+    for (const kind of this.#kinds ?? []) query.append("kinds", kind);
+    const suffix = query.size === 0 ? "" : `?${query.toString()}`;
+    const source = new EventSource(`${this.url}/api/events/stream${suffix}`);
     source.addEventListener("message", (message) => this.#receive(message.data as string));
     source.addEventListener(SSE_CAUGHT_UP, () => {
       this.#catchingUp = false;

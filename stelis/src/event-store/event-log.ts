@@ -3,11 +3,12 @@
 // to live subscribers.
 
 import { uuidv7 } from "uuidv7";
+import type { CommandRegistry, Pending } from "./command.js";
 import {
   DEFAULT_STREAM,
   type Envelope,
+  type EventKind,
   type EventRegistry,
-  type PendingEvent,
 } from "./event.js";
 import type {
   AppendResult,
@@ -28,6 +29,7 @@ export interface EventLogStore {
 export interface EventLogOptions {
   store: EventLogStore;
   registry: EventRegistry;
+  commands?: CommandRegistry;
 }
 
 export interface AppendOptions {
@@ -46,7 +48,11 @@ export interface AppendOptions {
 export interface LogReadOptions {
   fromPosition?: number;
   types?: string[];
+  // Defaults to events only, so a projection never meets a command unless it asks.
+  kinds?: EventKind[];
 }
+
+const DEFAULT_KINDS: EventKind[] = ["event"];
 
 export interface ReadThenLiveOptions extends LogReadOptions {
   signal?: AbortSignal;
@@ -78,6 +84,7 @@ function rowToEnvelope(row: StoredEventRow): Envelope {
   const meta = row.metadata as EnvelopeMetadata;
   return {
     id: meta.id,
+    kind: row.kind,
     type: row.type,
     payload: row.payload,
     causationId: meta.causationId,
@@ -95,6 +102,7 @@ function rowToEnvelope(row: StoredEventRow): Envelope {
 export class EventLog {
   readonly #store: EventLogStore;
   readonly #registry: EventRegistry;
+  readonly #commands: CommandRegistry;
   readonly #subscribers = new Set<Subscriber>();
 
   // Tail of the append queue: the most recently enqueued append (see
@@ -105,6 +113,7 @@ export class EventLog {
   constructor(options: EventLogOptions) {
     this.#store = options.store;
     this.#registry = options.registry;
+    this.#commands = options.commands ?? new Map();
   }
 
   // Number of live subscribers currently attached (readThenLive counts as one
@@ -129,7 +138,7 @@ export class EventLog {
   // Queues the append behind any in-flight one so that stamping, commit and
   // fan-out for concurrent calls never interleave.
   async append(
-    pending: PendingEvent | PendingEvent[],
+    pending: Pending | Pending[],
     opts: AppendOptions,
   ): Promise<Envelope[]> {
     return this.#enqueue(() => this.#appendSerialized(pending, opts));
@@ -138,7 +147,7 @@ export class EventLog {
   // Stamps an envelope on each event, persists the batch atomically, then fans
   // out the committed events to live subscribers in position order.
   async #appendSerialized(
-    pending: PendingEvent | PendingEvent[],
+    pending: Pending | Pending[],
     opts: AppendOptions,
   ): Promise<Envelope[]> {
     const events = Array.isArray(pending) ? pending : [pending];
@@ -149,9 +158,13 @@ export class EventLog {
     const envelopes: Envelope[] = [];
     for (let i = 0; i < events.length; i++) {
       const pendingEvent = events[i]!;
-      const def = this.#registry.get(pendingEvent.type);
+      const kind: EventKind = pendingEvent.kind ?? "event";
+      const def =
+        kind === "command"
+          ? this.#commands.get(pendingEvent.type)
+          : this.#registry.get(pendingEvent.type);
       if (!def) {
-        throw new Error(`Unknown event type: "${pendingEvent.type}".`);
+        throw new Error(`Unknown ${kind} type: "${pendingEvent.type}".`);
       }
       let payload: unknown;
       try {
@@ -159,7 +172,7 @@ export class EventLog {
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
         throw new Error(
-          `Invalid payload for event "${pendingEvent.type}" at index ${i}: ${reason}`,
+          `Invalid payload for ${kind} "${pendingEvent.type}" at index ${i}: ${reason}`,
         );
       }
 
@@ -174,6 +187,7 @@ export class EventLog {
 
       envelopes.push({
         id,
+        kind,
         type: pendingEvent.type,
         payload,
         causationId,
@@ -188,6 +202,7 @@ export class EventLog {
     }
 
     const rows: NewEventRow[] = envelopes.map((e) => ({
+      kind: e.kind,
       type: e.type,
       payload: e.payload,
       metadata: {
@@ -237,7 +252,8 @@ export class EventLog {
   }
 
   async *read(options: LogReadOptions = {}): AsyncGenerator<Envelope> {
-    for await (const row of this.#store.read(options)) {
+    const kinds = options.kinds ?? DEFAULT_KINDS;
+    for await (const row of this.#store.read({ ...options, kinds })) {
       yield rowToEnvelope(row);
     }
   }
@@ -262,6 +278,8 @@ export class EventLog {
     if (options.signal?.aborted) return;
 
     const { fromPosition, types, signal } = options;
+    const kinds = options.kinds ?? DEFAULT_KINDS;
+    const kindSet = new Set(kinds);
     const typeSet = types ? new Set(types) : undefined;
     const from = fromPosition ?? 0;
     const liveBufferLimit = options.liveBufferLimit ?? 10_000;
@@ -271,6 +289,7 @@ export class EventLog {
     let wake: (() => void) | undefined;
 
     const unsubscribe = this.subscribe((event) => {
+      if (!kindSet.has(event.kind)) return;
       if (typeSet && !typeSet.has(event.type)) return;
       if (event.position <= from) return;
       if (buffer.length >= liveBufferLimit) {
@@ -291,7 +310,7 @@ export class EventLog {
     try {
       let lastPosition = from;
 
-      for await (const row of this.#store.read({ fromPosition, types })) {
+      for await (const row of this.#store.read({ fromPosition, types, kinds })) {
         if (signal?.aborted) return;
         if (overflowed) throw new Error("readThenLive live buffer overflowed");
         const envelope = rowToEnvelope(row);

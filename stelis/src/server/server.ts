@@ -23,9 +23,11 @@ import {
 } from "../tasks/errors.js";
 import {
   isReservedEventName,
+  type EventKind,
   type EventRegistry,
   type PendingEvent,
 } from "../event-store/event.js";
+import type { CommandRegistry, PendingCommand } from "../event-store/command.js";
 import type { PipelineInstance, PipelineRouter } from "../tasks/pipeline-router.js";
 import { pipelineNameFromOrigin } from "../tasks/pipeline.js";
 import type { WorkflowRouter } from "../tasks/workflow-router.js";
@@ -169,8 +171,27 @@ const eventsQuery = z
     from: positionParam.optional(),
     limit: limitParam.optional(),
     types: z.union([z.string(), z.array(z.string())]).optional(),
+    kinds: z.union([z.string(), z.array(z.string())]).optional(),
   })
   .catchall(z.unknown());
+
+const EVENT_KINDS: readonly EventKind[] = ["event", "command"];
+
+// Absent means the log's default, events only.
+function kindsOf(raw: unknown): EventKind[] | undefined {
+  const values = many(raw);
+  if (values.length === 0) return undefined;
+  for (const value of values) {
+    if (!EVENT_KINDS.includes(value as EventKind)) {
+      throw new HttpError(
+        400,
+        "invalid_kinds",
+        `Query parameter \`kinds\` takes "event" or "command", not "${value}".`,
+      );
+    }
+  }
+  return values as EventKind[];
+}
 
 // What a dashboard terminal is allowed to send: keystrokes and its size.
 const terminalMessage = z.union([
@@ -219,6 +240,8 @@ export interface StelisServerOptions {
   log: EventLog;
   // The append registry: `config.events` plus Stelis's own system events.
   events: EventRegistry;
+  // `config.commands`; what `POST /api/commands` validates against.
+  commands?: CommandRegistry;
   pipelineRouter: PipelineRouter;
   // Only `stelis start` composes one.
   workflowRouter?: WorkflowRouter;
@@ -269,6 +292,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     crons,
     taskLogs,
   } = options;
+  const commands = options.commands ?? new Map();
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
   const taskTypes = options.taskTypes ?? [];
@@ -277,26 +301,32 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // `close()` has to abort them or it would wait forever for the connections.
   const streams = new Set<AbortController>();
 
-  // `at` is the index within a batch, so a rejection names which event was refused.
-  function validateEmit(body: z.infer<typeof emitBody>, at?: number): PendingEvent {
+  // `at` is the index within a batch, so a rejection names which one was refused.
+  function validateAgainst(
+    registry: ReadonlyMap<string, { schema: z.ZodType }>,
+    noun: EventKind,
+    body: z.infer<typeof emitBody>,
+    at?: number,
+  ): { type: string; payload: unknown } {
     const { type, payload } = body;
     const where = at === undefined ? "" : ` at index ${at}`;
+    const Noun = noun === "event" ? "Event" : "Command";
 
-    // System events are never accepted over generic emit: an agent or a UI must
+    // The `stelis.` namespace is never accepted over HTTP: an agent or a UI must
     // not be able to fake a lifecycle transition.
     if (isReservedEventName(type)) {
       throw new HttpError(
         400,
-        "reserved_event_type",
-        `Event type "${type}"${where} is a system event and cannot be emitted.`,
+        `reserved_${noun}_type`,
+        `${Noun} type "${type}"${where} is a system ${noun} and cannot be ${noun === "event" ? "emitted" : "sent"}.`,
       );
     }
-    const def = events.get(type);
+    const def = registry.get(type);
     if (def === undefined) {
       throw new HttpError(
         400,
-        "unknown_event_type",
-        `Event type "${type}"${where} is not in the registry.`,
+        `unknown_${noun}_type`,
+        `${Noun} type "${type}"${where} is not in the registry.`,
       );
     }
     const validated = def.schema.safeParse(payload);
@@ -304,11 +334,19 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       throw new HttpError(
         400,
         "invalid_payload",
-        `Invalid payload for event "${type}"${where}.`,
+        `Invalid payload for ${noun} "${type}"${where}.`,
         validated.error.issues,
       );
     }
     return { type, payload: validated.data };
+  }
+
+  function validateEmit(body: z.infer<typeof emitBody>, at?: number): PendingEvent {
+    return validateAgainst(events, "event", body, at);
+  }
+
+  function validateSend(body: z.infer<typeof emitBody>): PendingCommand {
+    return { kind: "command", ...validateAgainst(commands, "command", body) };
   }
 
   // Those origins are the only place a dead instance's name survives in the log,
@@ -335,6 +373,16 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     const parsed = parseBody(emitBody, body, EMIT_SHAPE);
     validateOrigin(parsed.origin);
     const [envelope] = await log.append(validateEmit(parsed), {
+      origin: parsed.origin ?? DEFAULT_ORIGIN,
+      ...runOf(parsed),
+    });
+    return envelope;
+  }
+
+  async function send(body: unknown) {
+    const parsed = parseBody(emitBody, body, EMIT_SHAPE);
+    validateOrigin(parsed.origin);
+    const [envelope] = await log.append(validateSend(parsed), {
       origin: parsed.origin ?? DEFAULT_ORIGIN,
       ...runOf(parsed),
     });
@@ -402,6 +450,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     try {
       for await (const event of log.readThenLive({
         fromPosition,
+        kinds: kindsOf(req.query.kinds),
         signal: controller.signal,
         // A named frame rather than a `data:` one: a client's message handler
         // parses every `data:` as an event, and this is not one.
@@ -450,6 +499,15 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json(Array.isArray(body) ? await emitBatch(body) : await emit(body));
   });
 
+  // One command per request: a command is one request to one handler.
+  app.post("/api/commands", async (req, res) => {
+    const body: unknown = req.body;
+    if (Array.isArray(body)) {
+      throw new HttpError(400, "invalid_body", `Expected one ${EMIT_SHAPE}, not an array.`);
+    }
+    res.json(await send(body));
+  });
+
   // History as one JSON body, for a client that folds the log once and is done
   // with it. Live consumers take the SSE stream instead.
   //
@@ -459,8 +517,9 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // after the recent past. Without a `limit` the whole selection is buffered: a
   // localhost tool reading its own log, so the log is the bound.
   app.get("/api/events", async (req, res) => {
-    const { from, types, limit, ...rest } = parseQuery(eventsQuery, req.query);
+    const { from, types, kinds, limit, ...rest } = parseQuery(eventsQuery, req.query);
     const typeList = many(types);
+    const kindList = kindsOf(kinds);
     const filters: Record<string, string> = {};
     for (const [field, raw] of Object.entries(rest)) {
       const value = single(raw);
@@ -471,6 +530,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     for await (const event of log.read({
       fromPosition: from ?? 0,
       types: typeList.length > 0 ? typeList : undefined,
+      kinds: kindList,
     })) {
       if (!matchesPayload(event.payload, filters)) continue;
       collected.push(event);

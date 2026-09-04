@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { StelisClient } from "./client.js";
+import type { EventKind } from "../event-store/event.js";
 
 // Where a UI looks for the server when nothing says otherwise.
 export const DEFAULT_STELIS_URL = "http://localhost:1234";
@@ -26,6 +27,9 @@ export interface StelisProviderProps {
   url?: string;
   // Names this UI in the `origin` of everything it emits (`ui:<app>`).
   app?: string;
+  // Which kinds of envelope the shared stream carries. Defaults to events only;
+  // a dashboard that shows commands asks for both.
+  kinds?: EventKind[];
   children?: ReactNode;
 }
 
@@ -34,8 +38,12 @@ export interface StelisProviderProps {
  * provider, shared by every projection mounted under it.
  */
 export function StelisProvider(props: StelisProviderProps) {
-  const { url = defaultUrl(), app } = props;
-  const client = useMemo(() => new StelisClient({ url, app }), [url, app]);
+  const { url = defaultUrl(), app, kinds } = props;
+  const kindsKey = kinds?.join(",");
+  const client = useMemo(
+    () => new StelisClient({ url, app, kinds: kindsKey?.split(",") as EventKind[] | undefined }),
+    [url, app, kindsKey],
+  );
   useEffect(() => () => client.close(), [client]);
   return createElement(StelisContext.Provider, { value: client }, props.children);
 }

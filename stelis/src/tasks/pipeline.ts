@@ -23,7 +23,8 @@ import type {
   Values,
 } from "xstate";
 import type { z } from "zod";
-import type { Envelope, EventDef, PendingEvent } from "../event-store/event.js";
+import type { Envelope, PendingEvent } from "../event-store/event.js";
+import type { TriggerDef } from "../event-store/command.js";
 import type { BoundTasks } from "./runtime.js";
 import type { TaskDef } from "./task.js";
 
@@ -122,12 +123,12 @@ export type PipelineSetup<Tasks extends Record<string, TaskDef>> = <
 >;
 
 export interface PipelineSpec<
-  Trigger extends EventDef,
+  Trigger extends TriggerDef,
   Tasks extends Record<string, TaskDef>,
   Machine extends AnyStateMachine,
 > {
   name: string;
-  // The event type whose arrival spawns an instance.
+  // The event or command whose arrival spawns an instance.
   trigger: Trigger;
   // Maps the trigger event to the machine's input.
   input: (event: Envelope<z.infer<Trigger["schema"]>>) => InputFrom<Machine>;
@@ -138,7 +139,7 @@ export interface PipelineSpec<
 // router spawns an actor from per trigger event.
 export interface PipelineDef {
   readonly name: string;
-  readonly trigger: EventDef;
+  readonly trigger: TriggerDef;
   readonly input: (event: Envelope) => unknown;
   readonly machine: AnyStateMachine;
 }
@@ -228,7 +229,7 @@ const wrappedSetup = ((config: { actions?: Record<string, NamedAction> }) => {
  */
 export function definePipeline<
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
-  Trigger extends EventDef = EventDef,
+  Trigger extends TriggerDef = TriggerDef,
   Machine extends AnyStateMachine = AnyStateMachine,
 >(spec: PipelineSpec<Trigger, Tasks, Machine>): PipelineDef {
   return {

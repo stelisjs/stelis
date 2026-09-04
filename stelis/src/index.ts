@@ -9,9 +9,18 @@ export {
 export type {
   EventDef,
   Envelope,
+  EventKind,
   PendingEvent,
   EventRegistry,
 } from "./event-store/event.js";
+export { command, buildCommandRegistry } from "./event-store/command.js";
+export type {
+  CommandDef,
+  CommandRegistry,
+  Pending,
+  PendingCommand,
+  TriggerDef,
+} from "./event-store/command.js";
 export { EventStore, ConcurrencyError, AppendConflictError } from "./event-store/event-store.js";
 export type {
   NewEventRow,
@@ -22,7 +31,7 @@ export type {
   AppendToStream,
   AppendResult,
 } from "./event-store/event-store.js";
-export { emit, emitAll, readEvents, resolveStelisUrl } from "./client/stelis-api.js";
+export { emit, emitAll, readEvents, resolveStelisUrl, send } from "./client/stelis-api.js";
 export type {
   EmitOptions,
   ReadEventsOptions,

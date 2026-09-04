@@ -102,6 +102,15 @@ export const WorkflowStepFailed = systemEvent(
 // Outcome events, so they stay out of `TASK_LIFECYCLE_EVENT_TYPES`.
 export const workflowStepEvents = { WorkflowStepSucceeded, WorkflowStepFailed } as const;
 
+// A command whose handler failed before appending anything, so the refusal sits
+// in the log beside the command it answers.
+export const CommandRejected = systemEvent(
+  "stelis.CommandRejected",
+  z.object({ commandId: z.string(), command: z.string(), reason: z.string() }),
+);
+
+export const commandEvents = { CommandRejected } as const;
+
 // Every `stelis.*` event definition, keyed for the append registry. An append
 // resolves its type here and throws on a miss, so every system event belongs in
 // this aggregate, including each system task's outcome events.
@@ -109,4 +118,5 @@ export const stelisEvents = {
   ...taskLifecycleEvents,
   ...askEvents,
   ...workflowStepEvents,
+  ...commandEvents,
 } as const;

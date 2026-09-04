@@ -1,14 +1,15 @@
 import { defineWorkflow, shellQuote } from "stelisjs";
 import { z } from "zod";
-import { NotesSummarized, SummaryRequested } from "../events/events.ts";
+import { SummarizeNotes } from "../commands/commands.ts";
+import { NotesSummarized } from "../events/events.ts";
 
 // The imperative sibling of a pipeline: plain awaits instead of a machine. The
 // first step has no `result`, so a missing NOTES.md fails the workflow on the
 // exit code, before an agent is spawned.
 export const summarizeNotes = defineWorkflow({
   name: "summarizeNotes",
-  trigger: SummaryRequested,
-  handler: async (_requested, { execute, emit }) => {
+  trigger: SummarizeNotes,
+  handler: async (_summarize, { execute, emit }) => {
     await execute({ command: "test -s NOTES.md" });
 
     const prompt = (taskId: string) => `Read NOTES.md and summarize it in one sentence.

@@ -13,7 +13,7 @@ import { Pool } from "pg";
 import WebSocket from "ws";
 import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
-import { buildEventRegistry } from "../../event-store/event.js";
+import { buildEventRegistry, type Envelope } from "../../event-store/event.js";
 import { TaskLogStore } from "../../logs/task-log-store.js";
 import { stelisEvents } from "../../stelisEvents.js";
 import { TaskBoard, type TaskState } from "../../tasks/task-board.js";
@@ -132,14 +132,15 @@ async function pipelines(): Promise<PipelineInstance[]> {
   return ((await response.json()) as { pipelines: PipelineInstance[] }).pipelines;
 }
 
-// A trigger event, appended the way anything outside the process appends one.
-async function emit(pending: { type: string; payload: unknown }): Promise<void> {
-  const response = await fetch(`http://localhost:${server!.port}/api/events`, {
+// A trigger command, sent the way anything outside the process sends one.
+async function send(pending: { type: string; payload: unknown }): Promise<Envelope> {
+  const response = await fetch(`http://localhost:${server!.port}/api/commands`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(pending),
   });
-  if (!response.ok) throw new Error(`emit failed: ${response.status} ${await response.text()}`);
+  if (!response.ok) throw new Error(`send failed: ${response.status} ${await response.text()}`);
+  return (await response.json()) as Envelope;
 }
 
 // An outcome reported the way anything outside the process reports one.
@@ -347,7 +348,10 @@ describe("integration: config.sessionConfig", () => {
   // rather than sitting in its working state until a restart abandons it.
   test("a pipeline whose dispatched session is interrupted reaches its final state", async () => {
     await startWithSessions(await stubFiles(), "0");
-    await emit({ type: "ChoreRequested", payload: { prompt: "Tidy the imports." } });
+    const requested = await send({
+      type: "ChoreRequested",
+      payload: { prompt: "Tidy the imports." },
+    });
 
     await until(async () => (await pipelines())[0]?.status === "done");
     expect((await pipelines())[0]).toMatchObject({
@@ -356,6 +360,16 @@ describe("integration: config.sessionConfig", () => {
       stateValue: "failed",
     });
     expect((await tasks())[0]!.status).toBe("failed");
+
+    // The command is in the log, and the chore's dispatch points back at it.
+    const dispatched = (await taskLifecycle((await tasks())[0]!.taskId)).find(
+      (event) => event.type === "stelis.TaskDispatched",
+    );
+    expect(requested.kind).toBe("command");
+    expect(dispatched).toMatchObject({
+      causationId: requested.id,
+      correlationId: requested.correlationId,
+    });
   });
 
   // A session is ephemeral by construction; the task it held is not.
@@ -400,13 +414,17 @@ async function servedLog(taskId: string): Promise<string> {
 
 // Every event recorded against a task, in order.
 async function taskEvents(taskId: string): Promise<string[]> {
+  return (await taskLifecycle(taskId)).map((event) => event.type);
+}
+
+async function taskLifecycle(taskId: string): Promise<Envelope[]> {
   const log = new EventLog({
     store: new EventStore(pool),
     registry: buildEventRegistry(stelisEvents),
   });
-  const types: string[] = [];
+  const events: Envelope[] = [];
   for await (const event of log.read()) {
-    if (event.taskId === taskId) types.push(event.type);
+    if (event.taskId === taskId) events.push(event);
   }
-  return types;
+  return events;
 }

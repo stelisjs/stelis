@@ -48,16 +48,18 @@ workflows        summarizeNotes
 
 ## The workflow
 
-`workflows/summarizeNotes.ts` is the same reacting-to-an-event idea as plain code: an async
-handler triggered by `SummaryRequested`, each `await execute(...)` spawning a command as a
-run of its own. A step without a `result` schema succeeds or fails on its exit code; one
+`workflows/summarizeNotes.ts` is the same reacting idea as plain code: an async handler
+that handles the `SummarizeNotes` command from `commands/commands.ts`, each
+`await execute(...)` spawning a shell command as a run of its own. A command is a request
+for exactly one handler to act, recorded in the log beside the events it causes; an event
+is a fact any number of readers fold. A step without a `result` schema succeeds or fails on its exit code; one
 with a schema spawns a claude session that must report
 `stelis success --task $STELIS_TASK_ID --data '{"summary": "…"}'` matching it, and the
 await resolves with that data. Trigger it by hand:
 
 ```
-curl -X POST http://localhost:1234/api/events \
-  -H 'content-type: application/json' -d '{"type": "SummaryRequested", "payload": {}}'
+curl -X POST http://localhost:1234/api/commands \
+  -H 'content-type: application/json' -d '{"type": "SummarizeNotes", "payload": {}}'
 ```
 
 Steps appear on the dashboard's tasks tab under `stelis.workflow.step`, terminal and all.
@@ -103,6 +105,7 @@ once that session has exited.
 ```
 config.ts             what this project declares to stelis
 events/events.ts      the event registry: nothing outside it can be appended
+commands/commands.ts  the command registry: each one a request for exactly one handler
 tasks/tasks.ts        work items for someone outside the process
 pipelines/            state machines that react to events by dispatching tasks
 workflows/            imperative handlers whose awaited steps are runs

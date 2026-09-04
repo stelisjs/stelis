@@ -130,19 +130,25 @@ describe("type inference", () => {
   });
 });
 
-// This module is the `stelisjs/events` entry point, which a project's registry
-// imports and a browser therefore bundles.
+// `stelisjs/events` is the barrel over this module and `command.ts`, which a
+// project's registry imports and a browser therefore bundles.
 describe("the events entry point", () => {
-  test("package.json exports this module", async () => {
+  test("package.json exports the events barrel", async () => {
     const manifest = fileURLToPath(new URL("../../../../package.json", import.meta.url));
     const pkg = JSON.parse(await readFile(manifest, "utf8")) as {
       exports: Record<string, { types: string; import: string }>;
     };
 
     expect(pkg.exports["./events"]).toEqual({
-      types: "./stelis/dist/event-store/event.d.ts",
-      import: "./stelis/dist/event-store/event.js",
+      types: "./stelis/dist/events.d.ts",
+      import: "./stelis/dist/events.js",
     });
+    const barrel = await readFile(
+      fileURLToPath(new URL("../../events.ts", import.meta.url)),
+      "utf8",
+    );
+    expect(barrel).toContain('"./event-store/event.js"');
+    expect(barrel).toContain('"./event-store/command.js"');
   });
 
   test("has no runtime imports", async () => {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
 import { buildEventRegistry, DEFAULT_STREAM, event, type Envelope } from "../event.js";
 import { EventLog, type EventLogStore } from "../event-log.js";
+import { buildCommandRegistry, command } from "../command.js";
 import type {
   AppendResult,
   AppendToStream,
@@ -435,5 +436,99 @@ describe("readThenLive", () => {
     }
 
     expect(memLog.subscriberCount).toBe(before);
+  });
+});
+
+describe("commands", () => {
+  const Summarize = command("Summarize", z.object({ scope: z.string() }));
+  const commands = buildCommandRegistry({ Summarize });
+
+  beforeEach(() => {
+    store = new StubStore();
+    log = new EventLog({ store, registry, commands });
+  });
+
+  test("resolves a command against the command registry and stamps its kind", async () => {
+    const [c] = await log.append(Summarize.create({ scope: "all" }), { origin: "http" });
+    expect(c!.kind).toBe("command");
+    expect(c!.type).toBe("Summarize");
+    expect(store.rows[0]!.kind).toBe("command");
+  });
+
+  test("an event append stays an event", async () => {
+    const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
+      origin: "cli",
+    });
+    expect(e!.kind).toBe("event");
+    expect(store.rows[0]!.kind).toBe("event");
+  });
+
+  test("refuses a command the registry does not know", async () => {
+    await expect(
+      log.append({ kind: "command", type: "Nope", payload: {} }, { origin: "http" }),
+    ).rejects.toThrow('Unknown command type: "Nope"');
+  });
+
+  test("a command's name does not resolve as an event, nor an event's as a command", async () => {
+    await expect(
+      log.append({ type: "Summarize", payload: { scope: "all" } }, { origin: "http" }),
+    ).rejects.toThrow('Unknown event type: "Summarize"');
+    await expect(
+      log.append(
+        { kind: "command", type: "OrderPlaced", payload: { orderId: "o1", amount: 1 } },
+        { origin: "http" },
+      ),
+    ).rejects.toThrow('Unknown command type: "OrderPlaced"');
+  });
+});
+
+describe("reading by kind", () => {
+  const Summarize = command("Summarize", z.object({}));
+  const commands = buildCommandRegistry({ Summarize });
+  let memory: MemoryStore;
+
+  beforeEach(async () => {
+    memory = new MemoryStore();
+    log = new EventLog({ store: memory, registry, commands });
+    await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), { origin: "cli" });
+    await log.append(Summarize.create({}), { origin: "http" });
+    await log.append(OrderShipped.create({ orderId: "o1", carrier: "ups" }), {
+      origin: "cli",
+    });
+  });
+
+  const types = async (iter: AsyncGenerator<Envelope>) => {
+    const out: string[] = [];
+    for await (const e of iter) out.push(e.type);
+    return out;
+  };
+
+  test("read defaults to events only", async () => {
+    expect(await types(log.read())).toEqual(["OrderPlaced", "OrderShipped"]);
+  });
+
+  test("read selects commands alone, or both, or nothing", async () => {
+    expect(await types(log.read({ kinds: ["command"] }))).toEqual(["Summarize"]);
+    expect(await types(log.read({ kinds: ["event", "command"] }))).toEqual([
+      "OrderPlaced",
+      "Summarize",
+      "OrderShipped",
+    ]);
+    expect(await types(log.read({ kinds: [] }))).toEqual([]);
+  });
+
+  test("readThenLive filters the live tail by kind as well", async () => {
+    const controller = new AbortController();
+    const seen: string[] = [];
+    const reading = (async () => {
+      for await (const e of log.readThenLive({ signal: controller.signal })) seen.push(e.type);
+    })();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await log.append(Summarize.create({}), { origin: "http" });
+    await log.append(OrderPlaced.create({ orderId: "o2", amount: 2 }), { origin: "cli" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controller.abort();
+    await reading;
+    expect(seen).toEqual(["OrderPlaced", "OrderShipped", "OrderPlaced"]);
   });
 });

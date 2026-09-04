@@ -13,14 +13,23 @@ A fact that happened, recorded in the Log. Users define its name and payload; th
 framework owns its Envelope.
 _Avoid_: message, notification
 
+**Command**:
+A request for exactly one handler to act, defined like an Event by a name and a payload
+and recorded in the Log beside Events under `kind: "command"`. Where an Event fans out to
+any number of readers, a Command has one Pipeline or Workflow as its handler, checked when
+the config loads, and reaches no Projection unless one asks for Commands. A handler that
+fails before appending anything answers it with `stelis.CommandRejected`.
+_Avoid_: request, message, action, event (when a Command is meant), dispatch (which calls
+a Task)
+
 **Envelope**:
-The framework-owned metadata every Event carries: identity, lineage (causation,
-correlation), routing (pipeline, task), and origin.
+The framework-owned metadata every Event and Command carries: kind, identity, lineage
+(causation, correlation), routing (pipeline, task), and origin.
 _Avoid_: headers, metadata (unqualified)
 
 **Log**:
-The single, globally ordered, append-only history of all Events. It is a record to
-replay, never a delivery mechanism.
+The single, globally ordered, append-only history of all Events and Commands. It is a
+record to replay, never a delivery mechanism.
 _Avoid_: journal, queue, stream
 
 **Bus**:
@@ -153,7 +162,8 @@ process's own `stelis success --data` where a `result` schema says so.
 _Avoid_: stage, action
 
 **Trigger**:
-The Event type whose arrival spawns a new Pipeline or Workflow instance.
+The Event or Command type whose arrival spawns a new Pipeline or Workflow instance. An
+Event may trigger any number of them; a Command exactly one.
 
 ### Periphery
 
@@ -190,9 +200,9 @@ The built-in UI shipped with stelis. A UI like any other, declared in config and
 special-cased.
 
 **Registry**:
-The record of Events and Tasks, the source of truth for what may be appended and
-dispatched. The config's declarations plus the System events and System tasks the framework
-registers itself.
+The record of Events, Commands and Tasks, the source of truth for what may be appended,
+sent and dispatched. The config's declarations plus the System events and System tasks the
+framework registers itself.
 
 **Template**:
 A scaffolded starter project (`minimal`).
