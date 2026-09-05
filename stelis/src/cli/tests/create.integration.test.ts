@@ -12,6 +12,7 @@ import {
   withAdmin,
 } from "../../../test/helpers/cli.js";
 import { installStelis, packStelis } from "../../../test/helpers/packed.js";
+import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 
 /**
  * The golden smoke test: this package, packed and installed the way a user
@@ -90,14 +91,14 @@ test(
       ".claude",
       ".gitignore",
       "README.md",
+      "commands",
       "config.ts",
       "docker-compose.yml",
       "events",
+      "handlers",
       "package.json",
-      "pipelines",
       "pnpm-workspace.yaml",
       "scripts",
-      "tasks",
       "tsconfig.json",
       "ui",
       "workflows",
@@ -131,8 +132,8 @@ test(
     expect(tested.output).toContain("projection.test.ts");
 
     const projectStelis = join(project, "node_modules", ".bin", "stelisjs");
-    // The template's `sessionConfig` claims the task and then runs `claude`;
-    // the stub stands in for the binary, and the sleep keeps the session alive for
+    // The template's `noteOnTick` workflow claims the step and then runs `claude`;
+    // the stub stands in for the binary, and the sleep keeps the run alive for
     // the whole smoke test.
     const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));
     const server = spawnProcess(projectStelis, ["start"], {
@@ -159,7 +160,7 @@ test(
 
     const api = `http://localhost:${apiPort}`;
     // A `Tick` starts the template's loop, the way the `notes` UI's button does:
-    // it spawns the pipeline, which dispatches the task. The `tick` cron may add
+    // it spawns the workflow, which dispatches a step. The `tick` cron may add
     // its own, so everything below selects by task type.
     const ticked = await fetch(`${api}/api/events`, {
       method: "POST",
@@ -169,37 +170,40 @@ test(
     expect(ticked.status, await ticked.text()).toBe(200);
 
     const listed = await waitForOutput(
-      spawnProcess(projectStelis, ["tasks", "--server", api], { cwd: project }),
-      /appendNote/,
+      spawnProcess(projectStelis, ["tasks", "--server", api, "--type", WORKFLOW_STEP_TASK_TYPE], {
+        cwd: project,
+      }),
+      new RegExp(WORKFLOW_STEP_TASK_TYPE),
     );
-    expect(listed[0]).toContain("appendNote");
+    expect(listed[0]).toContain(WORKFLOW_STEP_TASK_TYPE);
 
-    // The template's `sessionConfig` gave that dispatch its own session, which
-    // claimed the task it was spawned for: health the dashboard reads, and a
-    // claim origin naming the same task.
-    const claimed = await until("the task session to claim its task", async () => {
+    // The workflow's step host claimed the task it dispatched: health the
+    // dashboard reads, and a claim origin naming the same task.
+    const claimed = await until("the step to claim its task", async () => {
       const { tasks } = (await (await get(`${api}/api/tasks`)).json()) as {
         tasks: { taskId: string; taskType: string; status: string; claimedBy?: string }[];
       };
-      return tasks.find((task) => task.taskType === "appendNote" && task.status === "running");
+      return tasks.find(
+        (task) => task.taskType === WORKFLOW_STEP_TASK_TYPE && task.status === "running",
+      );
     });
-    expect(claimed.claimedBy).toBe(`session:${claimed.taskId}`);
+    expect(claimed.claimedBy).toBe(`step:${claimed.taskId}`);
 
     const { sessions } = (await (await get(`${api}/api/sessions`)).json()) as {
       sessions: { taskId: string; taskType: string; status: string }[];
     };
     // Filtered: the snapshot also carries any `tick` cron runs that have fired.
-    expect(sessions.filter((session) => session.taskType === "appendNote")).toEqual([
+    expect(sessions.filter((session) => session.taskType === WORKFLOW_STEP_TASK_TYPE)).toEqual([
       expect.objectContaining({
         taskId: claimed.taskId,
-        taskType: "appendNote",
+        taskType: WORKFLOW_STEP_TASK_TYPE,
         status: "running",
       }),
     ]);
 
     // The rest of the template README's loop: the outcome is reported, here by
-    // the test standing in for the session, and the pipeline instance waiting
-    // on it finishes.
+    // the test standing in for the agent, and the workflow instance waiting on
+    // it finishes.
     const reported = await runProcess(
       projectStelis,
       [
@@ -215,11 +219,11 @@ test(
     );
     expect(reported.code, reported.output).toBe(0);
 
-    const finished = await until("the pipeline instance to finish", async () => {
-      const { pipelines } = (await (await get(`${api}/api/pipelines`)).json()) as {
-        pipelines: { name: string; status: string }[];
+    const finished = await until("the workflow instance to finish", async () => {
+      const { workflows } = (await (await get(`${api}/api/workflows`)).json()) as {
+        workflows: { name: string; status: string }[];
       };
-      return pipelines.find(
+      return workflows.find(
         (instance) => instance.name === "noteOnTick" && instance.status !== "running",
       );
     });

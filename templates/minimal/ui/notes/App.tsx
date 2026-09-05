@@ -12,16 +12,15 @@ interface Session {
   taskId: string;
   taskType: string;
   status: "running" | "exited";
+  // Set per run: a step whose `execute` declared a `reopen` command.
+  reopenable?: boolean;
 }
 
-// `reopenable` is the task types whose `sessionConfig` entry declares a `reopen`
-// command; the rest have no session to bring back.
 interface Sessions {
   sessions: Session[];
-  reopenable: string[];
 }
 
-const noSessions: Sessions = { sessions: [], reopenable: [] };
+const noSessions: Sessions = { sessions: [] };
 
 function useSessions(): Sessions {
   const client = useStelisClient();
@@ -53,7 +52,7 @@ function useSessions(): Sessions {
 
 export function App() {
   const { state, catchingUp } = useProjection(notes, initial);
-  const { sessions, reopenable } = useSessions();
+  const { sessions } = useSessions();
   const { send } = useStelis();
   const [watching, setWatching] = useState<string>();
   const watched = sessions.find((session) => session.taskId === watching);
@@ -81,7 +80,7 @@ export function App() {
       {watched !== undefined ? (
         <TerminalPopup
           session={watched}
-          reopenable={reopenable.includes(watched.taskType)}
+          reopenable={watched.reopenable === true}
           onClose={() => setWatching(undefined)}
         />
       ) : null}

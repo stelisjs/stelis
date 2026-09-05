@@ -1,9 +1,8 @@
 # {{name}}
 
 A [stelis](https://www.npmjs.com/package/stelisjs) project: a cron script for a
-clock, a command handler, a two-state pipeline, a two-step workflow, one task worked in its
-own agent session, and a small UI that can also drive the loop by hand. Nothing external is
-needed beyond Postgres and Node >= 24.
+clock, a command handler, two workflows, and a small UI that can also drive the loop by
+hand. Nothing external is needed beyond Postgres and Node >= 24.
 
 ## Run it
 
@@ -17,9 +16,8 @@ pnpm stelis start
 stelis server    http://localhost:1234    (api + sse firehose)
 dashboard        http://localhost:1235
 notes            http://localhost:1236
-sessions         appendNote
 crons            tick (* * * * *)
-workflows        summarizeNotes
+workflows        noteOnTick, summarizeNotes
 handlers         RequestTick
 ```
 
@@ -31,22 +29,18 @@ handlers         RequestTick
    UI's Tick button sends a `RequestTick` command instead, and the handler in
    `handlers/tickOnRequest.ts` numbers and emits the tick; delete the `crons` entry in
    `config.ts` to drive the loop from the button alone.
-2. Each `Tick` spawns a `noteOnTick` pipeline instance, which dispatches the
-   `appendNote` task and finishes on its outcome.
-3. That task is now pending work for someone outside the process, and the `sessionConfig`
-   entry gives it a task session. `stelis start` spawns
-   `stelis claim <task-id> && claude --session-id <task-id> '<the task's prompt>'
-   --allowedTools "Read,Edit,Write,Bash(stelis:*)" --permission-mode dontAsk` for that one
-   task, in a PTY of its own. The entry's
-   `command` is a function of the task, which is how the task's own `prompt` gets onto the
-   command line. `Bash(stelis:*)` is the only shell it gets: enough for the `stelis
-   success`, `ask` and `fail` the prompt asks for, and nothing else. Expand the task's row
-   on the dashboard's tasks tab to watch that terminal, or open the same one from the note
-   it belongs to in the `notes` UI, where the terminal button puts it in a popup.
-4. The prompt tells the agent to finish with `stelis success`, so the session reports the
-   outcome itself and exits. `NoteAppended` reaches the pipeline instance, which reaches
-   its final state. The dashboard and the `notes` UI both show it, each being a fold over
-   the same log.
+2. Each `Tick` spawns a `noteOnTick` workflow instance, `maxConcurrent: 1` so a second
+   tick never spawns a second agent while the last one is still writing. Its one
+   `execute` step runs `claude --session-id <task-id> '<the step's prompt>'
+   --allowedTools "Read,Edit,Write,Bash(stelis:*)" --permission-mode dontAsk` in a PTY of
+   its own; `Bash(stelis:*)` is the only shell it gets, enough for the `stelis success`,
+   `ask` and `fail` the prompt asks for, and nothing else. Expand the step's row on the
+   dashboard's tasks tab to watch that terminal, or open the same one from the note it
+   belongs to in the `notes` UI, where the terminal button puts it in a popup.
+3. The prompt tells the agent to finish with `stelis success --data '{"line": "…"}'`, so
+   the step reports its own outcome and exits. The instance emits `NoteAppended` and
+   finishes. The dashboard and the `notes` UI both show it, each being a fold over the
+   same log.
 
 ## Writing to the log
 
@@ -61,16 +55,17 @@ refusal.
 `scripts/tick.ts` is the clock, so it emits the tick. Set `emitFromUi: false` in
 `config.ts` and the server refuses emits from a browser altogether.
 
-## The workflow
+## Workflows
 
-`workflows/summarizeNotes.ts` is the same reacting idea as plain code: an async handler
-that handles the `SummarizeNotes` command from `commands/commands.ts`, each
-`await execute(...)` spawning a shell command as a run of its own. A command is a request
-for exactly one handler to act, recorded in the log beside the events it causes; an event
-is a fact any number of readers fold. A step without a `result` schema succeeds or fails on its exit code; one
-with a schema spawns a claude session that must report
+Both `workflows/noteOnTick.ts` and `workflows/summarizeNotes.ts` are the same idea as
+plain code: an async handler per trigger, each `await execute(...)` spawning a shell
+command as a run of its own. `noteOnTick` reacts to the `Tick` event; `summarizeNotes`
+reacts to the `SummarizeNotes` command from `commands/commands.ts`. A command is a
+request for exactly one handler to act, recorded in the log beside the events it causes;
+an event is a fact any number of readers fold. A step without a `result` schema succeeds
+or fails on its exit code; one with a schema spawns a claude session that must report
 `stelis success --task $STELIS_TASK_ID --data '{"summary": "…"}'` matching it, and the
-await resolves with that data. Trigger it by hand:
+await resolves with that data. Trigger `summarizeNotes` by hand:
 
 ```
 curl -X POST http://localhost:1234/api/commands \
@@ -78,42 +73,15 @@ curl -X POST http://localhost:1234/api/commands \
 ```
 
 Steps appear on the dashboard's tasks tab under `stelis.workflow.step`, terminal and all.
-The claude step also declares a `reopen` (`claude --resume` against the session id the
-command assigned), so a finished step offers a reopen button on its run to pick the
-conversation back up by hand.
-The handler lives only in memory: a restart abandons an instance mid-await and the
-dashboard flags it, while every finished step stays on the log. Reach for a workflow when
-the flow is a straight line passing data between steps, a pipeline when it is a state
-machine reacting to whatever arrives next.
+Both workflows' claude steps also declare a `reopen` (`claude --resume` against the
+session id the step's own `command` assigned), so a finished step offers a reopen button
+on its run to pick the conversation back up by hand. The session is interactive: its
+terminal takes typing wherever it is shown, and `--permission-mode dontAsk` keeps the
+allowlisted tools running when nobody is there to answer a prompt. The reopen button is on
+the dashboard, and in the `notes` popup once that step has exited.
 
-## Working a task yourself
-
-Delete the `sessionConfig` entry and the same task waits for a human instead:
-
-```
-pnpm stelis tasks                 # what is waiting, and the command that takes it
-pnpm stelis claim                 # claim the oldest one and paste its prompt into a session
-pnpm stelis success --task <id> --data '{"line": "…"}'
-```
-
-One session per task either way; the entry only decides whether stelis opens it or you
-do. A session that dies holding its claim puts the task back to pending, so nothing is
-stranded by a crash or a killed `stelis start`.
-
-Between the two there is `/work-tasks`, a command in `.claude/`: one session that claims
-whatever is pending, farms each task out to a subagent, raises an `stelis ask` when only a
-human can answer, and reports the outcome. Run it with claude code's `/loop` skill from the
-repository the work is in, since `claim` filters by the checkout's owner, repo and branch,
-and the claiming, working, asking and reporting are hands-off. An empty poll means "nothing yet",
-so the loop keeps going until you stop it.
-
-The session is interactive: its terminal takes typing wherever it is shown, and
-`--permission-mode dontAsk` keeps the allowlisted tools running when nobody is there to
-answer a prompt. `--session-id` names the agent session after the task, and the entry's
-`reopen` is what that buys. A finished run's reopen session button runs
-`claude --resume <task-id>` in the run's terminal, and the whole conversation is back,
-readable and yours to continue. The button is on the dashboard, and in the `notes` popup
-once that session has exited.
+Instances live only in memory: a restart abandons one mid-await and the dashboard flags
+it, while every finished step stays on the log.
 
 ## Layout
 
@@ -121,13 +89,11 @@ once that session has exited.
 config.ts             what this project declares to stelis
 events/events.ts      the event registry: nothing outside it can be appended
 commands/commands.ts  the command registry: each one a request for exactly one handler
-tasks/tasks.ts        work items for someone outside the process
-handlers/             one decision and its emit per command
-pipelines/            state machines that react to events by dispatching tasks
+handlers/             one decision and its emit per command or event
 workflows/            imperative handlers whose awaited steps are runs
 scripts/tick.ts       the clock: a cron script emitting one Tick per run
-ui/notes/             a React app: fold the log, send commands, watch a session
-.claude/              `stelis …` and `pnpm test` pre-approved, and `/work-tasks`
+ui/notes/             a React app: fold the log, send commands, watch a step's terminal
+.claude/              `stelis …` and `pnpm test` pre-approved
 ```
 
 The dashboard is a UI like any other. Delete its `ui` entry in `config.ts` to run
@@ -135,15 +101,12 @@ without it.
 
 ## Reading the code
 
-- `tasks/tasks.ts`: a task's `prompt` is handed to the worker verbatim, so anything it
-  should know, including how to report back, has to be written there.
 - `handlers/tickOnRequest.ts`: `fold` reads the server's own log, narrowed to `Tick`, so
   the next number is decided where the log is rather than in a browser. A throw before
   the `emit` would answer the command with `stelis.CommandRejected`.
-- `pipelines/noteOnTick.ts`: annotating `setup` with `PipelineSetup<typeof tasks>` types
-  each dispatch against its task's input schema, and the `tasks` injected into an action
-  dispatches inside that instance's scope, so the outcome finds its way back to the
-  machine.
+- `workflows/noteOnTick.ts`: `maxConcurrent: 1` caps the instances in flight, so a tick
+  landing mid-note queues instead of spawning a second agent. `execute`'s `result` shape
+  types the await, so `noted.line` is a string the completion gate already validated.
 - `workflows/summarizeNotes.ts`: `execute`'s `result` shape types the await, so
   `summarized.summary` is a string the completion gate already validated. `command` is a
   function of the step's task id, which is how the id reaches the prompt.

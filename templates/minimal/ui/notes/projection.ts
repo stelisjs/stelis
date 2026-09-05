@@ -1,4 +1,4 @@
-import { TaskDispatched, TaskSucceeded, type Envelope } from "stelisjs/react";
+import { TaskDispatched, TaskSucceeded, WORKFLOW_STEP_TASK_TYPE, type Envelope } from "stelisjs/react";
 import { Tick } from "../../events/events.ts";
 
 export interface Note {
@@ -19,7 +19,11 @@ export function notes(state: State, e: Envelope): State {
     const { n } = e.payload;
     return { notes: [...state.notes, { id: e.correlationId, n }] };
   }
-  if (TaskDispatched.is(e) && e.payload.taskType === "appendNote") {
+  if (
+    TaskDispatched.is(e) &&
+    e.payload.taskType === WORKFLOW_STEP_TASK_TYPE &&
+    (e.payload.input as { workflow?: string }).workflow === "noteOnTick"
+  ) {
     const { taskId } = e.payload;
     return {
       notes: state.notes.map((note) =>

@@ -31,7 +31,7 @@ const LAYOUT = [
   "events/events.ts",
   "commands/commands.ts",
   "handlers/tickOnRequest.ts",
-  "tasks/tasks.ts",
+  "workflows/noteOnTick.ts",
   join("ui", "notes", "index.html"),
 ];
 

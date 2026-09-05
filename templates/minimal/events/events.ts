@@ -8,11 +8,6 @@ export const NoteAppended = event(
   z.object({ n: z.number(), line: z.string() }),
 );
 
-export const NoteFailed = event(
-  "NoteFailed",
-  z.object({ n: z.number(), reason: z.string() }),
-);
-
 export const NotesSummarized = event(
   "NotesSummarized",
   z.object({ summary: z.string() }),
