@@ -16,6 +16,7 @@ export type {
 export { command, buildCommandRegistry } from "./event-store/command.js";
 export type {
   CommandDef,
+  CommandOutcome,
   CommandRegistry,
   Pending,
   PendingCommand,
@@ -34,6 +35,7 @@ export type {
 export { emit, emitAll, readEvents, resolveStelisUrl, send } from "./client/stelis-api.js";
 export type {
   EmitOptions,
+  SendOptions,
   ReadEventsOptions,
   EventSelector,
   RunLineage,
@@ -86,16 +88,24 @@ export type {
 } from "./tasks/pipeline-router.js";
 export {
   defineWorkflow,
+  defineHandler,
   workflowOrigin,
   workflowNameFromOrigin,
+  handlerOrigin,
   WorkflowStepFailure,
   WORKFLOW_ORIGIN_PREFIX,
+  HANDLER_ORIGIN_PREFIX,
 } from "./tasks/workflow.js";
 export type {
   WorkflowDef,
   WorkflowSpec,
   WorkflowContext,
   WorkflowEmit,
+  Fold,
+  FoldOptions,
+  HandlerDef,
+  HandlerSpec,
+  HandlerContext,
   Execute,
   ExecuteSpec,
   StepCommand,

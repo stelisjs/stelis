@@ -106,6 +106,23 @@ describe("send", () => {
     ]);
     expect(sent.kind).toBe("command");
   });
+
+  test("`await: true` posts to ?await=1 and revives every envelope in the outcome", async () => {
+    stubFetch(() =>
+      json(200, {
+        command: { ...envelope("Summarize", {}), kind: "command" },
+        status: "done",
+        caused: [envelope("Noted", { line: "x" }, 2)],
+      }),
+    );
+
+    const outcome = await send({ kind: "command", type: "Summarize", payload: {} }, { await: true });
+
+    expect(calls[0]!.url).toBe("http://stelis.test/api/commands?await=1");
+    expect(outcome.status).toBe("done");
+    expect(outcome.command.timestamp).toBeInstanceOf(Date);
+    expect(outcome.caused[0]!.timestamp).toBeInstanceOf(Date);
+  });
 });
 
 describe("emit", () => {

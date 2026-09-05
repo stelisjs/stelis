@@ -2,6 +2,7 @@ import { shellQuote, type StelisConfig } from "stelisjs";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import * as tasks from "./tasks/tasks.ts";
+import { tickOnRequest } from "./handlers/tickOnRequest.ts";
 import { noteOnTick } from "./pipelines/noteOnTick.ts";
 import { summarizeNotes } from "./workflows/summarizeNotes.ts";
 
@@ -11,6 +12,7 @@ export default {
   events,
   commands,
   tasks,
+  handlers: [tickOnRequest],
   pipelines: [noteOnTick],
   workflows: [summarizeNotes],
   crons: {

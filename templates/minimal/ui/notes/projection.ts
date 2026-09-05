@@ -17,7 +17,7 @@ export const initial: State = { notes: [] };
 export function notes(state: State, e: Envelope): State {
   if (Tick.is(e)) {
     const { n } = e.payload;
-    return { notes: [...state.notes, { id: e.id, n }] };
+    return { notes: [...state.notes, { id: e.correlationId, n }] };
   }
   if (TaskDispatched.is(e) && e.payload.taskType === "appendNote") {
     const { taskId } = e.payload;

@@ -5,6 +5,7 @@
 // depend on Node.
 
 import type { Envelope } from "../event-store/event.js";
+import type { CommandOutcome } from "../event-store/command.js";
 
 // What the server sends when a request is rejected. `details` carries the zod
 // issues behind an invalid payload or completion, which is why a form has
@@ -66,6 +67,12 @@ export async function requestJson<T>(
 export function reviveEnvelope<Payload>(event: Envelope<Payload>): Envelope<Payload> {
   event.timestamp = new Date(event.timestamp);
   return event;
+}
+
+export function reviveOutcome(outcome: CommandOutcome): CommandOutcome {
+  reviveEnvelope(outcome.command);
+  for (const envelope of outcome.caused) reviveEnvelope(envelope);
+  return outcome;
 }
 
 // So a base url and a path never join into `//api`.

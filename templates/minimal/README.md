@@ -1,9 +1,9 @@
 # {{name}}
 
-An [stelis](https://www.npmjs.com/package/stelis) project: a cron script for a
-clock, a two-state pipeline, a two-step workflow, one task worked in its own agent
-session, and a small UI that can also drive the loop by hand. Nothing external is needed
-beyond Postgres and Node >= 24.
+A [stelis](https://www.npmjs.com/package/stelisjs) project: a cron script for a
+clock, a command handler, a two-state pipeline, a two-step workflow, one task worked in its
+own agent session, and a small UI that can also drive the loop by hand. Nothing external is
+needed beyond Postgres and Node >= 24.
 
 ## Run it
 
@@ -20,6 +20,7 @@ notes            http://localhost:1236
 sessions         appendNote
 crons            tick (* * * * *)
 workflows        summarizeNotes
+handlers         RequestTick
 ```
 
 ## The loop
@@ -27,8 +28,9 @@ workflows        summarizeNotes
 1. Once a minute the `tick` cron entry runs `scripts/tick.ts`, which emits a `Tick`
    numbered from the log's own history. Each execution is itself a run on the dashboard,
    with the script's terminal in its row and its exit code as its outcome. The `notes`
-   UI's Tick button emits one on demand; delete the `crons` entry in `config.ts` to drive
-   the loop from the button alone.
+   UI's Tick button sends a `RequestTick` command instead, and the handler in
+   `handlers/tickOnRequest.ts` numbers and emits the tick; delete the `crons` entry in
+   `config.ts` to drive the loop from the button alone.
 2. Each `Tick` spawns a `noteOnTick` pipeline instance, which dispatches the
    `appendNote` task and finishes on its outcome.
 3. That task is now pending work for someone outside the process, and the `sessionConfig`
@@ -45,6 +47,19 @@ workflows        summarizeNotes
    outcome itself and exits. `NoteAppended` reaches the pipeline instance, which reaches
    its final state. The dashboard and the `notes` UI both show it, each being a fold over
    the same log.
+
+## Writing to the log
+
+Two verbs. `send` issues a command, a request for exactly one handler to decide and act:
+the UI's button sends `RequestTick`, and the handler reads the log with `fold` and emits
+the numbered `Tick`. That keeps the decision in one place, whatever fold the browser
+happens to hold. `send(cmd, { await: true })` resolves with what the handler did, its
+`status`, the envelopes it `caused` or the `reason` it refused with, so a UI can show a
+refusal.
+
+`emit` appends an event, and is for a participant that is itself the source of the fact:
+`scripts/tick.ts` is the clock, so it emits the tick. Set `emitFromUi: false` in
+`config.ts` and the server refuses emits from a browser altogether.
 
 ## The workflow
 
@@ -107,10 +122,11 @@ config.ts             what this project declares to stelis
 events/events.ts      the event registry: nothing outside it can be appended
 commands/commands.ts  the command registry: each one a request for exactly one handler
 tasks/tasks.ts        work items for someone outside the process
+handlers/             one decision and its emit per command
 pipelines/            state machines that react to events by dispatching tasks
 workflows/            imperative handlers whose awaited steps are runs
 scripts/tick.ts       the clock: a cron script emitting one Tick per run
-ui/notes/             a React app: fold the log, emit events back, watch a session
+ui/notes/             a React app: fold the log, send commands, watch a session
 .claude/              `stelis …` and `pnpm test` pre-approved, and `/work-tasks`
 ```
 
@@ -121,6 +137,9 @@ without it.
 
 - `tasks/tasks.ts`: a task's `prompt` is handed to the worker verbatim, so anything it
   should know, including how to report back, has to be written there.
+- `handlers/tickOnRequest.ts`: `fold` reads the server's own log, narrowed to `Tick`, so
+  the next number is decided where the log is rather than in a browser. A throw before
+  the `emit` would answer the command with `stelis.CommandRejected`.
 - `pipelines/noteOnTick.ts`: annotating `setup` with `PipelineSetup<typeof tasks>` types
   each dispatch against its task's input schema, and the `tasks` injected into an action
   dispatches inside that instance's scope, so the outcome finds its way back to the
@@ -138,7 +157,7 @@ without it.
   note completes against the same story too. It is a pure function of the log, which is
   what lets `ui/notes/tests/projection.test.ts` hand it events and assert on the state.
   `pnpm test` runs it, and needs neither the server nor a browser.
-- `ui/notes/App.tsx`: the projection, rendered. Sessions are not in the log, so
+- `ui/notes/App.tsx`: the projection, rendered, and one write: `send`. Sessions are not in the log, so
   `useSessions` polls `GET /api/sessions`, and a session outlives its task, which is why
   a finished note still has a terminal to read.
 - `ui/notes/main.tsx`: under `stelis start` the server URL is injected; standalone

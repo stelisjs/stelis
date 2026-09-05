@@ -13,11 +13,13 @@ import { TaskService } from "../task-service.js";
 import { task } from "../task.js";
 import { CompletionValidationError } from "../errors.js";
 import {
+  defineHandler,
   defineWorkflow,
   workflowNameFromOrigin,
   workflowOrigin,
   WorkflowStepFailure,
   type Execute,
+  type HandlerDef,
   type StepExecutor,
   type StepRun,
   type StepRunOptions,
@@ -153,8 +155,8 @@ describe("WorkflowRouter", () => {
   const recorded = (workflowId: string): WorkflowInstance =>
     instances().find((i) => i.workflowId === workflowId)!;
 
-  async function startRouter(workflows: WorkflowDef[]): Promise<void> {
-    router = new WorkflowRouter({ log, workflows, executor, tasks, warn });
+  async function startRouter(workflows: WorkflowDef[], handlers?: HandlerDef[]): Promise<void> {
+    router = new WorkflowRouter({ log, workflows, handlers, executor, tasks, warn });
     await router.start();
   }
 
@@ -486,6 +488,235 @@ describe("WorkflowRouter", () => {
       await tick();
       expect(instances()).toEqual([]);
     });
+  });
+
+  describe("a handler", () => {
+    const urls = (state: string[], e: Envelope) =>
+      IssueAssigned.is(e) ? [...state, e.payload.url] : state;
+
+    async function sendSummarize(url = "https://issues/9"): Promise<Envelope> {
+      const [sent] = await log.append(Summarize.create({ url }), { origin: "http" });
+      return sent!;
+    }
+
+    test("refuses an event as its trigger", () => {
+      expect(() =>
+        defineHandler({
+          trigger: IssueAssigned as unknown as typeof Summarize,
+          handler: async () => {},
+        }),
+      ).toThrow(/"IssueAssigned" is an event/);
+    });
+
+    test("folds, decides and emits under the command's lineage, with no instance", async () => {
+      const seen: string[][] = [];
+      const hide = defineHandler({
+        trigger: Summarize,
+        handler: async (sent, { fold, emit, tasks }) => {
+          const known = await fold(urls, [] as string[]);
+          seen.push(known);
+          if (!known.includes(sent.payload.url)) throw new Error("unknown issue");
+          await emit(PlanReady.create({ url: sent.payload.url }));
+          await tasks.addNote({ note: sent.payload.url });
+        },
+      });
+      await log.append(IssueAssigned.create({ url: "https://issues/9" }), { origin: "test" });
+      await startRouter([], [hide]);
+      const sent = await sendSummarize();
+
+      await until(async () => (await loggedEvents()).some((e) => PlanReady.is(e)), "the emit");
+      await until(
+        async () => (await loggedEvents()).some((e) => TaskDispatched.is(e)),
+        "the dispatch",
+      );
+      expect(seen).toEqual([["https://issues/9"]]);
+      const caused = (await loggedEvents()).filter((e) => e.causationId === sent.id);
+      expect(caused.map((e) => e.type)).toEqual(["PlanReady", "stelis.TaskDispatched"]);
+      for (const e of caused) {
+        expect(e.origin).toBe("handler:Summarize");
+        expect(e.correlationId).toBe(sent.correlationId);
+        expect(e.pipelineId).toBeUndefined();
+      }
+      expect(instances()).toEqual([]);
+    });
+
+    test("a throw before the first append records the refusal", async () => {
+      const hide = defineHandler({
+        trigger: Summarize,
+        handler: async () => {
+          throw new Error("not on the pages");
+        },
+      });
+      await startRouter([], [hide]);
+      const sent = await sendSummarize();
+
+      await until(
+        async () => (await loggedEvents()).some((e) => CommandRejected.is(e)),
+        "the rejection",
+      );
+      const [rejected] = (await loggedEvents()).filter((e) => CommandRejected.is(e));
+      expect(rejected).toMatchObject({
+        payload: { commandId: sent.id, command: "Summarize", reason: "not on the pages" },
+        causationId: sent.id,
+        origin: "handler:Summarize",
+      });
+      expect(rejected!.pipelineId).toBeUndefined();
+      expect(instances()).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("not on the pages"));
+    });
+
+    test("runs of one handler are serialised, so a fold sees the emit before it", async () => {
+      const count = defineHandler({
+        trigger: Summarize,
+        handler: async (_sent, { fold, emit }) => {
+          const last = await fold((n: number, e) => (PlanReady.is(e) ? n + 1 : n), 0);
+          await tick();
+          await emit(PlanReady.create({ url: String(last + 1) }));
+        },
+      });
+      await startRouter([], [count]);
+      await Promise.all([sendSummarize(), sendSummarize(), sendSummarize()]);
+
+      await until(
+        async () => (await loggedEvents()).filter((e) => PlanReady.is(e)).length === 3,
+        "three emits",
+      );
+      const urls = (await loggedEvents()).filter((e) => PlanReady.is(e)).map((e) => e.payload.url);
+      expect(urls).toEqual(["1", "2", "3"]);
+    });
+
+    test("two handlers for one command are refused", () => {
+      const one = defineHandler({ trigger: Summarize, handler: async () => {} });
+      expect(
+        () => new WorkflowRouter({ log, workflows: [], handlers: [one, one], executor }),
+      ).toThrow(/Command "Summarize" has two handlers/);
+    });
+  });
+
+  describe("awaitCommand", () => {
+    const never = new AbortController().signal;
+
+    async function send(): Promise<Envelope> {
+      const [sent] = await log.append(Summarize.create({ url: "https://issues/9" }), {
+        origin: "http",
+      });
+      return sent!;
+    }
+
+    test("resolves `done` with what the handler appended, in log order", async () => {
+      const hide = defineHandler({
+        trigger: Summarize,
+        handler: async (sent, { emit, tasks }) => {
+          await tasks.addNote({ note: sent.payload.url });
+          await emit(PlanReady.create({ url: sent.payload.url }));
+        },
+      });
+      await startRouter([], [hide]);
+      const sent = await send();
+
+      const outcome = await router.awaitCommand(sent, never);
+      expect(outcome.status).toBe("done");
+      expect(outcome.command).toBe(sent);
+      expect(outcome.caused.map((e) => e.type)).toEqual(["stelis.TaskDispatched", "PlanReady"]);
+      expect(outcome.reason).toBeUndefined();
+    });
+
+    test("resolves `rejected` with the reason and nothing caused", async () => {
+      const hide = defineHandler({
+        trigger: Summarize,
+        handler: async () => {
+          throw new Error("still being extracted");
+        },
+      });
+      await startRouter([], [hide]);
+      const sent = await send();
+
+      expect(await router.awaitCommand(sent, never)).toEqual({
+        command: sent,
+        status: "rejected",
+        reason: "still being extracted",
+        caused: [],
+      });
+      // The refusal is in the log by the time the outcome is answered.
+      expect((await loggedEvents()).filter((e) => CommandRejected.is(e))).toHaveLength(1);
+    });
+
+    test("resolves `failed` when a workflow throws after appending, with its step", async () => {
+      const flow = defineWorkflow({
+        name: "halfway",
+        trigger: Summarize,
+        handler: async (_sent, { execute }) => {
+          await execute({ command: "plan" });
+          throw new Error("later on");
+        },
+      });
+      await startRouter([flow]);
+      const sent = await send();
+      await until(() => executor.steps.length === 1, "the step to dispatch");
+      await completeStep("step-1", {});
+
+      const outcome = await router.awaitCommand(sent, never);
+      expect(outcome.status).toBe("failed");
+      expect(outcome.reason).toBe("later on");
+      expect(outcome.caused.map((e) => e.type)).toEqual(["stelis.TaskDispatched"]);
+    });
+
+    test("answers a waiter that arrives after the handler already returned", async () => {
+      const hide = defineHandler({ trigger: Summarize, handler: async () => {} });
+      await startRouter([], [hide]);
+      const sent = await send();
+      await tick();
+      await tick();
+
+      expect((await router.awaitCommand(sent, never)).status).toBe("done");
+    });
+
+    test("resolves `pending` when the signal fires first", async () => {
+      const flow = defineWorkflow({
+        name: "slow",
+        trigger: Summarize,
+        handler: async (_sent, { execute }) => {
+          await execute({ command: "forever" });
+        },
+      });
+      await startRouter([flow]);
+      const sent = await send();
+      const controller = new AbortController();
+      const waiting = router.awaitCommand(sent, controller.signal);
+      controller.abort();
+
+      expect(await waiting).toEqual({ command: sent, status: "pending", caused: [] });
+    });
+
+    test("`handles` says whether a command settles here", async () => {
+      const hide = defineHandler({ trigger: Summarize, handler: async () => {} });
+      await startRouter([], [hide]);
+      expect(router.handles("Summarize")).toBe(true);
+      expect(router.handles("Elsewhere")).toBe(false);
+    });
+  });
+
+  test("ctx.fold folds the log, narrowed by types and kinds", async () => {
+    const folded: unknown[] = [];
+    const flow = defineWorkflow({
+      name: "counts",
+      trigger: Summarize,
+      handler: async (_sent, { fold }) => {
+        const count = (n: number) => n + 1;
+        folded.push(await fold(count, 0));
+        folded.push(await fold(count, 0, { types: [PlanReady] }));
+        folded.push(await fold(count, 0, { types: ["IssueAssigned"] }));
+        folded.push(await fold(count, 0, { kinds: ["command"] }));
+      },
+    });
+    await log.append(IssueAssigned.create({ url: "a" }), { origin: "test" });
+    await log.append(IssueAssigned.create({ url: "b" }), { origin: "test" });
+    await log.append(PlanReady.create({ url: "a" }), { origin: "test" });
+    await startRouter([flow]);
+    await log.append(Summarize.create({ url: "a" }), { origin: "http" });
+
+    await until(() => folded.length === 4, "the folds");
+    expect(folded).toEqual([3, 1, 2, 1]);
   });
 
   test("ctx.emit and ctx.tasks stamp the workflow's origin and instance id", async () => {

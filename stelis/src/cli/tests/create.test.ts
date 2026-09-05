@@ -29,6 +29,8 @@ const LAYOUT = [
   "README.md",
   ".gitignore",
   "events/events.ts",
+  "commands/commands.ts",
+  "handlers/tickOnRequest.ts",
   "tasks/tasks.ts",
   join("ui", "notes", "index.html"),
 ];

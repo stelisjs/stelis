@@ -27,11 +27,15 @@ import {
   type EventRegistry,
   type PendingEvent,
 } from "../event-store/event.js";
-import type { CommandRegistry, PendingCommand } from "../event-store/command.js";
+import type {
+  CommandOutcome,
+  CommandRegistry,
+  PendingCommand,
+} from "../event-store/command.js";
 import type { PipelineInstance, PipelineRouter } from "../tasks/pipeline-router.js";
 import { pipelineNameFromOrigin } from "../tasks/pipeline.js";
 import type { WorkflowRouter } from "../tasks/workflow-router.js";
-import { workflowNameFromOrigin } from "../tasks/workflow.js";
+import { HANDLER_ORIGIN_PREFIX, workflowNameFromOrigin } from "../tasks/workflow.js";
 import type { WarningHook } from "../tasks/task-board.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
 import type { TaskQuery, TaskService } from "../tasks/task-service.js";
@@ -245,6 +249,8 @@ export interface StelisServerOptions {
   pipelineRouter: PipelineRouter;
   // Only `stelis start` composes one.
   workflowRouter?: WorkflowRouter;
+  // `false` refuses `POST /api/events` from a browser. Defaults to `true`.
+  emitFromUi?: boolean;
   taskService: TaskService;
   // The session host, when this server has one; only `stelis start` composes
   // one. The wire contract the terminal endpoint needs, not the class, so a test
@@ -293,6 +299,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     taskLogs,
   } = options;
   const commands = options.commands ?? new Map();
+  const emitFromUi = options.emitFromUi ?? true;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
   const taskTypes = options.taskTypes ?? [];
@@ -366,6 +373,9 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
         "reserved_origin",
         `Origin "${origin}" is reserved for workflow instances.`,
       );
+    }
+    if (origin.startsWith(HANDLER_ORIGIN_PREFIX)) {
+      throw new HttpError(400, "reserved_origin", `Origin "${origin}" is reserved for handlers.`);
     }
   }
 
@@ -495,17 +505,49 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // An array answers with one envelope per event, in the order they were sent; a
   // single object with a single envelope.
   app.post("/api/events", async (req, res) => {
+    // A browser sends `Origin` on every POST; a script or a worker sends none.
+    if (!emitFromUi && req.headers.origin !== undefined) {
+      throw new HttpError(
+        403,
+        "emit_from_ui_off",
+        "This server takes no events from a browser (`emitFromUi: false`). " +
+          "Send a command instead, with `send()` or `POST /api/commands`, and let its handler emit.",
+      );
+    }
     const body: unknown = req.body;
     res.json(Array.isArray(body) ? await emitBatch(body) : await emit(body));
   });
 
-  // One command per request: a command is one request to one handler.
+  // One command per request: a command is one request to one handler. The
+  // await is capped so a slow handler cannot hold the request open.
   app.post("/api/commands", async (req, res) => {
     const body: unknown = req.body;
     if (Array.isArray(body)) {
       throw new HttpError(400, "invalid_body", `Expected one ${EMIT_SHAPE}, not an array.`);
     }
-    res.json(await send(body));
+    const awaited = awaitFlag(req.query.await);
+    const requested = waitTimeout(req.query.timeoutMs);
+    const controller = new AbortController();
+    if (awaited) res.on("close", () => controller.abort());
+    const command = await send(body);
+    if (!awaited) {
+      res.json(command);
+      return;
+    }
+    let outcome: CommandOutcome = { command, status: "pending", caused: [] };
+    if (workflowRouter?.handles(command.type)) {
+      const timer = setTimeout(
+        () => controller.abort(),
+        Math.min(requested ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+      );
+      try {
+        outcome = await workflowRouter.awaitCommand(command, controller.signal);
+      } finally {
+        clearTimeout(timer);
+      }
+      if (res.closed) return;
+    }
+    res.status(outcome.status === "pending" ? 202 : 200).json(outcome);
   });
 
   // History as one JSON body, for a client that folds the log once and is done
@@ -946,6 +988,13 @@ function single(value: unknown): string | undefined {
 function many(value: unknown): string[] {
   const values = Array.isArray(value) ? value : [value];
   return values.filter((entry): entry is string => typeof entry === "string" && entry !== "");
+}
+
+function awaitFlag(value: unknown): boolean {
+  const flag = single(value);
+  if (flag === undefined) return false;
+  if (flag === "1" || flag === "true") return true;
+  throw new HttpError(400, "invalid_await", "Query parameter `await` is `1` or `true`.");
 }
 
 function waitTimeout(value: unknown): number | undefined {

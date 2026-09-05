@@ -2,8 +2,8 @@
 // `execute` in the handler is a Run of the reserved `stelis.workflow.step` task.
 
 import type { z } from "zod";
-import type { Envelope, PendingEvent } from "../event-store/event.js";
-import type { TriggerDef } from "../event-store/command.js";
+import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
+import type { CommandDef, TriggerDef } from "../event-store/command.js";
 import type { BoundTasks } from "./runtime.js";
 import type { DispatchMetadata, TaskDef } from "./task.js";
 import type { TaskOutcome } from "./task-service.js";
@@ -69,16 +69,26 @@ function describeFailure(data: Record<string, unknown>): string {
 // Appends an event carrying the instance's lineage, as the injected `tasks` do.
 export type WorkflowEmit = (pending: PendingEvent) => Promise<Envelope>;
 
+export interface FoldOptions {
+  // Defaults to every type.
+  types?: readonly (TriggerDef | string)[];
+  // Defaults to events only.
+  kinds?: EventKind[];
+}
+
+// Folds the server's own log through a reducer, the one a UI's `useProjection`
+// folds with, so a handler decides on the state the UI shows.
+export type Fold = <State>(
+  reducer: (state: State, event: Envelope) => State,
+  initial: State,
+  options?: FoldOptions,
+) => Promise<State>;
+
 export interface WorkflowContext<
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
-> {
+> extends HandlerContext<Tasks> {
   execute: Execute;
-  // `config.tasks`, bound to the instance's lineage.
-  tasks: BoundTasks<Tasks>;
-  emit: WorkflowEmit;
   workflowId: string;
-  // Aborts when the router stops; `execute` refuses new steps once it fires.
-  signal: AbortSignal;
 }
 
 export interface WorkflowSpec<
@@ -113,6 +123,58 @@ export function defineWorkflow<
     trigger: spec.trigger,
     handler: spec.handler as WorkflowDef["handler"],
   };
+}
+
+// The origin stamped on everything a handler appends.
+export const HANDLER_ORIGIN_PREFIX = "handler:";
+
+export function handlerOrigin(command: string): string {
+  return `${HANDLER_ORIGIN_PREFIX}${command}`;
+}
+
+export interface HandlerContext<
+  Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
+> {
+  fold: Fold;
+  emit: WorkflowEmit;
+  // `config.tasks`, bound to the trigger's lineage.
+  tasks: BoundTasks<Tasks>;
+  // Aborts when the router stops; a workflow's `execute` refuses new steps once it fires.
+  signal: AbortSignal;
+}
+
+export interface HandlerSpec<
+  Trigger extends CommandDef,
+  Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
+> {
+  trigger: Trigger;
+  handler: (
+    command: Envelope<z.infer<Trigger["schema"]>>,
+    ctx: HandlerContext<Tasks>,
+  ) => Promise<void>;
+}
+
+export interface HandlerDef {
+  readonly trigger: CommandDef;
+  readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void>;
+}
+
+/**
+ * A command handler with no instance: one decision and its appends, listed
+ * nowhere. A throw before the first append answers the command with
+ * `stelis.CommandRejected`, as a workflow's does.
+ */
+export function defineHandler<
+  Trigger extends CommandDef,
+  Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
+>(spec: HandlerSpec<Trigger, Tasks>): HandlerDef {
+  if ((spec.trigger as TriggerDef).kind !== "command") {
+    throw new Error(
+      `defineHandler takes a command as its trigger, and "${spec.trigger.name}" is an event. ` +
+        `A workflow or a pipeline reacts to an event.`,
+    );
+  }
+  return { trigger: spec.trigger, handler: spec.handler as HandlerDef["handler"] };
 }
 
 // One step, as the router hands it to the process side.

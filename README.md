@@ -9,30 +9,6 @@ The core knows nothing about AI agents or GitHub. Events, tasks, pipelines and
 projections are generic building blocks, and an agent session is one kind of external
 worker taking tasks off the board.
 
-## The two-verb contract
-
-Every participant does the same two things: fold the event stream into state, emit
-events. The names are kept because they carry intent, not because the contract differs.
-
-| Participant         | Runs                           | Reads via             | Writes via                       |
-| ------------------- | ------------------------------ | --------------------- | -------------------------------- |
-| Pipeline            | stelis process                 | routed xstate events  | task dispatch → events           |
-| Agent (task worker) | external process               | generated prompt      | `stelis ask/success/fail` (HTTP) |
-| UI / Dashboard      | browser                        | `useProjection` (SSE) | `emit()` (HTTP)                  |
-
-The config composes, and every piece of it decomposes. Anything declared in `config.ts` is
-hosted by `stelis start`; anything not declared can run standalone against the server's
-HTTP API using the same contract. A UI runs under its own Vite pointed at
-`VITE_STELIS_URL`, and the dashboard is a `ui` config entry like any other, with no
-privileged access.
-
-## Requirements
-
-- Node ≥ 24, enforced through `engines`. Config and pipelines are TypeScript loaded by
-  Node's native type stripping, so they must be erasable syntax. A plain `config.js`
-  works on any supported Node.
-- Postgres. The templates ship a `docker-compose.yml` with one.
-
 ## Install
 
 The package is `stelisjs`; the command it installs is `stelis`.
@@ -48,7 +24,7 @@ than from the project directory, so both need `stelis` on your PATH. A scaffolde
 project also depends on `stelisjs`, so `pnpm stelis …` inside it runs that project's
 pinned version; when the two disagree, the project's is the one that matches its `config.ts`.
 
-## Quickstart
+## Create a project
 
 ```bash
 stelis create my-project
@@ -64,10 +40,37 @@ dashboard        http://localhost:1235
 notes            http://localhost:1236
 ```
 
-`stelis create <name> [--template minimal]` scaffolds from a template bundled in the
-package, so it works offline and the template always matches the library version. It
-refuses to write into a non-empty directory. The scaffolded project's own README walks
+Node >= 24 and Docker (or a Postgres of your own) are all it needs. `stelis create` copies
+a template bundled in the package into a new directory, and the project's own README walks
 through what it declares and how the loop runs.
+
+## The two-verb contract
+
+Every participant does the same two things: fold the log into state, send commands. A
+command is a request for exactly one handler, which folds the same log, decides, and emits
+the events that record what happened. `emit` is for a participant that is itself the source
+of a fact: a clock ticking, an upload landing, a worker reporting an outcome.
+
+| Participant         | Runs                           | Reads via             | Writes via                       |
+| ------------------- | ------------------------------ | --------------------- | -------------------------------- |
+| Handler / Workflow  | stelis process                 | `fold`                | `emit`, task dispatch            |
+| Pipeline            | stelis process                 | routed xstate events  | task dispatch → events           |
+| Agent (task worker) | external process               | generated prompt      | `stelis ask/success/fail` (HTTP) |
+| UI / Dashboard      | browser                        | `useProjection` (SSE) | `send()` (HTTP)                  |
+| Script              | external process               | `readEvents`          | `send()`, `emit()` (HTTP)        |
+
+The config composes, and every piece of it decomposes. Anything declared in `config.ts` is
+hosted by `stelis start`; anything not declared can run standalone against the server's
+HTTP API using the same contract. A UI runs under its own Vite pointed at
+`VITE_STELIS_URL`, and the dashboard is a `ui` config entry like any other, with no
+privileged access.
+
+## Requirements
+
+- Node ≥ 24, enforced through `engines`. Config and pipelines are TypeScript loaded by
+  Node's native type stripping, so they must be erasable syntax. A plain `config.js`
+  works on any supported Node.
+- Postgres. The templates ship a `docker-compose.yml` with one.
 
 ## What runs where
 
@@ -76,7 +79,7 @@ names decides whether it can be bundled:
 
 | Import                   | Runs                | Holds                                                        |
 | ------------------------ | ------------------- | ------------------------------------------------------------ |
-| `stelisjs`           | Node only           | the server, event store, config loader, `emit` / `readEvents` |
+| `stelisjs`           | Node only           | the server, event store, config loader, `send` / `emit` / `readEvents` |
 | `stelisjs/events`    | anywhere            | `event()`, `command()`, `EventDef`, `CommandDef`, `Envelope`, the registries' own import |
 | `stelisjs/react`     | browser             | `useProjection`, `useStelis`, `SessionTerminal`, and the system event definitions a UI folds |
 | `stelisjs/testing`   | anywhere            | `testLog()`, for folding a projection in a test               |
@@ -90,9 +93,9 @@ package's own build rather than your page.
 
 Two that surprise. The system event definitions come from `stelisjs/react`, because the
 root barrel that also exports them cannot be bundled. Those are `TaskDispatched`,
-`TaskSucceeded` and the rest a UI folds beside its own events. And `emit`, `emitAll` and
-`readEvents` are Node only despite being `fetch` wrappers: a script uses them, a page uses
-`useStelis` and `useProjection`.
+`TaskSucceeded` and the rest a UI folds beside its own events. And `send`, `emit`, `emitAll`
+and `readEvents` are Node only despite being `fetch` wrappers: a script uses them, a page
+uses `useStelis` and `useProjection`.
 
 A project's own `events/events.ts` is imported by both halves, `config.ts` under Node and a
 projection in the browser, which is why it imports `stelisjs/events` and nothing heavier.
@@ -110,8 +113,10 @@ export default {
   events, // record of event() definitions: the append-time validation registry
   commands, // record of command() definitions: each the trigger of exactly one handler
   tasks, // record of task() definitions: what may be dispatched
+  handlers: [hideRecipe], // one decision and its emit per command
   pipelines: [finishBranch],
   workflows: [issueFlow], // imperative handlers whose awaited steps are runs
+  emitFromUi: false, // a browser writes through send() alone
   crons: {
     // key is the task type the runs appear under; the script is the whole worker
     refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
@@ -171,8 +176,8 @@ function notes(state: State, e: Envelope): State {
 }
 ```
 
-`create` is the other half, and validates before anything leaves the page:
-`emit(Tick.create({ n: next }))`.
+`create` is the other half, and validates before anything leaves the process:
+`emit(Tick.create({ n }))`.
 
 ### The command registry
 
@@ -183,24 +188,62 @@ handler to act, and `commands/commands.ts` declares those the same way:
 import { command } from "stelisjs/events";
 import { z } from "zod";
 
-export const SummarizeNotes = command("SummarizeNotes", z.object({}));
+export const HideRecipe = command("HideRecipe", z.object({ recipeId: z.string() }));
 ```
 
-A pipeline or workflow names a command as its `trigger` exactly as it would an event, and
+Its handler is one function with the log in scope:
+
+```ts
+import { defineHandler } from "stelisjs";
+
+export const hideRecipe = defineHandler({
+  trigger: HideRecipe,
+  handler: async (cmd, { fold, emit }) => {
+    const pages = await fold(pagesReducer, emptyPages);
+    if (!pages.has(cmd.payload.recipeId)) throw new Error("not on the pages");
+    await emit(RecipeHidden.create({ recipeId: cmd.payload.recipeId }));
+  },
+});
+
+// config.ts
+handlers: [hideRecipe],
+```
+
+`fold(reducer, initial, { types?, kinds? })` folds the server's own log through the reducer
+a UI's `useProjection` folds with, so the handler decides on the state the UI shows and the
+projection has one definition. Runs of one handler are serialised in log order, so the fold
+in one sees the emit of the one before. `emit` and `tasks` carry the command's lineage. A
+handler has no name and no instance: nothing lists it, and a throw before its first append answers the
+command with `stelis.CommandRejected { commandId, command, reason }`, so a refused request
+is never silent. A [workflow](#workflows) or a pipeline names a command as its `trigger`
+too, for a request whose answer is steps or a machine rather than one decision.
+
 `config.ts` refuses to load a command with two handlers, a command with none, or a command
 sharing an event's name. A command is appended to the same log as events, at the next
 position, before its handler runs; everything the handler emits or dispatches carries the
 command's id as `causationId`, so reading the log with both kinds shows the request
-immediately followed by what it caused. A handler that fails before appending anything
-answers the command with `stelis.CommandRejected`, so a refused request is never silent.
+immediately followed by what it caused.
+
+A UI or script issues one with `send`, and can wait for the answer:
+
+```ts
+const outcome = await send(HideRecipe.create({ recipeId }), { await: true });
+if (outcome.status === "rejected") show(`refused: ${outcome.reason}`);
+```
+
+`send` alone resolves with the command as appended. `{ await: true }` resolves once the
+handler has returned or refused, with `status` `done`, `rejected` (nothing appended, the
+`reason` set), `failed` (threw after appending) or `pending`, and `caused` holding every
+envelope the handler appended. `pending` comes back as a `202` for a handler still running
+after 25 seconds, and for a command a pipeline handles, since a machine has no return; the
+command is in the log either way.
 
 Projections never meet a command unless they ask. `useProjection`, `readEvents`,
 `GET /api/events` and the stream all default to events; `kinds: ["event", "command"]`
-opts in, which is what the dashboard does. A UI or script issues one with `send`:
+opts in, which is what the dashboard does.
 
-```ts
-await send(SummarizeNotes.create({}));
-```
+`emitFromUi: false` in config makes `POST /api/events` refuse a browser with a message
+naming `send`, so a UI's one write path is a command; scripts and workers are unaffected.
 
 
 ### Task sessions
@@ -455,7 +498,8 @@ step. The await resolves with the reported data, typed from the shape.
 spliced in before the step exists anywhere else. No `stelis claim`: the host claims before
 it spawns, and `ask`/`answer` works from inside a step as it does from a task session. The
 handler also gets `emit` and `tasks` (lineage-bound like a pipeline action's), so a
-workflow announces its own events and dispatches declared tasks under `workflow:<name>`.
+workflow announces its own events and dispatches declared tasks under `workflow:<name>`,
+and [`fold`](#the-command-registry) to read the log before a step.
 
 `reopen` in an `execute` brings the finished step back at a prompt, the way a
 `sessionConfig` entry's does for a task session: one shell string or a function of
@@ -467,9 +511,10 @@ host's memory — so a pruned run, or a restart, loses it.
 
 Instances live only in memory, like a pipeline's: a restart abandons one mid-await and the
 dashboard flags it, while every finished step stays on the log, and an interrupted step is
-failed rather than released. `GET /api/workflows` lists them. Reach for a workflow when the
-flow is a straight line passing data between steps, a pipeline when it is a state machine
-reacting to whatever arrives next. Like the other PTY hosts, `workflows` needs the optional
+failed rather than released. `GET /api/workflows` lists them. Reach for a
+[handler](#the-command-registry) when a command is one decision and an emit, a workflow when
+the flow is a straight line passing data between steps, a pipeline when it is a state
+machine reacting to whatever arrives next. Like the other PTY hosts, `workflows` needs the optional
 `node-pty`.
 
 ### `prompt`
@@ -518,9 +563,9 @@ carries its own instructions needs none either. Leave it out and the absence tra
 ## The `minimal` template
 
 What `stelis create` scaffolds, and the one worked example of every piece above fitting
-together: a cron script for a clock, a two-state pipeline, one task worked in its own agent
-session, a React UI folding the log, and a test over that fold. Nothing external beyond
-Postgres.
+together: a cron script for a clock, a command handler behind the UI's one button, a
+two-state pipeline, one task worked in its own agent session, a React UI folding the log,
+and a test over that fold. Nothing external beyond Postgres.
 
 Its own `README.md` is the walkthrough. It covers the loop end to end, then reads through
 the files one by one explaining why each piece is written the way it is. It ships in the
@@ -571,7 +616,8 @@ One `origin` covers the whole append, and an event the server refuses appends no
 Use `emit` for the appends that really are one event.
 
 `send` issues a command the same way, against the command registry:
-`await send(SummarizeNotes.create({}))`. `readEvents` reads events unless
+`await send(SummarizeNotes.create({}))`, and `{ await: true }` resolves with the handler's
+outcome as [described above](#the-command-registry). `readEvents` reads events unless
 `{ kinds: ["event", "command"] }` asks for both.
 
 ### The run a script's events belong to
@@ -793,8 +839,8 @@ tool.
 | GET    | `/api/health`               | `{ ok, version }`                                                                            |
 | GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command` |
 | GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`, `?kinds=` to include commands, `?limit=`, any other parameter a payload-field equality filter) |
-| POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run |
-| POST   | `/api/commands`             | send one command; validated against the command registry with the same origin rules, recorded before its handler runs |
+| POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |
+| POST   | `/api/commands`             | send one command; validated against the command registry with the same origin rules, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
 | GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
 | GET    | `/api/tasks/:id`            | one task's folded state: status, input, claim origin, outcome data, pipeline                 |
 | POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt` |

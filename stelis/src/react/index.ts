@@ -1,15 +1,16 @@
-// `stelisjs/react`: the two calls every Stelis UI is built on. Fold
-// the log with a pure reducer, emit validated events back. Everything else the
-// entrypoint offers is re-exported through here: the provider a UI mounts under,
-// the terminals it renders, and the server's own fold and event definitions.
+// `stelisjs/react`: the two calls every Stelis UI is built on. Fold the log
+// with a pure reducer, send commands back. Everything else the entrypoint offers
+// is re-exported through here: the provider a UI mounts under, the terminals it
+// renders, and the server's own fold and event definitions.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
-import type { PendingCommand } from "../event-store/command.js";
+import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import { useStelisClient } from "./provider.js";
+import type { SendOptions } from "./client.js";
 
 export { StelisClient, StelisError } from "./client.js";
-export type { StelisClientOptions, StelisListener, StelisSnapshot } from "./client.js";
+export type { SendOptions, StelisClientOptions, StelisListener, StelisSnapshot } from "./client.js";
 export { DEFAULT_STELIS_URL, StelisProvider, useStelisClient } from "./provider.js";
 export type { StelisProviderProps } from "./provider.js";
 
@@ -28,7 +29,7 @@ export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 // A task's prompt is not among them; a UI fetches it from
 // `GET /api/tasks/:id/prompt`.
 export type { Envelope, EventKind, PendingEvent, EventDef } from "../event-store/event.js";
-export type { CommandDef, PendingCommand } from "../event-store/command.js";
+export type { CommandDef, CommandOutcome, PendingCommand } from "../event-store/command.js";
 export { isReservedEventName } from "../event-store/event.js";
 export { foldTask, isTerminal } from "../tasks/task-fold.js";
 export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-fold.js";
@@ -108,15 +109,15 @@ export function useProjection<State>(
 }
 
 export interface StelisWrites {
-  // Appends an event: the type must be in the server's registry and the payload
-  // must validate. Rejects with an `StelisError` whose `details` are the zod
-  // issues when it does not.
+  // Rejects with a `StelisError` whose `details` are the zod issues when the
+  // server refuses the command.
+  send(command: PendingCommand, options?: SendOptions & { await?: false }): Promise<Envelope>;
+  send(command: PendingCommand, options: SendOptions & { await: true }): Promise<CommandOutcome>;
+  // Appends an event this UI is itself the source of. Same rejection shape as
+  // `send`.
   emit(event: PendingEvent, options?: { origin?: string }): Promise<Envelope>;
-  // Sends a command: the type must be in the server's command registry. Same
-  // rejection shape as `emit`.
-  send(command: PendingCommand, options?: { origin?: string }): Promise<Envelope>;
-  // Completes a task, which is how a UI answers an ask, since `emit` refuses lifecycle
-  // events. Same rejection shape as `emit`.
+  // Completes a task, which is how a UI answers an ask, since `emit` refuses
+  // lifecycle events. Same rejection shape as `send`.
   succeed(taskId: string, data?: Record<string, unknown>): Promise<{ orphaned: boolean }>;
 }
 
@@ -124,9 +125,9 @@ export function useStelis(): StelisWrites {
   const client = useStelisClient();
   return useMemo(
     () => ({
+      send: ((command: PendingCommand, options?: SendOptions) =>
+        client.send(command, options)) as StelisWrites["send"],
       emit: (event: PendingEvent, options?: { origin?: string }) => client.emit(event, options),
-      send: (command: PendingCommand, options?: { origin?: string }) =>
-        client.send(command, options),
       succeed: (taskId: string, data?: Record<string, unknown>) => client.succeed(taskId, data),
     }),
     [client],

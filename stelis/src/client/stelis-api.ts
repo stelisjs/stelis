@@ -6,11 +6,12 @@ import { basename } from "node:path";
 import type { z } from "zod";
 import { DEFAULT_PORT, loadConfig } from "../config/config.js";
 import type { Envelope, EventDef, EventKind, PendingEvent } from "../event-store/event.js";
-import type { PendingCommand } from "../event-store/command.js";
+import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import {
   StelisError,
   requestJson,
   reviveEnvelope,
+  reviveOutcome,
   trimTrailingSlash,
   type JsonRequestOptions,
 } from "./http.js";
@@ -103,25 +104,55 @@ export async function emit<Payload>(
   return reviveEnvelope(envelope);
 }
 
+export interface SendOptions extends EmitOptions {
+  // Resolve with the handler's outcome, once it has returned or refused,
+  // instead of with the command as appended.
+  await?: boolean;
+}
+
 /**
  * Sends a command: one request for exactly one handler to act, recorded in the
  * log beside the events it causes. Same lineage and rejection rules as `emit`.
+ *
+ * ```ts
+ * const outcome = await send(HideRecipe.create({ recipeId }), { await: true });
+ * if (outcome.status === "rejected") show(outcome.reason);
+ * ```
  */
+export function send<Payload>(
+  command: PendingCommand<Payload>,
+  options?: EmitOptions & { await?: false },
+): Promise<Envelope<Payload>>;
+export function send<Payload>(
+  command: PendingCommand<Payload>,
+  options: EmitOptions & { await: true },
+): Promise<CommandOutcome>;
+export function send<Payload>(
+  command: PendingCommand<Payload>,
+  options?: SendOptions,
+): Promise<Envelope<Payload> | CommandOutcome>;
 export async function send<Payload>(
   command: PendingCommand<Payload>,
-  options: EmitOptions = {},
-): Promise<Envelope<Payload>> {
+  options: SendOptions = {},
+): Promise<Envelope<Payload> | CommandOutcome> {
   const body = JSON.stringify({
     type: command.type,
     payload: command.payload,
     origin: options.origin ?? scriptOrigin(),
     ...runLineage(options.run),
   });
-  const envelope = await request<Envelope<Payload>>(
-    await serverUrl(options.url),
-    "/api/commands",
-    { method: "POST", body },
-  );
+  const url = await serverUrl(options.url);
+  if (options.await) {
+    const outcome = await request<CommandOutcome>(url, "/api/commands?await=1", {
+      method: "POST",
+      body,
+    });
+    return reviveOutcome(outcome);
+  }
+  const envelope = await request<Envelope<Payload>>(url, "/api/commands", {
+    method: "POST",
+    body,
+  });
   return reviveEnvelope(envelope);
 }
 

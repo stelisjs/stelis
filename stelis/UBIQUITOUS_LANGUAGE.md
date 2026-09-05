@@ -5,14 +5,14 @@
 | Term             | Definition                                                                                      | Aliases to avoid            |
 | ---------------- | ----------------------------------------------------------------------------------------------- | --------------------------- |
 | **Event**        | A fact that happened, recorded in the Log, defined by a name and a payload                       | Message, notification       |
-| **Command**      | A request for exactly one handler to act, recorded in the Log beside Events under `kind: "command"`; handled by one Pipeline or Workflow, invisible to Projections unless asked for, answered by `stelis.CommandRejected` when its handler fails before appending anything | Request, message, action, event |
+| **Command**      | A request for exactly one handler to act, recorded in the Log beside Events under `kind: "command"`; handled by one Handler, Workflow or Pipeline, invisible to Projections unless asked for, answered by `stelis.CommandRejected` when its handler fails before appending anything | Request, message, action, event |
 | **Envelope**     | The framework-owned metadata every Event and Command carries: kind, identity, lineage, routing, origin | Headers                |
 | **Log**          | The single, globally ordered, append-only history of all Events and Commands                     | Journal, queue              |
 | **Stream**       | A named sequence of Events for one aggregate (e.g. a GitHub issue), ordered by Version within the Log | Partition, aggregate id |
 | **Version**      | An Event's 1-based position within its Stream; the basis for optimistic concurrency               | Revision, sequence number   |
 | **Expected version** | The Version a writer believes its Stream is at; the store rejects the append if the Stream has moved past it | none |
 | **Bus**          | The live, in-memory fan-out of newly appended Events to running Participants                     | Broker                      |
-| **Participant**  | Anything that folds the Log into state and emits Events                                          | Worker, consumer, subscriber |
+| **Participant**  | Anything that folds the Log into state and writes back: a Command it sends, or an Event it is the source of | Worker, consumer, subscriber |
 | **Projection**   | State derived by folding Events through a pure reducer                                           | View model, read model, cache |
 | **System event** | An Event the framework emits itself (`stelis.*` namespace) recording lifecycle facts             | Internal event, meta event  |
 | **Registry**     | The record of Events, Commands and Tasks, meaning what may be appended, sent and dispatched: the config's declarations plus the System events and System tasks the framework registers itself | Schema list |
@@ -53,11 +53,13 @@
 | **Actor**             | The xstate runtime object that backs a Pipeline instance: holds the machine's live state and receives forwarded machine events. A runtime object, not the domain concept: say *Pipeline instance* in domain talk and *Actor* only when speaking about the xstate layer | Pipeline instance (in domain talk) |
 | **Dispatch metadata** | The lineage stamped onto a dispatched Task's Envelope: `pipelineId`, `correlationId`, `origin`, `causationId`. Carried by the `tasks` registry stelis re-binds per Pipeline action, seeded at spawn plus the event being handled; a Task imported directly is unbound and carries none, so it is a root Event | Scope                   |
 | **Bound task**        | A Task from `config.tasks` re-bound to a Pipeline action's scope, so calling it stamps Dispatch metadata automatically; the same Task imported directly is unbound and dispatches a root Event | none                    |
-| **Trigger**           | The Event or Command type whose arrival spawns a new Pipeline or Workflow instance; an Event may trigger any number, a Command exactly one | Subscription            |
+| **Handler**           | The light form of a Command's handler: one async function given `fold`, `emit` and `tasks`; no name, no Steps, no instance, listed nowhere, run under `handler:<command>` | Workflow, action, listener |
+| **Fold**              | Reading the Log through a reducer from inside the process, the same reducer a UI's Projection folds with | Query, read model |
+| **Trigger**           | The Event or Command type whose arrival spawns a new Pipeline or Workflow instance, or runs a Handler; an Event may trigger any number, a Command exactly one | Subscription            |
 | **Task session**      | An stelis-owned PTY running an Agent session on one claimed Task; spawned at dispatch, closed on the Task's Outcome, its terminal kept to read afterwards | Worker, terminal (unqualified), process |
 | **Cron script**       | A config-declared schedule and script (`crons`), keyed by the task type its Runs appear under: each matching minute dispatches one Run, the script works it, its exit code is the Outcome. The one place stelis dispatches on its own clock | Cron job, scheduled task, feeder |
 | **Task log**          | Everything a Task session wrote, recorded in Postgres, in `task_logs`, as it was written. Diagnostics, not history: keyed by Task id, read back rather than folded, and outliving both the PTY and the process that hosted it | Event log, audit trail |
-| **UI**                | A browser Participant: a Projection with views that can also emit Events       | Frontend, app           |
+| **UI**                | A browser Participant: a Projection with views that send Commands              | Frontend, app           |
 | **Dashboard**         | The built-in UI shipped with stelis; declared in config like any other UI      | Admin panel             |
 | **Stelis project**    | The directory holding config, events, tasks, pipelines, and UIs                | Repo (unqualified)      |
 | **Target repository** | The git repository an Agent session works in                                   | Repo (unqualified)      |
@@ -68,7 +70,7 @@
 - Every **Event** belongs to exactly one **Stream**, the unversioned default `$all` when none is named, and on a named Stream carries a 1-based **Version**
 - Every **Event** belongs to exactly one **Story**; **Causation** links form a tree inside it
 - A **Pipeline instance** is spawned by exactly one **Trigger** Event or Command and is backed by exactly one **Actor**
-- A **Command** is handled by exactly one **Pipeline** or **Workflow**; an **Event** by any number of them. Both share the **Log**'s one order, so a Command sits immediately before the Events its handler appends, each of which names it as **Causation**
+- A **Command** is handled by exactly one **Handler**, **Workflow** or **Pipeline**; an **Event** by any number of them. Both share the **Log**'s one order, so a Command sits immediately before the Events its handler appends, each of which names it as **Causation**
 - A **Task** is the contract; each dispatch creates one **Run** of it, queued until its **Claim** and closed by its **Outcome**
 - A **Task** is dispatched by at most one **Pipeline instance**, or by none at all, which is a standalone Task
 - A **Task** dispatched from a **Pipeline instance** carries **Dispatch metadata** it assembles from its context and the current event; a standalone **Task** passes none and becomes a root Event
@@ -90,7 +92,7 @@
 >
 > **Dev:** "So the dashboard has special access to all this?"
 >
-> **Domain expert:** "None. The **Dashboard** is a **UI** like any other: same **Projection** over the same stream, same emit path. The only difference is where its code ships from."
+> **Domain expert:** "None. The **Dashboard** is a **UI** like any other: same **Projection** over the same stream, same write path. The only difference is where its code ships from."
 
 ## Flagged ambiguities
 

@@ -1,11 +1,12 @@
-// Where workflows actually run: one handler per trigger event, its awaited steps
-// handed to the executor, and the in-memory instance registry the dashboard reads.
-// Instances share the envelope's `pipelineId` field with pipelines, so a
-// `workflow:<name>` origin is what says an id is ours.
+// Where workflows and handlers actually run: one handler per trigger event, a
+// workflow's awaited steps handed to the executor, and the in-memory instance
+// registry the dashboard reads. Instances share the envelope's `pipelineId`
+// field with pipelines, so a `workflow:<name>` origin is what says an id is ours.
 
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Envelope } from "../event-store/event.js";
+import type { CommandOutcome } from "../event-store/command.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { CommandRejected } from "../stelisEvents.js";
 import { stelisTasks } from "../stelisTasks.js";
@@ -14,11 +15,15 @@ import { bindTasks } from "./runtime.js";
 import type { WarningHook } from "./task-board.js";
 import type { DispatchMetadata, TaskDef } from "./task.js";
 import {
+  handlerOrigin,
   workflowNameFromOrigin,
   workflowOrigin,
   WorkflowStepFailure,
   type Execute,
   type ExecuteSpec,
+  type Fold,
+  type HandlerContext,
+  type HandlerDef,
   type StepExecutor,
   type WorkflowContext,
   type WorkflowDef,
@@ -47,11 +52,23 @@ export interface WorkflowInstance {
 // A replay only learns a name from a `workflow:<name>` origin in the log.
 export const UNKNOWN_WORKFLOW_NAME = "unknown";
 
+// How many settled commands are kept for an `awaitCommand` that arrives after
+// the handler already returned.
+const SETTLED_KEPT = 100;
+
 const noop: WarningHook = () => {};
+
+interface Live {
+  controller: AbortController;
+  appended: boolean;
+}
+
+type Settled = Pick<CommandOutcome, "status" | "reason">;
 
 export interface WorkflowRouterOptions {
   log: EventLog;
   workflows: readonly WorkflowDef[];
+  handlers?: readonly HandlerDef[];
   // The PTY host under `stelis start`; tests script outcomes instead.
   executor: StepExecutor;
   // `config.tasks`: the registry each handler's `tasks` is bound from.
@@ -72,12 +89,18 @@ export class WorkflowRouter {
   readonly #tasks: Record<string, TaskDef>;
   readonly #warn: WarningHook;
   readonly #byTrigger = new Map<string, WorkflowDef[]>();
+  readonly #handlers = new Map<string, HandlerDef>();
   // Which of an instance's events count as an orphan once its handler is gone.
   readonly #outcomeTypes = new Set<string>();
   readonly #instances = new Map<string, WorkflowInstance>();
-  readonly #live = new Map<string, { controller: AbortController; appended: boolean }>();
+  readonly #live = new Map<string, Live>();
+  readonly #handling = new Set<AbortController>();
+  // Handler runs for one command are chained, so a fold sees the emit before it.
+  readonly #queues = new Map<string, Promise<void>>();
   readonly #foreignIds = new Set<string>();
   readonly #running = new Set<Promise<void>>();
+  readonly #settled = new Map<string, Settled>();
+  readonly #waiters = new Map<string, Set<(settled: Settled | undefined) => void>>();
   #position = 0;
   #controller: AbortController | undefined;
 
@@ -99,6 +122,12 @@ export class WorkflowRouter {
       } else {
         forTrigger.push(def);
       }
+    }
+    for (const def of options.handlers ?? []) {
+      if (this.#handlers.has(def.trigger.name)) {
+        throw new Error(`Command "${def.trigger.name}" has two handlers.`);
+      }
+      this.#handlers.set(def.trigger.name, def);
     }
 
     for (const task of [...Object.values(this.#tasks), ...Object.values(stelisTasks)]) {
@@ -150,11 +179,38 @@ export class WorkflowRouter {
     for (const { controller } of this.#live.values()) {
       controller.abort();
     }
+    for (const controller of this.#handling) {
+      controller.abort();
+    }
+    for (const waiters of this.#waiters.values()) {
+      for (const waiter of waiters) waiter(undefined);
+    }
+    this.#waiters.clear();
   }
 
   // An outcome addressed to an instance that is not live is orphaned.
   isLive(workflowId: string): boolean {
     return this.#live.has(workflowId);
+  }
+
+  // Whether a command sent here settles: a workflow or handler takes it.
+  handles(command: string): boolean {
+    return this.#handlers.has(command) || this.#byTrigger.has(command);
+  }
+
+  /**
+   * Resolves once the command's handler has returned or thrown, with what it
+   * appended; `pending` when `signal` fires first. The command must already be
+   * in the log.
+   */
+  async awaitCommand(command: Envelope, signal: AbortSignal): Promise<CommandOutcome> {
+    const settled = this.#settled.get(command.id) ?? (await this.#settling(command.id, signal));
+    if (settled === undefined) return { command, status: "pending", caused: [] };
+    return {
+      command,
+      ...settled,
+      caused: settled.status === "rejected" ? [] : await this.#causedBy(command),
+    };
   }
 
   // In spawn order, as copies: a reader cannot mutate the registry.
@@ -165,6 +221,44 @@ export class WorkflowRouter {
         ...instance,
         orphanedOutcomes: [...instance.orphanedOutcomes],
       }));
+  }
+
+  #settling(commandId: string, signal: AbortSignal): Promise<Settled | undefined> {
+    return new Promise((resolve) => {
+      if (signal.aborted) {
+        resolve(undefined);
+        return;
+      }
+      const waiters = this.#waiters.get(commandId) ?? new Set();
+      this.#waiters.set(commandId, waiters);
+      const waiter = (settled: Settled | undefined) => {
+        waiters.delete(waiter);
+        if (waiters.size === 0) this.#waiters.delete(commandId);
+        signal.removeEventListener("abort", onAbort);
+        resolve(settled);
+      };
+      const onAbort = () => waiter(undefined);
+      waiters.add(waiter);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
+  async #causedBy(command: Envelope): Promise<Envelope[]> {
+    const caused: Envelope[] = [];
+    for await (const event of this.#log.read({ fromPosition: command.position })) {
+      if (event.causationId === command.id) caused.push(event);
+    }
+    return caused;
+  }
+
+  #settle(trigger: Envelope, settled: Settled): void {
+    if (trigger.kind !== "command") return;
+    this.#settled.set(trigger.id, settled);
+    if (this.#settled.size > SETTLED_KEPT) {
+      const [oldest] = this.#settled.keys();
+      this.#settled.delete(oldest!);
+    }
+    for (const waiter of this.#waiters.get(trigger.id) ?? []) waiter(settled);
   }
 
   // The first event carrying an id bears the owning origin, so an id first seen
@@ -221,6 +315,8 @@ export class WorkflowRouter {
       for (const def of this.#byTrigger.get(event.type) ?? []) {
         this.#spawn(def, event);
       }
+      const handler = this.#handlers.get(event.type);
+      if (handler !== undefined) this.#handle(handler, event);
     } catch (err) {
       this.#warn(`WorkflowRouter failed to route "${event.type}": ${reason(err)}`);
     }
@@ -240,21 +336,21 @@ export class WorkflowRouter {
     };
     this.#instances.set(record.workflowId, record);
 
-    const controller = new AbortController();
-    const live = { controller, appended: false };
+    const live: Live = { controller: new AbortController(), appended: false };
     this.#live.set(record.workflowId, live);
     const ctx = this.#context(def, record, trigger, live);
 
     const run = Promise.resolve()
       .then(() => def.handler(trigger, ctx))
       .then(
-        () => this.#finish(record),
+        () => {
+          this.#finish(record);
+          this.#settle(trigger, { status: "done" });
+        },
         async (err: unknown) => {
           const why = reason(err);
           this.#fail(record, why);
-          if (trigger.kind === "command" && !live.appended) {
-            await this.#reject(def, trigger, why);
-          }
+          await this.#conclude(workflowOrigin(def.name), trigger, live, why);
         },
       )
       .finally(() => {
@@ -264,26 +360,91 @@ export class WorkflowRouter {
     this.#running.add(run);
   }
 
-  // Fixed at spawn: a handler is one straight run, so every append of the
-  // instance shares the trigger as its causation.
-  #context(
-    def: WorkflowDef,
-    record: WorkflowInstance,
-    trigger: Envelope,
-    live: { controller: AbortController; appended: boolean },
-  ): WorkflowContext {
-    const { signal } = live.controller;
-    const metadata: DispatchMetadata = {
-      origin: workflowOrigin(def.name),
-      pipelineId: record.workflowId,
+  // No instance and no `pipelineId`: the command's lineage is what ties the
+  // appends to it.
+  #handle(def: HandlerDef, command: Envelope): void {
+    const live: Live = { controller: new AbortController(), appended: false };
+    this.#handling.add(live.controller);
+    const metadata = this.#lineage(handlerOrigin(def.trigger.name), command);
+
+    const run = (this.#queues.get(command.type) ?? Promise.resolve())
+      .then(() => def.handler(command, this.#base(metadata, live)))
+      .then(
+        () => this.#settle(command, { status: "done" }),
+        async (err: unknown) => {
+          const why = reason(err);
+          this.#warn(`Handler for "${def.trigger.name}" failed: ${why}`);
+          await this.#conclude(metadata.origin, command, live, why);
+        },
+      )
+      .finally(() => {
+        this.#handling.delete(live.controller);
+        this.#running.delete(run);
+        if (this.#queues.get(command.type) === run) this.#queues.delete(command.type);
+      });
+    this.#queues.set(command.type, run);
+    this.#running.add(run);
+  }
+
+  // How a thrown handler answers a command: a refusal if nothing landed, a
+  // failure otherwise. An event trigger has no sender to answer.
+  async #conclude(origin: string, trigger: Envelope, live: Live, why: string): Promise<void> {
+    if (trigger.kind !== "command") return;
+    if (live.appended) {
+      this.#settle(trigger, { status: "failed", reason: why });
+    } else {
+      await this.#reject(origin, trigger, why);
+      this.#settle(trigger, { status: "rejected", reason: why });
+    }
+  }
+
+  #base(metadata: DispatchMetadata, live: Live): HandlerContext {
+    return {
+      fold: this.#fold,
+      emit: this.#emitter(metadata, live),
+      tasks: bindTasks(this.#tasks, metadata, () => {
+        live.appended = true;
+      }),
+      signal: live.controller.signal,
+    };
+  }
+
+  // Fixed at spawn: a handler is one straight run, so every append shares the
+  // trigger as its causation.
+  #lineage(origin: string, trigger: Envelope, pipelineId?: string): DispatchMetadata {
+    return {
+      origin,
+      pipelineId,
       correlationId: trigger.correlationId,
       causationId: trigger.id,
     };
-    const emit: WorkflowEmit = async (pending) => {
+  }
+
+  #emitter(metadata: DispatchMetadata, live: Live): WorkflowEmit {
+    return async (pending) => {
       live.appended = true;
       const [envelope] = await this.#log.append(pending, metadata);
       return envelope!;
     };
+  }
+
+  readonly #fold: Fold = async (reducer, initial, options = {}) => {
+    let state = initial;
+    const types = options.types?.map((type) => (typeof type === "string" ? type : type.name));
+    for await (const event of this.#log.read({ types, kinds: options.kinds })) {
+      state = reducer(state, event);
+    }
+    return state;
+  };
+
+  #context(
+    def: WorkflowDef,
+    record: WorkflowInstance,
+    trigger: Envelope,
+    live: Live,
+  ): WorkflowContext {
+    const { signal } = live.controller;
+    const metadata = this.#lineage(workflowOrigin(def.name), trigger, record.workflowId);
     const execute = (async (spec: ExecuteSpec<z.ZodRawShape | undefined>) => {
       if (signal.aborted) {
         throw new Error(`Workflow "${def.name}" instance ${record.workflowId} is stopped.`);
@@ -314,31 +475,19 @@ export class WorkflowRouter {
       return outcome.data;
     }) as Execute;
 
-    return {
-      execute,
-      tasks: bindTasks(this.#tasks, metadata, () => {
-        live.appended = true;
-      }),
-      emit,
-      workflowId: record.workflowId,
-      signal,
-    };
+    return { ...this.#base(metadata, live), execute, workflowId: record.workflowId };
   }
 
   // No `pipelineId`: the instance produced nothing, and an id here would make the
   // boot replay record an abandoned instance for every past refusal.
-  async #reject(def: WorkflowDef, trigger: Envelope, why: string): Promise<void> {
+  async #reject(origin: string, trigger: Envelope, why: string): Promise<void> {
     try {
       await this.#log.append(
         CommandRejected.create({ commandId: trigger.id, command: trigger.type, reason: why }),
-        {
-          origin: workflowOrigin(def.name),
-          causationId: trigger.id,
-          correlationId: trigger.correlationId,
-        },
+        { origin, causationId: trigger.id, correlationId: trigger.correlationId },
       );
     } catch (err) {
-      this.#warn(`Workflow "${def.name}" could not record a rejected command: ${reason(err)}`);
+      this.#warn(`"${origin}" could not record a rejected command: ${reason(err)}`);
     }
   }
 

@@ -1,8 +1,10 @@
 # Stelis
 
 A general-purpose event-sourcing orchestration framework. Every participant folds the
-event stream into state and emits events. The named roles, pipeline and task and UI, are
-variations on that one contract.
+log into state and sends commands; a handler folds the same log, decides and emits the
+events that record what happened. A participant that is itself the source of a fact emits
+it. The named roles, handler and pipeline and task and UI, are variations on that one
+contract.
 
 ## Language
 
@@ -16,9 +18,10 @@ _Avoid_: message, notification
 **Command**:
 A request for exactly one handler to act, defined like an Event by a name and a payload
 and recorded in the Log beside Events under `kind: "command"`. Where an Event fans out to
-any number of readers, a Command has one Pipeline or Workflow as its handler, checked when
-the config loads, and reaches no Projection unless one asks for Commands. A handler that
-fails before appending anything answers it with `stelis.CommandRejected`.
+any number of readers, a Command has one Handler, Workflow or Pipeline, checked when the
+config loads, and reaches no Projection unless one asks for Commands. A handler that fails
+before appending anything answers it with `stelis.CommandRejected`. `send` resolves with
+the Command as appended, or with `await` with what its handler did.
 _Avoid_: request, message, action, event (when a Command is meant), dispatch (which calls
 a Task)
 
@@ -38,7 +41,8 @@ not history.
 _Avoid_: broker, event bus (when the Log is meant)
 
 **Participant**:
-Anything that folds the Log into state and emits Events: pipelines, agent sessions, UIs.
+Anything that folds the Log into state and writes back, a Command it sends or an Event it
+is the source of: handlers, pipelines, agent sessions, UIs.
 _Avoid_: worker, consumer, subscriber
 
 **Projection**:
@@ -161,9 +165,20 @@ System task, worked by the process it spawns. Its Outcome is the exit code, or t
 process's own `stelis success --data` where a `result` schema says so.
 _Avoid_: stage, action
 
+**Handler**:
+The light form of a Command's handler: one async function given `fold`, `emit` and `tasks`,
+with no name, no Steps and no instance. Runs under the origin `handler:<command>` and is
+listed nowhere. Where a Workflow answers a Command with Steps and a Pipeline with a machine,
+a Handler answers it with one decision.
+_Avoid_: workflow, action, listener
+
+**Fold**:
+Reading the Log through a reducer from inside the process: the same reducer a UI's
+Projection folds with, so a Handler decides on the state the UI shows.
+
 **Trigger**:
-The Event or Command type whose arrival spawns a new Pipeline or Workflow instance. An
-Event may trigger any number of them; a Command exactly one.
+The Event or Command type whose arrival spawns a new Pipeline or Workflow instance, or runs
+a Handler. An Event may trigger any number of them; a Command exactly one.
 
 ### Periphery
 
@@ -193,7 +208,8 @@ and the process that hosted it, so a task worked two restarts ago is still reada
 _Avoid_: event log, audit trail
 
 **UI**:
-A browser Participant: a Projection with views that can also emit Events.
+A browser Participant: a Projection with views that send Commands, and emit an Event only
+when the UI is its source.
 
 **Dashboard**:
 The built-in UI shipped with stelis. A UI like any other, declared in config and not

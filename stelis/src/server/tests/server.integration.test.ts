@@ -2,11 +2,17 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vit
 import { Pool } from "pg";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
-import { buildCommandRegistry, command } from "../../event-store/command.js";
+import {
+  buildCommandRegistry,
+  command,
+  type CommandOutcome,
+} from "../../event-store/command.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { definePipeline, type PipelineSetup } from "../../tasks/pipeline.js";
 import { PipelineRouter, type PipelineInstance } from "../../tasks/pipeline-router.js";
+import { WorkflowRouter } from "../../tasks/workflow-router.js";
+import { defineHandler } from "../../tasks/workflow.js";
 import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskLogStore } from "../../logs/task-log-store.js";
 import { createStelisServer, type CronSchedules, type StelisServer } from "../server.js";
@@ -32,7 +38,28 @@ const Keyed = event("Keyed", z.object({ key: z.string() }));
 // The append registry the server sees: user events plus Stelis's own.
 const registry = buildEventRegistry({ ...stelisEvents, Counted, Started, Keyed });
 const Summarize = command("Summarize", z.object({ n: z.number() }));
-const commands = buildCommandRegistry({ Summarize });
+// Handled by a handler that folds `Counted` and refuses a count already announced.
+const Count = command("Count", z.object({ n: z.number() }));
+// Handled by a handler that never returns.
+const Stall = command("Stall", z.object({}));
+const commands = buildCommandRegistry({ Summarize, Count, Stall });
+
+const counting = defineHandler({
+  trigger: Count,
+  handler: async (sent, { fold, emit }) => {
+    const seen = await fold(
+      (ns: number[], e) => (Counted.is(e) ? [...ns, e.payload.n] : ns),
+      [] as number[],
+    );
+    if (seen.includes(sent.payload.n)) throw new Error(`${sent.payload.n} already counted`);
+    await emit(Counted.create({ n: sent.payload.n }));
+  },
+});
+
+const staller = defineHandler({
+  trigger: Stall,
+  handler: () => new Promise<void>(() => {}),
+});
 
 // Handles `Summarize` by announcing a count, so the chain from command to event
 // can be read back.
@@ -68,6 +95,7 @@ const watched = definePipeline({
 let schema: string;
 let log: EventLog;
 let pipelineRouter: PipelineRouter;
+let workflowRouter: WorkflowRouter;
 let taskBoard: TaskBoard;
 let server: StelisServer;
 let base: string;
@@ -82,6 +110,13 @@ beforeEach(async () => {
   log = new EventLog({ store, registry, commands });
   pipelineRouter = new PipelineRouter({ log, pipelines: [watched, summarizer] });
   await pipelineRouter.start();
+  workflowRouter = new WorkflowRouter({
+    log,
+    workflows: [],
+    handlers: [counting, staller],
+    executor: { run: () => Promise.reject(new Error("no steps here")) },
+  });
+  await workflowRouter.start();
   taskBoard = new TaskBoard({ log });
   await taskBoard.start();
   server = createStelisServer({
@@ -89,6 +124,7 @@ beforeEach(async () => {
     events: registry,
     commands,
     pipelineRouter,
+    workflowRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
     taskTypes: ["rebase", "groom"],
     heartbeatMs: 20,
@@ -100,6 +136,7 @@ afterEach(async () => {
   for (const controller of openStreams) controller.abort();
   openStreams.length = 0;
   pipelineRouter.stop();
+  workflowRouter.stop();
   taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
@@ -531,7 +568,66 @@ describe("POST /api/commands", () => {
     expect(await codes({ type: "Summarize", payload: { n: 1 }, origin: "workflow:x" })).toBe(
       "reserved_origin",
     );
+    expect(await codes({ type: "Summarize", payload: { n: 1 }, origin: "handler:x" })).toBe(
+      "reserved_origin",
+    );
     expect(await history()).toEqual([]);
+  });
+
+  describe("?await=1", () => {
+    const sendAwaited = (body: unknown, query = "await=1") =>
+      fetch(`${base}/api/commands?${query}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    test("answers with what the handler caused once it has returned", async () => {
+      const res = await sendAwaited({ type: "Count", payload: { n: 7 } });
+      expect(res.status).toBe(200);
+      const outcome = (await res.json()) as CommandOutcome;
+      expect(outcome.status).toBe("done");
+      expect(outcome.command).toMatchObject({ kind: "command", type: "Count" });
+      expect(outcome.caused).toEqual([
+        expect.objectContaining({
+          type: "Counted",
+          payload: { n: 7 },
+          causationId: outcome.command.id,
+          origin: "handler:Count",
+        }),
+      ]);
+    });
+
+    test("answers with the reason when the handler refuses", async () => {
+      await (await sendAwaited({ type: "Count", payload: { n: 7 } })).json();
+      const res = await sendAwaited({ type: "Count", payload: { n: 7 } });
+      expect(res.status).toBe(200);
+      expect((await res.json()) as CommandOutcome).toMatchObject({
+        status: "rejected",
+        reason: "7 already counted",
+        caused: [],
+      });
+    });
+
+    test("answers 202 pending when the wait runs out, and for a pipeline's command", async () => {
+      const stalled = await sendAwaited({ type: "Stall", payload: {} }, "await=1&timeoutMs=50");
+      expect(stalled.status).toBe(202);
+      expect((await stalled.json()) as CommandOutcome).toMatchObject({
+        status: "pending",
+        command: { type: "Stall" },
+        caused: [],
+      });
+
+      const piped = await sendAwaited({ type: "Summarize", payload: { n: 1 } });
+      expect(piped.status).toBe(202);
+      expect(((await piped.json()) as CommandOutcome).status).toBe("pending");
+    });
+
+    test("refuses a value other than 1 or true", async () => {
+      const res = await sendAwaited({ type: "Count", payload: { n: 1 } }, "await=yes");
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_await");
+    });
   });
 
   test("an event is not a command, nor a command an event", async () => {
@@ -1017,5 +1113,45 @@ describe("/api/crons", () => {
     expect(await listed.json()).toEqual({ crons: [] });
     const run = await fetch(`${base}/api/crons/tick/run`, { method: "POST" });
     expect(run.status).toBe(404);
+  });
+});
+
+describe("emitFromUi: false", () => {
+  let closed: StelisServer;
+  let url: string;
+
+  beforeEach(async () => {
+    closed = createStelisServer({
+      log,
+      events: registry,
+      pipelineRouter,
+      taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
+      emitFromUi: false,
+    });
+    url = `http://127.0.0.1:${await closed.listen(0)}`;
+  });
+
+  afterEach(async () => {
+    await closed.close();
+  });
+
+  const emitFrom = (headers: Record<string, string>) =>
+    fetch(`${url}/api/events`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ type: "Counted", payload: { n: 1 } }),
+    });
+
+  test("refuses a browser, pointing at send and commands, and takes a script", async () => {
+    const browser = await emitFrom({ origin: "http://localhost:1236" });
+    expect(browser.status).toBe(403);
+    const { error } = (await browser.json()) as { error: { code: string; message: string } };
+    expect(error.code).toBe("emit_from_ui_off");
+    expect(error.message).toMatch(/send\(\)/);
+    expect(error.message).toMatch(/\/api\/commands/);
+
+    const script = await emitFrom({});
+    expect(script.status).toBe(200);
+    expect(await history()).toHaveLength(1);
   });
 });

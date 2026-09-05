@@ -5,7 +5,7 @@ import {
   useStelisClient,
   useProjection,
 } from "stelisjs/react";
-import { Tick } from "../../events/events.ts";
+import { RequestTick } from "../../commands/commands.ts";
 import { initial, notes } from "./projection.ts";
 
 interface Session {
@@ -54,17 +54,14 @@ function useSessions(): Sessions {
 export function App() {
   const { state, catchingUp } = useProjection(notes, initial);
   const { sessions, reopenable } = useSessions();
-  const { emit } = useStelis();
+  const { send } = useStelis();
   const [watching, setWatching] = useState<string>();
-  const next = Math.max(0, ...state.notes.map((note) => note.n)) + 1;
   const watched = sessions.find((session) => session.taskId === watching);
 
   return (
     <main>
       <h1>notes</h1>
-      <button onClick={() => void emit(Tick.create({ n: next }))}>
-        Tick {next}
-      </button>
+      <button onClick={() => void send(RequestTick.create({}))}>Tick</button>
       {catchingUp ? <p>Catching up…</p> : null}
       <ul>
         {state.notes.map((note) => {

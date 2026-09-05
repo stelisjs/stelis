@@ -12,7 +12,7 @@ import {
   type CommandRegistry,
 } from "../event-store/command.js";
 import type { PipelineDef } from "../tasks/pipeline.js";
-import type { WorkflowDef } from "../tasks/workflow.js";
+import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
 import type { CronDef } from "../runs/cron-host.js";
 import { parseCron } from "../runs/cron-schedule.js";
@@ -29,11 +29,12 @@ export interface StelisConfig {
   port?: number;
   db: string;
   events: Record<string, EventDef>;
-  // Each command is handled by exactly one pipeline or workflow.
+  // Each command is handled by exactly one handler, workflow or pipeline.
   commands?: Record<string, CommandDef>;
   tasks?: Record<string, TaskDef>;
   pipelines?: PipelineDef[];
   workflows?: WorkflowDef[];
+  handlers?: HandlerDef[];
   // The scripts `stelis start` runs on a schedule. Keyed by the task type each
   // entry's runs appear under, so a key shares the namespace of `tasks` without
   // reusing any of its names.
@@ -44,6 +45,9 @@ export interface StelisConfig {
   // The UIs `stelis start` serves, each on its own port. The dashboard is one of
   // these and nothing more: `{ port: 1235, entrypoint: "stelisjs/dashboard" }`.
   ui?: UiEntry[];
+  // `false` makes `POST /api/events` refuse a browser, so a UI writes through
+  // `send` alone. Defaults to `true`.
+  emitFromUi?: boolean;
 }
 
 // An `StelisConfig` with every default filled in.
@@ -74,6 +78,7 @@ const configSchema = z.object({
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   pipelines: z.array(z.custom<PipelineDef>()).default([]),
   workflows: z.array(z.custom<WorkflowDef>()).default([]),
+  handlers: z.array(z.custom<HandlerDef>()).default([]),
   crons: z
     .record(
       z.string().min(1),
@@ -160,6 +165,7 @@ const configSchema = z.object({
       }),
     )
     .default([]),
+  emitFromUi: z.boolean().default(true),
 });
 
 export interface LoadedConfig {
@@ -287,7 +293,7 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
   }
 
   try {
-    assertOneHandlerPerCommand(resolved.pipelines, resolved.workflows, commands);
+    assertOneHandlerPerCommand(resolved, commands);
   } catch (cause) {
     throw new ConfigError(`${(cause as Error).message} (config at "${configPath}")`, { cause });
   }
@@ -303,14 +309,14 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
 // A command is a request to one handler, so a second one is refused, and a
 // command nothing handles would be recorded and then ignored.
 export function assertOneHandlerPerCommand(
-  pipelines: readonly PipelineDef[],
-  workflows: readonly WorkflowDef[],
+  declared: Pick<ResolvedStelisConfig, "pipelines" | "workflows" | "handlers">,
   commands: CommandRegistry,
 ): void {
   const handlers = new Map<string, string>();
   const handledBy = [
-    ...pipelines.map((def) => ({ def, label: `pipeline "${def.name}"` })),
-    ...workflows.map((def) => ({ def, label: `workflow "${def.name}"` })),
+    ...declared.pipelines.map((def) => ({ def, label: `pipeline "${def.name}"` })),
+    ...declared.workflows.map((def) => ({ def, label: `workflow "${def.name}"` })),
+    ...declared.handlers.map((def) => ({ def, label: `handler for "${def.trigger.name}"` })),
   ];
   for (const { def, label } of handledBy) {
     if (def.trigger.kind !== "command") continue;
@@ -324,7 +330,7 @@ export function assertOneHandlerPerCommand(
     if (first !== undefined) {
       throw new Error(
         `Command "${name}" has two handlers: ${first} and ${label}. ` +
-          `A command is handled by exactly one pipeline or workflow.`,
+          `A command is handled by exactly one handler, workflow or pipeline.`,
       );
     }
     handlers.set(name, label);
@@ -333,7 +339,7 @@ export function assertOneHandlerPerCommand(
     if (!handlers.has(name)) {
       throw new Error(
         `Command "${name}" has no handler. Every command in \`commands\` is the ` +
-          `trigger of exactly one pipeline or workflow.`,
+          `trigger of exactly one handler, workflow or pipeline.`,
       );
     }
   }

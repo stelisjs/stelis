@@ -166,6 +166,28 @@ describe("send", () => {
     expect(sent.kind).toBe("command");
     expect(sent.timestamp).toBeInstanceOf(Date);
   });
+
+  test("`await: true` posts to ?await=1 and revives the outcome's envelopes", async () => {
+    let seen = "";
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      seen = String(input);
+      return json(200, {
+        command: { ...envelope(3, "Summarize"), kind: "command" },
+        status: "rejected",
+        reason: "still being extracted",
+        caused: [],
+      });
+    }) as typeof fetch;
+
+    const outcome = await client.send(
+      { kind: "command", type: "Summarize", payload: {} },
+      { await: true },
+    );
+
+    expect(seen).toBe("http://stelis.test/api/commands?await=1");
+    expect(outcome).toMatchObject({ status: "rejected", reason: "still being extracted" });
+    expect(outcome.command.timestamp).toBeInstanceOf(Date);
+  });
 });
 
 describe("emit", () => {

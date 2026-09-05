@@ -202,6 +202,18 @@ describe("loadConfig", () => {
     );
   });
 
+  test("a handler is a command's one handler, and `emitFromUi` loads", async () => {
+    const loaded = await loadConfig(fixture("handler-project"));
+    expect(loaded.config.handlers.map((def) => def.trigger.name)).toEqual(["Hide"]);
+    expect(loaded.config.emitFromUi).toBe(false);
+  });
+
+  test("rejects a command with both a workflow and a handler", async () => {
+    await expect(loadConfig(fixture("handler-and-workflow"))).rejects.toThrow(
+      /Command "Summarize" has two handlers: workflow "flow" and handler for "Summarize"/,
+    );
+  });
+
   test("rejects a command nothing handles", async () => {
     await expect(loadConfig(fixture("command-without-handler"))).rejects.toThrow(
       /Command "Summarize" has no handler/,

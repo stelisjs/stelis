@@ -6,9 +6,9 @@
 // Nothing here may import a server module that has runtime dependencies: this
 // file is bundled into the browser (see `tests/bundle.test.ts`).
 
-import { requestJson, reviveEnvelope, trimTrailingSlash } from "../client/http.js";
+import { requestJson, reviveEnvelope, reviveOutcome, trimTrailingSlash } from "../client/http.js";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
-import type { PendingCommand } from "../event-store/command.js";
+import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
 
 export { StelisError } from "../client/http.js";
@@ -33,8 +33,15 @@ export interface StelisClientOptions {
   kinds?: EventKind[];
 }
 
-// The origin an emit carries when the provider names no app.
+// The origin a write carries when the provider names no app.
 const ANONYMOUS_UI_ORIGIN = "ui";
+
+export interface SendOptions {
+  origin?: string;
+  // Resolve with the handler's outcome, once it has returned or refused,
+  // instead of with the command as appended.
+  await?: boolean;
+}
 
 export class StelisClient {
   readonly url: string;
@@ -84,14 +91,28 @@ export class StelisClient {
     return reviveEnvelope(envelope);
   }
 
-  async send(pending: PendingCommand, options: { origin?: string } = {}): Promise<Envelope> {
+  send(pending: PendingCommand, options?: SendOptions & { await?: false }): Promise<Envelope>;
+  send(pending: PendingCommand, options: SendOptions & { await: true }): Promise<CommandOutcome>;
+  send(pending: PendingCommand, options?: SendOptions): Promise<Envelope | CommandOutcome>;
+  async send(
+    pending: PendingCommand,
+    options: SendOptions = {},
+  ): Promise<Envelope | CommandOutcome> {
+    const body = JSON.stringify({
+      type: pending.type,
+      payload: pending.payload,
+      origin: options.origin ?? this.origin,
+    });
+    if (options.await) {
+      const outcome = await requestJson<CommandOutcome>(this.url, "/api/commands?await=1", {
+        method: "POST",
+        body,
+      });
+      return reviveOutcome(outcome);
+    }
     const envelope = await requestJson<Envelope>(this.url, "/api/commands", {
       method: "POST",
-      body: JSON.stringify({
-        type: pending.type,
-        payload: pending.payload,
-        origin: options.origin ?? this.origin,
-      }),
+      body,
     });
     return reviveEnvelope(envelope);
   }

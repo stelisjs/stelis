@@ -21,7 +21,7 @@ import { SessionHost, type SessionConfig } from "../runs/session-host.js";
 import { stepOrigin, WorkflowStepHost } from "../runs/workflow-step-host.js";
 import { PipelineRouter } from "../tasks/pipeline-router.js";
 import { WorkflowRouter } from "../tasks/workflow-router.js";
-import type { WorkflowDef } from "../tasks/workflow.js";
+import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../tasks/runtime.js";
 import { createStelisServer } from "../server/server.js";
 import { combineTerminals } from "../server/terminal-mux.js";
@@ -172,6 +172,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     const workflowRouter = new WorkflowRouter({
       log,
       workflows: config.workflows,
+      handlers: config.handlers,
       executor: stepHost,
       tasks: config.tasks,
       warn,
@@ -248,6 +249,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       commands,
       pipelineRouter,
       workflowRouter,
+      emitFromUi: config.emitFromUi,
       taskService,
       sessions: combineTerminals([sessionHost, cronHost, stepHost]),
       // Routed by what kind of run the id names: a step's `reopen` lives with
@@ -280,14 +282,17 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     if (config.workflows.length > 0) {
       await ptyHostOrExplain(() => stepHost.start(`http://localhost:${port}`));
       started.push(async () => await stepHost.stop());
-      // Boot replay: a handler's continuation is not in the log, so anything in
-      // flight when the last process died is marked abandoned here.
-      await workflowRouter.start();
-      started.push(() => workflowRouter.stop());
     } else {
       // Only the spawning side needs the workflows and their PTY; a stranded step
       // is closed either way, since nothing but this host works one.
       await stepHost.sweep();
+    }
+    // Handlers run no steps, so they need the router alone. Boot replay: a
+    // handler's continuation is not in the log, so anything in flight when the
+    // last process died is marked abandoned here.
+    if (config.workflows.length > 0 || config.handlers.length > 0) {
+      await workflowRouter.start();
+      started.push(() => workflowRouter.stop());
     }
 
     const uiHost = new UiHost({
@@ -299,7 +304,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     const uis = await uiHost.start();
     started.push(async () => await uiHost.stop());
 
-    printSummary(port, uis, taskBoard, config.sessionConfig, config.crons, config.workflows);
+    printSummary(port, uis, taskBoard, config);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -406,25 +411,33 @@ function printSummary(
   port: number,
   uis: readonly ServedUi[],
   taskBoard: TaskBoard,
-  sessionConfig: readonly SessionConfig[],
-  crons: Readonly<Record<string, CronDef>>,
-  workflows: readonly WorkflowDef[],
+  config: {
+    sessionConfig: readonly SessionConfig[];
+    crons: Readonly<Record<string, CronDef>>;
+    workflows: readonly WorkflowDef[];
+    handlers: readonly HandlerDef[];
+  },
 ): void {
   console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
   for (const ui of uis) {
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
   }
-  if (sessionConfig.length > 0) {
-    console.log(`sessions         ${sessionConfig.flatMap((entry) => entry.types).join(", ")}`);
+  if (config.sessionConfig.length > 0) {
+    console.log(
+      `sessions         ${config.sessionConfig.flatMap((entry) => entry.types).join(", ")}`,
+    );
   }
-  const cronEntries = Object.entries(crons);
+  const cronEntries = Object.entries(config.crons);
   if (cronEntries.length > 0) {
     console.log(
       `crons            ${cronEntries.map(([type, def]) => `${type} (${def.cron})`).join(", ")}`,
     );
   }
-  if (workflows.length > 0) {
-    console.log(`workflows        ${workflows.map((def) => def.name).join(", ")}`);
+  if (config.workflows.length > 0) {
+    console.log(`workflows        ${config.workflows.map((def) => def.name).join(", ")}`);
+  }
+  if (config.handlers.length > 0) {
+    console.log(`handlers         ${config.handlers.map((def) => def.trigger.name).join(", ")}`);
   }
   console.log("");
 

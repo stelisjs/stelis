@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `defineHandler({ trigger, handler })`, declared under `handlers` in config: a command's
+  handler as one function, with no name, no steps and no instance on the dashboard. A throw
+  before its first append records `stelis.CommandRejected`, as a workflow's does.
+- `fold(reducer, initial, { types?, kinds? })` on the handler and workflow contexts: folds
+  the server's own log, so a handler decides on the state a UI's `useProjection` shows.
+- `send(cmd, { await: true })` on both clients, `POST /api/commands?await=1`: resolves once
+  the handler has returned or refused with `{ command, status, caused, reason? }`, `202
+  pending` when `timeoutMs` runs out or a pipeline handles the command.
+- `emitFromUi: false` in config: `POST /api/events` refuses a browser, naming `send`.
+- The `minimal` template's UI sends `RequestTick`, handled in `handlers/tickOnRequest.ts`;
+  `useStelis()` returns `send` first. The README's contract is fold the log, send commands.
+
+## 0.1.1
+
 - Commands: `command(name, schema)` beside `event()`, declared under `commands` in
   config, stored in the log with events under `kind: "command"` and handled by exactly one
   pipeline or workflow (`trigger` accepts either). Reads default to events; `kinds` on
