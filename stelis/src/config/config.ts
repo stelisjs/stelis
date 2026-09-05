@@ -11,7 +11,6 @@ import {
   type CommandDef,
   type CommandRegistry,
 } from "../event-store/command.js";
-import type { PipelineDef } from "../tasks/pipeline.js";
 import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
 import type { CronDef } from "../runs/cron-host.js";
@@ -29,10 +28,9 @@ export interface StelisConfig {
   port?: number;
   db: string;
   events: Record<string, EventDef>;
-  // Each command is handled by exactly one handler, workflow or pipeline.
+  // Each command is handled by exactly one handler or workflow.
   commands?: Record<string, CommandDef>;
   tasks?: Record<string, TaskDef>;
-  pipelines?: PipelineDef[];
   workflows?: WorkflowDef[];
   handlers?: HandlerDef[];
   // The scripts `stelis start` runs on a schedule. Keyed by the task type each
@@ -76,7 +74,6 @@ const configSchema = z.object({
   }),
   commands: z.record(z.string(), z.custom<CommandDef>()).default({}),
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
-  pipelines: z.array(z.custom<PipelineDef>()).default([]),
   workflows: z.array(z.custom<WorkflowDef>()).default([]),
   handlers: z.array(z.custom<HandlerDef>()).default([]),
   crons: z
@@ -205,6 +202,7 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
     );
   }
 
+  assertNoRemovedKeys(config, configPath);
   const resolved = parseConfig(config, configPath);
 
   let events: EventRegistry;
@@ -309,12 +307,11 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
 // A command is a request to one handler, so a second one is refused, and a
 // command nothing handles would be recorded and then ignored.
 export function assertOneHandlerPerCommand(
-  declared: Pick<ResolvedStelisConfig, "pipelines" | "workflows" | "handlers">,
+  declared: Pick<ResolvedStelisConfig, "workflows" | "handlers">,
   commands: CommandRegistry,
 ): void {
   const handlers = new Map<string, string>();
   const handledBy = [
-    ...declared.pipelines.map((def) => ({ def, label: `pipeline "${def.name}"` })),
     ...declared.workflows.map((def) => ({ def, label: `workflow "${def.name}"` })),
     ...declared.handlers.map((def) => ({ def, label: `handler for "${def.trigger.name}"` })),
   ];
@@ -330,7 +327,7 @@ export function assertOneHandlerPerCommand(
     if (first !== undefined) {
       throw new Error(
         `Command "${name}" has two handlers: ${first} and ${label}. ` +
-          `A command is handled by exactly one handler, workflow or pipeline.`,
+          `A command is handled by exactly one handler or workflow.`,
       );
     }
     handlers.set(name, label);
@@ -339,7 +336,7 @@ export function assertOneHandlerPerCommand(
     if (!handlers.has(name)) {
       throw new Error(
         `Command "${name}" has no handler. Every command in \`commands\` is the ` +
-          `trigger of exactly one handler, workflow or pipeline.`,
+          `trigger of exactly one handler or workflow.`,
       );
     }
   }
@@ -351,11 +348,11 @@ const STELIS_ROOT = resolve(fileURLToPath(new URL("../../../", import.meta.url))
 
 /**
  * Refuses to run a project's own code under a copy of Stelis other than the one
- * the project imports. Both copies work alone; mixed, they do not, because a pipeline's
- * actions are registered in one copy's module state and looked up in the other's,
- * which fails at the first entry action with an error naming none of this. Called
- * by the commands that load project modules into this process; a command that only
- * reads the config's port does not care whose copy wrote it.
+ * the project imports. Both copies work alone; mixed, they do not, because a
+ * task's dispatch hook is installed in one copy's module state and read from
+ * the other's, which fails at the first dispatch with an error naming none of
+ * this. Called by the commands that load project modules into this process; a
+ * command that only reads the config's port does not care whose copy wrote it.
  */
 export function assertSingleStelisCopy(dir: string): void {
   const project = projectStelisRoot(dir);
@@ -366,9 +363,9 @@ export function assertSingleStelisCopy(dir: string): void {
       `is a different one:\n` +
       `  the project's:  ${project}\n` +
       `  this command's: ${STELIS_ROOT}\n` +
-      `A project's pipelines and the runtime that starts them have to be the same copy. ` +
-      `Run the project's own CLI, \`pnpm stelis\` or \`npx stelisjs\`, or drop the ` +
-      `dependency and use a global install alone.`,
+      `A project's tasks and workflows and the runtime that starts them have to be the ` +
+      `same copy. Run the project's own CLI, \`pnpm stelis\` or \`npx stelisjs\`, or drop ` +
+      `the dependency and use a global install alone.`,
   );
 }
 
@@ -424,6 +421,22 @@ function configLoadErrorMessage(configPath: string, cause: unknown): string {
   }
 
   return `Config at "${configPath}" threw while loading: ${message}`;
+}
+
+// Keys a project may still declare from an older Stelis: refused by name with
+// what replaces them, rather than silently dropped by the schema.
+const REMOVED_CONFIG_KEYS: Record<string, string> = {
+  pipelines:
+    "Pipelines are removed. Use `workflows` for steps as plain code, or `handlers` " +
+    "for a command with no instance.",
+};
+
+function assertNoRemovedKeys(config: object, configPath: string): void {
+  for (const [key, message] of Object.entries(REMOVED_CONFIG_KEYS)) {
+    if (key in config) {
+      throw new ConfigError(`Config at "${configPath}" declares "${key}": ${message}`);
+    }
+  }
 }
 
 function parseConfig(config: unknown, configPath: string): ResolvedStelisConfig {

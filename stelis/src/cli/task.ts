@@ -18,7 +18,7 @@ interface TaskDetail {
   taskType: string;
   status: TaskStatus;
   input: Record<string, unknown>;
-  pipelineId?: string;
+  workflowId?: string;
   correlationId: string;
   dispatchedAt: string;
   dispatchPosition: number;
@@ -49,7 +49,7 @@ function print(detail: TaskDetail): void {
     ["dispatched", detail.dispatchedAt],
     ["correlation", detail.correlationId],
   ];
-  if (detail.pipelineId !== undefined) rows.push(["pipeline", detail.pipelineId]);
+  if (detail.workflowId !== undefined) rows.push(["workflow", detail.workflowId]);
   if (detail.claimedBy !== undefined) rows.push(["claimed by", detail.claimedBy]);
   for (const line of formatRows(rows)) console.log(line);
 

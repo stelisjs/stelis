@@ -4,8 +4,8 @@ import { z } from "zod";
 import { buildEventRegistry, event } from "../../event-store/event.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { definePipeline, type PipelineSetup } from "../pipeline.js";
-import { PipelineRouter, type PipelineInstance } from "../pipeline-router.js";
+import { WorkflowRouter, type WorkflowInstance } from "../workflow-router.js";
+import { defineWorkflow } from "../workflow.js";
 import {
   bindTasks,
   buildTaskRegistry,
@@ -60,34 +60,27 @@ const brittle = task({
 const registry = buildEventRegistry({ ...stelisEvents, Rebased, RebaseFailed, Started });
 const taskRegistry = buildTaskRegistry({ rebase, groom, brittle, sweep });
 
-// A pipeline that stays running: it exists so a task can carry the id of an
+// A workflow that stays running: it exists so a task can carry the id of an
 // instance that is still live, the case `orphaned: false` reports.
-const watched = definePipeline({
+const watched = defineWorkflow({
   name: "watched",
   trigger: Started,
-  input: () => ({}),
-  machine: (setup: PipelineSetup<{}>) =>
-    setup({ types: { context: {} as object, input: {} as object } }).createMachine({
-      id: "watched",
-      context: () => ({}),
-      initial: "working",
-      states: { working: {} },
-    }),
+  handler: () => new Promise<void>(() => {}),
 });
 
 let schema: string;
 let log: EventLog;
 let taskBoard: TaskBoard;
 let taskService: TaskService;
-let pipelineRouter: PipelineRouter;
+let workflowRouter: WorkflowRouter;
 let server: StelisServer;
 let base: string;
 let counter = 0;
 
-// Dispatch as a pipeline action would, so the dispatched task carries lineage.
+// Dispatch as a workflow handler would, so the dispatched task carries lineage.
 const tasks = bindTasks({ rebase, groom, brittle, sweep }, { origin: "test" });
-const tasksOfPipeline = (pipelineId: string) =>
-  bindTasks({ rebase }, { origin: "test", pipelineId });
+const tasksOfWorkflow = (workflowId: string) =>
+  bindTasks({ rebase }, { origin: "test", workflowId });
 
 beforeEach(async () => {
   schema = `test_tasks_${process.pid}_${counter++}`;
@@ -97,14 +90,19 @@ beforeEach(async () => {
   log = new EventLog({ store, registry });
   taskBoard = new TaskBoard({ log });
   await taskBoard.start();
-  pipelineRouter = new PipelineRouter({ log, pipelines: [watched], tasks: { rebase } });
-  await pipelineRouter.start();
+  workflowRouter = new WorkflowRouter({
+    log,
+    workflows: [watched],
+    tasks: { rebase },
+    executor: { run: () => Promise.reject(new Error("no steps here")) },
+  });
+  await workflowRouter.start();
   installRuntime({ log, registry: taskRegistry });
   taskService = new TaskService({ log, taskBoard, taskRegistry });
   server = createStelisServer({
     log,
     events: registry,
-    pipelineRouter,
+    workflowRouter,
     taskService,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -112,7 +110,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   uninstallRuntime();
-  pipelineRouter.stop();
+  workflowRouter.stop();
   taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
@@ -151,9 +149,9 @@ const folded = (taskId: string) =>
 
 async function dispatched(
   input: { owner: string; branch?: string },
-  pipelineId?: string,
+  workflowId?: string,
 ): Promise<string> {
-  const registryForDispatch = pipelineId === undefined ? tasks : tasksOfPipeline(pipelineId);
+  const registryForDispatch = workflowId === undefined ? tasks : tasksOfWorkflow(workflowId);
   const { taskId } = await registryForDispatch.rebase(input);
   await folded(taskId);
   return taskId;
@@ -187,16 +185,16 @@ async function polling(
   return { response };
 }
 
-async function livePipelineId(): Promise<string> {
+async function liveWorkflowId(): Promise<string> {
   await post("/api/events", { type: "Started", payload: {} });
   for (let attempt = 0; attempt < 100; attempt++) {
-    const res = await fetch(`${base}/api/pipelines`);
-    const { pipelines } = (await res.json()) as { pipelines: PipelineInstance[] };
-    const running = pipelines.find((p) => p.status === "running");
-    if (running) return running.pipelineId;
+    const res = await fetch(`${base}/api/workflows`);
+    const { workflows } = (await res.json()) as { workflows: WorkflowInstance[] };
+    const running = workflows.find((w) => w.status === "running");
+    if (running) return running.workflowId;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  throw new Error("no running pipeline instance appeared");
+  throw new Error("no running workflow instance appeared");
 }
 
 describe("the ask lifecycle over HTTP", () => {
@@ -480,7 +478,7 @@ describe("completion endpoints", () => {
     expect((await errorOf(res)).code).toBe("unknown_task");
   });
 
-  test("reports orphaned when the task's pipeline instance is no longer live", async () => {
+  test("reports orphaned when the task's workflow instance is no longer live", async () => {
     const taskId = await dispatched({ owner: "acme" }, "01900000-0000-7000-8000-000000000000");
 
     const res = await post(`/api/tasks/${taskId}/success`, { data: { sha: "abc123" } });
@@ -489,7 +487,7 @@ describe("completion endpoints", () => {
   });
 
   test("reports not orphaned when the instance is still running", async () => {
-    const taskId = await dispatched({ owner: "acme" }, await livePipelineId());
+    const taskId = await dispatched({ owner: "acme" }, await liveWorkflowId());
 
     const res = await post(`/api/tasks/${taskId}/fail`, { data: { reason: "no upstream" } });
     expect(res.status).toBe(200);

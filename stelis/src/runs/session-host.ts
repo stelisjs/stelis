@@ -39,7 +39,7 @@ export interface SessionConfig {
 // far as building a command for it needs.
 export interface SessionTask
   extends Readonly<
-    Pick<TaskState, "taskId" | "taskType" | "input" | "correlationId" | "pipelineId">
+    Pick<TaskState, "taskId" | "taskType" | "input" | "correlationId" | "workflowId">
   > {
   // The prompt a claim of this task would carry, the task definition's renderer
   // run over this input. Rendered on the first read, so an entry that never asks
@@ -503,14 +503,14 @@ export class SessionHost {
   // with the prompt behind a getter: rendering it runs the project's own renderer,
   // which is work, and a throw, that only a command asking for it should get.
   #sessionTask(task: TaskState, prop: "command" | "reopen"): SessionTask {
-    const { taskId, taskType, input, correlationId, pipelineId } = task;
+    const { taskId, taskType, input, correlationId, workflowId } = task;
     const { taskPrompt } = this.#options;
     return {
       taskId,
       taskType,
       input,
       correlationId,
-      pipelineId,
+      workflowId,
       get prompt(): string {
         if (taskPrompt === undefined) {
           throw new SessionError(

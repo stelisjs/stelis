@@ -71,10 +71,10 @@ describe("dispatch", () => {
     const tasks = bindTasks(
       { rebase },
       {
-        pipelineId: "p-1",
+        workflowId: "w-1",
         correlationId: "c-1",
         causationId: "cause-1",
-        origin: "pipeline:finishBranch",
+        origin: "workflow:finishBranch",
       },
     );
 
@@ -88,19 +88,19 @@ describe("dispatch", () => {
       input: { owner: "acme", repo: "web" },
     });
     expect(event!.taskId).toBe(result.taskId);
-    expect(event!.pipelineId).toBe("p-1");
+    expect(event!.workflowId).toBe("w-1");
     expect(event!.correlationId).toBe("c-1");
     expect(event!.causationId).toBe("cause-1");
-    expect(event!.origin).toBe("pipeline:finishBranch");
+    expect(event!.origin).toBe("workflow:finishBranch");
   });
 
-  test("unbound dispatch is a root event with no pipelineId", async () => {
+  test("unbound dispatch is a root event with no workflowId", async () => {
     const result = await dispatched(rebase({ owner: "acme", repo: "web" }));
     expect(result.taskId).toBeTruthy();
 
     const [event] = await appended();
     expect(event!.taskId).toBe(result.taskId);
-    expect(event!.pipelineId).toBeUndefined();
+    expect(event!.workflowId).toBeUndefined();
     expect(event!.causationId).toBeUndefined();
     // A root event starts its own story: correlationId defaults to its own id.
     expect(event!.correlationId).toBe(event!.id);
@@ -133,7 +133,7 @@ describe("dispatch", () => {
 
   test("a bound dispatch with no runtime installed throws", () => {
     uninstallRuntime();
-    const tasks = bindTasks({ rebase }, { origin: "pipeline:x", pipelineId: "p-1" });
+    const tasks = bindTasks({ rebase }, { origin: "workflow:x", workflowId: "w-1" });
     expect(() => tasks.rebase({ owner: "acme", repo: "web" })).toThrow(/no stelis runtime/);
   });
 });

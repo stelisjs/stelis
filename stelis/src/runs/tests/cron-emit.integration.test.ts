@@ -14,7 +14,6 @@ import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { stelisEvents, TaskClaimed, TaskDispatched, TaskFailed, TaskSucceeded } from "../../stelisEvents.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
-import { PipelineRouter } from "../../tasks/pipeline-router.js";
 import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
@@ -41,7 +40,6 @@ const registry = buildEventRegistry({ ...stelisEvents, Synced, Noted });
 let schema: string;
 let log: EventLog;
 let taskBoard: TaskBoard;
-let pipelineRouter: PipelineRouter;
 let server: StelisServer;
 let host: CronHost | undefined;
 let dir: string;
@@ -55,12 +53,9 @@ beforeEach(async () => {
   log = new EventLog({ store, registry });
   taskBoard = new TaskBoard({ log });
   await taskBoard.start();
-  pipelineRouter = new PipelineRouter({ log, pipelines: [] });
-  await pipelineRouter.start();
   server = createStelisServer({
     log,
     events: registry,
-    pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
   });
   const port = await server.listen(0);
@@ -109,7 +104,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await host?.stop();
   host = undefined;
-  pipelineRouter.stop();
   taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);

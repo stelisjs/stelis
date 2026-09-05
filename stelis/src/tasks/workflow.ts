@@ -1,4 +1,4 @@
-// `defineWorkflow`: an imperative alternative to a pipeline machine. Each
+// `defineWorkflow`: steps as plain awaits rather than a state machine. Each
 // `execute` in the handler is a Run of the reserved `stelis.workflow.step` task.
 
 import type { z } from "zod";
@@ -115,8 +115,8 @@ export interface WorkflowDef {
 }
 
 /**
- * Instances are memory-only, like a pipeline's: a restart abandons whatever was
- * awaiting, and a human re-triggers.
+ * Instances are memory-only: a restart abandons whatever was awaiting, and a
+ * human re-triggers.
  */
 export function defineWorkflow<
   Trigger extends TriggerDef,

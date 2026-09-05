@@ -50,7 +50,7 @@ export const TaskCompletionRejected = systemEvent(
 );
 
 // Every lifecycle event, keyed. The task board is a fold over these, so it
-// survives restarts. `pipelineId`/correlation live in the envelope, not the
+// survives restarts. `workflowId`/correlation live in the envelope, not the
 // payload.
 export const taskLifecycleEvents = {
   TaskDispatched,

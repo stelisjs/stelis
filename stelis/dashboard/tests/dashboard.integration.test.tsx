@@ -1,19 +1,17 @@
 // @vitest-environment happy-dom
 
 // The dashboard against a real server: real tasks, real asks, a real long poll
-// waiting on an answer, and a pipeline abandoned by a restart. Everything the
-// browser would do, minus the browser: the app is mounted here rather than
-// loaded over Vite, which `dashboard-serving.integration.test.ts` covers.
+// waiting on an answer. Everything the browser would do, minus the browser: the
+// app is mounted here rather than loaded over Vite, which
+// `dashboard-serving.integration.test.ts` covers.
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { Pool } from "pg";
-import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { buildEventRegistry, event } from "../../src/event-store/event.js";
 import { EventLog } from "../../src/event-store/event-log.js";
 import { EventStore } from "../../src/event-store/event-store.js";
-import { stelisEvents, TaskDispatched } from "../../src/stelisEvents.js";
-import { PipelineRouter } from "../../src/tasks/pipeline-router.js";
+import { stelisEvents } from "../../src/stelisEvents.js";
 import {
   bindTasks,
   buildTaskRegistry,
@@ -71,7 +69,6 @@ const tasks = bindTasks({ rebase, groom }, { origin: "test" });
 let schema: string;
 let log: EventLog;
 let taskBoard: TaskBoard;
-let pipelineRouter: PipelineRouter;
 let taskService: TaskService;
 let sessions: StubSessions;
 let reopens: StubReopens;
@@ -107,7 +104,6 @@ beforeEach(async () => {
   await store.ensureSchema();
   log = new EventLog({ store, registry });
   taskBoard = new TaskBoard({ log });
-  pipelineRouter = new PipelineRouter({ log, pipelines: [], tasks: { rebase } });
   installRuntime({ log, registry: taskRegistry });
 });
 
@@ -164,11 +160,8 @@ class StubCrons implements CronSchedules {
   }
 }
 
-// Started after a test has seeded whatever history it wants replayed: an
-// abandoned pipeline is a fold over history, not something a live process does.
 async function startStelis(): Promise<void> {
   await taskBoard.start();
-  await pipelineRouter.start();
   taskService = new TaskService({ log, taskBoard, taskRegistry });
   sessions = new StubSessions();
   reopens = new StubReopens();
@@ -178,7 +171,6 @@ async function startStelis(): Promise<void> {
   server = createStelisServer({
     log,
     events: registry,
-    pipelineRouter,
     taskService,
     sessions,
     reopens,
@@ -194,7 +186,6 @@ afterEach(async () => {
   await mounted?.unmount();
   mounted = undefined;
   uninstallRuntime();
-  pipelineRouter.stop();
   taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
@@ -229,7 +220,7 @@ async function show(node: Mounted, tab: string): Promise<void> {
   await click(find(node, `tab-${tab}`));
 }
 
-// The task a test works with, dispatched the way a pipeline action would.
+// The task a test works with, dispatched the way a handler's would.
 async function dispatchRebase(): Promise<string> {
   const { taskId } = (await tasks.rebase({
     branch: "feat",
@@ -660,29 +651,4 @@ test("a completed task shows its outcome, which the log carries with its lineage
   expect(envelope?.querySelector('[data-testid="causation"]')?.textContent).toContain(
     "stelis.TaskSucceeded",
   );
-});
-
-test("a pipeline abandoned by a restart shows as abandoned, and its late outcome as orphaned", async () => {
-  // History as the process that died left it: an instance that dispatched a task
-  // and never came back. No machine state is in the log, so the replay can only
-  // record it abandoned.
-  const pipelineId = uuidv7();
-  const taskId = uuidv7();
-  await log.append(
-    TaskDispatched.create({ taskId, taskType: "rebase", input: { branch: "feat", prompt: "go" } }),
-    { origin: "pipeline:rebasing", taskId, pipelineId, correlationId: uuidv7() },
-  );
-
-  await startStelis();
-  const node = await openDashboard();
-
-  await show(node, "pipelines");
-  await waitFor(() => find(node, `pipeline-${pipelineId}`) !== null);
-  expect(find(node, `pipeline-${pipelineId}`)?.textContent).toContain("abandoned");
-
-  // The work still finishes; there is simply no instance left to receive it.
-  expect(await taskService.succeed(taskId, { onto: "main" })).toBeDefined();
-
-  await waitFor(() => find(node, "pipeline-orphaned") !== null);
-  expect(text(node, "pipeline-orphaned")).toContain("re-trigger needed");
 });

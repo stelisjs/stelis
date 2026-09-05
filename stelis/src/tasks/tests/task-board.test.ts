@@ -16,7 +16,7 @@ import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 const registry = buildEventRegistry(taskLifecycleEvents);
 
 // Builds an enveloped lifecycle event with a monotonically increasing position.
-// `overrides` sets envelope fields the fold reads (pipelineId, correlationId,
+// `overrides` sets envelope fields the fold reads (workflowId, correlationId,
 // timestamp).
 let position = 0;
 function enveloped(
@@ -64,7 +64,7 @@ function fold(events: Envelope[], warn?: (m: string) => void): TaskMap {
 describe("foldTask lifecycle", () => {
   test("full happy path Dispatched -> Claimed -> Succeeded", () => {
     const events = [
-      dispatch("t-1", { pipelineId: "p1" }),
+      dispatch("t-1", { workflowId: "p1" }),
       enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), {
         origin: "worker-loop",
       }),
@@ -83,7 +83,7 @@ describe("foldTask lifecycle", () => {
       branch: "feat",
       prompt: "rebase please",
     });
-    expect(task.pipelineId).toBe("p1");
+    expect(task.workflowId).toBe("p1");
     expect(task.correlationId).toBe("corr-1");
     expect(task.dispatchedAt).toEqual(new Date(1000));
     expect(task.dispatchPosition).toBe(1);

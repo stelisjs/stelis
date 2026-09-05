@@ -10,7 +10,6 @@ import WebSocket from "ws";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import { PipelineRouter } from "../../tasks/pipeline-router.js";
 import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
@@ -58,21 +57,15 @@ let server: StelisServer;
 let base: string;
 // The services this suite is not about, so a second server, one composed
 // without a PTY host, can be stood up from the same pieces.
-let services: Pick<
-  Parameters<typeof createStelisServer>[0],
-  "log" | "events" | "pipelineRouter" | "taskService"
->;
+let services: Pick<Parameters<typeof createStelisServer>[0], "log" | "events" | "taskService">;
 
 beforeEach(async () => {
   const log = new EventLog({ store: new MemoryStore(), registry: buildEventRegistry(stelisEvents) });
   const taskBoard = new TaskBoard({ log });
   await taskBoard.start();
-  const pipelineRouter = new PipelineRouter({ log, pipelines: [] });
-  await pipelineRouter.start();
   services = {
     log,
     events: buildEventRegistry(stelisEvents),
-    pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
   };
   stub = new StubSessions();

@@ -35,7 +35,7 @@ describe("complete", () => {
 
   const succeed = () => complete("success", { task: "t-1", server: stub.url });
 
-  test("says when the outcome reached no live pipeline", async () => {
+  test("says when the outcome reached no live workflow instance", async () => {
     const printed = vi.spyOn(console, "log").mockImplementation(() => {});
     stub.reply({ status: 200, body: { orphaned: true } });
 
@@ -43,7 +43,7 @@ describe("complete", () => {
 
     const output = printed.mock.calls.flat().join("\n");
     expect(output).toContain("t-1 succeeded");
-    // The work is recorded either way. What is lost is the pipeline that was
+    // The work is recorded either way. What is lost is the instance that was
     // waiting for it.
     expect(output).toContain("orphaned outcome");
   });

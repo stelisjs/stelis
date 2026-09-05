@@ -117,7 +117,7 @@ describe("read", () => {
   test("maps stored rows back to envelopes", async () => {
     const appended = await log.append([counted(0), counted(1)], {
       origin: "cli",
-      pipelineId: "p1",
+      workflowId: "p1",
     });
 
     const history: Envelope[] = [];
@@ -128,7 +128,7 @@ describe("read", () => {
     expect(history[0]!.type).toBe("Counted");
     expect(history[0]!.payload).toEqual({ n: 0 });
     expect(history[0]!.origin).toBe("cli");
-    expect(history[0]!.pipelineId).toBe("p1");
+    expect(history[0]!.workflowId).toBe("p1");
     expect(history[0]!.correlationId).toBe(appended[0]!.id);
     expect(history[0]!.causationId).toBeUndefined();
     expect(history[0]!.timestamp).toBeInstanceOf(Date);

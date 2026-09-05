@@ -10,7 +10,6 @@ import { buildEventRegistry, event, type Envelope } from "../../event-store/even
 import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import { PipelineRouter } from "../../tasks/pipeline-router.js";
 import {
   bindTasks,
   buildTaskRegistry,
@@ -50,7 +49,6 @@ const tasks = bindTasks({ rename }, { origin: "test" });
 let schema: string;
 let log: EventLog;
 let taskBoard: TaskBoard;
-let pipelineRouter: PipelineRouter;
 let server: StelisServer;
 let base: string;
 let counter = 0;
@@ -82,13 +80,10 @@ beforeEach(async () => {
   log = new EventLog({ store, registry });
   taskBoard = new TaskBoard({ log });
   await taskBoard.start();
-  pipelineRouter = new PipelineRouter({ log, pipelines: [] });
-  await pipelineRouter.start();
   installRuntime({ log, registry: taskRegistry });
   server = createStelisServer({
     log,
     events: registry,
-    pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry }),
     heartbeatMs: 50,
   });
@@ -101,7 +96,6 @@ afterEach(async () => {
   client?.close();
   client = undefined;
   uninstallRuntime();
-  pipelineRouter.stop();
   taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);

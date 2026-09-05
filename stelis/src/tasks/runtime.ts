@@ -1,6 +1,6 @@
 // What makes a task call actually dispatch: the task registry both directions,
 // the dispatch hook installed at startup, and the scope binding that stamps a
-// pipeline's lineage onto the dispatches its actions make.
+// handler or workflow instance's lineage onto the dispatches it makes.
 
 import { uuidv7 } from "uuidv7";
 import type { z } from "zod";
@@ -76,7 +76,7 @@ export type BoundTasks<R extends Record<string, TaskDef>> = {
 };
 
 // Origin for an unbound dispatch: a task called directly (CLI, a standalone
-// script) rather than through a pipeline.
+// script) rather than through a handler or workflow.
 const UNBOUND_ORIGIN = "cli";
 
 /**
@@ -155,7 +155,7 @@ async function dispatch(
     taskId,
     causationId: metadata?.causationId,
     correlationId: metadata?.correlationId,
-    pipelineId: metadata?.pipelineId,
+    workflowId: metadata?.workflowId,
   });
 
   return { taskId };

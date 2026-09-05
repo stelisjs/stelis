@@ -96,8 +96,7 @@ export interface CommandOutcome {
   command: Envelope;
   // `done`: the handler returned. `rejected`: it threw before appending anything,
   // and `reason` is what `stelis.CommandRejected` recorded. `failed`: it threw
-  // after appending. `pending`: not settled within the wait, or handled by a
-  // pipeline, whose machine has no return.
+  // after appending. `pending`: not settled within the wait.
   status: "done" | "rejected" | "failed" | "pending";
   // Every envelope appended with the command as its causation, in log order.
   caused: Envelope[];

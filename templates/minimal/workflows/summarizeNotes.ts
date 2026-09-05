@@ -3,9 +3,8 @@ import { z } from "zod";
 import { SummarizeNotes } from "../commands/commands.ts";
 import { NotesSummarized } from "../events/events.ts";
 
-// The imperative sibling of a pipeline: plain awaits instead of a machine. The
-// first step has no `result`, so a missing NOTES.md fails the workflow on the
-// exit code, before an agent is spawned.
+// The first step has no `result`, so a missing NOTES.md fails the workflow on
+// the exit code, before an agent is spawned.
 export const summarizeNotes = defineWorkflow({
   name: "summarizeNotes",
   trigger: SummarizeNotes,

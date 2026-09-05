@@ -19,7 +19,7 @@ const STELIS_URL = "http://localhost:4242";
 
 const LINEAGE: DispatchMetadata = {
   origin: "workflow:issueFlow",
-  pipelineId: "w-1",
+  workflowId: "w-1",
   causationId: "trigger-1",
   correlationId: "corr-1",
 };

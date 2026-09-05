@@ -9,10 +9,8 @@ import {
 } from "../../event-store/command.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { definePipeline, type PipelineSetup } from "../../tasks/pipeline.js";
-import { PipelineRouter, type PipelineInstance } from "../../tasks/pipeline-router.js";
-import { WorkflowRouter } from "../../tasks/workflow-router.js";
-import { defineHandler } from "../../tasks/workflow.js";
+import { WorkflowRouter, type WorkflowInstance } from "../../tasks/workflow-router.js";
+import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
 import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskLogStore } from "../../logs/task-log-store.js";
 import { createStelisServer, type CronSchedules, type StelisServer } from "../server.js";
@@ -61,40 +59,26 @@ const staller = defineHandler({
   handler: () => new Promise<void>(() => {}),
 });
 
-// Handles `Summarize` by announcing a count, so the chain from command to event
-// can be read back.
-const summarizer = definePipeline({
-  name: "summarizer",
-  trigger: Summarize,
-  input: (sent) => ({ n: sent.payload.n }),
-  machine: (setup: PipelineSetup<{}>) =>
-    setup({
-      types: { context: {} as { n: number }, input: {} as { n: number } },
-      actions: { announce: ({ context, emit }) => emit(Counted.create({ n: context.n })) },
-    }).createMachine({
-      id: "summarizer",
-      context: ({ input }) => input,
-      initial: "done",
-      states: { done: { type: "final", entry: "announce" } },
-    }),
-});
-
-const watched = definePipeline({
+// Stays running until the process stops it, so an instance shows up in
+// `GET /api/workflows` as "running" the way a pipeline's machine state did.
+const watched = defineWorkflow({
   name: "watched",
   trigger: Started,
-  input: () => ({}),
-  machine: (setup: PipelineSetup<{}>) =>
-    setup({ types: { context: {} as object, input: {} as object } }).createMachine({
-      id: "watched",
-      context: () => ({}),
-      initial: "working",
-      states: { working: { on: { Counted: "done" } }, done: { type: "final" } },
-    }),
+  handler: () => new Promise<void>(() => {}),
+});
+
+// Handles `Summarize` by announcing a count, so the chain from command to event
+// can be read back.
+const summarizer = defineWorkflow({
+  name: "summarizer",
+  trigger: Summarize,
+  handler: async (sent, { emit }) => {
+    await emit(Counted.create({ n: sent.payload.n }));
+  },
 });
 
 let schema: string;
 let log: EventLog;
-let pipelineRouter: PipelineRouter;
 let workflowRouter: WorkflowRouter;
 let taskBoard: TaskBoard;
 let server: StelisServer;
@@ -108,11 +92,9 @@ beforeEach(async () => {
   const store = new EventStore(pool, { schema });
   await store.ensureSchema();
   log = new EventLog({ store, registry, commands });
-  pipelineRouter = new PipelineRouter({ log, pipelines: [watched, summarizer] });
-  await pipelineRouter.start();
   workflowRouter = new WorkflowRouter({
     log,
-    workflows: [],
+    workflows: [summarizer, watched],
     handlers: [counting, staller],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
   });
@@ -123,7 +105,6 @@ beforeEach(async () => {
     log,
     events: registry,
     commands,
-    pipelineRouter,
     workflowRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
     taskTypes: ["rebase", "groom"],
@@ -135,7 +116,6 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const controller of openStreams) controller.abort();
   openStreams.length = 0;
-  pipelineRouter.stop();
   workflowRouter.stop();
   taskBoard.stop();
   await server.close();
@@ -215,16 +195,16 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
 
 // The router routes off the live bus, so an instance appears a few ticks after
 // the append that triggered it.
-async function pipelines(
-  until: (list: PipelineInstance[]) => boolean,
-): Promise<PipelineInstance[]> {
+async function workflows(
+  until: (list: WorkflowInstance[]) => boolean,
+): Promise<WorkflowInstance[]> {
   for (let attempt = 0; attempt < 50; attempt++) {
-    const res = await fetch(`${base}/api/pipelines`);
-    const body = (await res.json()) as { pipelines: PipelineInstance[] };
-    if (until(body.pipelines)) return body.pipelines;
+    const res = await fetch(`${base}/api/workflows`);
+    const body = (await res.json()) as { workflows: WorkflowInstance[] };
+    if (until(body.workflows)) return body.workflows;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  throw new Error("pipelines snapshot never satisfied the condition");
+  throw new Error("workflows snapshot never satisfied the condition");
 }
 
 describe("GET /api/health", () => {
@@ -309,8 +289,8 @@ describe("POST /api/events", () => {
     expect(stored[0]!.origin).toBe("ui:issues");
   });
 
-  test("rejects an origin that claims to be a pipeline", async () => {
-    const res = await post({ type: "Counted", payload: { n: 1 }, origin: "pipeline:watched" });
+  test("rejects an origin that claims to be a workflow", async () => {
+    const res = await post({ type: "Counted", payload: { n: 1 }, origin: "workflow:summarizer" });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe("reserved_origin");
@@ -330,11 +310,11 @@ describe("POST /api/events", () => {
     expect(stored).toMatchObject({ taskId: "t-1", correlationId: "c-1" });
   });
 
-  test("a pipeline id on the body reaches no envelope", async () => {
-    await post({ type: "Counted", payload: { n: 1 }, pipelineId: "p-1" });
+  test("a workflow id on the body reaches no envelope", async () => {
+    await post({ type: "Counted", payload: { n: 1 }, workflowId: "w-1" });
 
     const [stored] = await history();
-    expect(stored!.pipelineId).toBeUndefined();
+    expect(stored!.workflowId).toBeUndefined();
   });
 
   test("a body naming no run opens a story of its own", async () => {
@@ -342,7 +322,7 @@ describe("POST /api/events", () => {
     const envelope = (await res.json()) as Envelope;
 
     expect(envelope.taskId).toBeUndefined();
-    expect(envelope.pipelineId).toBeUndefined();
+    expect(envelope.workflowId).toBeUndefined();
     expect(envelope.correlationId).toBe(envelope.id);
   });
 
@@ -609,7 +589,7 @@ describe("POST /api/commands", () => {
       });
     });
 
-    test("answers 202 pending when the wait runs out, and for a pipeline's command", async () => {
+    test("answers 202 pending only once the wait runs out", async () => {
       const stalled = await sendAwaited({ type: "Stall", payload: {} }, "await=1&timeoutMs=50");
       expect(stalled.status).toBe(202);
       expect((await stalled.json()) as CommandOutcome).toMatchObject({
@@ -617,10 +597,6 @@ describe("POST /api/commands", () => {
         command: { type: "Stall" },
         caused: [],
       });
-
-      const piped = await sendAwaited({ type: "Summarize", payload: { n: 1 } });
-      expect(piped.status).toBe(202);
-      expect(((await piped.json()) as CommandOutcome).status).toBe("pending");
     });
 
     test("refuses a value other than 1 or true", async () => {
@@ -733,14 +709,14 @@ describe("GET /api/tasks/:id", () => {
     });
   }
 
-  test("serves the fold for a pending task, with its pipeline and correlation", async () => {
+  test("serves the fold for a pending task, with its workflow and correlation", async () => {
     await log.append(
       TaskDispatched.create({ taskId: "t-1", taskType: "rebase", input: { repo: "o/r" } }),
       {
-        origin: "pipeline:flow:p-1",
+        origin: "workflow:flow:w-1",
         taskId: "t-1",
         correlationId: "corr-1",
-        pipelineId: "p-1",
+        workflowId: "w-1",
       },
     );
     await folded("t-1");
@@ -754,7 +730,7 @@ describe("GET /api/tasks/:id", () => {
       taskType: "rebase",
       status: "pending",
       input: { repo: "o/r" },
-      pipelineId: "p-1",
+      workflowId: "w-1",
       correlationId: "corr-1",
     });
     expect(typeof task.dispatchedAt).toBe("string");
@@ -807,7 +783,6 @@ describe("GET /api/tasks/:id/logs", () => {
     logged = createStelisServer({
       log,
       events: registry,
-      pipelineRouter,
       taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
       taskLogs,
     });
@@ -980,7 +955,7 @@ describe("SSE lifecycle", () => {
   });
 
   test("detaches the log subscriber when the client disconnects", async () => {
-    // The pipeline router follows the live tail too, so it holds one already.
+    // The workflow router follows the live tail too, so it holds one already.
     const baseline = log.subscriberCount;
 
     const controller = new AbortController();
@@ -1009,36 +984,34 @@ describe("GET /api/task-types", () => {
   });
 });
 
-describe("GET /api/pipelines", () => {
+describe("GET /api/workflows", () => {
   test("reflects an instance spawned by an emitted trigger", async () => {
     await post({ type: "Started", payload: {} });
 
-    const [instance] = await pipelines((list) => list.length > 0);
+    const [instance] = await workflows((list) => list.length > 0);
     expect(instance.name).toBe("watched");
     expect(instance.status).toBe("running");
-    expect(instance.stateValue).toBe("working");
     expect(instance.startedAtPosition).toBe(1);
     expect(instance.orphanedOutcomes).toEqual([]);
   });
 
-  test("an emit cannot drive a live instance, whatever pipeline id it names", async () => {
+  test("an emit cannot drive a live instance, whatever workflow id it names", async () => {
     await post({ type: "Started", payload: {} });
-    const [instance] = await pipelines((list) => list.length > 0);
+    const [instance] = await workflows((list) => list.length > 0);
 
     await post({
       type: "Counted",
       payload: { n: 1 },
       origin: "script:work.ts",
-      pipelineId: instance.pipelineId,
+      workflowId: instance.workflowId,
     });
 
     // A second trigger, so the wait below cannot race the emit.
     await post({ type: "Started", payload: {} });
-    const list = await pipelines((seen) => seen.length > 1);
+    const list = await workflows((seen) => seen.length > 1);
 
-    const after = list.find((one) => one.pipelineId === instance.pipelineId)!;
+    const after = list.find((one) => one.workflowId === instance.workflowId)!;
     expect(after.status).toBe("running");
-    expect(after.stateValue).toBe("working");
   });
 });
 
@@ -1071,7 +1044,6 @@ describe("/api/crons", () => {
     scheduled = createStelisServer({
       log,
       events: registry,
-      pipelineRouter,
       taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
       crons,
     });
@@ -1124,7 +1096,6 @@ describe("emitFromUi: false", () => {
     closed = createStelisServer({
       log,
       events: registry,
-      pipelineRouter,
       taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
       emitFromUi: false,
     });

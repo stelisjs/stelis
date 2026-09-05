@@ -5,8 +5,6 @@ import { EventLog } from "../../event-store/event-log.js";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { CommandRejected, stelisEvents, TaskDispatched } from "../../stelisEvents.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
-import { definePipeline, type PipelineSetup } from "../pipeline.js";
-import { PipelineRouter } from "../pipeline-router.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
 import { TaskBoard } from "../task-board.js";
 import { TaskService } from "../task-service.js";
@@ -110,7 +108,7 @@ class ScriptedExecutor implements StepExecutor {
           taskId,
           causationId: step.lineage.causationId,
           correlationId: step.lineage.correlationId,
-          pipelineId: step.lineage.pipelineId,
+          workflowId: step.lineage.workflowId,
         },
       );
       options.onDispatched?.(taskId);
@@ -262,7 +260,7 @@ describe("WorkflowRouter", () => {
     const dispatch = (await loggedEvents()).find((e) => TaskDispatched.is(e))!;
     const triggerEvent = (await loggedEvents()).find((e) => IssueAssigned.is(e))!;
     expect(dispatch.origin).toBe("workflow:issueFlow");
-    expect(dispatch.pipelineId).toBe(instance.workflowId);
+    expect(dispatch.workflowId).toBe(instance.workflowId);
     expect(dispatch.causationId).toBe(triggerEvent.id);
     expect(dispatch.correlationId).toBe(triggerEvent.correlationId);
   });
@@ -426,7 +424,7 @@ describe("WorkflowRouter", () => {
       const { command: sent, instance } = await sendSummarize();
 
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
-      const mine = (await loggedEvents()).filter((e) => e.pipelineId === instance.workflowId);
+      const mine = (await loggedEvents()).filter((e) => e.workflowId === instance.workflowId);
       expect(mine.map((e) => e.type)).toEqual(["stelis.TaskDispatched", "PlanReady"]);
       for (const e of mine) {
         expect(e.causationId).toBe(sent.id);
@@ -456,7 +454,7 @@ describe("WorkflowRouter", () => {
         correlationId: sent.correlationId,
         origin: "workflow:refuses",
       });
-      expect(rejected!.pipelineId).toBeUndefined();
+      expect(rejected!.workflowId).toBeUndefined();
     });
 
     test("a handler that appended before failing is a failed instance, not a refusal", async () => {
@@ -564,7 +562,7 @@ describe("WorkflowRouter", () => {
       for (const e of caused) {
         expect(e.origin).toBe("handler:Summarize");
         expect(e.correlationId).toBe(sent.correlationId);
-        expect(e.pipelineId).toBeUndefined();
+        expect(e.workflowId).toBeUndefined();
       }
       expect(instances()).toEqual([]);
     });
@@ -589,7 +587,7 @@ describe("WorkflowRouter", () => {
         causationId: sent.id,
         origin: "handler:Summarize",
       });
-      expect(rejected!.pipelineId).toBeUndefined();
+      expect(rejected!.workflowId).toBeUndefined();
       expect(instances()).toEqual([]);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("not on the pages"));
     });
@@ -764,12 +762,12 @@ describe("WorkflowRouter", () => {
     const events = await loggedEvents();
     const planReady = events.find((e) => PlanReady.is(e))!;
     expect(planReady.origin).toBe("workflow:issueFlow");
-    expect(planReady.pipelineId).toBe(instance.workflowId);
+    expect(planReady.workflowId).toBe(instance.workflowId);
     const noteDispatch = events.find(
       (e) => TaskDispatched.is(e) && (e.payload as { taskType: string }).taskType === "addNote",
     )!;
     expect(noteDispatch.origin).toBe("workflow:issueFlow");
-    expect(noteDispatch.pipelineId).toBe(instance.workflowId);
+    expect(noteDispatch.workflowId).toBe(instance.workflowId);
   });
 
   test("stop() aborts a handler awaiting a step", async () => {
@@ -887,7 +885,7 @@ describe("WorkflowRouter", () => {
         {
           origin: "workflow:issueFlow",
           taskId: "t-old",
-          pipelineId: OLD_WORKFLOW_ID,
+          workflowId: OLD_WORKFLOW_ID,
           causationId: triggerEvent!.id,
           correlationId: triggerEvent!.correlationId,
         },
@@ -927,55 +925,5 @@ describe("WorkflowRouter", () => {
       ]);
     });
 
-    test("pipeline ids and workflow ids stay out of each other's registries", async () => {
-      await seedInFlight();
-      // A previous process's pipeline instance beside it.
-      await log.append(
-        TaskDispatched.create({ taskId: "t-pipe", taskType: "addNote", input: { note: "n" } }),
-        { origin: "pipeline:notePipe", taskId: "t-pipe", pipelineId: "p-old" },
-      );
-      await until(() => board.get("t-pipe") !== undefined, "the pipeline task to fold");
-
-      const notePipe = definePipeline({
-        name: "notePipe",
-        trigger: PlanReady,
-        input: () => ({}),
-        machine: (setup: PipelineSetup<typeof tasks>) =>
-          setup({ types: { context: {}, input: {} } }).createMachine({
-            id: "notePipe",
-            initial: "idle",
-            states: { idle: {} },
-          }),
-      });
-      const pipelineRouter = new PipelineRouter({ log, pipelines: [notePipe], tasks, warn });
-      await pipelineRouter.start();
-      await startRouter([]);
-
-      expect(instances().map((i) => i.workflowId)).toEqual([OLD_WORKFLOW_ID]);
-      expect(pipelineRouter.snapshot().map((i) => i.pipelineId)).toEqual(["p-old"]);
-
-      // Late outcomes land in the right registry only.
-      await service.succeed("t-old", { done: true });
-      await service.succeed("t-pipe", { note: "n" });
-      await until(
-        () => recorded(OLD_WORKFLOW_ID).orphanedOutcomes.length > 0,
-        "the workflow orphan",
-      );
-      await until(
-        () =>
-          pipelineRouter
-            .snapshot()
-            .some((i) => i.pipelineId === "p-old" && i.orphanedOutcomes.length > 0),
-        "the pipeline orphan",
-      );
-      expect(recorded(OLD_WORKFLOW_ID).orphanedOutcomes).toHaveLength(1);
-      expect(
-        pipelineRouter.snapshot().find((i) => i.pipelineId === "p-old")!.orphanedOutcomes,
-      ).toHaveLength(1);
-      expect(pipelineRouter.snapshot().some((i) => i.pipelineId === OLD_WORKFLOW_ID)).toBe(false);
-      expect(instances().some((i) => i.workflowId === "p-old")).toBe(false);
-
-      pipelineRouter.stop();
-    });
   });
 });

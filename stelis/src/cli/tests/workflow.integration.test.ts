@@ -125,7 +125,7 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
   const steps = (await tasks()).filter((t) => t.taskType === WORKFLOW_STEP_TASK_TYPE);
   expect(steps).toHaveLength(3);
   expect(steps.every((t) => t.status === "succeeded")).toBe(true);
-  expect(steps.every((t) => t.pipelineId === instance.workflowId)).toBe(true);
+  expect(steps.every((t) => t.workflowId === instance.workflowId)).toBe(true);
 
   // The rejected report printed its zod issues; the corrected one carried the plan.
   const planStep = steps.find(

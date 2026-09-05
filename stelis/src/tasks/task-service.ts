@@ -92,7 +92,7 @@ export type WaitResult = TaskOutcome | { status: "timeout" };
 // addressed to, so a caller that knows which instances are live can report an
 // outcome that landed with no actor to receive it.
 export interface CompletionResult {
-  pipelineId?: string;
+  workflowId?: string;
 }
 
 type Waiter = (result: WaitResult) => void;
@@ -197,7 +197,7 @@ export class TaskService {
       origin: request.origin ?? SERVICE_ORIGIN,
       taskId: task.taskId,
       correlationId: task.correlationId,
-      pipelineId: task.pipelineId,
+      workflowId: task.workflowId,
     });
     this.#claimed.add(task.taskId);
 
@@ -422,7 +422,7 @@ export class TaskService {
           origin: SERVICE_ORIGIN,
           taskId,
           correlationId: task.correlationId,
-          pipelineId: task.pipelineId,
+          workflowId: task.workflowId,
         },
       );
       throw new CompletionValidationError(taskId, parsed.error.issues);
@@ -444,7 +444,7 @@ export class TaskService {
         origin: SERVICE_ORIGIN,
         taskId,
         correlationId: task.correlationId,
-        pipelineId: task.pipelineId,
+        workflowId: task.workflowId,
       });
     } catch (err) {
       // The append never landed, so the task is still open. Withdraw the mark
@@ -455,7 +455,7 @@ export class TaskService {
 
     this.#wakeWaiters(taskId, { status, data: outcome });
     await this.#abandonAsks(taskId, status);
-    return { pipelineId: task.pipelineId };
+    return { workflowId: task.workflowId };
   }
 
   // A completed task's outcome makes its questions moot, so each ask still open

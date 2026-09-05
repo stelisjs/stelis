@@ -59,7 +59,7 @@ export function isReservedTaskType(taskType: string): boolean {
 // direct, unbound dispatch supplies none of it, so the event is a root event.
 export interface DispatchMetadata {
   origin: string;
-  pipelineId?: string;
+  workflowId?: string;
   causationId?: string;
   correlationId?: string;
 }

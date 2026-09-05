@@ -120,18 +120,6 @@ async function tasks(): Promise<TaskState[]> {
   return ((await response.json()) as { tasks: TaskState[] }).tasks;
 }
 
-interface PipelineInstance {
-  name: string;
-  status: string;
-  stateValue?: unknown;
-}
-
-// Machine state lives in the router's memory, so this is the only way to read it.
-async function pipelines(): Promise<PipelineInstance[]> {
-  const response = await fetch(`http://localhost:${server!.port}/api/pipelines`);
-  return ((await response.json()) as { pipelines: PipelineInstance[] }).pipelines;
-}
-
 // A trigger command, sent the way anything outside the process sends one.
 async function send(pending: { type: string; payload: unknown }): Promise<Envelope> {
   const response = await fetch(`http://localhost:${server!.port}/api/commands`, {
@@ -339,26 +327,21 @@ describe("integration: config.sessionConfig", () => {
     const events = await taskEvents(taskId);
     expect(events).toContain("stelis.TaskClaimed");
     expect(events).toContain("stelis.TaskFailed");
-    // The project's own outcome event, which is what a pipeline waits for.
+    // The project's own outcome event, recorded regardless of who is listening.
     expect(events).toContain("ChoreFailed");
     expect(events).not.toContain("stelis.TaskReleased");
   });
 
-  // The consequence that matters most: a run whose one step was interrupted ends,
-  // rather than sitting in its working state until a restart abandons it.
-  test("a pipeline whose dispatched session is interrupted reaches its final state", async () => {
+  // The consequence that matters most: a task dispatched by a handler and then
+  // interrupted still fails, rather than sitting `running` until a restart.
+  test("a task dispatched by a handler and interrupted still fails", async () => {
     await startWithSessions(await stubFiles(), "0");
     const requested = await send({
       type: "ChoreRequested",
       payload: { prompt: "Tidy the imports." },
     });
 
-    await until(async () => (await pipelines())[0]?.status === "done");
-    expect((await pipelines())[0]).toMatchObject({
-      name: "tidyOnRequest",
-      status: "done",
-      stateValue: "failed",
-    });
+    await until(async () => (await tasks())[0]?.status === "failed");
     expect((await tasks())[0]!.status).toBe("failed");
 
     // The command is in the log, and the chore's dispatch points back at it.

@@ -3,9 +3,9 @@
 // order a claim would take them in. A row opens into a card carrying what
 // someone would need to pick the work up: the prompt an agent is given, the
 // command that starts it, and once it is done what it reported. Plus where
-// the work went: the pipeline that dispatched it, and the task session's own
-// terminal when stelis spawned one for it. The events column counts what the
-// run appended and opens the event log on it.
+// the work went: the task session's own terminal when stelis spawned one for
+// it. The events column counts what the run appended and opens the event log
+// on it.
 
 import { useMemo, useState } from "react";
 import {
@@ -23,7 +23,7 @@ import {
   useStelisClient,
   type TaskState,
 } from "stelisjs/react";
-import { failure, reason, useTaskPrompt, type PipelineInstance, type SessionHealth } from "./api.ts";
+import { failure, reason, useTaskPrompt, type SessionHealth } from "./api.ts";
 import { eventCountsByTask, listedTasks, type DashboardState } from "./fold.ts";
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
@@ -46,8 +46,6 @@ export interface RunListProps {
   // Runs with a question open against them: derived from the asks, not from a
   // status of their own.
   awaiting: ReadonlySet<string>;
-  // Live instances, for naming the pipeline a run belongs to.
-  pipelines: readonly PipelineInstance[];
   // Live sessions, for the terminal an expanded row renders.
   sessions: readonly SessionHealth[];
   // Task types whose `sessionConfig` entry declares a `reopen` command.
@@ -56,7 +54,7 @@ export interface RunListProps {
   // tab can send a task straight to its runs.
   filter: string;
   onFilter(filter: string): void;
-  // Sends the event log to the run's pipeline, or to the run.
+  // Sends the event log to the run.
   onShowEvents(query: string): void;
   // Opens the logs tab on this run's recorded session output.
   onShowLogs(taskId: string): void;
@@ -66,14 +64,12 @@ export interface RunListProps {
 interface ListedRun {
   task: TaskState;
   waiting: boolean;
-  pipelineName?: string;
   events: number;
 }
 
 export function RunList({
   state,
   awaiting,
-  pipelines,
   sessions,
   reopenable,
   filter,
@@ -83,18 +79,15 @@ export function RunList({
 }: RunListProps) {
   const query = filter.trim();
   const rows = useMemo<ListedRun[]>(() => {
-    const pipelineNames = new Map(pipelines.map((p) => [p.pipelineId, p.name]));
     const events = eventCountsByTask(state);
     return listedTasks(state)
       .filter((task) => task.taskType.includes(query))
       .map((task) => ({
         task,
         waiting: awaiting.has(task.taskId),
-        pipelineName:
-          task.pipelineId === undefined ? undefined : pipelineNames.get(task.pipelineId),
         events: events.get(task.taskId) ?? 0,
       }));
-  }, [state, awaiting, pipelines, query]);
+  }, [state, awaiting, query]);
 
   const columns = useMemo<ColumnDef<ListedRun>[]>(
     () => [
@@ -111,27 +104,6 @@ export function RunList({
         header: "task",
         accessorFn: ({ task }) => task.taskType,
         meta: { className: "type" },
-      },
-      {
-        id: "pipeline",
-        header: "pipeline",
-        accessorFn: pipelineLabel,
-        cell: ({ row }) => {
-          const { pipelineId } = row.original.task;
-          if (pipelineId === undefined) return null;
-          return (
-            <button
-              data-testid="task-pipeline"
-              onClick={(clicked) => {
-                // The button sits in a row whose click opens the details.
-                clicked.stopPropagation();
-                onShowEvents(pipelineId);
-              }}
-            >
-              {pipelineLabel(row.original)}
-            </button>
-          );
-        },
       },
       {
         id: "events",
@@ -222,13 +194,6 @@ export function RunList({
       />
     </section>
   );
-}
-
-// What the pipeline column shows and sorts by: the instance's name once there is
-// one to read, and enough of the id to tell two apart until then.
-function pipelineLabel({ task, pipelineName }: ListedRun): string {
-  if (task.pipelineId === undefined) return "";
-  return pipelineName ?? task.pipelineId.slice(0, 8);
 }
 
 interface TaskCardProps {

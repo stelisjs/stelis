@@ -15,7 +15,6 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import { PipelineRouter } from "../../tasks/pipeline-router.js";
 import { buildTaskRegistry } from "../../tasks/runtime.js";
 import {
   createStelisServer,
@@ -70,13 +69,10 @@ beforeEach(async () => {
   const log = new EventLog({ store: new MemoryStore(), registry });
   const taskBoard = new TaskBoard({ log });
   await taskBoard.start();
-  const pipelineRouter = new PipelineRouter({ log, pipelines: [] });
-  await pipelineRouter.start();
   sessions = new StubSessions();
   server = createStelisServer({
     log,
     events: registry,
-    pipelineRouter,
     taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
     sessions,
   });

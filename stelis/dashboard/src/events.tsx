@@ -42,7 +42,7 @@ const COLUMNS: ColumnDef<Envelope>[] = [
 export interface EventLogProps {
   state: DashboardState;
   // A substring matched against the fields a reader would search by. Lifted so
-  // the pipelines panel can link into this view.
+  // a run row's events count can link into this view.
   filter: string;
   onFilter(filter: string): void;
 }
@@ -122,7 +122,7 @@ function matches(event: Envelope, filter: string): boolean {
     event.id,
     event.correlationId,
     event.causationId,
-    event.pipelineId,
+    event.workflowId,
     event.taskId,
     JSON.stringify(event.payload),
   ].some((field) => field?.toLowerCase().includes(needle));

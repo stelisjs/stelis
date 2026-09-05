@@ -1,8 +1,7 @@
 // Where workflows and handlers actually run: any number of handlers per event
 // but exactly one per command, a workflow's awaited steps handed to the
-// executor, and the in-memory instance registry the dashboard reads. Instances
-// share the envelope's `pipelineId` field with pipelines, so a `workflow:<name>`
-// origin is what says an id is ours.
+// executor, and the in-memory instance registry the dashboard reads. Every
+// instance id in the log is stamped on the envelope's `workflowId` field.
 
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
@@ -11,7 +10,6 @@ import type { CommandOutcome } from "../event-store/command.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { CommandRejected } from "../stelisEvents.js";
 import { stelisTasks } from "../stelisTasks.js";
-import type { OrphanedOutcome } from "./pipeline-router.js";
 import { bindTasks } from "./runtime.js";
 import type { WarningHook } from "./task-board.js";
 import type { DispatchMetadata, TaskDef } from "./task.js";
@@ -32,6 +30,15 @@ import {
 } from "./workflow.js";
 
 export type WorkflowStatus = "running" | "queued" | "done" | "failed" | "abandoned";
+
+// An outcome that landed with no live instance to receive it. The work is
+// kept; a human re-triggers.
+export interface OrphanedOutcome {
+  eventId: string;
+  type: string;
+  position: number;
+  taskId?: string;
+}
 
 // The in-memory record of one instance. The handler's position between steps
 // lives only on the JS heap, so a restart abandons whatever was awaiting.
@@ -78,8 +85,7 @@ export interface WorkflowRouterOptions {
 }
 
 /**
- * Spawns an instance per trigger event and runs its handler to completion, the
- * way {@link PipelineRouter} does for machines.
+ * Spawns an instance per trigger event and runs its handler to completion.
  *
  * Nothing here throws at its caller: a handler that rejects fails its instance
  * and the process stays up.
@@ -105,7 +111,6 @@ export class WorkflowRouter {
   readonly #liveCount = new Map<string, number>();
   // Triggers held past `maxConcurrent`, in arrival order, per workflow name.
   readonly #pending = new Map<string, { def: WorkflowDef; trigger: Envelope; record: WorkflowInstance }[]>();
-  readonly #foreignIds = new Set<string>();
   readonly #running = new Set<Promise<void>>();
   readonly #settled = new Map<string, Settled>();
   readonly #waiters = new Map<string, Set<(settled: Settled | undefined) => void>>();
@@ -279,23 +284,11 @@ export class WorkflowRouter {
     for (const waiter of this.#waiters.get(trigger.id) ?? []) waiter(settled);
   }
 
-  // The first event carrying an id bears the owning origin, so an id first seen
-  // without a `workflow:` one is a pipeline's, and is remembered as such: the
-  // events after it say nothing about the owner.
-  #isOurs(workflowId: string, origin: string): boolean {
-    if (this.#foreignIds.has(workflowId)) return false;
-    if (this.#instances.has(workflowId)) return true;
-    if (workflowNameFromOrigin(origin) !== undefined) return true;
-    this.#foreignIds.add(workflowId);
-    return false;
-  }
-
   // Records the instance a historical id belonged to as abandoned.
   #abandon(event: Envelope): void {
     this.#position = Math.max(this.#position, event.position);
-    const workflowId = event.pipelineId;
+    const workflowId = event.workflowId;
     if (workflowId === undefined) return;
-    if (!this.#isOurs(workflowId, event.origin)) return;
 
     const known = this.#instances.get(workflowId);
     if (known !== undefined) {
@@ -322,12 +315,8 @@ export class WorkflowRouter {
     this.#position = event.position;
 
     try {
-      const workflowId = event.pipelineId;
-      if (
-        workflowId !== undefined &&
-        this.#isOurs(workflowId, event.origin) &&
-        !this.#live.has(workflowId)
-      ) {
+      const workflowId = event.workflowId;
+      if (workflowId !== undefined && !this.#live.has(workflowId)) {
         this.#recordOrphaned(workflowId, event);
       }
       for (const def of this.#byTrigger.get(event.type) ?? []) {
@@ -423,7 +412,7 @@ export class WorkflowRouter {
     this.#spawn(next.def, next.trigger, next.record);
   }
 
-  // No instance and no `pipelineId`: the command's lineage is what ties the
+  // No instance and no `workflowId`: the command's lineage is what ties the
   // appends to it.
   #handle(def: HandlerDef, command: Envelope): void {
     const live: Live = { controller: new AbortController(), appended: false };
@@ -474,10 +463,10 @@ export class WorkflowRouter {
 
   // Fixed at spawn: a handler is one straight run, so every append shares the
   // trigger as its causation.
-  #lineage(origin: string, trigger: Envelope, pipelineId?: string): DispatchMetadata {
+  #lineage(origin: string, trigger: Envelope, workflowId?: string): DispatchMetadata {
     return {
       origin,
-      pipelineId,
+      workflowId,
       correlationId: trigger.correlationId,
       causationId: trigger.id,
     };
@@ -541,7 +530,7 @@ export class WorkflowRouter {
     return { ...this.#base(metadata, live), execute, workflowId: record.workflowId };
   }
 
-  // No `pipelineId`: the instance produced nothing, and an id here would make the
+  // No `workflowId`: the instance produced nothing, and an id here would make the
   // boot replay record an abandoned instance for every past refusal.
   async #reject(origin: string, trigger: Envelope, why: string): Promise<void> {
     try {

@@ -35,11 +35,10 @@ describe("loadConfig", () => {
     expect([...loaded.events.keys()]).toEqual(["OrderPlaced"]);
   });
 
-  test("defaults missing tasks, pipelines and session entries", async () => {
+  test("defaults missing tasks, workflows and session entries", async () => {
     const loaded = await loadConfig(fixture("defaults"));
 
     expect(loaded.config.tasks).toEqual({});
-    expect(loaded.config.pipelines).toEqual([]);
     expect(loaded.config.workflows).toEqual([]);
     expect(loaded.config.sessionConfig).toEqual([]);
     expect(loaded.config.crons).toEqual({});
@@ -94,6 +93,12 @@ describe("loadConfig", () => {
   test("rejects a task type claimed by two session entries", async () => {
     await expect(loadConfig(fixture("duplicate-session-type"))).rejects.toThrow(
       /task type "review" is claimed by two entries in "sessionConfig"/,
+    );
+  });
+
+  test("rejects a config still declaring the removed `pipelines` key", async () => {
+    await expect(loadConfig(fixture("removed-pipelines-key"))).rejects.toThrow(
+      /declares "pipelines".*`workflows`.*`handlers`/s,
     );
   });
 

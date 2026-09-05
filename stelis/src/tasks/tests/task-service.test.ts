@@ -55,11 +55,11 @@ describe("TaskService", () => {
   const dispatch = (
     taskId: string,
     input: Record<string, unknown>,
-    overrides: { pipelineId?: string } = {},
+    overrides: { workflowId?: string } = {},
   ) =>
     log.append(
       taskLifecycleEvents.TaskDispatched.create({ taskId, taskType: "rebase", input }),
-      { origin: "test", taskId, pipelineId: overrides.pipelineId },
+      { origin: "test", taskId, workflowId: overrides.workflowId },
     );
 
   // Dispatches an ask and lets the board fold it, so callers that read the ask
@@ -513,7 +513,7 @@ describe("TaskService", () => {
 
   describe("succeed / fail", () => {
     beforeEach(async () => {
-      await dispatch("t-1", { owner: "acme", repo: "web" }, { pipelineId: "p-1" });
+      await dispatch("t-1", { owner: "acme", repo: "web" }, { workflowId: "w-1" });
       await board.start();
     });
 
@@ -527,11 +527,11 @@ describe("TaskService", () => {
       expect(succeeded.payload).toEqual({ taskId: "t-1", data: { sha: "abc123" } });
       expect(outcome.payload).toEqual({ owner: "acme", repo: "web", sha: "abc123" });
       // Chained: outcome caused by the lifecycle event, sharing its correlation,
-      // carrying the task's pipeline.
+      // carrying the task's workflow.
       expect(outcome.causationId).toBe(succeeded.id);
       expect(outcome.correlationId).toBe(succeeded.correlationId);
-      expect(outcome.pipelineId).toBe("p-1");
-      expect(succeeded.pipelineId).toBe("p-1");
+      expect(outcome.workflowId).toBe("w-1");
+      expect(succeeded.workflowId).toBe("w-1");
       // Exactly dispatch, lifecycle and outcome, with no stray append.
       expect(events).toHaveLength(3);
     });
@@ -639,7 +639,7 @@ describe("TaskService", () => {
 
   describe("abandoning asks", () => {
     beforeEach(async () => {
-      await dispatch("t-1", { owner: "acme", repo: "web" }, { pipelineId: "p-1" });
+      await dispatch("t-1", { owner: "acme", repo: "web" }, { workflowId: "w-1" });
       await dispatch("t-2", { owner: "acme", repo: "api" });
       await board.start();
     });

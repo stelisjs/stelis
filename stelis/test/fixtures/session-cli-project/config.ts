@@ -4,12 +4,11 @@
 import { z } from "zod";
 import {
   command,
-  definePipeline,
+  defineHandler,
   event,
   shellQuote,
   task,
   type StelisConfig,
-  type PipelineSetup,
 } from "stelisjs";
 
 const ChoreRequested = command("ChoreRequested", z.object({ prompt: z.string() }));
@@ -35,35 +34,13 @@ const groom = task({
 
 const tasks = { chore, groom };
 
-interface Context {
-  prompt: string;
-}
-
-// A run whose only step is a session's: both of its outcomes are final states, so
-// what the session leaves behind is what decides whether the run ends.
-const tidyOnRequest = definePipeline({
-  name: "tidyOnRequest",
+// One decision, no instance: dispatches the chore and returns. The session that
+// works it reports the outcome through the task's own onSuccess/onFail.
+const tidyOnRequest = defineHandler({
   trigger: ChoreRequested,
-  input: (requested) => ({ prompt: requested.payload.prompt }),
-  machine: (setup: PipelineSetup<typeof tasks>) =>
-    setup({
-      types: { context: {} as Context, input: {} as Context },
-      actions: {
-        dispatchChore: ({ context, tasks }) => tasks.chore({ prompt: context.prompt }),
-      },
-    }).createMachine({
-      id: "tidyOnRequest",
-      context: ({ input }) => input,
-      initial: "tidying",
-      states: {
-        tidying: {
-          entry: "dispatchChore",
-          on: { ChoreDone: "tidied", ChoreFailed: "failed" },
-        },
-        tidied: { type: "final" },
-        failed: { type: "final" },
-      },
-    }),
+  handler: async (requested, { tasks }) => {
+    await tasks.chore({ prompt: requested.payload.prompt });
+  },
 });
 
 export default {
@@ -72,7 +49,7 @@ export default {
   events: { ChoreDone, ChoreFailed },
   commands: { ChoreRequested },
   tasks,
-  pipelines: [tidyOnRequest],
+  handlers: [tidyOnRequest],
   sessionConfig: [
     {
       types: ["chore"],

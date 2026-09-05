@@ -35,7 +35,7 @@ program
 
 program
   .command("start")
-  .description("run the composed server: event log, pipelines, tasks, HTTP API")
+  .description("run the composed server: event log, workflows, tasks, HTTP API")
   .action(async () => {
     const shutdown = onSignal();
     const running = await start();
@@ -102,7 +102,7 @@ dataCommand("events")
 
 program
   .command("task")
-  .description("show one task in full: status, input, claim, outcome, pipeline")
+  .description("show one task in full: status, input, claim, outcome, workflow")
   .usage("<task-id>")
   .argument("[task-id]", "the task to show")
   .option("--server <url>", SERVER_FLAG)

@@ -11,21 +11,15 @@ import {
   tasksAwaitingAnswers,
   type DashboardState,
 } from "./fold.ts";
-import {
-  useSnapshot,
-  type CronHealth,
-  type PipelineInstance,
-  type SessionHealth,
-} from "./api.ts";
+import { useSnapshot, type CronHealth, type SessionHealth } from "./api.ts";
 import { Questions } from "./questions.tsx";
 import { EventLog } from "./events.tsx";
 import { Logs } from "./logs.tsx";
 import { Schedules } from "./schedules.tsx";
-import { Pipelines } from "./snapshots.tsx";
 import { RunList } from "./runs.tsx";
 import { Tasks } from "./tasks.tsx";
 
-const TABS = ["tasks", "runs", "schedules", "questions", "pipelines", "logs", "events"] as const;
+const TABS = ["tasks", "runs", "schedules", "questions", "logs", "events"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -34,9 +28,6 @@ export function App() {
     kinds: ["event", "command"],
   });
   const eventCount = state.events.length;
-  const pipelines = useSnapshot<{ pipelines: PipelineInstance[] }>("/api/pipelines", {
-    pipelines: [],
-  });
   const sessions = useSnapshot<{ sessions: SessionHealth[]; reopenable?: string[] }>(
     "/api/sessions",
     { sessions: [] },
@@ -47,8 +38,8 @@ export function App() {
   const crons = useSnapshot<{ crons: CronHealth[] }>("/api/crons", { crons: [] });
 
   const [tab, setTab] = useState<Tab>("tasks");
-  // What the event log is filtered to. Set from here so a pipeline can link to
-  // the events it produced.
+  // What the event log is filtered to. Set from here so a run can link to the
+  // events it produced.
   const [filter, setFilter] = useState("");
   const showEvents = (query: string) => {
     setFilter(query);
@@ -101,7 +92,6 @@ export function App() {
         <RunList
           state={state}
           awaiting={awaiting}
-          pipelines={pipelines.value.pipelines}
           sessions={sessions.value.sessions}
           reopenable={sessions.value.reopenable ?? []}
           filter={runFilter}
@@ -114,7 +104,6 @@ export function App() {
         <Schedules snapshot={crons} state={state} onShowRuns={showRuns} />
       )}
       {tab === "questions" && <Questions state={state} asks={asks} />}
-      {tab === "pipelines" && <Pipelines snapshot={pipelines} onShowEvents={showEvents} />}
       {tab === "logs" && <Logs state={state} filter={logFilter} onFilter={setLogFilter} />}
       {tab === "events" && <EventLog state={state} filter={filter} onFilter={setFilter} />}
     </main>

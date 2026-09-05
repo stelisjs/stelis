@@ -169,7 +169,7 @@ export async function runProcess(
 }
 
 /**
- * Appends a `TaskDispatched` straight to the log, the way a pipeline's dispatch
+ * Appends a `TaskDispatched` straight to the log, the way a workflow's dispatch
  * would have before the process was last stopped: the task is pending, and only
  * the fold at boot can know it. Dispatch order is the FIFO order a claim selects
  * in, so seeds are appended in the order they are wanted.

@@ -8,5 +8,5 @@ export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",
   events: {},
   tasks: {},
-  pipelines: [helper],
+  workflows: [helper],
 } satisfies StelisConfig;

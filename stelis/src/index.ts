@@ -71,21 +71,6 @@ export type {
   ReadThenLiveOptions,
   Subscriber,
 } from "./event-store/event-log.js";
-export { definePipeline } from "./tasks/pipeline.js";
-export type {
-  PipelineDef,
-  PipelineSpec,
-  PipelineSetup,
-  PipelineActionInjection,
-  PipelineEmit,
-} from "./tasks/pipeline.js";
-export { PipelineRouter, UNKNOWN_PIPELINE_NAME } from "./tasks/pipeline-router.js";
-export type {
-  PipelineRouterOptions,
-  PipelineInstance,
-  PipelineStatus,
-  OrphanedOutcome,
-} from "./tasks/pipeline-router.js";
 export {
   defineWorkflow,
   defineHandler,
@@ -119,6 +104,7 @@ export type {
   WorkflowRouterOptions,
   WorkflowInstance,
   WorkflowStatus,
+  OrphanedOutcome,
 } from "./tasks/workflow-router.js";
 export {
   WorkflowStepHost,

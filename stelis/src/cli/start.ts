@@ -19,7 +19,6 @@ import { TaskLogStore } from "../logs/task-log-store.js";
 import { PtyError } from "../runs/pty-terminal.js";
 import { SessionHost, type SessionConfig } from "../runs/session-host.js";
 import { stepOrigin, WorkflowStepHost } from "../runs/workflow-step-host.js";
-import { PipelineRouter } from "../tasks/pipeline-router.js";
 import { WorkflowRouter } from "../tasks/workflow-router.js";
 import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../tasks/runtime.js";
@@ -115,17 +114,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       warn,
     });
 
-    const pipelineRouter = new PipelineRouter({
-      log,
-      pipelines: config.pipelines,
-      tasks: config.tasks,
-      warn,
-    });
-    // Boot replay: no machine state is in the log, so every pipeline that was
-    // in flight when the last process died is marked abandoned here.
-    await pipelineRouter.start();
-    started.push(() => pipelineRouter.stop());
-
     // Each `execute` step is a whole run recorded from here: either the exit code
     // or the process's own `stelis success` is the outcome.
     const stepHost = new WorkflowStepHost({
@@ -145,7 +133,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
               taskId,
               causationId: lineage.causationId,
               correlationId: lineage.correlationId,
-              pipelineId: lineage.pipelineId,
+              workflowId: lineage.workflowId,
             },
           );
         },
@@ -154,7 +142,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
             origin: stepOrigin(taskId),
             taskId,
             correlationId: lineage.correlationId,
-            pipelineId: lineage.pipelineId,
+            workflowId: lineage.workflowId,
           });
         },
         succeeded: async (taskId, data) => {
@@ -192,11 +180,11 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
           origin: SYSTEM_ORIGIN,
           taskId,
           correlationId: task?.correlationId,
-          pipelineId: task?.pipelineId,
+          workflowId: task?.workflowId,
         });
       },
       // The completion path an agent's `stelis fail` takes, so the task's own
-      // `onFail` event is what a pipeline waiting on it receives.
+      // `onFail` event is what a workflow waiting on it receives.
       onFail: async ({ taskId, reason: why }) => {
         await taskService.fail(taskId, { reason: why });
       },
@@ -247,7 +235,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       log,
       events,
       commands,
-      pipelineRouter,
       workflowRouter,
       emitFromUi: config.emitFromUi,
       taskService,

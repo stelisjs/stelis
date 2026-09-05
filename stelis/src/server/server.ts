@@ -32,8 +32,6 @@ import type {
   CommandRegistry,
   PendingCommand,
 } from "../event-store/command.js";
-import type { PipelineInstance, PipelineRouter } from "../tasks/pipeline-router.js";
-import { pipelineNameFromOrigin } from "../tasks/pipeline.js";
 import type { WorkflowRouter } from "../tasks/workflow-router.js";
 import { HANDLER_ORIGIN_PREFIX, workflowNameFromOrigin } from "../tasks/workflow.js";
 import type { WarningHook } from "../tasks/task-board.js";
@@ -41,7 +39,7 @@ import { SSE_CAUGHT_UP } from "../client/sse.js";
 import type { TaskQuery, TaskService } from "../tasks/task-service.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
-// pipeline and dispatch work.
+// workflow instance and dispatch work.
 const HOST = "127.0.0.1";
 
 // Comment frames keep proxies and idle-socket timeouts from dropping a stream
@@ -122,8 +120,8 @@ const emitBody = z.object({
   type: z.string(),
   payload: z.unknown(),
   origin: z.string().optional(),
-  // No `pipelineId`: the router delivers an event carrying one into that
-  // instance's machine, so an emit must not be able to name one.
+  // No `workflowId`: the router delivers an event carrying one into that
+  // instance's handler, so an emit must not be able to name one.
   taskId: z.string().optional(),
   correlationId: z.string().optional(),
 });
@@ -246,7 +244,6 @@ export interface StelisServerOptions {
   events: EventRegistry;
   // `config.commands`; what `POST /api/commands` validates against.
   commands?: CommandRegistry;
-  pipelineRouter: PipelineRouter;
   // Only `stelis start` composes one.
   workflowRouter?: WorkflowRouter;
   // `false` refuses `POST /api/events` from a browser. Defaults to `true`.
@@ -283,14 +280,13 @@ export interface StelisServer {
 
 /**
  * The Stelis HTTP API: generic validated emit, the SSE event firehose, the
- * pipeline snapshot, and the task endpoints the agent-facing CLI talks to. No
+ * workflow snapshot, and the task endpoints the agent-facing CLI talks to. No
  * auth: v0 is a localhost tool.
  */
 export function createStelisServer(options: StelisServerOptions): StelisServer {
   const {
     log,
     events,
-    pipelineRouter,
     workflowRouter,
     taskService,
     sessions,
@@ -360,13 +356,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // so a caller must not be able to stamp one.
   function validateOrigin(origin: string | undefined): void {
     if (origin === undefined) return;
-    if (pipelineNameFromOrigin(origin) !== undefined) {
-      throw new HttpError(
-        400,
-        "reserved_origin",
-        `Origin "${origin}" is reserved for pipeline instances.`,
-      );
-    }
     if (workflowNameFromOrigin(origin) !== undefined) {
       throw new HttpError(
         400,
@@ -491,8 +480,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   // Every answer under `/api` is the state of a running process at the moment it
   // was asked. Express stamps an ETag on each of them, and without this a client
-  // polling for a change, a dashboard watching a pipeline, is handed its own
-  // earlier answer by its cache instead.
+  // polling for a change, a dashboard watching a workflow instance, is handed
+  // its own earlier answer by its cache instead.
   app.use("/api", (_req, res, next) => {
     res.setHeader("cache-control", "no-store");
     next();
@@ -584,10 +573,10 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   app.get("/api/events/stream", stream);
 
   // One entry per session this process has spawned, live and finished alike.
-  // Session state lives in the host's memory, like a pipeline's; a server
-  // composed without one answers with an empty list, not a 404. `reopenable` is
-  // per task type, not per session: a run stays reopenable after its session is
-  // pruned.
+  // Session state lives in the host's memory, like a workflow instance's; a
+  // server composed without one answers with an empty list, not a 404.
+  // `reopenable` is per task type, not per session: a run stays reopenable
+  // after its session is pruned.
   app.get("/api/sessions", (_req, res) => {
     res.json({
       sessions: sessions?.snapshot() ?? [],
@@ -604,13 +593,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.status(201).json({});
   });
 
-  // Machine state lives only in the router's memory, never in the log, so the
-  // dashboard reads it here rather than folding it.
-  app.get("/api/pipelines", (_req, res) => {
-    res.json({ pipelines: pipelineRouter.snapshot().map(serialisable) });
-  });
-
-  // Likewise held only in the router's memory.
+  // Held only in the router's memory, never in the log, so the dashboard reads
+  // it here rather than folding it.
   app.get("/api/workflows", (_req, res) => {
     res.json({ workflows: workflowRouter?.snapshot() ?? [] });
   });
@@ -750,17 +734,14 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   async function complete(req: Request, res: Response, kind: "success" | "fail") {
     const { data } = parseBody(completionBody, req.body ?? {}, "{ data? }");
     const taskId = taskIdParam(req);
-    const { pipelineId } =
+    const { workflowId } =
       kind === "success"
         ? await taskService.succeed(taskId, data ?? {})
         : await taskService.fail(taskId, data ?? {});
     // The completion succeeded either way; the flag says the outcome reached no
     // live instance, so a human has to re-trigger.
     res.json({
-      orphaned:
-        pipelineId !== undefined &&
-        !pipelineRouter.isLive(pipelineId) &&
-        !(workflowRouter?.isLive(pipelineId) ?? false),
+      orphaned: workflowId !== undefined && !(workflowRouter?.isLive(workflowId) ?? false),
     });
   }
 
@@ -1069,17 +1050,6 @@ function packageVersion(): string {
     return pkg.version;
   } catch {
     return "unknown";
-  }
-}
-
-// A context xstate is happy to hold can still be unserialisable, a circular
-// reference or a bigint, and one such instance must not fail the whole snapshot.
-function serialisable(instance: PipelineInstance): PipelineInstance {
-  try {
-    JSON.stringify(instance.context);
-    return instance;
-  } catch {
-    return { ...instance, context: "[unserialisable]" };
   }
 }
 

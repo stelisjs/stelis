@@ -20,7 +20,7 @@ export interface TaskState {
   taskId: string;
   taskType: string;
   input: Record<string, unknown>;
-  pipelineId?: string;
+  workflowId?: string;
   correlationId: string;
   dispatchedAt: Date;
   // Global log position of the dispatch event, the FIFO ordering key.
@@ -66,7 +66,7 @@ export function foldTask(
       taskId,
       taskType: event.payload.taskType,
       input: event.payload.input,
-      pipelineId: event.pipelineId,
+      workflowId: event.workflowId,
       correlationId: event.correlationId,
       dispatchedAt: event.timestamp,
       dispatchPosition: event.position,

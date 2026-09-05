@@ -43,8 +43,8 @@ afterAll(async () => {
   await withAdmin(`DROP DATABASE IF EXISTS ${database.name}`);
 });
 
-// Polls until `read` answers with something: an outcome reaches a pipeline through
-// the bus, which the caller only sees once it has.
+// Polls until `read` answers with something: an outcome reaches a workflow instance
+// through the bus, which the caller only sees once it has.
 async function until<T>(what: string, read: () => Promise<T | undefined>): Promise<T> {
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   while (Date.now() < deadline) {

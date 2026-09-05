@@ -1,33 +1,13 @@
-// The parts of the system that are not in the log: machine state and session
-// health live in the running process's memory, so they are read over HTTP rather
-// than folded. Refetched whenever the projection grows, since everything that
-// changes either of them is an event.
+// The parts of the system that are not in the log: session health lives in the
+// running process's memory, so it is read over HTTP rather than folded.
+// Refetched whenever the projection grows, since everything that changes it is
+// an event.
 //
 // The response shapes are declared here rather than imported: they are a wire
 // contract, and the modules that produce them are server-only.
 
 import { useEffect, useState } from "react";
 import { useStelisClient } from "stelisjs/react";
-
-export interface OrphanedOutcome {
-  eventId: string;
-  type: string;
-  position: number;
-  taskId?: string;
-}
-
-export interface PipelineInstance {
-  pipelineId: string;
-  name: string;
-  status: "running" | "done" | "failed" | "abandoned";
-  // xstate's state value: a string, or an object for nested states.
-  stateValue?: unknown;
-  context?: unknown;
-  startedAtPosition: number;
-  triggerEventId?: string;
-  endedAtPosition?: number;
-  orphanedOutcomes: OrphanedOutcome[];
-}
 
 export interface SessionHealth {
   taskId: string;

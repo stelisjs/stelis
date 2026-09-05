@@ -32,7 +32,7 @@ class FakeBoard implements SessionTaskBoard {
     taskId: string,
     taskType: string,
     input: Record<string, unknown> = {},
-    pipelineId?: string,
+    workflowId?: string,
   ): string {
     this.#position += 1;
     this.#tasks.set(taskId, {
@@ -40,7 +40,7 @@ class FakeBoard implements SessionTaskBoard {
       taskType,
       input,
       correlationId: "corr",
-      pipelineId,
+      workflowId,
       dispatchedAt: new Date(),
       dispatchPosition: this.#position,
       status: "pending",
@@ -202,13 +202,13 @@ describe("SessionHost", () => {
   test("the task's lineage is in the session's environment", async () => {
     reset();
     const solo = board.dispatch("t-1", "implement");
-    const routed = board.dispatch("t-2", "implement", {}, "p-1");
+    const routed = board.dispatch("t-2", "implement", {}, "w-1");
     await startHost([
       {
         types: ["implement"],
         maxConcurrent: 2,
         command:
-          'printf "task=$STELIS_TASK_ID corr=$STELIS_CORRELATION_ID pipe=[$STELIS_PIPELINE_ID]\n"',
+          'printf "task=$STELIS_TASK_ID corr=$STELIS_CORRELATION_ID pipe=[$STELIS_WORKFLOW_ID]\n"',
       },
     ]);
 

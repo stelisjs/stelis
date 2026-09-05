@@ -48,21 +48,21 @@ async function api(path: string, body?: unknown): Promise<Response> {
   });
 }
 
-// A dispatch the way a pipeline records one, which `seedPendingTask` does not:
-// the envelope carries the instance's id.
-async function seedPipelineTask(
+// A dispatch the way a workflow instance records one, which `seedPendingTask`
+// does not: the envelope carries the instance's id.
+async function seedWorkflowTask(
   taskType: string,
   input: Record<string, unknown>,
-  pipelineId: string,
+  workflowId: string,
 ): Promise<string> {
   const store = new EventStore(pool);
   await store.ensureSchema();
   const log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
   const taskId = uuidv7();
   await log.append(TaskDispatched.create({ taskId, taskType, input }), {
-    origin: `pipeline:flow:${pipelineId}`,
+    origin: `workflow:flow:${workflowId}`,
     taskId,
-    pipelineId,
+    workflowId,
   });
   return taskId;
 }
@@ -153,12 +153,12 @@ describe("integration: stelis task", () => {
     expect(finished.output).toContain(`stelis logs ${rebaseId}`);
   });
 
-  test("names the pipeline instance that dispatched the task", async () => {
-    const taskId = await seedPipelineTask("groom", { repo: "acme/web" }, "flow-1");
+  test("names the workflow instance that dispatched the task", async () => {
+    const taskId = await seedWorkflowTask("groom", { repo: "acme/web" }, "flow-1");
     await startWithServer();
 
     const detail = await stelis(["task", taskId]);
-    expect(detail.output).toContain("pipeline");
+    expect(detail.output).toContain("workflow");
     expect(detail.output).toContain("flow-1");
   });
 
