@@ -3,9 +3,9 @@
 // order a claim would take them in. A row opens into a card carrying what
 // someone would need to pick the work up: the prompt an agent is given, the
 // command that starts it, and once it is done what it reported. Plus where
-// the work went: the task session's own terminal when stelis spawned one for
-// it. The events column counts what the run appended and opens the event log
-// on it.
+// the work went: the terminal stelis spawned for it, a cron script's or a
+// workflow step's. The events column counts what the run appended and opens
+// the event log on it.
 
 import { useMemo, useState } from "react";
 import {
@@ -28,35 +28,33 @@ import { eventCountsByTask, listedTasks, type DashboardState } from "./fold.ts";
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
-// The origins a hosted terminal claims under: a task session's
-// `session:<task id>`, a cron script's `cron:<task id>`. Either way stelis
-// recorded what the process wrote.
-const SESSION_ORIGIN = "session:";
+// The origins a hosted terminal claims under: a cron script's `cron:<task id>`,
+// a workflow step's `step:<task id>`. Either way stelis recorded what the
+// process wrote.
 const CRON_ORIGIN = "cron:";
+const STEP_ORIGIN = "step:";
 
 const hostedTerminal = (claimedBy?: string) =>
-  claimedBy?.startsWith(SESSION_ORIGIN) || claimedBy?.startsWith(CRON_ORIGIN);
+  claimedBy?.startsWith(CRON_ORIGIN) || claimedBy?.startsWith(STEP_ORIGIN);
 
 // What kind of process wrote the terminal, for the labels beside it.
 const terminalLabel = (claimedBy?: string) =>
-  claimedBy?.startsWith(CRON_ORIGIN) ? "cron script" : "task session";
+  claimedBy?.startsWith(CRON_ORIGIN) ? "cron script" : "workflow step";
 
 export interface RunListProps {
   state: DashboardState;
   // Runs with a question open against them: derived from the asks, not from a
   // status of their own.
   awaiting: ReadonlySet<string>;
-  // Live sessions, for the terminal an expanded row renders.
+  // Live runs, for the terminal an expanded row renders.
   sessions: readonly SessionHealth[];
-  // Task types whose `sessionConfig` entry declares a `reopen` command.
-  reopenable: readonly string[];
   // A task-type substring narrowing the table. Lifted into `App` so the tasks
   // tab can send a task straight to its runs.
   filter: string;
   onFilter(filter: string): void;
   // Sends the event log to the run.
   onShowEvents(query: string): void;
-  // Opens the logs tab on this run's recorded session output.
+  // Opens the logs tab on this run's recorded output.
   onShowLogs(taskId: string): void;
 }
 
@@ -71,7 +69,6 @@ export function RunList({
   state,
   awaiting,
   sessions,
-  reopenable,
   filter,
   onFilter,
   onShowEvents,
@@ -184,11 +181,7 @@ export function RunList({
               onShowLogs={onShowLogs}
             />
             <TaskCard task={task} waiting={waiting} />
-            <Session
-              task={task}
-              session={sessions.find((s) => s.taskId === task.taskId)}
-              reopenable={reopenable.includes(task.taskType)}
-            />
+            <Session task={task} session={sessions.find((s) => s.taskId === task.taskId)} />
           </>
         )}
       />
@@ -277,26 +270,14 @@ function Copyable({
   );
 }
 
-// Driven by the session snapshot rather than by `claimedBy`: a session exists
-// from the moment it is spawned, before it has claimed anything, and is gone
-// after a restart even though its claim is still in the log.
-function Session({
-  task,
-  session,
-  reopenable,
-}: {
-  task: TaskState;
-  session?: SessionHealth;
-  reopenable: boolean;
-}) {
-  // Hosted runs only: a human's claim has no terminal to reattach to. A task
-  // session is reopenable by its type, a workflow step by the flag on its kept
-  // run, since every step shares one type.
+// Driven by the run snapshot rather than by `claimedBy`: a run exists from the
+// moment it is spawned, before it has claimed anything, and is gone after a
+// restart even though its claim is still in the log.
+function Session({ task, session }: { task: TaskState; session?: SessionHealth }) {
+  // Hosted runs only: a human's claim has no terminal to reattach to. A step
+  // is reopenable by the flag on its kept run; a cron run never is.
   const reopen =
-    isTerminal(task.status) &&
-    session?.status !== "running" &&
-    ((reopenable && task.claimedBy?.startsWith(SESSION_ORIGIN) === true) ||
-      session?.reopenable === true);
+    isTerminal(task.status) && session?.status !== "running" && session?.reopenable === true;
 
   if (session !== undefined) {
     return (
@@ -314,7 +295,7 @@ function Session({
     );
   }
 
-  // No live session, but the claim says one worked this task. The PTY is gone,
+  // No live run, but the claim says one worked this task. The PTY is gone,
   // dropped to make room or lost with the process that hosted it, and what it
   // wrote is in Postgres. Text where the terminal was; there is nothing to type into.
   if (!hostedTerminal(task.claimedBy)) return null;
@@ -322,7 +303,7 @@ function Session({
     <div data-testid={`session-log-${task.taskId}`}>
       <p>
         <span className="flag exited">recorded</span> {terminalLabel(task.claimedBy)}: output
-        kept after the {task.claimedBy?.startsWith(CRON_ORIGIN) ? "run" : "session"}
+        kept after the run
         {reopen && <ReopenButton taskId={task.taskId} />}
       </p>
       <LogText taskId={task.taskId} />
@@ -330,7 +311,7 @@ function Session({
   );
 }
 
-// The session poll is what brings the terminal up, so success only keeps the
+// The run poll is what brings the terminal up, so success only keeps the
 // button disabled until the snapshot catches up and hides it.
 function ReopenButton({ taskId }: { taskId: string }) {
   const client = useStelisClient();
@@ -341,7 +322,7 @@ function ReopenButton({ taskId }: { taskId: string }) {
     setBusy(true);
     setError(undefined);
     try {
-      const path = `/api/sessions/${encodeURIComponent(taskId)}/reopen`;
+      const path = `/api/runs/${encodeURIComponent(taskId)}/reopen`;
       const response = await fetch(`${client.url}${path}`, { method: "POST" });
       const body: unknown = await response.json().catch(() => undefined);
       if (!response.ok) throw new Error(failure(response, body));
@@ -367,7 +348,7 @@ function ReopenButton({ taskId }: { taskId: string }) {
 }
 
 // Where the claim came from, once there has been one, and the way into what it
-// wrote: the log a task session left behind.
+// wrote: the log a run left behind.
 function ClaimedBy({
   taskId,
   claimedBy,

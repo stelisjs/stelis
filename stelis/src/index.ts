@@ -137,26 +137,9 @@ export type {
 } from "./runs/cron-host.js";
 export { parseCron, CronSchedule, CronParseError } from "./runs/cron-schedule.js";
 export { combineTerminals } from "./server/terminal-mux.js";
-export {
-  SessionHost,
-  SessionError,
-  sessionOrigin,
-  SESSION_ORIGIN_PREFIX,
-} from "./runs/session-host.js";
-export type {
-  SessionConfig,
-  SessionCommand,
-  SessionTask,
-  SessionHealth,
-  SessionStatus,
-  SessionHostOptions,
-  SessionTaskBoard,
-  TaskRelease,
-  TaskFailure,
-  ReopenRefusal,
-} from "./runs/session-host.js";
-// Where a task session's output is kept once the session is gone: the table, and
-// the buffer that writes into it.
+export type { SessionHealth, SessionStatus, ReopenRefusal } from "./runs/terminal.js";
+// Where a run's output is kept once the process that hosted it is gone: the
+// table, and the buffer that writes into it.
 export { TaskLogStore } from "./logs/task-log-store.js";
 export type { TaskLogStoreOptions, TaskLogSummary } from "./logs/task-log-store.js";
 export { TaskLogRecorder } from "./logs/task-log-recorder.js";

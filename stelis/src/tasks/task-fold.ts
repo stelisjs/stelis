@@ -4,13 +4,7 @@
 // this module alone.
 
 import type { Envelope } from "../event-store/event.js";
-import {
-  TaskClaimed,
-  TaskDispatched,
-  TaskFailed,
-  TaskReleased,
-  TaskSucceeded,
-} from "../stelisEvents.js";
+import { TaskClaimed, TaskDispatched, TaskFailed, TaskSucceeded } from "../stelisEvents.js";
 
 export type TaskStatus = "pending" | "running" | "succeeded" | "failed";
 
@@ -27,8 +21,8 @@ export interface TaskState {
   dispatchPosition: number;
   status: TaskStatus;
   // Origin of the claim event, present once the task has been claimed. A claim
-  // from a task session carries `session:<taskId>`, which is what lets a
-  // dashboard link the task to the terminal working it.
+  // from a workflow step carries `step:<taskId>`, a cron run `cron:<taskId>`,
+  // which is what lets a dashboard link the task to the terminal working it.
   claimedBy?: string;
   // Payload of the terminal event, present once the task is succeeded/failed.
   data?: Record<string, unknown>;
@@ -83,20 +77,6 @@ export function foldTask(
         return task;
       }
       return { ...task, status: "running", claimedBy: event.origin };
-    });
-  }
-
-  // The claim given back without an outcome: pending again, and the claim gone.
-  if (TaskReleased.is(event)) {
-    return transition(state, event, event.payload.taskId, warn, (task) => {
-      if (task.status !== "running") {
-        warn(
-          `Ignoring ${event.type} for task "${task.taskId}": not running (${task.status}).`,
-        );
-        return task;
-      }
-      const { claimedBy: _released, ...rest } = task;
-      return { ...rest, status: "pending" };
     });
   }
 

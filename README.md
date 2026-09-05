@@ -238,9 +238,8 @@ if (outcome.status === "rejected") show(`refused: ${outcome.reason}`);
 `send` alone resolves with the command as appended. `{ await: true }` resolves once the
 handler has returned or refused, with `status` `done`, `rejected` (nothing appended, the
 `reason` set), `failed` (threw after appending) or `pending`, and `caused` holding every
-envelope the handler appended. `pending` comes back as a `202` for a handler still running
-after 25 seconds, and for a command a pipeline handles, since a machine has no return; the
-command is in the log either way.
+envelope the handler appended. `pending` comes back as a `202` only once a handler or
+workflow is still running after 25 seconds; the command is in the log either way.
 
 Projections never meet a command unless they ask. `useProjection`, `readEvents`,
 `GET /api/events` and the stream all default to events; `kinds: ["event", "command"]`

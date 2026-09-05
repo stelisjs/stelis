@@ -287,7 +287,7 @@ describe("WorkflowStepHost", () => {
       boardTasks: [
         stranded("left-pending", "pending"),
         stranded("left-running", "running", stepOrigin("left-running")),
-        stranded("theirs", "running", "session:theirs"),
+        stranded("theirs", "running", "other:theirs"),
         { ...stranded("done", "succeeded"), data: {} },
       ],
     });

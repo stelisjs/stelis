@@ -28,10 +28,7 @@ export function App() {
     kinds: ["event", "command"],
   });
   const eventCount = state.events.length;
-  const sessions = useSnapshot<{ sessions: SessionHealth[]; reopenable?: string[] }>(
-    "/api/sessions",
-    { sessions: [] },
-  );
+  const runs = useSnapshot<{ runs: SessionHealth[] }>("/api/runs", { runs: [] });
   const taskTypes = useSnapshot<{ taskTypes: string[] }>("/api/task-types", {
     taskTypes: [],
   });
@@ -92,8 +89,7 @@ export function App() {
         <RunList
           state={state}
           awaiting={awaiting}
-          sessions={sessions.value.sessions}
-          reopenable={sessions.value.reopenable ?? []}
+          sessions={runs.value.runs}
           filter={runFilter}
           onFilter={setRunFilter}
           onShowEvents={showEvents}

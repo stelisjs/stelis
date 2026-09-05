@@ -73,7 +73,7 @@ describe("integration: stelis start", () => {
     expect(await tables()).toEqual([]);
 
     const cli = await startCli();
-    // The log, and the table a task session's output is recorded in beside it.
+    // The log, and the table a run's output is recorded in beside it.
     expect(await tables()).toEqual(["events", "task_logs"]);
 
     const response = await fetch(`http://localhost:${cli.port}/api/health`);
@@ -157,7 +157,7 @@ describe("integration: stelis start", () => {
         env: { STELIS_URL: `http://localhost:${cli.port}` },
       });
 
-    test("prints what the session wrote, escape sequences included", async () => {
+    test("prints what the run wrote, escape sequences included", async () => {
       const cli = await startCli();
       await new TaskLogStore(pool).append("t-1", RECORDED);
 
@@ -182,9 +182,9 @@ describe("integration: stelis start", () => {
       const cli = await startCli();
 
       const run = await logs(["t-nothing"], cli);
-      // Not a failure: a task worked by a human has no session.
+      // Not a failure: a task worked by a human has no run.
       expect(run.code).toBe(0);
-      expect(run.output).toContain('No session output recorded for task "t-nothing"');
+      expect(run.output).toContain('No run output recorded for task "t-nothing"');
 
       await stopCli(cli);
     });

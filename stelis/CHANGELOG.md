@@ -15,10 +15,21 @@
   the server's own log, so a handler decides on the state a UI's `useProjection` shows.
 - `send(cmd, { await: true })` on both clients, `POST /api/commands?await=1`: resolves once
   the handler has returned or refused with `{ command, status, caused, reason? }`, `202
-  pending` when `timeoutMs` runs out or a pipeline handles the command.
+  pending` only when `timeoutMs` runs out.
 - `emitFromUi: false` in config: `POST /api/events` refuses a browser, naming `send`.
 - The `minimal` template's UI sends `RequestTick`, handled in `handlers/tickOnRequest.ts`;
   `useStelis()` returns `send` first. The README's contract is fold the log, send commands.
+- **Breaking:** `definePipeline`, `PipelineRouter` and the `xstate` dependency are gone.
+  A pipeline was the heavyweight answer to a command; a workflow or a handler is now the
+  only reaction model. `config.ts` refuses a `pipelines` key by name. Every envelope,
+  dispatch-metadata and CLI field named `pipelineId` is now `workflowId`. The dashboard
+  loses its pipelines tab and a run row its pipeline column.
+- **Breaking:** `sessionConfig` and `SessionHost` are gone, along with `stelis.TaskReleased`
+  and the `released` task status they produced. Give a task session's work to a workflow
+  step's `execute` instead, with `config.tasks` still dispatched from a handler or workflow.
+  `GET /api/sessions` and `POST /api/sessions/:taskId/reopen` are now `GET /api/runs` and
+  `POST /api/runs/:taskId/reopen`, listing every run with a terminal; the terminal WebSocket
+  moves to `/api/runs/:taskId/terminal`. `config.ts` refuses a `sessionConfig` key by name.
 
 ## 0.1.1
 

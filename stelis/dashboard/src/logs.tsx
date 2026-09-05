@@ -1,10 +1,10 @@
-// The logs panel: every task session that recorded anything, newest first, and the
-// log itself as text when a row is opened.
+// The logs panel: every run that recorded anything, newest first, and the log
+// itself as text when a row is opened.
 //
 // Its list comes from `GET /api/logs` rather than from the folded task state,
-// which is what makes it the place to look when nothing else can show a session:
-// a task whose claim was released has no session on the board and no terminal in
-// memory, but its log is still in Postgres.
+// which is what makes it the place to look once a run's terminal is gone: a
+// restart, or the finished-run cap, drops it from memory, but its log is still
+// in Postgres.
 //
 // Text, not a terminal: terminals are live things to type into, and the runs tab
 // is where those are.
@@ -124,7 +124,7 @@ export function Logs({ state, filter, onFilter }: LogsProps) {
       {rows.length === 0 && (
         <p>
           {query === ""
-            ? "No task session has recorded any output yet."
+            ? "No run has recorded any output yet."
             : `No recorded log has a task id matching "${query}".`}
         </p>
       )}

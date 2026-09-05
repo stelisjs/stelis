@@ -15,7 +15,6 @@ import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
 import type { CronDef } from "../runs/cron-host.js";
 import { parseCron } from "../runs/cron-schedule.js";
-import type { SessionConfig, SessionTask } from "../runs/session-host.js";
 import type { UiEntry } from "../ui-host/ui-host.js";
 
 // The port `stelis start` serves the API on when a project omits `port`.
@@ -37,9 +36,6 @@ export interface StelisConfig {
   // entry's runs appear under, so a key shares the namespace of `tasks` without
   // reusing any of its names.
   crons?: Record<string, CronDef>;
-  // Which task types get a task session when they are dispatched, and where each
-  // one runs.
-  sessionConfig?: SessionConfig[];
   // The UIs `stelis start` serves, each on its own port. The dashboard is one of
   // these and nothing more: `{ port: 1235, entrypoint: "stelisjs/dashboard" }`.
   ui?: UiEntry[];
@@ -63,8 +59,6 @@ const portNumber = z
   .int()
   .min(0, { error: PORT_RANGE_ERROR })
   .max(65535, { error: PORT_RANGE_ERROR });
-
-const isFunction = (value: unknown): boolean => typeof value === "function";
 
 const configSchema = z.object({
   port: portNumber.default(DEFAULT_PORT),
@@ -102,56 +96,6 @@ const configSchema = z.object({
       }),
     )
     .default({}),
-  // No name per entry: the task type is what identifies one. Two entries claiming
-  // a type is refused, since a dispatched task of that type would resolve to either.
-  sessionConfig: z
-    .array(
-      z.object({
-        types: z
-          .array(z.string().min(1))
-          .min(1, { error: 'each entry in "sessionConfig" needs at least one task type.' }),
-        cwd: z.string().optional(),
-        maxConcurrent: z
-          .number()
-          .int()
-          .min(1, { error: '"maxConcurrent" must be a whole number of 1 or more.' })
-          .optional(),
-        // Required: what works a task is the project's own, and stelis has no
-        // command of its own to fall back on.
-        command: z.union(
-          [z.string().min(1), z.custom<(task: SessionTask) => string>(isFunction)],
-          {
-            error:
-              'each entry in "sessionConfig" takes one shell string in "command", or a ' +
-              "function of the task that returns one.",
-          },
-        ),
-        // Optional: how a finished run of this entry is reopened for a human.
-        reopen: z
-          .union([z.string().min(1), z.custom<(task: SessionTask) => string>(isFunction)], {
-            error:
-              '"reopen" in a "sessionConfig" entry takes one shell string, or a function ' +
-              "of the task that returns one.",
-          })
-          .optional(),
-      }),
-    )
-    .default([])
-    .check((ctx) => {
-      const seen = new Set<string>();
-      for (const entry of ctx.value) {
-        for (const type of entry.types) {
-          if (seen.has(type)) {
-            ctx.issues.push({
-              code: "custom",
-              message: `task type "${type}" is claimed by two entries in "sessionConfig".`,
-              input: ctx.value,
-            });
-          }
-          seen.add(type);
-        }
-      }
-    }),
   // Entrypoints are resolved when they are served, not here: an entry that points
   // nowhere costs that UI its port, not the boot.
   ui: z
@@ -252,9 +196,7 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
   }
 
   // A cron entry's key is the task type its runs appear under, so it lives in
-  // the same namespace as `tasks`, and a type is worked by one rule: its
-  // script, never also a task session.
-  const sessionTypes = new Set(resolved.sessionConfig.flatMap((entry) => entry.types));
+  // the same namespace as `tasks`.
   for (const type of Object.keys(resolved.crons)) {
     if (isReservedTaskType(type)) {
       throw new ConfigError(
@@ -267,13 +209,6 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
       throw new ConfigError(
         `Cron "${type}" in config at "${configPath}" reuses a task type declared in ` +
           `\`tasks\`. A cron entry's key is the task type its runs appear under; ` +
-          `rename one of the two.`,
-      );
-    }
-    if (sessionTypes.has(type)) {
-      throw new ConfigError(
-        `Cron "${type}" in config at "${configPath}" is also claimed by a ` +
-          `"sessionConfig" entry. A cron run is worked by its script alone; ` +
           `rename one of the two.`,
       );
     }
@@ -429,6 +364,9 @@ const REMOVED_CONFIG_KEYS: Record<string, string> = {
   pipelines:
     "Pipelines are removed. Use `workflows` for steps as plain code, or `handlers` " +
     "for a command with no instance.",
+  sessionConfig:
+    "`sessionConfig` is removed. Give the task its own workflow step instead: an " +
+    "`execute` whose `command` claims and works it.",
 };
 
 function assertNoRemovedKeys(config: object, configPath: string): void {

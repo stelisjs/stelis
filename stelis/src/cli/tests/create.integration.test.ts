@@ -189,11 +189,11 @@ test(
     });
     expect(claimed.claimedBy).toBe(`step:${claimed.taskId}`);
 
-    const { sessions } = (await (await get(`${api}/api/sessions`)).json()) as {
-      sessions: { taskId: string; taskType: string; status: string }[];
+    const { runs } = (await (await get(`${api}/api/runs`)).json()) as {
+      runs: { taskId: string; taskType: string; status: string }[];
     };
     // Filtered: the snapshot also carries any `tick` cron runs that have fired.
-    expect(sessions.filter((session) => session.taskType === WORKFLOW_STEP_TASK_TYPE)).toEqual([
+    expect(runs.filter((run) => run.taskType === WORKFLOW_STEP_TASK_TYPE)).toEqual([
       expect.objectContaining({
         taskId: claimed.taskId,
         taskType: WORKFLOW_STEP_TASK_TYPE,

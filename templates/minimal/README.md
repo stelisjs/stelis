@@ -120,8 +120,8 @@ without it.
   note completes against the same story too. It is a pure function of the log, which is
   what lets `ui/notes/tests/projection.test.ts` hand it events and assert on the state.
   `pnpm test` runs it, and needs neither the server nor a browser.
-- `ui/notes/App.tsx`: the projection, rendered, and one write: `send`. Sessions are not in the log, so
-  `useSessions` polls `GET /api/sessions`, and a session outlives its task, which is why
-  a finished note still has a terminal to read.
+- `ui/notes/App.tsx`: the projection, rendered, and one write: `send`. A run is not in the
+  log, so `useRuns` polls `GET /api/runs`, and a run outlives its task, which is why a
+  finished note still has a terminal to read.
 - `ui/notes/main.tsx`: under `stelis start` the server URL is injected; standalone
   `vite` reads `VITE_STELIS_URL` (default http://localhost:1234).

@@ -18,7 +18,7 @@ import {
 
 /**
  * Where a script sends its requests: `STELIS_URL` first, which is injected into
- * every cron script and task session, then the port the project's own config serves on,
+ * every cron script and workflow step, then the port the project's own config serves on,
  * then the default. The same order `stelis` itself resolves in, minus the flag.
  */
 export async function resolveStelisUrl(cwd = process.cwd()): Promise<string> {

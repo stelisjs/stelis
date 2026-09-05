@@ -72,7 +72,7 @@ describe("append", () => {
 });
 
 describe("read", () => {
-  test("is empty for a task no session ran for", async () => {
+  test("is empty for a task no run wrote for", async () => {
     expect(await store.read("never-worked")).toEqual([]);
   });
 });

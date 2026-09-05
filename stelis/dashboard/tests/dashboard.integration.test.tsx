@@ -30,7 +30,7 @@ import {
 } from "../../src/server/server.js";
 import type { CronHealth } from "../../src/runs/cron-host.js";
 import { TaskLogStore } from "../../src/logs/task-log-store.js";
-import type { SessionHealth } from "../../src/runs/session-host.js";
+import type { SessionHealth } from "../../src/runs/terminal.js";
 import { TaskBoard } from "../../src/tasks/task-board.js";
 import { TaskService } from "../../src/tasks/task-service.js";
 import { task } from "../../src/tasks/task.js";
@@ -107,8 +107,7 @@ beforeEach(async () => {
   installRuntime({ log, registry: taskRegistry });
 });
 
-// A session host with one task session, so the tasks tab has a terminal to
-// render.
+// A terminal host with one run, so the tasks tab has a terminal to render.
 class StubSessions implements SessionTerminals {
   #health: SessionHealth[] = [];
 
@@ -138,9 +137,6 @@ class StubSessions implements SessionTerminals {
 class StubReopens implements SessionReopens {
   reopened: string[] = [];
 
-  reopenableTypes() {
-    return ["rebase"];
-  }
   reopen(taskId: string) {
     this.reopened.push(taskId);
     return undefined;
@@ -299,9 +295,9 @@ test("a run's row counts the events it appended and opens the log on them", asyn
   await fetch(`${base}/api/tasks/claim`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
+    body: JSON.stringify({ taskId, origin: `step:${taskId}` }),
   });
-  // What `emit` sends from a script the session spawned.
+  // What `emit` sends from a script the step spawned.
   const appended = await fetch(`${base}/api/events`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -418,7 +414,7 @@ test("a task row opens into its details, and a scheduled type runs from there", 
   expect(crons.triggered).toEqual(["groom"]);
 });
 
-test("an expanded task row carries the terminal of the session working it", async () => {
+test("an expanded task row carries the terminal of the run working it", async () => {
   await startStelis();
   const taskId = await dispatchRebase();
   sessions.hosting(taskId);
@@ -427,7 +423,7 @@ test("an expanded task row carries the terminal of the session working it", asyn
   await fetch(`${base}/api/tasks/claim`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
+    body: JSON.stringify({ taskId, origin: `step:${taskId}` }),
   });
   await show(node, "runs");
   await waitFor(() => find(node, `run-row-${taskId}`) !== null);
@@ -436,17 +432,17 @@ test("an expanded task row carries the terminal of the session working it", asyn
   // The snapshot is polled, so the terminal appears a beat after the row opens.
   await waitFor(() => find(node, `session-${taskId}`) !== null);
   expect(text(node, `session-${taskId}`)).toContain("running");
-  expect(text(node, "claimed-by")).toContain(`session:${taskId}`);
+  expect(text(node, "claimed-by")).toContain(`step:${taskId}`);
   // Through `SessionTerminal` from the package, connected to the real endpoint:
-  // what the row shows is the session's own scrollback.
+  // what the row shows is the run's own scrollback.
   await waitFor(() => rendered(node, `terminal-${taskId}`).includes("working…"));
   // The terminal is right here, so there is nowhere else to send a reader.
   expect(find(node, "task-session")).toBeNull();
 });
 
-// The session is gone, dropped from the host or lost with a restart, and the
+// The run is gone, dropped from the host or lost with a restart, and the
 // row still has to be able to show what it wrote.
-test("a task whose session is gone shows the log the session recorded", async () => {
+test("a task whose run is gone shows the log it recorded", async () => {
   await startStelis();
   const taskId = await dispatchRebase();
   await taskLogs.append(taskId, ["\x1b[2m$ claude\x1b[0m\r\n", "rebased and pushed\r\n"]);
@@ -455,7 +451,7 @@ test("a task whose session is gone shows the log the session recorded", async ()
   await fetch(`${base}/api/tasks/claim`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
+    body: JSON.stringify({ taskId, origin: `step:${taskId}` }),
   });
   await show(node, "runs");
   await waitFor(() => find(node, `run-row-${taskId}`) !== null);
@@ -467,30 +463,6 @@ test("a task whose session is gone shows the log the session recorded", async ()
   expect(text(node, `log-text-${taskId}`)).toBe("$ claude\nrebased and pushed\n");
   expect(find(node, `session-${taskId}`)).toBeNull();
   expect(find(node, `terminal-${taskId}`)).toBeNull();
-});
-
-test("a finished run of a reopenable type offers reopen, and the click reaches the host", async () => {
-  await startStelis();
-  const taskId = await dispatchRebase();
-  await taskLogs.append(taskId, ["$ claude --session-id …\r\n"]);
-  const node = await openDashboard();
-
-  await fetch(`${base}/api/tasks/claim`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
-  });
-  await taskService.succeed(taskId, { onto: "main" });
-  await show(node, "runs");
-  await waitFor(() => text(node, `run-row-${taskId}`).includes("succeeded"));
-  await click(find(node, `run-row-${taskId}`));
-
-  // The button waits on the polled snapshot's `reopenable`, like the terminal
-  // waits on its sessions.
-  await waitFor(() => find(node, `reopen-${taskId}`) !== null);
-  await click(find(node, `reopen-${taskId}`));
-  await waitFor(() => reopens.reopened.length > 0);
-  expect(reopens.reopened).toEqual([taskId]);
 });
 
 // A workflow step's reopenability rides on its run's own flag, not on the
@@ -524,8 +496,9 @@ test("a finished run whose snapshot entry is reopenable offers reopen", async ()
   expect(reopens.reopened).toEqual([taskId]);
 });
 
-// The tab exists because a task row cannot always show a log: a released claim
-// leaves the task with no session origin at all, and the log is still there.
+// The tab exists because a task row cannot always show a log: a run pruned
+// from memory leaves the task with no terminal at all, and the log is still
+// there.
 test("the logs tab lists recorded logs, filters them by task id, and opens one", async () => {
   await startStelis();
   const taskId = await dispatchRebase();
@@ -552,8 +525,8 @@ test("the logs tab lists recorded logs, filters them by task id, and opens one",
   expect(find(node, `terminal-${taskId}`)).toBeNull();
 });
 
-// The way in from the work itself: a task worked by a session links to its log.
-test("a task claimed by a session links to the logs tab, filtered to it", async () => {
+// The way in from the work itself: a task worked by a step links to its log.
+test("a task claimed by a step links to the logs tab, filtered to it", async () => {
   await startStelis();
   const taskId = await dispatchRebase();
   await taskLogs.append(taskId, ["rebased and pushed\r\n"]);
@@ -562,7 +535,7 @@ test("a task claimed by a session links to the logs tab, filtered to it", async 
   await fetch(`${base}/api/tasks/claim`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ taskId, origin: `session:${taskId}` }),
+    body: JSON.stringify({ taskId, origin: `step:${taskId}` }),
   });
   await show(node, "runs");
   await waitFor(() => find(node, `run-row-${taskId}`) !== null);

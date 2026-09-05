@@ -20,9 +20,9 @@ import {
   type SessionReopens,
   type SessionTerminals,
 } from "../server.js";
-import type { ReopenRefusal } from "../../runs/session-host.js";
+import type { ReopenRefusal } from "../../runs/terminal.js";
 
-// A session host with one terminal, recording everything the endpoint forwards.
+// A terminal host with one run, recording everything the endpoint forwards.
 class StubSessions implements SessionTerminals {
   inputs: string[] = [];
   resizes: { cols: number; rows: number }[] = [];
@@ -78,7 +78,7 @@ afterEach(async () => {
 });
 
 const wsBase = () => base.replace(/^http/, "ws");
-const sessionUrl = () => `${wsBase()}/api/sessions/task-1/terminal`;
+const sessionUrl = () => `${wsBase()}/api/runs/task-1/terminal`;
 
 // Collects everything the socket receives into one string.
 function record(socket: WebSocket): () => string {
@@ -97,21 +97,20 @@ const until = async (done: () => boolean): Promise<void> => {
   }
 };
 
-describe("GET /api/sessions", () => {
-  test("serves the session host's snapshot", async () => {
-    const response = await fetch(`${base}/api/sessions`);
+describe("GET /api/runs", () => {
+  test("serves the muxed hosts' snapshot", async () => {
+    const response = await fetch(`${base}/api/runs`);
     expect(await response.json()).toEqual({
-      sessions: [{ taskId: "task-1", taskType: "implement", status: "running" }],
-      reopenable: [],
+      runs: [{ taskId: "task-1", taskType: "implement", status: "running" }],
     });
   });
 
-  test("is an empty list when the server was composed without a session host", async () => {
+  test("is an empty list when the server was composed without a terminal host", async () => {
     const bare = createStelisServer(services);
     const barePort = await bare.listen(0);
     try {
-      const response = await fetch(`http://127.0.0.1:${barePort}/api/sessions`);
-      expect(await response.json()).toEqual({ sessions: [], reopenable: [] });
+      const response = await fetch(`http://127.0.0.1:${barePort}/api/runs`);
+      expect(await response.json()).toEqual({ runs: [] });
     } finally {
       await bare.close();
     }
@@ -124,9 +123,6 @@ class StubReopens implements SessionReopens {
   reopened: string[] = [];
   refusal: ReopenRefusal | undefined;
 
-  reopenableTypes() {
-    return ["implement"];
-  }
   reopen(taskId: string) {
     if (this.refusal !== undefined) return this.refusal;
     this.reopened.push(taskId);
@@ -134,7 +130,7 @@ class StubReopens implements SessionReopens {
   }
 }
 
-describe("POST /api/sessions/:taskId/reopen", () => {
+describe("POST /api/runs/:taskId/reopen", () => {
   let reopens: StubReopens;
   let reopenBase: string;
   let reopenServer: StelisServer;
@@ -150,12 +146,7 @@ describe("POST /api/sessions/:taskId/reopen", () => {
   });
 
   const reopen = (taskId = "task-1") =>
-    fetch(`${reopenBase}/api/sessions/${taskId}/reopen`, { method: "POST" });
-
-  test("lists the reopenable task types beside the snapshot", async () => {
-    const response = await fetch(`${reopenBase}/api/sessions`);
-    expect(await response.json()).toMatchObject({ reopenable: ["implement"] });
-  });
+    fetch(`${reopenBase}/api/runs/${taskId}/reopen`, { method: "POST" });
 
   test("201 hands the task id to the host", async () => {
     const response = await reopen();
@@ -177,7 +168,7 @@ describe("POST /api/sessions/:taskId/reopen", () => {
   });
 
   test("404s when the server was composed without the reopen seam", async () => {
-    const response = await fetch(`${base}/api/sessions/task-1/reopen`, { method: "POST" });
+    const response = await fetch(`${base}/api/runs/task-1/reopen`, { method: "POST" });
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ error: { code: "not_reopenable" } });
   });
@@ -223,8 +214,8 @@ describe("the terminal WebSocket", () => {
     expect(stub.listeners.size).toBe(0);
   });
 
-  test("answers 404 for a task with no session", async () => {
-    const socket = new WebSocket(`${wsBase()}/api/sessions/task-99/terminal`, {
+  test("answers 404 for a task with no run", async () => {
+    const socket = new WebSocket(`${wsBase()}/api/runs/task-99/terminal`, {
       origin: "http://localhost:1235",
     });
     const [error] = (await once(socket, "error")) as [Error];

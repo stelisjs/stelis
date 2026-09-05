@@ -1,6 +1,6 @@
 // Where a cron script lives: one schedule per `config.crons` entry, and one PTY
 // per tick running the entry's script, supervised until it exits and streamed
-// to the dashboard the way a task session is. One tick, one run, one terminal.
+// to the dashboard the way a workflow step is. One tick, one run, one terminal.
 //
 // The whole run lifecycle is host-driven: the tick dispatches, the spawn
 // claims, and the script's exit code reports the outcome: 0 succeeds, anything
@@ -10,7 +10,7 @@
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
 import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
-import type { SessionHealth } from "./session-host.js";
+import type { SessionHealth } from "./terminal.js";
 import { isTerminal, type TaskState } from "../tasks/task-fold.js";
 import { parseCron, type CronSchedule } from "./cron-schedule.js";
 

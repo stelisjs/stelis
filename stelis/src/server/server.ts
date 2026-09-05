@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { EventLog } from "../event-store/event-log.js";
 import type { TaskLogSummary } from "../logs/task-log-store.js";
 import type { CronHealth } from "../runs/cron-host.js";
-import type { ReopenRefusal, SessionHealth } from "../runs/session-host.js";
+import type { ReopenRefusal, SessionHealth } from "../runs/terminal.js";
 import {
   CompletionValidationError,
   HttpError,
@@ -202,7 +202,7 @@ const terminalMessage = z.union([
 ]);
 
 // What the terminal endpoint needs of a PTY host: one terminal per name, the
-// task id the session host addresses its own by.
+// task id a run is claimed under.
 export interface TerminalHost {
   has(name: string): boolean;
   scrollback(name: string): readonly string[];
@@ -215,12 +215,10 @@ export interface SessionTerminals extends TerminalHost {
   snapshot(): SessionHealth[];
 }
 
-// What the reopen endpoint needs of the hosts that can reopen a run: which task
-// types declare a `reopen` command, and starting one. Its own seam rather than
-// part of `SessionTerminals`: the terminal mux speaks for cron scripts too, and
-// a cron run has no reopen.
+// What the reopen endpoint needs: starting the step host's kept `reopen`
+// command for a run. Its own seam rather than part of `SessionTerminals`: the
+// terminal mux speaks for cron scripts too, and a cron run has no reopen.
 export interface SessionReopens {
-  reopenableTypes(): readonly string[];
   reopen(taskId: string): ReopenRefusal | undefined;
 }
 
@@ -249,16 +247,16 @@ export interface StelisServerOptions {
   // `false` refuses `POST /api/events` from a browser. Defaults to `true`.
   emitFromUi?: boolean;
   taskService: TaskService;
-  // The session host, when this server has one; only `stelis start` composes
-  // one. The wire contract the terminal endpoint needs, not the class, so a test
-  // can stand in for it.
+  // The muxed cron and step hosts, when this server has them; only `stelis
+  // start` composes one. The wire contract the terminal endpoint needs, not the
+  // class, so a test can stand in for it.
   sessions?: SessionTerminals;
-  // The reopen seam over the session and workflow-step hosts, apart from the
-  // mux above because that mux cannot reopen.
+  // The reopen seam over the workflow-step host, apart from the mux above
+  // because that mux cannot reopen.
   reopens?: SessionReopens;
   // The cron host, likewise only composed by `stelis start`.
   crons?: CronSchedules;
-  // Where the sessions' output was recorded, likewise. Without one the log
+  // Where a run's output was recorded, likewise. Without one the log
   // endpoints answer with nothing recorded rather than 404: a UI asks the same
   // question either way.
   taskLogs?: TaskLogReads;
@@ -572,21 +570,17 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   app.get("/api/events/stream", stream);
 
-  // One entry per session this process has spawned, live and finished alike.
-  // Session state lives in the host's memory, like a workflow instance's; a
+  // One entry per run this process has spawned, live and finished alike.
+  // Run state lives in the host's memory, like a workflow instance's; a
   // server composed without one answers with an empty list, not a 404.
-  // `reopenable` is per task type, not per session: a run stays reopenable
-  // after its session is pruned.
-  app.get("/api/sessions", (_req, res) => {
-    res.json({
-      sessions: sessions?.snapshot() ?? [],
-      reopenable: reopens?.reopenableTypes() ?? [],
-    });
+  // `reopenable` is per run, from the step host's kept ones.
+  app.get("/api/runs", (_req, res) => {
+    res.json({ runs: sessions?.snapshot() ?? [] });
   });
 
-  // 201 and done: the session lands in `GET /api/sessions` and its terminal on
-  // the socket, which is where the caller looks either way.
-  app.post("/api/sessions/:taskId/reopen", (req, res) => {
+  // 201 and done: the run lands in `GET /api/runs` and its terminal on the
+  // socket, which is where the caller looks either way.
+  app.post("/api/runs/:taskId/reopen", (req, res) => {
     const taskId = req.params.taskId;
     const refusal = reopens === undefined ? "not-declared" : reopens.reopen(taskId);
     if (refusal !== undefined) throw refusedReopen(refusal);
@@ -720,11 +714,11 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({ logs: (await taskLogs?.index(taskId)) ?? [] });
   });
 
-  // Everything the session working this task wrote, in the chunks it was written
-  // in. Served per task because it outlives the session: after a restart the PTY
+  // Everything the run working this task wrote, in the chunks it was written
+  // in. Served per task because it outlives the run: after a restart the PTY
   // and its scrollback are gone, and this is what is left of them. Output still
-  // buffered in the recorder is not here yet. A read racing a live session trails
-  // it by a flush, and that session has a terminal to watch instead.
+  // buffered in the recorder is not here yet. A read racing a live run trails
+  // it by a flush, and that run has a terminal to watch instead.
   app.get("/api/tasks/:id/logs", async (req, res) => {
     res.json({ chunks: (await taskLogs?.read(taskIdParam(req))) ?? [] });
   });
@@ -760,7 +754,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   const server = createServer(app);
 
-  // The session host's terminals. A real PTY reachable over HTTP is arbitrary
+  // The cron and step hosts' terminals. A real PTY reachable over HTTP is arbitrary
   // command execution as whoever ran `stelis start`, and a WebSocket upgrade is
   // not subject to CORS, since `allowLoopbackOrigins` is express middleware and never
   // runs for one, so the origin is checked here, before the socket is accepted.
@@ -782,8 +776,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   });
 
   // Scrollback first, then live output; the client sends keystrokes and its
-  // size back as JSON. The socket outlives the session's process: what an exited
-  // session wrote stays readable on it.
+  // size back as JSON. The socket outlives the run's process: what an exited
+  // run wrote stays readable on it.
   function attachTerminal(ws: WebSocket, name: string, host: TerminalHost): void {
     for (const chunk of host.scrollback(name)) ws.send(chunk);
     // No backpressure: a slow client buffers in ws. Drop it via bufferedAmount
@@ -845,8 +839,8 @@ function refuseUpgrade(socket: Duplex, statusLine: string): void {
   socket.destroy();
 }
 
-// Which session's terminal an upgrade addresses.
-const TERMINAL_PATH = /^\/api\/sessions\/([^/?#]+)\/terminal$/;
+// Which run's terminal an upgrade addresses.
+const TERMINAL_PATH = /^\/api\/runs\/([^/?#]+)\/terminal$/;
 
 function terminalTaskId(url: string): string | undefined {
   const match = TERMINAL_PATH.exec(url);
@@ -873,7 +867,7 @@ function refusedReopen(refusal: ReopenRefusal): HttpError {
     case "already-open":
       return new HttpError(409, "terminal_open", "This run's terminal is already open.");
     case "unavailable":
-      return new HttpError(503, "shutting_down", "The session host is shutting down.");
+      return new HttpError(503, "shutting_down", "The step host is shutting down.");
   }
 }
 

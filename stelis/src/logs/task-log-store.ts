@@ -1,4 +1,4 @@
-// Where a task session's output outlives the session: the `task_logs` table.
+// Where a run's output outlives the process that hosted it: the `task_logs` table.
 //
 // Not the event log. Terminal output is not a fact anybody folds: no envelope,
 // no type, nothing a projection reacts to. So it is stored as diagnostics,
@@ -24,7 +24,7 @@ export interface TaskLogSummary {
 const INDEX_LIMIT = 200;
 
 /**
- * Reads and writes the recorded output of task sessions. Rows are ordered by the
+ * Reads and writes the recorded output of runs. Rows are ordered by the
  * `bigserial` the insert assigned: a task's chunks are appended by one recorder
  * one flush at a time, so insert order is the order they were written in.
  */

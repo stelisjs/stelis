@@ -1,5 +1,5 @@
 // Where a workflow step lives: one PTY per `execute` call, streamed to the
-// dashboard the way a task session is.
+// dashboard the way a cron run is.
 //
 // Host-driven like a cron run: the step dispatches and claims before it spawns.
 // Without a `result` schema the exit code is the outcome; with one, the process
@@ -14,7 +14,7 @@ import type { z } from "zod";
 import type { StepCommand, StepExecutor, StepRun, StepRunOptions } from "../tasks/workflow.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
-import type { ReopenRefusal, SessionHealth } from "./session-host.js";
+import type { ReopenRefusal, SessionHealth } from "./terminal.js";
 
 // The claim origin a step carries, so a dashboard can link the run to its
 // terminal and recorded log.

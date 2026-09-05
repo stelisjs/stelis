@@ -8,7 +8,7 @@ import {
 import { RequestTick } from "../../commands/commands.ts";
 import { initial, notes } from "./projection.ts";
 
-interface Session {
+interface Run {
   taskId: string;
   taskType: string;
   status: "running" | "exited";
@@ -16,24 +16,24 @@ interface Session {
   reopenable?: boolean;
 }
 
-interface Sessions {
-  sessions: Session[];
+interface Runs {
+  runs: Run[];
 }
 
-const noSessions: Sessions = { sessions: [] };
+const noRuns: Runs = { runs: [] };
 
-function useSessions(): Sessions {
+function useRuns(): Runs {
   const client = useStelisClient();
-  const [snapshot, setSnapshot] = useState<Sessions>(noSessions);
+  const [snapshot, setSnapshot] = useState<Runs>(noRuns);
 
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
       try {
-        const response = await fetch(`${client.url}/api/sessions`, {
+        const response = await fetch(`${client.url}/api/runs`, {
           signal: controller.signal,
         });
-        setSnapshot((await response.json()) as Sessions);
+        setSnapshot((await response.json()) as Runs);
       } catch {
         // Keep the last answer; the next poll is a second away.
       }
@@ -52,10 +52,10 @@ function useSessions(): Sessions {
 
 export function App() {
   const { state, catchingUp } = useProjection(notes, initial);
-  const { sessions } = useSessions();
+  const { runs } = useRuns();
   const { send } = useStelis();
   const [watching, setWatching] = useState<string>();
-  const watched = sessions.find((session) => session.taskId === watching);
+  const watched = runs.find((run) => run.taskId === watching);
 
   return (
     <main>
@@ -64,13 +64,13 @@ export function App() {
       {catchingUp ? <p>Catching up…</p> : null}
       <ul>
         {state.notes.map((note) => {
-          const session = sessions.find((entry) => entry.taskId === note.taskId);
+          const run = runs.find((entry) => entry.taskId === note.taskId);
           return (
             <li key={note.id}>
               tick {note.n}: {note.line ?? "waiting for a worker"}
-              {session !== undefined ? (
-                <button onClick={() => setWatching(session.taskId)}>
-                  terminal ({session.status})
+              {run !== undefined ? (
+                <button onClick={() => setWatching(run.taskId)}>
+                  terminal ({run.status})
                 </button>
               ) : null}
             </li>
@@ -79,7 +79,7 @@ export function App() {
       </ul>
       {watched !== undefined ? (
         <TerminalPopup
-          session={watched}
+          run={watched}
           reopenable={watched.reopenable === true}
           onClose={() => setWatching(undefined)}
         />
@@ -89,11 +89,11 @@ export function App() {
 }
 
 function TerminalPopup({
-  session,
+  run,
   reopenable,
   onClose,
 }: {
-  session: Session;
+  run: Run;
   reopenable: boolean;
   onClose(): void;
 }) {
@@ -108,7 +108,7 @@ function TerminalPopup({
   // The poll is what brings the terminal back up, a second later, with the
   // resumed conversation in it.
   const reopen = async () => {
-    const path = `/api/sessions/${encodeURIComponent(session.taskId)}/reopen`;
+    const path = `/api/runs/${encodeURIComponent(run.taskId)}/reopen`;
     try {
       const response = await fetch(`${client.url}${path}`, { method: "POST" });
       setError(response.ok ? undefined : `reopen refused: ${response.status}`);
@@ -120,14 +120,14 @@ function TerminalPopup({
   return (
     <dialog ref={dialog} onClose={onClose}>
       <header>
-        session for {session.taskId}: {session.status}
-        {session.status === "exited" && reopenable ? (
+        run {run.taskId}: {run.status}
+        {run.status === "exited" && reopenable ? (
           <button onClick={() => void reopen()}>reopen session</button>
         ) : null}
         <button onClick={() => dialog.current?.close()}>close</button>
         {error !== undefined ? <span>{error}</span> : null}
       </header>
-      <SessionTerminal taskId={session.taskId} running={session.status === "running"} />
+      <SessionTerminal taskId={run.taskId} running={run.status === "running"} />
     </dialog>
   );
 }

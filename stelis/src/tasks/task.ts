@@ -28,8 +28,8 @@ export interface TaskSpec<Input extends z.ZodObject = z.ZodObject> {
   // their own session anything. Optional, and left out it stays absent: nothing
   // stands in for it. Not every task is worked by an agent that has to be told
   // what to do in prose: for one whose type and input say it, the prompt would be
-  // a restatement, and a `sessionConfig` command that carries its own instructions
-  // needs none either.
+  // a restatement, and a workflow step's `command` that carries its own
+  // instructions needs none either.
   prompt?: PromptRenderer<z.output<Input>>;
 }
 

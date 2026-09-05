@@ -1,7 +1,7 @@
 // What stands between a PTY and the `task_logs` table: a buffer that coalesces
 // output and flushes it on a timer.
 //
-// A session writes in whatever chunks its program happens to produce, a
+// A run writes in whatever chunks its program happens to produce, a
 // keystroke's echo or a spinner frame, which is one insert per few bytes if each
 // goes straight to Postgres. Buffering makes a flush a row instead, and keeps the
 // data path synchronous: recording is a push onto an array, so storing a log
@@ -16,7 +16,7 @@ export interface TaskLogRecorderOptions {
   // How long buffered output waits for company before it is written.
   flushMs?: number;
   // Buffered bytes that flush immediately rather than waiting out the interval, so
-  // a session producing a lot of output writes in steady batches.
+  // a run producing a lot of output writes in steady batches.
   flushBytes?: number;
   // The ceiling on what is held in memory. Reached only when flushes are not
   // draining, against an unreachable database, and then the oldest output is dropped:
@@ -30,9 +30,9 @@ const DEFAULT_FLUSH_BYTES = 64 * 1024;
 const DEFAULT_MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
 
 /**
- * Records task session output for later reading. Nothing here throws or rejects
+ * Records a run's output for later reading. Nothing here throws or rejects
  * into its caller: a failed write is warned about and dropped, because a log that
- * cannot be stored is a worse thing to fail a session over than to lose.
+ * cannot be stored is a worse thing to fail a run over than to lose.
  */
 export class TaskLogRecorder {
   readonly #store: TaskLogSink;
@@ -84,13 +84,13 @@ export class TaskLogRecorder {
     this.#writing = this.#writing
       .then(() => this.#drain())
       .catch((err: unknown) => {
-        this.#warn(`Recording session output failed unexpectedly: ${reason(err)}`);
+        this.#warn(`Recording run output failed unexpectedly: ${reason(err)}`);
       });
     await this.#writing;
   }
 
   // Stops recording and writes what is left. After this a `record` is a no-op: the
-  // sessions are down, and the pool this writes through is about to close.
+  // runs are down, and the pool this writes through is about to close.
   async close(): Promise<void> {
     this.#closed = true;
     await this.flush();

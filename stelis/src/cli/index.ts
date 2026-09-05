@@ -145,7 +145,7 @@ program
 
 program
   .command("logs")
-  .description("print what the task session working a task wrote")
+  .description("print what the run working a task wrote")
   .usage("<task-id> [--plain]")
   .argument("[task-id]", "the task whose session output to print")
   .option("--plain", "strip the escape sequences, for a pipe or a file")

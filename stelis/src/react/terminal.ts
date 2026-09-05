@@ -12,7 +12,7 @@ import { useStelisClient } from "./provider.js";
 
 export interface TerminalProps {
   // A live PTY takes keystrokes; a dead one's scrollback stays readable.
-  // Liveness is `GET /api/sessions`; a UI that does not read it gets a terminal
+  // Liveness is `GET /api/runs`; a UI that does not read it gets a terminal
   // that accepts input the server drops.
   running?: boolean;
   // False hides the terminal without unmounting it, which is how scrollback
@@ -28,20 +28,20 @@ export interface SessionTerminalProps extends TerminalProps {
 }
 
 /**
- * The terminal of the task session working a task, what `claimedBy` names as
- * `session:<taskId>`. Renders nothing until xterm has loaded, and stays readable
- * after the session exits.
+ * The terminal of the run working a task, what `claimedBy` names as
+ * `cron:<taskId>` or `step:<taskId>`. Renders nothing until xterm has loaded,
+ * and stays readable after the run exits.
  */
 export function SessionTerminal({ taskId, ...props }: SessionTerminalProps) {
   return createElement(TerminalPane, {
     ...props,
-    path: `/api/sessions/${encodeURIComponent(taskId)}/terminal`,
+    path: `/api/runs/${encodeURIComponent(taskId)}/terminal`,
     name: taskId,
   });
 }
 
 interface TerminalPaneProps extends TerminalProps {
-  // The WebSocket path, e.g. `/api/sessions/t-91/terminal`.
+  // The WebSocket path, e.g. `/api/runs/t-91/terminal`.
   path: string;
   // What the terminal addresses, for the default test id.
   name: string;

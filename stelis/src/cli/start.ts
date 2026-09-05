@@ -17,21 +17,13 @@ import { buildEventRegistry, type EventRegistry } from "../event-store/event.js"
 import { TaskLogRecorder } from "../logs/task-log-recorder.js";
 import { TaskLogStore } from "../logs/task-log-store.js";
 import { PtyError } from "../runs/pty-terminal.js";
-import { SessionHost, type SessionConfig } from "../runs/session-host.js";
 import { stepOrigin, WorkflowStepHost } from "../runs/workflow-step-host.js";
 import { WorkflowRouter } from "../tasks/workflow-router.js";
 import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../tasks/runtime.js";
 import { createStelisServer } from "../server/server.js";
 import { combineTerminals } from "../server/terminal-mux.js";
-import {
-  stelisEvents,
-  TaskClaimed,
-  TaskDispatched,
-  TaskFailed,
-  TaskReleased,
-  TaskSucceeded,
-} from "../stelisEvents.js";
+import { stelisEvents, TaskClaimed, TaskDispatched, TaskFailed, TaskSucceeded } from "../stelisEvents.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
@@ -73,13 +65,13 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     const store = new EventStore(pool);
     await ensureSchemaOrExplain(store, config.db);
 
-    // Composed whatever the config declares: a project that ran sessions yesterday
+    // Composed whatever the config declares: a project that ran crons yesterday
     // and declares none today still has logs to read.
     const taskLogs = new TaskLogStore(pool);
     await ensureSchemaOrExplain(taskLogs, config.db);
     const taskLogRecorder = new TaskLogRecorder({ store: taskLogs, warn });
-    // Pushed before the session host, so the unwind flushes what a session wrote
-    // on its way down, and before the pool it writes through is closed.
+    // Pushed before the hosts that write through it, so the unwind flushes what
+    // a run wrote on its way down, and before the pool it writes through is closed.
     started.push(async () => await taskLogRecorder.close());
 
     // The append registry is the project's events *plus* Stelis's own: an append
@@ -166,31 +158,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       warn,
     });
 
-    // One PTY per dispatched task of a type `sessionConfig` declares. A release
-    // is a lifecycle event like any other, so it goes on the log from here.
-    const sessionHost = new SessionHost({
-      entries: config.sessionConfig,
-      projectRoot: cwd,
-      taskBoard,
-      taskPrompt: (taskId) => taskService.promptOf(taskId),
-      recordOutput: (taskId, chunk) => taskLogRecorder.record(taskId, chunk),
-      onRelease: async ({ taskId, reason: why }) => {
-        const task = taskBoard.get(taskId);
-        await log.append(TaskReleased.create({ taskId, reason: why }), {
-          origin: SYSTEM_ORIGIN,
-          taskId,
-          correlationId: task?.correlationId,
-          workflowId: task?.workflowId,
-        });
-      },
-      // The completion path an agent's `stelis fail` takes, so the task's own
-      // `onFail` event is what a workflow waiting on it receives.
-      onFail: async ({ taskId, reason: why }) => {
-        await taskService.fail(taskId, { reason: why });
-      },
-      warn,
-    });
-
     // Each tick of a `crons` entry is a whole run recorded from here: the tick
     // dispatches, the spawn claims, and the script's exit code is the outcome.
     const cronHost = new CronHost({
@@ -238,16 +205,10 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       workflowRouter,
       emitFromUi: config.emitFromUi,
       taskService,
-      sessions: combineTerminals([sessionHost, cronHost, stepHost]),
-      // Routed by what kind of run the id names: a step's `reopen` lives with
-      // the step host's kept run, a session's with its `sessionConfig` entry.
-      reopens: {
-        reopenableTypes: () => sessionHost.reopenableTypes(),
-        reopen: (taskId) =>
-          taskBoard.get(taskId)?.taskType === WORKFLOW_STEP_TASK_TYPE
-            ? stepHost.reopen(taskId)
-            : sessionHost.reopen(taskId),
-      },
+      sessions: combineTerminals([cronHost, stepHost]),
+      // A step's `reopen` lives with the step host's kept run; a cron run has
+      // none.
+      reopens: { reopen: (taskId) => stepHost.reopen(taskId) },
       crons: cronHost,
       taskLogs,
       taskTypes: [...Object.keys(config.tasks), ...Object.keys(config.crons)],
@@ -256,11 +217,9 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     const port = await listenOrExplain(server, config.port);
     started.push(async () => await server.close());
 
-    // Task sessions and the config-declared UIs start here, after the API is up
-    // and before the summary that lists their URLs. Pushed last, so the unwind
-    // takes them down before the log and server they talk to.
-    await ptyHostOrExplain(() => sessionHost.start(`http://localhost:${port}`));
-    started.push(async () => await sessionHost.stop());
+    // The config-declared UIs start here, after the API is up and before the
+    // summary that lists their URLs. Pushed last, so the unwind takes them down
+    // before the log and server they talk to.
     await ptyHostOrExplain(() => cronHost.start(`http://localhost:${port}`));
     started.push(async () => await cronHost.stop());
 
@@ -299,10 +258,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     throw err;
   }
 }
-
-// What Stelis's own appends from this process record as their origin, as the
-// services do for theirs.
-const SYSTEM_ORIGIN = "server";
 
 // Warnings from the fold, the router and the server: diagnostics a human running
 // the process should see, but which are nobody's failure to handle.
@@ -399,7 +354,6 @@ function printSummary(
   uis: readonly ServedUi[],
   taskBoard: TaskBoard,
   config: {
-    sessionConfig: readonly SessionConfig[];
     crons: Readonly<Record<string, CronDef>>;
     workflows: readonly WorkflowDef[];
     handlers: readonly HandlerDef[];
@@ -408,11 +362,6 @@ function printSummary(
   console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
   for (const ui of uis) {
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
-  }
-  if (config.sessionConfig.length > 0) {
-    console.log(
-      `sessions         ${config.sessionConfig.flatMap((entry) => entry.types).join(", ")}`,
-    );
   }
   const cronEntries = Object.entries(config.crons);
   if (cronEntries.length > 0) {

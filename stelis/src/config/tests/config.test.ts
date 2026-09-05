@@ -4,18 +4,10 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { event } from "../../event-store/event.js";
 import { task } from "../../tasks/task.js";
-import { ConfigError, DEFAULT_PORT, loadConfig, type SessionTask } from "../../index.js";
+import { ConfigError, DEFAULT_PORT, loadConfig } from "../../index.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
-
-const sessionTask = (input: Record<string, unknown>): SessionTask => ({
-  taskId: "t-1",
-  taskType: "review",
-  input,
-  correlationId: "corr",
-  prompt: "review it",
-});
 
 describe("loadConfig", () => {
   test("loads and validates a valid config on Node 24", async () => {
@@ -35,70 +27,24 @@ describe("loadConfig", () => {
     expect([...loaded.events.keys()]).toEqual(["OrderPlaced"]);
   });
 
-  test("defaults missing tasks, workflows and session entries", async () => {
+  test("defaults missing tasks and workflows", async () => {
     const loaded = await loadConfig(fixture("defaults"));
 
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.workflows).toEqual([]);
-    expect(loaded.config.sessionConfig).toEqual([]);
     expect(loaded.config.crons).toEqual({});
     expect(loaded.config.port).toBe(DEFAULT_PORT);
-  });
-
-  test("keeps session entries as declared, defaulting nothing per entry", async () => {
-    const loaded = await loadConfig(fixture("session-project"));
-
-    expect(loaded.config.sessionConfig).toMatchObject([
-      {
-        types: ["implement"],
-        cwd: "../the-repo",
-        maxConcurrent: 3,
-        command: "work-on --model opus",
-        reopen: "resume-work-on",
-      },
-      { types: ["write-docs"], command: "write-docs-for" },
-      { types: ["review"], command: expect.any(Function) },
-    ]);
-  });
-
-  test("keeps a session command written as a function of the task", async () => {
-    const loaded = await loadConfig(fixture("session-project"));
-
-    const { command } = loaded.config.sessionConfig[2]!;
-    expect(typeof command === "function" && command(sessionTask({ model: "opus" }))).toBe(
-      "review-with --model opus",
-    );
-  });
-
-  test("rejects a session command that is neither a string nor a function", async () => {
-    await expect(loadConfig(fixture("bad-session-command"))).rejects.toThrow(
-      /takes one shell string in "command", or a function of the task/,
-    );
-  });
-
-  // What works a task is the project's own: an entry that declares none names task
-  // types nothing will run.
-  test("rejects a session entry with no command", async () => {
-    await expect(loadConfig(fixture("missing-session-command"))).rejects.toThrow(
-      /takes one shell string in "command", or a function of the task/,
-    );
-  });
-
-  test("rejects a session reopen that is neither a string nor a function", async () => {
-    await expect(loadConfig(fixture("bad-session-reopen"))).rejects.toThrow(
-      /"reopen" in a "sessionConfig" entry takes one shell string, or a function/,
-    );
-  });
-
-  test("rejects a task type claimed by two session entries", async () => {
-    await expect(loadConfig(fixture("duplicate-session-type"))).rejects.toThrow(
-      /task type "review" is claimed by two entries in "sessionConfig"/,
-    );
   });
 
   test("rejects a config still declaring the removed `pipelines` key", async () => {
     await expect(loadConfig(fixture("removed-pipelines-key"))).rejects.toThrow(
       /declares "pipelines".*`workflows`.*`handlers`/s,
+    );
+  });
+
+  test("rejects a config still declaring the removed `sessionConfig` key", async () => {
+    await expect(loadConfig(fixture("removed-session-config-key"))).rejects.toThrow(
+      /declares "sessionConfig".*`execute`/s,
     );
   });
 
@@ -140,12 +86,6 @@ describe("loadConfig", () => {
   test("rejects a cron entry reusing a task type from `tasks`", async () => {
     await expect(loadConfig(fixture("cron-task-collision"))).rejects.toThrow(
       /Cron "review" .* reuses a task type declared in `tasks`/,
-    );
-  });
-
-  test("rejects a cron entry whose type a session entry claims", async () => {
-    await expect(loadConfig(fixture("cron-session-collision"))).rejects.toThrow(
-      /Cron "tick" .* also claimed by a "sessionConfig" entry/,
     );
   });
 
