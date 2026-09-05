@@ -1,11 +1,11 @@
 # stelis
 
 A general-purpose event-sourcing orchestration framework. One append-only log of
-events in Postgres, state machines that react to them by dispatching work, and a CLI
-(`stelis`) that external workers use to take that work and report back. A worker is an
+events in Postgres, handlers and workflows that react to them by dispatching work, and a
+CLI (`stelis`) that external workers use to take that work and report back. A worker is an
 agent session, a script, or a human.
 
-The core knows nothing about AI agents or GitHub. Events, tasks, pipelines and
+The core knows nothing about AI agents or GitHub. Events, tasks, workflows and
 projections are generic building blocks, and an agent session is one kind of external
 worker taking tasks off the board.
 
@@ -54,7 +54,6 @@ of a fact: a clock ticking, an upload landing, a worker reporting an outcome.
 | Participant         | Runs                           | Reads via             | Writes via                       |
 | ------------------- | ------------------------------ | --------------------- | -------------------------------- |
 | Handler / Workflow  | stelis process                 | `fold`                | `emit`, task dispatch            |
-| Pipeline            | stelis process                 | routed xstate events  | task dispatch → events           |
 | Agent (task worker) | external process               | generated prompt      | `stelis ask/success/fail` (HTTP) |
 | UI / Dashboard      | browser                        | `useProjection` (SSE) | `send()` (HTTP)                  |
 | Script              | external process               | `readEvents`          | `send()`, `emit()` (HTTP)        |
@@ -67,9 +66,9 @@ privileged access.
 
 ## Requirements
 
-- Node ≥ 24, enforced through `engines`. Config and pipelines are TypeScript loaded by
-  Node's native type stripping, so they must be erasable syntax. A plain `config.js`
-  works on any supported Node.
+- Node ≥ 24, enforced through `engines`. Config is TypeScript loaded by Node's native
+  type stripping, so it must be erasable syntax. A plain `config.js` works on any
+  supported Node.
 - Postgres. The templates ship a `docker-compose.yml` with one.
 
 ## What runs where
@@ -114,17 +113,12 @@ export default {
   commands, // record of command() definitions: each the trigger of exactly one handler
   tasks, // record of task() definitions: what may be dispatched
   handlers: [hideRecipe], // one decision and its emit per command
-  pipelines: [finishBranch],
-  workflows: [issueFlow], // imperative handlers whose awaited steps are runs
+  workflows: [issueFlow], // imperative handlers whose awaited steps are runs; maxConcurrent caps instances
   emitFromUi: false, // a browser writes through send() alone
   crons: {
     // key is the task type the runs appear under; the script is the whole worker
     refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
   },
-  sessionConfig: [
-    // which task types get a task session when they are dispatched, and where
-    { types: ["implement", "review"], cwd: "../the-repo", maxConcurrent: 3 },
-  ],
   ui: [
     { port: 1235, entrypoint: "stelisjs/dashboard" },
     { port: 1236, entrypoint: "./ui/issues" },
@@ -134,18 +128,18 @@ export default {
 
 `port`, `db` and `events` are the whole requirement; a project declaring nothing else is a
 log with an HTTP API in front of it. Every other key adds a participant and can be deleted
-on its own, in any combination: no pipelines, no scheduled scripts, no sessions, no UI.
+on its own, in any combination: no scheduled scripts, no workflows, no UI.
 `StelisConfig` marks which is which, and is the thing to read when the question is what a
 key accepts.
 
-`stelis start` is one Node process: event store, live bus, pipeline actors, task fold,
-HTTP API, task sessions, and a Vite dev server per UI entry. The schema is created on
+`stelis start` is one Node process: event store, live bus, the workflow and handler
+router, task fold, HTTP API, and a Vite dev server per UI entry. The schema is created on
 first start.
 
 ### The event registry
 
 A project's `events/events.ts` declares its payload shapes once, and everything that reads
-or writes the log derives from it: pipelines and scripts under Node, projections in the
+or writes the log derives from it: workflows and scripts under Node, projections in the
 browser.
 
 ```ts
@@ -215,8 +209,8 @@ projection has one definition. Runs of one handler are serialised in log order, 
 in one sees the emit of the one before. `emit` and `tasks` carry the command's lineage. A
 handler has no name and no instance: nothing lists it, and a throw before its first append answers the
 command with `stelis.CommandRejected { commandId, command, reason }`, so a refused request
-is never silent. A [workflow](#workflows) or a pipeline names a command as its `trigger`
-too, for a request whose answer is steps or a machine rather than one decision.
+is never silent. A [workflow](#workflows) names a command as its `trigger` too, for a
+request whose answer is steps rather than one decision.
 
 A handler's `trigger` can just as well be an event: `on Tick, dispatch a note` needs a form
 with no instance and serialised runs, and any number of handlers may react to the same
@@ -247,169 +241,6 @@ opts in, which is what the dashboard does.
 
 `emitFromUi: false` in config makes `POST /api/events` refuse a browser with a message
 naming `send`, so a UI's one write path is a command; scripts and workers are unaffected.
-
-
-### Task sessions
-
-A `sessionConfig` entry declares which task types get a task session. When a task of one of
-them is dispatched, `stelis start` spawns a PTY running the entry's `command` for that task,
-supervises it until it exits, and streams it to the expanded task row on the dashboard. One
-task, one session, one terminal.
-
-```ts
-sessionConfig: [
-  {
-    types: ["implement", "review"], // built-in `stelis.*` types are never eligible
-    cwd: "../the-repo", // where the session runs: decides the git context
-    maxConcurrent: 3, // pending tasks beyond it wait, oldest first
-    command: "./work-on-task --model opus", // required; the task id is appended to it
-  },
-  { types: ["write-docs"], cwd: "../the-docs", command: "./write-docs" },
-],
-```
-
-A task type may be claimed by only one entry. `command` is one shell string, run through
-`sh -c`: pipes, redirections and inline `FOO=bar` assignments all work as typed, so a
-variable is set inline, `ANTHROPIC_MODEL=opus claude -p …`, rather than through a prop.
-`STELIS_URL` and `STELIS_CLAIM_ORIGIN=session:<taskId>` are injected, along with the run's
-lineage in `STELIS_TASK_ID` and `STELIS_CORRELATION_ID`. That lineage is what puts anything
-the session [emits](#emitting-from-a-script) on the run's own thread. A written string gets
-the task id appended as its last argument; anything that claims that task, works it and
-reports an outcome is a valid session command.
-
-Each session runs in a real PTY, which needs the optional dependency `node-pty`, a native
-module. A project that declares no `sessionConfig` never loads it. Shutdown signals the
-session's whole process group with SIGTERM, then SIGKILL, so nothing outlives
-`stelis start`; a compound command whose last program wants a graceful SIGTERM should
-`exec` it, as in `setup && exec worker`. Every session echoes its command line into its own
-terminal, dimmed and prompt-prefixed, ahead of the program's output. These are commands
-nobody typed: a config wrote them and the task id was appended to them.
-
-Where the command depends on the task, write `command` as a function of it instead. It is
-called once per session, just before the spawn, and returns the same one shell string:
-
-```ts
-sessionConfig: [
-  {
-    types: ["implement", "review"],
-    command: ({ taskId, taskType, input }) =>
-      taskType === "review"
-        ? `./work-on-task --model sonnet ${taskId}`
-        : `./work-on-task --model ${input.big ? "opus" : "sonnet"} ${taskId}`,
-  },
-],
-```
-
-The task arrives as `{ taskId, taskType, input, correlationId, pipelineId, prompt }`. That
-is the dispatched task, before any claim, with `prompt` rendered by its task definition on
-the first read. Nothing is appended to what a function returns: it has the task id and
-places it where the command it builds takes one, which is what lets a command run the agent
-itself:
-
-```ts
-command: (task) =>
-  `claude -p ${shellQuote(task.prompt)} --allowedTools "Read,Edit,Write,Bash(stelis:*)"`,
-```
-
-`shellQuote`, exported by `stelisjs`, makes a value one shell word, which a prompt has
-to be. A prompt is prose, with quotes and newlines in it. A command that wants the task
-marked as being worked claims first: `stelis claim ${task.taskId} > /dev/null && claude -p …`.
-Nothing else claims for it.
-
-A function that throws, or returns anything but a non-empty string, costs that one task its
-session: the failure is logged, and the task is failed with it as the reason, as any command
-that cannot spawn does.
-
-A session lasts as long as its task. Once the task reaches an outcome the host closes the
-session, with a grace period first, because an agent may still be writing its closing
-summary. An interactive agent goes back to its prompt after reporting rather than exiting,
-and the entry's capacity has to come back. The PTY is all that goes: the session stays on
-`GET /api/sessions` as `exited` with its scrollback intact, and the last 20 finished
-sessions are kept to read.
-
-A session runs once. There is no restart policy, so the end of a session is the outcome of
-the task it was working. A session that exits without its task reporting one fails that
-task through the task's own `onFail`, with the exit code in the reason, whether it was
-interrupted, crashed, or claimed nothing at all. Exit 0 is no different: nothing was
-reported. Pipelines finish on it like any other failure, and a task worth another go is a
-fresh dispatch. Two ends mean something else. A task a human claimed with `stelis claim`
-out from under the session is left alone. And a session cut short by shutting
-`stelis start` down records `stelis.TaskReleased` instead, because that work is waiting to
-be picked up and the next boot takes it fresh. `stelis start` sweeps the same way at boot,
-for tasks a killed process left claimed by a session that no longer exists.
-
-An `onFail` whose schema demands data only the agent could know cannot be satisfied by the
-host. The rejection is warned about and recorded as `stelis.TaskCompletionRejected`, and the
-claim is handed back instead.
-
-An entry's `reopen` command brings a finished run back at a prompt, to read and carry on by
-hand. Its task is settled by then, so an outcome the resumed agent wants to report belongs to
-a fresh dispatch rather than that task.
-
-`sessionConfig` adds to the existing ways of working tasks rather than replacing them. A
-task can still be hand-claimed with `stelis claim`, or claimed by a worker stelis does not
-host, one that names itself through `STELIS_CLAIM_ORIGIN`. Those claim origins coexist with
-`session:` on one board.
-
-#### Task logs
-
-A terminal's scrollback lives in the process that spawned it, so a restart takes it. What
-a session wrote is also recorded in Postgres as it writes it, in a `task_logs` table
-`stelis start` creates beside `events`:
-
-| column       | |
-| ------------ | ---------------------------------------------------------- |
-| `id`         | `bigserial`, write order, which is read order              |
-| `task_id`    | the task the session worked                                |
-| `chunk`      | raw terminal output, escape sequences and all              |
-| `created_at` | when the chunk was written                                 |
-
-This is not the event log: no envelope, no type, nothing folds it. Terminal output is not
-a fact anyone replays, so it is stored as diagnostics.
-
-A PTY gives the program one tty, so stdout and stderr arrive interleaved exactly as the
-terminal showed them; there is no separate stderr to read. Recorded around that output are
-the echo of the command line the host built, prefixed `$ `, and at the end
-`[stelis] session exited with code N`. Without that last line a log that stops mid-output
-cannot say whether the work stopped or the recording did.
-
-Read it back three ways:
-
-```sh
-stelis logs <task-id>            # the raw output, as the session wrote it
-stelis logs <task-id> --plain    # escape sequences stripped, for a pipe or a file
-```
-
-```
-GET /api/logs                    # { logs: [...] }, which tasks have one, newest first
-GET /api/logs?task=fc754         # narrowed by task id substring, case-insensitive
-GET /api/tasks/:id/logs          # { chunks: [...] }, one task's log, in write order
-```
-
-In the dashboard, the logs tab lists every recorded log with a filter box that narrows by
-task id. It matches a substring, because the tail of a uuid is what a reader actually has.
-Each row carries the task's type and status where the board still knows them, the size and
-when it was last written; opening one shows the log as text. An expanded task row shows the
-same thing where its terminal was, once the session is gone. The tab is the one that always
-works: a task row needs `claimedBy` to still name a session, and a session that crashed had
-its claim released, whereas the tab reads the table itself. Its filtering is server-side
-because the index is capped at 200 tasks, so a filter has to reach the whole table.
-
-A terminal in the dashboard is always a live PTY, something to type into. A recording never
-is. It is a table's contents, shown as text. `plainText`, exported from
-`stelisjs/react`, does that flattening, and a UI of your own can use it on
-`GET /api/tasks/:id/logs` the same way: escape sequences dropped and carriage-return
-overwrites resolved, so a session's spinner reads as `100%` rather than as forty frames of
-nothing. The stored chunks are untouched, and `stelis logs` without `--plain` hands them
-over as written, for piping into something that does interpret them.
-
-Writes are buffered and flushed every 250ms, so a read racing a live session trails it by a
-flush, and an opened log is fetched once rather than tailed. A read is a task's whole log in
-one response, with no paging. Nothing is pruned either: logs are kept until something deletes
-them, and `delete from task_logs where created_at < now() - interval '30 days'` is a cron job
-away if that is not what a project wants. A database that cannot be written to costs the log,
-never the session: the failure is warned about, the oldest buffered output is dropped, and
-the session runs on.
 
 ### Cron scripts
 
@@ -442,8 +273,8 @@ the schedule beside the type's latest run and a run now button that dispatches
 off-schedule through `POST /api/crons/:type/run`, subject to the same skip-while-running
 rule as a tick. Each execution is a row on the runs tab, with an events count that opens the
 event log on what the run appended, the script's terminal in it while the host remembers
-it, and its recorded log after that, exactly as task sessions do. The last 20 finished runs
-keep their terminal. `script` and a relative `cwd` resolve against the project root.
+it, and its recorded log after that, exactly as a workflow step does. The last 20 finished
+runs keep their terminal. `script` and a relative `cwd` resolve against the project root.
 
 The expression is the classic five fields, minute, hour, day of month, month and day of
 week, with `*`, ranges, steps and lists, matched in local time. It is validated at config
@@ -453,15 +284,15 @@ minutes that pass while `stelis start` is down are gone. A run interrupted by a 
 failed, at shutdown with the signal's exit code where possible and otherwise by the next
 boot's sweep, because nothing ever claims a cron run but the tick that dispatched it.
 
-A cron entry's key must not collide with `tasks` or with any `sessionConfig` type: a cron
-run is worked by its script alone. Like task sessions, `crons` needs the optional
-`node-pty`; a project that declares neither never loads it.
+A cron entry's key must not collide with `tasks`: a cron run is worked by its script
+alone. Like a workflow's steps, `crons` needs the optional `node-pty`; a project that
+declares neither never loads it.
 
 ### Workflows
 
-A `workflows` entry reacts to an event or a command the way a pipeline does, written as
-plain code rather than a state machine: an async handler per trigger, each
-`await execute(...)` in it spawning a shell command as a full run on the board.
+A `workflows` entry reacts to an event or a command, written as plain code rather than a
+state machine: an async handler per trigger, each `await execute(...)` in it spawning a
+shell command as a full run on the board.
 
 ```ts
 const issueFlow = defineWorkflow({
@@ -503,26 +334,84 @@ step. The await resolves with the reported data, typed from the shape.
 
 `command` is one shell string, or a function of `{ taskId }` where the prompt needs the id
 spliced in before the step exists anywhere else. No `stelis claim`: the host claims before
-it spawns, and `ask`/`answer` works from inside a step as it does from a task session. The
-handler also gets `emit` and `tasks` (lineage-bound like a pipeline action's), so a
-workflow announces its own events and dispatches declared tasks under `workflow:<name>`,
-and [`fold`](#the-command-registry) to read the log before a step.
+it spawns, and `ask`/`answer` works from inside a step as it does from any other run. The
+handler also gets `emit` and `tasks` (lineage-bound like a handler's), so a workflow
+announces its own events and dispatches declared tasks under `workflow:<name>`, and
+[`fold`](#the-command-registry) to read the log before a step.
 
-`reopen` in an `execute` brings the finished step back at a prompt, the way a
-`sessionConfig` entry's does for a task session: one shell string or a function of
-`{ taskId }` (`claude --resume` against the session id `command` assigned), spawned in the
-step's own terminal and cwd from the run's reopen button. The step's outcome is recorded
-by then, so the reopened process works nothing. Where a session's reopen is declared per
-task type in config, a step's lives with its kept run — the last 20 finished steps, in the
-host's memory — so a pruned run, or a restart, loses it.
+`reopen` in an `execute` brings the finished step back at a prompt: one shell string or a
+function of `{ taskId }` (`claude --resume` against the session id `command` assigned),
+spawned in the step's own terminal and cwd from the run's reopen button. The step's outcome
+is recorded by then, so the reopened process works nothing. It lives with its kept run —
+the last 20 finished steps, in the host's memory — so a pruned run, or a restart, loses it.
 
-Instances live only in memory, like a pipeline's: a restart abandons one mid-await and the
-dashboard flags it, while every finished step stays on the log, and an interrupted step is
-failed rather than released. `GET /api/workflows` lists them. Reach for a
-[handler](#the-command-registry) when a command is one decision and an emit, a workflow when
-the flow is a straight line passing data between steps, a pipeline when it is a state
-machine reacting to whatever arrives next. Like the other PTY hosts, `workflows` needs the optional
+Instances live only in memory: a restart abandons one mid-await and the dashboard flags it,
+while every finished step stays on the log, and an interrupted step is failed rather than
+released. `GET /api/workflows` lists them. Reach for a [handler](#the-command-registry)
+when a command is one decision and an emit, a workflow when the flow is a straight line
+passing data between steps. Like the other PTY hosts, `workflows` needs the optional
 `node-pty`.
+
+#### Task logs
+
+A terminal's scrollback lives in the process that spawned it, so a restart takes it. What
+a run wrote is also recorded in Postgres as it writes it, in a `task_logs` table
+`stelis start` creates beside `events`:
+
+| column       | |
+| ------------ | ---------------------------------------------------------- |
+| `id`         | `bigserial`, write order, which is read order              |
+| `task_id`    | the task the run worked                                    |
+| `chunk`      | raw terminal output, escape sequences and all              |
+| `created_at` | when the chunk was written                                 |
+
+This is not the event log: no envelope, no type, nothing folds it. Terminal output is not
+a fact anyone replays, so it is stored as diagnostics.
+
+A PTY gives the program one tty, so stdout and stderr arrive interleaved exactly as the
+terminal showed them; there is no separate stderr to read. Recorded around that output are
+the echo of the command line the host built, prefixed `$ `, and at the end
+`[stelis] workflow step exited with code N` (a cron script says `cron script`). Without
+that last line a log that stops mid-output cannot say whether the work stopped or the
+recording did.
+
+Read it back three ways:
+
+```sh
+stelis logs <task-id>            # the raw output, as the run wrote it
+stelis logs <task-id> --plain    # escape sequences stripped, for a pipe or a file
+```
+
+```
+GET /api/logs                    # { logs: [...] }, which tasks have one, newest first
+GET /api/logs?task=fc754         # narrowed by task id substring, case-insensitive
+GET /api/tasks/:id/logs          # { chunks: [...] }, one task's log, in write order
+```
+
+In the dashboard, the logs tab lists every recorded log with a filter box that narrows by
+task id. It matches a substring, because the tail of a uuid is what a reader actually has.
+Each row carries the task's type and status where the board still knows them, the size and
+when it was last written; opening one shows the log as text. An expanded task row shows the
+same thing where its terminal was, once the run is gone. The tab is the one that always
+works: a task row needs `claimedBy` to still name a run, and a run pruned from memory has
+none, whereas the tab reads the table itself. Its filtering is server-side because the
+index is capped at 200 tasks, so a filter has to reach the whole table.
+
+A terminal in the dashboard is always a live PTY, something to type into. A recording never
+is. It is a table's contents, shown as text. `plainText`, exported from
+`stelisjs/react`, does that flattening, and a UI of your own can use it on
+`GET /api/tasks/:id/logs` the same way: escape sequences dropped and carriage-return
+overwrites resolved, so a spinner reads as `100%` rather than as forty frames of nothing.
+The stored chunks are untouched, and `stelis logs` without `--plain` hands them over as
+written, for piping into something that does interpret them.
+
+Writes are buffered and flushed every 250ms, so a read racing a live run trails it by a
+flush, and an opened log is fetched once rather than tailed. A read is a task's whole log in
+one response, with no paging. Nothing is pruned either: logs are kept until something deletes
+them, and `delete from task_logs where created_at < now() - interval '30 days'` is a cron job
+away if that is not what a project wants. A database that cannot be written to costs the log,
+never the run: the failure is warned about, the oldest buffered output is dropped, and the
+run continues.
 
 ### `prompt`
 
@@ -549,38 +438,31 @@ outcome, or that `stelis ask` exists, it has to be written here. `input` arrives
 parsed against the task's own schema, so its fields are typed.
 
 The server runs it, being the one participant that always has the definitions, and the
-claim response carries the result, so `stelis claim`, a task session's command and the
+claim response carries the result, so `stelis claim`, a workflow step's `command` and the
 dashboard all show the same text. Nothing in the lifecycle makes an agent follow it. The
 task only requires an outcome, so a human who claims one can say whatever they like to
 their own session.
 
 `prompt` is optional, and nothing stands in for one a task does not write. Not every
 task is worked by an agent that has to be told what to do in prose: for one whose type and
-input already say it, a prompt would be a restatement, and a `sessionConfig` command that
+input already say it, a prompt would be a restatement, and a workflow step's `command` that
 carries its own instructions needs none either. Leave it out and the absence travels:
 
 - a claim carries no `prompt` field, and `stelis claim` prints the task's input instead,
   the dispatch verbatim rather than a prompt dressed up as one;
 - `GET /api/tasks/:id/prompt` answers `{ "prompt": null }`, which the dashboard's prompt
-  panel shows as "no prompt, this task type defines none";
-- a `sessionConfig` command function that reads `task.prompt` for such a type fails that
-  session with a message naming the type. A command asking a task to state its work and a
-  task with nothing to state is a config at odds with itself.
+  panel shows as "no prompt, this task type defines none".
 
 ## The `minimal` template
 
 What `stelis create` scaffolds, and the one worked example of every piece above fitting
-together: a cron script for a clock, a command handler behind the UI's one button, a
-two-state pipeline, one task worked in its own agent session, a React UI folding the log,
-and a test over that fold. Nothing external beyond Postgres.
+together: a cron script for a clock, a command handler behind the UI's one button, two
+workflows, a React UI folding the log, and a test over that fold. Nothing external beyond
+Postgres.
 
 Its own `README.md` is the walkthrough. It covers the loop end to end, then reads through
 the files one by one explaining why each piece is written the way it is. It ships in the
 project, beside the code it describes, so it stays true to the version you scaffolded from.
-
-It also ships `/work-tasks` in its `.claude/` directory: one session polling for pending
-work, farming each task out to a subagent, and reporting the outcome back. Working tasks by
-hand and running that loop reach the same board.
 
 ## Emitting from a script
 
@@ -596,7 +478,7 @@ await emit(Tick.create({ n: (ticks.at(-1)?.payload.n ?? 0) + 1 }));
 ```
 
 None of them takes a url. All resolve one the way the CLI does: `STELIS_URL` first, which is
-injected into every cron script and task session, then the project's own `port`, then the
+injected into every cron script and workflow step, then the project's own `port`, then the
 default. Pass
 `{ url }` to override it. An emit carries `origin: "script:<filename>"` unless `{ origin }`
 says otherwise, so the log records which script wrote an event, and `create` validates the
@@ -629,15 +511,15 @@ outcome as [described above](#the-command-registry). `readEvents` reads events u
 
 ### The run a script's events belong to
 
-A script stelis spawned, whether from a cron entry or a task session, runs for a run, and
+A script stelis spawned, whether from a cron entry or a workflow step, runs for a run, and
 what it appends is the account of what that run did. It says nothing to become part of it:
 the host puts the lineage in the environment, `emit` and `emitAll` read it there beside
 `STELIS_URL`, and the events land carrying the run's task id and the correlation id its
 dispatch opened.
 The runs tab counts them on the run's row and opens the event log on them; the event's own
-lineage panel lists the dispatch, the claim and the outcome beside it. A pipeline dispatches
-its tasks under its own correlation id, so a run it started has its script's events in the
-pipeline's story too.
+lineage panel lists the dispatch, the claim and the outcome beside it. A workflow dispatches
+its steps under its own correlation id, so a run it started has its script's events in the
+workflow's story too.
 
 ```ts
 await emit(IssueCreated.create(snapshot));                                  // the run's
@@ -736,7 +618,7 @@ renders the same component:
 import { SessionTerminal, type TaskState } from "stelisjs/react";
 
 function Work({ task }: { task: TaskState }) {
-  return task.claimedBy?.startsWith("session:") ? (
+  return task.claimedBy?.startsWith("step:") ? (
     <SessionTerminal taskId={task.taskId} />
   ) : (
     <Prompt task={task} />
@@ -744,11 +626,11 @@ function Work({ task }: { task: TaskState }) {
 }
 ```
 
-There is no second component: a session this process no longer hosts has no PTY to attach to,
+There is no second component: a run this process no longer hosts has no PTY to attach to,
 so a UI shows its [task log](#task-logs) as text instead.
 
 It takes three props. `running: false` leaves the scrollback readable and refuses
-keystrokes, which is what an exited session gets. `visible: false` hides the terminal
+keystrokes, which is what an exited run gets. `visible: false` hides the terminal
 without unmounting it, so scrollback survives a tab switch. And `testId`. It connects to
 the server the surrounding `StelisProvider` names rather than to the origin the page came
 from, because a UI is served on a port of its own, and it loads `@xterm/xterm` and its
@@ -758,21 +640,21 @@ The element it renders is a `div.terminal`, or `div.terminal.dead` when not runn
 nothing more. Give it a height in your own CSS: the terminal fits itself to the box it is
 in, and a box with no height fits to nothing.
 
-Which tasks have a session to show is already in the folded task state: `claimedBy` reads
-`session:<taskId>`. Whether that session is still alive is `GET /api/sessions`; a task whose
-claim names a session the snapshot no longer lists has a log rather than a terminal. There is
-no discovery API beyond those. The `minimal` template's `notes` UI is this in full: it
-polls the sessions, puts a terminal button on every note whose task has one, and opens
-it in a `<dialog>`. The dashboard adds the fallback: the live terminal while the session is
-up, `GET /api/tasks/:id/logs` through `plainText` once it is gone.
+Which tasks have a run to show is already in the folded task state: `claimedBy` reads
+`cron:<taskId>` or `step:<taskId>`. Whether that run is still alive is `GET /api/runs`; a
+task whose claim names a run the snapshot no longer lists has a log rather than a terminal.
+There is no discovery API beyond those. The `minimal` template's `notes` UI is this in
+full: it polls the runs, puts a terminal button on every note whose task has one, and opens
+it in a `<dialog>`. The dashboard adds the fallback: the live terminal while the run is up,
+`GET /api/tasks/:id/logs` through `plainText` once it is gone.
 
-For a client that is not React, the protocol on `WS /api/sessions/:taskId/terminal` is:
+For a client that is not React, the protocol on `WS /api/runs/:taskId/terminal` is:
 
 - on connect the server sends the terminal's bounded scrollback as text frames, then live
   output as the PTY produces it;
 - the client may send `{"type": "input", "data": "y\r"}` and
   `{"type": "resize", "cols": 120, "rows": 40}`. Anything else is dropped, and the socket
-  outlives the session's process, so what an exited session wrote stays readable on it.
+  outlives the run's process, so what an exited run wrote stays readable on it.
 
 These endpoints have no auth, and what makes that tolerable is that the upgrade is refused
 unless the request's `Origin` is loopback: a real PTY over HTTP is arbitrary command
@@ -821,12 +703,11 @@ client. `--type` is repeatable and filters by event type, `--<field> <value>` is
 filter on a top-level payload field, `--from <position>` reads forward from a cursor,
 `--last <n>` caps the answer at 20 by default unless `--from` is given, and `--json` prints
 whole envelopes for `jq`. `stelis task <task-id>` shows one run in full: status, input, who
-claimed it, the outcome's payload, and the pipeline instance that dispatched it.
+claimed it, the outcome's payload, and the workflow instance that dispatched it.
 
-**Session logs.** `stelis logs <task-id>` prints what the task session working that task
-wrote. It reads Postgres, so it works for a session that ended in an earlier `stelis start`.
-A task no session ever ran for is not a failure: it says so and exits 0. See
-[Task logs](#task-logs).
+**Run logs.** `stelis logs <task-id>` prints what the run working that task wrote. It reads
+Postgres, so it works for a run that ended in an earlier `stelis start`. A task no run ever
+wrote for is not a failure: it says so and exits 0. See [Task logs](#task-logs).
 
 **Which server.** `--server`, else `STELIS_URL`, else the port the project's `config.ts`
 declares.
@@ -849,20 +730,19 @@ tool.
 | POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |
 | POST   | `/api/commands`             | send one command; validated against the command registry with the same origin rules, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
 | GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
-| GET    | `/api/tasks/:id`            | one task's folded state: status, input, claim origin, outcome data, pipeline                 |
+| GET    | `/api/tasks/:id`            | one task's folded state: status, input, claim origin, outcome data, workflow                 |
 | POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt` |
 | GET    | `/api/tasks/:id/prompt`     | the prompt a claim of this task would carry, for a reader that is not claiming it            |
 | POST   | `/api/tasks/:id/ask`        | dispatch the built-in ask against this task → `202 { askId }`                                 |
 | GET    | `/api/tasks/:id/wait`       | long-poll a task's outcome; `204` means "ask again"                                          |
 | POST   | `/api/tasks/:id/success`    | complete through the task's `onSuccess` event                                                |
 | POST   | `/api/tasks/:id/fail`       | complete through `onFail`                                                                    |
-| GET    | `/api/pipelines`            | pipeline instances and their machine state (memory, not the log)                             |
 | GET    | `/api/workflows`            | workflow instances and their step progress (memory, not the log)                             |
-| GET    | `/api/sessions`             | task session health (memory, not the log)                                                    |
+| GET    | `/api/runs`                 | health of every run with a terminal: cron scripts and workflow steps (memory, not the log)    |
 | GET    | `/api/crons`                | the declared schedules, each with its next fire and any run in flight                        |
 | POST   | `/api/crons/:type/run`      | run a schedule now, without waiting it out → `202`; skipped if a run is already going        |
-| WS     | `/api/sessions/:taskId/terminal` | the session's terminal: scrollback, then live output; input and resize back              |
-| GET    | `/api/tasks/:id/logs`       | `{ chunks }`, what the task's session wrote, recorded in Postgres and outliving the session   |
+| WS     | `/api/runs/:taskId/terminal` | the run's terminal: scrollback, then live output; input and resize back                     |
+| GET    | `/api/tasks/:id/logs`       | `{ chunks }`, what the task's run wrote, recorded in Postgres and outliving the run           |
 | GET    | `/api/logs`                 | `{ logs }`, which tasks have a recorded log, newest first, narrowed by `?task=` substring    |
 
 Completion is accepted from any non-terminal state, because claiming is bookkeeping rather
@@ -879,13 +759,13 @@ Deliberate v0 exclusions:
   unparseable, because they are read back exactly as they were written.
 - **No auth on the HTTP API.** Anything that can reach the port can emit events and complete
   tasks. It is a localhost tool.
-- **Pipelines and workflows die on restart.** Machine state and a handler's position between
-  steps live in memory and never in the log, so every in-flight instance is marked
-  `abandoned` at boot. Tasks survive, being folded from the log, and a late `stelis success`
-  still records the work and exits 0; the outcome is flagged orphaned so a human can
-  re-trigger.
-- **No global `maxWorkers`.** Capacity is per `sessionConfig` entry (`maxConcurrent`), and a
-  task type no entry names is still the human's to pick up.
+- **Workflow instances die on restart.** A handler's position between steps lives in memory
+  and never in the log, so every in-flight instance is marked `abandoned` at boot. Tasks
+  survive, being folded from the log, and a late `stelis success` still records the work
+  and exits 0; the outcome is flagged orphaned so a human can re-trigger.
+- **No global `maxWorkers`.** A workflow's `maxConcurrent` caps its own instances, not the
+  process as a whole, and a task type nothing dispatches automatically is still the
+  human's to pick up.
 - **No `stelis emit`.** The set of commands an agent is given stays narrow: UIs and scripts
   emit over HTTP, agents complete tasks.
 - **No checkpointed subscriptions, no migrations tooling, no SSR UIs.**
@@ -917,9 +797,8 @@ pnpm test:integration               # integration tests (requires Postgres)
                                     # container (Docker, minutes, not part of the suite)
 ```
 
-The design is in [`plan.md`](./stelis/plan.md), the domain language in
-[`CONTEXT.md`](./stelis/CONTEXT.md), and the decisions behind the model in
-[`docs/adr/`](./stelis/docs/adr/).
+The domain language is in [`CONTEXT.md`](./stelis/CONTEXT.md), and the decisions behind
+the model in [`docs/adr/`](./stelis/docs/adr/).
 
 ## License
 

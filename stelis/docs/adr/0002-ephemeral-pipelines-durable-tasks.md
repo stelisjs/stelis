@@ -1,5 +1,9 @@
 # Pipelines die on restart; task state is a fold over the log
 
+> Superseded by [ADR 0009](./0009-handlers-and-workflows-are-the-reaction-model.md):
+> pipelines are removed, and a workflow instance now carries the ephemeral-instance half
+> of this decision.
+
 In-flight pipeline instances are abandoned when `stelis start` restarts (flagged on the
 dashboard, re-triggered by humans). Task state survives every restart, not via a tasks
 table, but because task lifecycle transitions are themselves events in the log under the

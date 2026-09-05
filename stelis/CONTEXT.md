@@ -3,7 +3,7 @@
 A general-purpose event-sourcing orchestration framework. Every participant folds the
 log into state and sends commands; a handler folds the same log, decides and emits the
 events that record what happened. A participant that is itself the source of a fact emits
-it. The named roles, handler and pipeline and task and UI, are variations on that one
+it. The named roles, handler and workflow and task and UI, are variations on that one
 contract.
 
 ## Language
@@ -18,7 +18,7 @@ _Avoid_: message, notification
 **Command**:
 A request for exactly one handler to act, defined like an Event by a name and a payload
 and recorded in the Log beside Events under `kind: "command"`. Where an Event fans out to
-any number of readers, a Command has one Handler, Workflow or Pipeline, checked when the
+any number of readers, a Command has one Handler or Workflow, checked when the
 config loads, and reaches no Projection unless one asks for Commands. A handler that fails
 before appending anything answers it with `stelis.CommandRejected`. `send` resolves with
 the Command as appended, or with `await` with what its handler did.
@@ -27,7 +27,7 @@ a Task)
 
 **Envelope**:
 The framework-owned metadata every Event and Command carries: kind, identity, lineage
-(causation, correlation), routing (pipeline, task), and origin.
+(causation, correlation), routing (workflow, task), and origin.
 _Avoid_: headers, metadata (unqualified)
 
 **Log**:
@@ -42,7 +42,7 @@ _Avoid_: broker, event bus (when the Log is meant)
 
 **Participant**:
 Anything that folds the Log into state and writes back, a Command it sends or an Event it
-is the source of: handlers, pipelines, agent sessions, UIs.
+is the source of: handlers, workflows, agent sessions, UIs.
 _Avoid_: worker, consumer, subscriber
 
 **Projection**:
@@ -69,7 +69,7 @@ backwards reconstructs exactly why something happened.
 
 **Correlation**:
 The grouping of all Events descending from one initial Event, regardless of how many
-pipelines or tasks the chain crosses.
+workflows or tasks the chain crosses.
 
 **Story**:
 The informal name for everything sharing one Correlation, the complete biography of one
@@ -130,34 +130,26 @@ Preset.
 
 **Agent session**:
 An external LLM session (e.g. claude) working a claimed Task and reporting back through
-the CLI. It outlives stelis restarts when a human hosts it; one inside a Task session
+the CLI. It outlives stelis restarts when a human hosts it; one inside a Workflow Step
 does not.
 _Avoid_: bot, worker
 
 **Orphaned outcome**:
-An Outcome whose Pipeline or Workflow instance no longer exists, having died in a restart.
+An Outcome whose Workflow instance no longer exists, having died in a restart.
 The work is kept; a human re-triggers.
 
 ### Orchestration
 
-**Pipeline**:
-A state machine that reacts to Events by dispatching Tasks. Defined once, instantiated
-per Trigger. Not a Workflow: that names the imperative sibling below.
-_Avoid_: saga
-
-**Pipeline instance**:
-One running occurrence of a Pipeline, spawned by a Trigger event, addressed by its
-pipeline id.
-
 **Workflow**:
-An imperative async handler that reacts to a Trigger by running Steps in sequence, plain
-code where a Pipeline is a machine. Defined once, instantiated per Trigger.
-_Avoid_: script, saga, pipeline
+An imperative async handler that reacts to a Trigger by running Steps in sequence.
+Defined once, instantiated per Trigger.
+_Avoid_: script, saga
 
 **Workflow instance**:
 One running occurrence of a Workflow, addressed by a workflow id that travels in the
-Envelope's `pipelineId` field under a `workflow:<name>` origin. Memory-only like a
-Pipeline instance: a restart abandons it and a human re-triggers.
+Envelope's `workflowId` field under a `workflow:<name>` origin. Memory-only: a restart
+abandons it and a human re-triggers. A `maxConcurrent` on the Workflow caps how many run
+at once; further Triggers queue in memory and show as `queued`.
 
 **Step**:
 One `execute` call in a Workflow handler: a Run of the reserved `stelis.workflow.step`
@@ -166,10 +158,12 @@ process's own `stelis success --data` where a `result` schema says so.
 _Avoid_: stage, action
 
 **Handler**:
-The light form of a Command's handler: one async function given `fold`, `emit` and `tasks`,
-with no name, no Steps and no instance. Runs under the origin `handler:<command>` and is
-listed nowhere. Where a Workflow answers a Command with Steps and a Pipeline with a machine,
-a Handler answers it with one decision.
+The light form of a Trigger's handler: one async function given `fold`, `emit` and `tasks`,
+with no name, no Steps and no instance. Runs under the origin `handler:<trigger>` and is
+listed nowhere. Where a Workflow answers a Command (or an Event) with Steps, a Handler
+answers it with one decision. A Command has exactly one Handler or Workflow; an Event may
+have any number of Handlers, each running independently, since a throw before its first
+append has no sender to answer.
 _Avoid_: workflow, action, listener
 
 **Fold**:
@@ -177,18 +171,11 @@ Reading the Log through a reducer from inside the process: the same reducer a UI
 Projection folds with, so a Handler decides on the state the UI shows.
 
 **Trigger**:
-The Event or Command type whose arrival spawns a new Pipeline or Workflow instance, or runs
-a Handler. An Event may trigger any number of them; a Command exactly one.
+The Event or Command type whose arrival spawns a new Workflow instance, or runs a Handler.
+An Event may trigger any number of Workflows and Handlers; a Command exactly one of
+either, never both.
 
 ### Periphery
-
-**Task session**:
-An stelis-owned PTY running an Agent session on one claimed Task, spawned when the Task is
-dispatched and closed when the Task reaches its Outcome. Not the Agent session itself:
-that term stays bound to the external LLM session. A `sessionConfig` entry is the rule that
-produces many of them, keyed by task type; a session is addressed by its task id. Its
-terminal outlives it: an exited session's scrollback is what says how the work went.
-_Avoid_: worker, terminal (unqualified), process
 
 **Cron script**:
 A config-declared schedule and script (`crons`), keyed by the task type its Runs appear
@@ -201,10 +188,10 @@ mid-run is skipped, never queued.
 _Avoid_: cron job, scheduled task, feeder
 
 **Task log**:
-Everything a Task session wrote, recorded in Postgres as it was written. Diagnostics
-rather than history, with no Envelope and nothing folding it, so it lives in its own
-`task_logs` table beside the Log, keyed by task id. It outlives the session's terminal
-and the process that hosted it, so a task worked two restarts ago is still readable.
+Everything a Run wrote, recorded in Postgres as it was written. Diagnostics rather than
+history, with no Envelope and nothing folding it, so it lives in its own `task_logs` table
+beside the Log, keyed by task id. It outlives the run's terminal and the process that
+hosted it, so a task worked two restarts ago is still readable.
 _Avoid_: event log, audit trail
 
 **UI**:

@@ -1,5 +1,10 @@
 # Tasks are external work items, not in-process handlers
 
+> The "no auto-spawn" half below, and the deferred option it names, is superseded by
+> [ADR 0009](./0009-handlers-and-workflows-are-the-reaction-model.md): a workflow step
+> auto-spawns a command per `execute`. The claim-and-complete model this ADR establishes
+> is unchanged.
+
 `task()` declares a contract only: input schema, outcome events, and the prompt a claim
 hands its worker. There is no `run()` body. An external process, typically a manually
 launched agent session, claims the task and completes it through the CLI, where

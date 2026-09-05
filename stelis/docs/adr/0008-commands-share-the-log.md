@@ -15,14 +15,15 @@ both kinds, on the boot replay as well as the live tail: the replay's high-water
 where the tail starts, and a command at the tip of history would otherwise be re-routed,
 and its handler re-spawned, on every restart.
 
-One handler per command, enforced when the config loads. `defineHandler` takes a
-`CommandDef` as its `trigger`; `defineWorkflow` and `definePipeline` take one beside an
-`EventDef`. The loader refuses a command with two handlers, a command with none, and a
-command sharing an event's name, since the routers key their triggers by name alone.
+One handler per command, enforced when the config loads. `defineHandler` and
+`defineWorkflow` both take a `CommandDef` or an `EventDef` as their `trigger`. The loader
+refuses a command with two handlers, a command with none, and a command sharing an event's
+name, since the router keys triggers by name: any number of handlers for an event, exactly
+one handler or workflow for a command.
 
 A handler is the light form: `defineHandler({ trigger, handler })`, with no name, no steps
-and no instance. The workflow router runs it under the origin `handler:<command>` with the
-command's lineage and no `pipelineId`, so the dashboard lists nothing and the boot replay
+and no instance. The workflow router runs it under the origin `handler:<trigger>` with the
+command's lineage and no `workflowId`, so the dashboard lists nothing and the boot replay
 records nothing. Runs of one handler are chained in log order, so a fold-then-emit
 decision is not raced by the next command of the same type; workflows, whose steps run
 long, are not. Its context is `fold`, `emit`, `tasks` and `signal`. `fold(reducer,
@@ -30,12 +31,12 @@ initial, { types?, kinds? })` reads the server's own log through `EventLog.read`
 workflow's context too, so a decision is made on the same fold the UI displays, with no
 HTTP call from the process to itself.
 
-A refusal is a system event. A handler that throws before appending anything, a workflow
-handler rejecting or a pipeline's entry action throwing, appends
-`stelis.CommandRejected { commandId, command, reason }` with the command's lineage and no
-`pipelineId`. With one, the boot replay would record an abandoned instance for every past
-refusal. A handler that appended first and failed later is a failed instance as before;
-the events it wrote are the answer.
+A refusal is a system event. A command handler that throws before appending anything, or a
+workflow handler rejecting, appends `stelis.CommandRejected { commandId, command, reason }`
+with the command's lineage and no `workflowId`. With one, the boot replay would record an
+abandoned instance for every past refusal. A handler that appended first and failed later
+is a failed instance as before; the events it wrote are the answer. An event-triggered
+handler that throws appends nothing at all: there is no sender to answer.
 
 The boundary is `POST /api/commands`, one command per request, validated against the
 command registry with the same origin rules as `POST /api/events`. `send` on the script
@@ -46,8 +47,7 @@ clients, holds the request until the handler has returned or refused and answers
 `{ command, status, caused, reason? }`: `done`, `rejected` with nothing appended, `failed`
 after appending, or `pending`. The workflow router keeps the last hundred settled commands,
 so an answer that lands before the wait is registered is not lost. The wait is capped by
-`timeoutMs`, 25 seconds at most, and answers `202 pending` when it runs out and for a
-command a pipeline handles, since a machine has no return.
+`timeoutMs`, 25 seconds at most, and answers `202 pending` only once it runs out.
 
 `emitFromUi: false` in config makes `POST /api/events` refuse a request carrying a browser
 `Origin`, naming `send` in the refusal. Off by default: a UI can be the source of a fact.

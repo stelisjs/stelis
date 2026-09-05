@@ -30,6 +30,10 @@
   `GET /api/sessions` and `POST /api/sessions/:taskId/reopen` are now `GET /api/runs` and
   `POST /api/runs/:taskId/reopen`, listing every run with a terminal; the terminal WebSocket
   moves to `/api/runs/:taskId/terminal`. `config.ts` refuses a `sessionConfig` key by name.
+- [ADR 0009](./docs/adr/0009-handlers-and-workflows-are-the-reaction-model.md) records the
+  decision above; ADR 0002 and the auto-spawn half of ADR 0003 are marked superseded.
+  `plan.md` and `workflow.md`, describing an earlier feeders-and-pipelines design and the
+  removed `dev-workflow` template, are deleted.
 
 ## 0.1.1
 

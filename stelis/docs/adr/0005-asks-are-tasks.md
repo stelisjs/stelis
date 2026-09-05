@@ -27,9 +27,9 @@ so cannot dispatch (`dispatchTask` throws without one); it still runs
 dispatch. `stelis.ask` is the one fixed dispatch an agent can trigger, so the agent-facing
 CLI stays exactly as narrow as ADR-0003 requires: no generic dispatch, no generic emit.
 
-The server stamps that dispatch with the parent's correlation and no `pipelineId`. Correlation is
-what makes the question part of the same story as the work that raised it. `pipelineId` would make
-it the pipeline's own work item, which it is not: the pipeline dispatched a task, not a question,
+The server stamps that dispatch with the parent's correlation and no `workflowId`. Correlation is
+what makes the question part of the same story as the work that raised it. `workflowId` would make
+it the workflow's own work item, which it is not: the workflow dispatched a task, not a question,
 and it is the parent's outcome it waits for.
 
 Blocking semantics from ADR-0003 are unchanged: the agent session still waits in place and
