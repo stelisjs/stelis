@@ -3,7 +3,7 @@
 
 import type { z } from "zod";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
-import type { CommandDef, TriggerDef } from "../event-store/command.js";
+import type { TriggerDef } from "../event-store/command.js";
 import type { BoundTasks } from "./runtime.js";
 import type { DispatchMetadata, TaskDef } from "./task.js";
 import type { TaskOutcome } from "./task-service.js";
@@ -98,6 +98,9 @@ export interface WorkflowSpec<
   name: string;
   // The event or command whose arrival spawns an instance.
   trigger: Trigger;
+  // At most this many instances in flight; further triggers queue in memory,
+  // in log order, and show as `queued`. Defaults to unbounded.
+  maxConcurrent?: number;
   handler: (
     event: Envelope<z.infer<Trigger["schema"]>>,
     ctx: WorkflowContext<Tasks>,
@@ -107,6 +110,7 @@ export interface WorkflowSpec<
 export interface WorkflowDef {
   readonly name: string;
   readonly trigger: TriggerDef;
+  readonly maxConcurrent?: number;
   readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void>;
 }
 
@@ -121,6 +125,7 @@ export function defineWorkflow<
   return {
     name: spec.name,
     trigger: spec.trigger,
+    maxConcurrent: spec.maxConcurrent,
     handler: spec.handler as WorkflowDef["handler"],
   };
 }
@@ -128,8 +133,8 @@ export function defineWorkflow<
 // The origin stamped on everything a handler appends.
 export const HANDLER_ORIGIN_PREFIX = "handler:";
 
-export function handlerOrigin(command: string): string {
-  return `${HANDLER_ORIGIN_PREFIX}${command}`;
+export function handlerOrigin(trigger: string): string {
+  return `${HANDLER_ORIGIN_PREFIX}${trigger}`;
 }
 
 export interface HandlerContext<
@@ -144,7 +149,7 @@ export interface HandlerContext<
 }
 
 export interface HandlerSpec<
-  Trigger extends CommandDef,
+  Trigger extends TriggerDef,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 > {
   trigger: Trigger;
@@ -155,25 +160,21 @@ export interface HandlerSpec<
 }
 
 export interface HandlerDef {
-  readonly trigger: CommandDef;
+  readonly trigger: TriggerDef;
   readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void>;
 }
 
 /**
- * A command handler with no instance: one decision and its appends, listed
- * nowhere. A throw before the first append answers the command with
- * `stelis.CommandRejected`, as a workflow's does.
+ * A handler with no instance: one decision and its appends, listed nowhere.
+ * On a command trigger, a throw before the first append answers it with
+ * `stelis.CommandRejected`, as a workflow's does; a command still takes exactly
+ * one handler. On an event trigger several handlers may react to the same
+ * event, and a throw records nothing, since there is no sender to answer.
  */
 export function defineHandler<
-  Trigger extends CommandDef,
+  Trigger extends TriggerDef,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 >(spec: HandlerSpec<Trigger, Tasks>): HandlerDef {
-  if ((spec.trigger as TriggerDef).kind !== "command") {
-    throw new Error(
-      `defineHandler takes a command as its trigger, and "${spec.trigger.name}" is an event. ` +
-        `A workflow or a pipeline reacts to an event.`,
-    );
-  }
   return { trigger: spec.trigger, handler: spec.handler as HandlerDef["handler"] };
 }
 

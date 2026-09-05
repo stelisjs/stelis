@@ -499,13 +499,42 @@ describe("WorkflowRouter", () => {
       return sent!;
     }
 
-    test("refuses an event as its trigger", () => {
-      expect(() =>
-        defineHandler({
-          trigger: IssueAssigned as unknown as typeof Summarize,
-          handler: async () => {},
-        }),
-      ).toThrow(/"IssueAssigned" is an event/);
+    test("two handlers on one event both run", async () => {
+      const seen: string[] = [];
+      const first = defineHandler({
+        trigger: IssueAssigned,
+        handler: async (issue) => {
+          seen.push(`first:${issue.payload.url}`);
+        },
+      });
+      const second = defineHandler({
+        trigger: IssueAssigned,
+        handler: async (issue) => {
+          seen.push(`second:${issue.payload.url}`);
+        },
+      });
+      await startRouter([], [first, second]);
+      await log.append(IssueAssigned.create({ url: "https://issues/9" }), { origin: "test" });
+
+      await until(() => seen.length === 2, "both handlers to run");
+      expect(seen.sort()).toEqual(["first:https://issues/9", "second:https://issues/9"]);
+    });
+
+    test("an event handler that throws records no CommandRejected", async () => {
+      const explodes = defineHandler({
+        trigger: IssueAssigned,
+        handler: async () => {
+          throw new Error("no sender to answer");
+        },
+      });
+      await startRouter([], [explodes]);
+      await log.append(IssueAssigned.create({ url: "https://issues/9" }), { origin: "test" });
+
+      await until(
+        () => warn.mock.calls.some((call) => String(call[0]).includes("no sender to answer")),
+        "the failure to be warned about",
+      );
+      expect((await loggedEvents()).filter((e) => CommandRejected.is(e))).toEqual([]);
     });
 
     test("folds, decides and emits under the command's lineage, with no instance", async () => {
@@ -781,6 +810,64 @@ describe("WorkflowRouter", () => {
     expect(() => new WorkflowRouter({ log, workflows: [one, two], executor, warn })).toThrow(
       'Duplicate workflow name: "dup".',
     );
+  });
+
+  describe("maxConcurrent", () => {
+    test("further triggers queue and run once a slot frees up, in order", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        maxConcurrent: 1,
+        handler: async (_issue, { execute }) => {
+          await execute({ command: "step" });
+        },
+      });
+      await startRouter([flow]);
+      const first = await triggerIssue("https://issues/1");
+      const second = await triggerIssue("https://issues/2");
+      const third = await triggerIssue("https://issues/3");
+
+      expect(recorded(first.workflowId).status).toBe("running");
+      expect(recorded(second.workflowId).status).toBe("queued");
+      expect(recorded(third.workflowId).status).toBe("queued");
+      expect(executor.steps).toHaveLength(1);
+
+      await completeStep("step-1", { exitCode: 0 });
+      await until(() => recorded(first.workflowId).status === "done", "the first to finish");
+      await until(() => recorded(second.workflowId).status === "running", "the second to start");
+      expect(recorded(third.workflowId).status).toBe("queued");
+
+      await completeStep("step-2", { exitCode: 0 });
+      await until(() => recorded(second.workflowId).status === "done", "the second to finish");
+      await until(() => recorded(third.workflowId).status === "running", "the third to start");
+
+      await completeStep("step-3", { exitCode: 0 });
+      await until(() => recorded(third.workflowId).status === "done", "the third to finish");
+      expect(executor.steps).toHaveLength(3);
+    });
+
+    test("a queued trigger is dropped by stop() and not recorded as abandoned on the next boot", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        maxConcurrent: 1,
+        handler: async (_issue, { execute }) => {
+          await execute({ command: "forever" });
+        },
+      });
+      await startRouter([flow]);
+      await triggerIssue("https://issues/1");
+      const queued = await triggerIssue("https://issues/2");
+      expect(recorded(queued.workflowId).status).toBe("queued");
+
+      router.stop();
+      await tick();
+
+      const restarted = new WorkflowRouter({ log, workflows: [], executor, warn });
+      await restarted.start();
+      expect(restarted.snapshot().some((i) => i.workflowId === queued.workflowId)).toBe(false);
+      restarted.stop();
+    });
   });
 
   describe("restart", () => {

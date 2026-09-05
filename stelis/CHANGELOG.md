@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `defineHandler`'s `trigger` also takes an event: any number of handlers may react to the
+  same event, where a command still takes exactly one. A throw from an event-triggered
+  handler records nothing, since there is no sender to answer.
+- `maxConcurrent` on `defineWorkflow`: caps how many instances of a workflow run at once.
+  Further triggers queue in memory, in log order, and show as `queued`; a restart drops
+  the queue the way it abandons a running instance.
 - `defineHandler({ trigger, handler })`, declared under `handlers` in config: a command's
   handler as one function, with no name, no steps and no instance on the dashboard. A throw
   before its first append records `stelis.CommandRejected`, as a workflow's does.

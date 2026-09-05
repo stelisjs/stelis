@@ -218,6 +218,10 @@ command with `stelis.CommandRejected { commandId, command, reason }`, so a refus
 is never silent. A [workflow](#workflows) or a pipeline names a command as its `trigger`
 too, for a request whose answer is steps or a machine rather than one decision.
 
+A handler's `trigger` can just as well be an event: `on Tick, dispatch a note` needs a form
+with no instance and serialised runs, and any number of handlers may react to the same
+event, unlike a command's exactly one.
+
 `config.ts` refuses to load a command with two handlers, a command with none, or a command
 sharing an event's name. A command is appended to the same log as events, at the next
 position, before its handler runs; everything the handler emits or dispatches carries the
@@ -481,6 +485,10 @@ const issueFlow = defineWorkflow({
 // config.ts
 workflows: [issueFlow],
 ```
+
+A `maxConcurrent` on the entry caps how many instances run at once; further triggers
+queue in memory, in log order, and show as `queued` until a slot frees up, and a restart
+drops the queue the way it abandons a running instance.
 
 Every step is a run of the reserved `stelis.workflow.step` type: dispatched with the
 instance's lineage, claimed under `step:<taskId>`, spawned in a PTY with `STELIS_URL`,

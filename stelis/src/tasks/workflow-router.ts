@@ -1,7 +1,8 @@
-// Where workflows and handlers actually run: one handler per trigger event, a
-// workflow's awaited steps handed to the executor, and the in-memory instance
-// registry the dashboard reads. Instances share the envelope's `pipelineId`
-// field with pipelines, so a `workflow:<name>` origin is what says an id is ours.
+// Where workflows and handlers actually run: any number of handlers per event
+// but exactly one per command, a workflow's awaited steps handed to the
+// executor, and the in-memory instance registry the dashboard reads. Instances
+// share the envelope's `pipelineId` field with pipelines, so a `workflow:<name>`
+// origin is what says an id is ours.
 
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
@@ -30,7 +31,7 @@ import {
   type WorkflowEmit,
 } from "./workflow.js";
 
-export type WorkflowStatus = "running" | "done" | "failed" | "abandoned";
+export type WorkflowStatus = "running" | "queued" | "done" | "failed" | "abandoned";
 
 // The in-memory record of one instance. The handler's position between steps
 // lives only on the JS heap, so a restart abandons whatever was awaiting.
@@ -89,7 +90,10 @@ export class WorkflowRouter {
   readonly #tasks: Record<string, TaskDef>;
   readonly #warn: WarningHook;
   readonly #byTrigger = new Map<string, WorkflowDef[]>();
-  readonly #handlers = new Map<string, HandlerDef>();
+  readonly #handlers = new Map<string, HandlerDef[]>();
+  // Command names claimed by a handler, to keep the one-per-command rule; an
+  // event's name may be shared by any number of handlers.
+  readonly #commandHandlers = new Set<string>();
   // Which of an instance's events count as an orphan once its handler is gone.
   readonly #outcomeTypes = new Set<string>();
   readonly #instances = new Map<string, WorkflowInstance>();
@@ -97,6 +101,10 @@ export class WorkflowRouter {
   readonly #handling = new Set<AbortController>();
   // Handler runs for one command are chained, so a fold sees the emit before it.
   readonly #queues = new Map<string, Promise<void>>();
+  // Instances running per workflow name, to weigh against its `maxConcurrent`.
+  readonly #liveCount = new Map<string, number>();
+  // Triggers held past `maxConcurrent`, in arrival order, per workflow name.
+  readonly #pending = new Map<string, { def: WorkflowDef; trigger: Envelope; record: WorkflowInstance }[]>();
   readonly #foreignIds = new Set<string>();
   readonly #running = new Set<Promise<void>>();
   readonly #settled = new Map<string, Settled>();
@@ -124,10 +132,18 @@ export class WorkflowRouter {
       }
     }
     for (const def of options.handlers ?? []) {
-      if (this.#handlers.has(def.trigger.name)) {
-        throw new Error(`Command "${def.trigger.name}" has two handlers.`);
+      if (def.trigger.kind === "command") {
+        if (this.#commandHandlers.has(def.trigger.name)) {
+          throw new Error(`Command "${def.trigger.name}" has two handlers.`);
+        }
+        this.#commandHandlers.add(def.trigger.name);
       }
-      this.#handlers.set(def.trigger.name, def);
+      const forTrigger = this.#handlers.get(def.trigger.name);
+      if (forTrigger === undefined) {
+        this.#handlers.set(def.trigger.name, [def]);
+      } else {
+        forTrigger.push(def);
+      }
     }
 
     for (const task of [...Object.values(this.#tasks), ...Object.values(stelisTasks)]) {
@@ -172,10 +188,12 @@ export class WorkflowRouter {
     }
   }
 
-  // Aborts every live handler, killing the step each one awaits. Records stay.
+  // Aborts every live handler, killing the step each one awaits. Records stay,
+  // but a queued trigger is dropped rather than spawned once something frees up.
   stop(): void {
     this.#controller?.abort();
     this.#controller = undefined;
+    this.#pending.clear();
     for (const { controller } of this.#live.values()) {
       controller.abort();
     }
@@ -195,7 +213,7 @@ export class WorkflowRouter {
 
   // Whether a command sent here settles: a workflow or handler takes it.
   handles(command: string): boolean {
-    return this.#handlers.has(command) || this.#byTrigger.has(command);
+    return this.#commandHandlers.has(command) || this.#byTrigger.has(command);
   }
 
   /**
@@ -313,17 +331,45 @@ export class WorkflowRouter {
         this.#recordOrphaned(workflowId, event);
       }
       for (const def of this.#byTrigger.get(event.type) ?? []) {
-        this.#spawn(def, event);
+        this.#trigger(def, event);
       }
-      const handler = this.#handlers.get(event.type);
-      if (handler !== undefined) this.#handle(handler, event);
+      for (const handler of this.#handlers.get(event.type) ?? []) {
+        this.#handle(handler, event);
+      }
     } catch (err) {
       this.#warn(`WorkflowRouter failed to route "${event.type}": ${reason(err)}`);
     }
   }
 
-  #spawn(def: WorkflowDef, trigger: Envelope): void {
+  // Spawns now if the workflow is under its cap, otherwise queues the trigger.
+  #trigger(def: WorkflowDef, trigger: Envelope): void {
+    if (def.maxConcurrent !== undefined && (this.#liveCount.get(def.name) ?? 0) >= def.maxConcurrent) {
+      this.#enqueue(def, trigger);
+      return;
+    }
+    this.#spawn(def, trigger);
+  }
+
+  // Recorded from the trigger, not the spawn: a queued instance has an id and a
+  // position before its handler ever runs.
+  #enqueue(def: WorkflowDef, trigger: Envelope): void {
     const record: WorkflowInstance = {
+      workflowId: uuidv7(),
+      name: def.name,
+      status: "queued",
+      stepsCompleted: 0,
+      startedAtPosition: trigger.position,
+      triggerEventId: trigger.id,
+      orphanedOutcomes: [],
+    };
+    this.#instances.set(record.workflowId, record);
+    const queue = this.#pending.get(def.name) ?? [];
+    queue.push({ def, trigger, record });
+    this.#pending.set(def.name, queue);
+  }
+
+  #spawn(def: WorkflowDef, trigger: Envelope, record?: WorkflowInstance): void {
+    record ??= {
       // A uuid rather than a per-process counter: ids restart-collide otherwise,
       // and a late outcome would be routed into an unrelated fresh instance.
       workflowId: uuidv7(),
@@ -334,7 +380,9 @@ export class WorkflowRouter {
       triggerEventId: trigger.id,
       orphanedOutcomes: [],
     };
+    record.status = "running";
     this.#instances.set(record.workflowId, record);
+    this.#liveCount.set(def.name, (this.#liveCount.get(def.name) ?? 0) + 1);
 
     const live: Live = { controller: new AbortController(), appended: false };
     this.#live.set(record.workflowId, live);
@@ -356,8 +404,23 @@ export class WorkflowRouter {
       .finally(() => {
         this.#live.delete(record.workflowId);
         this.#running.delete(run);
+        this.#liveCount.set(def.name, (this.#liveCount.get(def.name) ?? 1) - 1);
+        this.#dequeue(def);
       });
     this.#running.add(run);
+  }
+
+  // Spawns the next queued trigger for this workflow, if the cap allows it and
+  // the router has not been stopped in the meantime.
+  #dequeue(def: WorkflowDef): void {
+    if (this.#controller === undefined) return;
+    if (def.maxConcurrent !== undefined && (this.#liveCount.get(def.name) ?? 0) >= def.maxConcurrent) {
+      return;
+    }
+    const queue = this.#pending.get(def.name);
+    const next = queue?.shift();
+    if (next === undefined) return;
+    this.#spawn(next.def, next.trigger, next.record);
   }
 
   // No instance and no `pipelineId`: the command's lineage is what ties the
