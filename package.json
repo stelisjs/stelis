@@ -9,7 +9,7 @@
   },
   "packageManager": "pnpm@11.15.0",
   "bin": {
-    "stelis": "./stelis/dist/cli/index.js"
+    "stelis": "stelis/dist/cli/index.js"
   },
   "exports": {
     ".": {
