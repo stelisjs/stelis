@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.3
+
 - Discord Connections under `connectors` in config. `messages` and `directMessages` return
   typed Workflow or Handler triggers; `reply` and `send` write through the same bot. Durable
   receipt Streams suppress duplicate imports, while separate history Checkpoints recover
@@ -9,6 +11,9 @@
   only from the Node-only `stelisjs/connectors/discord` entry point.
 - Discord ingestion uses inclusive first-DM boundaries, bounded live queues, coalesced
   history recovery with backoff, and recovery signals for resumed and fresh Gateway sessions.
+
+## 0.1.2
+
 - `defineHandler`'s `trigger` also takes an event: any number of handlers may react to the
   same event, where a command still takes exactly one. A throw from an event-triggered
   handler records nothing, since there is no sender to answer.
