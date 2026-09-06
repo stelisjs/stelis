@@ -1,6 +1,6 @@
 {
   "name": "stelisjs",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "General-purpose event-sourcing orchestration framework",
   "type": "module",
   "license": "MIT",
