@@ -203,13 +203,18 @@ the network drops after Discord accepts it, so outbound delivery is not exactly 
 `catchUp` defaults to `true`. On a subscription's first start, `startFrom: "now"` records a
 boundary and skips older messages. An ISO date imports accessible messages after that date.
 Later starts scan from the last completed history checkpoint and recover messages sent while
-Stelis was stopped. A scan fixes its upper boundary before paging. If it fails, its checkpoint
-does not move; bounded retries use backoff while durable Receipts suppress duplicate Events.
+Stelis was stopped. A scan fixes its upper boundary before paging; an empty channel's boundary is its creation
+time as Discord records it, never the host clock. If a scan fails, its checkpoint does not
+move; bounded retries use backoff while durable Receipts suppress duplicate Events. A Gateway
+error or a close Discord will not reconnect from is reported as an error diagnostic.
 The live ingestion queue holds at most 10,000 pending messages by default. Set
 `ingestionBufferLimit` on the connection to change that bound. Overflow schedules one
-coalesced history scan per affected catch-up subscription and channel. `catchUp: false`
-accepts live Gateway delivery only, reports overflow or persistence loss, and cannot recover
-a dropped or offline message. If catch-up is enabled later, that start creates the initial
+coalesced history scan per affected catch-up subscription and channel, and is reported once
+per episode: the diagnostic repeats if the queue drains and then overflows again. History
+scans run for at most 4 channels at a time across the connection, on start as well as after
+a Gateway reconnect; set `recoveryConcurrency` to change that. `catchUp: false` accepts live
+Gateway delivery only, reports overflow or persistence loss, and cannot recover a dropped or
+offline message. If catch-up is enabled later, that start creates the initial
 boundary. Its default is then-current history, or the `startFrom` ISO date supplied at that
 time.
 
@@ -229,10 +234,11 @@ For DMs with a `from` filter, startup resolves those users' one-to-one conversat
 without sending a message. Stelis also records conversations discovered through live DMs and
 recovers their later offline messages. Discord has no bot endpoint that lists every inbox
 conversation, so an unrestricted subscription cannot discover a first message from a new
-sender if that message arrives while Stelis is offline. Runtime bookkeeping for newly
-discovered conversations is limited to 10,000 by default and can be changed with
-`dmDiscoveryLimit`; reaching the limit emits a diagnostic when an overflowed first message
-cannot be recovered. Group DMs are not supported.
+sender if that message arrives while Stelis is offline. Every conversation recorded in the
+Log is tracked again on the next start, however many there are; their history scans share
+the `recoveryConcurrency` bound. `dmDiscoveryLimit` caps only the conversations first seen
+during the current process, at 10,000 by default; reaching it emits a diagnostic when an
+overflowed first message cannot be recovered. Group DMs are not supported.
 
 An imported message and the Workflow it triggers have different durability. The Receipt
 means Stelis will not append that message again after restart. It does not retry a Workflow

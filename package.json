@@ -43,10 +43,12 @@
     "stelis/examples",
     "stelis/LICENSE",
     "templates",
-    "README.md"
+    "README.md",
+    "!templates/*/node_modules"
   ],
   "scripts": {
-    "build": "tsc -p stelis && tsc -p stelis/tsconfig.react.json && tsc -p stelis/tsconfig.dashboard.json",
+    "build": "node stelis/scripts/build.mjs",
+    "prepack": "pnpm build",
     "pretest": "pnpm build",
     "test": "vitest run --root stelis --project unit",
     "pretest:integration": "pnpm build",

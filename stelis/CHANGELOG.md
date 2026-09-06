@@ -11,6 +11,11 @@
   only from the Node-only `stelisjs/connectors/discord` entry point.
 - Discord ingestion uses inclusive first-DM boundaries, bounded live queues, coalesced
   history recovery with backoff, and recovery signals for resumed and fresh Gateway sessions.
+  `recoveryConcurrency` bounds how many channels scan history at once, on start and after a
+  reconnect; Gateway errors and unrecoverable closes surface as error diagnostics.
+- `pnpm pack` and `pnpm publish` build first, and the build removes output left over from
+  sources that no longer exist; a template's installed `node_modules` stays out of the
+  tarball.
 
 ## 0.1.2
 

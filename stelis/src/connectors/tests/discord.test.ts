@@ -173,6 +173,10 @@ class FakeDiscordTransport implements DiscordTransport {
   reconnect(): void {
     this.#options?.onReconnect();
   }
+
+  gatewayError(error: unknown): void {
+    this.#options?.onGatewayError(error);
+  }
 }
 
 function newest(a: DiscordRawMessage, b: DiscordRawMessage): number {
@@ -741,14 +745,138 @@ describe("discordConnector", () => {
     transport.emit(message(2));
     transport.emit(message(3));
     gate.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(diagnostics.filter((entry) => entry.includes("no history recovery"))).toHaveLength(1);
+
+    const secondGate = deferred();
+    const secondStarted = deferred();
+    store.messageGate = secondGate.promise;
+    store.messageAppendStarted = secondStarted.resolve;
+    transport.emit(message(4));
+    await secondStarted.promise;
+    transport.emit(message(5));
+    transport.emit(message(6));
+    secondGate.resolve();
     await discord.stop();
 
-    expect(diagnostics.some((entry) => entry.includes("no history recovery"))).toBe(true);
+    expect(diagnostics.filter((entry) => entry.includes("no history recovery"))).toHaveLength(2);
     expect(diagnostics.some((entry) => entry.includes("recovery was scheduled"))).toBe(false);
     expect((await imported(log, trigger.name)).map((event) => event.payload.messageId)).toEqual([
       "1",
       "2",
+      "4",
+      "5",
     ]);
+  });
+
+  test("reports gateway failures after readiness as error diagnostics", async () => {
+    const transport = new FakeDiscordTransport();
+    const diagnostics: { level: string; status: string; message: string }[] = [];
+    const discord = discordConnector({ id: "team", token: () => "secret", transport: () => transport });
+    const trigger = discord.messages({ id: "requests", channels: ["100"] });
+    await discord.start({
+      log: logFor(store, trigger),
+      subscriptions: [trigger],
+      diagnostic(entry) {
+        diagnostics.push(entry);
+      },
+    });
+
+    transport.gatewayError(new Error("Discord gateway closed with code 4004 and will not reconnect."));
+    await discord.stop();
+
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        status: "gateway-error",
+        message: "Discord gateway closed with code 4004 and will not reconnect.",
+      }),
+    );
+  });
+
+  test("scans at most recoveryConcurrency channels at a time on start and on reconnect", async () => {
+    const channels = ["101", "102", "103", "104", "105"];
+    const history = new Map(channels.map((channelId) => [channelId, [message(Number(channelId), { channelId })]]));
+    const transport = new FakeDiscordTransport(history);
+    const discord = discordConnector({
+      id: "team",
+      token: () => "secret",
+      transport: () => transport,
+      recoveryConcurrency: 2,
+    });
+    const trigger = discord.messages({
+      id: "many",
+      channels,
+      startFrom: "2025-12-31T00:00:00.000Z",
+    });
+    const log = logFor(store, trigger);
+
+    const startGate = deferred();
+    transport.fetchGate = startGate.promise;
+    const starting = discord.start({ log, subscriptions: [trigger], diagnostic() {} });
+    await eventually(() => expect(transport.activeFetches).toBe(2));
+    expect(transport.fetchCalls).toBe(2);
+    startGate.resolve();
+    await starting;
+    expect(transport.maxActiveFetches).toBe(2);
+    expect(transport.fetchCalls).toBe(5);
+    expect(await imported(log, trigger.name)).toHaveLength(5);
+
+    const reconnectGate = deferred();
+    transport.fetchCalls = 0;
+    transport.maxActiveFetches = 0;
+    transport.fetchGate = reconnectGate.promise;
+    transport.reconnect();
+    await eventually(() => expect(transport.activeFetches).toBe(2));
+    expect(transport.fetchCalls).toBe(2);
+    reconnectGate.resolve();
+    await eventually(() => expect(transport.fetchCalls).toBe(5));
+    await discord.stop();
+    expect(transport.maxActiveFetches).toBe(2);
+  });
+
+  test("re-tracks persisted DM conversations on start and coalesces a first-seen DM scan with a reconnect", async () => {
+    const old = message(1, { channelId: "300", authorId: "201", dm: true });
+    const history = new Map([["300", [old]]]);
+    const transport = new FakeDiscordTransport(history);
+    const discord = discordConnector({ id: "personal", token: () => "secret", transport: () => transport });
+    const trigger = discord.directMessages({ id: "inbox", startFrom: "2025-12-31T00:00:00.000Z" });
+    const log = new EventLog({
+      store,
+      registry: buildEventRegistry({ ...stelisEvents, DiscordDm: trigger }),
+    });
+    await discord.start({ log, subscriptions: [trigger], diagnostic() {} });
+
+    const gate = deferred();
+    transport.fetchGate = gate.promise;
+    transport.emit(message(2, { channelId: "300", authorId: "201", dm: true }));
+    await eventually(() => expect(transport.activeFetches).toBe(1));
+    transport.reconnect();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(transport.maxActiveFetches).toBe(1);
+    expect(transport.fetchCalls).toBe(1);
+    gate.resolve();
+    await eventually(async () => expect(await imported(log, trigger.name)).toHaveLength(2));
+    await discord.stop();
+
+    history.get("300")!.push(message(3, { channelId: "300", authorId: "201", dm: true }));
+    const resumedTransport = new FakeDiscordTransport(history);
+    const resumed = discordConnector({
+      id: "personal",
+      token: () => "secret",
+      transport: () => resumedTransport,
+    });
+    const resumedTrigger = resumed.directMessages({ id: "inbox", startFrom: "2025-12-31T00:00:00.000Z" });
+    const resumedLog = new EventLog({
+      store,
+      registry: buildEventRegistry({ ...stelisEvents, DiscordDm: resumedTrigger }),
+    });
+    await resumed.start({ log: resumedLog, subscriptions: [resumedTrigger], diagnostic() {} });
+    await resumed.stop();
+
+    expect(
+      new Set((await imported(resumedLog, resumedTrigger.name)).map((event) => (event.payload as { messageId: string }).messageId)),
+    ).toEqual(new Set(["1", "2", "3"]));
   });
 
   test("bounds overflow discovery bookkeeping for new DM conversations", async () => {
@@ -823,15 +951,27 @@ describe("discordConnector", () => {
   });
 });
 
+const EMPTY_CHANNEL_ID = "175928847299117063";
+const EMPTY_CHANNEL_CREATED_AT = "2016-04-30T11:18:25.796Z";
+
 class AdapterClient {
   static latest?: AdapterClient;
-  readonly channels = { async fetch() { return undefined; } };
+  static destroyed = deferred();
+  readonly channels = {
+    async fetch(id: string) {
+      return { id, isTextBased: () => true, messages: { async fetch() { return new Map(); } } };
+    },
+  };
   readonly users = { async fetch() { return undefined; } };
   readonly #listeners = new Map<string, Set<(...args: unknown[]) => void>>();
   user = {};
 
   constructor(_options: unknown) {
     AdapterClient.latest = this;
+  }
+
+  listenerCount(event: string): number {
+    return this.#listeners.get(event)?.size ?? 0;
   }
 
   on(event: string, listener: (...args: unknown[]) => void): this {
@@ -860,29 +1000,54 @@ class AdapterClient {
 
   async login(): Promise<string> {
     this.emit("shardReady", 0);
+    this.emit("clientReady");
     this.emit("ready");
     return "token";
   }
 
-  destroy(): void {}
+  async destroy(): Promise<void> {
+    await AdapterClient.destroyed.promise;
+  }
 }
 
-describe("DiscordJsTransport readiness", () => {
-  test("ignores initial shard readiness and reports resume and later fresh sessions", async () => {
-    const module = {
-      Client: AdapterClient,
-      GatewayIntentBits: { Guilds: 1, GuildMessages: 2, MessageContent: 3, DirectMessages: 4 },
-      Partials: { Channel: 1 },
-      PermissionsBitField: { Flags: { ViewChannel: 1n, ReadMessageHistory: 2n } },
-    } as unknown as DiscordJsModule;
-    const reconnects: string[] = [];
-    const transport = new DiscordJsTransport(async () => module);
+function discordJsModule(clientReadyEvent: string): DiscordJsModule {
+  return {
+    Client: AdapterClient,
+    Events: { ClientReady: clientReadyEvent },
+    GatewayIntentBits: { Guilds: 1, GuildMessages: 2, MessageContent: 3, DirectMessages: 4 },
+    Partials: { Channel: 1 },
+    PermissionsBitField: { Flags: { ViewChannel: 1n, ReadMessageHistory: 2n } },
+  } as unknown as DiscordJsModule;
+}
 
-    await transport.connect({
-      token: "secret",
-      guildMessages: true,
-      directMessages: true,
-      onMessage() {},
+async function connectAdapter(
+  transport: DiscordJsTransport,
+  listeners: Partial<Pick<DiscordTransportConnectOptions, "onReconnect" | "onGatewayError">> = {},
+): Promise<void> {
+  await transport.connect({
+    token: "secret",
+    guildMessages: true,
+    directMessages: true,
+    onMessage() {},
+    onReconnect: listeners.onReconnect ?? (() => {}),
+    onGatewayError: listeners.onGatewayError ?? (() => {}),
+  });
+}
+
+describe("DiscordJsTransport", () => {
+  beforeEach(() => {
+    AdapterClient.destroyed = deferred();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("ignores initial shard readiness and reports resume and later fresh sessions", async () => {
+    const reconnects: string[] = [];
+    const transport = new DiscordJsTransport(async () => discordJsModule("clientReady"));
+
+    await connectAdapter(transport, {
       onReconnect() {
         reconnects.push("reconnect");
       },
@@ -893,6 +1058,67 @@ describe("DiscordJsTransport readiness", () => {
     AdapterClient.latest!.emit("shardReady", 0);
     AdapterClient.latest!.emit("shardReady", 0);
     expect(reconnects).toHaveLength(3);
+    AdapterClient.destroyed.resolve();
+    await transport.stop();
+  });
+
+  test("waits for readiness under the name the installed discord.js uses and never the deprecated one", async () => {
+    const current = new DiscordJsTransport(async () => discordJsModule("clientReady"));
+    await connectAdapter(current);
+    expect(AdapterClient.latest!.listenerCount("ready")).toBe(0);
+
+    const legacy = new DiscordJsTransport(async () => discordJsModule("ready"));
+    await connectAdapter(legacy);
+    expect(AdapterClient.latest!.listenerCount("clientReady")).toBe(0);
+
+    AdapterClient.destroyed.resolve();
+    await Promise.all([current.stop(), legacy.stop()]);
+  });
+
+  test("routes shard errors and unrecoverable disconnects to the gateway error callback", async () => {
+    const errors: string[] = [];
+    const transport = new DiscordJsTransport(async () => discordJsModule("clientReady"));
+    await connectAdapter(transport, {
+      onGatewayError(error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+      },
+    });
+
+    AdapterClient.latest!.emit("shardError", new Error("socket hang up"), 0);
+    AdapterClient.latest!.emit("shardDisconnect", { code: 4004, reason: "", wasClean: true }, 0);
+    expect(errors).toEqual([
+      "socket hang up",
+      "Discord gateway closed with code 4004 and will not reconnect.",
+    ]);
+    AdapterClient.destroyed.resolve();
+    await transport.stop();
+  });
+
+  test("stop resolves only after the client has been destroyed", async () => {
+    const transport = new DiscordJsTransport(async () => discordJsModule("clientReady"));
+    await connectAdapter(transport);
+
+    let stopped = false;
+    const stopping = transport.stop().then(() => {
+      stopped = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(stopped).toBe(false);
+    AdapterClient.destroyed.resolve();
+    await stopping;
+    expect(stopped).toBe(true);
+  });
+
+  test("anchors an empty channel's boundary to the channel snowflake rather than the host clock", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-01T12:00:00.000Z"));
+    const transport = new DiscordJsTransport(async () => discordJsModule("clientReady"));
+    await connectAdapter(transport);
+
+    await expect(transport.currentBoundary(EMPTY_CHANNEL_ID)).resolves.toEqual({
+      timestamp: EMPTY_CHANNEL_CREATED_AT,
+    });
+    AdapterClient.destroyed.resolve();
     await transport.stop();
   });
 });

@@ -16,8 +16,10 @@ const DISCORD_TEXT_LIMIT = 2_000;
 const HISTORY_PAGE_SIZE = 100;
 const LIVE_BUFFER_LIMIT = 10_000;
 const DM_DISCOVERY_LIMIT = 10_000;
+const RECOVERY_CONCURRENCY = 4;
 const RECOVERY_ATTEMPTS = 5;
 const RECOVERY_BACKOFF_MS = 250;
+const DISCORD_EPOCH_MS = 1_420_070_400_000;
 const snowflake = z.string().regex(/^\d+$/, "Expected a Discord ID.");
 
 const attachmentSchema = z.object({
@@ -86,6 +88,7 @@ export interface DiscordTransportConnectOptions {
   directMessages: boolean;
   onMessage(message: DiscordRawMessage): void;
   onReconnect(): void;
+  onGatewayError(error: unknown): void;
 }
 
 export interface DiscordTransport {
@@ -105,6 +108,7 @@ export interface DiscordConnectorOptions {
   transport?: () => DiscordTransport;
   ingestionBufferLimit?: number;
   dmDiscoveryLimit?: number;
+  recoveryConcurrency?: number;
 }
 
 export interface DiscordConnector extends Connector {
@@ -166,6 +170,7 @@ class DiscordConnection implements DiscordConnector {
   readonly #transportFactory: () => DiscordTransport;
   readonly #ingestionBufferLimit: number;
   readonly #dmDiscoveryLimit: number;
+  readonly #recoverySlots: Semaphore;
 
   #transport?: DiscordTransport;
   #context?: ConnectorStartContext;
@@ -199,6 +204,9 @@ class DiscordConnection implements DiscordConnector {
     this.#dmDiscoveryLimit = positiveLimit(
       options.dmDiscoveryLimit ?? DM_DISCOVERY_LIMIT,
       "dmDiscoveryLimit",
+    );
+    this.#recoverySlots = new Semaphore(
+      positiveLimit(options.recoveryConcurrency ?? RECOVERY_CONCURRENCY, "recoveryConcurrency"),
     );
   }
 
@@ -284,6 +292,8 @@ class DiscordConnection implements DiscordConnector {
       directMessages,
       onMessage: (message) => this.#receive(message),
       onReconnect: () => this.#requestAllRecoveries(true),
+      onGatewayError: (error) =>
+        this.#diagnostic("gateway-error", reason(error), undefined, undefined, "error"),
     });
     this.#diagnostic("connected", "Connected to Discord.");
 
@@ -367,7 +377,12 @@ class DiscordConnection implements DiscordConnector {
       }
     } finally {
       this.#liveDrain = undefined;
-      if (this.#liveQueue.length > 0) this.#liveDrain = this.#drainLiveQueue();
+      if (this.#liveQueue.length > 0) {
+        this.#liveDrain = this.#drainLiveQueue();
+      } else {
+        this.#reportedOverflow.clear();
+        this.#reportedLoss.clear();
+      }
     }
   }
 
@@ -376,34 +391,41 @@ class DiscordConnection implements DiscordConnector {
   }
 
   async #prepareConfiguredChannels(): Promise<void> {
+    const preparations: Promise<void>[] = [];
     for (const subscription of this.#subscriptions) {
       if (subscription.definition.kind === "channel") {
         for (const channelId of subscription.definition.channels) {
-          await this.#prepareChannel({ subscription, channelId });
+          preparations.push(this.#prepareChannel({ subscription, channelId }));
         }
         continue;
       }
 
       const conversations = await this.#ingestion!.conversations(this.id, subscription.definition.id);
       for (const [channelId, userId] of conversations) {
-        await this.#prepareChannel({ subscription, channelId, userId });
+        preparations.push(this.#prepareChannel({ subscription, channelId, userId }));
       }
       for (const userId of subscription.definition.from ?? []) {
-        try {
-          const channelId = await this.#retry(
-            async () => await this.#transport!.resolveDirectMessageChannel(userId),
-          );
-          await this.#ingestion!.discoverConversation(
-            this.id,
-            subscription.definition.id,
-            channelId,
-            userId,
-          );
-          await this.#prepareChannel({ subscription, channelId, userId });
-        } catch (error) {
-          this.#channelError(subscription.definition.id, undefined, error);
-        }
+        preparations.push(this.#prepareDirectMessage(subscription, userId));
       }
+    }
+    await Promise.all(preparations);
+  }
+
+  async #prepareDirectMessage(subscription: ActiveSubscription, userId: string): Promise<void> {
+    try {
+      const channelId = await this.#recoverySlots.run(
+        async () =>
+          await this.#retry(async () => await this.#transport!.resolveDirectMessageChannel(userId)),
+      );
+      await this.#ingestion!.discoverConversation(
+        this.id,
+        subscription.definition.id,
+        channelId,
+        userId,
+      );
+      await this.#prepareChannel({ subscription, channelId, userId });
+    } catch (error) {
+      this.#channelError(subscription.definition.id, undefined, error);
     }
   }
 
@@ -413,14 +435,15 @@ class DiscordConnection implements DiscordConnector {
     const tracked = this.#tracked.get(key) ?? channel;
     this.#tracked.set(key, tracked);
     this.#prepared.add(key);
+    if (!tracked.subscription.definition.catchUp) return;
     try {
-      if (tracked.subscription.definition.catchUp) {
+      await this.#recoverySlots.run(async () => {
         await this.#ensureInitialized(tracked);
         await this.#reconcile(tracked);
-      }
+      });
     } catch (error) {
       this.#channelError(tracked.subscription.definition.id, tracked.channelId, error);
-      if (tracked.subscription.definition.catchUp) this.#requestRecovery(tracked);
+      this.#requestRecovery(tracked);
     }
   }
 
@@ -459,7 +482,7 @@ class DiscordConnection implements DiscordConnector {
           subscription.definition.catchUp &&
           subscription.definition.startFrom !== "now"
         ) {
-          await this.#reconcile(channel);
+          this.#requestRecovery(channel, false, true);
         }
       } catch (error) {
         this.#channelError(subscription.definition.id, message.channelId, error);
@@ -616,7 +639,9 @@ class DiscordConnection implements DiscordConnector {
     state.attempts++;
     let succeeded = false;
     try {
-      await this.#reconcile(state.channel);
+      await this.#recoverySlots.run(async () => {
+        if (!this.#stopping) await this.#reconcile(state.channel);
+      });
       succeeded = true;
     } catch (error) {
       this.#channelError(
@@ -874,8 +899,34 @@ function positiveLimit(value: number, label: string): number {
   return value;
 }
 
+function snowflakeTimestamp(id: string): string {
+  return new Date(Number(BigInt(id) >> 22n) + DISCORD_EPOCH_MS).toISOString();
+}
+
+class Semaphore {
+  #free: number;
+  readonly #waiting: (() => void)[] = [];
+
+  constructor(limit: number) {
+    this.#free = limit;
+  }
+
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.#free > 0) this.#free--;
+    else await new Promise<void>((resolve) => this.#waiting.push(resolve));
+    try {
+      return await task();
+    } finally {
+      const next = this.#waiting.shift();
+      if (next === undefined) this.#free++;
+      else next();
+    }
+  }
+}
+
 export interface DiscordJsModule {
   Client: new (options: unknown) => DiscordJsClient;
+  Events: { ClientReady: string };
   GatewayIntentBits: Record<string, number>;
   Partials: Record<string, number>;
   PermissionsBitField: { Flags: Record<string, bigint> };
@@ -889,7 +940,7 @@ interface DiscordJsClient {
   once(event: string, listener: (...args: unknown[]) => void): this;
   off(event: string, listener: (...args: unknown[]) => void): this;
   login(token: string): Promise<string>;
-  destroy(): void;
+  destroy(): Promise<void>;
 }
 
 export class DiscordJsTransport implements DiscordTransport {
@@ -918,7 +969,15 @@ export class DiscordJsTransport implements DiscordTransport {
     client.on("shardReady", () => {
       if (initiallyReady) options.onReconnect();
     });
+    client.on("shardError", (error) => options.onGatewayError(error));
+    client.on("shardDisconnect", (event) => {
+      const code = (event as { code?: unknown } | undefined)?.code;
+      options.onGatewayError(
+        new Error(`Discord gateway closed with code ${String(code)} and will not reconnect.`),
+      );
+    });
 
+    const readyEvent = discord.Events.ClientReady;
     await new Promise<void>((resolve, reject) => {
       const ready = () => {
         client.off("error", failed);
@@ -926,18 +985,19 @@ export class DiscordJsTransport implements DiscordTransport {
         resolve();
       };
       const failed = (error: unknown) => {
-        client.off("ready", ready);
+        client.off(readyEvent, ready);
         reject(error);
       };
-      client.once("ready", ready);
+      client.once(readyEvent, ready);
       client.once("error", failed);
       void client.login(options.token).catch(failed);
     });
   }
 
   async stop(): Promise<void> {
-    this.#client?.destroy();
+    const client = this.#client;
     this.#client = undefined;
+    await client?.destroy();
   }
 
   async currentBoundary(channelId: string): Promise<ConnectorBoundary> {
@@ -945,7 +1005,7 @@ export class DiscordJsTransport implements DiscordTransport {
     const messages = await fetchCollection(channel, { limit: 1 });
     const first = messages[0];
     return first === undefined
-      ? { timestamp: new Date().toISOString() }
+      ? { timestamp: snowflakeTimestamp(String((channel as Record<string, unknown>)["id"])) }
       : boundaryOf(toRawMessage(first));
   }
 

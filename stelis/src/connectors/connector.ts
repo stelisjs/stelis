@@ -20,7 +20,14 @@ export interface ConnectorTriggerDef<
 export interface ConnectorDiagnostic {
   level: "info" | "error";
   connectorId: string;
-  status: "connecting" | "connected" | "catching-up" | "ready" | "channel-error" | "stopped";
+  status:
+    | "connecting"
+    | "connected"
+    | "catching-up"
+    | "ready"
+    | "channel-error"
+    | "gateway-error"
+    | "stopped";
   message: string;
   subscriptionId?: string;
   channelId?: string;
