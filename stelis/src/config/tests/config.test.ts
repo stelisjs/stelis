@@ -32,8 +32,36 @@ describe("loadConfig", () => {
 
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.workflows).toEqual([]);
+    expect(loaded.config.connectors).toEqual([]);
     expect(loaded.config.crons).toEqual({});
     expect(loaded.config.port).toBe(DEFAULT_PORT);
+  });
+
+  test("registers a connector trigger once without resolving credentials", async () => {
+    const loaded = await loadConfig(fixture("connector-valid"));
+    const fixtureModule = await import("../../../test/fixtures/connector-valid/config.ts");
+
+    expect([...loaded.events.keys()]).toEqual([fixtureModule.messages.name]);
+    expect(loaded.config.connectors).toEqual([fixtureModule.discord]);
+    expect(fixtureModule.tokenCalls).toBe(0);
+  });
+
+  test("rejects a connector trigger whose connection is not registered", async () => {
+    await expect(loadConfig(fixture("connector-missing"))).rejects.toThrow(
+      /uses connector "team".*not in `connectors`/,
+    );
+  });
+
+  test("rejects duplicate connector IDs", async () => {
+    await expect(loadConfig(fixture("connector-duplicate"))).rejects.toThrow(
+      /Connector ID "team".*defined twice/,
+    );
+  });
+
+  test("rejects conflicting definitions under one subscription ID", async () => {
+    await expect(loadConfig(fixture("connector-conflict"))).rejects.toThrow(
+      /Subscription "requests".*conflicting definitions/,
+    );
   });
 
   test("rejects a config still declaring the removed `pipelines` key", async () => {

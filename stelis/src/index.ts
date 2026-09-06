@@ -47,6 +47,25 @@ export type {
   ResolvedStelisConfig,
   LoadedConfig,
 } from "./config/config.js";
+export {
+  connectorEventName,
+  isConnectorTrigger,
+  connectorEvent,
+} from "./connectors/connector.js";
+export type {
+  Connector,
+  ConnectorDiagnostic,
+  ConnectorSource,
+  ConnectorStartContext,
+  ConnectorTriggerDef,
+} from "./connectors/connector.js";
+export {
+  ConnectorIngestion,
+  checkpointStreamId,
+  connectorOrigin,
+  receiptStreamId,
+} from "./connectors/ingestion.js";
+export type { ConnectorBoundary, ConnectorPosition } from "./connectors/ingestion.js";
 export { task, isReservedTaskType, RESERVED_TASK_PREFIX } from "./tasks/task.js";
 export type { TaskDef, TaskSpec, TaskSnapshot, PromptRenderer } from "./tasks/task.js";
 // The system events and tasks, plus the `stelisEvents`/`stelisTasks` aggregates

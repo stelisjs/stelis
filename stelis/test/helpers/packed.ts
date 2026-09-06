@@ -46,7 +46,7 @@ export async function installStelis(host: string, tarball: string): Promise<stri
     cwd: host,
   });
   if (code !== 0) throw new Error(`installing ${tarball} failed:\n${output}`);
-  return join(host, "node_modules", ".bin", "stelisjs");
+  return join(host, "node_modules", ".bin", "stelis");
 }
 
 export interface ScaffoldOptions {

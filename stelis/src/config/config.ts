@@ -16,6 +16,12 @@ import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks
 import type { CronDef } from "../runs/cron-host.js";
 import { parseCron } from "../runs/cron-schedule.js";
 import type { UiEntry } from "../ui-host/ui-host.js";
+import {
+  connectorEventName,
+  isConnectorTrigger,
+  type Connector,
+  type ConnectorTriggerDef,
+} from "../connectors/connector.js";
 
 // The port `stelis start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;
@@ -32,6 +38,7 @@ export interface StelisConfig {
   tasks?: Record<string, TaskDef>;
   workflows?: WorkflowDef[];
   handlers?: HandlerDef[];
+  connectors?: Connector[];
   // The scripts `stelis start` runs on a schedule. Keyed by the task type each
   // entry's runs appear under, so a key shares the namespace of `tasks` without
   // reusing any of its names.
@@ -70,6 +77,7 @@ const configSchema = z.object({
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   workflows: z.array(z.custom<WorkflowDef>()).default([]),
   handlers: z.array(z.custom<HandlerDef>()).default([]),
+  connectors: z.array(z.custom<Connector>()).default([]),
   crons: z
     .record(
       z.string().min(1),
@@ -159,6 +167,17 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
     );
   }
 
+  const connectorSubscriptions = validateConnectors(resolved, configPath);
+  for (const subscription of connectorSubscriptions) {
+    const existing = events.get(subscription.name);
+    if (existing !== undefined && existing !== subscription) {
+      throw new ConfigError(
+        `Connector event "${subscription.name}" in config at "${configPath}" collides with another event.`,
+      );
+    }
+    events.set(subscription.name, subscription);
+  }
+
   let commands: CommandRegistry;
   try {
     commands = buildCommandRegistry(resolved.commands);
@@ -237,6 +256,97 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
     commands,
     taskTypeOf: (def) => taskTypes.get(def),
   };
+}
+
+export function subscriptionsForConnector(
+  config: Pick<ResolvedStelisConfig, "workflows" | "handlers">,
+  connector: Connector,
+): ConnectorTriggerDef[] {
+  const found = new Map<string, ConnectorTriggerDef>();
+  for (const def of [...config.workflows, ...config.handlers]) {
+    if (!isConnectorTrigger(def.trigger) || def.trigger.source.connector !== connector) continue;
+    found.set(def.trigger.source.subscriptionId, def.trigger);
+  }
+  return [...found.values()];
+}
+
+function validateConnectors(
+  config: ResolvedStelisConfig,
+  configPath: string,
+): ConnectorTriggerDef[] {
+  const ids = new Map<string, Connector>();
+  for (const connector of config.connectors) {
+    if (
+      connector === null ||
+      typeof connector !== "object" ||
+      typeof connector.id !== "string" ||
+      connector.id.length === 0 ||
+      typeof connector.provider !== "string" ||
+      typeof connector.start !== "function" ||
+      typeof connector.stop !== "function"
+    ) {
+      throw new ConfigError(
+        `Invalid connector in config at "${configPath}". Each entry in \`connectors\` must be a connector definition.`,
+      );
+    }
+    const first = ids.get(connector.id);
+    if (first !== undefined) {
+      throw new ConfigError(
+        `Connector ID "${connector.id}" in config at "${configPath}" is defined twice.`,
+      );
+    }
+    ids.set(connector.id, connector);
+  }
+
+  const registered = new Set(config.connectors);
+  const definitions = new Map<string, string>();
+  const subscriptions = new Map<string, ConnectorTriggerDef>();
+  for (const owner of [...config.workflows, ...config.handlers]) {
+    if (!isConnectorTrigger(owner.trigger)) continue;
+    const trigger = owner.trigger;
+    const source = trigger.source;
+    const label = "name" in owner ? `Workflow "${owner.name}"` : `Handler for "${trigger.name}"`;
+    if (!registered.has(source.connector)) {
+      throw new ConfigError(
+        `${label} in config at "${configPath}" uses connector "${source.connectionId}", but that connector is not in \`connectors\`.`,
+      );
+    }
+    if (source.connectionId !== source.connector.id || source.provider !== source.connector.provider) {
+      throw new ConfigError(`${label} has inconsistent connector source metadata.`);
+    }
+    const expectedName = connectorEventName(
+      source.provider,
+      source.connectionId,
+      source.subscriptionId,
+    );
+    if (trigger.name !== expectedName) {
+      throw new ConfigError(
+        `${label} uses connector event "${trigger.name}", but its source identifies "${expectedName}".`,
+      );
+    }
+    const key = `${source.connectionId}\0${source.subscriptionId}`;
+    const serialized = stableJson(source.definition);
+    const first = definitions.get(key);
+    if (first !== undefined && first !== serialized) {
+      throw new ConfigError(
+        `Subscription "${source.subscriptionId}" on connector "${source.connectionId}" has conflicting definitions in config at "${configPath}".`,
+      );
+    }
+    definitions.set(key, serialized);
+    subscriptions.set(key, subscriptions.get(key) ?? trigger);
+  }
+  return [...subscriptions.values()];
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    return `{${Object.entries(value)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
 }
 
 // A command is a request to one handler, so a second one is refused, and a

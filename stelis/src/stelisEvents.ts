@@ -102,6 +102,45 @@ export const CommandRejected = systemEvent(
 
 export const commandEvents = { CommandRejected } as const;
 
+const connectorBoundary = z.object({
+  messageId: z.string().optional(),
+  timestamp: z.string().datetime({ offset: true }),
+  includeMessage: z.boolean().optional(),
+});
+
+const connectorChannel = z.object({
+  connectionId: z.string(),
+  subscriptionId: z.string(),
+  channelId: z.string(),
+  boundary: connectorBoundary,
+});
+
+export const ConnectorChannelInitialized = systemEvent(
+  "stelis.ConnectorChannelInitialized",
+  connectorChannel,
+);
+
+export const ConnectorCheckpointAdvanced = systemEvent(
+  "stelis.ConnectorCheckpointAdvanced",
+  connectorChannel,
+);
+
+export const ConnectorConversationDiscovered = systemEvent(
+  "stelis.ConnectorConversationDiscovered",
+  z.object({
+    connectionId: z.string(),
+    subscriptionId: z.string(),
+    channelId: z.string(),
+    userId: z.string(),
+  }),
+);
+
+export const connectorEvents = {
+  ConnectorChannelInitialized,
+  ConnectorCheckpointAdvanced,
+  ConnectorConversationDiscovered,
+} as const;
+
 // Every `stelis.*` event definition, keyed for the append registry. An append
 // resolves its type here and throws on a miss, so every system event belongs in
 // this aggregate, including each system task's outcome events.
@@ -110,4 +149,5 @@ export const stelisEvents = {
   ...askEvents,
   ...workflowStepEvents,
   ...commandEvents,
+  ...connectorEvents,
 } as const;

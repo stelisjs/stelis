@@ -48,6 +48,8 @@ export interface AppendOptions {
 export interface LogReadOptions {
   fromPosition?: number;
   types?: string[];
+  streamId?: string;
+  streamIdPrefix?: string;
   // Defaults to events only, so a projection never meets a command unless it asks.
   kinds?: EventKind[];
 }
@@ -277,7 +279,7 @@ export class EventLog {
     // already aborted, so callers that race an abort don't pay for a query.
     if (options.signal?.aborted) return;
 
-    const { fromPosition, types, signal } = options;
+    const { fromPosition, types, streamId, streamIdPrefix, signal } = options;
     const kinds = options.kinds ?? DEFAULT_KINDS;
     const kindSet = new Set(kinds);
     const typeSet = types ? new Set(types) : undefined;
@@ -291,6 +293,8 @@ export class EventLog {
     const unsubscribe = this.subscribe((event) => {
       if (!kindSet.has(event.kind)) return;
       if (typeSet && !typeSet.has(event.type)) return;
+      if (streamId !== undefined && event.streamId !== streamId) return;
+      if (streamIdPrefix !== undefined && !event.streamId.startsWith(streamIdPrefix)) return;
       if (event.position <= from) return;
       if (buffer.length >= liveBufferLimit) {
         overflowed = true;
@@ -310,7 +314,13 @@ export class EventLog {
     try {
       let lastPosition = from;
 
-      for await (const row of this.#store.read({ fromPosition, types, kinds })) {
+      for await (const row of this.#store.read({
+        fromPosition,
+        types,
+        kinds,
+        streamId,
+        streamIdPrefix,
+      })) {
         if (signal?.aborted) return;
         if (overflowed) throw new Error("readThenLive live buffer overflowed");
         const envelope = rowToEnvelope(row);

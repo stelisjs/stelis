@@ -131,7 +131,7 @@ test(
     expect(tested.code, tested.output).toBe(0);
     expect(tested.output).toContain("projection.test.ts");
 
-    const projectStelis = join(project, "node_modules", ".bin", "stelisjs");
+    const projectStelis = join(project, "node_modules", ".bin", "stelis");
     // The template's `noteOnTick` workflow claims the step and then runs `claude`;
     // the stub stands in for the binary, and the sleep keeps the run alive for
     // the whole smoke test.

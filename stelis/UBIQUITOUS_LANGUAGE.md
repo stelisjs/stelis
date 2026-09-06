@@ -16,6 +16,11 @@
 | **Projection**   | State derived by folding Events through a pure reducer                                           | View model, read model, cache |
 | **System event** | An Event the framework emits itself (`stelis.*` namespace) recording lifecycle facts             | Internal event, meta event  |
 | **Registry**     | The record of Events, Commands and Tasks, meaning what may be appended, sent and dispatched: the config's declarations plus the System events and System tasks the framework registers itself | Schema list |
+| **Connector**    | A provider adapter hosted by `stelis start` that imports external activity as typed Events and sends provider-specific responses | Listener, bot process |
+| **Connection**   | One configured external identity and its credentials; one Discord Connection is one bot and one shared Gateway client | Connector instance |
+| **Source subscription** | A stable named filter on a Connector whose typed Event definition acts as a Handler or Workflow Trigger | Listener |
+| **Receipt**      | An imported source Event on a message-specific Stream, appended at expected Version 0 so one source item lands once per source subscription | Dedup row |
+| **History checkpoint** | The upper boundary of an external history interval scanned completely; import progress, never Workflow completion | Last message, read position |
 
 ## Lineage
 
@@ -77,6 +82,8 @@
 - A **Workflow instance** runs its **Steps** one await at a time; each Step is a **Run**, and a Step a restart or shutdown interrupts is failed, never released
 - A **Workflow instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
 - The **Log** is history to replay; the **Bus** is live delivery. Nothing is delivered *from* the Log
+- A **Connector** appends one Event per **Receipt** and the Bus delivers it to every Handler and Workflow using that **Source subscription**
+- A **History checkpoint** advances only after a complete scan; live delivery creates Receipts without moving it
 
 ## Example dialogue
 

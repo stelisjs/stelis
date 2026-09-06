@@ -350,6 +350,26 @@ describe("read", () => {
     expect(rows.map((r) => (r.payload as { n: number }).n)).toEqual([2, 3]);
   });
 
+  test("targets one stream or a stream prefix", async () => {
+    await store.append({ streamId: "receipt/team/a", events: [newRow("a", 1)] });
+    await store.append({ streamId: "receipt/team/b", events: [newRow("b", 2)] });
+    await store.append({ streamId: "receipt/other/a", events: [newRow("c", 3)] });
+
+    expect((await drain(store.read({ streamId: "receipt/team/a" }))).map((row) => row.type)).toEqual(["a"]);
+    expect((await drain(store.read({ streamIdPrefix: "receipt/team/" }))).map((row) => row.type)).toEqual(["a", "b"]);
+    await expect(
+      drain(store.read({ streamId: "receipt/team/a", streamIdPrefix: "receipt/" })),
+    ).rejects.toThrow(/either streamId or streamIdPrefix/);
+  });
+
+  test("treats percent and underscore literally in a stream prefix", async () => {
+    await store.append({ streamId: "receipt/a%_b/one", events: [newRow("match", 1)] });
+    await store.append({ streamId: "receipt/axxb/two", events: [newRow("other", 2)] });
+
+    const rows = await drain(store.read({ streamIdPrefix: "receipt/a%_b/" }));
+    expect(rows.map((row) => row.type)).toEqual(["match"]);
+  });
+
   test("iterates across batch boundaries", async () => {
     const batchSize = 10;
     const total = 25;

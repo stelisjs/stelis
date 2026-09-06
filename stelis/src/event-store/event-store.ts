@@ -100,6 +100,8 @@ export interface ReadOptions {
   fromPosition?: number;
   kinds?: EventKind[];
   types?: string[];
+  streamId?: string;
+  streamIdPrefix?: string;
   batchSize?: number;
 }
 
@@ -312,7 +314,10 @@ export class EventStore {
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
     const batchSize = options.batchSize ?? this.#batchSize;
     assertPositiveBatchSize(batchSize);
-    const { types, kinds } = options;
+    const { types, kinds, streamId, streamIdPrefix } = options;
+    if (streamId !== undefined && streamIdPrefix !== undefined) {
+      throw new TypeError("read accepts either streamId or streamIdPrefix, not both.");
+    }
     // An empty filter list matches nothing, mirroring `IN ()` semantics.
     if (types && types.length === 0) return;
     if (kinds && kinds.length === 0) return;
@@ -328,6 +333,14 @@ export class EventStore {
       if (kinds && kinds.length > 0) {
         params.push(kinds);
         filter += ` and kind = any($${params.length})`;
+      }
+      if (streamId !== undefined) {
+        params.push(streamId);
+        filter += ` and stream_id = $${params.length}`;
+      }
+      if (streamIdPrefix !== undefined) {
+        params.push(`${streamIdPrefix.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`);
+        filter += ` and stream_id like $${params.length} escape '\\'`;
       }
       params.push(batchSize);
 

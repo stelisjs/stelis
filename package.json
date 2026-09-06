@@ -28,6 +28,10 @@
       "types": "./stelis/dist/testing/index.d.ts",
       "import": "./stelis/dist/testing/index.js"
     },
+    "./connectors/discord": {
+      "types": "./stelis/dist/connectors/discord.d.ts",
+      "import": "./stelis/dist/connectors/discord.js"
+    },
     "./dashboard": "./stelis/dashboard/index.html"
   },
   "sideEffects": false,
@@ -36,6 +40,7 @@
     "stelis/dashboard/src",
     "stelis/dist",
     "stelis/CHANGELOG.md",
+    "stelis/examples",
     "stelis/LICENSE",
     "templates",
     "README.md"
@@ -74,5 +79,13 @@
   },
   "optionalDependencies": {
     "node-pty": "^1.1.0"
+  },
+  "peerDependencies": {
+    "discord.js": "^14.0.0"
+  },
+  "peerDependenciesMeta": {
+    "discord.js": {
+      "optional": true
+    }
   }
 }

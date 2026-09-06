@@ -61,6 +61,31 @@ An Event emitted by the framework itself, under the reserved `stelis.*` namespac
 recording lifecycle facts such as task transitions.
 _Avoid_: internal event, meta event
 
+**Connector**:
+A provider adapter hosted by `stelis start`. It owns one named Connection, imports external
+activity as typed Events, and sends provider-specific responses.
+_Avoid_: listener, bot process
+
+**Connection**:
+One configured external identity and its credentials. A Discord Connection is one bot and
+one shared Gateway client, regardless of how many source subscriptions use it.
+
+**Source subscription**:
+A stable, named filter on one Connector. Its trigger is an Event definition used by Handlers
+and Workflows. Connection ID plus subscription ID identifies its durable Receipts and
+Checkpoints.
+_Avoid_: Trigger, when referring to the external import boundary
+
+**Receipt**:
+The imported source Event on a message-specific versioned Stream. A second append with
+`expectedVersion: 0` fails, so live delivery and history recovery cannot import the same item
+twice for one source subscription.
+
+**History checkpoint**:
+The upper boundary of an external history interval that the Connector scanned completely.
+It records import progress, not Workflow completion, and live delivery never moves it.
+_Avoid_: last message, read position
+
 ### Lineage
 
 **Causation**:

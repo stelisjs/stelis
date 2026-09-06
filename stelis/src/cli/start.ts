@@ -4,7 +4,12 @@
 
 import { Pool } from "pg";
 import type { z } from "zod";
-import { assertSingleStelisCopy, loadConfig, ConfigError } from "../config/config.js";
+import {
+  assertSingleStelisCopy,
+  loadConfig,
+  ConfigError,
+  subscriptionsForConnector,
+} from "../config/config.js";
 import {
   CronHost,
   cronOrigin,
@@ -241,6 +246,22 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       started.push(() => workflowRouter.stop());
     }
 
+    for (const connector of config.connectors) {
+      started.push(async () => await connector.stop());
+      await connector.start({
+        log,
+        subscriptions: subscriptionsForConnector(config, connector),
+        diagnostic(diagnostic) {
+          const scope = [diagnostic.connectorId, diagnostic.subscriptionId, diagnostic.channelId]
+            .filter((value) => value !== undefined)
+            .join("/");
+          const line = `connector ${scope}: ${diagnostic.message}`;
+          if (diagnostic.level === "error") warn(line);
+          else console.log(line);
+        },
+      });
+    }
+
     const uiHost = new UiHost({
       uis: config.ui,
       projectRoot: cwd,
@@ -357,6 +378,7 @@ function printSummary(
     crons: Readonly<Record<string, CronDef>>;
     workflows: readonly WorkflowDef[];
     handlers: readonly HandlerDef[];
+    connectors: readonly { id: string; provider: string }[];
   },
 ): void {
   console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
@@ -374,6 +396,11 @@ function printSummary(
   }
   if (config.handlers.length > 0) {
     console.log(`handlers         ${config.handlers.map((def) => def.trigger.name).join(", ")}`);
+  }
+  if (config.connectors.length > 0) {
+    console.log(
+      `connectors       ${config.connectors.map((connector) => `${connector.id} (${connector.provider})`).join(", ")}`,
+    );
   }
   console.log("");
 
