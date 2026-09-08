@@ -154,10 +154,16 @@ The user-defined Event a Task emits on completion, declared per Task and overrid
 Preset.
 
 **Agent session**:
-An external LLM session (e.g. claude) working a claimed Task and reporting back through
-the CLI. It outlives stelis restarts when a human hosts it; one inside a Workflow Step
-does not.
+An external LLM session working a Run and reporting through the CLI or the hosted MCP
+tools. Its host supplies the Run ID. It outlives stelis restarts when a human hosts it;
+one inside a Workflow Step does not.
 _Avoid_: bot, worker
+
+**MCP adapter**:
+The stateless Streamable HTTP boundary at `/mcp`. It validates protocol requests and
+maps the five agent tools to TaskService operations. It owns no Task, Ask, Outcome, or
+connection-scoped Run context.
+_Avoid_: agent runtime, scheduler
 
 **Orphaned outcome**:
 An Outcome whose Workflow instance no longer exists, having died in a restart.

@@ -112,7 +112,7 @@ export class WorkflowStepHost implements StepExecutor {
     this.#warn = options.warn ?? (() => {});
   }
 
-  // `stelisUrl` is injected as STELIS_URL, so a step's `stelis success` finds
+  // `stelisUrl` is injected as STELIS_URL, so a step's CLI or MCP client finds
   // this server.
   async start(stelisUrl: string): Promise<void> {
     if (this.#started) {

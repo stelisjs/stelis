@@ -37,6 +37,8 @@ import { HANDLER_ORIGIN_PREFIX, workflowNameFromOrigin } from "../tasks/workflow
 import type { WarningHook } from "../tasks/task-board.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
 import type { TaskQuery, TaskService } from "../tasks/task-service.js";
+import { reportCompletion } from "../tasks/completion-report.js";
+import { createStelisMcpEndpoint } from "../mcp/server.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
 // workflow instance and dispatch work.
@@ -91,7 +93,20 @@ function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): 
     res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
     // What an emit and a resumed stream send. A JSON body is what makes a POST
     // preflighted in the first place.
-    res.setHeader("access-control-allow-headers", "content-type, last-event-id");
+    res.setHeader(
+      "access-control-allow-headers",
+      [
+        "content-type",
+        "last-event-id",
+        "mcp-protocol-version",
+        "mcp-method",
+        "mcp-name",
+        "mcp-param-taskid",
+        "mcp-param-askcursor",
+        "mcp-param-asklimit",
+        "mcp-param-timeoutms",
+      ].join(", "),
+    );
     res.setHeader("access-control-max-age", "600");
     res.status(204).end();
     return;
@@ -470,10 +485,24 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   }
 
   const app = express();
+  const version = packageVersion();
+  const mcp = createStelisMcpEndpoint({
+    taskService,
+    version,
+    isWorkflowLive: (workflowId) => workflowRouter?.isLive(workflowId) ?? false,
+    warn,
+  });
   // Ahead of the body parser: a body it rejects goes straight to the error
   // handler, skipping every middleware after it, and a 413 without the CORS
   // header reaches a UI as an unexplained network failure.
   app.use(allowLoopbackOrigins);
+  // Keep malformed JSON in the MCP adapter so it can return a JSON-RPC parse
+  // error, but cap the raw bytes before that adapter buffers and parses them.
+  app.all(
+    "/mcp",
+    express.raw({ limit: MAX_BODY_SIZE, type: "application/json" }),
+    (req, res) => mcp.handle(req, res),
+  );
   app.use(express.json({ limit: MAX_BODY_SIZE }));
 
   // Every answer under `/api` is the state of a running process at the moment it
@@ -486,7 +515,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   });
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, version: packageVersion() });
+    res.json({ ok: true, version });
   });
 
   // An array answers with one envelope per event, in the order they were sent; a
@@ -728,15 +757,17 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   async function complete(req: Request, res: Response, kind: "success" | "fail") {
     const { data } = parseBody(completionBody, req.body ?? {}, "{ data? }");
     const taskId = taskIdParam(req);
-    const { workflowId } =
+    const completed =
       kind === "success"
         ? await taskService.succeed(taskId, data ?? {})
         : await taskService.fail(taskId, data ?? {});
-    // The completion succeeded either way; the flag says the outcome reached no
-    // live instance, so a human has to re-trigger.
-    res.json({
-      orphaned: workflowId !== undefined && !(workflowRouter?.isLive(workflowId) ?? false),
-    });
+    const reported = reportCompletion(
+      taskId,
+      kind === "success" ? "succeeded" : "failed",
+      completed,
+      (workflowId) => workflowRouter?.isLive(workflowId) ?? false,
+    );
+    res.json({ orphaned: reported.orphaned });
   }
 
   // Express would answer an unrouted path with HTML; every client here reads JSON.
@@ -811,6 +842,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     // server that is already down is closed enough.
     async close() {
       for (const controller of streams) controller.abort();
+      await mcp.close();
       for (const client of terminals.clients) client.terminate();
       const closed = new Promise<void>((resolve, reject) => {
         server.close((err) => {
@@ -1039,7 +1071,7 @@ function asHttpError(err: unknown): HttpError {
 function packageVersion(): string {
   try {
     const pkg = JSON.parse(
-      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+      readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
     ) as { version: string };
     return pkg.version;
   } catch {

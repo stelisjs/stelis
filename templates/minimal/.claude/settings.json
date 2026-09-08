@@ -1,5 +1,5 @@
 {
   "permissions": {
-    "allow": ["Bash(stelis:*)", "Bash(pnpm stelis:*)", "Bash(pnpm test:*)"]
+    "allow": ["mcp__stelis", "Bash(pnpm test:*)"]
   }
 }

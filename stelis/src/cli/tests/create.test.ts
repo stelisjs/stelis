@@ -28,6 +28,7 @@ const LAYOUT = [
   "package.json",
   "README.md",
   ".gitignore",
+  ".mcp.json",
   "events/events.ts",
   "commands/commands.ts",
   "handlers/tickOnRequest.ts",
@@ -58,6 +59,25 @@ describe("stelis create", () => {
     expect(pkg.name).toBe("demo");
     expect(pkg.dependencies["stelisjs"]).toBe(stelisVersion);
     expect(await read("demo", "README.md")).toContain("# demo");
+  });
+
+  test("configures Claude to report workflow outcomes through MCP", async () => {
+    await create("demo", {}, cwd);
+
+    const mcp = JSON.parse(await read("demo", ".mcp.json")) as {
+      mcpServers: Record<string, { type: string; url: string }>;
+    };
+    expect(mcp.mcpServers.stelis).toEqual({
+      type: "http",
+      url: "${STELIS_URL:-http://localhost:1234}/mcp",
+    });
+
+    const workflow = await read("demo", "workflows/noteOnTick.ts");
+    expect(workflow).toContain("stelis_get_task");
+    expect(workflow).toContain("stelis_success");
+    expect(workflow).toContain("--mcp-config .mcp.json --strict-mcp-config");
+    expect(workflow).toContain("mcp__stelis");
+    expect(workflow).not.toContain("Bash(stelis:*)");
   });
 
   test("leaves the repo's own link to the library behind", async () => {

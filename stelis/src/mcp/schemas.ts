@@ -1,0 +1,94 @@
+import { z } from "zod";
+
+const nonempty = z.string().trim().min(1);
+const jsonRecord = z.record(z.string(), z.json());
+
+export const getTaskInput = z.strictObject({
+  taskId: nonempty,
+  askCursor: z.string().regex(/^\d+$/).optional(),
+  askLimit: z.number().int().min(1).max(100).optional(),
+});
+
+export const completionInput = z.strictObject({
+  taskId: nonempty,
+  data: jsonRecord,
+});
+
+export const askInput = z.strictObject({
+  taskId: nonempty,
+  questions: z
+    .record(
+      z
+        .string()
+        .min(1)
+        .refine((key) => key.trim().length > 0, "Question keys cannot be empty."),
+      z.string().trim().min(1),
+    )
+    .refine((questions) => Object.keys(questions).length > 0, "At least one question is required.")
+    .meta({ minProperties: 1 }),
+});
+
+export const waitInput = z.strictObject({
+  taskId: nonempty,
+  timeoutMs: z.number().int().min(0).max(25_000).optional(),
+});
+
+const taskStatus = z.enum(["pending", "running", "succeeded", "failed"]);
+
+const completionContract = z.strictObject({
+  outcome: z.enum(["success", "failure"]),
+  event: z.string(),
+  validationMode: z.enum(["merged_input", "data_only"]),
+  existingInput: jsonRecord.optional(),
+  schema: jsonRecord,
+  exact: z.boolean(),
+  limitations: z.array(z.string()),
+});
+
+const askPage = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      askId: z.string(),
+      status: taskStatus,
+      questions: z.record(z.string(), z.string()),
+      data: jsonRecord.optional(),
+    }),
+  ),
+  total: z.number().int().min(0),
+  limit: z.number().int().min(1).max(100),
+  nextCursor: z.string().optional(),
+});
+
+export const getTaskOutput = z.strictObject({
+  taskId: z.string(),
+  taskType: z.string(),
+  status: taskStatus,
+  input: jsonRecord,
+  prompt: z.string().nullable(),
+  workflowId: z.string().optional(),
+  correlationId: z.string(),
+  claimedBy: z.string().optional(),
+  data: jsonRecord.optional(),
+  completion: z.strictObject({
+    success: completionContract,
+    failure: completionContract,
+  }),
+  asks: askPage,
+});
+
+export const completionOutput = z.strictObject({
+  taskId: z.string(),
+  status: z.enum(["succeeded", "failed"]),
+  orphaned: z.boolean(),
+});
+
+export const askOutput = z.strictObject({ askId: z.string() });
+
+export const waitOutput = z.discriminatedUnion("status", [
+  z.strictObject({ taskId: z.string(), status: z.literal("pending") }),
+  z.strictObject({
+    taskId: z.string(),
+    status: z.enum(["succeeded", "failed"]),
+    data: jsonRecord,
+  }),
+]);

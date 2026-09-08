@@ -13,7 +13,7 @@ pnpm stelis start
 ```
 
 ```
-stelis server    http://localhost:1234    (api + sse firehose)
+stelis server    http://localhost:1234    (api + sse firehose + mcp)
 dashboard        http://localhost:1235
 notes            http://localhost:1236
 crons            tick (* * * * *)
@@ -32,15 +32,16 @@ handlers         RequestTick
 2. Each `Tick` spawns a `noteOnTick` workflow instance, `maxConcurrent: 1` so a second
    tick never spawns a second agent while the last one is still writing. Its one
    `execute` step runs `claude --session-id <task-id> '<the step's prompt>'
-   --allowedTools "Read,Edit,Write,Bash(stelis:*)" --permission-mode dontAsk` in a PTY of
-   its own; `Bash(stelis:*)` is the only shell it gets, enough for the `stelis success`,
-   `ask` and `fail` the prompt asks for, and nothing else. Expand the step's row on the
-   dashboard's tasks tab to watch that terminal, or open the same one from the note it
-   belongs to in the `notes` UI, where the terminal button puts it in a popup.
-3. The prompt tells the agent to finish with `stelis success --data '{"line": "…"}'`, so
-   the step reports its own outcome and exits. The instance emits `NoteAppended` and
-   finishes. The dashboard and the `notes` UI both show it, each being a fold over the
-   same log.
+   --mcp-config .mcp.json --strict-mcp-config --allowedTools
+   "Read,Edit,Write,mcp__stelis" --permission-mode dontAsk` in a PTY of its own. The MCP
+   configuration points Claude at this project's `/mcp` endpoint through the injected
+   `STELIS_URL`. Expand the step's row on the dashboard's tasks tab to watch that
+   terminal, or open the same one from the note it belongs to in the `notes` UI, where
+   the terminal button puts it in a popup.
+3. The prompt tells the agent to inspect the run with `stelis_get_task`, do the work, and
+   finish with `stelis_success` data matching `{"line": "…"}`. The instance emits
+   `NoteAppended` and finishes. The dashboard and the `notes` UI both show it, each being
+   a fold over the same log.
 
 ## Writing to the log
 
@@ -63,9 +64,9 @@ command as a run of its own. `noteOnTick` reacts to the `Tick` event; `summarize
 reacts to the `SummarizeNotes` command from `commands/commands.ts`. A command is a
 request for exactly one handler to act, recorded in the log beside the events it causes;
 an event is a fact any number of readers fold. A step without a `result` schema succeeds
-or fails on its exit code; one with a schema spawns a claude session that must report
-`stelis success --task $STELIS_TASK_ID --data '{"summary": "…"}'` matching it, and the
-await resolves with that data. Trigger `summarizeNotes` by hand:
+or fails on its exit code; one with a schema spawns a Claude session that inspects the
+run and calls `stelis_success` through MCP with matching data such as
+`{"summary": "…"}`. The await resolves with that data. Trigger `summarizeNotes` by hand:
 
 ```
 curl -X POST http://localhost:1234/api/commands \
@@ -73,12 +74,19 @@ curl -X POST http://localhost:1234/api/commands \
 ```
 
 Steps appear on the dashboard's tasks tab under `stelis.workflow.step`, terminal and all.
-Both workflows' claude steps also declare a `reopen` (`claude --resume` against the
-session id the step's own `command` assigned), so a finished step offers a reopen button
-on its run to pick the conversation back up by hand. The session is interactive: its
-terminal takes typing wherever it is shown, and `--permission-mode dontAsk` keeps the
-allowlisted tools running when nobody is there to answer a prompt. The reopen button is on
-the dashboard, and in the `notes` popup once that step has exited.
+Both workflows' Claude steps also declare a `reopen` (`claude --resume` against the
+session id the step's own `command` assigned), including the same MCP configuration and
+allowlist. A finished step therefore offers a reopen button on its run to pick the
+conversation back up by hand. The session is interactive: its terminal takes typing
+wherever it is shown, and `--permission-mode dontAsk` keeps the allowlisted tools running
+when nobody is there to answer a prompt. The reopen button is on the dashboard, and in
+the `notes` popup once that step has exited.
+
+When an agent needs a decision, it calls `stelis_ask`, keeps the returned Ask ID, and
+calls `stelis_wait` until the answer arrives. The human answers from the dashboard or
+with `stelis answer`; the agent then continues with `data.answers`. Ask and Outcome
+records stay in the event log, so a resumed session can inspect the parent run and
+recover the same Ask instead of creating another one.
 
 Instances live only in memory: a restart abandons one mid-await and the dashboard flags
 it, while every finished step stays on the log.
@@ -93,7 +101,8 @@ handlers/             one decision and its emit per command or event
 workflows/            imperative handlers whose awaited steps are runs
 scripts/tick.ts       the clock: a cron script emitting one Tick per run
 ui/notes/             a React app: fold the log, send commands, watch a step's terminal
-.claude/              `stelis …` and `pnpm test` pre-approved
+.mcp.json             Claude's HTTP connection to this server's `/mcp` endpoint
+.claude/              Stelis MCP tools and `pnpm test` pre-approved
 ```
 
 The dashboard is a UI like any other. Delete its `ui` entry in `config.ts` to run
@@ -109,15 +118,16 @@ without it.
   types the await, so `noted.line` is a string the completion gate already validated.
 - `workflows/summarizeNotes.ts`: `execute`'s `result` shape types the await, so
   `summarized.summary` is a string the completion gate already validated. `command` is a
-  function of the step's task id, which is how the id reaches the prompt.
+  function of the step's task id, which is how the id reaches the prompt and its MCP
+  calls.
 - `scripts/tick.ts`: the tick number comes from the log's own history, because a script that
   exits after every run keeps no count of its own. `readEvents` and `emit` find the server
   themselves (`STELIS_URL`, else this project's `port`) and type both sides against the
   `Tick` definition, so the script names no url and parses no JSON.
 - `ui/notes/projection.ts`: the fold ties a task to its tick through the dispatch's
   `correlationId`. A `Tick` starts the story and everything descending from it carries it.
-  The guards around `TaskSucceeded` exist because an `stelis ask` raised while working a
-  note completes against the same story too. It is a pure function of the log, which is
+  The guards around `TaskSucceeded` exist because an Ask raised while working a note
+  completes against the same story too. It is a pure function of the log, which is
   what lets `ui/notes/tests/projection.test.ts` hand it events and assert on the state.
   `pnpm test` runs it, and needs neither the server nor a browser.
 - `ui/notes/App.tsx`: the projection, rendered, and one write: `send`. A run is not in the

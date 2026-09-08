@@ -43,7 +43,8 @@
 | **Answer**           | The human's response to an Ask, one value per question key, returned as the Ask's Outcome      | Reply                 |
 | **Outcome**          | The terminal completion of a Task, success or failure, announced by its Outcome event        | Result                |
 | **Outcome event**    | The user-defined Event a Task emits on completion                                              | Callback event        |
-| **Agent session**    | An external LLM session working a claimed Task, reporting back through the CLI. Outlives stelis restarts when a human hosts it; one inside a Workflow Step does not | Bot, worker           |
+| **Agent session**    | An external LLM session working a Run and reporting through the CLI or MCP tools. Its host supplies the Run ID. Outlives stelis restarts when a human hosts it; one inside a Workflow Step does not | Bot, worker           |
+| **MCP adapter**      | The stateless Streamable HTTP boundary at `/mcp` that maps five agent tools to TaskService operations and keeps no connection-scoped Run context | Agent runtime, scheduler |
 | **Orphaned outcome** | An Outcome whose Workflow instance no longer exists; the work is kept, a human re-triggers | Lost result           |
 
 ## Orchestration and periphery

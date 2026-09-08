@@ -344,6 +344,87 @@ describe("TaskService", () => {
     });
   });
 
+  describe("inspect", () => {
+    beforeEach(async () => {
+      await dispatch("t-1", { owner: "acme", repo: "web" });
+      await board.start();
+    });
+
+    test("describes merged-input completion and includes the input that participates", () => {
+      const inspected = service.inspect("t-1");
+
+      expect(inspected).toMatchObject({
+        taskId: "t-1",
+        taskType: "rebase",
+        status: "pending",
+        input: { owner: "acme", repo: "web" },
+        prompt: "Rebase acme/web, then finish t-1.",
+        completion: {
+          success: {
+            event: "Rebased",
+            validationMode: "merged_input",
+            existingInput: { owner: "acme", repo: "web" },
+            exact: true,
+            schema: { required: ["owner", "repo", "sha"] },
+          },
+          failure: {
+            event: "Failed",
+            validationMode: "merged_input",
+            existingInput: { owner: "acme", repo: "web" },
+            schema: { required: ["owner", "repo", "reason"] },
+          },
+        },
+      });
+    });
+
+    test("describes a per-run success schema as data-only", () => {
+      const perRun = new TaskService({
+        log,
+        taskBoard: board,
+        taskRegistry,
+        successSchemaOf: () =>
+          z.object({
+            summary: z.string().default("done"),
+            count: z.coerce.number(),
+          }),
+      });
+
+      expect(perRun.inspect("t-1").completion.success).toMatchObject({
+        event: "Rebased",
+        validationMode: "data_only",
+        exact: false,
+        schema: {
+          properties: {
+            summary: { type: "string", default: "done" },
+            count: { type: "number" },
+          },
+          required: ["count"],
+        },
+        limitations: [expect.stringContaining("uses coercion")],
+      });
+      expect(perRun.inspect("t-1").completion.success).not.toHaveProperty("existingInput");
+    });
+
+    test("returns durable asks in bounded pages", async () => {
+      const first = await askFor("t-1", { base: "which base?" });
+      const second = await askFor("t-1", { strategy: "rebase or merge?" });
+
+      const pageOne = service.inspect("t-1", { askLimit: 1 }).asks;
+      expect(pageOne).toEqual({
+        items: [{ askId: first, status: "pending", questions: { base: "which base?" } }],
+        total: 2,
+        limit: 1,
+        nextCursor: "1",
+      });
+      expect(service.inspect("t-1", { askCursor: pageOne.nextCursor, askLimit: 1 }).asks)
+        .toMatchObject({
+          items: [{ askId: second, questions: { strategy: "rebase or merge?" } }],
+          total: 2,
+          limit: 1,
+        });
+    });
+  });
+
   describe("waitForPending", () => {
     test("resolves at once when a claimable task is already on the board", async () => {
       await dispatch("t-1", { owner: "acme", repo: "web" });

@@ -12,20 +12,23 @@ export const noteOnTick = defineWorkflow({
     const prompt = (taskId: string) => `Append one line to NOTES.md describing tick ${tick.payload.n},
 creating the file if it is not there yet. Keep it to one sentence.
 
-When the line is written:
-  stelis success --task ${taskId} --data '{"line": "…"}'
-If something is a human's call to make:
-  stelis ask --task ${taskId} --q <key>="question"
-If it cannot be done:
-  stelis fail --task ${taskId} --data '{"reason": "…"}'`;
+Use the stelis MCP tools with taskId ${taskId}. Inspect the task with
+stelis_get_task before acting. When the line is written, call stelis_success
+with data {"line": "…"}. If something is a human's call to make, call
+stelis_ask, save its askId, and call stelis_wait with that askId until it is
+answered. Continue with data.answers. If the work cannot be done, call
+stelis_fail with data {"reason": "…"}.`;
 
     const noted = await execute({
       command: ({ taskId }) =>
         `claude --session-id ${taskId} ${shellQuote(prompt(taskId))} ` +
-        `--allowedTools "Read,Edit,Write,Bash(stelis:*)" --permission-mode dontAsk`,
+        `--mcp-config .mcp.json --strict-mcp-config ` +
+        `--allowedTools "Read,Edit,Write,mcp__stelis" --permission-mode dontAsk`,
       result: { line: z.string() },
       // The dashboard's reopen button resumes the session `command` named.
-      reopen: ({ taskId }) => `claude --resume ${taskId}`,
+      reopen: ({ taskId }) =>
+        `claude --resume ${taskId} --mcp-config .mcp.json --strict-mcp-config ` +
+        `--allowedTools "Read,Edit,Write,mcp__stelis" --permission-mode dontAsk`,
     });
 
     await emit(NoteAppended.create({ n: tick.payload.n, line: noted.line }));

@@ -23,6 +23,7 @@ import { askTask, ASK_TASK_TYPE } from "../stelisTasks.js";
 import { isTerminal } from "./task-board.js";
 import type { TaskBoard, TaskState, WarningHook } from "./task-board.js";
 import { dispatchTask, isReservedTaskType, type TaskDef, type TaskSnapshot } from "./task.js";
+import { inspectInputSchema, type SchemaInspection } from "./schema-inspection.js";
 
 // Resolves a task type back to its definition so the service can reach the
 // input and outcome (`onSuccess`/`onFail`) schemas. The reverse of the runtime's
@@ -93,6 +94,52 @@ export type WaitResult = TaskOutcome | { status: "timeout" };
 export interface CompletionResult {
   workflowId?: string;
 }
+
+export interface CompletionContract extends SchemaInspection {
+  outcome: "success" | "failure";
+  event: string;
+  validationMode: "merged_input" | "data_only";
+  existingInput?: Record<string, unknown>;
+}
+
+export interface AssociatedAsk {
+  askId: string;
+  status: TaskState["status"];
+  questions: Record<string, string>;
+  data?: Record<string, unknown>;
+}
+
+export interface AskPage {
+  items: AssociatedAsk[];
+  total: number;
+  limit: number;
+  nextCursor?: string;
+}
+
+export interface InspectTaskOptions {
+  askCursor?: string;
+  askLimit?: number;
+}
+
+export interface TaskInspection {
+  taskId: string;
+  taskType: string;
+  status: TaskState["status"];
+  input: Record<string, unknown>;
+  prompt?: string;
+  workflowId?: string;
+  correlationId: string;
+  claimedBy?: string;
+  data?: Record<string, unknown>;
+  completion: {
+    success: CompletionContract;
+    failure: CompletionContract;
+  };
+  asks: AskPage;
+}
+
+const DEFAULT_ASK_PAGE_SIZE = 50;
+const MAX_ASK_PAGE_SIZE = 100;
 
 type Waiter = (result: WaitResult) => void;
 
@@ -217,6 +264,50 @@ export class TaskService {
     const task = this.#board.get(taskId);
     if (task === undefined) throw new UnknownTask(taskId);
     return this.#promptFor(task);
+  }
+
+  /**
+   * The Run state and the effective completion contracts an external worker
+   * needs before it reports. Associated Asks are paged in dispatch order.
+   */
+  inspect(taskId: string, options: InspectTaskOptions = {}): TaskInspection {
+    const task = this.get(taskId);
+    const prompt = this.#promptFor(task);
+    const offset = parseAskCursor(options.askCursor);
+    const limit = askPageSize(options.askLimit);
+    const associated = this.#board.query({
+      taskType: ASK_TASK_TYPE,
+      fields: { parentTaskId: taskId },
+    });
+    const asks = associated.slice(offset, offset + limit).map((ask): AssociatedAsk => ({
+      askId: ask.taskId,
+      status: ask.status,
+      questions: ask.input.questions as Record<string, string>,
+      ...(ask.data === undefined ? {} : { data: ask.data }),
+    }));
+    const nextOffset = offset + asks.length;
+
+    return {
+      taskId: task.taskId,
+      taskType: task.taskType,
+      status: task.status,
+      input: task.input,
+      ...(prompt === undefined ? {} : { prompt }),
+      ...(task.workflowId === undefined ? {} : { workflowId: task.workflowId }),
+      correlationId: task.correlationId,
+      ...(task.claimedBy === undefined ? {} : { claimedBy: task.claimedBy }),
+      ...(task.data === undefined ? {} : { data: task.data }),
+      completion: {
+        success: this.#inspectCompletion(task, "success"),
+        failure: this.#inspectCompletion(task, "fail"),
+      },
+      asks: {
+        items: asks,
+        total: associated.length,
+        limit,
+        ...(nextOffset < associated.length ? { nextCursor: String(nextOffset) } : {}),
+      },
+    };
   }
 
   // A type with no definition has no prompt to run, the same way it has no
@@ -406,11 +497,7 @@ export class TaskService {
     if (inFlight !== undefined) throw new TaskAlreadyTerminal(taskId, inFlight.status);
     if (isTerminal(task.status)) throw new TaskAlreadyTerminal(taskId, task.status);
 
-    const outcomeDef = this.#outcomeEvent(task, kind === "success" ? "onSuccess" : "onFail");
-    // A per-run schema validates what was reported and nothing else: the run's
-    // input is bookkeeping, and merging it in would let a field of it stand in
-    // for a result the worker never reported.
-    const runSchema = kind === "success" ? this.#successSchemaOf?.(taskId) : undefined;
+    const { outcomeDef, runSchema } = this.#completionContract(task, kind);
     const parsed = (runSchema ?? outcomeDef.schema).safeParse(
       runSchema === undefined ? { ...task.input, ...data } : data,
     );
@@ -509,6 +596,25 @@ export class TaskService {
     return def[outcome];
   }
 
+  #completionContract(task: TaskState, kind: "success" | "fail") {
+    return {
+      outcomeDef: this.#outcomeEvent(task, kind === "success" ? "onSuccess" : "onFail"),
+      runSchema: kind === "success" ? this.#successSchemaOf?.(task.taskId) : undefined,
+    };
+  }
+
+  #inspectCompletion(task: TaskState, kind: "success" | "fail"): CompletionContract {
+    const { outcomeDef, runSchema } = this.#completionContract(task, kind);
+    const inspected = inspectInputSchema(runSchema ?? outcomeDef.schema);
+    return {
+      outcome: kind === "success" ? "success" : "failure",
+      event: outcomeDef.name,
+      validationMode: runSchema === undefined ? "merged_input" : "data_only",
+      ...(runSchema === undefined ? { existingInput: task.input } : {}),
+      ...inspected,
+    };
+  }
+
   #pruneClaimed(): void {
     for (const id of this.#claimed) {
       if (this.#board.get(id)?.status !== "pending") this.#claimed.delete(id);
@@ -547,4 +653,21 @@ export class TaskService {
     if (waiters === undefined) return;
     for (const waiter of [...waiters]) waiter(result);
   }
+}
+
+function parseAskCursor(cursor: string | undefined): number {
+  if (cursor === undefined) return 0;
+  const parsed = Number(cursor);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new Error(`Invalid Ask cursor "${cursor}".`);
+  }
+  return parsed;
+}
+
+function askPageSize(limit: number | undefined): number {
+  if (limit === undefined) return DEFAULT_ASK_PAGE_SIZE;
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error(`Invalid Ask page size "${limit}".`);
+  }
+  return Math.min(limit, MAX_ASK_PAGE_SIZE);
 }

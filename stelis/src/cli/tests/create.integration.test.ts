@@ -111,6 +111,7 @@ test(
     expect((await readdir(project)).sort()).toEqual([
       ".claude",
       ".gitignore",
+      ".mcp.json",
       "README.md",
       "commands",
       "config.ts",

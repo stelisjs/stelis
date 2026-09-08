@@ -1,9 +1,9 @@
 # stelis
 
 A general-purpose event-sourcing orchestration framework. One append-only log of
-events in Postgres, handlers and workflows that react to them by dispatching work, and a
-CLI (`stelis`) that external workers use to take that work and report back. A worker is an
-agent session, a script, or a human.
+events in Postgres, handlers and workflows that react to them by dispatching work, and
+CLI and MCP interfaces that external workers use to report back. A worker is an agent
+session, a script, or a human.
 
 The core knows nothing about AI agents or GitHub. Events, tasks, workflows and
 projections are generic building blocks, and an agent session is one kind of external
@@ -54,7 +54,7 @@ of a fact: a clock ticking, an upload landing, a worker reporting an outcome.
 | Participant         | Runs                           | Reads via             | Writes via                       |
 | ------------------- | ------------------------------ | --------------------- | -------------------------------- |
 | Handler / Workflow  | stelis process                 | `fold`                | `emit`, task dispatch            |
-| Agent (task worker) | external process               | generated prompt      | `stelis ask/success/fail` (HTTP) |
+| Agent (task worker) | external process               | generated prompt      | CLI or MCP task tools            |
 | UI / Dashboard      | browser                        | `useProjection` (SSE) | `send()` (HTTP)                  |
 | Script              | external process               | `readEvents`          | `send()`, `emit()` (HTTP)        |
 
@@ -826,6 +826,75 @@ emit among those commands would let one fake an outcome; a script writes by impo
 [`emit`](#emitting-from-a-script) instead. Neither is a security boundary, because the port
 itself is unauthenticated. See [Limitations](#limitations).
 
+## MCP agent tools
+
+`stelis start` serves a Streamable HTTP MCP endpoint at
+`http://127.0.0.1:<port>/mcp`. Configure an MCP client with that URL and give the
+agent the Run ID it should work. The endpoint implements protocol `2026-07-28` and
+does not support the older initialization handshake, protocol sessions, GET event
+streams, task claiming, or task dispatch.
+
+Compatibility was exercised with Node 24 and the official TypeScript SDK client
+`@modelcontextprotocol/client@2.0.0`. That client must opt into the new revision:
+
+```ts
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+const client = new Client(
+  { name: "my-agent-host", version: "1.0.0" },
+  { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+);
+await client.connect(
+  new StreamableHTTPClientTransport(new URL("http://127.0.0.1:1234/mcp")),
+);
+```
+
+The endpoint exposes five tools in a fixed order:
+
+| Tool | Use |
+| --- | --- |
+| `stelis_get_task` | Read the Run's prompt, input, status, completion contracts, and associated Asks |
+| `stelis_success` | Record a successful Outcome with required `data` |
+| `stelis_fail` | Record a failed Outcome with required `data` |
+| `stelis_ask` | Create a durable human Ask and return its ID |
+| `stelis_wait` | Wait up to 25 seconds for a Run or Ask Outcome |
+
+Call `stelis_get_task` first. Its completion contracts name the Outcome event and
+return the Zod schema converted to JSON Schema in input mode. `merged_input` means
+runtime validation checks `{ ...task.input, ...data }`; `data_only` means a Workflow
+Step's per-Run schema checks `data` alone. A conversion with custom refinements,
+coercion, catch fallbacks, preprocessing, or an unrepresentable Zod type returns
+`exact: false` and lists its limitations. Runtime Zod validation remains authoritative.
+
+An agent that needs a human calls `stelis_ask`, saves the returned Ask ID, and calls
+`stelis_wait` with that ID. A timeout returns `pending`; it does not alter either Run.
+The host must keep the agent session active or resume it later to call `stelis_wait`
+again. MCP connectivity does not schedule a continuation. Answers return under
+`data.answers`, including when a fresh connection performs the wait.
+
+Mutating calls are not idempotent. If the connection drops after `stelis_ask`,
+`stelis_success`, or `stelis_fail`, do not repeat the call automatically. Inspect the
+parent Run to find its durable Ask IDs or terminal status first. JSON-RPC request IDs
+do not deduplicate domain operations.
+
+A task definition can make this workflow explicit in its own Prompt:
+
+```ts
+prompt: ({ taskId, input }) => `Rebase ${input.owner}/${input.repo}.
+Your Stelis Run ID is ${taskId}. Inspect it with stelis_get_task before reporting.
+If a human must decide something, call stelis_ask once, save the Ask ID, and wait for it.
+Finish with stelis_success, or use stelis_fail if the work cannot be completed.`,
+```
+
+Stelis passes that Prompt unchanged. It does not add MCP instructions to task
+definitions that omit them.
+
+Ordinary Task definitions remain available after a restart, and persisted Runs, Asks,
+and Outcomes can be inspected by ID. A Workflow Step's per-Run success schema exists
+only while that Run is open in the step host. If its Workflow instance dies, later
+inspection and completion fall back to the Workflow Step task type's loose Outcome
+schema, matching the existing restart behavior.
+
 ## HTTP API
 
 Everything the CLI and the UIs do goes through these. No auth in v0; it is a localhost
@@ -834,6 +903,7 @@ tool.
 | Method | Path                        | Purpose                                                                                    |
 | ------ | --------------------------- | ------------------------------------------------------------------------------------------ |
 | GET    | `/api/health`               | `{ ok, version }`                                                                            |
+| POST   | `/mcp`                      | modern Streamable HTTP MCP endpoint with the five Run tools                                  |
 | GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command` |
 | GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`, `?kinds=` to include commands, `?limit=`, any other parameter a payload-field equality filter) |
 | POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |
