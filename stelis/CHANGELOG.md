@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+- Workflow step `command` and `reopen` callbacks may now return promises. The host resolves
+  both callbacks before dispatching or spawning the step.
+- Cancelling a run or stopping the host during callback preparation prevents the unfinished
+  step from appearing on the task board.
+
 ## 0.1.4
 
 - The server now exposes an MCP endpoint with tools for inspecting, completing, failing,
