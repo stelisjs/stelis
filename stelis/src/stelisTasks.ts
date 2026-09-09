@@ -53,6 +53,7 @@ export const workflowStepTask = task({
     workflow: z.string(),
     command: z.string(),
     cwd: z.string().optional(),
+    reopen: z.string().optional(),
   }),
   onSuccess: WorkflowStepSucceeded,
   onFail: WorkflowStepFailed,

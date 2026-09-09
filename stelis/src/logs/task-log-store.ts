@@ -20,6 +20,27 @@ export interface TaskLogSummary {
   lastAt: Date;
 }
 
+// IDs stay strings: Postgres bigint can exceed JavaScript's safe integer range.
+export interface TaskLogEntry {
+  id: string;
+  taskId: string;
+  chunk: string;
+  recordedAt: Date;
+}
+
+export interface TaskLogQuery {
+  before?: string;
+  after?: string;
+  taskIds?: readonly string[];
+}
+
+export interface TaskLogPage {
+  entries: TaskLogEntry[];
+  hasMore: boolean;
+}
+
+const ENTRY_LIMIT = 200;
+
 // The index is a finding aid, not a report: a reader narrows it rather than pages it.
 const INDEX_LIMIT = 200;
 
@@ -50,7 +71,7 @@ export class TaskLogStore {
         created_at timestamptz not null default now()
       )
     `);
-    // Every read is one task's whole log in order; nothing queries across tasks.
+    // Per-run reads use this index; the timeline uses the primary key across runs.
     await this.#pool.query(`
       create index if not exists task_logs_task_id_id_idx
         on ${this.#table} (task_id, id)
@@ -105,6 +126,40 @@ export class TaskLogStore {
       bytes: Number(row.bytes),
       lastAt: row.last_at,
     }));
+  }
+
+  // Initial/older pages read backwards; catch-up reads forwards so a busy
+  // recorder cannot push unread chunks out of the next page.
+  async entries(query: TaskLogQuery = {}): Promise<TaskLogPage> {
+    const params: unknown[] = [];
+    const conditions: string[] = [];
+    if (query.before !== undefined) {
+      params.push(query.before);
+      conditions.push(`id < $${params.length}`);
+    }
+    if (query.after !== undefined) {
+      params.push(query.after);
+      conditions.push(`id > $${params.length}`);
+    }
+    if (query.taskIds !== undefined) {
+      params.push(query.taskIds);
+      conditions.push(`task_id = any($${params.length}::text[])`);
+    }
+    const result = await this.#pool.query<{
+      id: string; task_id: string; chunk: string; created_at: Date;
+    }>(
+      `select id, task_id, chunk, created_at from ${this.#table}
+       ${conditions.length ? `where ${conditions.join(" and ")}` : ""}
+       order by id ${query.after === undefined ? "desc" : "asc"}
+       limit ${ENTRY_LIMIT + 1}`,
+      params,
+    );
+    return {
+      entries: result.rows.slice(0, ENTRY_LIMIT).map((row) => ({
+        id: row.id, taskId: row.task_id, chunk: row.chunk, recordedAt: row.created_at,
+      })),
+      hasMore: result.rows.length > ENTRY_LIMIT,
+    };
   }
 
   // A task's whole recorded output, in the chunks it was written in, oldest first.

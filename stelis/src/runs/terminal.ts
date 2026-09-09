@@ -13,8 +13,7 @@ export interface SessionHealth {
   exitCode?: number;
   // How long the run has been up, while `running`.
   uptimeMs?: number;
-  // This run holds a `reopen` command of its own, kept with the run rather
-  // than declared per task type.
+  // This run has a `reopen` command of its own.
   reopenable?: boolean;
 }
 

@@ -20,11 +20,11 @@ import {
   commandHint,
   isTerminal,
   SessionTerminal,
-  useStelisClient,
   type TaskState,
 } from "stelisjs/react";
-import { failure, reason, useTaskPrompt, type SessionHealth } from "./api.ts";
+import { useTaskPrompt, type SessionHealth } from "./api.ts";
 import { eventCountsByTask, listedTasks, type DashboardState } from "./fold.ts";
+import { ReopenButton } from "./session-reopen.tsx";
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
@@ -275,7 +275,7 @@ function Copyable({
 // restart even though its claim is still in the log.
 function Session({ task, session }: { task: TaskState; session?: SessionHealth }) {
   // Hosted runs only: a human's claim has no terminal to reattach to. A step
-  // is reopenable by the flag on its kept run; a cron run never is.
+  // is reopenable when the runtime snapshot says so; a cron run never is.
   const reopen =
     isTerminal(task.status) && session?.status !== "running" && session?.reopenable === true;
 
@@ -308,42 +308,6 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
       </p>
       <LogText taskId={task.taskId} />
     </div>
-  );
-}
-
-// The run poll is what brings the terminal up, so success only keeps the
-// button disabled until the snapshot catches up and hides it.
-function ReopenButton({ taskId }: { taskId: string }) {
-  const client = useStelisClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-
-  const reopen = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const path = `/api/runs/${encodeURIComponent(taskId)}/reopen`;
-      const response = await fetch(`${client.url}${path}`, { method: "POST" });
-      const body: unknown = await response.json().catch(() => undefined);
-      if (!response.ok) throw new Error(failure(response, body));
-    } catch (err) {
-      setError(reason(err));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <button
-        data-testid={`reopen-${taskId}`}
-        className="session"
-        disabled={busy}
-        onClick={() => void reopen()}
-      >
-        reopen session
-      </button>
-      {error !== undefined && <span className="flag failed">{error}</span>}
-    </>
   );
 }
 

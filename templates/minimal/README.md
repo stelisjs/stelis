@@ -31,7 +31,7 @@ handlers         RequestTick
    `config.ts` to drive the loop from the button alone.
 2. Each `Tick` spawns a `noteOnTick` workflow instance, `maxConcurrent: 1` so a second
    tick never spawns a second agent while the last one is still writing. Its one
-   `execute` step runs `claude --session-id <task-id> '<the step's prompt>'
+   `execute` step runs `claude --model sonnet --session-id <task-id> '<the step's prompt>'
    --mcp-config .mcp.json --strict-mcp-config --allowedTools
    "Read,Edit,Write,mcp__stelis" --permission-mode dontAsk` in a PTY of its own. The MCP
    configuration points Claude at this project's `/mcp` endpoint through the injected
@@ -74,10 +74,10 @@ curl -X POST http://localhost:1234/api/commands \
 ```
 
 Steps appear on the dashboard's tasks tab under `stelis.workflow.step`, terminal and all.
-Both workflows' Claude steps also declare a `reopen` (`claude --resume` against the
-session id the step's own `command` assigned), including the same MCP configuration and
-allowlist. A finished step therefore offers a reopen button on its run to pick the
-conversation back up by hand. The session is interactive: its terminal takes typing
+Both workflows' Claude steps also declare a `reopen` (`claude --model sonnet --resume`
+against the session id the step's own `command` assigned), including the same MCP
+configuration and allowlist. A finished step therefore offers a reopen button on its run
+to pick the conversation back up by hand. The session is interactive: its terminal takes typing
 wherever it is shown, and `--permission-mode dontAsk` keeps the allowlisted tools running
 when nobody is there to answer a prompt. The reopen button is on the dashboard, and in
 the `notes` popup once that step has exited.

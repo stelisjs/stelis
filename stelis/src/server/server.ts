@@ -10,7 +10,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { EventLog } from "../event-store/event-log.js";
-import type { TaskLogSummary } from "../logs/task-log-store.js";
+import type { TaskLogSummary, TaskLogQuery, TaskLogPage } from "../logs/task-log-store.js";
 import type { CronHealth } from "../runs/cron-host.js";
 import type { ReopenRefusal, SessionHealth } from "../runs/terminal.js";
 import {
@@ -230,8 +230,8 @@ export interface SessionTerminals extends TerminalHost {
   snapshot(): SessionHealth[];
 }
 
-// What the reopen endpoint needs: starting the step host's kept `reopen`
-// command for a run. Its own seam rather than part of `SessionTerminals`: the
+// What the reopen endpoint needs: starting a step's recorded `reopen` command.
+// Its own seam rather than part of `SessionTerminals`: the
 // terminal mux speaks for cron scripts too, and a cron run has no reopen.
 export interface SessionReopens {
   reopen(taskId: string): ReopenRefusal | undefined;
@@ -248,6 +248,7 @@ export interface CronSchedules {
 // and the log itself.
 export interface TaskLogReads {
   index(taskId?: string): Promise<readonly TaskLogSummary[]>;
+  entries?(query?: TaskLogQuery): Promise<TaskLogPage>;
   read(taskId: string): Promise<readonly string[]>;
 }
 
@@ -602,7 +603,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // One entry per run this process has spawned, live and finished alike.
   // Run state lives in the host's memory, like a workflow instance's; a
   // server composed without one answers with an empty list, not a 404.
-  // `reopenable` is per run, from the step host's kept ones.
+  // `reopenable` marks commands available from the step host's current runs.
   app.get("/api/runs", (_req, res) => {
     res.json({ runs: sessions?.snapshot() ?? [] });
   });
@@ -741,6 +742,28 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   app.get("/api/logs", async (req, res) => {
     const taskId = typeof req.query.task === "string" ? req.query.task : undefined;
     res.json({ logs: (await taskLogs?.index(taskId)) ?? [] });
+  });
+
+  // Timestamped diagnostics for the dashboard timeline. Keep the existing
+  // joined-output endpoint unchanged for CLI and terminal readers.
+  app.get("/api/logs/entries", async (req, res) => {
+    const cursor = z.string().regex(/^[0-9]+$/).refine(
+      (value) => /^[0-9]+$/.test(value) && BigInt(value) <= 9223372036854775807n,
+    );
+    const parsed = z.object({
+      before: cursor.optional(),
+      after: cursor.optional(),
+      task: z.union([z.string(), z.array(z.string())]).optional(),
+    }).refine((value) => value.before === undefined || value.after === undefined)
+      .safeParse(req.query);
+    if (!parsed.success) {
+      throw new HttpError(400, "invalid_log_query", "Use one bigint cursor, before or after, and optional task IDs.");
+    }
+    const { before, after, task } = parsed.data;
+    const page = await taskLogs?.entries?.({
+      before, after, taskIds: typeof task === "string" ? [task] : task,
+    });
+    res.json({ ...(page ?? { entries: [], hasMore: false }), available: taskLogs?.entries !== undefined });
   });
 
   // Everything the run working this task wrote, in the chunks it was written

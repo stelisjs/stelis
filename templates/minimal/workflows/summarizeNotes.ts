@@ -20,13 +20,14 @@ data {"reason": "…"}.`;
 
     const summarized = await execute({
       command: ({ taskId }) =>
-        `claude --session-id ${taskId} ${shellQuote(prompt(taskId))} ` +
+        `claude --model sonnet --session-id ${taskId} ${shellQuote(prompt(taskId))} ` +
         `--mcp-config .mcp.json --strict-mcp-config ` +
         `--allowedTools "Read,mcp__stelis" --permission-mode dontAsk`,
       result: { summary: z.string() },
       // The dashboard's reopen button resumes the session `command` named.
       reopen: ({ taskId }) =>
-        `claude --resume ${taskId} --mcp-config .mcp.json --strict-mcp-config ` +
+        `claude --model sonnet --resume ${taskId} ` +
+        `--mcp-config .mcp.json --strict-mcp-config ` +
         `--allowedTools "Read,mcp__stelis" --permission-mode dontAsk`,
     });
 

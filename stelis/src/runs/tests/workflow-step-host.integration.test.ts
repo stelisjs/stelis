@@ -34,7 +34,10 @@ class FakeStepLog implements WorkflowStepLog {
   failClaims = false;
 
   dispatched(
-    step: { taskId: string; input: { workflow: string; command: string; cwd?: string } },
+    step: {
+      taskId: string;
+      input: { workflow: string; command: string; cwd?: string; reopen?: string };
+    },
   ): Promise<void> {
     this.dispatches.push({ taskId: step.taskId, input: { ...step.input } });
     return Promise.resolve();
@@ -157,14 +160,16 @@ describe("WorkflowStepHost", () => {
     host = undefined;
   });
 
-  test("an exit-code step succeeds on 0, after dispatching and claiming", async () => {
+  test("an exit-code step omits absent optional input and succeeds on 0", async () => {
     const running = await startHost();
     const { taskId, outcome } = await running.run(step({ command: "true" }));
 
     expect(outcome).toEqual({ status: "succeeded", data: { exitCode: 0 } });
     expect(stepLog.dispatches).toEqual([
-      { taskId, input: { workflow: "issueFlow", command: "true", cwd: undefined } },
+      { taskId, input: { workflow: "issueFlow", command: "true" } },
     ]);
+    expect(stepLog.dispatches[0]).not.toHaveProperty("input.cwd");
+    expect(stepLog.dispatches[0]).not.toHaveProperty("input.reopen");
     expect(stepLog.claims).toEqual([taskId]);
     expect(stepLog.outcomes.get(taskId)).toEqual(outcome);
   });
@@ -188,18 +193,18 @@ describe("WorkflowStepHost", () => {
     expect(written).toContain("CORR=corr-1");
   });
 
-  test("a command function is handed the minted task id", async () => {
+  test("command functions are resolved with the minted task id before dispatch", async () => {
     const running = await startHost();
-    let handed: string | undefined;
     const { taskId } = await running.run(
       step({
-        command: ({ taskId: id }) => {
-          handed = id;
-          return "true";
-        },
+        command: ({ taskId: id }) => `echo ${id}`,
+        reopen: ({ taskId: id }) => `echo resume-${id}`,
       }),
     );
-    expect(handed).toBe(taskId);
+    expect(stepLog.dispatches[0]?.input).toMatchObject({
+      command: `echo ${taskId}`,
+      reopen: `echo resume-${taskId}`,
+    });
   });
 
   test("a result step resolves with the outcome the process reports, then ends the PTY", async () => {
@@ -358,6 +363,25 @@ describe("WorkflowStepHost", () => {
     boardTasks.splice(0, boardTasks.length, stranded(taskId, "succeeded"));
     expect(running.reopen(taskId)).toBeUndefined();
     expect(running.reopen(taskId)).toBe("already-open");
+  });
+
+  test("reopen restores a failed run from its recorded command after the terminal was lost", async () => {
+    const taskId = "failed-claude";
+    const running = await startHost({
+      boardTasks: [{
+        ...stranded(taskId, "failed"),
+        input: {
+          workflow: "issueFlow",
+          command: "false",
+          reopen: `echo resumed-${taskId}`,
+        },
+      }],
+    });
+
+    expect(running.snapshot()).toEqual([]);
+    expect(running.reopen(taskId)).toBeUndefined();
+    await expect.poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
+      .toContain(`resumed-${taskId}`);
   });
 
   test("the snapshot flags the runs holding a reopen command", async () => {

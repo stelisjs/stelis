@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.1.4
+
+- The server now exposes an MCP endpoint with tools for inspecting, completing, failing,
+  asking about and waiting on tasks. Workflow steps receive the MCP URL, and task schemas
+  describe their input and completion contracts to agents.
+- The dashboard opens on a virtualized Timeline of commands, events and task runs. Its
+  detail drawer follows causation links, shows structured data and pages recorded output
+  without moving existing rows when new activity arrives.
+- `GET /api/logs/entries` and `TaskLogStore.entries` page timestamped output across runs by
+  bigint cursor and optional task IDs. Reopen commands are recorded with workflow steps, so
+  finished sessions can reopen after pruning or a server restart.
+- The minimal template pins Claude to Sonnet for new and resumed sessions. Generated
+  `NOTES.md` output is excluded from source control and published package tarballs.
 
 ## 0.1.3
 

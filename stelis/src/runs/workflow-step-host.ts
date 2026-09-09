@@ -28,7 +28,10 @@ export function stepOrigin(taskId: string): string {
 // itself: what they mean on the log belongs to whoever composed it.
 export interface WorkflowStepLog {
   dispatched(
-    step: { taskId: string; input: { workflow: string; command: string; cwd?: string } },
+    step: {
+      taskId: string;
+      input: { workflow: string; command: string; cwd?: string; reopen?: string };
+    },
     lineage: DispatchMetadata,
   ): Promise<void>;
   claimed(taskId: string, lineage: DispatchMetadata): Promise<void>;
@@ -85,8 +88,8 @@ interface Run {
   terminal: PtyTerminal;
   // Where the step ran, resolved, which is where a reopen runs too.
   cwd: string;
-  // The step's `reopen`, alive exactly as long as this record is.
-  reopen?: StepCommand;
+  // Also recorded in task input so this run can be rebuilt after pruning.
+  reopen?: string;
   finishedAt?: number;
 }
 
@@ -150,9 +153,8 @@ export class WorkflowStepHost implements StepExecutor {
     return this.#runs.has(taskId);
   }
 
-  // Copies, so a reader cannot mutate host state. `reopenable` is per run, not
-  // per task type as a session's is: every step shares one type, and the
-  // command lives only with the kept run.
+  // Copies, so a reader cannot mutate host state. `reopenable` is per run, since
+  // every workflow step shares one task type.
   snapshot(): SessionHealth[] {
     return [...this.#runs.values()].map(({ health, terminal, reopen }) => ({
       ...health,
@@ -214,13 +216,32 @@ export class WorkflowStepHost implements StepExecutor {
   reopen(taskId: string): ReopenRefusal | undefined {
     const task = this.#options.taskBoard.get(taskId);
     if (task === undefined) return "unknown-task";
-    const run = this.#runs.get(taskId);
-    // A pruned run took its command with it, and a restart every run: `reopen`
-    // lives only in this host's memory, the way the instance that declared it did.
-    if (run?.reopen === undefined) return "not-declared";
+    let run = this.#runs.get(taskId);
+    const recordedReopen = task.input["reopen"];
+    const reopen = run?.reopen ?? (typeof recordedReopen === "string" ? recordedReopen : undefined);
+    if (reopen === undefined) return "not-declared";
     if (!isTerminal(task.status)) return "not-finished";
-    if (run.health.status === "running") return "already-open";
+    if (run?.health.status === "running") return "already-open";
     if (this.#stopping || this.#pty === undefined) return "unavailable";
+
+    if (run === undefined) {
+      const terminal = new PtyTerminal({ label: taskId, warn: this.#warn });
+      const { recordOutput } = this.#options;
+      if (recordOutput !== undefined) {
+        terminal.subscribe((chunk) => recordOutput(taskId, chunk));
+      }
+      const recordedCwd = task.input["cwd"];
+      run = {
+        terminal,
+        cwd: typeof recordedCwd === "string"
+          ? resolve(this.#options.projectRoot, recordedCwd)
+          : this.#options.projectRoot,
+        reopen,
+        health: { taskId, taskType: WORKFLOW_STEP_TASK_TYPE, status: "exited" },
+        finishedAt: Date.now(),
+      };
+      this.#runs.set(taskId, run);
+    }
 
     run.health = { taskId, taskType: WORKFLOW_STEP_TASK_TYPE, status: "running" };
     run.finishedAt = undefined;
@@ -228,7 +249,7 @@ export class WorkflowStepHost implements StepExecutor {
     let exited: Promise<number>;
     try {
       exited = run.terminal.spawn(this.#pty, {
-        command: typeof run.reopen === "function" ? run.reopen({ taskId }) : run.reopen,
+        command: reopen,
         cwd: run.cwd,
         // A reopened terminal works nothing. Blanked rather than left out: the
         // inherited environment may hold another run's.
@@ -288,9 +309,20 @@ export class WorkflowStepHost implements StepExecutor {
   ): Promise<{ taskId: string; outcome: TaskOutcome }> {
     const command =
       typeof step.command === "function" ? step.command({ taskId }) : step.command;
+    const reopen = step.reopen === undefined
+      ? undefined
+      : typeof step.reopen === "function" ? step.reopen({ taskId }) : step.reopen;
 
     await this.#options.stepLog.dispatched(
-      { taskId, input: { workflow: step.workflow, command, cwd: step.cwd } },
+      {
+        taskId,
+        input: {
+          workflow: step.workflow,
+          command,
+          ...(step.cwd === undefined ? {} : { cwd: step.cwd }),
+          ...(reopen === undefined ? {} : { reopen }),
+        },
+      },
       step.lineage,
     );
     options.onDispatched?.(taskId);
@@ -302,7 +334,7 @@ export class WorkflowStepHost implements StepExecutor {
         step.cwd === undefined
           ? this.#options.projectRoot
           : resolve(this.#options.projectRoot, step.cwd),
-      reopen: step.reopen,
+      reopen,
       health: { taskId, taskType: WORKFLOW_STEP_TASK_TYPE, status: "running" },
     };
     this.#runs.set(taskId, state);

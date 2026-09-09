@@ -75,6 +75,8 @@ describe("stelis create", () => {
     const workflow = await read("demo", "workflows/noteOnTick.ts");
     expect(workflow).toContain("stelis_get_task");
     expect(workflow).toContain("stelis_success");
+    expect(workflow).toContain("claude --model sonnet --session-id");
+    expect(workflow).toContain("claude --model sonnet --resume");
     expect(workflow).toContain("--mcp-config .mcp.json --strict-mcp-config");
     expect(workflow).toContain("mcp__stelis");
     expect(workflow).not.toContain("Bash(stelis:*)");

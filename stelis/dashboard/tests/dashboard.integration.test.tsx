@@ -342,6 +342,7 @@ test("the tasks tab counts each declared task's runs and links into them", async
   });
   const node = await openDashboard();
 
+  await show(node, "tasks");
   // One row per declared task, its runs counted by status.
   await waitFor(() => text(node, "task-runs-rebase") === "2");
   await waitFor(() => text(node, "task-queued-rebase") === "1");
@@ -395,6 +396,7 @@ test("a task row opens into its details, and a scheduled type runs from there", 
   await dispatchRebase();
   const node = await openDashboard();
 
+  await show(node, "tasks");
   // A plain type's details: its latest run.
   await waitFor(() => text(node, "task-runs-rebase") === "1");
   await click(find(node, "task-type-rebase"));
@@ -494,6 +496,25 @@ test("a finished run whose snapshot entry is reopenable offers reopen", async ()
   await click(find(node, `reopen-${taskId}`));
   await waitFor(() => reopens.reopened.length > 0);
   expect(reopens.reopened).toEqual([taskId]);
+});
+
+test("the timeline drawer resumes a finished session and connects its terminal", async () => {
+  await startStelis();
+  const taskId = await dispatchRebase();
+  await taskService.succeed(taskId, { onto: "main" });
+  sessions.finished({ taskId, taskType: "rebase", status: "exited", reopenable: true });
+  const node = await openDashboard();
+  await waitFor(() => find(node, `timeline-task-${taskId}`) !== null);
+  await click(find(node, `timeline-task-${taskId}`));
+  await waitFor(() => find(node, `reopen-${taskId}`) !== null);
+  expect(text(node, `reopen-${taskId}`)).toBe("Reattach session");
+  await click(find(node, `reopen-${taskId}`));
+  await waitFor(() => reopens.reopened.length === 1);
+  expect(reopens.reopened).toEqual([taskId]);
+  sessions.hosting(taskId);
+  await waitFor(() => find(node, `terminal-${taskId}`)?.className === "terminal");
+  await waitFor(() => rendered(node, `terminal-${taskId}`).includes("working…"));
+  expect(find(node, `terminal-${taskId}`)?.closest('[data-testid="timeline-drawer"]')).not.toBeNull();
 });
 
 // The tab exists because a task row cannot always show a log: a run pruned
@@ -624,4 +645,64 @@ test("a completed task shows its outcome, which the log carries with its lineage
   expect(envelope?.querySelector('[data-testid="causation"]')?.textContent).toContain(
     "stelis.TaskSucceeded",
   );
+});
+
+
+test("run logs stay in the drawer and related links preserve the newest-first timeline", async () => {
+  await startStelis();
+  const taskId = await dispatchRebase();
+  const correlationId = taskBoard.get(taskId)!.correlationId;
+  await taskLogs.append(taskId, ["before failure\r\n"]);
+  await taskService.fail(taskId, { reason: "merge conflict" });
+  await log.append(Rebased.create({ branch: "related branch", onto: "main" }), { origin: "test", correlationId });
+  const unrelated = await dispatchRebase();
+  await taskLogs.append(unrelated, ["unrelated output"]);
+  const node = await openDashboard();
+  const rows = () => [...node.container.querySelectorAll('.timeline-table > tbody > tr[data-testid]')];
+  const rowIds = () => rows().map((row) => row.getAttribute("data-testid"));
+  await waitFor(() => find(node, `timeline-task-${taskId}`) !== null);
+  expect(rows()).toHaveLength(7);
+  const times = rows().map((row) => new Date(row.querySelector("time")!.getAttribute("datetime")!).getTime());
+  expect(times).toEqual([...times].sort((a, b) => b - a));
+  expect(node.container.querySelector('[data-testid^="timeline-output-"]')).toBeNull();
+  expect(find(node, `timeline-log-${taskId}`)).toBeNull();
+
+  const row = find(node, `timeline-task-${taskId}`)!;
+  await click(row.querySelector(".timeline-open"));
+  await waitFor(() => text(node, `timeline-log-${taskId}`).includes("before failure"));
+  expect(text(node, "timeline")).toContain("stelis.TaskFailed");
+  expect(text(node, "timeline")).toContain("merge conflict");
+  const before = rowIds();
+  await click(node.container.querySelector(".timeline-related-links summary"));
+  const link = [...node.container.querySelectorAll<HTMLAnchorElement>(".timeline-related-links a")].find((link) => link.textContent?.includes('Rebased'))!;
+  await click(link);
+  const targetId = link.getAttribute('href')!.slice(1);
+  expect(node.container.querySelector(`[id="${targetId}"]`)?.classList.contains('timeline-highlighted')).toBe(true);
+  expect(rowIds()).toEqual(before);
+  expect(node.container.querySelector(".timeline-scope")).toBeNull();
+  expect(find(node, `timeline-task-${unrelated}`)).not.toBeNull();
+  expect(row.querySelector('[data-testid^="timeline-envelope-"]')).toBeNull();
+  await click(node.container.querySelector('.timeline-navigation button'));
+
+  await click(row);
+  await taskLogs.append(taskId, ["late diagnostic"]);
+  await waitFor(() => text(node, `timeline-log-${taskId}`).includes("late diagnostic"));
+  expect(rowIds()).toEqual(before);
+  expect(find(node, "timeline-search")).toBeNull();
+  expect(find(node, "timeline-failures")).toBeNull();
+  expect(find(node, `timeline-task-${unrelated}`)).not.toBeNull();
+});
+
+test("earlier output loads inside a run and never adds timeline rows", async () => {
+  await startStelis();
+  const taskId = await dispatchRebase();
+  await taskLogs.append(taskId, ["earliest diagnostic\n", ...Array.from({ length: 200 }, (_, i) => `line ${i}\n`)]);
+  const node = await openDashboard();
+  await waitFor(() => find(node, `timeline-task-${taskId}`) !== null);
+  await click(find(node, `timeline-task-${taskId}`)!.querySelector(".timeline-open"));
+  await waitFor(() => text(node, `timeline-log-${taskId}`).includes("line 199"));
+  expect(text(node, `timeline-log-${taskId}`)).not.toContain("earliest diagnostic");
+  await click([...node.container.querySelectorAll("button")].find((button) => button.textContent === "Load earlier log")!);
+  await waitFor(() => text(node, `timeline-log-${taskId}`).includes("earliest diagnostic"));
+  expect(node.container.querySelectorAll('.timeline-table > tbody > tr[data-testid]')).toHaveLength(2);
 });

@@ -160,7 +160,7 @@ export type { SessionHealth, SessionStatus, ReopenRefusal } from "./runs/termina
 // Where a run's output is kept once the process that hosted it is gone: the
 // table, and the buffer that writes into it.
 export { TaskLogStore } from "./logs/task-log-store.js";
-export type { TaskLogStoreOptions, TaskLogSummary } from "./logs/task-log-store.js";
+export type { TaskLogStoreOptions, TaskLogSummary, TaskLogEntry, TaskLogQuery, TaskLogPage } from "./logs/task-log-store.js";
 export { TaskLogRecorder } from "./logs/task-log-recorder.js";
 export type { TaskLogRecorderOptions, TaskLogSink } from "./logs/task-log-recorder.js";
 export { PtyTerminal, PtyError, loadNodePty } from "./runs/pty-terminal.js";

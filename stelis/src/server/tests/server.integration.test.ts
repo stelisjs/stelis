@@ -813,6 +813,20 @@ describe("GET /api/tasks/:id/logs", () => {
     expect(await res.json()).toEqual({ chunks: [] });
   });
 
+  test("timestamped output validates cursors and returns exact run scopes", async () => {
+    await taskLogs.append("t-1", ["first"]);
+    await taskLogs.append("t-10", ["other"]);
+    const response = await fetch(`${loggedBase}/api/logs/entries?task=t-1`);
+    const page = await response.json() as { entries: { id: string; recordedAt: string; taskId: string }[] };
+    expect(page.entries).toHaveLength(1);
+    expect(page.entries[0]).toMatchObject({ id: expect.any(String), recordedAt: expect.any(String), taskId: "t-1" });
+    for (const query of ["before=-1", "after=1.5", "before=1&after=2", "before=9223372036854775808", "before=1&before=2"]) {
+      expect((await fetch(`${loggedBase}/api/logs/entries?${query}`)).status).toBe(400);
+    }
+    const unavailable = await fetch(`${base}/api/logs/entries`);
+    expect(await unavailable.json()).toEqual({ entries: [], hasMore: false, available: false });
+  });
+
   describe("the index at GET /api/logs", () => {
     const listed = async (query = "") => {
       const res = await fetch(`${loggedBase}/api/logs${query}`);

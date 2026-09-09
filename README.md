@@ -451,8 +451,8 @@ announces its own events and dispatches declared tasks under `workflow:<name>`, 
 `reopen` in an `execute` brings the finished step back at a prompt: one shell string or a
 function of `{ taskId }` (`claude --resume` against the session id `command` assigned),
 spawned in the step's own terminal and cwd from the run's reopen button. The step's outcome
-is recorded by then, so the reopened process works nothing. It lives with its kept run —
-the last 20 finished steps, in the host's memory — so a pruned run, or a restart, loses it.
+is recorded by then, so the reopened process works nothing. Stelis records the resolved reopen
+command with the step, so the dashboard can restore its terminal after pruning or a restart.
 
 Instances live only in memory: a restart abandons one mid-await and the dashboard flags it,
 while every finished step stays on the log, and an interrupted step is failed rather than
@@ -494,8 +494,37 @@ stelis logs <task-id> --plain    # escape sequences stripped, for a pipe or a fi
 ```
 GET /api/logs                    # { logs: [...] }, which tasks have one, newest first
 GET /api/logs?task=fc754         # narrowed by task id substring, case-insensitive
+GET /api/logs/entries             # timestamped output across runs, 200 entries per page
 GET /api/tasks/:id/logs          # { chunks: [...] }, one task's log, in write order
 ```
+
+The dashboard opens on **Timeline**, with one row per Run, Command and Event.
+The Type column identifies a Command, Event or Task run. Each row names its subject and
+outcome, such as `Task "rebase" succeeded` or `Run "node scripts/summarize.ts" succeeded`.
+Workflow Runs show the actual shell command, workflow name and triggering Command or Event.
+Trigger links come from recorded Causation, never from adjacency or a shared Correlation alone.
+A Run stays at its start time and shows its completion time separately from later output.
+
+Rows show the time, type and named action or outcome. Selecting a row opens a right-side
+drawer with separate sections for timing and context, payload or input and outcome,
+recorded logs, and event references. JSON uses syntax highlighting. Close the drawer with
+its close button or Escape to return focus to the selected row.
+Each Event appears once in the timeline. References to triggering, causing or related
+Events scroll to and highlight that row, and display its details in the drawer. Related
+Runs work the same way. The timeline has no filters and always orders all rows newest
+first. New rows wait behind a bar that shows how many arrived; the table changes only
+when **Show now** is selected.
+
+Each selected Run loads its latest 200 output chunks into one text block. **Load earlier
+log** adds earlier output to that same block.
+Logs refresh while the Run is selected, including output written after a Run finishes.
+
+Output timestamps are database recording times after buffering. They can trail what the
+process printed. Events retain their own timestamps, Log positions and Causation
+links, and the original output remains unchanged in storage. The read API accepts repeated
+exact `task` IDs and either a `before` or `after` bigint ID cursor, returning
+`{ entries: [{ id, taskId, chunk, recordedAt }], hasMore, available }`. Initial and `before`
+pages use descending ID order; `after` pages use ascending ID order.
 
 In the dashboard, the logs tab lists every recorded log with a filter box that narrows by
 task id. It matches a substring, because the tail of a uuid is what a reader actually has.
@@ -628,7 +657,7 @@ dispatch opened.
 The runs tab counts them on the run's row and opens the event log on them; the event's own
 lineage panel lists the dispatch, the claim and the outcome beside it. A workflow dispatches
 its steps under its own correlation id, so a run it started has its script's events in the
-workflow's story too.
+workflow's correlation too.
 
 ```ts
 await emit(IssueCreated.create(snapshot));                                  // the run's
@@ -638,7 +667,7 @@ await emit(HeartbeatSent.create({}), { run: null });                        // n
 
 A batch belongs to one run the way it carries one `origin`: two runs in the same `emitAll`
 is a 400 that appends none of them. A script run by hand has no variables to read, so its
-events open a story of their own, under a fresh correlation id and no task id.
+events receive a fresh correlation id and no task id.
 
 `readEvents` reads history as an array: the whole log, or the types named. Name one
 definition, several, or a bare type name, which comes back typed `unknown`. `{ from }`

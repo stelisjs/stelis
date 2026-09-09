@@ -23,4 +23,6 @@ dist/
 # Anchored: only this repo's own working notes, not any directory named `issues`,
 # which a template's UI may well be called.
 /issues/
+# Output written when the minimal template is exercised in this repository.
+/templates/minimal/NOTES.md
 .DS_Store

@@ -38,8 +38,8 @@ export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined
   // exiting without reporting fails the step. Absent: the exit code is the outcome.
   result?: Shape;
   // Reopens the finished step for a human (`claude --resume` against the session
-  // id `command` assigned), in the step's own terminal and cwd. Held only while
-  // the host keeps the finished run: a pruned run, or a restart, loses it.
+  // id `command` assigned), in the step's own terminal and cwd. The resolved
+  // command is recorded with the step so it survives pruning and restarts.
   reopen?: StepCommand;
 }
 

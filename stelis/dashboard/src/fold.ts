@@ -137,7 +137,7 @@ export interface Lineage {
   correlated: Envelope[];
 }
 
-export function lineageOf(state: DashboardState, event: Envelope): Lineage {
+export function causationOf(state: DashboardState, event: Envelope): Envelope[] {
   const byId = new Map(state.events.map((e) => [e.id, e]));
   const causation: Envelope[] = [];
   let current: Envelope | undefined = event;
@@ -150,8 +150,12 @@ export function lineageOf(state: DashboardState, event: Envelope): Lineage {
     causation.unshift(current);
     current = current.causationId === undefined ? undefined : byId.get(current.causationId);
   }
+  return causation;
+}
+
+export function lineageOf(state: DashboardState, event: Envelope): Lineage {
   return {
-    causation,
+    causation: causationOf(state, event),
     correlated: state.events.filter((e) => e.correlationId === event.correlationId),
   };
 }

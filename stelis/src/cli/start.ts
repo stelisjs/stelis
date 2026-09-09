@@ -211,8 +211,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       emitFromUi: config.emitFromUi,
       taskService,
       sessions: combineTerminals([cronHost, stepHost]),
-      // A step's `reopen` lives with the step host's kept run; a cron run has
-      // none.
+      // A cron run has no reopen command, so this addresses the step host directly.
       reopens: { reopen: (taskId) => stepHost.reopen(taskId) },
       crons: cronHost,
       taskLogs,

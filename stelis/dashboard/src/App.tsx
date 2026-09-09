@@ -1,6 +1,5 @@
-// The dashboard: one projection over the log, three snapshots over HTTP, and the
-// panels that read them. Everything the panels show is derived here or in
-// `fold.ts`; no panel opens a connection of its own.
+// The dashboard shares one projection over the Log. HTTP hooks supply runtime
+// snapshots and recorded output, which are not part of that projection.
 
 import { useMemo, useState } from "react";
 import { useProjection } from "stelisjs/react";
@@ -17,9 +16,10 @@ import { EventLog } from "./events.tsx";
 import { Logs } from "./logs.tsx";
 import { Schedules } from "./schedules.tsx";
 import { RunList } from "./runs.tsx";
+import { Timeline } from "./timeline.tsx";
 import { Tasks } from "./tasks.tsx";
 
-const TABS = ["tasks", "runs", "schedules", "questions", "logs", "events"] as const;
+const TABS = ["timeline", "tasks", "runs", "schedules", "questions", "logs", "events"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -34,7 +34,7 @@ export function App() {
   });
   const crons = useSnapshot<{ crons: CronHealth[] }>("/api/crons", { crons: [] });
 
-  const [tab, setTab] = useState<Tab>("tasks");
+  const [tab, setTab] = useState<Tab>("timeline");
   // What the event log is filtered to. Set from here so a run can link to the
   // events it produced.
   const [filter, setFilter] = useState("");
@@ -77,6 +77,7 @@ export function App() {
         </span>
       </nav>
 
+      {tab === "timeline" && <Timeline state={state} catchingUp={catchingUp} sessions={runs.value.runs} />}
       {tab === "tasks" && (
         <Tasks
           state={state}
