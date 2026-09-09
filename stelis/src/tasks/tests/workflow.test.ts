@@ -60,11 +60,18 @@ test("execute infers the result type from the shape, or the exit code without on
   const calls = (execute: Execute) => ({
     plan: execute({ command: "x", result: { planMarkdown: z.string() } }),
     exit: execute({ command: "x" }),
+    async: execute({
+      command: async ({ taskId }) => `run ${taskId}`,
+      reopen: async ({ taskId }) => `resume ${taskId}`,
+    }),
   });
   expectTypeOf<ReturnType<typeof calls>["plan"]>().toEqualTypeOf<
     Promise<{ planMarkdown: string }>
   >();
   expectTypeOf<ReturnType<typeof calls>["exit"]>().toEqualTypeOf<
+    Promise<{ exitCode: number }>
+  >();
+  expectTypeOf<ReturnType<typeof calls>["async"]>().toEqualTypeOf<
     Promise<{ exitCode: number }>
   >();
 });

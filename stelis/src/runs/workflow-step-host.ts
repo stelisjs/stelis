@@ -105,6 +105,7 @@ export class WorkflowStepHost implements StepExecutor {
   // The executions still in flight. Each drops itself when it finishes, so this
   // is what is left to wait for at shutdown and nothing more.
   readonly #inFlight = new Set<Promise<unknown>>();
+  readonly #shutdown = new AbortController();
   #pty: typeof import("node-pty") | undefined;
   #stelisUrl = "";
   #started = false;
@@ -137,6 +138,7 @@ export class WorkflowStepHost implements StepExecutor {
   // outcomes to be recorded.
   async stop(): Promise<void> {
     this.#stopping = true;
+    this.#shutdown.abort();
     for (const run of this.#runs.values()) {
       run.terminal.kill("SIGTERM");
     }
@@ -307,11 +309,11 @@ export class WorkflowStepHost implements StepExecutor {
     taskId: string,
     options: StepRunOptions,
   ): Promise<{ taskId: string; outcome: TaskOutcome }> {
-    const command =
-      typeof step.command === "function" ? step.command({ taskId }) : step.command;
+    const command = await this.#resolve(step.command, taskId, options.signal);
     const reopen = step.reopen === undefined
       ? undefined
-      : typeof step.reopen === "function" ? step.reopen({ taskId }) : step.reopen;
+      : await this.#resolve(step.reopen, taskId, options.signal);
+    this.#throwIfPreparationCancelled(taskId, options.signal);
 
     await this.#options.stepLog.dispatched(
       {
@@ -396,6 +398,38 @@ export class WorkflowStepHost implements StepExecutor {
     } finally {
       options.signal?.removeEventListener("abort", onAbort);
     }
+  }
+
+  async #resolve(
+    command: StepCommand,
+    taskId: string,
+    signal: AbortSignal | undefined,
+  ): Promise<string> {
+    this.#throwIfPreparationCancelled(taskId, signal);
+    const result = typeof command === "function" ? command({ taskId }) : command;
+    const work = Promise.resolve(result);
+    // The callback may have cancelled synchronously. Observe its rejection even
+    // if the cancellation check below throws before we reach Promise.race.
+    void work.catch(() => {});
+    const onCancelled = () => rejectCancelled?.(preparationCancelled(taskId));
+    let rejectCancelled: ((error: Error) => void) | undefined;
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      rejectCancelled = reject;
+      this.#shutdown.signal.addEventListener("abort", onCancelled, { once: true });
+      signal?.addEventListener("abort", onCancelled, { once: true });
+    });
+
+    try {
+      this.#throwIfPreparationCancelled(taskId, signal);
+      return await Promise.race([work, cancelled]);
+    } finally {
+      this.#shutdown.signal.removeEventListener("abort", onCancelled);
+      signal?.removeEventListener("abort", onCancelled);
+    }
+  }
+
+  #throwIfPreparationCancelled(taskId: string, signal: AbortSignal | undefined): void {
+    if (this.#stopping || signal?.aborted) throw preparationCancelled(taskId);
   }
 
   // The process may report and stay up (ended after a grace) or exit first (its
@@ -495,4 +529,8 @@ function note(text: string): string {
 
 function reason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+function preparationCancelled(taskId: string): Error {
+  return new Error(`Workflow step "${taskId}" was cancelled before dispatch.`);
 }

@@ -115,6 +115,7 @@ describe("WorkflowStepHost", () => {
   let host: WorkflowStepHost | undefined;
   let stepLog: FakeStepLog;
   let output: Map<string, string>;
+  let schemas: Map<string, z.ZodObject>;
   // Mutable, so a test can settle a task on the board after its run.
   let boardTasks: TaskState[];
 
@@ -122,9 +123,11 @@ describe("WorkflowStepHost", () => {
     boardTasks?: TaskState[];
     reportGraceMs?: number;
     completionGraceMs?: number;
+    maxFinishedRuns?: number;
   } = {}): Promise<WorkflowStepHost> {
     stepLog = new FakeStepLog();
     output = new Map();
+    schemas = new Map();
     boardTasks = options.boardTasks ?? [];
     host = new WorkflowStepHost({
       projectRoot: process.cwd(),
@@ -134,12 +137,13 @@ describe("WorkflowStepHost", () => {
       },
       stepLog,
       waitForOutcome: (taskId, waitOptions) => stepLog.wait(taskId, waitOptions),
-      schemas: new Map(),
+      schemas,
       recordOutput: (taskId, chunk) =>
         output.set(taskId, (output.get(taskId) ?? "") + chunk),
       reportGraceMs: options.reportGraceMs ?? 300,
       completionGraceMs: options.completionGraceMs ?? 300,
       killTimeoutMs: 1_000,
+      maxFinishedRuns: options.maxFinishedRuns,
     });
     await host.start(STELIS_URL);
     return host;
@@ -205,6 +209,182 @@ describe("WorkflowStepHost", () => {
       command: `echo ${taskId}`,
       reopen: `echo resume-${taskId}`,
     });
+  });
+
+  test("awaits command and reopen functions in order before dispatch or spawn", async () => {
+    const running = await startHost();
+    const command = deferred<string>();
+    const reopen = deferred<string>();
+    let commandTaskId: string | undefined;
+    let reopenTaskId: string | undefined;
+    const run = running.run(
+      step({
+        command: async ({ taskId }) => {
+          commandTaskId = taskId;
+          return await command.promise;
+        },
+        reopen: async ({ taskId }) => {
+          reopenTaskId = taskId;
+          return await reopen.promise;
+        },
+      }),
+    );
+
+    await expect.poll(() => commandTaskId).toBeDefined();
+    expect(reopenTaskId).toBeUndefined();
+    expect(stepLog.dispatches).toEqual([]);
+    expect(running.snapshot()).toEqual([]);
+
+    command.resolve(`echo command-${commandTaskId}`);
+    await expect.poll(() => reopenTaskId).toBeDefined();
+    expect(reopenTaskId).toBe(commandTaskId);
+    expect(stepLog.dispatches).toEqual([]);
+    expect(running.snapshot()).toEqual([]);
+
+    reopen.resolve(`echo reopen-${reopenTaskId}`);
+    const { taskId } = await run;
+    expect(taskId).toBe(commandTaskId);
+    expect(stepLog.dispatches[0]).toEqual({
+      taskId,
+      input: {
+        workflow: "issueFlow",
+        command: `echo command-${taskId}`,
+        reopen: `echo reopen-${taskId}`,
+      },
+    });
+    expect(output.get(taskId)).toContain(`command-${taskId}`);
+  });
+
+  test("a rejected callback creates no step and releases its result schema", async () => {
+    const running = await startHost();
+    await expect(
+      running.run(
+        step({
+          command: () => "true",
+          reopen: async () => await Promise.reject(new Error("cannot prepare reopen")),
+          result: z.object({ plan: z.string() }),
+        }),
+      ),
+    ).rejects.toThrow("cannot prepare reopen");
+
+    expect(stepLog.dispatches).toEqual([]);
+    expect(stepLog.claims).toEqual([]);
+    expect(running.snapshot()).toEqual([]);
+    expect(output.size).toBe(0);
+    expect(schemas.size).toBe(0);
+  });
+
+  test("cancellation during preparation ignores a later callback rejection", async () => {
+    const running = await startHost();
+    const controller = new AbortController();
+    const command = deferred<string>();
+    let preparing = false;
+    const run = running.run(
+      step({
+        command: async () => {
+          preparing = true;
+          return await command.promise;
+        },
+      }),
+      { signal: controller.signal },
+    );
+    const rejected = run.catch((error: unknown) => error);
+    await expect.poll(() => preparing).toBe(true);
+
+    controller.abort();
+    const error = await rejected;
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toMatch(/cancelled before dispatch/);
+    command.reject(new Error("late rejection"));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(stepLog.dispatches).toEqual([]);
+    expect(running.snapshot()).toEqual([]);
+  });
+
+  test.each(["command", "reopen"] as const)(
+    "a %s callback that cancels before rejecting leaves no unhandled rejection",
+    async (property) => {
+      const running = await startHost();
+      const controller = new AbortController();
+      const unhandled: unknown[] = [];
+      const onUnhandled = (error: unknown) => unhandled.push(error);
+      process.on("unhandledRejection", onUnhandled);
+
+      try {
+        await expect(
+          running.run(
+            step({
+              command: "true",
+              [property]: async () => {
+                controller.abort();
+                throw new Error("callback rejection after cancelling");
+              },
+              result: z.object({ plan: z.string() }),
+            }),
+            { signal: controller.signal },
+          ),
+        ).rejects.toThrow(/cancelled before dispatch/);
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(unhandled).toEqual([]);
+        expect(stepLog.dispatches).toEqual([]);
+        expect(stepLog.claims).toEqual([]);
+        expect(running.snapshot()).toEqual([]);
+        expect(output.size).toBe(0);
+        expect(schemas.size).toBe(0);
+      } finally {
+        process.removeListener("unhandledRejection", onUnhandled);
+      }
+    },
+  );
+
+  test("a cancelled signal prevents callback evaluation", async () => {
+    const running = await startHost();
+    const controller = new AbortController();
+    controller.abort();
+    let called = false;
+
+    await expect(
+      running.run(
+        step({
+          command: () => {
+            called = true;
+            return "true";
+          },
+        }),
+        { signal: controller.signal },
+      ),
+    ).rejects.toThrow(/cancelled before dispatch/);
+    expect(called).toBe(false);
+    expect(stepLog.dispatches).toEqual([]);
+  });
+
+  test("stop does not wait for callback preparation that never settles", async () => {
+    const running = await startHost();
+    const command = deferred<string>();
+    let preparing = false;
+    const run = running.run(
+      step({
+        command: async () => {
+          preparing = true;
+          return await command.promise;
+        },
+      }),
+    );
+    const rejected = run.catch((error: unknown) => error);
+    await expect.poll(() => preparing).toBe(true);
+
+    const stopped = await Promise.race([
+      running.stop().then(() => true),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 250)),
+    ]);
+
+    expect(stopped).toBe(true);
+    const error = await rejected;
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toMatch(/cancelled before dispatch/);
+    expect(stepLog.dispatches).toEqual([]);
   });
 
   test("a result step resolves with the outcome the process reports, then ends the PTY", async () => {
@@ -349,6 +529,34 @@ describe("WorkflowStepHost", () => {
     expect(stepLog.outcomes.size).toBe(1);
   });
 
+  test("an async reopen function resolves once and its recorded string survives pruning", async () => {
+    const running = await startHost({ maxFinishedRuns: 0 });
+    let reopenCalls = 0;
+    const { taskId } = await running.run(
+      step({
+        command: "true",
+        reopen: async ({ taskId: id }) => {
+          reopenCalls += 1;
+          await Promise.resolve();
+          return `echo persisted-${id}`;
+        },
+      }),
+    );
+    const input = stepLog.dispatches[0]!.input;
+    boardTasks.push({
+      ...stranded(taskId, "succeeded"),
+      input,
+      data: { exitCode: 0 },
+    });
+
+    expect(running.snapshot()).toEqual([]);
+    expect(input["reopen"]).toBe(`echo persisted-${taskId}`);
+    expect(running.reopen(taskId)).toBeUndefined();
+    await expect.poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
+      .toContain(`persisted-${taskId}`);
+    expect(reopenCalls).toBe(1);
+  });
+
   test("reopen refuses what it cannot open", async () => {
     const running = await startHost();
     const { taskId } = await running.run(step({ command: "true", reopen: "sleep 60" }));
@@ -405,3 +613,17 @@ describe("WorkflowStepHost", () => {
     expect(health.exitCode).toBe(0);
   });
 });
+
+function deferred<T>(): {
+  promise: Promise<T>;
+  resolve(value: T): void;
+  reject(error: unknown): void;
+} {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}

@@ -442,17 +442,24 @@ with the zod issues for the agent to correct, and exiting without reporting fail
 step. The await resolves with the reported data, typed from the shape.
 
 `command` is one shell string, or a function of `{ taskId }` where the prompt needs the id
-spliced in before the step exists anywhere else. No `stelis claim`: the host claims before
-it spawns, and `ask`/`answer` works from inside a step as it does from any other run. The
-handler also gets `emit` and `tasks` (lineage-bound like a handler's), so a workflow
-announces its own events and dispatches declared tasks under `workflow:<name>`, and
-[`fold`](#the-command-registry) to read the log before a step.
+spliced in before the step exists anywhere else. The function may return its string directly
+or through a promise. The host mints the task id, resolves `command`, then resolves `reopen`
+when present. It dispatches and spawns only after both have resolved. A throw or rejected
+promise rejects `execute` without putting a step on the board. Cancellation or shutdown while
+a function is pending also prevents dispatch and spawn. Its unfinished work may continue, but
+the host ignores its result. No `stelis claim`: the host claims before it spawns, and
+`ask`/`answer` works from inside a step as it does from any other run. The handler also gets
+`emit` and `tasks` (lineage-bound like a handler's), so a workflow announces its own events and
+dispatches declared tasks under `workflow:<name>`, and [`fold`](#the-command-registry) to read
+the log before a step.
 
-`reopen` in an `execute` brings the finished step back at a prompt: one shell string or a
-function of `{ taskId }` (`claude --resume` against the session id `command` assigned),
-spawned in the step's own terminal and cwd from the run's reopen button. The step's outcome
-is recorded by then, so the reopened process works nothing. Stelis records the resolved reopen
-command with the step, so the dashboard can restore its terminal after pruning or a restart.
+`reopen` in an `execute` brings the finished step back at a prompt. It accepts one shell string
+or a function of `{ taskId }`, such as `claude --resume` against the session id assigned by
+`command`. Like a `command` function, it may return a promise. Stelis resolves it once during
+step preparation and records the string with the step. The run's reopen button later spawns
+that recorded string in the step's own terminal and cwd, including after pruning or a restart.
+The callback does not run again. The step's outcome is recorded by then, so the reopened process
+works nothing.
 
 Instances live only in memory: a restart abandons one mid-await and the dashboard flags it,
 while every finished step stays on the log, and an interrupted step is failed rather than

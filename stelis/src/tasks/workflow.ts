@@ -22,9 +22,11 @@ export function workflowNameFromOrigin(origin: string): string | undefined {
     : undefined;
 }
 
-// One shell string, or a function of the step's minted task id: the id does not
-// exist before the dispatch, so a command splicing it in is built after.
-export type StepCommand = string | ((step: { taskId: string }) => string);
+// One shell string, or a function of the step's task id. The host mints the id
+// and resolves the function before dispatch.
+export type StepCommand =
+  | string
+  | ((step: { taskId: string }) => string | Promise<string>);
 
 export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends z.ZodRawShape
   ? z.infer<z.ZodObject<Shape>>
