@@ -2,8 +2,8 @@
 
 A general-purpose event-sourcing orchestration framework. One append-only log of
 events in Postgres, handlers and workflows that react to them by dispatching work, and
-CLI and MCP interfaces that external workers use to report back. A worker is an agent
-session, a script, or a human.
+MCP tools for agent sessions and a CLI for scripts and human operators. A worker can
+be an agent session, a script, or a human.
 
 The core knows nothing about AI agents or GitHub. Events, tasks, workflows and
 projections are generic building blocks, and an agent session is one kind of external
@@ -18,11 +18,10 @@ npm install -g stelisjs     # or: pnpm add -g stelisjs
 stelis --version
 ```
 
-Install it globally. Scaffolding happens before a project exists, and the agent-facing
-commands (`stelis claim`, `stelis success`, …) run from the checkout the work is in rather
-than from the project directory, so both need `stelis` on your PATH. A scaffolded
-project also depends on `stelisjs`, so `pnpm stelis …` inside it runs that project's
-pinned version; when the two disagree, the project's is the one that matches its `config.ts`.
+The global CLI scaffolds projects and provides script and operator commands from any
+checkout. A scaffolded project also depends on `stelisjs`, so `pnpm stelis …` inside it
+runs that project's pinned version. Agent sessions connect to the running server
+through MCP and need no `stelis` binary on their PATH.
 
 ## Create a project
 
@@ -35,7 +34,7 @@ pnpm stelis start
 ```
 
 ```
-stelis server    http://localhost:1234    (api + sse firehose)
+stelis server    http://localhost:1234    (api + sse firehose + mcp)
 dashboard        http://localhost:1235
 notes            http://localhost:1236
 ```
@@ -54,7 +53,7 @@ of a fact: a clock ticking, an upload landing, a worker reporting an outcome.
 | Participant         | Runs                           | Reads via             | Writes via                       |
 | ------------------- | ------------------------------ | --------------------- | -------------------------------- |
 | Handler / Workflow  | stelis process                 | `fold`                | `emit`, task dispatch            |
-| Agent (task worker) | external process               | generated prompt      | CLI or MCP task tools            |
+| Agent (task worker) | external process               | generated prompt      | MCP task tools                   |
 | UI / Dashboard      | browser                        | `useProjection` (SSE) | `send()` (HTTP)                  |
 | Script              | external process               | `readEvents`          | `send()`, `emit()` (HTTP)        |
 
@@ -435,11 +434,17 @@ instance's lineage, claimed under `step:<taskId>`, spawned in a PTY with `STELIS
 with its terminal and recorded log. Without a `result` schema the exit code is the
 outcome, like a cron run: 0 succeeds with `{ exitCode }`, anything else fails and the
 await rejects with a `WorkflowStepFailure` carrying the fail data, to catch and branch on
-or to let fail the instance. With one, the process reports its own outcome —
-`stelis success --task $STELIS_TASK_ID --data '{"planMarkdown": "…"}'` — validated against
-that schema at the gate every completion goes through, so a malformed report comes back
-with the zod issues for the agent to correct, and exiting without reporting fails the
-step. The await resolves with the reported data, typed from the shape.
+or to let fail the instance. With a `result` schema, the process explicitly reports its
+outcome. An agent calls `stelis_success` through MCP with its `taskId` and `data`, such
+as `{"planMarkdown": "…"}`. A script can report the same result with:
+
+```sh
+stelis success --task "$STELIS_TASK_ID" --data '{"planMarkdown": "…"}'
+```
+
+Every completion is validated against the result schema. A malformed report returns
+the Zod issues for correction; exiting without reporting fails the step. The await
+resolves with the reported data, typed from the shape.
 
 `command` is one shell string, or a function of `{ taskId }` where the prompt needs the id
 spliced in before the step exists anywhere else. The function may return its string directly
@@ -448,7 +453,8 @@ when present. It dispatches and spawns only after both have resolved. A throw or
 promise rejects `execute` without putting a step on the board. Cancellation or shutdown while
 a function is pending also prevents dispatch and spawn. Its unfinished work may continue, but
 the host ignores its result. No `stelis claim`: the host claims before it spawns, and
-`ask`/`answer` works from inside a step as it does from any other run. The handler also gets
+`stelis_ask` works from inside a step as it does from any other run, with the human
+answering through the dashboard or `stelis answer`. The handler also gets
 `emit` and `tasks` (lineage-bound like a handler's), so a workflow announces its own events and
 dispatches declared tasks under `workflow:<name>`, and [`fold`](#the-command-registry) to read
 the log before a step.
@@ -563,9 +569,9 @@ run continues.
 A `bots` entry is a chat participant a project declares. A bot has a persona, a shell command
 that runs its session, a list of workflows it may trigger as tools, and optionally Discord
 connections it listens on. A message sent to a bot, over the HTTP API or through Discord, runs
-a session; the session replies with `stelis say`, and the reply reaches the sender the way the
-message came in. Every message in both directions is an event in the log, so a chat is a fold
-and the timeline shows it like anything else. The core knows nothing about AI: a bot session is
+a session; an agent replies with `stelis_say` through MCP, and the reply reaches the sender
+the way the message came in. Every message in both directions is an event in the log,
+so a chat is a fold and the timeline shows it like anything else. The core knows nothing about AI: a bot session is
 a process the project defines, the way a workflow step is, and Stelis only hosts it.
 
 ```ts
@@ -574,14 +580,18 @@ import { discordConnector } from "stelisjs/connectors/discord";
 
 const discord = discordConnector({ id: "team-bot", token: () => process.env.DISCORD_BOT_TOKEN! });
 
+// Absolute path because the session runs in ../the-repo. See MCP agent tools below.
+const mcpConfig = shellQuote(`${import.meta.dirname}/.mcp.json`);
+const agentTools = `--mcp-config ${mcpConfig} --strict-mcp-config --allowedTools "Read,mcp__stelis"`;
+
 const helper = defineBot({
   name: "helper",
   persona: "You are the release helper for the-repo. Be terse. Never guess a branch name.",
   cwd: "../the-repo",
   command: ({ taskId, prompt, message }) =>
-    `claude --session-id ${taskId} -p ${shellQuote(`${prompt}\n\n${message.content}`)}`,
-  reopen: ({ sessions, message }) =>
-    `claude --resume ${sessions[0]} -p ${shellQuote(message.content)}`,
+    `claude --session-id ${taskId} ${agentTools} -p ${shellQuote(`${prompt}\n\n${message.content}`)}`,
+  reopen: ({ sessions, prompt, message }) =>
+    `claude --resume ${sessions[0]} ${agentTools} -p ${shellQuote(`${prompt}\n\n${message.content}`)}`,
   tools: [issueFlow, rebaseFlow],
   connections: [
     discord.directMessages({ id: "helper-inbox" }),
@@ -604,10 +614,12 @@ the chat so far (oldest first), and `history()`, which resolves the chat as an a
 promise.
 
 **Three session shapes, chosen by the config.** A session that wants the next message without
-exiting calls `stelis say --wait`, which blocks until one arrives. A bot whose config defines
-`reopen` gets its later messages through that command, so `claude --resume` continues the earlier
+exiting calls `stelis_say` with `wait: true`. Each call waits up to 25 seconds. After a
+pending result, call again with `wait: true` and no `content` to avoid repeating a reply.
+A bot whose config defines `reopen` gets its later messages through that command, so
+`claude --resume` continues the earlier
 conversation; the first session's id is `sessions[0]`. A bot that defines only `command` gets a
-fresh process per message and reads history through `history()` or `stelis chat history`.
+fresh process per message and reads history through `history()` or `stelis_chat_history`.
 
 **One session at a time per chat.** A message that arrives while a session runs is queued in
 memory, in log order. A waiting session receives it directly. Otherwise it starts the next
@@ -639,13 +651,11 @@ it is appended, split to meet Discord's 2,000-character limit; the connector's o
 messages never come back as received. Because `POST /api/chats/:id/say` is what delivers there,
 anything that can reach the port can speak in that channel under the bot's identity.
 
-The reply protocol the rendered prompt describes: a session replies with
-`stelis say --chat <id> "text"` or the `stelis_say` MCP tool, one whole message per call; adds
-`--wait` to block for the next message; reads the chat with `stelis chat history <id>` or
-`stelis_chat_history`; and starts a tool with `stelis run <workflow> --input '{...}'` (or
-`stelis_run_tool`), which prints a workflow id that `stelis wait` (or `stelis_wait`) resolves
-with the instance's outcome. The port is unauthenticated, so the tool list is a guardrail for
-the model rather than a security boundary, as with the rest of the CLI.
+The rendered prompt tells the agent to use MCP. `stelis_say` sends one whole message;
+`wait: true` waits for the next message. `stelis_chat_history` reads the chat, and
+`stelis_run_tool` starts a tool workflow. Pass its returned `workflowId` as `taskId` to
+`stelis_wait` for the outcome, repeating the wait when it returns pending. The port is
+unauthenticated, so the tool list guides the model but does not enforce access control.
 
 Out of scope for now: no dashboard chat tab and no chat hooks in `stelisjs/react`, so the HTTP
 API and `stelis chat` are the surfaces; one whole message per `say`, with no streaming; and
@@ -664,16 +674,18 @@ const appendNote = task({
   onFail: NoteFailed,
   prompt: ({ taskId, input }) => `Append one line to NOTES.md describing tick ${input.n}.
 
-When the line is written:
-  stelis success --task ${taskId} --data '{"line": "…"}'
-If something is a human's call to make:
-  stelis ask --task ${taskId} --q <key>="question"`,
+Use the MCP tools with taskId ${taskId}. Inspect the run with stelis_get_task.
+When the line is written, call stelis_success with data {"line": "…"}.
+If a human must decide, call stelis_ask with questions {"key": "question"}.
+Save its askId and call stelis_wait with that ID as taskId until it is answered.
+Repeat pending waits without creating another Ask, then continue with data.answers.
+If the work cannot be done, call stelis_fail with data {"reason": "…"}.`,
 });
 ```
 
 It is handed to the worker verbatim. stelis adds nothing to it, supplies none of it, and
 has no wording of its own to fall back on. If the agent should know how to report the
-outcome, or that `stelis ask` exists, it has to be written here. `input` arrives
+outcome, or that `stelis_ask` exists, it has to be written here. `input` arrives
 parsed against the task's own schema, so its fields are typed.
 
 The server runs it, being the one participant that always has the definitions, and the
@@ -903,23 +915,15 @@ machine is an authentication design, not a matter of loosening the check.
 
 ## CLI reference
 
+The CLI is for scripts and human operators. Agent sessions use the
+[MCP tools](#mcp-agent-tools).
+
 ```
 stelis create <name> [--template minimal]                scaffold (default: minimal)
 stelis start                                             run the composed server
 
-# agent-facing (HTTP to config.port)
+# operators (HTTP to config.port)
 stelis claim [task-id] [--type t] [--<field> value ...] [--no-git-context]
-stelis ask --task <id> --q <key>="question" [--q ...]
-stelis wait <ask-id | workflow-id>
-stelis success --task <id> [--data '{...}']
-stelis fail    --task <id> [--data '{...}']
-
-# from a bot session (chat and task default to STELIS_CHAT_ID / STELIS_TASK_ID)
-stelis say [--chat <id>] [--wait] "text"
-stelis run <workflow> --input '{...}'
-stelis chat history <chat-id>
-
-# human-facing
 stelis answer <ask-id> --<key> "answer" [--<key> "answer" ...]
 stelis tasks [--type t] [--<field> value ...]
 stelis task <task-id>
@@ -927,6 +931,15 @@ stelis events [--type t ...] [--<field> value ...] [--from p] [--last n] [--json
 stelis logs <task-id> [--plain]
 stelis chat <bot> [--chat <id>] [--stop]
 stelis chats [--bot <name>]
+stelis chat history <chat-id>
+
+# completion for scripts and humans
+stelis success --task <id> [--data '{...}']
+stelis fail    --task <id> [--data '{...}']
+
+# scripted bot sessions (chat and task default to STELIS_CHAT_ID / STELIS_TASK_ID)
+stelis say [--chat <id>] [--wait] "text"
+stelis run <workflow> --input '{...}'
 ```
 
 **Task selection.** With no id, `claim` takes the oldest pending task, FIFO, whose
@@ -958,26 +971,46 @@ wrote for is not a failure: it says so and exits 0. See [Task logs](#task-logs).
 **Chats.** `stelis chat <bot>` opens a chat and reads it interactively: each stdin line is a
 message, the bot's replies and each session's start and end print as they arrive, and Ctrl-C
 leaves the chat open. `--chat <id>` continues one instead of opening a new one, and `--stop`
-kills its running session. `stelis chats` lists open chats and their status. From inside a
-session, `stelis say` speaks one message into the chat and `--wait` blocks for the next one,
-`stelis run` starts a tool and prints its workflow id, and `stelis chat history <id>` prints the
-chat oldest first. See [Bots](#bots).
+kills its running session. `stelis chats` lists open chats and their status, and
+`stelis chat history <id>` prints the chat oldest first. See [Bots](#bots).
+
+**Script completion.** `stelis success` and `stelis fail` report structured outcomes for
+scripts and humans. Cron scripts and workflow steps without a `result` schema complete
+through their exit codes and need no completion call.
+
+**Scripted bots.** `stelis say` sends a message; `--wait` keeps the script waiting for the
+next user message. `stelis run` starts a tool and prints its workflow ID. Scripts can
+collect its outcome through `GET /api/workflows/:id/wait`, repeating on `pending`.
 
 **Which server.** `--server`, else `STELIS_URL`, else the port the project's `config.ts`
 declares.
 
-There is no `stelis emit`. The CLI is what an agent's allowlisted shell sees, and a generic
-emit among those commands would let one fake an outcome; a script writes by importing
-[`emit`](#emitting-from-a-script) instead. Neither is a security boundary, because the port
-itself is unauthenticated. See [Limitations](#limitations).
+There is no `stelis emit`. Scripts write events by importing [`emit`](#emitting-from-a-script).
+The port itself is unauthenticated; see [Limitations](#limitations).
 
 ## MCP agent tools
 
 `stelis start` serves a Streamable HTTP MCP endpoint at
 `http://127.0.0.1:<port>/mcp`. Configure an MCP client with that URL and give the
-agent the Run ID it should work. The endpoint implements protocol `2026-07-28` and
-does not support the older initialization handshake, protocol sessions, GET event
+agent the Run ID it should work. The host claims the Run before starting the session;
+for a manually hosted session, use `stelis claim` or the dashboard first.
+The endpoint implements protocol `2026-07-28` and does not support the older
+initialization handshake, protocol sessions, GET event
 streams, task claiming, or task dispatch.
+
+For a Claude session, put this `.mcp.json` beside `config.ts` and pass its path to
+`--mcp-config`. Stelis injects `STELIS_URL` into hosted sessions.
+
+```json
+{
+  "mcpServers": {
+    "stelis": {
+      "type": "http",
+      "url": "${STELIS_URL:-http://localhost:1234}/mcp"
+    }
+  }
+}
+```
 
 Compatibility was exercised with Node 24 and the official TypeScript SDK client
 `@modelcontextprotocol/client@2.0.0`. That client must opt into the new revision:
@@ -1056,7 +1089,7 @@ tool.
 | Method | Path                        | Purpose                                                                                    |
 | ------ | --------------------------- | ------------------------------------------------------------------------------------------ |
 | GET    | `/api/health`               | `{ ok, version }`                                                                            |
-| POST   | `/mcp`                      | modern Streamable HTTP MCP endpoint with the five Run tools                                  |
+| POST   | `/mcp`                      | Streamable HTTP MCP endpoint with eight task and bot tools                                  |
 | GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command` |
 | GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`, `?kinds=` to include commands, `?limit=`, any other parameter a payload-field equality filter) |
 | POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |
@@ -1092,7 +1125,7 @@ Completion is accepted from any non-terminal state, because claiming is bookkeep
 than a gate.
 The outcome payload is `{ ...task.input, ...data }` validated against the outcome event's
 schema; on failure the zod error comes back to the caller and the task is unchanged, so a
-worker can retry with corrected `--data`.
+worker can retry with corrected data.
 
 ## Limitations
 
@@ -1104,12 +1137,12 @@ Deliberate v0 exclusions:
   tasks. It is a localhost tool.
 - **Workflow instances die on restart.** A handler's position between steps lives in memory
   and never in the log, so every in-flight instance is marked `abandoned` at boot. Tasks
-  survive, being folded from the log, and a late `stelis success` still records the work
-  and exits 0; the outcome is flagged orphaned so a human can re-trigger.
+  survive, being folded from the log, and a late completion still records the work.
+  The outcome is flagged orphaned so a human can re-trigger.
 - **No global `maxWorkers`.** A workflow's `maxConcurrent` caps its own instances, not the
   process as a whole, and a task type nothing dispatches automatically is still the
   human's to pick up.
-- **No `stelis emit`.** The set of commands an agent is given stays narrow: UIs and scripts
+- **No generic MCP emit.** The agent tools stay narrow: UIs and scripts
   emit over HTTP, agents complete tasks.
 - **No checkpointed subscriptions, no migrations tooling, no SSR UIs.**
 

@@ -154,15 +154,15 @@ The user-defined Event a Task emits on completion, declared per Task and overrid
 Preset.
 
 **Agent session**:
-An external LLM session working a Run and reporting through the CLI or the hosted MCP
+An external LLM session working a Run and reporting through the hosted MCP
 tools. Its host supplies the Run ID. It outlives stelis restarts when a human hosts it;
 one inside a Workflow Step does not.
 _Avoid_: bot, worker
 
 **MCP adapter**:
 The stateless Streamable HTTP boundary at `/mcp`. It validates protocol requests and
-maps the five agent tools to TaskService operations. It owns no Task, Ask, Outcome, or
-connection-scoped Run context.
+maps eight agent tools to TaskService and ChatService operations. It owns no Task, Ask,
+Outcome, or connection-scoped Run context.
 _Avoid_: agent runtime, scheduler
 
 **Orphaned outcome**:
@@ -185,7 +185,7 @@ at once; further Triggers queue in memory and show as `queued`.
 **Step**:
 One `execute` call in a Workflow handler: a Run of the reserved `stelis.workflow.step`
 System task, worked by the process it spawns. Its Outcome is the exit code, or the
-process's own `stelis success --data` where a `result` schema says so.
+process's explicit completion report where a `result` schema says so.
 _Avoid_: stage, action
 
 **Handler**:
@@ -236,7 +236,7 @@ _Avoid_: conversation, thread
 One Run of the reserved `stelis.bot.session` task, claimed under `bot:<name>` with the Chat
 id as correlation and the triggering message as causation. One at a time per Chat: a message
 arriving while one runs is queued in memory in Log order, or handed to a session waiting on
-`stelis say --wait`. Its exit code is its Outcome.
+`stelis_say` with `wait: true`. Its exit code is its Outcome.
 _Avoid_: agent session (when a Bot's is meant)
 
 **Tool**:

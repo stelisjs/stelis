@@ -1,5 +1,8 @@
 # Asks are tasks
 
+> Agent interface guidance is updated by [ADR 0012](./0012-agents-use-mcp-scripts-keep-the-cli.md).
+> Agents use MCP; scripts and humans retain the CLI without standalone `ask` or `wait`.
+
 An Ask is not a concept the Task model knows about. It *is* a Task. Stelis ships one task
 definition of its own, registered under the reserved type `stelis.ask` beside the user's
 `config.tasks`. It takes the parent task's id and a keyed map of questions; its success

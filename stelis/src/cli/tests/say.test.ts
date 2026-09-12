@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { startStubServer, type StubServer } from "../../../test/helpers/stub-server.js";
-import { pollWorkflow, reportWorkflow, wait } from "../wait.js";
 import { formatIncoming, nextUserMessage, say } from "../say.js";
 import { run } from "../run.js";
 
@@ -96,40 +95,5 @@ describe("stelis run", () => {
   test("needs a workflow name and a session", async () => {
     await expect(run(undefined, { server: stub.url })).rejects.toThrow(/Usage/);
     await expect(run("rebaseFlow", { server: stub.url })).rejects.toThrow(/STELIS_CHAT_ID and STELIS_TASK_ID/);
-  });
-});
-
-describe("stelis wait on a workflow id", () => {
-  const outcome = { workflowId: "wf-1", name: "rebaseFlow", status: "succeeded" as const, result: { branch: "main" } };
-
-  test("pollWorkflow re-enters on pending", async () => {
-    stub.reply({ status: 200, body: { pending: true } }, { status: 200, body: outcome });
-    expect(await pollWorkflow(stub.url, "wf-1")).toEqual(outcome);
-    expect(stub.requests).toEqual(["GET /api/workflows/wf-1/wait", "GET /api/workflows/wf-1/wait"]);
-  });
-
-  test("falls back from an unknown task to the workflow wait", async () => {
-    stub.reply(
-      { status: 404, body: { error: { code: "unknown_task", message: 'Unknown task "wf-1".' } } },
-      { status: 200, body: outcome },
-    );
-    await wait("wf-1", { server: stub.url });
-    expect(stub.requests).toEqual(["GET /api/tasks/wf-1/wait", "GET /api/workflows/wf-1/wait"]);
-    expect(JSON.parse(logged[0]!)).toEqual({ workflowId: "wf-1", name: "rebaseFlow", result: { branch: "main" } });
-  });
-
-  test("an id that is neither is reported once", async () => {
-    stub.reply(
-      { status: 404, body: { error: { code: "unknown_task", message: 'Unknown task "zz".' } } },
-      { status: 404, body: { error: { code: "unknown_workflow", message: "no" } } },
-    );
-    await expect(wait("zz", { server: stub.url })).rejects.toThrow('No task or workflow instance "zz".');
-  });
-
-  test("a failed or abandoned instance is a failure with its reason", () => {
-    expect(() => reportWorkflow({ ...outcome, status: "failed", reason: "no branch" })).toThrow(
-      "workflow rebaseFlow (wf-1) failed: no branch",
-    );
-    expect(() => reportWorkflow({ ...outcome, status: "abandoned" })).toThrow(/abandoned: no reason given/);
   });
 });

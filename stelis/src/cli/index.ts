@@ -4,7 +4,6 @@
 
 import { Command } from "commander";
 import { answer, type AnswerOptions } from "./answer.js";
-import { ask, type AskOptions } from "./ask.js";
 import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from "./chat.js";
 import { claim, type ClaimOptions } from "./claim.js";
 import { complete, type CompleteOptions } from "./complete.js";
@@ -16,7 +15,6 @@ import { say, type SayOptions } from "./say.js";
 import { start } from "./start.js";
 import { task, type TaskOptions } from "./task.js";
 import { tasks, type TasksOptions } from "./tasks.js";
-import { wait, type WaitOptions } from "./wait.js";
 import { exitWithError, stelisVersion } from "./shared.js";
 
 const program = new Command();
@@ -129,22 +127,10 @@ dataCommand("answer")
     await answer(command.args, options, declaredFlags(command));
   });
 
-// Collects a repeated flag in the order given, since a question is one of
-// several the same ask poses.
+// Collects a repeated event-type filter in the order given.
 function collect(value: string, previous: string[] = []): string[] {
   return [...previous, value];
 }
-
-// Unlike the commands above, every flag here is the CLI's own, since a question's key
-// travels inside a `--q` value, so commander parses the whole line.
-program
-  .command("ask")
-  .description("ask the human one or more questions, and wait in place for the answers")
-  .usage('--task <id> --q <key>="question" [--q <key>="question" ...]')
-  .option("--task <id>", "the task the questions come from")
-  .option("--q <key=question>", "a question, answered under <key>; repeat for more", collect)
-  .option("--server <url>", SERVER_FLAG)
-  .action(async (options: AskOptions) => await ask(options));
 
 program
   .command("logs")
@@ -154,14 +140,6 @@ program
   .option("--plain", "strip the escape sequences, for a pipe or a file")
   .option("--server <url>", SERVER_FLAG)
   .action(async (taskId: string | undefined, options: LogsOptions) => await logs(taskId, options));
-
-program
-  .command("wait")
-  .description("resume waiting for an ask's answers, or for a tool's workflow to end")
-  .usage("<ask-id | workflow-id>")
-  .argument("[id]", "the ask or workflow instance to wait on, or any task id in fact")
-  .option("--server <url>", SERVER_FLAG)
-  .action(async (id: string | undefined, options: WaitOptions) => await wait(id, options));
 
 const chatCommand = program
   .command("chat")

@@ -36,13 +36,12 @@ const rebase = task({
 
 Repository ${input.repo}, branch ${input.branch}.
 
-Decisions that are the human's to make go through:
-  stelis ask --task ${taskId} --q <key>="question"
-If that call times out, resume it with \`stelis wait <ask-id>\`.
-
-Finish with:
-  stelis success --task ${taskId} --data '{"sha": "…"}'
-  stelis fail --task ${taskId} --data '{"reason": "…"}'`,
+Use the MCP tools with taskId ${taskId}. Inspect the Run with stelis_get_task.
+For a human decision, call stelis_ask with questions {"key": "question"}.
+Save its askId and call stelis_wait with that ID as taskId until answered.
+Repeat pending waits without creating another Ask, then continue with data.answers.
+Finish with stelis_success and data {"sha": "…"}, or stelis_fail and
+data {"reason": "…"}.`,
 });
 
 // A task with no repository fields at all: what git-context inference must not
@@ -55,7 +54,7 @@ const chore = task({
     [
       input.prompt,
       input.context,
-      `Finish with: stelis success --task ${taskId} --data '{"summary": "…"}'`,
+      `Use MCP with taskId ${taskId}: inspect with stelis_get_task, then finish with stelis_success and data {"summary": "…"}.`,
     ]
       .filter((part) => part !== undefined)
       .join("\n\n"),
@@ -67,7 +66,7 @@ const groom = task({
   onFail: ChoreFailed,
   prompt: ({ taskId, input }) =>
     `Groom ${input.repo} the way this project grooms.\n\n` +
-    `Finish with: stelis success --task ${taskId} --data '{"summary": "…"}'`,
+    `Use MCP with taskId ${taskId}: inspect with stelis_get_task, then finish with stelis_success and data {"summary": "…"}.`,
 });
 
 export default {

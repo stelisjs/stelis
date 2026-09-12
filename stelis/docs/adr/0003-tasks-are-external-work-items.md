@@ -1,5 +1,8 @@
 # Tasks are external work items, not in-process handlers
 
+> Agent interface guidance is updated by [ADR 0012](./0012-agents-use-mcp-scripts-keep-the-cli.md).
+> Agents use MCP; scripts and humans retain the CLI without standalone `ask` or `wait`.
+
 > The "no auto-spawn" half below, and the deferred option it names, is superseded by
 > [ADR 0009](./0009-handlers-and-workflows-are-the-reaction-model.md): a workflow step
 > auto-spawns a command per `execute`. The claim-and-complete model this ADR establishes

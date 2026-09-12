@@ -50,7 +50,8 @@ const runner = defineBot({
   name: "runner",
   command: ({ chatId, message }) =>
     `id=$(stelis run rebaseFlow --input ${shellQuote(message.content)}) && ` +
-    `out=$(stelis wait "$id") && stelis say --chat ${chatId} "tool: $out"`,
+    `out=$(${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/wait-workflow.mjs`)} "$id") && ` +
+    `stelis say --chat ${chatId} "tool: $out"`,
   tools: [rebaseFlow],
 });
 

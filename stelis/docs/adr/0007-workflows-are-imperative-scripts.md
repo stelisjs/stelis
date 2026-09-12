@@ -1,5 +1,8 @@
 # Workflows are imperative handlers whose steps are runs of one reserved task type
 
+> Agent interface guidance is updated by [ADR 0012](./0012-agents-use-mcp-scripts-keep-the-cli.md).
+> Agents use MCP; scripts and humans retain the CLI without standalone `ask` or `wait`.
+
 A `workflows` entry is `defineWorkflow({ name, trigger, handler })`: an async handler
 spawned per trigger event. Each `execute({ command, cwd?, result? })` in it is a whole run
 of the reserved `stelis.workflow.step` task: the host appends the dispatch, claims under

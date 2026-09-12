@@ -2,15 +2,20 @@
 
 ## Unreleased
 
+- Agent prompts and examples use MCP exclusively. The CLI remains available to scripts
+  and humans, including `success` and `fail`; the standalone `ask` and `wait` commands
+  are removed. MCP Asks return an ID for repeated bounded waits. Bot prompts explain
+  how to continue a pending chat wait without resending the reply.
+
 - Bots as a `bots` config key. `defineBot` declares a persona, the shell command that runs a
   chat session, the workflows it may trigger as tools, and the Discord connections it listens
   on. A message over the HTTP API or Discord runs a session as a `stelis.bot.session` run; the
-  session replies with `stelis say` and starts tools with `stelis run`, and every message in
+  agent session replies with `stelis_say` and starts tools with `stelis_run_tool`, and every message in
   both directions is an event, so a chat is a fold on the timeline. One session at a time per
   chat, with later messages queued in memory; `stelis chat` drives a chat from the terminal.
 - Workflow instances record their end as `stelis.WorkflowSucceeded` or `stelis.WorkflowFailed`,
   carrying the handler's return value when it is a JSON object. `GET /api/workflows/:id/wait`
-  and `stelis wait <workflow-id>` read that outcome. A shutdown-abandoned instance records
+  and `stelis_wait` read that outcome. A shutdown-abandoned instance records
   nothing, so a restart still marks it abandoned.
 - The MCP endpoint adds `stelis_say`, `stelis_chat_history` and `stelis_run_tool`, and
   `stelis_wait` now also takes a workflow id. The prompt rendered for a bot session names

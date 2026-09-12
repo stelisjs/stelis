@@ -51,7 +51,7 @@ const rebase = task({
   onSuccess: Rebased,
   onFail: RebaseFailed,
   prompt: ({ taskId, input }) =>
-    `${input.prompt}\n\nFinish with: stelis success --task ${taskId} --data '{"onto": "…"}'`,
+    `${input.prompt}\n\nUse MCP with taskId ${taskId}: finish with stelis_success and data {"onto": "…"}.`,
 });
 
 // Wording the browser can only learn from the server.
@@ -246,7 +246,7 @@ test("a pending task shows the prompt an agent gets and the command that takes i
 
   expect(text(node, "command")).toBe(`stelis claim ${taskId}`);
   expect(text(node, "prompt")).toContain("Rebase the branch onto main.");
-  expect(text(node, "prompt")).toContain(`stelis success --task ${taskId}`);
+  expect(text(node, "prompt")).toContain(`Use MCP with taskId ${taskId}`);
 });
 
 test("a task shows the prompt its own definition writes", async () => {
@@ -576,7 +576,7 @@ test("two questions arrive as one form, and answering it releases the waiting as
   const node = await openDashboard();
   await openTask(node, taskId);
 
-  // What `stelis ask --q base=… --q force=…` sends: one ask carrying both.
+  // What `stelis_ask` with two questions sends: one ask carrying both.
   const asked = await fetch(`${base}/api/tasks/${taskId}/ask`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -586,7 +586,7 @@ test("two questions arrive as one form, and answering it releases the waiting as
   });
   const { askId } = (await asked.json()) as { askId: string };
 
-  // The agent is now blocked on its ask, exactly as `stelis ask` is.
+  // The agent is now blocked on its ask, while it calls `stelis_wait`.
   const waiting = fetch(`${base}/api/tasks/${askId}/wait`).then(
     (response) => response.json() as Promise<{ status: string; data: Record<string, unknown> }>,
   );

@@ -311,7 +311,7 @@ export interface StelisServer {
 
 /**
  * The Stelis HTTP API: generic validated emit, the SSE event firehose, the
- * workflow snapshot, and the task endpoints the agent-facing CLI talks to. No
+ * workflow snapshot, and the task endpoints used by scripts and operators. No
  * auth: v0 is a localhost tool.
  */
 export function createStelisServer(options: StelisServerOptions): StelisServer {

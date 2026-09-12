@@ -69,6 +69,19 @@ const tables = async (): Promise<string[]> =>
   ).rows.map((row) => row.table_name);
 
 describe("integration: stelis start", () => {
+  test("keeps script completion commands and refuses standalone ask and wait", async () => {
+    const help = await runCli(["--help"]);
+    expect(help.code).toBe(0);
+    for (const command of ["success", "fail", "say", "run", "claim", "answer"]) {
+      expect(help.output).toMatch(new RegExp(`^  ${command}(?: |\\[|$)`, "m"));
+    }
+    for (const command of ["ask", "wait"]) {
+      const result = await runCli([command]);
+      expect(result.code).not.toBe(0);
+      expect(result.output).toContain(`unknown command '${command}'`);
+    }
+  });
+
   test("creates the schema on a first start and serves the API", async () => {
     expect(await tables()).toEqual([]);
 

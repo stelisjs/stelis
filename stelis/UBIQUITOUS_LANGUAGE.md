@@ -43,8 +43,8 @@
 | **Answer**           | The human's response to an Ask, one value per question key, returned as the Ask's Outcome      | Reply                 |
 | **Outcome**          | The terminal completion of a Task, success or failure, announced by its Outcome event        | Result                |
 | **Outcome event**    | The user-defined Event a Task emits on completion                                              | Callback event        |
-| **Agent session**    | An external LLM session working a Run and reporting through the CLI or MCP tools. Its host supplies the Run ID. Outlives stelis restarts when a human hosts it; one inside a Workflow Step does not | Bot, worker           |
-| **MCP adapter**      | The stateless Streamable HTTP boundary at `/mcp` that maps five agent tools to TaskService operations and keeps no connection-scoped Run context | Agent runtime, scheduler |
+| **Agent session**    | An external LLM session working a Run and reporting through MCP tools. Its host supplies the Run ID. Outlives stelis restarts when a human hosts it; one inside a Workflow Step does not | Bot, worker           |
+| **MCP adapter**      | The stateless Streamable HTTP boundary at `/mcp` that maps eight agent tools to TaskService and ChatService operations and keeps no connection-scoped Run context | Agent runtime, scheduler |
 | **Orphaned outcome** | An Outcome whose Workflow instance no longer exists; the work is kept, a human re-triggers | Lost result           |
 
 ## Orchestration and periphery
@@ -53,7 +53,7 @@
 | --------------------- | ------------------------------------------------------------------------------ | ----------------------- |
 | **Workflow**          | An imperative async handler that reacts to one Trigger by running Steps in sequence | Script, saga  |
 | **Workflow instance** | One running occurrence of a Workflow, spawned by a Trigger event; its id travels in the Envelope's `workflowId` field under a `workflow:<name>` origin. Memory-only: a restart abandons it. A `maxConcurrent` on the Workflow caps how many run at once; further Triggers queue in memory and show as `queued` | none                    |
-| **Step**              | One `execute` call inside a Workflow handler: a Run of the reserved `stelis.workflow.step` System task, worked by the process it spawns. Exit code as Outcome without a `result` schema; the process's own `stelis success --data` with one | Stage, action           |
+| **Step**              | One `execute` call inside a Workflow handler: a Run of the reserved `stelis.workflow.step` System task, worked by the process it spawns. Exit code as Outcome without a `result` schema; the process's explicit completion report with one | Stage, action           |
 | **Dispatch metadata** | The lineage stamped onto a dispatched Task's Envelope: `workflowId`, `correlationId`, `origin`, `causationId`. Carried by the `tasks` registry stelis re-binds per Handler or Workflow scope, seeded at spawn plus the event being handled; a Task imported directly is unbound and carries none, so it is a root Event | Scope                   |
 | **Bound task**        | A Task from `config.tasks` re-bound to a Handler or Workflow's scope, so calling it stamps Dispatch metadata automatically; the same Task imported directly is unbound and dispatches a root Event | none                    |
 | **Handler**           | The light form of a Trigger's handler: one async function given `fold`, `emit` and `tasks`; no name, no Steps, no instance, listed nowhere, run under `handler:<trigger>`. A Command has exactly one; an Event may have any number, each running independently | Workflow, action, listener |

@@ -1,5 +1,5 @@
 // What every `stelis` subcommand needs: how a command reaches the server, how a
-// failure is reported, and the exit codes a caller (an agent, a script) reads.
+// failure is reported, and the exit codes a script or human reads.
 
 import { readFileSync } from "node:fs";
 import { trimTrailingSlash } from "../client/http.js";
@@ -13,7 +13,7 @@ export const stelisVersion: string = (
   ) as { version: string }
 ).version;
 
-// Exit codes the agent-facing commands share. `FAILURE` covers everything a
+// Exit codes the script and operator commands share. `FAILURE` covers everything a
 // caller cannot act on differently; a command that needs its own code adds it
 // here so no two commands disagree about what a number means.
 export const EXIT_FAILURE = 1;
@@ -33,7 +33,7 @@ export class CliError extends Error {
   }
 }
 
-// Where the agent-facing commands send their requests: the `--server` flag, then
+// Where the script and operator commands send their requests: the `--server` flag, then
 // `STELIS_URL`, then the port the project's own config serves on, then the
 // default. Resolving the config last-but-one means running a command inside a
 // project directory needs no flag at all.

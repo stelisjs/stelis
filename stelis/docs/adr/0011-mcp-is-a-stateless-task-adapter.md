@@ -1,5 +1,8 @@
 # MCP is a stateless Task adapter
 
+> Agent interface guidance is updated by [ADR 0012](./0012-agents-use-mcp-scripts-keep-the-cli.md).
+> Agents use MCP; scripts and humans retain the CLI without standalone `ask` or `wait`.
+
 Stelis exposes five Agent operations at `/mcp`: inspect a Run, report success,
 report failure, create an Ask, and wait for an Outcome. The adapter calls the same
 `TaskService` instance as the REST routes. It does not shell out to the CLI or call

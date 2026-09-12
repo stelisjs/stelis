@@ -118,22 +118,22 @@ export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): st
 
   parts.push(
     [
-      `You are the bot "${bot.name}" in Stelis chat ${chatId}. This session is run ${taskId}: ` +
-        `pass it as \`taskId\` to the stelis MCP tools; the stelis CLI reads it from STELIS_TASK_ID.`,
-      `Reply with one whole message per call: \`stelis say --chat ${chatId} "<text>"\`, or the ` +
-        `\`stelis_say\` MCP tool. Adding \`--wait\` blocks until the next message from the ` +
-        `user arrives and prints it, so you can keep this session open across turns; ` +
-        `\`stelis say --chat ${chatId} --wait\` with no text only waits.`,
-      `Read the chat so far with \`stelis chat history ${chatId}\` or the \`stelis_chat_history\` tool.`,
+      `You are the bot "${bot.name}" in Stelis chat ${chatId}. This session is run ${taskId}.`,
+      `Use the stelis MCP tools. Pass taskId "${taskId}" and chatId "${chatId}" to \`stelis_say\`.`,
+      "Reply with one whole message per `stelis_say` call, using `content` for the text. " +
+        "Set `wait: true` to wait up to 25 seconds for the next user message. " +
+        "If the result is pending, call again with `wait: true` and omit `content` so the reply is not sent twice.",
+      `Read the chat so far with \`stelis_chat_history\`, passing chatId "${chatId}".`,
     ].join("\n"),
   );
 
   if (bot.tools.length > 0) {
     const lines = [
-      "Tools are workflows you start by sending their command: " +
-        "`stelis run <workflow> --input '<json>'` (or the `stelis_run_tool` MCP tool) prints a " +
-        "workflow id, and `stelis wait <workflow-id>` (or `stelis_wait`) reports how it ended, " +
-        "with the handler's result when it returned one. Available tools:",
+      `Tools are workflows you start with \`stelis_run_tool\`, passing taskId "${taskId}", chatId "${chatId}", ` +
+        "the workflow name as `tool`, and its command payload as `input`. It returns a workflowId. " +
+        "Call `stelis_wait` with that workflowId as `taskId` to read the outcome, " +
+        "including the handler's result under data.result. " +
+        "If the result is pending, call `stelis_wait` again with the same ID. Available tools:",
     ];
     for (const tool of bot.tools) {
       const { schema } = inspectInputSchema(tool.trigger.schema);

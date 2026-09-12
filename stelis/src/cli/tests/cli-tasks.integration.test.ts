@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   killSpawned,
   runCli,
@@ -58,7 +59,7 @@ async function api(path: string, body?: unknown): Promise<Response> {
   });
 }
 
-// Dispatches a real ask against a pending task, the way `stelis ask` will.
+// Dispatches a real ask against a pending task, the way `stelis_ask` does.
 async function askAgainst(parentTaskId: string, questions: Record<string, string>): Promise<string> {
   const response = await api(`/api/tasks/${parentTaskId}/ask`, { questions });
   expect(response.status).toBe(202);
@@ -275,7 +276,8 @@ describe("integration: stelis claim", () => {
     expect(claimed.code).toBe(0);
     expect(claimed.output).toContain(`claimed ${taskId}  groom`);
     expect(claimed.output).toContain("Groom web the way this project grooms.");
-    expect(claimed.output).toContain(`stelis success --task ${taskId}`);
+    expect(claimed.output).toContain(`Use MCP with taskId ${taskId}`);
+    expect(claimed.output).toContain("stelis_success");
     // Only what the prompt said: nothing appends the input the task did not read.
     expect(claimed.output).not.toContain(`"repo": "web"`);
   });
@@ -438,24 +440,33 @@ describe("integration: stelis claim", () => {
 });
 
 describe("integration: stelis answer", () => {
-  test("answers an ask and releases the session waiting on it", async () => {
+  test("answers an MCP Ask and releases the session waiting on it", async () => {
     const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
     await startWithServer();
-    const askId = await askAgainst(parentId, { keep: "keep both sides of the conflict?" });
+    const client = new Client(
+      { name: "operator-answer-test", version: "1.0.0" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    );
+    try {
+      await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${server!.port}/mcp`)));
+      const asked = await client.callTool({
+        name: "stelis_ask",
+        arguments: { taskId: parentId, questions: { keep: "keep both sides of the conflict?" } },
+      });
+      expect(asked.isError).not.toBe(true);
+      const { askId } = asked.structuredContent as { askId: string };
+      const waiting = client.callTool({ name: "stelis_wait", arguments: { taskId: askId } });
 
-    // The waiting agent, long-polling the ask's outcome as `stelis ask` does.
-    const waiting = api(`/api/tasks/${askId}/wait`);
-
-    const answered = await stelis(["answer", askId, "--keep", "yes, keep both"]);
-    expect(answered.code).toBe(0);
-    expect(answered.output).toContain(`answered ${askId}`);
-
-    const outcome = await waiting;
-    expect(outcome.status).toBe(200);
-    expect(await outcome.json()).toMatchObject({
-      status: "succeeded",
-      data: { answers: { keep: "yes, keep both" } },
-    });
+      const answered = await stelis(["answer", askId, "--keep", "yes, keep both"]);
+      expect(answered.code).toBe(0);
+      expect(answered.output).toContain(`answered ${askId}`);
+      expect((await waiting).structuredContent).toMatchObject({
+        status: "succeeded",
+        data: { answers: { keep: "yes, keep both" } },
+      });
+    } finally {
+      await client.close();
+    }
   });
 
   test("refuses a key the ask did not ask, and appends nothing", async () => {

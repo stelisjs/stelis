@@ -1,5 +1,5 @@
-// `stelis run`: a bot session starting one of its tools. Sends the tool's
-// command through the chat and prints the workflow id `stelis wait` takes.
+// `stelis run`: a scripted bot session starting one of its tools. Sends the
+// command through the chat and prints the workflow id for the HTTP wait endpoint.
 
 import { parseData } from "./complete.js";
 import { ApiError, CliError, request, resolveBaseUrl } from "./shared.js";
