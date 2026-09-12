@@ -113,6 +113,7 @@ test(
       ".gitignore",
       ".mcp.json",
       "README.md",
+      "bots",
       "commands",
       "config.ts",
       "docker-compose.yml",

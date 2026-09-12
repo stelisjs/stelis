@@ -394,7 +394,7 @@ export class BotSessionHost {
       chatId,
       taskId,
       botName: bot.name,
-      prompt: renderBotPrompt(bot, chatId),
+      prompt: renderBotPrompt(bot, chatId, taskId),
       message,
       sessions: [...sessions],
       history: async () => [...(this.#options.chats.get(chatId)?.messages ?? [])],

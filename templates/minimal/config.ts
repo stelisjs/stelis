@@ -4,6 +4,7 @@ import * as commands from "./commands/commands.ts";
 import { tickOnRequest } from "./handlers/tickOnRequest.ts";
 import { noteOnTick } from "./workflows/noteOnTick.ts";
 import { summarizeNotes } from "./workflows/summarizeNotes.ts";
+import { notes } from "./bots/notes.ts";
 
 export default {
   port: 1234,
@@ -12,6 +13,7 @@ export default {
   commands,
   handlers: [tickOnRequest],
   workflows: [noteOnTick, summarizeNotes],
+  bots: [notes],
   crons: {
     tick: { cron: "* * * * *", script: "scripts/tick.ts" },
   },

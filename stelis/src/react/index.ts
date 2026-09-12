@@ -38,7 +38,7 @@ export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-
 export { plainText } from "../logs/plain-text.js";
 export { commandHint } from "../tasks/task-view.js";
 export type { TaskView } from "../tasks/task-view.js";
-export { ASK_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
+export { ASK_TASK_TYPE, BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 export * from "../stelisEvents.js";
 
 export interface Projection<State> {

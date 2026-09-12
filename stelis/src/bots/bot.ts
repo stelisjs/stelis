@@ -109,15 +109,17 @@ export function isToolWorkflow(def: WorkflowDef): boolean {
 /**
  * What a session is told: the persona first, then how to speak into the chat
  * and read it, then each tool as its workflow name, the command it sends and
- * that command's input schema.
+ * that command's input schema. The MCP tools take the session's run as
+ * `taskId`, which nothing but this text can tell the model.
  */
-export function renderBotPrompt(bot: BotDef, chatId: string): string {
+export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): string {
   const parts: string[] = [];
   if (bot.persona !== undefined && bot.persona.trim() !== "") parts.push(bot.persona.trim());
 
   parts.push(
     [
-      `You are the bot "${bot.name}" in Stelis chat ${chatId}.`,
+      `You are the bot "${bot.name}" in Stelis chat ${chatId}. This session is run ${taskId}: ` +
+        `pass it as \`taskId\` to the stelis MCP tools; the stelis CLI reads it from STELIS_TASK_ID.`,
       `Reply with one whole message per call: \`stelis say --chat ${chatId} "<text>"\`, or the ` +
         `\`stelis_say\` MCP tool. Adding \`--wait\` blocks until the next message from the ` +
         `user arrives and prints it, so you can keep this session open across turns; ` +

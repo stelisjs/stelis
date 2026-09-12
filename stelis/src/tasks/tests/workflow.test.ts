@@ -820,10 +820,8 @@ describe("WorkflowRouter", () => {
       const instance = await triggerIssue("https://issues/3");
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
-      const ended = (await loggedEvents()).find((e) => WorkflowSucceeded.is(e));
       await until(async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)), "the outcome");
       const recordedEnd = (await loggedEvents()).find((e) => WorkflowSucceeded.is(e))!;
-      expect(ended ?? recordedEnd).toBeDefined();
       expect(recordedEnd.payload).toEqual({
         workflowId: instance.workflowId,
         name: "issueFlow",

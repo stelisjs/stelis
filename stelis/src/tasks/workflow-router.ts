@@ -357,8 +357,8 @@ export class WorkflowRouter {
     } else if (known.name === UNKNOWN_WORKFLOW_NAME) {
       known.name = workflowNameFromOrigin(event.origin) ?? known.name;
     }
-    // The durable end of an instance outlives its memory: a replay knows how it
-    // went rather than calling every past instance abandoned.
+    // The durable end of an instance outlives its memory, so a replay knows how
+    // it went.
     if (WorkflowSucceeded.is(event)) {
       known.status = "done";
       known.endedAtPosition = event.position;

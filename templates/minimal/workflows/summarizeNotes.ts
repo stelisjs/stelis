@@ -32,5 +32,6 @@ data {"reason": "…"}.`;
     });
 
     await emit(NotesSummarized.create({ summary: summarized.summary }));
+    return { summary: summarized.summary };
   },
 });

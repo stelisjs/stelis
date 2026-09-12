@@ -52,15 +52,19 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
 
   const summary = await request<ChatSummary>(baseUrl, `/api/chats/${encodeURIComponent(chatId)}`);
   if (summary === undefined) throw new CliError(`No chat "${chatId}".`);
-  for (const message of await history(baseUrl, chatId)) console.log(formatMessage(message));
+  const messages = await history(baseUrl, chatId);
+  for (const message of messages) console.log(formatMessage(message));
   console.log(`[${summary.status}${summary.queued > 0 ? `, ${summary.queued} queued` : ""}]`);
+  // The follow starts after the last message printed, not the summary's, so a
+  // message landing between the two fetches is printed once.
+  const lastPrinted = messages.at(-1)?.messageId ?? summary.lastMessageId;
 
   const controller = new AbortController();
   const stdin = createInterface({ input: process.stdin });
   stdin.on("close", () => controller.abort());
   process.once("SIGINT", () => controller.abort());
 
-  const follow = followChat(baseUrl, chatId, summary, controller.signal);
+  const follow = followChat(baseUrl, chatId, { ...summary, lastMessageId: lastPrinted }, controller.signal);
   for await (const line of stdin) {
     if (controller.signal.aborted) break;
     if (line.trim() === "") continue;

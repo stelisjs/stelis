@@ -13,7 +13,17 @@
   and `stelis wait <workflow-id>` read that outcome. A shutdown-abandoned instance records
   nothing, so a restart still marks it abandoned.
 - The MCP endpoint adds `stelis_say`, `stelis_chat_history` and `stelis_run_tool`, and
-  `stelis_wait` now also takes a workflow id.
+  `stelis_wait` now also takes a workflow id. The prompt rendered for a bot session names
+  the session's run id, which those tools take as `taskId`.
+- `POST /api/chats/:id/messages` answers 503 `chat_not_ready` until the bot session host is
+  listening, so a message sent while the server boots is refused rather than recorded and
+  never run. A `say` or tool call from a finished session of the chat is caused by the chat's
+  latest user message.
+- `stelisjs/react` exports `BOT_SESSION_TASK_TYPE`, so a UI can pick a chat's sessions out
+  of the task lifecycle events.
+- The `minimal` template declares a `notes` bot with `summarizeNotes` as its tool, and its
+  UI gains a chat widget: a bubble with an unread badge, a panel folded from the chat
+  events, and the outcome of each tool the bot ran as a system line.
 
 ## 0.1.5
 

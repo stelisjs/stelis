@@ -1,8 +1,9 @@
 # {{name}}
 
 A [stelis](https://www.npmjs.com/package/stelisjs) project: a cron script for a
-clock, a command handler, two workflows, and a small UI that can also drive the loop by
-hand. Nothing external is needed beyond Postgres and Node >= 24.
+clock, a command handler, two workflows, a bot you chat with about the notes, and a small
+UI that can also drive the loop by hand. Nothing external is needed beyond Postgres and
+Node >= 24.
 
 ## Run it
 
@@ -19,6 +20,7 @@ notes            http://localhost:1236
 crons            tick (* * * * *)
 workflows        noteOnTick, summarizeNotes
 handlers         RequestTick
+bots             notes
 ```
 
 ## The loop
@@ -42,6 +44,31 @@ handlers         RequestTick
    finish with `stelis_success` data matching `{"line": "…"}`. The instance emits
    `NoteAppended` and finishes. The dashboard and the `notes` UI both show it, each being
    a fold over the same log.
+
+## The bot
+
+The chat bubble in the corner of the `notes` UI talks to the `notes` bot declared in
+`bots/notes.ts`. Type a message and the server appends `stelis.ChatMessageReceived`, then
+runs a session: `claude --model sonnet --session-id <task-id> -p '<prompt>'` with the same
+MCP configuration as the workflow steps and `Read,mcp__stelis` as its allowed tools. The
+prompt Stelis renders names the chat, the session's run id, the reply protocol and the one
+tool, `summarizeNotes`; the persona in front of it says what the bot is for. The session
+answers with the `stelis_say` MCP tool, which appends `stelis.ChatMessageSent`, and exits.
+The next message resumes the same conversation with `claude --resume` against the first
+session's id, as a new run of its own. Each session is a `stelis.bot.session` run on the
+dashboard; the terminal button in the chat header opens the latest one.
+
+Ask for a summary and the bot calls `stelis_run_tool`, which sends the `SummarizeNotes`
+command on the session's behalf and answers with a workflow id. The bot waits on that id
+with `stelis_wait`, gets the handler's return value once `summarizeNotes` has finished, and
+reports it. The widget shows the same outcome as a system line, folded from
+`stelis.WorkflowSucceeded`, so the log and the bot's account of it sit side by side.
+
+The widget is a fold like the rest of the UI: `ui/notes/chat.ts` picks the bot's latest
+API chat out of the log and gathers its messages, its sessions and the outcomes of the
+workflows it started. The badge on the bubble counts what arrived while the panel was
+closed, and a reload rebuilds the chat from the log rather than from anything the browser
+kept. `stelis chat notes` drives the same bot from a terminal.
 
 ## Writing to the log
 
@@ -99,8 +126,9 @@ events/events.ts      the event registry: nothing outside it can be appended
 commands/commands.ts  the command registry: each one a request for exactly one handler
 handlers/             one decision and its emit per command or event
 workflows/            imperative handlers whose awaited steps are runs
+bots/notes.ts         the bot: a persona, the claude command that runs a session, its tools
 scripts/tick.ts       the clock: a cron script emitting one Tick per run
-ui/notes/             a React app: fold the log, send commands, watch a step's terminal
+ui/notes/             a React app: fold the log, send commands, chat with the bot
 .mcp.json             Claude's HTTP connection to this server's `/mcp` endpoint
 .claude/              Stelis MCP tools and `pnpm test` pre-approved
 ```
@@ -119,7 +147,14 @@ without it.
 - `workflows/summarizeNotes.ts`: `execute`'s `result` shape types the await, so
   `summarized.summary` is a string the completion gate already validated. `command` is a
   function of the step's task id, which is how the id reaches the prompt and its MCP
-  calls.
+  calls. The handler returns the summary, which lands in `stelis.WorkflowSucceeded.result`
+  for whoever waits on the instance: the bot, when this workflow runs as its tool.
+- `bots/notes.ts`: `command` splices the rendered `prompt` and the message into one `-p`
+  argument, so the model has the protocol and the question in one turn. `reopen` names
+  `sessions[0]`, the first run's id, which is the `--session-id` that run gave `claude`;
+  each turn is a new run, so the message tells the model the task id its tool calls carry.
+  Bash is not on the allowlist, which leaves the MCP tools as the session's only way to
+  speak.
 - `scripts/tick.ts`: the tick number comes from the log's own history, because a script that
   exits after every run keeps no count of its own. `readEvents` and `emit` find the server
   themselves (`STELIS_URL`, else this project's `port`) and type both sides against the
@@ -132,6 +167,17 @@ without it.
   `pnpm test` runs it, and needs neither the server nor a browser.
 - `ui/notes/App.tsx`: the projection, rendered, and one write: `send`. A run is not in the
   log, so `useRuns` polls `GET /api/runs`, and a run outlives its task, which is why a
-  finished note still has a terminal to read.
+  finished note still has a terminal to read. The chat widget borrows that list to know
+  whether the bot's latest session still has a terminal to open.
+- `ui/notes/chat.ts`: the chat as a fold. `ChatOpened` for this bot over the API picks the
+  chat; `correlationId` is what ties a bot session and a tool's `WorkflowSucceeded` to it,
+  since everything a chat causes carries the chat id as its story.
+  `ui/notes/tests/chat.test.ts` folds events into it the same way the notes test does.
+- `ui/notes/Chat.tsx`: the widget. Two writes over `fetch`: `POST /api/bots/notes/chats`
+  when no chat is open yet, and `POST /api/chats/:id/messages` for each line. Neither
+  response is rendered; the message appears when its event comes back through the log,
+  which is the one path everything else takes too. The read marker lives in
+  `localStorage`, per chat, since how far you have read is this browser's fact, not the
+  log's.
 - `ui/notes/main.tsx`: under `stelis start` the server URL is injected; standalone
   `vite` reads `VITE_STELIS_URL` (default http://localhost:1234).

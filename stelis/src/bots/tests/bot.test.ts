@@ -45,10 +45,11 @@ describe("renderBotPrompt", () => {
       command: "true",
       tools: [rebaseFlow],
     });
-    const prompt = renderBotPrompt(bot, "chat-1");
+    const prompt = renderBotPrompt(bot, "chat-1", "run-1");
     const [persona, protocol, tools] = prompt.split("\n\n");
     expect(persona).toBe("You are terse.");
     expect(protocol).toContain('bot "helper" in Stelis chat chat-1');
+    expect(protocol).toContain("This session is run run-1");
     expect(protocol).toContain("stelis say --chat chat-1");
     expect(protocol).toContain("--wait");
     expect(protocol).toContain("stelis chat history chat-1");
@@ -58,7 +59,7 @@ describe("renderBotPrompt", () => {
   });
 
   test("a bot without persona or tools gets the protocol alone", () => {
-    const prompt = renderBotPrompt(defineBot({ name: "helper", command: "true" }), "chat-1");
+    const prompt = renderBotPrompt(defineBot({ name: "helper", command: "true" }), "chat-1", "run-1");
     expect(prompt.startsWith('You are the bot "helper"')).toBe(true);
     expect(prompt).not.toContain("Tools");
   });

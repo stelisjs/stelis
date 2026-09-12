@@ -9,13 +9,7 @@ import { z } from "zod";
 import type { Connector, ConnectorTriggerDef } from "../connectors/connector.js";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
-import {
-  NotAChatSession,
-  ToolInputError,
-  UnknownBot,
-  UnknownChat,
-  UnknownTool,
-} from "../tasks/errors.js";
+import { ChatNotReady, NotAChatSession, ToolInputError, UnknownBot, UnknownChat, UnknownTool } from "../tasks/errors.js";
 import type { TaskState } from "../tasks/task-fold.js";
 import type { WorkflowInstance } from "../tasks/workflow-router.js";
 import {
@@ -268,6 +262,9 @@ export class ChatService {
     author?: { id: string; name?: string },
     causationId?: string,
   ): Promise<{ messageId: string }> {
+    // A message appended before the listener exists would be in the log with
+    // nobody to run it.
+    if (this.#controller === undefined) throw new ChatNotReady();
     const chat = this.#chat(chatId);
     const messageId = uuidv7();
     await this.#log.append(
@@ -408,13 +405,15 @@ export class ChatService {
   }
 
   // The running session first; a finished one is still a session of this chat,
-  // so a message racing its exit is taken rather than refused.
+  // so a message racing its exit, or a resumed conversation still naming its
+  // first run, is taken rather than refused and caused by the latest user message.
   #sessionOf(chat: ChatState, taskId: string): { lastMessageId?: string } {
     const running = this.#sessions.session(taskId);
     if (running !== undefined && running.chatId === chat.chatId) return running;
     const task = this.#taskBoard.get(taskId);
     if (task?.taskType === BOT_SESSION_TASK_TYPE && task.input["chatId"] === chat.chatId) {
-      return {};
+      const lastUser = chat.messages.findLast((message) => message.from === "user");
+      return lastUser === undefined ? {} : { lastMessageId: lastUser.messageId };
     }
     throw new NotAChatSession(chat.chatId, taskId);
   }

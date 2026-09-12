@@ -6,6 +6,7 @@ import {
   useProjection,
 } from "stelisjs/react";
 import { RequestTick } from "../../commands/commands.ts";
+import { Chat } from "./Chat.tsx";
 import { initial, notes } from "./projection.ts";
 
 interface Run {
@@ -84,6 +85,7 @@ export function App() {
           onClose={() => setWatching(undefined)}
         />
       ) : null}
+      <Chat hasTerminal={(taskId) => runs.some((run) => run.taskId === taskId)} onWatch={setWatching} />
     </main>
   );
 }

@@ -580,7 +580,7 @@ const helper = defineBot({
   cwd: "../the-repo",
   command: ({ taskId, prompt, message }) =>
     `claude --session-id ${taskId} -p ${shellQuote(`${prompt}\n\n${message.content}`)}`,
-  reopen: ({ chatId, sessions, message }) =>
+  reopen: ({ sessions, message }) =>
     `claude --resume ${sessions[0]} -p ${shellQuote(message.content)}`,
   tools: [issueFlow, rebaseFlow],
   connections: [
@@ -595,9 +595,10 @@ bots: [helper],
 
 **The session is a shell command.** `command` is a string or a function of the session, exactly
 like `execute({ command })`. Model, cwd, allowed tools and everything else live in that string.
-Stelis renders a `prompt` from the persona, the chat protocol and the tool list, and hands it to
-the function for splicing. The function argument carries the `chatId`, the `taskId` of this run,
-the `botName`, the rendered `prompt`, the `message` that started the session, the `sessions` of
+Stelis renders a `prompt` from the persona, the chat protocol, the chat id, the session's run id
+and the tool list, and hands it to the function for splicing. The function argument carries the
+`chatId`, the `taskId` of this run, the `botName`, the rendered `prompt`, the `message` that
+started the session, the `sessions` of
 the chat so far (oldest first), and `history()`, which resolves the chat as an array of
 `ChatMessage`. A `command` or `reopen` function may return its string directly or through a
 promise.
@@ -633,9 +634,10 @@ message is not re-run. Like the other PTY hosts, `bots` needs the optional `node
 **The server mints chat ids.** `POST /api/bots/:bot/chats` returns one; a client keeps it to
 continue the chat. A Discord chat's identity is the channel it happens in, DM or server channel,
 and it is created on the first message seen there. A bot's Discord connections default their
-`startFrom` to `"now"`, so a message reaching a `ChatMessageSent` on a Discord-backed chat is
-delivered after it is appended, split to meet Discord's 2,000-character limit; the connector's
-own outbound messages never come back as received.
+`startFrom` to `"now"`. A `ChatMessageSent` on a Discord-backed chat is delivered to Discord after
+it is appended, split to meet Discord's 2,000-character limit; the connector's own outbound
+messages never come back as received. Because `POST /api/chats/:id/say` is what delivers there,
+anything that can reach the port can speak in that channel under the bot's identity.
 
 The reply protocol the rendered prompt describes: a session replies with
 `stelis say --chat <id> "text"` or the `stelis_say` MCP tool, one whole message per call; adds
@@ -645,9 +647,10 @@ The reply protocol the rendered prompt describes: a session replies with
 with the instance's outcome. The port is unauthenticated, so the tool list is a guardrail for
 the model rather than a security boundary, as with the rest of the CLI.
 
-Out of scope for now: no dashboard chat tab and no React hooks, so the HTTP API and `stelis chat`
-are the surfaces; one whole message per `say`, with no streaming; and Discord as the only
-connector, though another binds the same way once it exists.
+Out of scope for now: no dashboard chat tab and no chat hooks in `stelisjs/react`, so the HTTP
+API and `stelis chat` are the surfaces; one whole message per `say`, with no streaming; and
+Discord as the only connector, though another binds the same way once it exists. The `minimal`
+template's chat widget is a UI built on that HTTP surface and the chat events.
 
 ### `prompt`
 
@@ -693,8 +696,8 @@ carries its own instructions needs none either. Leave it out and the absence tra
 
 What `stelis create` scaffolds, and the one worked example of every piece above fitting
 together: a cron script for a clock, a command handler behind the UI's one button, two
-workflows, a React UI folding the log, and a test over that fold. Nothing external beyond
-Postgres.
+workflows, a bot with one of them as its tool, a React UI folding the log with a chat
+widget for that bot, and tests over both folds. Nothing external beyond Postgres.
 
 Its own `README.md` is the walkthrough. It covers the loop end to end, then reads through
 the files one by one explaining why each piece is written the way it is. It ships in the

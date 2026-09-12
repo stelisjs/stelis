@@ -17,6 +17,7 @@ import {
   CompletionValidationError,
   HttpError,
   NoPendingTask,
+  ChatNotReady,
   NotAChatSession,
   PromptRenderError,
   TaskAlreadyTerminal,
@@ -1204,6 +1205,7 @@ function asHttpError(err: unknown): HttpError {
   if (err instanceof UnknownTask) return new HttpError(404, "unknown_task", err.message);
   if (err instanceof UnknownBot) return new HttpError(404, "unknown_bot", err.message);
   if (err instanceof UnknownChat) return new HttpError(404, "unknown_chat", err.message);
+  if (err instanceof ChatNotReady) return new HttpError(503, "chat_not_ready", err.message);
   if (err instanceof UnknownWorkflow) return new HttpError(404, "unknown_workflow", err.message);
   if (err instanceof UnknownTool) return new HttpError(404, "unknown_tool", err.message);
   if (err instanceof NotAChatSession) return new HttpError(409, "not_a_session", err.message);
