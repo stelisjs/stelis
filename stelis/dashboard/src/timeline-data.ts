@@ -105,6 +105,7 @@ function timelineSource(state: DashboardState, runs: ReadonlyMap<string, Timelin
   if (!origin || origin === "server") return undefined;
   if (origin.startsWith("workflow:")) return { label: `Workflow ${origin.slice("workflow:".length)}` };
   if (origin === "cron") return { label: "Cron" };
+  if (origin.startsWith("bot:")) return { label: `Bot ${origin.slice("bot:".length)}` };
   const hosted = origin.startsWith("step:") || origin.startsWith("cron:");
   if (hosted) {
     const runId = origin.slice(origin.indexOf(":") + 1);

@@ -136,6 +136,28 @@ export type {
   WorkflowStepLog,
   WorkflowStepBoard,
 } from "./runs/workflow-step-host.js";
+export type { WorkflowResult } from "./tasks/workflow.js";
+export type { WorkflowOutcome } from "./tasks/workflow-router.js";
+export {
+  defineBot,
+  botOrigin,
+  renderBotPrompt,
+  BOT_ORIGIN_PREFIX,
+} from "./bots/bot.js";
+export type { BotDef, BotSpec, BotSession, BotCommand, ChatMessage } from "./bots/bot.js";
+export { foldChat, ChatBoard } from "./bots/chat-board.js";
+export type { ChatState, ChatMap, ChatBoardOptions } from "./bots/chat-board.js";
+export { BotSessionHost, BotSessionError } from "./bots/bot-session-host.js";
+export type { BotSessionHostOptions, BotSessionLog, RunningSession } from "./bots/bot-session-host.js";
+export { ChatService, splitMessage } from "./bots/chat-service.js";
+export type {
+  ChatServiceOptions,
+  ChatSummary,
+  ChatStatus,
+  ChatWaitOptions,
+  ChatWaitResult,
+  ChatSessions,
+} from "./bots/chat-service.js";
 export { UiHost, resolveUiEntrypoint } from "./ui-host/ui-host.js";
 export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui-host/ui-host.js";
 export {
@@ -190,4 +212,10 @@ export {
   TaskAlreadyTerminal,
   CompletionValidationError,
   PromptRenderError,
+  UnknownBot,
+  UnknownChat,
+  UnknownWorkflow,
+  UnknownTool,
+  NotAChatSession,
+  ToolInputError,
 } from "./tasks/errors.js";

@@ -33,6 +33,11 @@ import { WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
 import { UiHost, type ServedUi } from "../ui-host/ui-host.js";
+import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
+import type { BotDef } from "../bots/bot.js";
+import { BotSessionHost } from "../bots/bot-session-host.js";
+import { ChatBoard } from "../bots/chat-board.js";
+import { ChatService } from "../bots/chat-service.js";
 import { CliError } from "./shared.js";
 
 // A started system and the one call that takes it down.
@@ -203,6 +208,60 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       warn,
     });
 
+    // Chats are a fold like the task board, rebuilt at boot; the session host
+    // and the service only react to what lands after that.
+    const chatBoard = new ChatBoard({ log, warn });
+    await chatBoard.start();
+    started.push(() => chatBoard.stop());
+
+    // Each message to an idle chat is a whole run recorded from here: the
+    // message dispatches, the spawn claims, and the exit code is the outcome.
+    const botHost = new BotSessionHost({
+      projectRoot: cwd,
+      bots: config.bots,
+      chats: chatBoard,
+      taskBoard,
+      sessionLog: {
+        dispatched: async ({ taskId, input }, lineage) => {
+          await log.append(
+            TaskDispatched.create({ taskId, taskType: BOT_SESSION_TASK_TYPE, input: { ...input } }),
+            {
+              origin: lineage.origin,
+              taskId,
+              causationId: lineage.causationId,
+              correlationId: lineage.correlationId,
+            },
+          );
+        },
+        claimed: async (taskId, lineage) => {
+          await log.append(TaskClaimed.create({ taskId }), {
+            origin: lineage.origin,
+            taskId,
+            correlationId: lineage.correlationId,
+          });
+        },
+        succeeded: async (taskId, data) => {
+          await taskService.succeed(taskId, data);
+        },
+        failed: async (taskId, data) => {
+          await taskService.fail(taskId, data);
+        },
+      },
+      recordOutput: (taskId, chunk) => taskLogRecorder.record(taskId, chunk),
+      warn,
+    });
+
+    const chats = new ChatService({
+      log,
+      board: chatBoard,
+      bots: config.bots,
+      sessions: botHost,
+      taskBoard,
+      workflows: workflowRouter,
+      connectors: config.connectors,
+      warn,
+    });
+
     const server = createStelisServer({
       log,
       events,
@@ -210,12 +269,13 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       workflowRouter,
       emitFromUi: config.emitFromUi,
       taskService,
-      sessions: combineTerminals([cronHost, stepHost]),
+      sessions: combineTerminals([cronHost, stepHost, botHost]),
       // A cron run has no reopen command, so this addresses the step host directly.
       reopens: { reopen: (taskId) => stepHost.reopen(taskId) },
       crons: cronHost,
       taskLogs,
       taskTypes: [...Object.keys(config.tasks), ...Object.keys(config.crons)],
+      chats: config.bots.length > 0 ? chats : undefined,
       warn,
     });
     const port = await listenOrExplain(server, config.port);
@@ -243,6 +303,17 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     if (config.workflows.length > 0 || config.handlers.length > 0) {
       await workflowRouter.start();
       started.push(() => workflowRouter.stop());
+    }
+
+    // The host before the service that hands it messages, and both before the
+    // connectors whose messages open chats; unwound the other way round.
+    if (config.bots.length > 0) {
+      await ptyHostOrExplain(() => botHost.start(`http://localhost:${port}`));
+      started.push(async () => await botHost.stop());
+      chats.start();
+      started.push(() => chats.stop());
+    } else {
+      await botHost.sweep();
     }
 
     for (const connector of config.connectors) {
@@ -378,6 +449,7 @@ function printSummary(
     workflows: readonly WorkflowDef[];
     handlers: readonly HandlerDef[];
     connectors: readonly { id: string; provider: string }[];
+    bots: readonly BotDef[];
   },
 ): void {
   console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
@@ -400,6 +472,9 @@ function printSummary(
     console.log(
       `connectors       ${config.connectors.map((connector) => `${connector.id} (${connector.provider})`).join(", ")}`,
     );
+  }
+  if (config.bots.length > 0) {
+    console.log(`bots             ${config.bots.map((bot) => bot.name).join(", ")}`);
   }
   console.log("");
 

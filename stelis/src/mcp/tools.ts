@@ -3,16 +3,35 @@ import {
   type CallToolResult,
   type ServerContext,
 } from "@modelcontextprotocol/server";
-import { CompletionValidationError, PromptRenderError, TaskAlreadyTerminal, UnknownTask } from "../tasks/errors.js";
+import {
+  CompletionValidationError,
+  NotAChatSession,
+  PromptRenderError,
+  TaskAlreadyTerminal,
+  ToolInputError,
+  UnknownBot,
+  UnknownChat,
+  UnknownTask,
+  UnknownTool,
+  UnknownWorkflow,
+} from "../tasks/errors.js";
+import type { ChatService } from "../bots/chat-service.js";
+import type { WorkflowOutcome } from "../tasks/workflow-router.js";
 import { reportCompletion } from "../tasks/completion-report.js";
 import type { TaskService, WaitResult } from "../tasks/task-service.js";
 import {
   askInput,
   askOutput,
+  chatHistoryInput,
+  chatHistoryOutput,
   completionInput,
   completionOutput,
   getTaskInput,
   getTaskOutput,
+  runToolInput,
+  runToolOutput,
+  sayInput,
+  sayOutput,
   waitInput,
   waitOutput,
 } from "./schemas.js";
@@ -24,6 +43,9 @@ export const STELIS_MCP_TOOL_NAMES = [
   "stelis_fail",
   "stelis_ask",
   "stelis_wait",
+  "stelis_say",
+  "stelis_chat_history",
+  "stelis_run_tool",
 ] as const;
 
 const DEFAULT_WAIT_TIMEOUT_MS = 25_000;
@@ -31,10 +53,18 @@ const UNKNOWN_TASK_GRACE_MS = 10_000;
 const FIRST_LOOKUP_RETRY_MS = 25;
 const MAX_LOOKUP_RETRY_MS = 500;
 
+// What `stelis_wait` needs to answer for a workflow id.
+export interface McpWorkflowWaits {
+  has(workflowId: string): boolean;
+  awaitInstance(workflowId: string, signal: AbortSignal): Promise<WorkflowOutcome | undefined>;
+}
+
 export interface StelisMcpToolsOptions {
   taskService: TaskService;
   version: string;
   isWorkflowLive?: (workflowId: string) => boolean;
+  chats?: ChatService;
+  workflows?: McpWorkflowWaits;
   warn?: (message: string) => void;
 }
 
@@ -46,7 +76,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "Use the Stelis tools only with the Run ID supplied by the host. Keep the agent session active while an Ask is pending, or resume it later and call stelis_wait with the durable Ask ID.",
+        "Use the Stelis tools only with the Run ID supplied by the host. Keep the agent session active while an Ask is pending, or resume it later and call stelis_wait with the durable Ask ID. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and start a tool with stelis_run_tool, then stelis_wait on the workflow id it returns.",
     },
   );
 
@@ -115,19 +145,23 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_wait",
     {
       description:
-        "Wait up to 25 seconds for the named Run or Ask. Pass an Ask ID to collect human answers under data.answers. A pending result means no Outcome arrived; call again while the agent session remains active, or resume the session later with the same durable ID. A failed Outcome is returned as data and is not a tool error.",
+        "Wait up to 25 seconds for the named Run, Ask or workflow instance. Pass an Ask ID to collect human answers under data.answers, or the workflow id stelis_run_tool returned to learn how the tool ended, with the handler's result under data.result. A pending result means no Outcome arrived; call again while the agent session remains active, or resume the session later with the same durable ID. A failed Outcome is returned as data and is not a tool error.",
       inputSchema: waitInput,
       outputSchema: waitOutput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ taskId, timeoutMs }, context) =>
       runTool(warn, async () => {
-        const waited = await waitForKnownTask(
-          options.taskService,
-          taskId,
-          timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS,
-          context,
-        );
+        const budget = timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS;
+        if (options.workflows?.has(taskId)) {
+          const outcome = await waitForWorkflow(options.workflows, taskId, budget, context);
+          return result(
+            outcome === undefined
+              ? { taskId, status: "pending" as const }
+              : { taskId, status: outcome.status, data: workflowData(outcome) },
+          );
+        }
+        const waited = await waitForKnownTask(options.taskService, taskId, budget, context);
         return result(
           waited.status === "timeout"
             ? { taskId, status: "pending" as const }
@@ -136,7 +170,108 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       }),
   );
 
+  server.registerTool(
+    "stelis_say",
+    {
+      description:
+        "Speak into a Stelis chat as the bot session identified by taskId: one whole message per call. With wait, block up to 25 seconds for the next message from the user and return it; omit content to only wait. A pending status means no message arrived; call again with wait and no content.",
+      inputSchema: sayInput,
+      outputSchema: sayOutput,
+      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    ({ chatId, taskId, content, wait, timeoutMs }, context) =>
+      runTool(warn, async () => {
+        const chats = requireChats(options.chats);
+        if (content === undefined && wait !== true) {
+          throw new ToolFailure("invalid_arguments", "Give content to say, wait to listen, or both.");
+        }
+        const said = content === undefined ? undefined : await chats.say(chatId, taskId, content);
+        if (wait !== true) return result({ messageId: said?.messageId, status: "sent" as const });
+        const waited = await chats.wait(chatId, {
+          taskId,
+          signal: context.mcpReq.signal,
+          timeoutMs: timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS,
+        });
+        return result(
+          "message" in waited
+            ? { messageId: said?.messageId, status: "received" as const, message: waited.message }
+            : { messageId: said?.messageId, status: "pending" as const },
+        );
+      }),
+  );
+
+  server.registerTool(
+    "stelis_chat_history",
+    {
+      description:
+        "Read a Stelis chat, oldest first: every message from the user and the bot. Pass after to read only what followed a message you already have.",
+      inputSchema: chatHistoryInput,
+      outputSchema: chatHistoryOutput,
+      annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    ({ chatId, after }) =>
+      runTool(warn, () => result({ messages: requireChats(options.chats).messages(chatId, after) })),
+  );
+
+  server.registerTool(
+    "stelis_run_tool",
+    {
+      description:
+        "Start one of the bot's tools from the session identified by taskId: sends the tool's command with input validated against its schema and returns the workflow id of the instance it started. Call stelis_wait with that id for the outcome. Invalid input comes back as an error with the issues to correct.",
+      inputSchema: runToolInput,
+      outputSchema: runToolOutput,
+      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    ({ chatId, taskId, tool, input }, context) =>
+      runTool(warn, async () =>
+        result(await requireChats(options.chats).runTool(chatId, taskId, tool, input, context.mcpReq.signal)),
+      ),
+  );
+
   return server;
+}
+
+function requireChats(chats: ChatService | undefined): ChatService {
+  if (chats === undefined) throw new ToolFailure("no_bots", "This server hosts no bots.");
+  return chats;
+}
+
+// A failure with a code of its own, for what no service error names.
+class ToolFailure extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "ToolFailure";
+    this.code = code;
+  }
+}
+
+function workflowData(outcome: WorkflowOutcome): Record<string, unknown> {
+  return {
+    workflowId: outcome.workflowId,
+    name: outcome.name,
+    ...(outcome.result === undefined ? {} : { result: outcome.result }),
+    ...(outcome.reason === undefined ? {} : { reason: outcome.reason }),
+  };
+}
+
+async function waitForWorkflow(
+  workflows: McpWorkflowWaits,
+  workflowId: string,
+  timeoutMs: number,
+  context: ServerContext,
+): Promise<WorkflowOutcome | undefined> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  context.mcpReq.signal.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await workflows.awaitInstance(workflowId, controller.signal);
+  } finally {
+    clearTimeout(timer);
+    context.mcpReq.signal.removeEventListener("abort", onAbort);
+  }
 }
 
 async function waitForKnownTask(
@@ -210,6 +345,15 @@ async function runTool(
 function toolFailure(error: unknown): { code: string; message: string; details?: unknown } {
   if (error instanceof UnknownTask) {
     return { code: "unknown_task", message: error.message };
+  }
+  if (error instanceof ToolFailure) return { code: error.code, message: error.message };
+  if (error instanceof UnknownBot) return { code: "unknown_bot", message: error.message };
+  if (error instanceof UnknownChat) return { code: "unknown_chat", message: error.message };
+  if (error instanceof UnknownWorkflow) return { code: "unknown_workflow", message: error.message };
+  if (error instanceof UnknownTool) return { code: "unknown_tool", message: error.message };
+  if (error instanceof NotAChatSession) return { code: "not_a_session", message: error.message };
+  if (error instanceof ToolInputError) {
+    return { code: "invalid_tool_input", message: error.message, details: error.issues };
   }
   if (error instanceof TaskAlreadyTerminal) {
     return { code: "task_already_terminal", message: error.message };

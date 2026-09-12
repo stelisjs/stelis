@@ -558,6 +558,97 @@ away if that is not what a project wants. A database that cannot be written to c
 never the run: the failure is warned about, the oldest buffered output is dropped, and the
 run continues.
 
+### Bots
+
+A `bots` entry is a chat participant a project declares. A bot has a persona, a shell command
+that runs its session, a list of workflows it may trigger as tools, and optionally Discord
+connections it listens on. A message sent to a bot, over the HTTP API or through Discord, runs
+a session; the session replies with `stelis say`, and the reply reaches the sender the way the
+message came in. Every message in both directions is an event in the log, so a chat is a fold
+and the timeline shows it like anything else. The core knows nothing about AI: a bot session is
+a process the project defines, the way a workflow step is, and Stelis only hosts it.
+
+```ts
+import { defineBot, shellQuote, type StelisConfig } from "stelisjs";
+import { discordConnector } from "stelisjs/connectors/discord";
+
+const discord = discordConnector({ id: "team-bot", token: () => process.env.DISCORD_BOT_TOKEN! });
+
+const helper = defineBot({
+  name: "helper",
+  persona: "You are the release helper for the-repo. Be terse. Never guess a branch name.",
+  cwd: "../the-repo",
+  command: ({ taskId, prompt, message }) =>
+    `claude --session-id ${taskId} -p ${shellQuote(`${prompt}\n\n${message.content}`)}`,
+  reopen: ({ chatId, sessions, message }) =>
+    `claude --resume ${sessions[0]} -p ${shellQuote(message.content)}`,
+  tools: [issueFlow, rebaseFlow],
+  connections: [
+    discord.directMessages({ id: "helper-inbox" }),
+    discord.messages({ id: "helper-channel", channels: [process.env.RELEASE_CHANNEL!] }),
+  ],
+});
+
+// config.ts
+bots: [helper],
+```
+
+**The session is a shell command.** `command` is a string or a function of the session, exactly
+like `execute({ command })`. Model, cwd, allowed tools and everything else live in that string.
+Stelis renders a `prompt` from the persona, the chat protocol and the tool list, and hands it to
+the function for splicing. The function argument carries the `chatId`, the `taskId` of this run,
+the `botName`, the rendered `prompt`, the `message` that started the session, the `sessions` of
+the chat so far (oldest first), and `history()`, which resolves the chat as an array of
+`ChatMessage`. A `command` or `reopen` function may return its string directly or through a
+promise.
+
+**Three session shapes, chosen by the config.** A session that wants the next message without
+exiting calls `stelis say --wait`, which blocks until one arrives. A bot whose config defines
+`reopen` gets its later messages through that command, so `claude --resume` continues the earlier
+conversation; the first session's id is `sessions[0]`. A bot that defines only `command` gets a
+fresh process per message and reads history through `history()` or `stelis chat history`.
+
+**One session at a time per chat.** A message that arrives while a session runs is queued in
+memory, in log order. A waiting session receives it directly. Otherwise it starts the next
+session once the running one exits. `POST /api/chats/:id/stop` kills the running session; the
+queue is untouched and the next queued message starts a new session. The queue is memory-only:
+a restart drops it, and those messages stay in the log as received rather than being re-run.
+
+**A tool is a workflow with a command trigger.** The bot sends that command with input validated
+against the command's schema, then waits on the workflow instance and reports its outcome. A
+workflow's end is a durable `stelis.WorkflowSucceeded` or `stelis.WorkflowFailed` event, so the
+wait has something to read even after the instance itself is gone; `WorkflowSucceeded.result` is
+the handler's return value when it is a JSON object. A tool that is not the bot's, or input the
+schema rejects, comes back as a 4xx with the zod issues for the session to correct. The loader
+rejects a `tools` entry that is not a workflow with a command trigger.
+
+**Every bot session is a run.** The reserved type `stelis.bot.session`, claimed under
+`bot:<name>`, with the chat id as correlation and the triggering message as causation. It appears
+on the dashboard with its terminal and recorded log like a workflow step, spawned in a PTY with
+`STELIS_URL`, `STELIS_TASK_ID`, `STELIS_CHAT_ID` and `STELIS_CORRELATION_ID` in its environment.
+Its exit code is its outcome: 0 succeeds, anything else fails; a stop fails it with
+`{ stopped: true }`. A session running at shutdown is abandoned like a workflow step, and its
+message is not re-run. Like the other PTY hosts, `bots` needs the optional `node-pty`.
+
+**The server mints chat ids.** `POST /api/bots/:bot/chats` returns one; a client keeps it to
+continue the chat. A Discord chat's identity is the channel it happens in, DM or server channel,
+and it is created on the first message seen there. A bot's Discord connections default their
+`startFrom` to `"now"`, so a message reaching a `ChatMessageSent` on a Discord-backed chat is
+delivered after it is appended, split to meet Discord's 2,000-character limit; the connector's
+own outbound messages never come back as received.
+
+The reply protocol the rendered prompt describes: a session replies with
+`stelis say --chat <id> "text"` or the `stelis_say` MCP tool, one whole message per call; adds
+`--wait` to block for the next message; reads the chat with `stelis chat history <id>` or
+`stelis_chat_history`; and starts a tool with `stelis run <workflow> --input '{...}'` (or
+`stelis_run_tool`), which prints a workflow id that `stelis wait` (or `stelis_wait`) resolves
+with the instance's outcome. The port is unauthenticated, so the tool list is a guardrail for
+the model rather than a security boundary, as with the rest of the CLI.
+
+Out of scope for now: no dashboard chat tab and no React hooks, so the HTTP API and `stelis chat`
+are the surfaces; one whole message per `say`, with no streaming; and Discord as the only
+connector, though another binds the same way once it exists.
+
 ### `prompt`
 
 What a claimed task tells its worker is part of the task's contract, alongside its input
@@ -816,9 +907,14 @@ stelis start                                             run the composed server
 # agent-facing (HTTP to config.port)
 stelis claim [task-id] [--type t] [--<field> value ...] [--no-git-context]
 stelis ask --task <id> --q <key>="question" [--q ...]
-stelis wait <ask-id>
+stelis wait <ask-id | workflow-id>
 stelis success --task <id> [--data '{...}']
 stelis fail    --task <id> [--data '{...}']
+
+# from a bot session (chat and task default to STELIS_CHAT_ID / STELIS_TASK_ID)
+stelis say [--chat <id>] [--wait] "text"
+stelis run <workflow> --input '{...}'
+stelis chat history <chat-id>
 
 # human-facing
 stelis answer <ask-id> --<key> "answer" [--<key> "answer" ...]
@@ -826,6 +922,8 @@ stelis tasks [--type t] [--<field> value ...]
 stelis task <task-id>
 stelis events [--type t ...] [--<field> value ...] [--from p] [--last n] [--json]
 stelis logs <task-id> [--plain]
+stelis chat <bot> [--chat <id>] [--stop]
+stelis chats [--bot <name>]
 ```
 
 **Task selection.** With no id, `claim` takes the oldest pending task, FIFO, whose
@@ -853,6 +951,14 @@ claimed it, the outcome's payload, and the workflow instance that dispatched it.
 **Run logs.** `stelis logs <task-id>` prints what the run working that task wrote. It reads
 Postgres, so it works for a run that ended in an earlier `stelis start`. A task no run ever
 wrote for is not a failure: it says so and exits 0. See [Task logs](#task-logs).
+
+**Chats.** `stelis chat <bot>` opens a chat and reads it interactively: each stdin line is a
+message, the bot's replies and each session's start and end print as they arrive, and Ctrl-C
+leaves the chat open. `--chat <id>` continues one instead of opening a new one, and `--stop`
+kills its running session. `stelis chats` lists open chats and their status. From inside a
+session, `stelis say` speaks one message into the chat and `--wait` blocks for the next one,
+`stelis run` starts a tool and prints its workflow id, and `stelis chat history <id>` prints the
+chat oldest first. See [Bots](#bots).
 
 **Which server.** `--server`, else `STELIS_URL`, else the port the project's `config.ts`
 declares.
@@ -885,7 +991,7 @@ await client.connect(
 );
 ```
 
-The endpoint exposes five tools in a fixed order:
+The endpoint exposes eight tools in a fixed order:
 
 | Tool | Use |
 | --- | --- |
@@ -893,7 +999,15 @@ The endpoint exposes five tools in a fixed order:
 | `stelis_success` | Record a successful Outcome with required `data` |
 | `stelis_fail` | Record a failed Outcome with required `data` |
 | `stelis_ask` | Create a durable human Ask and return its ID |
-| `stelis_wait` | Wait up to 25 seconds for a Run or Ask Outcome |
+| `stelis_wait` | Wait up to 25 seconds for a Run, Ask, or workflow instance Outcome |
+| `stelis_say` | From a bot session: send one message into the chat, and with `wait` return the next |
+| `stelis_chat_history` | Read the chat, oldest first |
+| `stelis_run_tool` | From a bot session: start a tool workflow and return its workflow id |
+
+The last three answer only while a bot session is running; without a Run ID from a session they
+have nothing to act on. `stelis_wait` also takes the workflow id `stelis_run_tool` returns and
+reports how the instance ended, with the handler's result under `data.result`. See
+[Bots](#bots).
 
 Call `stelis_get_task` first. Its completion contracts name the Outcome event and
 return the Zod schema converted to JSON Schema in input mode. `merged_input` means
@@ -953,6 +1067,17 @@ tool.
 | POST   | `/api/tasks/:id/success`    | complete through the task's `onSuccess` event                                                |
 | POST   | `/api/tasks/:id/fail`       | complete through `onFail`                                                                    |
 | GET    | `/api/workflows`            | workflow instances and their step progress (memory, not the log)                             |
+| GET    | `/api/workflows/:id/wait`   | long-poll how an instance ended, with the handler's result; `{ pending: true }` means "ask again" |
+| GET    | `/api/bots`                 | the declared bots, each with its tools and connections                                        |
+| POST   | `/api/bots/:bot/chats`      | mint a chat for a bot → `201 { chatId }`                                                      |
+| GET    | `/api/chats`                | open chats and their status (`?bot=` narrows)                                                 |
+| GET    | `/api/chats/:id`            | one chat: bot, channel, status, running session, queued count                                 |
+| GET    | `/api/chats/:id/messages`   | the chat's messages (`?after=` and `?from=user\|bot` narrow)                                  |
+| POST   | `/api/chats/:id/messages`   | a message to the bot → `202 { messageId }`; runs or queues a session                          |
+| GET    | `/api/chats/:id/wait`       | long-poll the next message from a side or a status change; `?taskId=` hands the running session its next message |
+| POST   | `/api/chats/:id/stop`       | kill the running session; the queue is untouched                                              |
+| POST   | `/api/chats/:id/say`        | from a session (`{ taskId, content }`): a bot message → `{ messageId }`                       |
+| POST   | `/api/chats/:id/tools`      | from a session (`{ taskId, tool, input }`): send a tool's command → `202 { commandId, workflowId }`, or `400` with the zod issues |
 | GET    | `/api/runs`                 | health of every run with a terminal: cron scripts and workflow steps (memory, not the log)    |
 | GET    | `/api/crons`                | the declared schedules, each with its next fire and any run in flight                        |
 | POST   | `/api/crons/:type/run`      | run a schedule now, without waiting it out → `202`; skipped if a run is already going        |

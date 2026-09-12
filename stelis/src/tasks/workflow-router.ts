@@ -5,10 +5,11 @@
 
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
-import type { Envelope } from "../event-store/event.js";
+import type { Envelope, PendingEvent } from "../event-store/event.js";
 import type { CommandOutcome } from "../event-store/command.js";
 import type { EventLog } from "../event-store/event-log.js";
-import { CommandRejected } from "../stelisEvents.js";
+import { CommandRejected, WorkflowFailed, WorkflowSucceeded } from "../stelisEvents.js";
+import { UnknownWorkflow } from "./errors.js";
 import { stelisTasks } from "../stelisTasks.js";
 import { bindTasks } from "./runtime.js";
 import type { WarningHook } from "./task-board.js";
@@ -54,7 +55,20 @@ export interface WorkflowInstance {
   endedAtPosition?: number;
   // For the dashboard; the step's own outcome event is the durable fact.
   error?: string;
+  // The handler's return value when it was a JSON object.
+  result?: Record<string, unknown>;
   orphanedOutcomes: OrphanedOutcome[];
+}
+
+// How an instance ended, as `awaitInstance` reports it: from memory while the
+// instance is known here, from `stelis.WorkflowSucceeded`/`WorkflowFailed`
+// after a restart.
+export interface WorkflowOutcome {
+  workflowId: string;
+  name: string;
+  status: "succeeded" | "failed" | "abandoned";
+  result?: Record<string, unknown>;
+  reason?: string;
 }
 
 // A replay only learns a name from a `workflow:<name>` origin in the log.
@@ -114,6 +128,10 @@ export class WorkflowRouter {
   readonly #running = new Set<Promise<void>>();
   readonly #settled = new Map<string, Settled>();
   readonly #waiters = new Map<string, Set<(settled: Settled | undefined) => void>>();
+  // Callers of `instanceFor`, keyed by the trigger event they wait on.
+  readonly #spawnWaiters = new Map<string, Set<(instance: WorkflowInstance | undefined) => void>>();
+  // Callers of `awaitInstance`, keyed by workflow id.
+  readonly #outcomeWaiters = new Map<string, Set<(outcome: WorkflowOutcome | undefined) => void>>();
   #position = 0;
   #controller: AbortController | undefined;
 
@@ -209,6 +227,43 @@ export class WorkflowRouter {
       for (const waiter of waiters) waiter(undefined);
     }
     this.#waiters.clear();
+    for (const waiters of this.#spawnWaiters.values()) {
+      for (const waiter of waiters) waiter(undefined);
+    }
+    this.#spawnWaiters.clear();
+    for (const waiters of this.#outcomeWaiters.values()) {
+      for (const waiter of waiters) waiter(undefined);
+    }
+    this.#outcomeWaiters.clear();
+  }
+
+  /**
+   * The instance a trigger event spawned or queued, once the router has seen the
+   * event; `undefined` when `signal` fires first. The event must already be in
+   * the log.
+   */
+  instanceFor(triggerEventId: string, signal: AbortSignal): Promise<WorkflowInstance | undefined> {
+    const known = [...this.#instances.values()].find(
+      (instance) => instance.triggerEventId === triggerEventId,
+    );
+    if (known !== undefined) return Promise.resolve(copyOf(known));
+    return awaitKeyed(this.#spawnWaiters, triggerEventId, signal);
+  }
+
+  /**
+   * How the instance ended, once it has; `undefined` when `signal` fires first.
+   * Throws {@link UnknownWorkflow} for an id the router has never seen.
+   */
+  async awaitInstance(workflowId: string, signal: AbortSignal): Promise<WorkflowOutcome | undefined> {
+    const known = this.#instances.get(workflowId);
+    if (known === undefined) throw new UnknownWorkflow(workflowId);
+    const now = outcomeOf(known);
+    if (now !== undefined) return now;
+    return awaitKeyed(this.#outcomeWaiters, workflowId, signal);
+  }
+
+  has(workflowId: string): boolean {
+    return this.#instances.has(workflowId);
   }
 
   // An outcome addressed to an instance that is not live is orphaned.
@@ -240,10 +295,7 @@ export class WorkflowRouter {
   snapshot(): WorkflowInstance[] {
     return [...this.#instances.values()]
       .sort((a, b) => a.startedAtPosition - b.startedAtPosition)
-      .map((instance) => ({
-        ...instance,
-        orphanedOutcomes: [...instance.orphanedOutcomes],
-      }));
+      .map(copyOf);
   }
 
   #settling(commandId: string, signal: AbortSignal): Promise<Settled | undefined> {
@@ -290,22 +342,32 @@ export class WorkflowRouter {
     const workflowId = event.workflowId;
     if (workflowId === undefined) return;
 
-    const known = this.#instances.get(workflowId);
-    if (known !== undefined) {
-      if (known.name === UNKNOWN_WORKFLOW_NAME) {
-        known.name = workflowNameFromOrigin(event.origin) ?? known.name;
-      }
-      return;
+    let known = this.#instances.get(workflowId);
+    if (known === undefined) {
+      known = {
+        workflowId,
+        name: workflowNameFromOrigin(event.origin) ?? UNKNOWN_WORKFLOW_NAME,
+        status: "abandoned",
+        stepsCompleted: 0,
+        startedAtPosition: event.position,
+        triggerEventId: event.causationId,
+        orphanedOutcomes: [],
+      };
+      this.#instances.set(workflowId, known);
+    } else if (known.name === UNKNOWN_WORKFLOW_NAME) {
+      known.name = workflowNameFromOrigin(event.origin) ?? known.name;
     }
-    this.#instances.set(workflowId, {
-      workflowId,
-      name: workflowNameFromOrigin(event.origin) ?? UNKNOWN_WORKFLOW_NAME,
-      status: "abandoned",
-      stepsCompleted: 0,
-      startedAtPosition: event.position,
-      triggerEventId: event.causationId,
-      orphanedOutcomes: [],
-    });
+    // The durable end of an instance outlives its memory: a replay knows how it
+    // went rather than calling every past instance abandoned.
+    if (WorkflowSucceeded.is(event)) {
+      known.status = "done";
+      known.endedAtPosition = event.position;
+      known.result = event.payload.result;
+    } else if (WorkflowFailed.is(event)) {
+      known.status = "failed";
+      known.endedAtPosition = event.position;
+      known.error = event.payload.reason;
+    }
   }
 
   // A live instance gets its outcomes through the executor's wait, not the bus,
@@ -355,9 +417,11 @@ export class WorkflowRouter {
     const queue = this.#pending.get(def.name) ?? [];
     queue.push({ def, trigger, record });
     this.#pending.set(def.name, queue);
+    this.#spawned(record);
   }
 
   #spawn(def: WorkflowDef, trigger: Envelope, record?: WorkflowInstance): void {
+    const fresh = record === undefined;
     record ??= {
       // A uuid rather than a per-process counter: ids restart-collide otherwise,
       // and a late outcome would be routed into an unrelated fresh instance.
@@ -372,22 +436,43 @@ export class WorkflowRouter {
     record.status = "running";
     this.#instances.set(record.workflowId, record);
     this.#liveCount.set(def.name, (this.#liveCount.get(def.name) ?? 0) + 1);
+    if (fresh) this.#spawned(record);
 
     const live: Live = { controller: new AbortController(), appended: false };
     this.#live.set(record.workflowId, live);
     const ctx = this.#context(def, record, trigger, live);
+    const lineage = this.#lineage(workflowOrigin(def.name), trigger, record.workflowId);
 
     const run = Promise.resolve()
       .then(() => def.handler(trigger, ctx))
       .then(
-        () => {
-          this.#finish(record);
+        async (returned) => {
+          const result = isJsonObject(returned) ? returned : undefined;
+          this.#finish(record, result);
+          await this.#recordEnd(
+            WorkflowSucceeded.create({
+              workflowId: record.workflowId,
+              name: def.name,
+              ...(result === undefined ? {} : { result }),
+            }),
+            lineage,
+          );
           this.#settle(trigger, { status: "done" });
+          this.#ended(record);
         },
         async (err: unknown) => {
           const why = reason(err);
           this.#fail(record, why);
+          // A shutdown-aborted instance is abandoned, not failed: its durable end
+          // stays unwritten so a restart marks it abandoned rather than failed.
+          if (!live.controller.signal.aborted) {
+            await this.#recordEnd(
+              WorkflowFailed.create({ workflowId: record.workflowId, name: def.name, reason: why }),
+              lineage,
+            );
+          }
           await this.#conclude(workflowOrigin(def.name), trigger, live, why);
+          this.#ended(record);
         },
       )
       .finally(() => {
@@ -543,10 +628,32 @@ export class WorkflowRouter {
     }
   }
 
-  #finish(record: WorkflowInstance): void {
+  #finish(record: WorkflowInstance, result: Record<string, unknown> | undefined): void {
     record.status = "done";
     record.currentStepTaskId = undefined;
     record.endedAtPosition = this.#position;
+    record.result = result;
+  }
+
+  // The durable end of the instance, under its lineage. A failed append is a
+  // warning: the instance's memory record still says how it went.
+  async #recordEnd(pending: PendingEvent, lineage: DispatchMetadata): Promise<void> {
+    try {
+      await this.#log.append(pending, lineage);
+    } catch (err) {
+      this.#warn(`Could not record the end of workflow instance: ${reason(err)}`);
+    }
+  }
+
+  #spawned(record: WorkflowInstance): void {
+    if (record.triggerEventId === undefined) return;
+    for (const waiter of this.#spawnWaiters.get(record.triggerEventId) ?? []) waiter(copyOf(record));
+  }
+
+  #ended(record: WorkflowInstance): void {
+    const outcome = outcomeOf(record);
+    if (outcome === undefined) return;
+    for (const waiter of this.#outcomeWaiters.get(record.workflowId) ?? []) waiter(outcome);
   }
 
   #fail(record: WorkflowInstance, why: string): void {
@@ -585,4 +692,52 @@ export class WorkflowRouter {
 
 function reason(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function copyOf(instance: WorkflowInstance): WorkflowInstance {
+  return { ...instance, orphanedOutcomes: [...instance.orphanedOutcomes] };
+}
+
+function outcomeOf(record: WorkflowInstance): WorkflowOutcome | undefined {
+  const base = { workflowId: record.workflowId, name: record.name };
+  switch (record.status) {
+    case "done":
+      return { ...base, status: "succeeded", ...(record.result === undefined ? {} : { result: record.result }) };
+    case "failed":
+      return { ...base, status: "failed", ...(record.error === undefined ? {} : { reason: record.error }) };
+    case "abandoned":
+      return { ...base, status: "abandoned", reason: "The instance did not survive a restart." };
+    default:
+      return undefined;
+  }
+}
+
+// One waiter on `key` until it is called or `signal` fires, which resolves it
+// with undefined.
+function awaitKeyed<T>(
+  waiters: Map<string, Set<(value: T | undefined) => void>>,
+  key: string,
+  signal: AbortSignal,
+): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(undefined);
+      return;
+    }
+    const set = waiters.get(key) ?? new Set();
+    waiters.set(key, set);
+    const waiter = (value: T | undefined) => {
+      set.delete(waiter);
+      if (set.size === 0) waiters.delete(key);
+      signal.removeEventListener("abort", onAbort);
+      resolve(value);
+    };
+    const onAbort = () => waiter(undefined);
+    set.add(waiter);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }

@@ -93,3 +93,73 @@ export class CompletionValidationError extends Error {
     this.issues = issues;
   }
 }
+
+export class UnknownBot extends Error {
+  readonly bot: string;
+
+  constructor(bot: string) {
+    super(`Unknown bot "${bot}".`);
+    this.name = "UnknownBot";
+    this.bot = bot;
+  }
+}
+
+export class UnknownChat extends Error {
+  readonly chatId: string;
+
+  constructor(chatId: string) {
+    super(`Unknown chat "${chatId}".`);
+    this.name = "UnknownChat";
+    this.chatId = chatId;
+  }
+}
+
+export class UnknownWorkflow extends Error {
+  readonly workflowId: string;
+
+  constructor(workflowId: string) {
+    super(`Unknown workflow instance "${workflowId}".`);
+    this.name = "UnknownWorkflow";
+    this.workflowId = workflowId;
+  }
+}
+
+// The task id a session named is not a session of this chat.
+export class NotAChatSession extends Error {
+  readonly chatId: string;
+  readonly taskId: string;
+
+  constructor(chatId: string, taskId: string) {
+    super(`Task "${taskId}" is not a session of chat "${chatId}".`);
+    this.name = "NotAChatSession";
+    this.chatId = chatId;
+    this.taskId = taskId;
+  }
+}
+
+// A tool the bot's `tools` list does not hold.
+export class UnknownTool extends Error {
+  readonly bot: string;
+  readonly tool: string;
+
+  constructor(bot: string, tool: string) {
+    super(`Bot "${bot}" has no tool "${tool}".`);
+    this.name = "UnknownTool";
+    this.bot = bot;
+    this.tool = tool;
+  }
+}
+
+// Tool input its command schema rejected. Carries the zod issues for the session
+// to correct.
+export class ToolInputError extends Error {
+  readonly tool: string;
+  readonly issues: readonly z.core.$ZodIssue[];
+
+  constructor(tool: string, issues: readonly z.core.$ZodIssue[]) {
+    super(`Input for tool "${tool}" is invalid.`);
+    this.name = "ToolInputError";
+    this.tool = tool;
+    this.issues = issues;
+  }
+}

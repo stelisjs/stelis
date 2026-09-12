@@ -17,10 +17,17 @@ import {
   CompletionValidationError,
   HttpError,
   NoPendingTask,
+  NotAChatSession,
   PromptRenderError,
   TaskAlreadyTerminal,
+  ToolInputError,
+  UnknownBot,
+  UnknownChat,
   UnknownTask,
+  UnknownTool,
+  UnknownWorkflow,
 } from "../tasks/errors.js";
+import type { ChatService } from "../bots/chat-service.js";
 import {
   isReservedEventName,
   type EventKind,
@@ -180,6 +187,12 @@ const askBody = z.object({ questions: z.record(z.string(), z.string()) });
 
 const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
 
+const chatMessageBody = z.object({ content: z.string() });
+const sayBody = z.object({ taskId: z.string().min(1), content: z.string() });
+const toolBody = z.object({ taskId: z.string().min(1), tool: z.string().min(1), input: z.unknown() });
+const messageSide = z.enum(["user", "bot"]);
+const chatStatus = z.enum(["idle", "running"]);
+
 const positionParam = z.string().regex(/^\d+$/).transform(Number);
 const limitParam = z.string().regex(/^[1-9]\d*$/).transform(Number);
 
@@ -279,6 +292,9 @@ export interface StelisServerOptions {
   // The task types the config declares, in declaration order. System tasks are
   // not among them, the same way they are not in `config.tasks`.
   taskTypes?: readonly string[];
+  // The chat operations, when this server hosts bots; only `stelis start`
+  // composes one. Without it the chat routes answer 404 for every bot.
+  chats?: ChatService;
   // Interval between SSE heartbeat comments. Tests shorten it.
   heartbeatMs?: number;
   // Where a request that failed with a 500 reports its real cause, which the
@@ -307,6 +323,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     reopens,
     crons,
     taskLogs,
+    chats,
   } = options;
   const commands = options.commands ?? new Map();
   const emitFromUi = options.emitFromUi ?? true;
@@ -491,6 +508,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     taskService,
     version,
     isWorkflowLive: (workflowId) => workflowRouter?.isLive(workflowId) ?? false,
+    chats,
+    workflows: workflowRouter,
     warn,
   });
   // Ahead of the body parser: a body it rejects goes straight to the error
@@ -621,6 +640,109 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // it here rather than folding it.
   app.get("/api/workflows", (_req, res) => {
     res.json({ workflows: workflowRouter?.snapshot() ?? [] });
+  });
+
+  // Long poll for how an instance ended. `{ pending: true }` means "ask again":
+  // the instance is known and still running.
+  app.get("/api/workflows/:id/wait", async (req, res) => {
+    const workflowId = req.params.id;
+    if (workflowRouter === undefined) throw new UnknownWorkflow(workflowId);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const timer = setTimeout(
+      () => controller.abort(),
+      Math.min(waitTimeout(req.query.timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+    );
+    let outcome;
+    try {
+      outcome = await workflowRouter.awaitInstance(workflowId, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.closed) return;
+    res.json(outcome ?? { pending: true });
+  });
+
+  // The chat surface. A bot's chats are minted here; a message in either
+  // direction is an event before it is anything else.
+  function chatService(): ChatService {
+    if (chats === undefined) throw new HttpError(404, "no_bots", "This server hosts no bots.");
+    return chats;
+  }
+
+  app.get("/api/bots", (_req, res) => {
+    res.json({
+      bots: (chats?.bots() ?? []).map((bot) => ({
+        name: bot.name,
+        ...(bot.persona === undefined ? {} : { persona: bot.persona }),
+        tools: bot.tools.map((tool) => tool.name),
+        connections: bot.connections.map((trigger) => trigger.name),
+      })),
+    });
+  });
+
+  app.post("/api/bots/:bot/chats", async (req, res) => {
+    res.status(201).json(await chatService().open(req.params.bot));
+  });
+
+  app.get("/api/chats", (req, res) => {
+    res.json({ chats: chats?.list(single(req.query.bot)) ?? [] });
+  });
+
+  app.get("/api/chats/:id", (req, res) => {
+    res.json(chatService().get(req.params.id));
+  });
+
+  app.get("/api/chats/:id/messages", (req, res) => {
+    const from = optionalEnum(messageSide, req.query.from, "from");
+    res.json({ messages: chatService().messages(req.params.id, single(req.query.after), from) });
+  });
+
+  // 202: the reply comes later, through `wait`.
+  app.post("/api/chats/:id/messages", async (req, res) => {
+    const { content } = parseBody(chatMessageBody, req.body ?? {}, "{ content }");
+    res.status(202).json(await chatService().receive(req.params.id, content));
+  });
+
+  // Long poll for the next message from one side, or a status change. Naming
+  // the running session as `taskId` hands it the next queued user message.
+  app.get("/api/chats/:id/wait", async (req, res) => {
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const result = await chatService().wait(req.params.id, {
+      after: single(req.query.after),
+      from: optionalEnum(messageSide, req.query.from, "from"),
+      taskId: single(req.query.taskId),
+      status: optionalEnum(chatStatus, req.query.status, "status"),
+      signal: controller.signal,
+      timeoutMs: Math.min(waitTimeout(req.query.timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+    });
+    if (res.closed) return;
+    res.json(result);
+  });
+
+  app.post("/api/chats/:id/stop", (req, res) => {
+    res.status(202).json(chatService().stopChat(req.params.id));
+  });
+
+  app.post("/api/chats/:id/say", async (req, res) => {
+    const { taskId, content } = parseBody(sayBody, req.body ?? {}, "{ taskId, content }");
+    res.json(await chatService().say(req.params.id, taskId, content));
+  });
+
+  app.post("/api/chats/:id/tools", async (req, res) => {
+    const { taskId, tool, input } = parseBody(toolBody, req.body ?? {}, "{ taskId, tool, input }");
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const timer = setTimeout(() => controller.abort(), DEFAULT_WAIT_TIMEOUT_MS);
+    let started;
+    try {
+      started = await chatService().runTool(req.params.id, taskId, tool, input, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.closed) return;
+    res.status(202).json(started);
   });
 
   // The definition side of the board: the tasks a run can be a run of.
@@ -1007,6 +1129,24 @@ function taskQuery(query: Request["query"]): TaskQuery {
   };
 }
 
+function optionalEnum<T extends z.ZodEnum>(
+  schema: T,
+  raw: unknown,
+  name: string,
+): z.infer<T> | undefined {
+  const value = single(raw);
+  if (value === undefined) return undefined;
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new HttpError(
+      400,
+      `invalid_${name}`,
+      `Query parameter \`${name}\` takes ${schema.options.map((option) => `"${String(option)}"`).join(" or ")}, not "${value}".`,
+    );
+  }
+  return parsed.data as z.infer<T>;
+}
+
 // A repeated query parameter arrives as an array; the last one wins, as it would
 // in a shell.
 function single(value: unknown): string | undefined {
@@ -1062,6 +1202,15 @@ function asHttpError(err: unknown): HttpError {
     return new HttpError(404, "no_pending_task", err.message);
   }
   if (err instanceof UnknownTask) return new HttpError(404, "unknown_task", err.message);
+  if (err instanceof UnknownBot) return new HttpError(404, "unknown_bot", err.message);
+  if (err instanceof UnknownChat) return new HttpError(404, "unknown_chat", err.message);
+  if (err instanceof UnknownWorkflow) return new HttpError(404, "unknown_workflow", err.message);
+  if (err instanceof UnknownTool) return new HttpError(404, "unknown_tool", err.message);
+  if (err instanceof NotAChatSession) return new HttpError(409, "not_a_session", err.message);
+  // The command was not sent, so the session corrects the input and tries again.
+  if (err instanceof ToolInputError) {
+    return new HttpError(400, "invalid_tool_input", err.message, err.issues);
+  }
   if (err instanceof TaskAlreadyTerminal) {
     return new HttpError(409, "task_already_terminal", err.message);
   }

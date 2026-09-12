@@ -1,0 +1,66 @@
+// Bots under a real `stelis start`, worked by shell sessions that speak through
+// the real CLI. Port and db come from the environment so the test can bind an
+// ephemeral port and its own Postgres.
+import { z } from "zod";
+import { command, defineBot, defineWorkflow, event, shellQuote, type StelisConfig } from "stelisjs";
+
+const Rebase = command("Rebase", z.object({ branch: z.string().min(1) }));
+const Rebased = event("Rebased", z.object({ branch: z.string() }));
+
+const rebaseFlow = defineWorkflow({
+  name: "rebaseFlow",
+  trigger: Rebase,
+  async handler(rebase, { execute, emit }) {
+    await execute({ command: "true" });
+    await emit(Rebased.create({ branch: rebase.payload.branch }));
+    return { branch: rebase.payload.branch, rebased: true };
+  },
+});
+
+// Answers each message in a fresh session, prefixed with how many messages the
+// chat holds so far, which is what `history()` gives it.
+const echo = defineBot({
+  name: "echo",
+  persona: "You echo.",
+  command: async ({ chatId, message, history }) =>
+    `stelis say --chat ${chatId} ${shellQuote(`${(await history()).length}: ${message.content}`)}`,
+  tools: [rebaseFlow],
+});
+
+// Continues one shell across a chat: the first session announces itself, later
+// messages arrive through `reopen`, which names the first session.
+const resumer = defineBot({
+  name: "resumer",
+  command: ({ chatId, taskId }) => `stelis say --chat ${chatId} ${shellQuote(`first ${taskId}`)}`,
+  reopen: ({ chatId, sessions, message }) =>
+    `stelis say --chat ${chatId} ${shellQuote(`resumed ${sessions[0]}: ${message.content}`)}`,
+});
+
+// Stays up: answers, then waits for the next message and answers that too,
+// twice, before exiting.
+const waiter = defineBot({
+  name: "waiter",
+  command: ({ chatId, message }) =>
+    `next=$(stelis say --chat ${chatId} --wait ${shellQuote(`got ${message.content}`)}) && ` +
+    `stelis say --chat ${chatId} "then $next"`,
+});
+
+// Runs a tool with the input it is told, then reports the tool's result.
+const runner = defineBot({
+  name: "runner",
+  command: ({ chatId, message }) =>
+    `id=$(stelis run rebaseFlow --input ${shellQuote(message.content)}) && ` +
+    `out=$(stelis wait "$id") && stelis say --chat ${chatId} "tool: $out"`,
+  tools: [rebaseFlow],
+});
+
+const sleeper = defineBot({ name: "sleeper", command: "sleep 600", tools: [rebaseFlow] });
+
+export default {
+  port: Number(process.env.STELIS_PORT ?? 0),
+  db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+  events: { Rebased },
+  commands: { Rebase },
+  workflows: [rebaseFlow],
+  bots: [echo, resumer, waiter, runner, sleeper],
+} satisfies StelisConfig;

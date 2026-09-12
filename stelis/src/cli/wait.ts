@@ -7,13 +7,22 @@ export interface WaitOptions {
   server?: string;
 }
 
-const USAGE = "stelis wait <ask-id>";
+const USAGE = "stelis wait <ask-id | workflow-id>";
 
 // A task's terminal state and the data its completion carried, as the wait
 // endpoint returns it.
 interface Outcome {
   status: "succeeded" | "failed";
   data: Record<string, unknown>;
+}
+
+// How a workflow instance ended, as its wait endpoint returns it.
+export interface WorkflowOutcome {
+  workflowId: string;
+  name: string;
+  status: "succeeded" | "failed" | "abandoned";
+  result?: Record<string, unknown>;
+  reason?: string;
 }
 
 export interface PollOptions {
@@ -31,7 +40,7 @@ const FIRST_RETRY_MS = 50;
 const MAX_RETRY_MS = 500;
 
 // `stelis wait`: the poll on its own, with nothing asked. Takes any task id,
-// waiting is not ask-specific.
+// waiting is not ask-specific, and a workflow id, which `stelis run` prints.
 export async function wait(
   taskId: string | undefined,
   options: WaitOptions = {},
@@ -40,7 +49,45 @@ export async function wait(
   if (id === undefined || id === "") throw new CliError(`Usage: ${USAGE}`);
 
   const baseUrl = await resolveBaseUrl(options.server);
-  reportOutcome(id, await pollOutcome(baseUrl, id));
+  try {
+    reportOutcome(id, await pollOutcome(baseUrl, id));
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.code !== "unknown_task") throw err;
+    // Not a task: a workflow id says how its instance ended instead.
+    let outcome: WorkflowOutcome;
+    try {
+      outcome = await pollWorkflow(baseUrl, id);
+    } catch (fallback) {
+      if (fallback instanceof ApiError && fallback.code === "unknown_workflow") {
+        throw new CliError(`No task or workflow instance "${id}".`);
+      }
+      throw fallback;
+    }
+    reportWorkflow(outcome);
+  }
+}
+
+/**
+ * Blocks until the workflow instance ends. The endpoint answers `{ pending }`
+ * once its own wait elapses, so the poll re-enters.
+ */
+export async function pollWorkflow(baseUrl: string, workflowId: string): Promise<WorkflowOutcome> {
+  const path = `/api/workflows/${encodeURIComponent(workflowId)}/wait`;
+  for (;;) {
+    const body = await request<WorkflowOutcome | { pending: true }>(baseUrl, path);
+    if (body !== undefined && !("pending" in body)) return body;
+  }
+}
+
+// The instance's result as JSON on success, so a session parses it; anything
+// else is a failure the caller hears about as one.
+export function reportWorkflow(outcome: WorkflowOutcome): void {
+  if (outcome.status !== "succeeded") {
+    throw new CliError(
+      `workflow ${outcome.name} (${outcome.workflowId}) ${outcome.status}: ${outcome.reason ?? "no reason given"}`,
+    );
+  }
+  console.log(JSON.stringify({ workflowId: outcome.workflowId, name: outcome.name, result: outcome.result ?? {} }, null, 2));
 }
 
 /**

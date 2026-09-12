@@ -2,12 +2,15 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { Request, Response } from "express";
 import type { TaskService } from "../tasks/task-service.js";
-import { createStelisMcpServer } from "./tools.js";
+import { createStelisMcpServer, type McpWorkflowWaits } from "./tools.js";
+import type { ChatService } from "../bots/chat-service.js";
 
 export interface StelisMcpEndpointOptions {
   taskService: TaskService;
   version: string;
   isWorkflowLive?: (workflowId: string) => boolean;
+  chats?: ChatService;
+  workflows?: McpWorkflowWaits;
   warn?: (message: string) => void;
 }
 

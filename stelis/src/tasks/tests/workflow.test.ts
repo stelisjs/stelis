@@ -3,7 +3,13 @@ import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
-import { CommandRejected, stelisEvents, TaskDispatched } from "../../stelisEvents.js";
+import {
+  CommandRejected,
+  stelisEvents,
+  TaskDispatched,
+  WorkflowFailed,
+  WorkflowSucceeded,
+} from "../../stelisEvents.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
 import { TaskBoard } from "../task-board.js";
@@ -431,8 +437,13 @@ describe("WorkflowRouter", () => {
       const { command: sent, instance } = await sendSummarize();
 
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+      await until(async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)), "the outcome");
       const mine = (await loggedEvents()).filter((e) => e.workflowId === instance.workflowId);
-      expect(mine.map((e) => e.type)).toEqual(["stelis.TaskDispatched", "PlanReady"]);
+      expect(mine.map((e) => e.type)).toEqual([
+        "stelis.TaskDispatched",
+        "PlanReady",
+        "stelis.WorkflowSucceeded",
+      ]);
       for (const e of mine) {
         expect(e.causationId).toBe(sent.id);
         expect(e.correlationId).toBe(sent.correlationId);
@@ -692,7 +703,10 @@ describe("WorkflowRouter", () => {
       const outcome = await router.awaitCommand(sent, never);
       expect(outcome.status).toBe("failed");
       expect(outcome.reason).toBe("later on");
-      expect(outcome.caused.map((e) => e.type)).toEqual(["stelis.TaskDispatched"]);
+      expect(outcome.caused.map((e) => e.type)).toEqual([
+        "stelis.TaskDispatched",
+        "stelis.WorkflowFailed",
+      ]);
     });
 
     test("answers a waiter that arrives after the handler already returned", async () => {
@@ -791,6 +805,169 @@ describe("WorkflowRouter", () => {
     router.stop();
     await until(() => recorded(instance.workflowId).status === "failed", "the instance to fail");
     expect(router.isLive(instance.workflowId)).toBe(false);
+  });
+
+  describe("durable outcomes", () => {
+    const never = new AbortController().signal;
+
+    test("a finished instance records WorkflowSucceeded with the handler's object result", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (issue) => ({ url: issue.payload.url, planned: true }),
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue("https://issues/3");
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+
+      const ended = (await loggedEvents()).find((e) => WorkflowSucceeded.is(e));
+      await until(async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)), "the outcome");
+      const recordedEnd = (await loggedEvents()).find((e) => WorkflowSucceeded.is(e))!;
+      expect(ended ?? recordedEnd).toBeDefined();
+      expect(recordedEnd.payload).toEqual({
+        workflowId: instance.workflowId,
+        name: "issueFlow",
+        result: { url: "https://issues/3", planned: true },
+      });
+      expect(recordedEnd.workflowId).toBe(instance.workflowId);
+      expect(recordedEnd.origin).toBe("workflow:issueFlow");
+      expect(recorded(instance.workflowId).result).toEqual({ url: "https://issues/3", planned: true });
+    });
+
+    test("a non-object return leaves `result` out", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async () => {},
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)), "the outcome");
+
+      const ended = (await loggedEvents()).find((e) => WorkflowSucceeded.is(e))!;
+      expect(ended.payload).toEqual({ workflowId: instance.workflowId, name: "issueFlow" });
+    });
+
+    test("a failed instance records WorkflowFailed with the reason", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async () => {
+          throw new Error("no branch");
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(async () => (await loggedEvents()).some((e) => WorkflowFailed.is(e)), "the outcome");
+
+      const ended = (await loggedEvents()).find((e) => WorkflowFailed.is(e))!;
+      expect(ended.payload).toEqual({ workflowId: instance.workflowId, name: "issueFlow", reason: "no branch" });
+    });
+
+    test("awaitInstance resolves with the outcome, at once for a finished one", async () => {
+      let release!: () => void;
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async () => {
+          await new Promise<void>((resolve) => (release = resolve));
+          return { ok: 1 };
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+
+      const waiting = router.awaitInstance(instance.workflowId, never);
+      release();
+      expect(await waiting).toEqual({
+        workflowId: instance.workflowId,
+        name: "issueFlow",
+        status: "succeeded",
+        result: { ok: 1 },
+      });
+      expect(await router.awaitInstance(instance.workflowId, never)).toMatchObject({ status: "succeeded" });
+      await expect(router.awaitInstance("nope", never)).rejects.toThrow(/Unknown workflow instance "nope"/);
+    });
+
+    test("awaitInstance resolves undefined when the signal fires first", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async ({}, { execute }) => {
+          await execute({ command: "plan" });
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      const controller = new AbortController();
+      const waiting = router.awaitInstance(instance.workflowId, controller.signal);
+      controller.abort();
+      expect(await waiting).toBeUndefined();
+    });
+
+    test("instanceFor finds the instance a command spawned, or waits for it", async () => {
+      const flow = defineWorkflow({
+        name: "summarizeFlow",
+        trigger: Summarize,
+        maxConcurrent: 1,
+        handler: async (_sent, { execute }) => {
+          await execute({ command: "plan" });
+        },
+      });
+      await startRouter([flow]);
+      const [first] = await log.append(Summarize.create({ url: "a" }), { origin: "test" });
+      const spawned = await router.instanceFor(first!.id, never);
+      expect(spawned?.triggerEventId).toBe(first!.id);
+      expect(spawned?.status).toBe("running");
+
+      // The second is over the cap, so it is queued: still an instance with an id.
+      const [second] = await log.append(Summarize.create({ url: "b" }), { origin: "test" });
+      const queued = await router.instanceFor(second!.id, never);
+      expect(queued?.status).toBe("queued");
+      expect(queued?.workflowId).not.toBe(spawned?.workflowId);
+    });
+
+    test("a replay knows a finished instance from its outcome event", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async () => ({ done: true }),
+      });
+      const failing = defineWorkflow({
+        name: "planFlow",
+        trigger: PlanReady,
+        handler: async () => {
+          throw new Error("broke");
+        },
+      });
+      await startRouter([flow, failing]);
+      const finished = await triggerIssue();
+      await log.append(PlanReady.create({ url: "x" }), { origin: "test" });
+      await until(
+        () => instances().filter((i) => i.status === "done" || i.status === "failed").length === 2,
+        "both to end",
+      );
+      await until(async () => (await loggedEvents()).some((e) => WorkflowFailed.is(e)), "the fail record");
+      const failed = instances().find((i) => i.name === "planFlow")!;
+      router.stop();
+
+      const replayed = new WorkflowRouter({ log, workflows: [flow, failing], executor, tasks, warn });
+      await replayed.start();
+      const again = replayed.snapshot();
+      expect(again.find((i) => i.workflowId === finished.workflowId)).toMatchObject({
+        status: "done",
+        result: { done: true },
+      });
+      expect(again.find((i) => i.workflowId === failed.workflowId)).toMatchObject({
+        status: "failed",
+        error: "broke",
+      });
+      expect(await replayed.awaitInstance(finished.workflowId, never)).toMatchObject({
+        status: "succeeded",
+        result: { done: true },
+      });
+      replayed.stop();
+    });
   });
 
   test("snapshot hands out copies", async () => {

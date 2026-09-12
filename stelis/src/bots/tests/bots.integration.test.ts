@@ -1,0 +1,235 @@
+// Bots under a real `stelis start`: sessions as real PTY runs speaking through
+// the real CLI, the queue, a stop, a tool, and what a restart rebuilds.
+
+import { mkdtemp, writeFile, chmod } from "node:fs/promises";
+import { delimiter, join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { Pool } from "pg";
+import {
+  cliPath,
+  killSpawned,
+  startServer,
+  stopCli,
+  testDatabase,
+  withAdmin,
+  type StartedCli,
+} from "../../../test/helpers/cli.js";
+import type { ChatMessage } from "../bot.js";
+import type { ChatSummary } from "../chat-service.js";
+
+const { name: testDb, url: testUrl } = testDatabase("bots_test");
+const projectDir = fileURLToPath(new URL("../../../test/fixtures/bot-project", import.meta.url));
+
+let pool!: Pool;
+let binDir!: string;
+let server: StartedCli | undefined;
+
+beforeAll(async () => {
+  await withAdmin(`create database ${testDb}`);
+  pool = new Pool({ connectionString: testUrl });
+  binDir = await mkdtemp(join(tmpdir(), "stelis-bots-bin-"));
+  const shim = join(binDir, "stelis");
+  await writeFile(shim, `#!/bin/sh\nexec ${process.execPath} ${cliPath} "$@"\n`);
+  await chmod(shim, 0o755);
+});
+
+afterAll(async () => {
+  await pool?.end();
+  await withAdmin(`drop database if exists ${testDb} with (force)`);
+});
+
+beforeEach(async () => {
+  await pool.query("drop schema public cascade; create schema public");
+});
+
+afterEach(async () => {
+  if (server !== undefined) await stopCli(server).catch(() => {});
+  server = undefined;
+  killSpawned();
+});
+
+async function startBots(): Promise<StartedCli> {
+  server = await startServer(
+    { DATABASE_URL: testUrl, STELIS_PORT: "0", PATH: `${binDir}${delimiter}${process.env.PATH}` },
+    projectDir,
+  );
+  return server;
+}
+
+function url(path: string): string {
+  return `http://localhost:${server!.port}${path}`;
+}
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url(path), init);
+  expect(response.ok, `${init?.method ?? "GET"} ${path}: ${response.status} ${await response.clone().text()}`).toBe(true);
+  return (await response.json()) as T;
+}
+
+async function openChat(bot: string): Promise<string> {
+  const { chatId } = await api<{ chatId: string }>(`/api/bots/${bot}/chats`, { method: "POST" });
+  return chatId;
+}
+
+async function send(chatId: string, content: string): Promise<string> {
+  const { messageId } = await api<{ messageId: string }>(`/api/chats/${chatId}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content }),
+  });
+  return messageId;
+}
+
+// The next bot message after `after`, long-polling the way `stelis chat` does.
+async function nextBotMessage(chatId: string, after?: string): Promise<ChatMessage> {
+  const query = new URLSearchParams({ from: "bot" });
+  if (after !== undefined) query.set("after", after);
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const response = await fetch(url(`/api/chats/${chatId}/wait?${query}`));
+    const body = (await response.json()) as { message?: ChatMessage; pending?: true };
+    if (body.message !== undefined) return body.message;
+  }
+  throw new Error("No bot message arrived.");
+}
+
+async function messages(chatId: string): Promise<ChatMessage[]> {
+  return (await api<{ messages: ChatMessage[] }>(`/api/chats/${chatId}/messages`)).messages;
+}
+
+async function chat(chatId: string): Promise<ChatSummary> {
+  return await api<ChatSummary>(`/api/chats/${chatId}`);
+}
+
+test("a command bot answers each message in a fresh session and can read the chat", async () => {
+  await startBots();
+  const chatId = await openChat("echo");
+
+  const first = await send(chatId, "hello");
+  const reply = await nextBotMessage(chatId, first);
+  // `history()` held the one user message when this session ran.
+  expect(reply.content).toBe("1: hello");
+
+  const second = await send(chatId, "again");
+  const secondReply = await nextBotMessage(chatId, second);
+  // The fresh session read the whole chat so far: two user messages and a reply.
+  expect(secondReply.content).toBe("3: again");
+
+  const all = await messages(chatId);
+  expect(all.map((m) => `${m.from}:${m.content}`)).toEqual([
+    "user:hello",
+    "bot:1: hello",
+    "user:again",
+    "bot:3: again",
+  ]);
+}, 45_000);
+
+test("a reopen bot continues one session across messages", async () => {
+  await startBots();
+  const chatId = await openChat("resumer");
+
+  // A session starts on a message, not on the open.
+  const first = await send(chatId, "start");
+  const firstReply = await nextBotMessage(chatId, first);
+  expect(firstReply.content).toMatch(/^first /);
+  const firstSession = firstReply.content.slice("first ".length);
+
+  const second = await send(chatId, "carry on");
+  const secondReply = await nextBotMessage(chatId, firstReply.messageId);
+  // `reopen` was told the chat's earlier sessions, so it names the first.
+  expect(secondReply.content).toBe(`resumed ${firstSession}: carry on`);
+  expect(second).toBeDefined();
+}, 45_000);
+
+test("a session that waits receives the next message without exiting", async () => {
+  await startBots();
+  const chatId = await openChat("waiter");
+
+  const first = await send(chatId, "one");
+  const opening = await nextBotMessage(chatId, first);
+  expect(opening.content).toBe("got one");
+
+  // One session is still up, waiting; the next message reaches it directly.
+  const second = await send(chatId, "two");
+  const answer = await nextBotMessage(chatId, opening.messageId);
+  expect(answer.content).toBe("then two");
+  expect(second).toBeDefined();
+}, 45_000);
+
+test("messages queue while a session runs, and stop starts the next", async () => {
+  await startBots();
+  const chatId = await openChat("sleeper");
+
+  await send(chatId, "first");
+  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("running");
+  const running = (await chat(chatId)).running;
+
+  await send(chatId, "second");
+  await expect.poll(async () => (await chat(chatId)).queued, { timeout: 10_000 }).toBe(1);
+
+  await api(`/api/chats/${chatId}/stop`, { method: "POST" });
+  // The stop failed the running session and the queued message started a new one.
+  await expect
+    .poll(async () => (await chat(chatId)).running, { timeout: 15_000 })
+    .not.toBe(running);
+  await expect.poll(async () => (await chat(chatId)).queued, { timeout: 10_000 }).toBe(0);
+}, 45_000);
+
+test("a tool call returns a workflow id whose outcome carries the handler's result", async () => {
+  await startBots();
+  const chatId = await openChat("runner");
+
+  const reply = await nextBotMessage(chatId, await send(chatId, '{"branch":"main"}'));
+  expect(reply.content).toContain('"branch": "main"');
+  expect(reply.content).toContain('"rebased": true');
+}, 45_000);
+
+test("invalid tool input is refused with the zod issues", async () => {
+  await startBots();
+  const chatId = await openChat("sleeper");
+
+  // A sleeping session holds the chat, so the tool endpoint can be driven with
+  // its id: the bot's own session would correct the input rather than surface it.
+  await send(chatId, "hold the chat");
+  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("running");
+  const taskId = (await chat(chatId)).running!;
+
+  const response = await fetch(url(`/api/chats/${chatId}/tools`), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId, tool: "rebaseFlow", input: { branch: 7 } }),
+  });
+  expect(response.status).toBe(400);
+  const body = (await response.json()) as { error: { code: string; details: { path: string[] }[] } };
+  expect(body.error.code).toBe("invalid_tool_input");
+  expect(body.error.details[0]!.path).toEqual(["branch"]);
+}, 45_000);
+
+test("a restart rebuilds chats and messages and abandons a session that was running", async () => {
+  await startBots();
+  const chatId = await openChat("sleeper");
+  await send(chatId, "outlives the restart");
+  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("running");
+
+  await stopCli(server!);
+  server = undefined;
+  await startBots();
+
+  const restored = await chat(chatId);
+  expect(restored.chatId).toBe(chatId);
+  expect(restored.status).toBe("idle");
+  // The message is still in the log, and it is not re-run: no reply follows it.
+  const all = await messages(chatId);
+  expect(all.map((m) => `${m.from}:${m.content}`)).toEqual(["user:outlives the restart"]);
+
+  // The session that was running is failed, not left open on the board.
+  const failed = await api<{ events: { payload: { taskId: string } }[] }>(
+    `/api/events?types=stelis.BotSessionFailed`,
+  );
+  expect(failed.events.length).toBeGreaterThanOrEqual(1);
+  const tasks = await api<{ tasks: { taskType: string; status: string }[] }>(`/api/tasks`);
+  const sessions = tasks.tasks.filter((t) => t.taskType === "stelis.bot.session");
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]!.status).toBe("failed");
+}, 60_000);

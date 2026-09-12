@@ -6,6 +6,8 @@ import { z } from "zod";
 import {
   AskAbandoned,
   AskAnswered,
+  BotSessionFailed,
+  BotSessionSucceeded,
   WorkflowStepFailed,
   WorkflowStepSucceeded,
 } from "./stelisEvents.js";
@@ -59,9 +61,27 @@ export const workflowStepTask = task({
   onFail: WorkflowStepFailed,
 });
 
+export const BOT_SESSION_TASK_TYPE = `${RESERVED_TASK_PREFIX}bot.session`;
+
+/**
+ * One Run per bot session: the process a chat message starts. No `prompt`: the
+ * rendered one is spliced into the command. The exit code is the outcome.
+ */
+export const botSessionTask = task({
+  input: z.object({
+    bot: z.string(),
+    chatId: z.string(),
+    command: z.string(),
+    cwd: z.string().optional(),
+  }),
+  onSuccess: BotSessionSucceeded,
+  onFail: BotSessionFailed,
+});
+
 // Reserved task type → definition, for every system task. Resolvable without the
 // user declaring anything in `config.tasks`.
 export const stelisTasks: Record<string, TaskDef> = {
   [ASK_TASK_TYPE]: askTask,
   [WORKFLOW_STEP_TASK_TYPE]: workflowStepTask,
+  [BOT_SESSION_TASK_TYPE]: botSessionTask,
 };

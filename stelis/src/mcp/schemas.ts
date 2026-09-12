@@ -91,4 +91,58 @@ export const waitOutput = z.discriminatedUnion("status", [
     status: z.enum(["succeeded", "failed"]),
     data: jsonRecord,
   }),
+  // A workflow id: how the instance ended, with the handler's result.
+  z.strictObject({
+    taskId: z.string(),
+    status: z.literal("abandoned"),
+    data: jsonRecord,
+  }),
 ]);
+
+export const sayInput = z.strictObject({
+  chatId: nonempty,
+  taskId: nonempty,
+  // Omitted with `wait` to only wait for the next message.
+  content: z.string().optional(),
+  wait: z.boolean().optional(),
+  timeoutMs: z.number().int().min(0).max(25_000).optional(),
+});
+
+const chatMessage = z.strictObject({
+  messageId: z.string(),
+  chatId: z.string(),
+  from: z.enum(["user", "bot"]),
+  content: z.string(),
+  author: z.strictObject({ id: z.string(), name: z.string().optional() }).optional(),
+  at: z.string(),
+});
+
+export const sayOutput = z.strictObject({
+  messageId: z.string().optional(),
+  status: z.enum(["sent", "received", "pending"]),
+  message: chatMessage.optional(),
+});
+
+export const chatHistoryInput = z.strictObject({
+  chatId: nonempty,
+  after: z.string().optional(),
+});
+
+export const chatHistoryOutput = z.strictObject({ messages: z.array(chatMessage) });
+
+export const runToolInput = z.strictObject({
+  chatId: nonempty,
+  taskId: nonempty,
+  tool: nonempty,
+  input: z.unknown(),
+});
+
+export const runToolOutput = z.strictObject({ commandId: z.string(), workflowId: z.string() });
+
+export const workflowOutcome = z.strictObject({
+  workflowId: z.string(),
+  name: z.string(),
+  status: z.enum(["succeeded", "failed", "abandoned"]),
+  result: jsonRecord.optional(),
+  reason: z.string().optional(),
+});

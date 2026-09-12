@@ -22,6 +22,7 @@ import {
   type Connector,
   type ConnectorTriggerDef,
 } from "../connectors/connector.js";
+import { isBotDef, isToolWorkflow, type BotDef } from "../bots/bot.js";
 
 // The port `stelis start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;
@@ -39,6 +40,9 @@ export interface StelisConfig {
   workflows?: WorkflowDef[];
   handlers?: HandlerDef[];
   connectors?: Connector[];
+  // The bots `stelis start` hosts: each a persona, the command that runs its
+  // session, the workflows it may start and the connections it listens on.
+  bots?: BotDef[];
   // The scripts `stelis start` runs on a schedule. Keyed by the task type each
   // entry's runs appear under, so a key shares the namespace of `tasks` without
   // reusing any of its names.
@@ -78,6 +82,7 @@ const configSchema = z.object({
   workflows: z.array(z.custom<WorkflowDef>()).default([]),
   handlers: z.array(z.custom<HandlerDef>()).default([]),
   connectors: z.array(z.custom<Connector>()).default([]),
+  bots: z.array(z.custom<BotDef>()).default([]),
   crons: z
     .record(
       z.string().min(1),
@@ -250,6 +255,8 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
     throw new ConfigError(`${(cause as Error).message} (config at "${configPath}")`, { cause });
   }
 
+  validateBots(resolved, configPath);
+
   return {
     config: resolved,
     events,
@@ -259,15 +266,94 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
 }
 
 export function subscriptionsForConnector(
-  config: Pick<ResolvedStelisConfig, "workflows" | "handlers">,
+  config: Pick<ResolvedStelisConfig, "workflows" | "handlers" | "bots">,
   connector: Connector,
 ): ConnectorTriggerDef[] {
   const found = new Map<string, ConnectorTriggerDef>();
-  for (const def of [...config.workflows, ...config.handlers]) {
-    if (!isConnectorTrigger(def.trigger) || def.trigger.source.connector !== connector) continue;
-    found.set(def.trigger.source.subscriptionId, def.trigger);
+  for (const { trigger } of connectorOwners(config)) {
+    if (trigger.source.connector !== connector) continue;
+    found.set(trigger.source.subscriptionId, trigger);
   }
   return [...found.values()];
+}
+
+// Every connector subscription in the config with who declared it: a workflow or
+// handler through its trigger, a bot through its connections.
+function connectorOwners(
+  config: Pick<ResolvedStelisConfig, "workflows" | "handlers" | "bots">,
+): { label: string; trigger: ConnectorTriggerDef }[] {
+  const owners: { label: string; trigger: ConnectorTriggerDef }[] = [];
+  for (const owner of [...config.workflows, ...config.handlers]) {
+    if (!isConnectorTrigger(owner.trigger)) continue;
+    const label = "name" in owner ? `Workflow "${owner.name}"` : `Handler for "${owner.trigger.name}"`;
+    owners.push({ label, trigger: owner.trigger });
+  }
+  for (const bot of config.bots) {
+    for (const trigger of bot.connections) {
+      owners.push({ label: `Bot "${bot.name}"`, trigger });
+    }
+  }
+  return owners;
+}
+
+function validateBots(config: ResolvedStelisConfig, configPath: string): void {
+  const names = new Set<string>();
+  const declared = new Set(config.workflows);
+  const connections = new Map<string, string>();
+  for (const bot of config.bots) {
+    if (!isBotDef(bot)) {
+      throw new ConfigError(
+        `Invalid bot in config at "${configPath}". Each entry in \`bots\` must come from defineBot().`,
+      );
+    }
+    if (names.has(bot.name)) {
+      throw new ConfigError(
+        `Bot "${bot.name}" in config at "${configPath}" is defined twice. Each entry in \`bots\` needs its own name.`,
+      );
+    }
+    names.add(bot.name);
+    if (bot.name in config.tasks || bot.name in config.crons) {
+      throw new ConfigError(
+        `Bot "${bot.name}" in config at "${configPath}" shares its name with a task type or cron key. ` +
+          `Rename one of the two.`,
+      );
+    }
+    for (const tool of bot.tools) {
+      if (!declared.has(tool)) {
+        throw new ConfigError(
+          `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`workflows\`.`,
+        );
+      }
+      if (!isToolWorkflow(tool)) {
+        throw new ConfigError(
+          `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", whose trigger ` +
+            `"${tool.trigger.name}" is an event. A tool is a workflow with a command trigger.`,
+        );
+      }
+    }
+    for (const trigger of bot.connections) {
+      if (!isConnectorTrigger(trigger)) {
+        throw new ConfigError(
+          `Bot "${bot.name}" in config at "${configPath}" has a connection that is not a connector subscription.`,
+        );
+      }
+      if (trigger.source.provider !== "discord") {
+        throw new ConfigError(
+          `Bot "${bot.name}" in config at "${configPath}" listens on a "${trigger.source.provider}" connection; ` +
+            `bots bind to Discord connections only.`,
+        );
+      }
+      const owner = connections.get(trigger.name);
+      if (owner !== undefined && owner !== bot.name) {
+        throw new ConfigError(
+          `Connection "${trigger.source.subscriptionId}" on connector "${trigger.source.connectionId}" ` +
+            `in config at "${configPath}" is listened on by bots "${owner}" and "${bot.name}". ` +
+            `A connection's messages belong to one bot.`,
+        );
+      }
+      connections.set(trigger.name, bot.name);
+    }
+  }
 }
 
 function validateConnectors(
@@ -301,11 +387,8 @@ function validateConnectors(
   const registered = new Set(config.connectors);
   const definitions = new Map<string, string>();
   const subscriptions = new Map<string, ConnectorTriggerDef>();
-  for (const owner of [...config.workflows, ...config.handlers]) {
-    if (!isConnectorTrigger(owner.trigger)) continue;
-    const trigger = owner.trigger;
+  for (const { label, trigger } of connectorOwners(config)) {
     const source = trigger.source;
-    const label = "name" in owner ? `Workflow "${owner.name}"` : `Handler for "${trigger.name}"`;
     if (!registered.has(source.connector)) {
       throw new ConfigError(
         `${label} in config at "${configPath}" uses connector "${source.connectionId}", but that connector is not in \`connectors\`.`,

@@ -29,17 +29,24 @@ import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
 // The origins a hosted terminal claims under: a cron script's `cron:<task id>`,
-// a workflow step's `step:<task id>`. Either way stelis recorded what the
-// process wrote.
+// a workflow step's `step:<task id>`, a bot session's `bot:<name>`. Either way
+// stelis recorded what the process wrote.
 const CRON_ORIGIN = "cron:";
 const STEP_ORIGIN = "step:";
+const BOT_ORIGIN = "bot:";
 
 const hostedTerminal = (claimedBy?: string) =>
-  claimedBy?.startsWith(CRON_ORIGIN) || claimedBy?.startsWith(STEP_ORIGIN);
+  claimedBy?.startsWith(CRON_ORIGIN) ||
+  claimedBy?.startsWith(STEP_ORIGIN) ||
+  claimedBy?.startsWith(BOT_ORIGIN);
 
 // What kind of process wrote the terminal, for the labels beside it.
 const terminalLabel = (claimedBy?: string) =>
-  claimedBy?.startsWith(CRON_ORIGIN) ? "cron script" : "workflow step";
+  claimedBy?.startsWith(CRON_ORIGIN)
+    ? "cron script"
+    : claimedBy?.startsWith(BOT_ORIGIN)
+      ? "bot session"
+      : "workflow step";
 
 export interface RunListProps {
   state: DashboardState;

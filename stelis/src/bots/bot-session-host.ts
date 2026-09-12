@@ -1,0 +1,519 @@
+// Where a bot session lives: one PTY per session, one session at a time per chat,
+// streamed to the dashboard the way a workflow step is.
+//
+// Host-driven like a step: a received message dispatches and claims a
+// `stelis.bot.session` run, then spawns the bot's command. Messages arriving
+// while a session runs wait in memory, in log order; a session that asks for the
+// next message takes it from that queue, and when a session exits the next queued
+// message starts another. The exit code is the outcome.
+
+import { resolve } from "node:path";
+import { uuidv7 } from "uuidv7";
+import { isTerminal, type TaskState } from "../tasks/task-fold.js";
+import type { DispatchMetadata } from "../tasks/task.js";
+import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
+import { loadNodePty, PtyError, PtyTerminal } from "../runs/pty-terminal.js";
+import type { SessionHealth } from "../runs/terminal.js";
+import { botOrigin, renderBotPrompt, type BotDef, type BotSession, type ChatMessage } from "./bot.js";
+
+// The lifecycle facts a session leaves behind. The host does not append them
+// itself: what they mean on the log belongs to whoever composed it.
+export interface BotSessionLog {
+  dispatched(
+    session: {
+      taskId: string;
+      input: { bot: string; chatId: string; command: string; cwd?: string };
+    },
+    lineage: DispatchMetadata,
+  ): Promise<void>;
+  claimed(taskId: string, lineage: DispatchMetadata): Promise<void>;
+  succeeded(taskId: string, data: Record<string, unknown>): Promise<void>;
+  failed(taskId: string, data: Record<string, unknown>): Promise<void>;
+}
+
+// What the host reads of the chats: the chat a message belongs to, its history,
+// and the envelope id a message was appended under.
+export interface BotSessionChats {
+  get(chatId: string): { bot: string; messages: readonly ChatMessage[] } | undefined;
+  eventIdOf(messageId: string): string | undefined;
+}
+
+export interface BotSessionBoard {
+  all(): TaskState[];
+}
+
+export interface BotSessionHostOptions {
+  projectRoot: string;
+  bots: readonly BotDef[];
+  chats: BotSessionChats;
+  taskBoard: BotSessionBoard;
+  sessionLog: BotSessionLog;
+  // Called from the PTY's data handler, so it must be sync and must not throw.
+  recordOutput?(taskId: string, chunk: string): void;
+  warn?(message: string): void;
+  // How long a session gets to exit after SIGTERM before SIGKILL.
+  killTimeoutMs?: number;
+  maxFinishedRuns?: number;
+}
+
+const DEFAULT_KILL_TIMEOUT_MS = 3_000;
+const DEFAULT_MAX_FINISHED = 20;
+
+export class BotSessionError extends PtyError {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "BotSessionError";
+  }
+}
+
+export interface RunningSession {
+  taskId: string;
+  chatId: string;
+  bot: string;
+  // The message the session most recently took: what its next append answers.
+  lastMessageId: string;
+}
+
+export interface NextMessageOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+interface Session {
+  taskId: string;
+  chatId: string;
+  bot: BotDef;
+  terminal: PtyTerminal;
+  health: SessionHealth;
+  cwd: string;
+  lastMessageId: string;
+  waiter?: (message: ChatMessage | undefined) => void;
+  stopped: boolean;
+  killTimer?: ReturnType<typeof setTimeout>;
+  finishedAt?: number;
+}
+
+interface ChatRuntime {
+  chatId: string;
+  running?: Session;
+  // Received and not yet taken by any session, in log order.
+  queue: ChatMessage[];
+  // Task ids of every session this chat has had, oldest first. Seeded from the
+  // board on first use, then extended here.
+  sessions?: string[];
+}
+
+/**
+ * Spawns and supervises bot sessions. Nothing here throws at its caller after
+ * `start`: a session that cannot be spawned fails its run and the chat moves on
+ * to the next message.
+ */
+export class BotSessionHost {
+  readonly #options: BotSessionHostOptions;
+  readonly #warn: (message: string) => void;
+  readonly #bots = new Map<string, BotDef>();
+  readonly #chats = new Map<string, ChatRuntime>();
+  readonly #runs = new Map<string, Session>();
+  readonly #inFlight = new Set<Promise<unknown>>();
+  readonly #listeners = new Set<() => void>();
+  #pty: typeof import("node-pty") | undefined;
+  #stelisUrl = "";
+  #started = false;
+  #stopping = false;
+
+  constructor(options: BotSessionHostOptions) {
+    this.#options = options;
+    this.#warn = options.warn ?? (() => {});
+    for (const bot of options.bots) this.#bots.set(bot.name, bot);
+  }
+
+  // `stelisUrl` is injected as STELIS_URL, so a session's CLI or MCP client finds
+  // this server.
+  async start(stelisUrl: string): Promise<void> {
+    if (this.#started) throw new Error("BotSessionHost is already started.");
+    this.#started = true;
+    this.#stelisUrl = stelisUrl;
+    try {
+      this.#pty = await loadNodePty("bots");
+    } catch (err) {
+      throw new BotSessionError(reason(err), { cause: err });
+    }
+    await this.sweep();
+  }
+
+  async stop(): Promise<void> {
+    this.#stopping = true;
+    for (const run of this.#runs.values()) {
+      run.waiter?.(undefined);
+      run.terminal.kill("SIGTERM");
+    }
+    const hardKill = setTimeout(() => {
+      for (const run of this.#runs.values()) run.terminal.kill("SIGKILL");
+    }, this.#options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS);
+    while (this.#inFlight.size > 0) {
+      await Promise.all([...this.#inFlight].map((p) => p.catch(() => {})));
+    }
+    clearTimeout(hardKill);
+  }
+
+  /**
+   * A session still open on the board was left by whatever killed the last
+   * process. Failed rather than released: nothing ever claims a session but the
+   * host that dispatched it, and its message is not re-run.
+   */
+  async sweep(): Promise<void> {
+    for (const task of this.#options.taskBoard.all()) {
+      if (task.taskType !== BOT_SESSION_TASK_TYPE || isTerminal(task.status)) continue;
+      if (task.status === "running" && !task.claimedBy?.startsWith(botOrigin(""))) continue;
+      try {
+        await this.#options.sessionLog.failed(task.taskId, {
+          reason: "The session did not survive the last `stelis start`.",
+        });
+      } catch (err) {
+        this.#warn(`Bot session "${task.taskId}" could not be failed at boot: ${reason(err)}`);
+      }
+    }
+  }
+
+  // Session starts and ends, for a wait that watches a chat's status.
+  onChange(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #notify(): void {
+    for (const listener of this.#listeners) {
+      try {
+        listener();
+      } catch (err) {
+        this.#warn(`BotSessionHost listener threw: ${reason(err)}`);
+      }
+    }
+  }
+
+  /**
+   * A message the chat board has folded. A waiting session takes it, a running
+   * one leaves it queued, and an idle chat starts a session with it.
+   */
+  received(message: ChatMessage): void {
+    const chat = this.#chat(message.chatId);
+    const running = chat.running;
+    if (running !== undefined) {
+      if (running.waiter !== undefined) {
+        const waiter = running.waiter;
+        running.waiter = undefined;
+        running.lastMessageId = message.messageId;
+        waiter(message);
+      } else {
+        chat.queue.push(message);
+      }
+      return;
+    }
+    this.#start(chat, message);
+  }
+
+  /**
+   * The next user message for the running session `taskId`: the oldest queued
+   * one at once, otherwise the next to arrive. Resolves undefined when the wait
+   * elapses, the signal fires, or the session ends.
+   */
+  nextMessage(
+    chatId: string,
+    taskId: string,
+    options: NextMessageOptions = {},
+  ): Promise<ChatMessage | undefined> {
+    const chat = this.#chats.get(chatId);
+    const session = chat?.running;
+    if (chat === undefined || session === undefined || session.taskId !== taskId) {
+      return Promise.resolve(undefined);
+    }
+    const queued = chat.queue.shift();
+    if (queued !== undefined) {
+      session.lastMessageId = queued.messageId;
+      return Promise.resolve(queued);
+    }
+    if (options.signal?.aborted) return Promise.resolve(undefined);
+
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const settle = (message: ChatMessage | undefined) => {
+        if (session.waiter === waiter) session.waiter = undefined;
+        if (timer !== undefined) clearTimeout(timer);
+        options.signal?.removeEventListener("abort", onAbort);
+        resolve(message);
+      };
+      const waiter = settle;
+      const onAbort = () => settle(undefined);
+      // One waiter per session: a second wait supersedes the first.
+      session.waiter?.(undefined);
+      session.waiter = waiter;
+      options.signal?.addEventListener("abort", onAbort, { once: true });
+      if (options.timeoutMs !== undefined) {
+        timer = setTimeout(() => settle(undefined), options.timeoutMs);
+      }
+    });
+  }
+
+  // Kills the chat's running session, leaving the queue as it is. Returns whether
+  // there was one to kill.
+  stopSession(chatId: string): boolean {
+    const session = this.#chats.get(chatId)?.running;
+    if (session === undefined) return false;
+    session.stopped = true;
+    session.waiter?.(undefined);
+    session.terminal.kill("SIGTERM");
+    session.killTimer ??= setTimeout(
+      () => session.terminal.kill("SIGKILL"),
+      this.#options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS,
+    );
+    return true;
+  }
+
+  status(chatId: string): { running?: string; queued: number } {
+    const chat = this.#chats.get(chatId);
+    return { running: chat?.running?.taskId, queued: chat?.queue.length ?? 0 };
+  }
+
+  // The running session with this task id, if any.
+  session(taskId: string): RunningSession | undefined {
+    const run = this.#runs.get(taskId);
+    if (run === undefined || run.health.status !== "running") return undefined;
+    return { taskId, chatId: run.chatId, bot: run.bot.name, lastMessageId: run.lastMessageId };
+  }
+
+  has(taskId: string): boolean {
+    return this.#runs.has(taskId);
+  }
+
+  snapshot(): SessionHealth[] {
+    return [...this.#runs.values()].map(({ health, terminal }) => ({
+      ...health,
+      uptimeMs: terminal.startedAt === undefined ? undefined : Date.now() - terminal.startedAt,
+    }));
+  }
+
+  scrollback(taskId: string): readonly string[] {
+    return this.#existing(taskId).terminal.scrollback();
+  }
+
+  subscribe(taskId: string, listener: (chunk: string) => void): () => void {
+    return this.#existing(taskId).terminal.subscribe(listener);
+  }
+
+  input(taskId: string, data: string): void {
+    this.#existing(taskId).terminal.input(data);
+  }
+
+  resize(taskId: string, cols: number, rows: number): void {
+    this.#existing(taskId).terminal.resize(cols, rows);
+  }
+
+  #existing(taskId: string): Session {
+    const run = this.#runs.get(taskId);
+    if (!run) throw new Error(`No bot session "${taskId}".`);
+    return run;
+  }
+
+  #chat(chatId: string): ChatRuntime {
+    let chat = this.#chats.get(chatId);
+    if (chat === undefined) {
+      chat = { chatId, queue: [] };
+      this.#chats.set(chatId, chat);
+    }
+    return chat;
+  }
+
+  #sessionsOf(chat: ChatRuntime): string[] {
+    chat.sessions ??= this.#options.taskBoard
+      .all()
+      .filter(
+        (task) => task.taskType === BOT_SESSION_TASK_TYPE && task.input["chatId"] === chat.chatId,
+      )
+      .map((task) => task.taskId);
+    return chat.sessions;
+  }
+
+  // Marks the chat busy synchronously, so a message arriving during preparation
+  // queues rather than starting a second session.
+  #start(chat: ChatRuntime, message: ChatMessage): void {
+    if (!this.#started || this.#stopping || this.#pty === undefined) {
+      this.#warn(`Chat "${chat.chatId}": message ${message.messageId} arrived with no host to run it.`);
+      return;
+    }
+    const state = this.#options.chats.get(chat.chatId);
+    const bot = state === undefined ? undefined : this.#bots.get(state.bot);
+    if (state === undefined || bot === undefined) {
+      this.#warn(
+        `Chat "${chat.chatId}": no bot "${state?.bot ?? "?"}" is configured to answer message ${message.messageId}.`,
+      );
+      return;
+    }
+
+    const taskId = uuidv7();
+    const session: Session = {
+      taskId,
+      chatId: chat.chatId,
+      bot,
+      terminal: new PtyTerminal({ label: taskId, warn: this.#warn }),
+      health: { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "running" },
+      cwd: bot.cwd === undefined ? this.#options.projectRoot : resolve(this.#options.projectRoot, bot.cwd),
+      lastMessageId: message.messageId,
+      stopped: false,
+    };
+    chat.running = session;
+    this.#runs.set(taskId, session);
+    this.#notify();
+
+    const execution = this.#execute(chat, session, message)
+      .catch((err: unknown) => {
+        this.#warn(`Bot session "${taskId}" for chat "${chat.chatId}" failed: ${reason(err)}`);
+      })
+      .finally(() => {
+        if (chat.running === session) chat.running = undefined;
+        session.waiter?.(undefined);
+        if (session.killTimer !== undefined) clearTimeout(session.killTimer);
+        this.#inFlight.delete(execution);
+        this.#prune();
+        this.#notify();
+        this.#next(chat);
+      });
+    this.#inFlight.add(execution);
+  }
+
+  #next(chat: ChatRuntime): void {
+    if (this.#stopping || chat.running !== undefined) return;
+    const message = chat.queue.shift();
+    if (message !== undefined) this.#start(chat, message);
+  }
+
+  async #execute(chat: ChatRuntime, session: Session, message: ChatMessage): Promise<void> {
+    const { bot, taskId, chatId } = session;
+    const sessions = this.#sessionsOf(chat);
+    const shape = bot.reopen !== undefined && sessions.length > 0 ? bot.reopen : bot.command;
+    const botSession: BotSession = {
+      chatId,
+      taskId,
+      botName: bot.name,
+      prompt: renderBotPrompt(bot, chatId),
+      message,
+      sessions: [...sessions],
+      history: async () => [...(this.#options.chats.get(chatId)?.messages ?? [])],
+    };
+    const command = typeof shape === "function" ? await shape(botSession) : shape;
+    if (session.stopped || this.#stopping) {
+      this.#runs.delete(taskId);
+      return;
+    }
+
+    const lineage: DispatchMetadata = {
+      origin: botOrigin(bot.name),
+      correlationId: chatId,
+      causationId: this.#options.chats.eventIdOf(message.messageId),
+    };
+    await this.#options.sessionLog.dispatched(
+      {
+        taskId,
+        input: {
+          bot: bot.name,
+          chatId,
+          command,
+          ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),
+        },
+      },
+      lineage,
+    );
+    sessions.push(taskId);
+
+    const { recordOutput } = this.#options;
+    if (recordOutput !== undefined) {
+      session.terminal.subscribe((chunk) => recordOutput(taskId, chunk));
+    }
+
+    try {
+      await this.#options.sessionLog.claimed(taskId, lineage);
+    } catch (err) {
+      this.#finish(session, 1);
+      throw new Error(`Bot session "${taskId}" could not be claimed: ${reason(err)}`);
+    }
+
+    if (session.stopped) {
+      this.#finish(session, 1);
+      await this.#report(session, 1);
+      return;
+    }
+
+    let exited: Promise<number>;
+    try {
+      exited = session.terminal.spawn(this.#pty!, {
+        command,
+        cwd: session.cwd,
+        env: {
+          ...process.env,
+          STELIS_URL: this.#stelisUrl,
+          STELIS_TASK_ID: taskId,
+          STELIS_CHAT_ID: chatId,
+          STELIS_CORRELATION_ID: chatId,
+        } as Record<string, string>,
+      });
+    } catch (err) {
+      recordOutput?.(taskId, note(`bot session could not start: ${reason(err)}`));
+      this.#finish(session, 1);
+      await this.#report(session, 1, `The session could not start: ${reason(err)}`);
+      return;
+    }
+
+    const exitCode = await exited;
+    this.#finish(session, exitCode);
+    await this.#report(session, exitCode);
+  }
+
+  async #report(session: Session, exitCode: number, failure?: string): Promise<void> {
+    const { sessionLog } = this.#options;
+    try {
+      if (session.stopped) {
+        await sessionLog.failed(session.taskId, {
+          exitCode,
+          stopped: true,
+          reason: "The session was stopped.",
+        });
+      } else if (exitCode === 0 && failure === undefined) {
+        await sessionLog.succeeded(session.taskId, { exitCode });
+      } else {
+        await sessionLog.failed(
+          session.taskId,
+          failure === undefined ? { exitCode } : { exitCode, reason: failure },
+        );
+      }
+    } catch (err) {
+      this.#warn(`Bot session "${session.taskId}" could not record its outcome: ${reason(err)}`);
+    }
+  }
+
+  #finish(session: Session, exitCode: number): void {
+    if (session.health.status === "exited") return;
+    session.health.status = "exited";
+    session.health.exitCode = exitCode;
+    session.finishedAt = Date.now();
+    this.#options.recordOutput?.(session.taskId, note(`bot session exited with code ${exitCode}`));
+  }
+
+  #prune(): void {
+    const finished = [...this.#runs.values()]
+      .filter((run) => run.finishedAt !== undefined)
+      .sort((a, b) => a.finishedAt! - b.finishedAt!);
+    let excess = finished.length - (this.#options.maxFinishedRuns ?? DEFAULT_MAX_FINISHED);
+    for (const run of finished) {
+      if (excess <= 0) break;
+      this.#runs.delete(run.taskId);
+      excess -= 1;
+    }
+  }
+}
+
+function note(text: string): string {
+  return `\x1b[2m[stelis] ${text}\x1b[0m\r\n`;
+}
+
+function reason(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

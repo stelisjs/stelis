@@ -529,12 +529,17 @@ describe("POST /api/commands", () => {
     await expect
       .poll(async () => (await history()).find((e) => e.type === "Counted"))
       .toMatchObject({ payload: { n: 5 }, causationId: sent.id, correlationId: sent.correlationId });
+    // The workflow records its end after the event, so wait for it before reading.
+    await expect
+      .poll(async () => (await history()).some((e) => e.type === "stelis.WorkflowSucceeded"))
+      .toBe(true);
 
     // Events-only reads leave the command out; asking for both puts it first.
     expect((await history()).some((e) => e.id === sent.id)).toBe(false);
     const both: Envelope[] = [];
     for await (const e of log.read({ kinds: ["event", "command"] })) both.push(e);
-    expect(both.map((e) => e.type)).toEqual(["Summarize", "Counted"]);
+    // The workflow records its own end after the event it emitted.
+    expect(both.map((e) => e.type)).toEqual(["Summarize", "Counted", "stelis.WorkflowSucceeded"]);
   });
 
   test("refuses an unknown command, a reserved name, a bad payload and an array", async () => {
@@ -621,9 +626,10 @@ describe("POST /api/commands", () => {
 describe("GET /api/events", () => {
   test("?kinds= selects commands, and refuses anything else", async () => {
     await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
+    // The workflow emits a count and then records its end, so two events follow.
     await expect
       .poll(async () => (await history()).length)
-      .toBe(1);
+      .toBe(2);
 
     const only = await fetch(`${base}/api/events?kinds=command`);
     expect(((await only.json()) as { events: Envelope[] }).events.map((e) => e.type)).toEqual([
@@ -633,6 +639,7 @@ describe("GET /api/events", () => {
     expect(((await both.json()) as { events: Envelope[] }).events.map((e) => e.type)).toEqual([
       "Summarize",
       "Counted",
+      "stelis.WorkflowSucceeded",
     ]);
     const bad = await fetch(`${base}/api/events?kinds=thing`);
     expect(bad.status).toBe(400);
@@ -863,9 +870,10 @@ describe("GET /api/tasks/:id/logs", () => {
 describe("GET /api/events/stream", () => {
   test("carries commands only when ?kinds= asks for them", async () => {
     await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
+    // A count, then the workflow's own recorded end.
     await expect
       .poll(async () => (await history()).length)
-      .toBe(1);
+      .toBe(2);
 
     const controller = new AbortController();
     openStreams.push(controller);

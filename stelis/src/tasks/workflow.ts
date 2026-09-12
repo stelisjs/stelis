@@ -86,6 +86,10 @@ export type Fold = <State>(
   options?: FoldOptions,
 ) => Promise<State>;
 
+// What a handler may return: a JSON object, recorded in `stelis.WorkflowSucceeded`
+// as the instance's result for whoever waits on it.
+export type WorkflowResult = Record<string, unknown>;
+
 export interface WorkflowContext<
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 > extends HandlerContext<Tasks> {
@@ -106,14 +110,14 @@ export interface WorkflowSpec<
   handler: (
     event: Envelope<z.infer<Trigger["schema"]>>,
     ctx: WorkflowContext<Tasks>,
-  ) => Promise<void>;
+  ) => Promise<void | WorkflowResult>;
 }
 
 export interface WorkflowDef {
   readonly name: string;
   readonly trigger: TriggerDef;
   readonly maxConcurrent?: number;
-  readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void>;
+  readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void | WorkflowResult>;
 }
 
 /**

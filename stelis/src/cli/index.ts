@@ -5,11 +5,14 @@
 import { Command } from "commander";
 import { answer, type AnswerOptions } from "./answer.js";
 import { ask, type AskOptions } from "./ask.js";
+import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from "./chat.js";
 import { claim, type ClaimOptions } from "./claim.js";
 import { complete, type CompleteOptions } from "./complete.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
 import { events, type EventsOptions } from "./events.js";
 import { logs, type LogsOptions } from "./logs.js";
+import { run, type RunOptions } from "./run.js";
+import { say, type SayOptions } from "./say.js";
 import { start } from "./start.js";
 import { task, type TaskOptions } from "./task.js";
 import { tasks, type TasksOptions } from "./tasks.js";
@@ -154,11 +157,59 @@ program
 
 program
   .command("wait")
-  .description("resume waiting for an ask's answers, without asking again")
-  .usage("<ask-id>")
-  .argument("[ask-id]", "the ask to wait on, or any task id in fact")
+  .description("resume waiting for an ask's answers, or for a tool's workflow to end")
+  .usage("<ask-id | workflow-id>")
+  .argument("[id]", "the ask or workflow instance to wait on, or any task id in fact")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (askId: string | undefined, options: WaitOptions) => await wait(askId, options));
+  .action(async (id: string | undefined, options: WaitOptions) => await wait(id, options));
+
+const chatCommand = program
+  .command("chat")
+  .description("talk to a bot: stdin lines in, the bot's replies out")
+  .usage("<bot> [--chat <id>] [--stop]")
+  .argument("[bot]", "the bot to open a chat with")
+  .option("--chat <id>", "continue this chat instead of opening one")
+  .option("--stop", "kill the chat's running session and exit")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (bot: string | undefined, options: ChatOptions) => await chat(bot, options));
+
+chatCommand
+  .command("history")
+  .description("print a chat, oldest first")
+  .usage("<chat-id>")
+  .argument("[chat-id]", "the chat to print")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (chatId: string | undefined, options: { server?: string }) => await chatHistory(chatId, options));
+
+program
+  .command("chats")
+  .description("list chats and their status")
+  .usage("[--bot <name>]")
+  .option("--bot <name>", "only this bot's chats")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (options: ChatsOptions) => await chats(options));
+
+program
+  .command("say")
+  .description("from a bot session: send a message into its chat; --wait prints the next one")
+  .usage('[--chat <id>] [--wait] "text"')
+  .argument("[text]", "the message")
+  .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
+  .option("--task <id>", "the session (default: STELIS_TASK_ID)")
+  .option("--wait", "block until the user's next message arrives, and print it")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (text: string | undefined, options: SayOptions) => await say(text, options));
+
+program
+  .command("run")
+  .description("from a bot session: start a tool workflow and print its workflow id")
+  .usage("<workflow> --input '{\"…\": \"…\"}'")
+  .argument("[workflow]", "the tool's workflow name")
+  .option("--input <json>", "the command's payload, as a JSON object")
+  .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
+  .option("--task <id>", "the session (default: STELIS_TASK_ID)")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (workflow: string | undefined, options: RunOptions) => await run(workflow, options));
 
 for (const kind of ["success", "fail"] as const) {
   program

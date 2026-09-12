@@ -5,6 +5,7 @@ import { z } from "zod";
 import { event } from "../../event-store/event.js";
 import { task } from "../../tasks/task.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../index.js";
+import { subscriptionsForConnector } from "../config.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -61,6 +62,43 @@ describe("loadConfig", () => {
   test("rejects conflicting definitions under one subscription ID", async () => {
     await expect(loadConfig(fixture("connector-conflict"))).rejects.toThrow(
       /Subscription "requests".*conflicting definitions/,
+    );
+  });
+
+  test("loads bots, registering their connections as connector subscriptions", async () => {
+    const loaded = await loadConfig(fixture("bot-valid"));
+    const fixtureModule = await import("../../../test/fixtures/bot-valid/config.ts");
+
+    expect(loaded.config.bots).toEqual([fixtureModule.helper]);
+    expect(loaded.events.get(fixtureModule.inbox.name)).toBe(fixtureModule.inbox);
+    expect(subscriptionsForConnector(loaded.config, fixtureModule.discord)).toEqual([fixtureModule.inbox]);
+  });
+
+  test("rejects two bots sharing a name", async () => {
+    await expect(loadConfig(fixture("bot-duplicate"))).rejects.toThrow(/Bot "helper".*defined twice/);
+  });
+
+  test("rejects a bot tool whose workflow is triggered by an event", async () => {
+    await expect(loadConfig(fixture("bot-tool-event-trigger"))).rejects.toThrow(
+      /tool "onTick", whose trigger "Ticked" is an event/,
+    );
+  });
+
+  test("rejects a bot tool that is not in `workflows`", async () => {
+    await expect(loadConfig(fixture("bot-tool-undeclared"))).rejects.toThrow(
+      /tool "rebaseFlow", which is not in `workflows`/,
+    );
+  });
+
+  test("rejects a bot connection whose connector is not declared", async () => {
+    await expect(loadConfig(fixture("bot-connection-missing"))).rejects.toThrow(
+      /Bot "helper".*uses connector "team".*not in `connectors`/,
+    );
+  });
+
+  test("rejects a bot named like a task type", async () => {
+    await expect(loadConfig(fixture("bot-name-collision"))).rejects.toThrow(
+      /Bot "helper".*shares its name with a task type or cron key/,
     );
   });
 

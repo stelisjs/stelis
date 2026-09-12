@@ -131,8 +131,8 @@ _Avoid_: instructions, template
 
 **System task**:
 A Task the framework defines and registers itself, under the reserved `stelis.*`
-namespace, and that a user never declares in config. The Ask and the Workflow Step are
-the two today.
+namespace, and that a user never declares in config. The Ask, the Workflow Step and the Bot
+session are the three today.
 _Avoid_: internal task, meta task
 
 **Ask**:
@@ -217,6 +217,33 @@ Declares no contract of its own: empty input, no Prompt, no Outcome events beyon
 lifecycle System events. The one place stelis dispatches on its own clock. A tick landing
 mid-run is skipped, never queued.
 _Avoid_: cron job, scheduled task, feeder
+
+**Bot**:
+A config-declared chat participant (`bots`): a persona, the shell command that runs its
+session, the Workflows it may trigger as Tools, and the Discord Connections it listens on.
+Stelis renders the session's prompt and hosts the process; the core knows nothing about what
+runs inside, the way it knows nothing about a Step's command.
+_Avoid_: agent, assistant
+
+**Chat**:
+The conversation between a sender and a Bot, identified by a server-minted id or by the
+Discord channel it happens in. A fold over `stelis.ChatOpened`,
+`stelis.ChatMessageReceived` and `stelis.ChatMessageSent`, so every message in both
+directions is on the Log and the timeline shows it unchanged.
+_Avoid_: conversation, thread
+
+**Bot session**:
+One Run of the reserved `stelis.bot.session` task, claimed under `bot:<name>` with the Chat
+id as correlation and the triggering message as causation. One at a time per Chat: a message
+arriving while one runs is queued in memory in Log order, or handed to a session waiting on
+`stelis say --wait`. Its exit code is its Outcome.
+_Avoid_: agent session (when a Bot's is meant)
+
+**Tool**:
+A Workflow with a Command Trigger that a Bot may start: the Bot sends the Command with input
+its schema validates and waits on the instance's durable Outcome. A Workflow triggered by an
+Event cannot be a Tool, and the loader rejects one.
+_Avoid_: function, skill
 
 **Task log**:
 Everything a Run wrote, recorded in Postgres as it was written. Diagnostics rather than

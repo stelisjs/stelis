@@ -141,6 +141,79 @@ export const connectorEvents = {
   ConnectorConversationDiscovered,
 } as const;
 
+// A chat's transport: the API alone, or the Discord channel the chat happens in.
+const chatChannel = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("api") }),
+  z.object({ kind: z.literal("discord"), connectionId: z.string(), channelId: z.string() }),
+]);
+
+export type ChatChannel = z.infer<typeof chatChannel>;
+
+const chatAuthor = z.object({ id: z.string(), name: z.string().optional() });
+
+export const ChatOpened = systemEvent(
+  "stelis.ChatOpened",
+  z.object({ chatId: z.string(), bot: z.string(), channel: chatChannel }),
+);
+
+export const ChatMessageReceived = systemEvent(
+  "stelis.ChatMessageReceived",
+  z.object({
+    chatId: z.string(),
+    messageId: z.string(),
+    content: z.string(),
+    author: chatAuthor.optional(),
+  }),
+);
+
+export const ChatMessageSent = systemEvent(
+  "stelis.ChatMessageSent",
+  z.object({ chatId: z.string(), messageId: z.string(), content: z.string() }),
+);
+
+export const chatEvents = { ChatOpened, ChatMessageReceived, ChatMessageSent } as const;
+
+// What the chat board folds, and the `types` filter for its rebuild.
+export const CHAT_EVENT_TYPES: readonly string[] = Object.values(chatEvents).map(
+  (def) => def.name,
+);
+
+// A bot session's outcome is its exit code, so both shapes are loose.
+export const BotSessionSucceeded = systemEvent(
+  "stelis.BotSessionSucceeded",
+  z.looseObject({ exitCode: z.number().optional() }),
+);
+
+export const BotSessionFailed = systemEvent(
+  "stelis.BotSessionFailed",
+  z.looseObject({
+    exitCode: z.number().optional(),
+    reason: z.string().optional(),
+    stopped: z.boolean().optional(),
+  }),
+);
+
+export const botSessionEvents = { BotSessionSucceeded, BotSessionFailed } as const;
+
+// How a workflow instance ended, durable so a caller can wait on it after the
+// instance itself is gone from memory. `result` is the handler's return value
+// when that is a JSON object.
+export const WorkflowSucceeded = systemEvent(
+  "stelis.WorkflowSucceeded",
+  z.object({
+    workflowId: z.string(),
+    name: z.string(),
+    result: z.record(z.string(), z.unknown()).optional(),
+  }),
+);
+
+export const WorkflowFailed = systemEvent(
+  "stelis.WorkflowFailed",
+  z.object({ workflowId: z.string(), name: z.string(), reason: z.string() }),
+);
+
+export const workflowEvents = { WorkflowSucceeded, WorkflowFailed } as const;
+
 // Every `stelis.*` event definition, keyed for the append registry. An append
 // resolves its type here and throws on a miss, so every system event belongs in
 // this aggregate, including each system task's outcome events.
@@ -150,4 +223,7 @@ export const stelisEvents = {
   ...workflowStepEvents,
   ...commandEvents,
   ...connectorEvents,
+  ...chatEvents,
+  ...botSessionEvents,
+  ...workflowEvents,
 } as const;
