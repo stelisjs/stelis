@@ -3,9 +3,28 @@ import { testLog } from "stelisjs/testing";
 import type { BotSession } from "stelisjs";
 import { LanguageChanged } from "../events/events.ts";
 import { cookbookBot } from "../bots/bots.ts";
+import { templateBot } from "../bots/template.ts";
 
 const log = testLog();
 afterEach(() => vi.unstubAllGlobals());
+
+test("ProgrammerBot keeps English on first and later turns without reading the saved language", async () => {
+  const fetch = vi.fn(async () => Response.json({ events: [log(LanguageChanged.create({ language: "hr" }))] }));
+  vi.stubGlobal("fetch", fetch);
+  const session: BotSession = {
+    chatId: "chat", taskId: "first", botName: templateBot.name, stelisUrl: "http://localhost:43210",
+    prompt: templateBot.persona!, message: { chatId: "chat", messageId: "m", from: "user", content: "Dodaj pretraživanje", at: "2026-09-13T00:00:00Z" },
+    sessions: [], history: async () => [],
+  };
+  for (const turn of [session, { ...session, taskId: "next", sessions: ["first"] }]) {
+    const shape = turn.sessions.length ? templateBot.reopen ?? templateBot.command : templateBot.command;
+    const command = typeof shape === "function" ? await shape(turn) : shape;
+    expect(command).toContain("Always communicate in English, regardless of the cookbook language.");
+    expect(command).not.toContain("Saved language code:");
+    expect(command).not.toContain("use that newer value");
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 test.each([cookbookBot])("$name reads the latest saved language before each generated prompt", async bot => {
   const fetch = vi.fn()

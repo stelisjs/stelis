@@ -8,7 +8,7 @@ import type { Envelope } from "stelisjs/events";
 import { AddRecipe, EditRecipe, WorkflowStatus, ChangeLanguage, ScanRecipe, UpdatePantry } from "../commands/commands.ts";
 import { LanguageChanged, RecipeSaved } from "../events/events.ts";
 import { Recipe } from "../events/schema.ts";
-import { cookbook, ingredientCatalog, initial } from "../events/projection.ts";
+import { cookbook, ingredientCatalog, initial, pantryToggle } from "../events/projection.ts";
 import { changeLanguage, scanRecipe, updatePantry } from "../workflows/tools.ts";
 import { addRecipe, editRecipe } from "../workflows/recipes.ts";
 import { workflowStatus } from "../workflows/status.ts";
@@ -137,6 +137,16 @@ describe("pantry and language", () => {
     expect(events.reduce(cookbook, initial).pantry).toContainEqual(salt);
     scanned = await scanRecipe.handler(log(ScanRecipe.create({ recipeId })), context);
     expect(scanned!.ingredients).toMatchObject([{ available: false }, { available: false }]);
+  });
+  test("toggles pantry stock from the ingredient index, preserving quantity and location", () => {
+    const salt = { id: "salt", name: { en: "Salt" }, quantity: "1 kg", stock: "out" as const, location: "pantry" as const };
+    const state = { ...initial, pantry: [salt] };
+    expect(pantryToggle(state, { id: "salt", name: salt.name }, true)).toEqual({ ...salt, stock: "plenty" });
+    expect(pantryToggle(state, { id: "salt", name: salt.name }, false)).toEqual(salt);
+    expect(pantryToggle(state, { id: "pepper", name: { en: "Pepper" } }, true))
+      .toEqual({ id: "pepper", name: { en: "Pepper" }, quantity: "", location: "pantry", stock: "plenty" });
+    expect(pantryToggle(state, { id: "pepper", name: { en: "Pepper" } }, false))
+      .toEqual({ id: "pepper", name: { en: "Pepper" }, quantity: "", location: "pantry", stock: "out" });
   });
   test("defaults to English and restores language changes through event replay", async () => {
     const { log, events, context } = kitchen();

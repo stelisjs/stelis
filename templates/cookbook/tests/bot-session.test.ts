@@ -6,11 +6,12 @@ import { promisify } from "node:util";
 import { afterEach, expect, test, vi } from "vitest";
 import type { BotSession } from "stelisjs";
 import { cookbookBot } from "../bots/bots.ts";
+import { templateBot } from "../bots/template.ts";
 
 const run = promisify(execFile);
 afterEach(() => vi.unstubAllGlobals());
 
-test("recovers from a first launch without a Claude session and retains the chat on later turns", async () => {
+test.each([cookbookBot, templateBot])("$name recovers from a first launch without a Claude session and retains the chat on later turns", async bot => {
   const directory = await mkdtemp(join(tmpdir(), "cookbook-bot-"));
   try {
     // A failed first launch leaves no Claude conversation to resume.
@@ -27,11 +28,11 @@ console.log(JSON.stringify(args));
     const firstMessage = { chatId: "chat", messageId: "m1", from: "user" as const,
       content: "Add my grandmother's soup", at: "2026-09-13T00:00:00Z" };
     const session: BotSession = {
-      chatId: "chat", taskId: "first", botName: cookbookBot.name, stelisUrl: "http://localhost:1234",
-      prompt: cookbookBot.persona!, message: firstMessage, sessions: [], history: async () => [firstMessage],
+      chatId: "chat", taskId: "first", botName: bot.name, stelisUrl: "http://localhost:1234",
+      prompt: bot.persona!, message: firstMessage, sessions: [], history: async () => [firstMessage],
     };
     const launch = async (turn: BotSession, fail = false) => {
-      const shape = turn.sessions.length ? cookbookBot.reopen ?? cookbookBot.command : cookbookBot.command;
+      const shape = turn.sessions.length ? bot.reopen ?? bot.command : bot.command;
       const command = typeof shape === "function" ? await shape(turn) : shape;
       const { stdout } = await run("/bin/sh", ["-c", command], {
         cwd: directory,
@@ -45,7 +46,7 @@ console.log(JSON.stringify(args));
     const second = await launch({ ...session, taskId: "second", sessions: ["first"], message: retry,
       history: async () => [firstMessage, retry, queued] });
     expect(second[second.indexOf("--session-id") + 1]).toBe("second");
-    const prompt = second[second.indexOf("-p") + 1]!;
+    const prompt = second.at(-1)!;
     expect(prompt).toContain(firstMessage.content);
     expect(prompt.split(retry.content)).toHaveLength(2);
     expect(prompt).not.toContain(queued.content);
@@ -55,7 +56,7 @@ console.log(JSON.stringify(args));
     const third = await launch({ ...session, taskId: "third", sessions: ["first", "second"], message: answer,
       history: async () => [firstMessage, retry, reply, answer] });
     expect(third[third.indexOf("--session-id") + 1]).toBe("third");
-    expect(third[third.indexOf("-p") + 1]).toContain(reply.content);
+    expect(third.at(-1)).toContain(reply.content);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -13,7 +13,7 @@ interface Activity {
   reason?: string;
   result?: Record<string, unknown>;
 }
-const isCookbookWorkflow = (name: string) => ["addRecipe", "editRecipe", "scanRecipe", "updatePantry"].includes(name);
+const isCookbookWorkflow = (name: string) => ["addRecipe", "editRecipe", "scanRecipe", "updatePantry", "changeTemplate"].includes(name);
 
 // Unfinished is deliberately not "running": only stelis_wait knows whether an
 // instance is still live or was abandoned by a restart. The task ID exposes Asks.

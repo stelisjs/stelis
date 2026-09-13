@@ -4,6 +4,8 @@ import * as commands from "./commands/commands.ts";
 import { addRecipe, editRecipe } from "./workflows/recipes.ts";
 import { workflowStatus } from "./workflows/status.ts";
 import { cookbookBot } from "./bots/bots.ts";
+import { templateBot } from "./bots/template.ts";
+import { changeTemplate } from "./workflows/template.ts";
 import { changeLanguage, readCookbook, scanRecipe, updatePantry } from "./workflows/tools.ts";
 
 export default {
@@ -11,8 +13,8 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events, commands,
   handlers: [changeLanguage],
-  workflows: [readCookbook, addRecipe, editRecipe, workflowStatus, scanRecipe, updatePantry],
-  bots: [cookbookBot],
+  workflows: [readCookbook, addRecipe, editRecipe, workflowStatus, scanRecipe, updatePantry, changeTemplate],
+  bots: [cookbookBot, templateBot],
   emitFromUi: false,
   ui: [
     { port: 1235, entrypoint: "stelisjs/dashboard" },

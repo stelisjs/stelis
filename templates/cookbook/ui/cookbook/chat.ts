@@ -2,16 +2,25 @@ import {
   ChatOpened, ChatMessageReceived, ChatMessageSent, TaskDispatched, TaskSucceeded,
   TaskFailed, WorkflowFailed, WorkflowSucceeded, BOT_SESSION_TASK_TYPE, type Envelope,
 } from "stelisjs/react";
+import { botConfig, templateBotConfig } from "../../bots/config.ts";
 
-export const BOT = "cookbook";
+export const BOT = botConfig.name;
 export interface Entry { id: string; from: "user" | "bot" | "system"; text: string; status?: "failed" | "toolFailed" | "saved" }
 export interface Conversation { chatId?: string; entries: Entry[]; running: string[] }
 export const initialChat: Conversation = { entries: [], running: [] };
 
 export function chat(state: Conversation, event: Envelope): Conversation {
+  return botChat(BOT, state, event);
+}
+
+export function templateChat(state: Conversation, event: Envelope): Conversation {
+  return botChat(templateBotConfig.name, state, event);
+}
+
+function botChat(bot: string, state: Conversation, event: Envelope): Conversation {
   if (ChatOpened.is(event)) {
     // The book keeps its first API conversation, both live and on replay.
-    if (state.chatId || event.payload.bot !== BOT || event.payload.channel.kind !== "api") return state;
+    if (state.chatId || event.payload.bot !== bot || event.payload.channel.kind !== "api") return state;
     return { chatId: event.payload.chatId, entries: [], running: [] };
   }
   if (!state.chatId) return state;

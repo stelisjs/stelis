@@ -2,9 +2,9 @@ import type { Language, Text } from "../../events/schema.ts";
 
 const en = {
   title: "The Cookbook", personal: "A personal recipe collection", cover: "Cover", contents: "Contents",
-  index: "Ingredient index", assistant: "Cookbook assistant", assistantHelp: "Add or edit a recipe, tell me what you have, or ask what you can cook.", language: "Language",
+  index: "Ingredient index", assistantHelp: "Add or edit a recipe, tell me what you have, or ask what you can cook.", language: "Language",
   previous: "Previous spread", next: "Next spread", loading: "Loading cookbook…", pages: "Pages",
-  first: "Your first issue starts here.", add: "Add a recipe", inIssue: "In this issue", empty: "No recipes yet. Send your first recipe to the cookbook assistant.",
+  first: "Your first issue starts here.", add: "Add a recipe", inIssue: "In this issue", empty: "No recipes yet. Send your first recipe in chat.",
   colophon: "From your kitchen", how: "A book you cook from.",
   about: "Keep the recipes you return to, with ingredients on one page and the method beside them.",
   recipeHelp: "Paste a recipe, share a link, or describe an edit. Your assistant will write it into the book.",
@@ -19,6 +19,7 @@ const en = {
   unread: "unread", close: "Close", send: "Send", message: "Message", you: "You", thinking: "Working…", ready: "Ready",
   failed: "The bot could not finish. Send a message to try again.", toolFailed: "The requested change failed. Ask the bot to retry.",
   saved: "Done", sendFailed: "Could not send. Your message is still here; try again.", languageFailed: "Could not save the language. Try again.",
+  pantryUpdateFailed: "Could not update the pantry. Try again.",
   scanPrompt: "Check the ingredients for this recipe against my pantry and tell me what is missing:",
   editPrompt: "I want to edit this recipe:", search: "Find an ingredient", noMatch: "No matching ingredients.",
   imagePrevious: "Previous image", imageNext: "Next image", recipeCount: "recipes", recipeSingular: "recipe",
@@ -26,9 +27,9 @@ const en = {
 };
 const hr: typeof en = {
   title: "Kuharica", personal: "Osobna zbirka recepata", cover: "Naslovnica", contents: "Sadržaj",
-  index: "Popis sastojaka", assistant: "Pomoćnik u kuhinji", assistantHelp: "Dodajte ili uredite recept, recite što imate ili pitajte što možete skuhati.", language: "Jezik",
+  index: "Popis sastojaka", assistantHelp: "Dodajte ili uredite recept, recite što imate ili pitajte što možete skuhati.", language: "Jezik",
   previous: "Prethodne stranice", next: "Sljedeće stranice", loading: "Učitavanje kuharice…", pages: "Stranice",
-  first: "Vaše prvo izdanje počinje ovdje.", add: "Dodaj recept", inIssue: "U ovom izdanju", empty: "Još nema recepata. Pošaljite prvi recept pomoćniku.",
+  first: "Vaše prvo izdanje počinje ovdje.", add: "Dodaj recept", inIssue: "U ovom izdanju", empty: "Još nema recepata. Pošaljite prvi recept u razgovoru.",
   colophon: "Iz vaše kuhinje", how: "Knjiga iz koje kuhate.",
   about: "Sačuvajte recepte kojima se vraćate, sa sastojcima i pripremom na susjednim stranicama.",
   recipeHelp: "Zalijepite recept, podijelite poveznicu ili opišite izmjenu. Pomoćnik upisat će ga u knjigu.",
@@ -43,6 +44,7 @@ const hr: typeof en = {
   unread: "nepročitano", close: "Zatvori", send: "Pošalji", message: "Poruka", you: "Vi", thinking: "Radim…", ready: "Spremno",
   failed: "Bot nije uspio dovršiti zadatak. Pošaljite poruku za ponovni pokušaj.", toolFailed: "Tražena promjena nije uspjela. Zatražite ponovni pokušaj.",
   saved: "Gotovo", sendFailed: "Slanje nije uspjelo. Poruka je sačuvana; pokušajte ponovno.", languageFailed: "Spremanje jezika nije uspjelo. Pokušajte ponovno.",
+  pantryUpdateFailed: "Ažuriranje zaliha nije uspjelo. Pokušajte ponovno.",
   scanPrompt: "Usporedi sastojke ovog recepta s mojim zalihama i reci mi što nedostaje:",
   editPrompt: "Želim urediti ovaj recept:", search: "Pronađi sastojak", noMatch: "Nema odgovarajućih sastojaka.",
   imagePrevious: "Prethodna slika", imageNext: "Sljedeća slika", recipeCount: "recepata", recipeSingular: "recept",

@@ -1,7 +1,7 @@
 # {{name}}
 
 A cookbook with the personalmagazine book design: a cover, contents, facing recipe
-pages, and a pantry drawer. One cookbook assistant connects you to recipe and ingredient workflows. There is no editor desk.
+pages, and a pantry drawer. Guesteau connects you to recipe and ingredient workflows. There is no editor desk.
 
 ## Run
 
@@ -19,12 +19,37 @@ pnpm start
 - API and MCP: http://localhost:1234
 
 Use `DATABASE_URL` for an existing database. Use a separate database for each
-project. Bot commands live in `bots/bots.ts`; recipe worker sessions and their model
-live in `workflows/recipeAgent.ts`.
+project. Set the bot's name and avatar in `bots/config.ts`; registration and UI use the name unchanged in every language.
+Bot commands live in `bots/bots.ts`; recipe worker sessions and their model
+live in `workflows/recipeAgent.ts`. `bots/template.ts` declares ProgrammerBot;
+its coding worker and verification step live in `workflows/template.ts`.
+
+## Change the template
+
+Open the bot picker and choose **ProgrammerBot** to request changes to the
+cookbook's design, features, workflows, bot instructions, tests or documentation.
+For example, ask it to add recipe search or change the book layout. You can also
+open its chat with `pnpm exec stelis chat "ProgrammerBot"`.
+
+The bot starts `changeTemplate` with your request. A separate Claude coding worker
+reads and edits this local cookbook project's source files, preserving existing edits
+and saved event compatibility. It can ask questions through the same chat. The
+workflow then runs TypeScript checking and the test suite before reporting success,
+with a summary, changed files and any required server restart. Changes run one at a time.
+
+This workflow edits files in place. A failed check or interrupted worker can leave
+partial edits; the bot reports the failure and can help retry from the current files.
+It does not commit, publish or restart the server. Restart it yourself when the result
+requires it. In a generated project, changes affect that project, not the installed
+Stelis package or other copies of the template.
+
+ProgrammerBot and Guesteau have separate conversations in the picker. Use
+Guesteau for recipe and pantry content. ProgrammerBot always uses English for its
+chat interface, replies and coding worker reports, regardless of the cookbook language.
 
 ## Use the book
 
-Open the cookbook assistant to paste a recipe or share a recipe URL. It can add recipes,
+Open Guesteau to paste a recipe or share a recipe URL. It can add recipes,
 translate them, and edit existing ones. Open the assistant while viewing a recipe,
 then choose **Edit this recipe** to include its title in the message. The message remains a draft until you send it.
 The assistant starts `addRecipe` or `editRecipe` with your request. Each workflow
@@ -53,11 +78,13 @@ It can check any saved recipe against the pantry, report missing ingredients, an
 suggest recipes or substitutions. It updates only the items you mention. An item
 being present does not guarantee you have enough for a recipe.
 
-The ingredient index lists saved recipe ingredients and pantry stock. Click a
-recipe there to open its pages. The pantry badge on an open recipe shows its
-available ingredient count. Recipe and pantry changes appear as their events arrive.
+The ingredient index lists saved recipe ingredients and pantry stock. Each entry
+has a checkbox for whether you currently have it; checking or unchecking it patches
+that ingredient's pantry stock and is saved immediately. Click a recipe there to
+open its pages. The pantry badge on an open recipe shows its available ingredient
+count. Recipe and pantry changes appear as their events arrive.
 The conversation is restored from the event log, including replies and failed sessions.
-The book keeps the first cookbook API chat on replay and while open. Creating another
+The book keeps the first API chat for each bot on replay and while open. Creating another
 chat through the CLI or API does not replace the book's conversation.
 Each assistant turn starts a new Claude session with earlier messages from the Stelis
 log and recovers workflow status through its tools. If a launch fails before Claude
@@ -71,10 +98,10 @@ English is the default. The English / Hrvatski buttons send `ChangeLanguage`, wh
 handler emits `LanguageChanged`. Replaying the event log restores the language.
 The preference belongs to this cookbook and is shared by browsers using its database.
 It is not stored in localStorage. Before launching each assistant turn, the
-command builder reads `LanguageChanged` events from the running server and inserts
+Guesteau command builder reads `LanguageChanged` events from the running server and inserts
 the latest language code into the prompt. With no language event, it uses the app's
 default. Recipe workflows fold the event store before preparing their worker prompts.
-Language instructions live in `prompts/language.ts`; personas do not name languages.
+Language instructions live in `prompts/language.ts`, including ProgrammerBot's fixed English instructions.
 An already-running assistant refreshes the setting through its status or cookbook reads.
 
 Interface strings live in `ui/cookbook/i18n.ts`. Recipe titles, ingredients, steps
@@ -93,10 +120,14 @@ buttons, then teach the recipe worker and assistant the new text field.
 - `workflows/recipes.ts` runs `addRecipe` and `editRecipe`. Only validated worker
   results are saved. Edits recheck the revision after the worker finishes.
 - `workflows/recipeAgent.ts` owns the recipe prompt, web access and result contract.
-- `workflows/status.ts` reconstructs recent recipe work for bot status reports.
+- `workflows/status.ts` reconstructs recent recipe and template work for bot status reports.
+- `workflows/template.ts` runs the coding worker and verifies template changes.
 - `workflows/tools.ts` handles cookbook reads, pantry updates and ingredient checks.
-- `bots/bots.ts` declares the single `cookbook` bot. It chooses workflows, relays
+- `prompts/workflow.ts` shares workflow recovery and question handling instructions across bots and workers.
+- `bots/config.ts` sets both bot names, Guesteau's chef avatar and ProgrammerBot's keyboard avatar. Names are shared with the UI and never translated.
+- `bots/bots.ts` declares Guesteau and the shared chat session command. Guesteau chooses workflows, relays
   worker questions and errors, and compares recipes with pantry stock when asked.
+- `bots/template.ts` declares ProgrammerBot and coordinates source changes.
 - `ui/cookbook/` renders the book, pantry and chat from the same log.
 
 The template has no demo data, upload service, Discord connector, scheduled tasks,

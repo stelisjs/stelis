@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useProjection, useStelisClient } from "stelisjs/react";
 import { ChangeLanguage } from "../../commands/commands.ts";
 import { cookbook, initial, scanRecipe } from "../../events/projection.ts";
 import type { Language } from "../../events/schema.ts";
 import { BookOpen } from "./BookOpen.tsx";
 import { Chat } from "./Chat.tsx";
-import { chat, initialChat } from "./chat.ts";
+import { chat, templateChat, initialChat } from "./chat.ts";
 import { Drawer } from "./Drawer.tsx";
 import { Pantry } from "./Pantry.tsx";
 import { dictionaries, text } from "./i18n.ts";
@@ -15,6 +15,7 @@ import "./controls.css";
 export function App() {
   const { state, catchingUp } = useProjection(cookbook, initial);
   const { state: conversation, catchingUp: chatLoading } = useProjection(chat, initialChat);
+  const { state: templateConversation, catchingUp: templateChatLoading } = useProjection(templateChat, initialChat);
   const client = useStelisClient();
   const copy = dictionaries[state.language];
   const readPage = () => Number(/^#\/(\d+)$/.exec(window.location.hash)?.[1] ?? 0);
@@ -62,6 +63,7 @@ export function App() {
     finally { setSavingLanguage(false); }
   };
   const matches = recipe ? scanRecipe(state, recipe.recipe) : [];
+  const ready = matches.filter(item => item.available).length;
   return <div className="desk-surface">
     <nav className="toolbar" aria-label={copy.title}>
       <div className="toolbar-left"><button className="quiet" onClick={() => go(0)}>{copy.title}</button><span className="sep" />
@@ -74,15 +76,17 @@ export function App() {
         <span className="counter muted">{current + 1} / {count}</span><button className="turn-button" disabled={current === count - 1} aria-label={copy.next} onClick={() => go(current + 1)}>→</button></div>
     </nav>
     {languageError && <p className="toolbar-error" role="alert">{copy.languageFailed}</p>}
-    {catchingUp ? <p className="loading-book" role="status">{copy.loading}</p> : <BookOpen state={state} current={current} copy={copy} go={go} onOpen={openRecipe} onAdd={() => openChat()} />}
-    <div className="bot-dock">
-      {recipe && <button className="pantry-badge" aria-label={copy.recipeCheck} onClick={() => { setPantryTab("recipe"); setPanel("pantry"); }}>
-        <span>{copy.pantry}</span><strong>{matches.filter(item => item.available).length} / {matches.length}</strong></button>}
-    </div>
+    {catchingUp ? <p className="loading-book" role="status">{copy.loading}</p> : <div className={`book-area${recipe ? " with-pantry" : ""}`}>
+      <BookOpen state={state} current={current} copy={copy} go={go} onOpen={openRecipe} onAdd={() => openChat()} />
+      {recipe && <button className="pantry-badge" aria-label={copy.recipeCheck} title={copy.recipeCheck} onClick={() => { setPantryTab("recipe"); setPanel("pantry"); }}
+        style={{ "--ready": matches.length ? ready / matches.length : 0 } as CSSProperties}>
+        <span>{copy.pantry}</span><strong>{ready} / {matches.length}</strong></button>}
+    </div>}
     {panel === "pantry" && <Drawer title={copy.pantry} copy={copy} onClose={() => setPanel(undefined)}>
-      <Pantry initialTab={pantryTab} state={state} recipe={recipe} copy={copy} onOpen={openRecipe} onChat={check => openChat(check && context ? `${copy.scanPrompt} ${context}` : "")} />
+      <Pantry initialTab={pantryTab} state={state} recipe={recipe} copy={copy} onOpen={openRecipe} />
     </Drawer>}
-    <Chat recipeTitle={context} conversation={conversation} copy={copy} catchingUp={chatLoading || catchingUp}
+    <Chat recipeTitle={context} conversation={conversation} templateConversation={templateConversation}
+      copy={copy} catchingUp={chatLoading || templateChatLoading || catchingUp}
       open={panel === "chat"} onOpenChange={open => setPanel(open ? "chat" : undefined)}
       draft={draft} onDraftChange={setDraft} />
   </div>;

@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
 import { testLog } from "stelisjs/testing";
 import { BOT_SESSION_TASK_TYPE, ChatOpened, ChatMessageReceived, ChatMessageSent, TaskDispatched, TaskFailed, WorkflowFailed, WorkflowSucceeded, type Envelope } from "stelisjs/react";
-import { BOT, chat, initialChat } from "../ui/cookbook/chat.ts";
+import { BOT, chat, templateChat, initialChat } from "../ui/cookbook/chat.ts";
 import config from "../config.ts";
 import { cookbookBot } from "../bots/bots.ts";
+import { templateBot } from "../bots/template.ts";
 
 test("replays recipe and pantry messages in one conversation, ignoring unrelated chats", () => {
   const log = testLog();
@@ -24,13 +25,32 @@ test("replays recipe and pantry messages in one conversation, ignoring unrelated
   expect(result.running).toEqual([]);
 });
 
-test("configures one bot with recipe and ingredient workflows", () => {
-  expect(config.bots).toEqual([cookbookBot]);
+test("configures separate cookbook and template bots with registered workflows", () => {
+  expect(config.bots).toEqual([cookbookBot, templateBot]);
   expect(cookbookBot.name).toBe(BOT);
   expect(cookbookBot.tools.map(tool => tool.name)).toEqual([
     "workflowStatus", "readCookbook", "addRecipe", "editRecipe", "updatePantry", "scanRecipe",
   ]);
   for (const tool of cookbookBot.tools) expect(config.workflows).toContain(tool);
+  expect(templateBot.tools.map(tool => tool.name)).toEqual(["workflowStatus", "changeTemplate"]);
+  for (const tool of templateBot.tools) expect(config.workflows).toContain(tool);
+});
+
+test("restores each bot's first conversation and keeps messages and failures separate", () => {
+  const log = testLog();
+  const events = [
+    log(ChatOpened.create({ bot: templateBot.name, chatId: "template", channel: { kind: "api" } })),
+    log(ChatOpened.create({ bot: BOT, chatId: "book", channel: { kind: "api" } })),
+    log(ChatOpened.create({ bot: templateBot.name, chatId: "other", channel: { kind: "api" } })),
+    log(ChatMessageReceived.create({ chatId: "template", messageId: "t", content: "Add recipe search" })),
+    log(ChatMessageReceived.create({ chatId: "book", messageId: "b", content: "Add soup" })),
+    log(ChatMessageReceived.create({ chatId: "other", messageId: "o", content: "Other request" })),
+    log(WorkflowFailed.create({ workflowId: "change", name: "changeTemplate", reason: "Typecheck failed" }), { correlationId: "template" }),
+  ];
+  expect(events.reduce(chat, initialChat).entries.map(entry => entry.text)).toEqual(["Add soup"]);
+  const maintenance = events.reduce(templateChat, initialChat);
+  expect(maintenance.chatId).toBe("template");
+  expect(maintenance.entries.map(entry => entry.text)).toEqual(["Add recipe search", "Typecheck failed"]);
 });
 
 test("keeps the cookbook conversation when another API chat opens, including on replay", () => {

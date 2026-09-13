@@ -1,6 +1,6 @@
 import type { Envelope } from "stelisjs/events";
 import { LanguageChanged, PantryUpdated, RecipeSaved } from "./events.ts";
-import type { Language, PantryItem, Recipe } from "./schema.ts";
+import type { Language, PantryItem, Recipe, Text } from "./schema.ts";
 
 export interface SavedRecipe { recipeId: string; revision: number; recipe: Recipe; addedAt: string }
 export interface State { language: Language; recipes: SavedRecipe[]; pantry: PantryItem[] }
@@ -37,4 +37,14 @@ export function ingredientCatalog(state: State) {
     for (const { id, name } of recipe.ingredients) catalog.set(id, { id, name });
   }
   return [...catalog.values()];
+}
+
+// Preserves quantity and location when only the have/don't-have checkbox changes.
+export function pantryToggle(state: State, ingredient: { id: string; name: Text }, have: boolean): PantryItem {
+  const existing = state.pantry.find(item => item.id === ingredient.id);
+  return {
+    id: ingredient.id, name: ingredient.name,
+    quantity: existing?.quantity ?? "", location: existing?.location ?? "pantry",
+    stock: have ? "plenty" : "out",
+  };
 }

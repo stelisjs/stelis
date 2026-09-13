@@ -37,6 +37,16 @@ async function typeMessage(container: HTMLElement, value: string) {
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
+test("shows a configured avatar in the bot list and conversation header", async () => {
+  const container = await render({ open: true, bot: "Guesteau", avatar: "/chef.svg" });
+  const preview = container.querySelector(".stelis-chat-bot-row .stelis-chat-avatar img");
+  expect(preview?.getAttribute("src")).toBe("/chef.svg");
+  expect(preview?.getAttribute("alt")).toBe("");
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  expect(container.querySelector(".stelis-chat-header .stelis-chat-avatar img")?.getAttribute("src")).toBe("/chef.svg");
+  expect(container.querySelector(".stelis-chat-title strong")?.textContent).toBe("Guesteau");
+});
+
 test("opens the floating panel, remembers read replies, and opens a session terminal", async () => {
   const onWatch = vi.fn();
   const props = { chatId: "one", entries: [
@@ -47,6 +57,7 @@ test("opens the floating panel, remembers read replies, and opens a session term
   expect(container.querySelector("section")?.hidden).toBe(true);
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("1");
   await click(container.querySelector(".stelis-chat-launcher"));
+  expect(container.querySelector(".stelis-chat-avatar")?.textContent).toBe("NO");
   await click(container.querySelector(".stelis-chat-bot-row"));
   expect(container.querySelector('[role="log"]')?.textContent).toBe("HelloHi");
   expect(container.querySelector('[role="status"]')?.textContent).toBe("thinking…");

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useStelisClient } from "./provider.js";
+import { ChatActivity } from "./chat-activity.js";
 
 export interface ChatEntry {
   id: string;
@@ -13,6 +14,7 @@ export interface ChatLabels {
   idle: string;
   newChat: string;
   terminal: string;
+  closeTerminal: string;
   close: string;
   open: string;
   unread: string;
@@ -28,6 +30,7 @@ export interface ChatLabels {
 const defaultLabels: ChatLabels = {
   loading: "loading…", thinking: "thinking…", idle: "idle", newChat: "new chat",
   terminal: "terminal", close: "close chat", open: "open chat", unread: "unread",
+  closeTerminal: "close terminal",
   message: "Message the bot…", send: "send",
   bots: "Bots", back: "Back to bots", searchBots: "Search bots",
   noBots: "No bots available.", noMatches: "No bots found.",
@@ -40,12 +43,16 @@ export interface ChatBot {
   catchingUp: boolean;
   thinking?: boolean;
   title?: string;
+  /** Image URL for the bot list and conversation header. Defaults to initials. */
+  avatar?: string;
   emptyMessage?: string;
   labels?: Partial<ChatLabels>;
   /** Override chat creation for apps that reuse a shared conversation. */
   openChat?(): Promise<string>;
   allowNewChat?: boolean;
   onWatch?(): void;
+  /** Task doing this bot's work. Shows a terminal shortcut when its run is available. */
+  terminalTaskId?: string;
   /** A controlled draft lets app actions prepare a message. */
   draft?: string;
   onDraftChange?(draft: string): void;
@@ -159,9 +166,9 @@ interface BotChatProps extends ChatBot {
 
 // Keep each bot mounted while navigating so drafts and pending requests stay with it.
 function BotChat({
-  bot, chatId: projectedChatId, entries, catchingUp, thinking = false, title = bot,
+  bot, chatId: projectedChatId, entries, catchingUp, thinking = false, title = bot, avatar,
   emptyMessage = "Message the bot to start a conversation.", labels: overrides,
-  openChat: createChat, allowNewChat = true, onWatch,
+  openChat: createChat, allowNewChat = true, onWatch, terminalTaskId,
   draft: controlledDraft, onDraftChange, suggestions = [], sendError,
   readStoragePrefix = `stelis.chat.${bot}.read`,
   visible, showRow, onSelect, onBack, onClose, onUnreadChange,
@@ -248,7 +255,9 @@ function BotChat({
   };
 
   if (showRow) return <button className="stelis-chat-bot-row" onClick={onSelect}>
-    <span className="stelis-chat-avatar" aria-hidden="true">{title.trim().slice(0, 2).toLocaleUpperCase()}</span>
+    <span className="stelis-chat-avatar" aria-hidden="true">
+      {avatar ? <img src={avatar} alt="" /> : title.trim().slice(0, 2).toLocaleUpperCase()}
+    </span>
     <span className="stelis-chat-bot-summary">
       <strong>{title}</strong>
       <span className={thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"}>
@@ -264,6 +273,7 @@ function BotChat({
   return <>
     <header className="stelis-chat-header">
       <button className="stelis-chat-back" title={labels.back} aria-label={labels.back} onClick={onBack}>←</button>
+      {avatar ? <span className="stelis-chat-avatar" aria-hidden="true"><img src={avatar} alt="" /></span> : null}
       <span className={`stelis-chat-dot${thinking ? " thinking" : ""}`} />
       <div className="stelis-chat-title">
         <strong>{title}</strong>
@@ -310,13 +320,7 @@ function BotChat({
           {entry.text}
         </div>
       ))}
-      {thinking ? (
-        <div className="stelis-chat-bubble bot stelis-chat-typing" aria-label={labels.thinking}>
-          <span />
-          <span />
-          <span />
-        </div>
-      ) : null}
+      <ChatActivity thinking={thinking} taskId={terminalTaskId} onWatch={onWatch} labels={labels} />
     </div>
 
     {error !== undefined ? <p className="stelis-chat-error" role="alert">{sendError ?? error}</p> : null}
