@@ -2,8 +2,7 @@
 // carries it and the hook that reaches it. Its own module so a component can
 // take the client without importing the entrypoint that exports the component.
 //
-// Written with `createElement` rather than JSX, as the rest of this entrypoint
-// is: it compiles with the package and needs no JSX toolchain of its own.
+// Written with `createElement` so this provider needs no JSX transform.
 
 import {
   createContext,

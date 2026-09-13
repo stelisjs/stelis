@@ -96,6 +96,14 @@ test("resolves a package-shipped UI's imports through the package tree", async (
   expect(client, entry.body).toBeDefined();
   expect((await get(ports.package, client!)).status).toBe(200);
 
+  // Stylesheet subpaths must not be rewritten beneath `react/index.js` by
+  // the alias that pins the client to the running Stelis package.
+  const stylesheet = entry.body.match(/["']([^"']*dist\/react\/chat\.css[^"']*)["']/)?.[1];
+  expect(stylesheet, entry.body).toBeDefined();
+  const css = await get(ports.package, stylesheet!);
+  expect(css.status).toBe(200);
+  expect(css.body).toContain(".stelis-chat-panel");
+
   const react = entry.body.match(/["']([^"']*deps\/react\.js[^"']*)["']/)?.[1];
   expect(react, entry.body).toBeDefined();
   expect((await get(ports.package, react!)).status).toBe(200);

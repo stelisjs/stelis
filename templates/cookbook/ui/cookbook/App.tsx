@@ -78,11 +78,12 @@ export function App() {
     <div className="bot-dock">
       {recipe && <button className="pantry-badge" aria-label={copy.recipeCheck} onClick={() => { setPantryTab("recipe"); setPanel("pantry"); }}>
         <span>{copy.pantry}</span><strong>{matches.filter(item => item.available).length} / {matches.length}</strong></button>}
-      <button onClick={() => openChat()}>{copy.assistant}</button>
     </div>
-    {panel && <Drawer title={panel === "pantry" ? copy.pantry : copy.assistant} copy={copy} onClose={() => setPanel(undefined)}>
-      {panel === "pantry" ? <Pantry initialTab={pantryTab} state={state} recipe={recipe} copy={copy} onOpen={openRecipe} onChat={check => openChat(check && context ? `${copy.scanPrompt} ${context}` : "")} />
-        : <Chat recipeTitle={context} conversation={conversation} copy={copy} catchingUp={chatLoading || catchingUp} initialDraft={draft} />}
+    {panel === "pantry" && <Drawer title={copy.pantry} copy={copy} onClose={() => setPanel(undefined)}>
+      <Pantry initialTab={pantryTab} state={state} recipe={recipe} copy={copy} onOpen={openRecipe} onChat={check => openChat(check && context ? `${copy.scanPrompt} ${context}` : "")} />
     </Drawer>}
+    <Chat recipeTitle={context} conversation={conversation} copy={copy} catchingUp={chatLoading || catchingUp}
+      open={panel === "chat"} onOpenChange={open => setPanel(open ? "chat" : undefined)}
+      draft={draft} onDraftChange={setDraft} />
   </div>;
 }

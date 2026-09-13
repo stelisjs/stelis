@@ -92,7 +92,7 @@ names decides whether it can be bundled:
 | ------------------------ | ------------------- | ------------------------------------------------------------ |
 | `stelisjs`           | Node only           | the server, event store, config loader, `send` / `emit` / `readEvents` |
 | `stelisjs/events`    | anywhere            | `event()`, `command()`, `EventDef`, `CommandDef`, `Envelope`, the registries' own import |
-| `stelisjs/react`     | browser             | `useProjection`, `useStelis`, `SessionTerminal`, and the system event definitions a UI folds |
+| `stelisjs/react`     | browser             | `useProjection`, `useStelis`, `Chat`, `SessionTerminal`, and the system event definitions a UI folds |
 | `stelisjs/testing`   | anywhere            | `testLog()`, for folding a projection in a test               |
 | `stelisjs/connectors/discord` | Node only | Discord connection, source triggers, sending, and replies |
 | `stelisjs/dashboard` | browser             | the built-in UI, named as a `ui` entrypoint                   |
@@ -674,7 +674,22 @@ unauthenticated, so the tool list guides the model but does not enforce access c
 Out of scope for now: no dashboard chat tab and no chat hooks in `stelisjs/react`, so the HTTP
 API and `stelis chat` are the surfaces; one whole message per `say`, with no streaming; and
 Discord as the only connector, though another binds the same way once it exists. The `minimal`
-template's chat widget is a UI built on that HTTP surface and the chat events.
+and `cookbook` templates use `Chat` from `stelisjs/react` with
+`import "stelisjs/react/chat.css"`. Pass the bot name, projected `chatId` and
+`entries`, and `catchingUp` and `thinking` flags. The component renders the
+floating launcher and opens to a searchable bot list. Select a bot to read or
+send messages, and use the back button to return to the list. Each row shows the
+latest message or thinking status and its unread count; opening the list does not
+mark replies as read. Messages go through the provider's server.
+For multiple bots, pass `bots={[{ bot, chatId, entries, catchingUp, thinking }, ...]}`
+instead of the single bot props. Each bot keeps its own draft and chat id while
+navigating. Bot names must be unique within the list.
+Templates keep their own event reducers and conversation selection rules.
+`openChat` can override chat creation, and `allowNewChat={false}` hides the new
+chat action for an app that keeps one conversation. Controlled `open` and `draft`
+props, with `onOpenChange` and `onDraftChange`, let app actions prepare a message.
+For a single bot, an app action that opens with a nonempty controlled draft goes
+directly to its conversation. The launcher always opens the bot list.
 
 ### `prompt`
 

@@ -18,6 +18,9 @@ export type { StelisProviderProps } from "./provider.js";
 // session. A live PTY; a recorded log is text, which is what `plainText` below
 // is for. xterm loads with the first terminal mounted, so a UI that renders none
 // never pays for it.
+export { Chat } from "./chat.js";
+export type { ChatProps, ChatBot, ChatWidgetProps, ChatEntry, ChatLabels } from "./chat.js";
+
 export { SessionTerminal } from "./terminal.js";
 export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 

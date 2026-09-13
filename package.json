@@ -32,9 +32,12 @@
       "types": "./stelis/dist/connectors/discord.d.ts",
       "import": "./stelis/dist/connectors/discord.js"
     },
-    "./dashboard": "./stelis/dashboard/index.html"
+    "./dashboard": "./stelis/dashboard/index.html",
+    "./react/chat.css": "./stelis/dist/react/chat.css"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "files": [
     "stelis/dashboard/index.html",
     "stelis/dashboard/src",

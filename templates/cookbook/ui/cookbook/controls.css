@@ -1,11 +1,11 @@
-/* The reference's paper and ink continue through the chat and pantry drawer. */
+/* Pantry controls use the book's paper and ink. */
 :root { --success: #4b7d3f; --warning: #9b701c; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button:disabled, select:disabled { opacity: .45; cursor: default; }
 .language-select { color-scheme: dark; background: transparent; color: inherit; border: 1px solid rgb(255 255 255 / 20%); border-radius: 4px; padding: .35rem .6rem; font: inherit; }
 .toolbar-error, .loading-book { color: var(--paper); text-align: center; font-family: var(--sans); }
 .recipe-source { margin-top: 1rem; font: .65rem var(--sans); }
-.bot-dock { position: fixed; right: 1rem; bottom: 1rem; display: flex; align-items: center; gap: .5rem; z-index: 3; }
+.bot-dock { position: fixed; right: 90px; bottom: 20px; display: flex; align-items: center; gap: .5rem; z-index: 3; }
 .bot-dock > button { border: 1px solid var(--rule); border-radius: 3px; padding: .65rem .9rem; background: var(--paper); font: .75rem var(--sans); box-shadow: 0 8px 22px rgb(0 0 0 / 25%); }
 .bot-dock > button:hover { background: var(--paper-deep); }
 .bot-dock .pantry-badge { display: flex; flex-direction: column; gap: .15rem; border-radius: 50%; width: 4.2rem; height: 4.2rem; padding: .5rem; justify-content: center; font-size: .6rem; }
@@ -37,23 +37,9 @@ button:disabled, select:disabled { opacity: .45; cursor: default; }
 .stock-grid .out .thumb { opacity: .45; }
 .ingredient-index li { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; padding: .8rem 0; border-bottom: 1px dotted var(--rule); font-size: .85rem; }
 .ingredient-index button { text-align: left; }
-.ingredient-search, .chat-compose textarea { width: 100%; border: 1px solid var(--rule); border-radius: 3px; padding: .7rem; background: var(--paper-deep); color: var(--ink); font: .85rem/1.5 var(--sans); }
+.ingredient-search { width: 100%; border: 1px solid var(--rule); border-radius: 3px; padding: .7rem; background: var(--paper-deep); color: var(--ink); font: .85rem/1.5 var(--sans); }
 .drawer-footer { padding: 1rem 1.5rem; border-top: 1px solid var(--rule); }
 .action { background: var(--accent); color: var(--paper); border: 0; border-radius: 3px; padding: .65rem 1rem; font: .8rem var(--sans); }
 .action:hover:not(:disabled) { filter: brightness(.9); }
-.chat-messages { flex: 1; min-height: 0; overflow-y: auto; padding: .5rem 1.5rem; }
-.chat-bubble { width: fit-content; max-width: 95%; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper-deep); padding: .65rem .8rem; margin-bottom: .6rem; border-radius: 3px; font-size: .85rem; }
-.chat-bubble small { display: block; margin-bottom: .25rem; }
-.chat-bubble.user { margin-left: auto; border-left: 2px solid var(--accent); }
-.chat-bubble.system { background: none; color: var(--ink-soft); font-size: .75rem; }
-.chat-status, .drawer-error { margin: 0; padding: .5rem 1.5rem; font-size: .75rem; color: var(--ink-soft); }
-.drawer-error { color: var(--accent); }
-.chat-compose { display: flex; flex-direction: column; gap: .5rem; padding: .75rem 1.5rem 1.5rem; border-top: 1px solid var(--rule); }
-.chat-compose textarea { resize: vertical; max-height: 30dvh; }
-.chat-compose .action { align-self: flex-end; }
-@media (max-width: 600px) { .toolbar { grid-template-columns: 1fr; } .book { padding-bottom: 6rem; } .bot-dock { right: .5rem; left: .5rem; justify-content: flex-end; } .bot-dock > button { padding: .6rem; font-size: .7rem; } }
+@media (max-width: 600px) { .toolbar { grid-template-columns: 1fr; } .book { padding-bottom: 6rem; } .bot-dock { right: 90px; justify-content: flex-end; } .bot-dock > button { padding: .6rem; font-size: .7rem; } }
 @media (prefers-reduced-motion: reduce) { .book { animation: none; } }
-
-.workflow-reason { margin: .4rem 0 0; white-space: pre-wrap; }
-
-.chat-actions { display: flex; gap: 1rem; padding: 0 1.5rem 1rem; font-size: .8rem; }

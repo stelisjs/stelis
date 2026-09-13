@@ -1,0 +1,345 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useStelisClient } from "./provider.js";
+
+export interface ChatEntry {
+  id: string;
+  from: "user" | "bot" | "system";
+  text: string;
+}
+
+export interface ChatLabels {
+  loading: string;
+  thinking: string;
+  idle: string;
+  newChat: string;
+  terminal: string;
+  close: string;
+  open: string;
+  unread: string;
+  message: string;
+  send: string;
+  bots: string;
+  back: string;
+  searchBots: string;
+  noBots: string;
+  noMatches: string;
+}
+
+const defaultLabels: ChatLabels = {
+  loading: "loading…", thinking: "thinking…", idle: "idle", newChat: "new chat",
+  terminal: "terminal", close: "close chat", open: "open chat", unread: "unread",
+  message: "Message the bot…", send: "send",
+  bots: "Bots", back: "Back to bots", searchBots: "Search bots",
+  noBots: "No bots available.", noMatches: "No bots found.",
+};
+
+export interface ChatBot {
+  bot: string;
+  chatId?: string;
+  entries: readonly ChatEntry[];
+  catchingUp: boolean;
+  thinking?: boolean;
+  title?: string;
+  emptyMessage?: string;
+  labels?: Partial<ChatLabels>;
+  /** Override chat creation for apps that reuse a shared conversation. */
+  openChat?(): Promise<string>;
+  allowNewChat?: boolean;
+  onWatch?(): void;
+  /** A controlled draft lets app actions prepare a message. */
+  draft?: string;
+  onDraftChange?(draft: string): void;
+  suggestions?: readonly { label: string; content: string }[];
+  sendError?: string;
+  readStoragePrefix?: string;
+}
+
+export interface ChatWidgetProps {
+  open?: boolean;
+  onOpenChange?(open: boolean): void;
+  labels?: Partial<ChatLabels>;
+}
+
+/** Pass one bot's props directly, or supply a list with independent conversations. */
+export type ChatProps = ChatWidgetProps & (ChatBot | { bots: readonly ChatBot[] });
+
+/** Floating bot list and chat UI. Import `stelisjs/react/chat.css` alongside it. */
+export function Chat(props: ChatProps) {
+  const bots = "bots" in props ? props.bots : [props];
+  const labels = { ...defaultLabels, ...props.labels };
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = props.open ?? localOpen;
+  const [selected, setSelected] = useState<string>();
+  const active = bots.find(bot => bot.bot === selected);
+  const panel = useRef<HTMLElement>(null);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  const openedFromLauncher = useRef(false);
+  const [search, setSearch] = useState("");
+  const [unreadByBot, setUnreadByBot] = useState<Record<string, number>>({});
+  const reportUnread = useCallback((bot: string, unread: number) => {
+    setUnreadByBot(previous => previous[bot] === unread ? previous : { ...previous, [bot]: unread });
+  }, []);
+  const unread = bots.reduce((total, bot) => total + (unreadByBot[bot.bot] ?? 0), 0);
+  const setOpen = (value: boolean) => {
+    openedFromLauncher.current = value;
+    setLocalOpen(value);
+    props.onOpenChange?.(value);
+  };
+  useEffect(() => {
+    if (!open) {
+      setSelected(undefined);
+      setSearch("");
+    }
+  }, [open]);
+  // App actions such as "edit this recipe" open their prepared message directly.
+  const preparedBot = "bots" in props || !props.draft?.trim() ? undefined : props;
+  const preparedName = preparedBot?.bot;
+  const preparedDraft = preparedBot?.draft;
+  useEffect(() => {
+    if (open && preparedName !== undefined && !openedFromLauncher.current) setSelected(preparedName);
+    openedFromLauncher.current = false;
+  }, [open, preparedName, preparedDraft]);
+  useEffect(() => {
+    if (open) {
+      const target = panel.current?.querySelector<HTMLElement>(active === undefined ? "input" : "textarea")
+        ?? panel.current?.querySelector<HTMLElement>("button");
+      target?.focus();
+    } else if (wasOpen.current) {
+      launcher.current?.focus();
+    }
+    wasOpen.current = open;
+  }, [open, active?.bot]);
+
+  const query = search.trim().toLocaleLowerCase();
+  const matches = (bot: ChatBot) => `${bot.title ?? bot.bot} ${bot.bot}`.toLocaleLowerCase().includes(query);
+
+  return <>
+    <section ref={panel} className="stelis-chat-panel" aria-label={active?.title ?? active?.bot ?? labels.bots} hidden={!open}>
+      {active === undefined ? <>
+        <header className="stelis-chat-header stelis-chat-list-header">
+          <div className="stelis-chat-title"><strong>{labels.bots}</strong></div>
+          <button title={labels.close} aria-label={labels.close} onClick={() => setOpen(false)}>×</button>
+        </header>
+        {bots.length > 0 ? <div className="stelis-chat-search">
+          <input type="search" aria-label={labels.searchBots} placeholder={labels.searchBots}
+            value={search} onChange={event => setSearch(event.target.value)} />
+        </div> : null}
+      </> : null}
+      <div className={active === undefined ? "stelis-chat-bots" : "stelis-chat-conversation"}>
+        {bots.map(bot => <BotChat key={bot.bot} {...bot} labels={{ ...props.labels, ...bot.labels }}
+          visible={open && active?.bot === bot.bot} showRow={active === undefined && matches(bot)}
+          onSelect={() => setSelected(bot.bot)} onBack={() => setSelected(undefined)}
+          onClose={() => setOpen(false)} onUnreadChange={reportUnread} />)}
+        {active === undefined && !bots.some(matches) ? <p className="stelis-chat-empty" role="status">
+          {bots.length === 0 ? labels.noBots : labels.noMatches}
+        </p> : null}
+      </div>
+    </section>
+    <button ref={launcher} className="stelis-chat-launcher"
+      aria-label={open ? labels.close : `${labels.open}${unread > 0 ? `, ${unread} ${labels.unread}` : ""}`}
+      aria-expanded={open} onClick={() => setOpen(!open)}>
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true" focusable="false">
+        {/* Material Icons: FilterVintage. */}
+        <path d="M18.7 12.4c-.28-.16-.57-.29-.86-.4.29-.11.58-.24.86-.4 1.92-1.11 2.99-3.12 3-5.19-1.79-1.03-4.07-1.11-6 0-.28.16-.54.35-.78.54.05-.31.08-.63.08-.95 0-2.22-1.21-4.15-3-5.19C10.21 1.85 9 3.78 9 6c0 .32.03.64.08.95-.24-.2-.5-.39-.78-.55-1.92-1.11-4.2-1.03-6 0 0 2.07 1.07 4.08 3 5.19.28.16.57.29.86.4-.29.11-.58.24-.86.4-1.92 1.11-2.99 3.12-3 5.19 1.79 1.03 4.07 1.11 6 0 .28-.16.54-.35.78-.54-.05.32-.08.64-.08.96 0 2.22 1.21 4.15 3 5.19 1.79-1.04 3-2.97 3-5.19 0-.32-.03-.64-.08-.95q.36.3.78.54c1.92 1.11 4.2 1.03 6 0-.01-2.07-1.08-4.08-3-5.19M12 16c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4" />
+      </svg>
+      {!open && unread > 0 ? <span className="stelis-chat-badge">{unread > 99 ? "99+" : unread}</span> : null}
+    </button>
+  </>;
+}
+
+interface BotChatProps extends ChatBot {
+  visible: boolean;
+  showRow: boolean;
+  onSelect(): void;
+  onBack(): void;
+  onClose(): void;
+  onUnreadChange(bot: string, unread: number): void;
+}
+
+// Keep each bot mounted while navigating so drafts and pending requests stay with it.
+function BotChat({
+  bot, chatId: projectedChatId, entries, catchingUp, thinking = false, title = bot,
+  emptyMessage = "Message the bot to start a conversation.", labels: overrides,
+  openChat: createChat, allowNewChat = true, onWatch,
+  draft: controlledDraft, onDraftChange, suggestions = [], sendError,
+  readStoragePrefix = `stelis.chat.${bot}.read`,
+  visible, showRow, onSelect, onBack, onClose, onUnreadChange,
+}: BotChatProps) {
+  const client = useStelisClient();
+  const labels = { ...defaultLabels, ...overrides };
+  const [localDraft, setLocalDraft] = useState("");
+  const draft = controlledDraft ?? localDraft;
+  const setDraft = (value: string) => { setLocalDraft(value); onDraftChange?.(value); };
+  const lock = useRef(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+  const messages = useRef<HTMLDivElement>(null);
+  // The chat this widget opened itself, until the log's fold catches up to it.
+  const [opened, setOpened] = useState<string>();
+
+  const chatId = opened ?? projectedChatId;
+  useEffect(() => {
+    if (opened !== undefined && projectedChatId === opened) setOpened(undefined);
+  }, [opened, projectedChatId]);
+  const arrived = entries.filter((entry) => entry.from !== "user").length;
+
+  // How far this browser has read, per chat, so a reload does not re-count.
+  const [readVersion, setReadVersion] = useState(0);
+  const read = useMemo(
+    () => (chatId === undefined ? 0 : Number(localStorage.getItem(`${readStoragePrefix}:${chatId}`) ?? 0)),
+    [chatId, readVersion, readStoragePrefix],
+  );
+  useEffect(() => {
+    if (!visible || chatId === undefined || read >= arrived) return;
+    localStorage.setItem(`${readStoragePrefix}:${chatId}`, String(arrived));
+    setReadVersion((version) => version + 1);
+  }, [visible, arrived, chatId, read, readStoragePrefix]);
+  const unread = Math.max(0, arrived - read);
+  useEffect(() => { onUnreadChange(bot, unread); }, [bot, unread, onUnreadChange]);
+
+  useEffect(() => {
+    if (visible) messages.current?.scrollTo({ top: messages.current.scrollHeight });
+  }, [visible, entries.length, thinking]);
+
+  const request = async <T,>(path: string, body?: unknown): Promise<T> => {
+    const response = await fetch(`${client.url}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    const json = (await response.json()) as T & { error?: { message: string } };
+    if (!response.ok) throw new Error(json.error?.message ?? `${response.status}`);
+    return json;
+  };
+
+  const failed = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
+
+  const openChat = async () => {
+    const id = createChat ? await createChat() :
+      (await request<{ chatId: string }>(`/api/bots/${encodeURIComponent(bot)}/chats`)).chatId;
+    setOpened(id);
+    return id;
+  };
+
+  const send = async () => {
+    const content = draft.trim();
+    if (content === "" || lock.current || catchingUp) return;
+    lock.current = true;
+    setSending(true);
+    try {
+      const id = chatId ?? (await openChat());
+      await request(`/api/chats/${encodeURIComponent(id)}/messages`, { content });
+      setDraft("");
+      setError(undefined);
+    } catch (err) {
+      failed(err);
+    } finally {
+      lock.current = false;
+      setSending(false);
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void send();
+    }
+  };
+
+  if (showRow) return <button className="stelis-chat-bot-row" onClick={onSelect}>
+    <span className="stelis-chat-avatar" aria-hidden="true">{title.trim().slice(0, 2).toLocaleUpperCase()}</span>
+    <span className="stelis-chat-bot-summary">
+      <strong>{title}</strong>
+      <span className={thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"}>
+        {catchingUp ? labels.loading : thinking ? labels.thinking : entries.at(-1)?.text || emptyMessage}
+      </span>
+    </span>
+    {unread > 0 ? <span className="stelis-chat-row-unread" aria-label={`${unread} ${labels.unread}`}>
+      {unread > 99 ? "99+" : unread}
+    </span> : null}
+  </button>;
+  if (!visible) return null;
+
+  return <>
+    <header className="stelis-chat-header">
+      <button className="stelis-chat-back" title={labels.back} aria-label={labels.back} onClick={onBack}>←</button>
+      <span className={`stelis-chat-dot${thinking ? " thinking" : ""}`} />
+      <div className="stelis-chat-title">
+        <strong>{title}</strong>
+        <small role="status">
+          {catchingUp ? labels.loading : thinking ? labels.thinking : chatId === undefined ? labels.newChat : labels.idle}
+        </small>
+      </div>
+      {onWatch !== undefined ? (
+        <button title={labels.terminal} onClick={onWatch}>
+          {labels.terminal}
+        </button>
+      ) : null}
+      {allowNewChat ? <button
+        title={labels.newChat}
+        disabled={chatId === undefined || sending || catchingUp}
+        onClick={() => {
+          if (lock.current) return;
+          lock.current = true;
+          setSending(true);
+          void openChat().catch(failed).finally(() => {
+            lock.current = false;
+            setSending(false);
+          });
+        }}
+      >
+        {labels.newChat}
+      </button> : null}
+      <button title={labels.close} aria-label={labels.close} onClick={onClose}>
+        ×
+      </button>
+    </header>
+
+    {suggestions.length > 0 ? <div className="stelis-chat-actions">
+      {suggestions.map(suggestion => <button key={suggestion.label} onClick={() => setDraft(suggestion.content)}>
+        {suggestion.label}
+      </button>)}
+    </div> : null}
+    <div className="stelis-chat-messages" role="log" aria-label={title} ref={messages}>
+      {entries.length === 0 ? (
+        <p className="stelis-chat-empty">{emptyMessage}</p>
+      ) : null}
+      {entries.map((entry) => (
+        <div key={entry.id} className={`stelis-chat-bubble ${entry.from}`}>
+          {entry.text}
+        </div>
+      ))}
+      {thinking ? (
+        <div className="stelis-chat-bubble bot stelis-chat-typing" aria-label={labels.thinking}>
+          <span />
+          <span />
+          <span />
+        </div>
+      ) : null}
+    </div>
+
+    {error !== undefined ? <p className="stelis-chat-error" role="alert">{sendError ?? error}</p> : null}
+
+    <form
+      className="stelis-chat-compose"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+    >
+      <textarea
+        rows={1}
+        aria-label={labels.message}
+        placeholder={labels.message}
+        disabled={sending}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <button type="submit" disabled={sending || catchingUp || draft.trim() === ""}>
+        {labels.send}
+      </button>
+    </form>
+  </>;
+}

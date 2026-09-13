@@ -194,7 +194,15 @@ export class UiHost {
         // `stelisjs/react` must be the client of the stelis that is serving,
         // whatever the project's `node_modules` layout would otherwise resolve:
         // a UI shipped inside the package has no project dependency on it at all.
-        alias: { "stelisjs/react": fileURLToPath(REACT_CLIENT) },
+        // Match complete specifiers: a prefix alias would turn the stylesheet
+        // import into `index.js/chat.css`.
+        alias: [
+          { find: /^stelisjs\/react$/, replacement: fileURLToPath(REACT_CLIENT) },
+          {
+            find: /^stelisjs\/react\/chat\.css$/,
+            replacement: fileURLToPath(new URL("./chat.css", REACT_CLIENT)),
+          },
+        ],
         // The app and the package may each reach a React of their own; two copies
         // in one graph break every hook.
         dedupe: ["react", "react-dom"],

@@ -14,6 +14,7 @@ const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../../../dist");
 // terminal component's, and are reached only through its lazy imports.
 const ALLOWED_PACKAGES = new Set([
   "react",
+  "react/jsx-runtime",
   "zod",
   "@xterm/xterm",
   "@xterm/xterm/css/xterm.css",
