@@ -233,3 +233,18 @@ test("a restart rebuilds chats and messages and abandons a session that was runn
   expect(sessions).toHaveLength(1);
   expect(sessions[0]!.status).toBe("failed");
 }, 60_000);
+
+
+test("command builders can read saved settings on the host's actual port before launch and resume", async () => {
+  await startBots();
+  const chatId = await openChat("localized");
+  const first = await nextBotMessage(chatId, await send(chatId, "first turn"));
+  expect(first.content).toBe("en");
+  await expect.poll(async () => (await chat(chatId)).status).toBe("idle");
+  await api("/api/events", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "LanguageChanged", payload: { language: "hr" } }),
+  });
+  const second = await nextBotMessage(chatId, await send(chatId, "next turn"));
+  expect(second.content).toBe("hr");
+});

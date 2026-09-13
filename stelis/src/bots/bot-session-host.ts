@@ -394,6 +394,7 @@ export class BotSessionHost {
       chatId,
       taskId,
       botName: bot.name,
+      stelisUrl: this.#stelisUrl,
       prompt: renderBotPrompt(bot, chatId, taskId),
       message,
       sessions: [...sessions],

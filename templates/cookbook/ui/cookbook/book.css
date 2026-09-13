@@ -1,0 +1,745 @@
+/* The Cookbook: a magazine on a desk.
+   Two pages side by side, paper-coloured, set in serif type; the browser's job is
+   to be the desk they lie on. Nothing here loads a web font: the stacks below fall
+   back gracefully on every platform. */
+
+:root {
+  --paper: #f6f1e7;
+  --paper-deep: #ece4d4;
+  --ink: #1d1a17;
+  --ink-soft: #57504a;
+  --ink-faint: #9a918a;
+  --rule: #cfc5b3;
+  --accent: #a8322c;
+  --desk: #2a2725;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, serif;
+  --display: "Didot", "Bodoni 72", "Bodoni MT", "Iowan Old Style", "Playfair Display", Georgia, serif;
+  --sans: -apple-system, system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  --toolbar-h: 3rem;
+  --page-ratio: 0.72;
+  --page-h: min(calc(100vh - var(--toolbar-h) - 3rem), calc((100vw - 4rem) / 2 / var(--page-ratio)));
+  --page-w: calc(var(--page-h) * var(--page-ratio));
+  --pad: calc(var(--page-w) * 0.075);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 50% 30%, #3a3532 0%, var(--desk) 60%, #1c1a18 100%);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: 500;
+  font-family: var(--display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0 0 0.75em;
+}
+
+.kicker {
+  display: block;
+  font-family: var(--sans);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.muted {
+  color: var(--ink-faint);
+}
+
+/* ---- toolbar ---------------------------------------------------------- */
+
+.desk-surface {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  height: var(--toolbar-h);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 0 1rem;
+  color: #d9d2c5;
+  font-family: var(--sans);
+  font-size: 0.8rem;
+}
+
+.toolbar .quiet,
+.toolbar .turn-button {
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 0.35rem 0.6rem;
+  border-radius: 4px;
+}
+
+.toolbar .quiet:hover,
+.toolbar .turn-button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 8%);
+}
+
+.toolbar .turn-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.toolbar-left,
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.toolbar-right {
+  justify-content: flex-end;
+}
+
+.toolbar-left .quiet:first-child {
+  font-family: var(--display);
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+}
+
+.toolbar .sep {
+  width: 1px;
+  height: 1rem;
+  background: rgb(255 255 255 / 20%);
+  margin: 0 0.4rem;
+}
+
+.toolbar .counter {
+  font-variant-numeric: tabular-nums;
+  padding: 0 0.25rem;
+}
+
+/* ---- the book --------------------------------------------------------- */
+
+.book {
+  position: relative;
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0;
+  padding: 0.5rem 2rem 2.5rem;
+  animation: settle 260ms ease-out;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page {
+  position: relative;
+  width: var(--page-w);
+  height: var(--page-h);
+  background: var(--paper);
+  color: var(--ink);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow:
+    0 30px 60px -20px rgb(0 0 0 / 70%),
+    0 2px 6px rgb(0 0 0 / 40%);
+}
+
+.page.left {
+  border-radius: 3px 0 0 3px;
+  background-image: linear-gradient(to left, rgb(0 0 0 / 14%) 0, rgb(0 0 0 / 0%) 6%);
+}
+
+.page.right {
+  border-radius: 0 3px 3px 0;
+  background-image: linear-gradient(to right, rgb(0 0 0 / 14%) 0, rgb(0 0 0 / 0%) 6%);
+}
+
+.page.blank {
+  background: transparent;
+  box-shadow: none;
+}
+
+.book.closed .page.right {
+  border-radius: 3px;
+  background-image: none;
+}
+
+.page-body {
+  flex: 1;
+  min-height: 0;
+  /* Extra bottom padding keeps the old folio's breathing room at the foot. */
+  padding: var(--pad) var(--pad) calc(var(--pad) * 1.6);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.turn {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2rem;
+  border: 0;
+  background: transparent;
+  color: transparent;
+}
+
+.turn.prev {
+  left: 0;
+}
+
+.turn.next {
+  right: 0;
+}
+
+.turn:disabled {
+  cursor: default;
+}
+
+/* ---- cover ------------------------------------------------------------ */
+
+.page.cover .page-body {
+  padding: 0;
+  position: relative;
+}
+
+.cover-hero {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cover-hero.placeholder {
+  background:
+    radial-gradient(circle at 30% 20%, #d9c8a8 0, transparent 45%),
+    radial-gradient(circle at 75% 80%, #b9433b 0, transparent 40%),
+    var(--paper-deep);
+}
+
+.cover-ink {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--pad);
+  background: linear-gradient(
+    to bottom,
+    rgb(246 241 231 / 92%) 0,
+    rgb(246 241 231 / 55%) 28%,
+    rgb(246 241 231 / 0%) 45%,
+    rgb(20 16 14 / 0%) 60%,
+    rgb(20 16 14 / 78%) 100%
+  );
+}
+
+.masthead {
+  text-align: center;
+}
+
+.masthead h1 {
+  font-size: calc(var(--page-w) * 0.16);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  margin: 0.1em 0;
+}
+
+.masthead .issue {
+  font-family: var(--sans);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.cover-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
+}
+
+.cover-lines li + li {
+  margin-top: 0.6rem;
+}
+
+.cover-lines button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+}
+
+.cover-lines .kicker {
+  color: #f2c9a4;
+}
+
+.cover-lines .line {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  line-height: 1.15;
+}
+
+.cover-lines .lead .line {
+  font-size: calc(var(--page-w) * 0.07);
+}
+
+.cover-empty {
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
+  font-size: 1.15rem;
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+}
+
+.cover-empty button.link {
+  color: #f2c9a4;
+}
+
+/* ---- colophon & contents --------------------------------------------- */
+
+.colophon h2,
+.contents h2 {
+  font-size: 1.9rem;
+  margin: 0.2em 0 0.6em;
+}
+
+.colophon p {
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+
+.contents .page-body {
+  overflow-y: auto;
+}
+
+.toc-section {
+  margin-top: 1rem;
+}
+
+.toc-section h3 {
+  font-family: var(--sans);
+  font-size: 0.65rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 0.3rem;
+  margin-bottom: 0.3rem;
+}
+
+.toc-section ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.toc-section button {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  gap: 0.5rem;
+  background: none;
+  border: 0;
+  padding: 0.28rem 0;
+  text-align: left;
+}
+
+.toc-section button:hover .title {
+  color: var(--accent);
+}
+
+.toc-section .title {
+  font-size: 1rem;
+}
+
+.toc-section .leader {
+  flex: 1;
+  border-bottom: 1px dotted var(--ink-faint);
+  transform: translateY(-0.3em);
+}
+
+.toc-section .page-ref {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+/* ---- recipe: left ----------------------------------------------------- */
+
+.recipe-left .page-body {
+  padding: 0;
+  position: relative;
+}
+
+/* The gallery fills the opening page below its title and facts. Its top edge
+   fades into the paper so the picture reads as printed on the page rather than
+   pasted onto it; the sides soften a little for the same reason. The mask
+   applies to the frame, so a video and the placeholder fade the same way. */
+.hero-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--ink);
+  --fade-top: linear-gradient(to bottom, transparent 0, #000 calc(var(--page-w) * 0.34));
+  --fade-sides: linear-gradient(
+    to right,
+    rgb(0 0 0 / 55%) 0,
+    #000 calc(var(--page-w) * 0.14),
+    #000 calc(100% - var(--page-w) * 0.14),
+    rgb(0 0 0 / 55%) 100%
+  );
+  -webkit-mask-image: var(--fade-top), var(--fade-sides);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--fade-top), var(--fade-sides);
+  mask-composite: intersect;
+}
+
+/* Gallery controls on either edge of the page. */
+.hero-turn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 0;
+  background: rgb(246 241 231 / 85%);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 1.5rem;
+  line-height: 1;
+  padding: 0 0 0.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 35%);
+  z-index: 1;
+}
+
+.hero-turn:hover {
+  background: var(--paper);
+}
+
+.hero-turn.prev {
+  left: 0.6rem;
+}
+
+.hero-turn.next {
+  right: 0.6rem;
+}
+
+.recipe-left .hero {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  flex: none;
+  display: block;
+}
+
+.recipe-left .hero.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 30% 30%, #e6d8bd 0, transparent 50%),
+    var(--paper-deep);
+  font-family: var(--display);
+  font-size: calc(var(--page-w) * 0.4);
+  color: rgb(168 50 44 / 25%);
+}
+
+/* The opening page's masthead, set like a printed cookbook: the section as a
+   small letterspaced line, then the title. */
+.recipe-head {
+  padding: calc(var(--pad) * 0.8) var(--pad) 0;
+  flex: none;
+}
+
+.recipe-head .kicker.section {
+  color: var(--ink-soft);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  font-size: calc(var(--page-w) * 0.017);
+}
+
+.recipe-head h2 {
+  font-size: calc(var(--page-w) * 0.075);
+  line-height: 1.05;
+  margin: calc(var(--pad) * 0.45) 0 0;
+}
+
+/* The facts: a glyph over its label over the value, seven across in one even
+   row. Everything scales with the page so the row holds its shape as the book
+   is resized. */
+.recipe-facts {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: calc(var(--page-w) * 0.01);
+  margin: calc(var(--pad) * 0.55) var(--pad) calc(var(--pad) * 0.35);
+  flex: none;
+  font-family: var(--sans);
+  text-align: center;
+}
+
+.fact {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fact .glyph {
+  width: calc(var(--page-w) * 0.052);
+  height: calc(var(--page-w) * 0.052);
+  color: var(--ink-soft);
+  margin-bottom: calc(var(--page-w) * 0.014);
+}
+
+.fact dt {
+  font-size: calc(var(--page-w) * 0.0165);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--ink-soft);
+  margin-bottom: 0.3em;
+}
+
+.fact dd {
+  margin: 0;
+  font-size: calc(var(--page-w) * 0.0185);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* ---- recipe: the working page ---------------------------------------- */
+
+/* The working page is two columns, as a classic cookbook sets it: the
+   ingredient list narrow on the left, the method on the right. Each column
+   scrolls within the page rather than spilling. */
+.recipe-working .page-body {
+  overflow: hidden;
+  flex-direction: row;
+  gap: calc(var(--pad) * 0.7);
+}
+
+.recipe-ingredients,
+.method {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.recipe-ingredients {
+  flex: 0 0 34%;
+}
+
+.method {
+  flex: 1;
+}
+
+.recipe-ingredients h3,
+.method h3 {
+  flex: none;
+  font-family: var(--sans);
+  font-size: 0.65rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 0.3rem;
+  margin-bottom: 0.8rem;
+}
+
+/* One line per ingredient: the total in bold, then the name. */
+.recipe-ingredients ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0.3rem 0 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  font-family: var(--sans);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.recipe-ingredients li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.35em;
+  align-items: baseline;
+  padding: 0.25rem 0;
+  border-top: 1px dotted var(--rule);
+}
+
+.recipe-ingredients li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.recipe-ingredients .measure {
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.recipe-ingredients .name {
+  min-width: 0;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.method ol {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.method ol > li {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.7rem 0;
+  border-top: 1px dotted var(--rule);
+}
+
+.method ol > li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.method .step-number {
+  font-family: var(--display);
+  font-size: 1.4rem;
+  line-height: 1;
+  color: var(--accent);
+  padding-top: 0.1rem;
+}
+
+.method p {
+  font-size: 0.88rem;
+  margin: 0;
+}
+
+button.quiet {
+  background: none;
+  border: 0;
+  padding: 0.1rem 0.2rem;
+  color: var(--ink-faint);
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+}
+
+button.quiet:hover {
+  color: var(--accent);
+}
+
+/* ---- narrow screens: pages stack ------------------------------------- */
+
+@media (max-width: 900px) {
+  :root {
+    --page-w: min(calc(100vw - 2rem), 34rem);
+    --page-h: calc(var(--page-w) / var(--page-ratio));
+  }
+
+  .book {
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 1rem 2.5rem;
+  }
+
+  .page.left,
+  .page.right {
+    border-radius: 3px;
+    background-image: none;
+  }
+
+  .page.blank {
+    display: none;
+  }
+
+  .turn {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .toolbar {
+    height: auto;
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
+    padding: 0.35rem 0.5rem;
+  }
+
+  .toolbar-left,
+  .toolbar-right {
+    justify-content: center;
+  }
+
+  .toolbar-left {
+    flex-wrap: wrap;
+  }
+}

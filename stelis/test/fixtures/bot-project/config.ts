@@ -2,10 +2,18 @@
 // the real CLI. Port and db come from the environment so the test can bind an
 // ephemeral port and its own Postgres.
 import { z } from "zod";
-import { command, defineBot, defineWorkflow, event, shellQuote, type StelisConfig } from "stelisjs";
+import { command, defineBot, defineWorkflow, event, readEvents, shellQuote, type BotSession, type StelisConfig } from "stelisjs";
 
 const Rebase = command("Rebase", z.object({ branch: z.string().min(1) }));
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
+const LanguageChanged = event("LanguageChanged", z.object({ language: z.string() }));
+
+const localizedCommand = async ({ chatId, stelisUrl }: BotSession) => {
+  const events = await readEvents(LanguageChanged, { url: stelisUrl });
+  const language = events.at(-1)?.payload.language ?? "en";
+  return `stelis say --chat ${chatId} ${shellQuote(language)}`;
+};
+const localized = defineBot({ name: "localized", command: localizedCommand, reopen: localizedCommand });
 
 const rebaseFlow = defineWorkflow({
   name: "rebaseFlow",
@@ -60,8 +68,8 @@ const sleeper = defineBot({ name: "sleeper", command: "sleep 600", tools: [rebas
 export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
-  events: { Rebased },
+  events: { Rebased, LanguageChanged },
   commands: { Rebase },
   workflows: [rebaseFlow],
-  bots: [echo, resumer, waiter, runner, sleeper],
+  bots: [echo, resumer, waiter, runner, sleeper, localized],
 } satisfies StelisConfig;

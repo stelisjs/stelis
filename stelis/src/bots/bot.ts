@@ -26,6 +26,8 @@ export interface BotSession {
   // The run, unique per session.
   taskId: string;
   botName: string;
+  // This host's HTTP endpoint, available before the session process starts.
+  stelisUrl: string;
   // Persona, chat protocol and tool list, rendered by Stelis.
   prompt: string;
   // The message that started this session.

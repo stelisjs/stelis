@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "stelis": {
+      "type": "http",
+      "url": "${STELIS_URL:-http://localhost:1234}/mcp"
+    }
+  }
+}

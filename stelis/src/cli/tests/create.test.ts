@@ -141,6 +141,24 @@ describe("stelis create", () => {
     );
   });
 
+  test("scaffolds the cookbook with one bot and the book UI", async () => {
+    await create("my-cookbook", { template: "cookbook" }, cwd);
+    expect(await templates()).toContain("cookbook");
+    const pkg = JSON.parse(await read("my-cookbook", "package.json"));
+    expect(pkg.name).toBe("my-cookbook");
+    expect(pkg.dependencies.stelisjs).toBe(stelisVersion);
+    for (const file of ["config.ts", "events/events.ts", "events/schema.ts", "events/projection.ts",
+      "commands/commands.ts", "workflows/tools.ts", "workflows/recipes.ts", "workflows/recipeAgent.ts",
+      "workflows/status.ts", "bots/bots.ts", "ui/cookbook/App.tsx",
+      "ui/cookbook/index.html", "ui/cookbook/i18n.ts", "tests/cookbook.test.ts", ".mcp.json", ".gitignore"]) {
+      await expect(read("my-cookbook", file)).resolves.toBeTypeOf("string");
+    }
+    expect(await read("my-cookbook", "config.ts")).toContain("bots: [cookbookBot]");
+    expect(await read("my-cookbook", "README.md")).toContain("# my-cookbook");
+    await expect(read("my-cookbook", "ui/desk/App.tsx")).rejects.toThrow();
+    await expect(read("my-cookbook", "node_modules/stelisjs/package.json")).rejects.toThrow();
+  });
+
   test("ships the default template", async () => {
     expect(await templates()).toContain(DEFAULT_TEMPLATE);
   });

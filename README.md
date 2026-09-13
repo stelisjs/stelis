@@ -43,6 +43,19 @@ Node >= 24 and Docker (or a Postgres of your own) are all it needs. `stelis crea
 a template bundled in the package into a new directory, and the project's own README walks
 through what it declares and how the loop runs.
 
+For a cookbook with a recipe and pantry assistant:
+
+```bash
+stelis create my-cookbook --template cookbook
+```
+
+The `cookbook` template includes a magazine-style reader, an ingredient index,
+and one assistant that calls workflows for recipe editing and pantry tracking.
+The ingredient index is derived from saved recipes and pantry stock. It has English and Croatian
+interface text, defaults to English, and saves language changes as events.
+Bot sessions require an installed, authenticated Claude CLI. See the
+[template README](templates/cookbook/README.md) for setup and examples.
+
 ## The two-verb contract
 
 Every participant does the same two things: fold the log into state, send commands. A
@@ -607,11 +620,12 @@ bots: [helper],
 like `execute({ command })`. Model, cwd, allowed tools and everything else live in that string.
 Stelis renders a `prompt` from the persona, the chat protocol, the chat id, the session's run id
 and the tool list, and hands it to the function for splicing. The function argument carries the
-`chatId`, the `taskId` of this run, the `botName`, the rendered `prompt`, the `message` that
+`chatId`, the `taskId` of this run, the `botName`, the host's `stelisUrl`, the rendered `prompt`, the `message` that
 started the session, the `sessions` of
 the chat so far (oldest first), and `history()`, which resolves the chat as an array of
 `ChatMessage`. A `command` or `reopen` function may return its string directly or through a
-promise.
+promise. Use `readEvents(Event, { url: stelisUrl })` in that function to read saved
+settings before constructing the session command.
 
 **Three session shapes, chosen by the config.** A session that wants the next message without
 exiting calls `stelis_say` with `wait: true`. Each call waits up to 25 seconds. After a
@@ -919,7 +933,7 @@ The CLI is for scripts and human operators. Agent sessions use the
 [MCP tools](#mcp-agent-tools).
 
 ```
-stelis create <name> [--template minimal]                scaffold (default: minimal)
+stelis create <name> [--template minimal|cookbook]       scaffold (default: minimal)
 stelis start                                             run the composed server
 
 # operators (HTTP to config.port)
