@@ -68,6 +68,7 @@ class FakeSessions implements ChatSessions {
   readonly queue: ChatMessage[] = [];
   running: RunningSession | undefined;
   stopped: string[] = [];
+  finished: string[] = [];
   readonly listeners = new Set<() => void>();
   waiter: ((message: ChatMessage | undefined) => void) | undefined;
 
@@ -91,6 +92,13 @@ class FakeSessions implements ChatSessions {
   }
   stopSession(chatId: string): boolean {
     this.stopped.push(chatId);
+    return this.#end();
+  }
+  done(chatId: string): boolean {
+    this.finished.push(chatId);
+    return this.#end();
+  }
+  #end(): boolean {
     const had = this.running !== undefined;
     this.running = undefined;
     for (const listener of this.listeners) listener();
@@ -100,6 +108,7 @@ class FakeSessions implements ChatSessions {
     return {
       running: this.running?.chatId === chatId ? this.running.taskId : undefined,
       queued: this.queue.length,
+      waitingForMessage: this.running?.chatId === chatId && this.waiter !== undefined,
     };
   }
   session(taskId: string) {
@@ -227,6 +236,24 @@ describe("ChatService", () => {
     await expect(service.say(chatId, "not-a-session", "x")).rejects.toThrow(NotAChatSession);
   });
 
+  test("say with done appends the message, then ends the chat's running session", async () => {
+    const { chatId } = await service.open("helper");
+    const { messageId } = await service.receive(chatId, "question");
+    sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: messageId });
+
+    const said = await service.say(chatId, "s1", "bye", { done: true });
+    expect(said).toMatchObject({ messageId: expect.any(String), done: true });
+    expect(service.messages(chatId, messageId, "bot").map((m) => m.content)).toEqual(["bye"]);
+    expect(sessions.finished).toEqual([chatId]);
+    expect(service.get(chatId).status).toBe("idle");
+
+    // Nothing runs any more, so done alone has nothing to end and says so.
+    await expect(service.say(chatId, "not-a-session", undefined, { done: true })).rejects.toThrow(NotAChatSession);
+    sessions.run({ taskId: "s2", chatId, bot: "helper", lastMessageId: messageId });
+    await expect(service.say(chatId, "s2", undefined, { done: true })).resolves.toEqual({ done: true });
+    expect(await logged().then((events) => events.filter((e) => ChatMessageSent.is(e)).length)).toBe(1);
+  });
+
   test("a finished session of the chat may still say, known from the task board", async () => {
     const { chatId } = await service.open("helper");
     await log.append(
@@ -261,8 +288,10 @@ describe("ChatService", () => {
     const { chatId } = await service.open("helper");
     sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: "m0" });
     const next = service.wait(chatId, { taskId: "s1", timeoutMs: 5_000 });
+    expect(service.get(chatId)).toMatchObject({ status: "running", running: "s1", waitingForMessage: true });
     const { messageId } = await service.receive(chatId, "follow-up");
     expect(await next).toMatchObject({ message: { messageId, from: "user" } });
+    expect(service.get(chatId)).toMatchObject({ status: "running", waitingForMessage: false });
     await expect(service.wait(chatId, { taskId: "other" })).rejects.toThrow(NotAChatSession);
   });
 

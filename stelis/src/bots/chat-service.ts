@@ -32,6 +32,7 @@ export interface ChatSessions {
     options?: NextMessageOptions,
   ): Promise<ChatMessage | undefined>;
   stopSession(chatId: string): boolean;
+  done(chatId: string): boolean;
   status(chatId: string): { running?: string; queued: number; waitingForMessage?: boolean };
   session(taskId: string): RunningSession | undefined;
   onChange(listener: () => void): () => void;
@@ -282,21 +283,34 @@ export class ChatService {
     return { messageId };
   }
 
-  // The bot's message, from the session `taskId`, appended under that session's
-  // lineage.
-  async say(chatId: string, taskId: string, content: string): Promise<{ messageId: string }> {
+  /**
+   * The bot's message, from the session `taskId`, appended under that session's
+   * lineage. With `done`, the chat's running session is ended once the message
+   * is in the log, and its run succeeds; the next message starts a new session.
+   */
+  async say(
+    chatId: string,
+    taskId: string,
+    content: string | undefined,
+    options: { done?: boolean } = {},
+  ): Promise<{ messageId?: string; done?: boolean }> {
     const chat = this.#chat(chatId);
     const session = this.#sessionOf(chat, taskId);
-    const messageId = uuidv7();
-    await this.#log.append(ChatMessageSent.create({ chatId, messageId, content }), {
-      origin: botOrigin(chat.bot),
-      taskId,
-      correlationId: chatId,
-      causationId:
-        session.lastMessageId === undefined ? undefined : this.#board.eventIdOf(session.lastMessageId),
-    });
-    await this.#folded(() => this.#board.eventIdOf(messageId) !== undefined);
-    return { messageId };
+    let messageId: string | undefined;
+    if (content !== undefined) {
+      messageId = uuidv7();
+      await this.#log.append(ChatMessageSent.create({ chatId, messageId, content }), {
+        origin: botOrigin(chat.bot),
+        taskId,
+        correlationId: chatId,
+        causationId:
+          session.lastMessageId === undefined ? undefined : this.#board.eventIdOf(session.lastMessageId),
+      });
+      const id = messageId;
+      await this.#folded(() => this.#board.eventIdOf(id) !== undefined);
+    }
+    if (options.done !== true) return messageId === undefined ? {} : { messageId };
+    return { ...(messageId === undefined ? {} : { messageId }), done: this.#sessions.done(chatId) };
   }
 
   /**

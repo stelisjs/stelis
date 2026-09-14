@@ -4,9 +4,10 @@ import { describeSession } from "./chat-activity.js";
 import type { ChatSession } from "./chat-sessions.js";
 import { SessionTerminal } from "./terminal.js";
 
-export function ChatTerminalModal({ session, running, labels, onClose }: {
+export function ChatTerminalModal({ session, running, waiting, labels, onClose }: {
   session: ChatSession;
   running: boolean;
+  waiting: boolean;
   labels: ChatLabels;
   onClose(): void;
 }) {
@@ -26,7 +27,7 @@ export function ChatTerminalModal({ session, running, labels, onClose }: {
     <header>
       <strong>{labels.terminal}</strong>
       <span className="stelis-chat-terminal-session">
-        {describeSession(session, labels)} · {running ? labels.running : labels.exited}
+        {describeSession(session, labels)} · {waiting ? labels.waiting : running ? labels.running : labels.exited}
       </span>
       <button type="button" aria-label={labels.closeTerminal} title={labels.closeTerminal} onClick={onClose}>×</button>
     </header>

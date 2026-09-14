@@ -102,9 +102,11 @@ export const waitOutput = z.discriminatedUnion("status", [
 export const sayInput = z.strictObject({
   chatId: nonempty,
   taskId: nonempty,
-  // Omitted with `wait` to only wait for the next message.
+  // Omitted with `wait` to only wait for the next message, or with `done` to
+  // only end the session.
   content: z.string().optional(),
   wait: z.boolean().optional(),
+  done: z.boolean().optional(),
   timeoutMs: z.number().int().min(0).max(25_000).optional(),
 });
 
@@ -119,7 +121,7 @@ const chatMessage = z.strictObject({
 
 export const sayOutput = z.strictObject({
   messageId: z.string().optional(),
-  status: z.enum(["sent", "received", "pending"]),
+  status: z.enum(["sent", "received", "pending", "done"]),
   message: chatMessage.optional(),
 });
 

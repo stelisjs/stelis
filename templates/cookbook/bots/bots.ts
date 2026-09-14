@@ -7,7 +7,9 @@ import { languageInstructions, readLanguage } from "../prompts/language.ts";
 import { botConfig } from "./config.ts";
 import { botWorkflowInstructions } from "../prompts/workflow.ts";
 
-const claude = 'claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "mcp__stelis" --permission-mode dontAsk';
+// Interactive, so the dashboard terminal takes keystrokes; the Stop hook in
+// `.claude/bot-hooks.json` ends the session when a turn is over.
+const claude = 'claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json';
 async function sessionPrompt(session: BotSession, instructions?: string): Promise<string> {
   const languagePrompt = instructions ?? languageInstructions(await readLanguage(session.stelisUrl));
   const history = await session.history();

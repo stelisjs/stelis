@@ -28,7 +28,7 @@ Ingredients:
 ${data}`;
 
   const found = await execute({
-    command: ({ taskId }) => `${claude} --session-id ${taskId} -p ${shellQuote(prompt(taskId))}`,
+    command: ({ taskId }) => `${claude} --session-id ${taskId} ${shellQuote(prompt(taskId))}`,
     result: IngredientImageResult.shape,
     reopen: ({ taskId }) => `${claude} --resume ${taskId}`,
   });

@@ -3,7 +3,7 @@ import { defineWorkflow } from "stelisjs";
 import { AddRecipe, EditRecipe } from "../commands/commands.ts";
 import { RecipeSaved } from "../events/events.ts";
 import { cookbook, initial } from "../events/projection.ts";
-import { prepareRecipe } from "./recipeAgent.ts";
+import { opencodeWorker, prepareRecipe } from "./recipeAgent.ts";
 
 export const addRecipe = defineWorkflow({
   name: "addRecipe", trigger: AddRecipe, maxConcurrent: 1,
@@ -22,7 +22,7 @@ export const editRecipe = defineWorkflow({
     const state = await fold(cookbook, initial);
     const previous = state.recipes.find(item => item.recipeId === payload.recipeId);
     if (!previous) throw new Error("Recipe not found. Read the cookbook again.");
-    const result = await prepareRecipe(execute, payload.request, state, previous);
+    const result = await prepareRecipe(execute, payload.request, state, previous, opencodeWorker);
     // Research and human questions can take time. Never overwrite intervening changes.
     const latest = (await fold(cookbook, initial)).recipes.find(item => item.recipeId === payload.recipeId);
     if (latest?.revision !== previous.revision) {

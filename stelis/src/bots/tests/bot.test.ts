@@ -52,8 +52,7 @@ describe("renderBotPrompt", () => {
     expect(protocol).toContain("This session is run run-1");
     expect(protocol).toContain('taskId "run-1" and chatId "chat-1"');
     expect(protocol).toContain("stelis_say");
-    expect(protocol).toContain("wait: true");
-    expect(protocol).toContain("omit `content`");
+    expect(protocol).not.toMatch(/wait|done/);
     expect(protocol).toContain("stelis_chat_history");
     expect(tools).toContain("stelis_run_tool");
     expect(tools).toContain('taskId "run-1", chatId "chat-1"');

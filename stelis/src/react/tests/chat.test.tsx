@@ -48,6 +48,7 @@ test("shows a configured avatar in the bot list and conversation header", async 
 });
 
 test("opens the floating panel, remembers read replies, and opens a session terminal", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ waitingForMessage: false })));
   const onWatch = vi.fn();
   const props = { chatId: "one", entries: [
     { id: "u", from: "user" as const, text: "Hello" },

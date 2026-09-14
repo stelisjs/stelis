@@ -32,7 +32,7 @@ Human request:
 ${JSON.stringify(payload.request)}`;
     const result = TemplateResult.parse(await execute({
       cwd: root,
-      command: ({ taskId }) => `${claude} --session-id ${taskId} -p ${shellQuote(prompt(taskId))}`,
+      command: ({ taskId }) => `${claude} --session-id ${taskId} ${shellQuote(prompt(taskId))}`,
       result: TemplateResult.shape,
       reopen: ({ taskId }) => `${claude} --resume ${taskId}`,
     }));

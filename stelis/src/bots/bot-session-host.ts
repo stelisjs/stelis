@@ -5,7 +5,8 @@
 // `stelis.bot.session` run, then spawns the bot's command. Messages arriving
 // while a session runs wait in memory, in log order; a session that asks for the
 // next message takes it from that queue, and when a session exits the next queued
-// message starts another. The exit code is the outcome.
+// message starts another. The exit code is the outcome, unless the session said it
+// was done first: then the host ends the process and the run succeeds.
 
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
@@ -89,6 +90,7 @@ interface Session {
   lastMessageId: string;
   waiter?: (message: ChatMessage | undefined) => void;
   stopped: boolean;
+  done: boolean;
   killTimer?: ReturnType<typeof setTimeout>;
   finishedAt?: number;
 }
@@ -260,13 +262,27 @@ export class BotSessionHost {
     const session = this.#chats.get(chatId)?.running;
     if (session === undefined) return false;
     session.stopped = true;
+    this.#end(session);
+    return true;
+  }
+
+  // The chat's running session has said it is done: its process is ended and
+  // its run succeeds whatever exit code that produces. Returns whether one ran.
+  done(chatId: string): boolean {
+    const session = this.#chats.get(chatId)?.running;
+    if (session === undefined) return false;
+    session.done = true;
+    this.#end(session);
+    return true;
+  }
+
+  #end(session: Session): void {
     session.waiter?.(undefined);
     session.terminal.kill("SIGTERM");
     session.killTimer ??= setTimeout(
       () => session.terminal.kill("SIGKILL"),
       this.#options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS,
     );
-    return true;
   }
 
   status(chatId: string): { running?: string; queued: number; waitingForMessage: boolean } {
@@ -363,6 +379,7 @@ export class BotSessionHost {
       cwd: bot.cwd === undefined ? this.#options.projectRoot : resolve(this.#options.projectRoot, bot.cwd),
       lastMessageId: message.messageId,
       stopped: false,
+      done: false,
     };
     chat.running = session;
     this.#runs.set(taskId, session);
@@ -475,7 +492,9 @@ export class BotSessionHost {
   async #report(session: Session, exitCode: number, failure?: string): Promise<void> {
     const { sessionLog } = this.#options;
     try {
-      if (session.stopped) {
+      if (session.done) {
+        await sessionLog.succeeded(session.taskId, { exitCode, done: true });
+      } else if (session.stopped) {
         await sessionLog.failed(session.taskId, {
           exitCode,
           stopped: true,

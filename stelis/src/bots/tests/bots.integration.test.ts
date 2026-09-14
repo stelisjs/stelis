@@ -151,10 +151,36 @@ test("a session that waits receives the next message without exiting", async () 
   expect(opening.content).toBe("got one");
 
   // One session is still up, waiting; the next message reaches it directly.
+  await expect.poll(async () => (await chat(chatId)).waitingForMessage, { timeout: 10_000 }).toBe(true);
+  expect((await chat(chatId)).status).toBe("running");
   const second = await send(chatId, "two");
   const answer = await nextBotMessage(chatId, opening.messageId);
   expect(answer.content).toBe("then two");
+  await expect.poll(async () => (await chat(chatId)).waitingForMessage, { timeout: 10_000 }).toBe(false);
   expect(second).toBeDefined();
+}, 45_000);
+
+test("a session that says it is done is ended and its run succeeds", async () => {
+  await startBots();
+  const chatId = await openChat("finisher");
+
+  const first = await send(chatId, "one");
+  const reply = await nextBotMessage(chatId, first);
+  expect(reply.content).toBe("bye one");
+  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("idle");
+
+  const tasks = await api<{ tasks: { taskType: string; status: string; result?: unknown }[] }>(`/api/tasks`);
+  const sessions = tasks.tasks.filter((t) => t.taskType === "stelis.bot.session");
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]!.status).toBe("succeeded");
+  const succeeded = await api<{ events: { payload: Record<string, unknown> }[] }>(
+    `/api/events?types=stelis.BotSessionSucceeded`,
+  );
+  expect(succeeded.events[0]!.payload).toMatchObject({ done: true });
+
+  // The next message starts a fresh session as usual.
+  const second = await send(chatId, "two");
+  expect((await nextBotMessage(chatId, second)).content).toBe("bye two");
 }, 45_000);
 
 test("messages queue while a session runs, and stop starts the next", async () => {

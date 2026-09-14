@@ -189,7 +189,11 @@ const askBody = z.object({ questions: z.record(z.string(), z.string()) });
 const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
 
 const chatMessageBody = z.object({ content: z.string() });
-const sayBody = z.object({ taskId: z.string().min(1), content: z.string() });
+const sayBody = z
+  .object({ taskId: z.string().min(1), content: z.string().optional(), done: z.boolean().optional() })
+  .refine((body) => body.content !== undefined || body.done === true, {
+    message: "Give content, done: true, or both.",
+  });
 const toolBody = z.object({ taskId: z.string().min(1), tool: z.string().min(1), input: z.unknown() });
 const messageSide = z.enum(["user", "bot"]);
 const chatStatus = z.enum(["idle", "running"]);
@@ -727,8 +731,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   });
 
   app.post("/api/chats/:id/say", async (req, res) => {
-    const { taskId, content } = parseBody(sayBody, req.body ?? {}, "{ taskId, content }");
-    res.json(await chatService().say(req.params.id, taskId, content));
+    const { taskId, content, done } = parseBody(sayBody, req.body ?? {}, "{ taskId, content?, done? }");
+    res.json(await chatService().say(req.params.id, taskId, content, { done }));
   });
 
   app.post("/api/chats/:id/tools", async (req, res) => {

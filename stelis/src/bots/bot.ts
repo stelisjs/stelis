@@ -122,9 +122,7 @@ export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): st
     [
       `You are the bot "${bot.name}" in Stelis chat ${chatId}. This session is run ${taskId}.`,
       `Use the stelis MCP tools. Pass taskId "${taskId}" and chatId "${chatId}" to \`stelis_say\`.`,
-      "Reply with one whole message per `stelis_say` call, using `content` for the text. " +
-        "Set `wait: true` to wait up to 25 seconds for the next user message. " +
-        "If the result is pending, call again with `wait: true` and omit `content` so the reply is not sent twice.",
+      "Reply with one whole message per `stelis_say` call, using `content` for the text.",
       `Read the chat so far with \`stelis_chat_history\`, passing chatId "${chatId}".`,
     ].join("\n"),
   );

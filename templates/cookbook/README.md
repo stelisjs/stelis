@@ -6,7 +6,9 @@ pages, and a pantry drawer. Guesteau connects you to recipe and ingredient workf
 ## Run
 
 Requires Node >= 24, pnpm, Postgres, and an installed, authenticated `claude` CLI
-for the assistant and recipe workers. Reading the book and changing language do not require Claude.
+for the assistant and most workers. Editing a recipe also needs the `opencode` CLI with
+an OpenAI key, as an example of a second agent. Reading the book and changing language
+do not require either.
 
 ```sh
 pnpm install
@@ -20,7 +22,7 @@ pnpm start
 
 Use `DATABASE_URL` for an existing database. Use a separate database for each
 project. Set the bot's name and avatar in `bots/config.ts`; registration and UI use the name unchanged in every language.
-Bot commands live in `bots/bots.ts`; recipe worker sessions and their model
+Bot commands live in `bots/bots.ts`; recipe worker sessions and their models
 live in `workflows/recipeAgent.ts`. `bots/template.ts` declares ProgrammerBot;
 its coding worker and verification step live in `workflows/template.ts`.
 
@@ -53,7 +55,10 @@ Open Guesteau to paste a recipe or share a recipe URL. It can add recipes,
 translate them, and edit existing ones. Open the assistant while viewing a recipe,
 then choose **Edit this recipe** to include its title in the message. The message remains a draft until you send it.
 The assistant starts `addRecipe` or `editRecipe` with your request. Each workflow
-runs a separate Claude session to research, translate and prepare the recipe. That
+runs a separate agent session to research, translate and prepare the recipe: Claude
+for `addRecipe`, OpenCode with `openai/gpt-5.6-sol` for `editRecipe`. Both get the same
+prompt and result contract from `workflows/recipeAgent.ts`, which shows how a workflow
+picks its agent. That
 worker can search the web and read pages for timings, techniques, ingredient details
 and images. It verifies additions and returns their sources. The workflow validates
 and saves the result. The assistant reports what changed with the source links.
@@ -97,7 +102,10 @@ The conversation is restored from the event log, including replies and failed se
 The book keeps the first API chat for each bot on replay and while open. Creating another
 chat through the CLI or API does not replace the book's conversation.
 Each assistant turn starts a new Claude session with earlier messages from the Stelis
-log and recovers workflow status through its tools. If a launch fails before Claude
+log and recovers workflow status through its tools. The session is interactive, so its
+dashboard terminal takes keystrokes; the Stop hook in `.claude/bot-hooks.json` runs
+`stelis say --done` when a turn ends, which closes the session and shows the chat idle.
+If a launch fails before Claude
 saves a session, the next message can retry after the startup problem is fixed.
 
 Arrow keys turn pages. The URL hash saves your place. On a phone the two pages stack.
@@ -129,7 +137,8 @@ buttons, then teach the recipe worker and assistant the new text field.
   words and, for edits, a recipe ID; the bot does not construct recipe data.
 - `workflows/recipes.ts` runs `addRecipe` and `editRecipe`. Only validated worker
   results are saved. Edits recheck the revision after the worker finishes.
-- `workflows/recipeAgent.ts` owns the recipe prompt, web access and result contract.
+- `workflows/recipeAgent.ts` owns the recipe prompt, web access and result contract,
+  and the two worker agents, Claude and OpenCode, a workflow chooses between.
 - `workflows/ingredients.ts` runs `pictureIngredients`, saving only the pictures
   its worker found for ingredients that had none.
 - `workflows/ingredientAgent.ts` owns that worker's prompt, web access and result contract.

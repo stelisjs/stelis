@@ -49,11 +49,14 @@ bots             notes
 
 The chat bubble in the corner of the `notes` UI talks to the `notes` bot declared in
 `bots/notes.ts`. Type a message and the server appends `stelis.ChatMessageReceived`, then
-runs a session: `claude --model sonnet --session-id <task-id> -p '<prompt>'` with the same
+runs a session: `claude --model sonnet --session-id <task-id> '<prompt>'` with the same
 MCP configuration as the workflow steps and `Read,mcp__stelis` as its allowed tools. The
 prompt Stelis renders names the chat, the session's run id, the reply protocol and the one
 tool, `summarizeNotes`; the persona in front of it says what the bot is for. The session
-answers with the `stelis_say` MCP tool, which appends `stelis.ChatMessageSent`, and exits.
+answers with the `stelis_say` MCP tool, which appends `stelis.ChatMessageSent`. The
+`claude` process is interactive, so the dashboard terminal takes keystrokes; when a turn
+ends, the Stop hook in `.claude/bot-hooks.json` runs `stelis say --done`, which closes the
+session and succeeds the run. The model is told nothing about ending sessions.
 The next message resumes the same conversation with `claude --resume` against the first
 session's id, as a new run of its own. Each session is a `stelis.bot.session` run on the
 dashboard; the terminal button in the chat header opens the latest one.
@@ -130,7 +133,7 @@ bots/notes.ts         the bot: a persona, the claude command that runs a session
 scripts/tick.ts       the clock: a cron script emitting one Tick per run
 ui/notes/             a React app: fold the log, send commands, chat with the bot
 .mcp.json             Claude's HTTP connection to this server's `/mcp` endpoint
-.claude/              Stelis MCP tools and `pnpm test` pre-approved
+.claude/              Stelis MCP tools and `pnpm test` pre-approved; the bot's Stop hook
 ```
 
 The dashboard is a UI like any other. Delete its `ui` entry in `config.ts` to run

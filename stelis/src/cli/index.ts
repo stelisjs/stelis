@@ -169,12 +169,13 @@ program
 
 program
   .command("say")
-  .description("from a bot session: send a message into its chat; --wait prints the next one")
-  .usage('[--chat <id>] [--wait] "text"')
+  .description("from a bot session: send a message into its chat; --wait prints the next one, --done ends the session")
+  .usage('[--chat <id>] [--wait | --done] "text"')
   .argument("[text]", "the message")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
   .option("--task <id>", "the session (default: STELIS_TASK_ID)")
   .option("--wait", "block until the user's next message arrives, and print it")
+  .option("--done", "end this session once the message is sent; its run succeeds")
   .option("--server <url>", SERVER_FLAG)
   .action(async (text: string | undefined, options: SayOptions) => await say(text, options));
 

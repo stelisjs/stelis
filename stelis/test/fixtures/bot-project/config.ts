@@ -65,11 +65,18 @@ const runner = defineBot({
 
 const sleeper = defineBot({ name: "sleeper", command: "sleep 600", tools: [rebaseFlow] });
 
+// Would stay up forever, like an interactive agent, but says it is done first,
+// the way an agent's end-of-turn hook does: chat and session from the environment.
+const finisher = defineBot({
+  name: "finisher",
+  command: ({ message }) => `stelis say --done ${shellQuote(`bye ${message.content}`)} && sleep 600`,
+});
+
 export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Rebased, LanguageChanged },
   commands: { Rebase },
   workflows: [rebaseFlow],
-  bots: [echo, resumer, waiter, runner, sleeper, localized],
+  bots: [echo, resumer, waiter, runner, sleeper, localized, finisher],
 } satisfies StelisConfig;

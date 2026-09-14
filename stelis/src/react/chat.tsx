@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useStelisClient } from "./provider.js";
 import { ChatActivity } from "./chat-activity.js";
-import { useChatThinking } from "./chat-thinking.js";
+import { useChatStatus } from "./chat-status.js";
 
 export interface ChatEntry {
   id: string;
@@ -20,13 +20,16 @@ export interface ChatLabels {
   botSession: string;
   step: string;
   running: string;
+  waiting: string;
+  awaitingReply: string;
+  replyPrompt: string;
   exited: string;
   sessionRunning: string;
   sessionsRunning: string;
+  sessionWaiting: string;
+  sessionsWaiting: string;
   sessionFinished: string;
   sessionsFinished: string;
-  runningSession: string;
-  ranSession: string;
   sessionDetails: string;
   close: string;
   open: string;
@@ -45,10 +48,11 @@ const defaultLabels: ChatLabels = {
   terminal: "terminal", close: "close chat", open: "open chat", unread: "unread",
   closeTerminal: "close terminal",
   session: "Session", botSession: "Bot session", step: "step",
-  running: "running", exited: "exited", sessionDetails: "Session details",
+  running: "running", waiting: "waiting", exited: "exited", sessionDetails: "Session details",
+  awaitingReply: "Waiting for your reply", replyPrompt: "Reply below to continue.",
   sessionRunning: "session running", sessionsRunning: "sessions running",
+  sessionWaiting: "session waiting", sessionsWaiting: "sessions waiting",
   sessionFinished: "session finished", sessionsFinished: "sessions finished",
-  runningSession: "Running", ranSession: "Ran",
   message: "Message the bot…", send: "send",
   bots: "Bots", back: "Back to bots", searchBots: "Search bots",
   noBots: "No bots available.", noMatches: "No bots found.",
@@ -204,7 +208,7 @@ function BotChat({
   const [opened, setOpened] = useState<string>();
 
   const chatId = opened ?? projectedChatId;
-  const thinking = useChatThinking(chatId, running);
+  const { thinking, awaitingReply, waitingTaskIds } = useChatStatus(chatId, running);
   useEffect(() => {
     if (opened !== undefined && projectedChatId === opened) setOpened(undefined);
   }, [opened, projectedChatId]);
@@ -280,7 +284,7 @@ function BotChat({
     <span className="stelis-chat-bot-summary">
       <strong>{title}</strong>
       <span className={thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"}>
-        {catchingUp ? labels.loading : thinking ? labels.thinking : entries.at(-1)?.text || emptyMessage}
+        {catchingUp ? labels.loading : awaitingReply ? labels.awaitingReply : thinking ? labels.thinking : entries.at(-1)?.text || emptyMessage}
       </span>
     </span>
     {unread > 0 ? <span className="stelis-chat-row-unread" aria-label={`${unread} ${labels.unread}`}>
@@ -297,7 +301,7 @@ function BotChat({
       <div className="stelis-chat-title">
         <strong>{title}</strong>
         <small role="status">
-          {catchingUp ? labels.loading : thinking ? labels.thinking : chatId === undefined ? labels.newChat : labels.idle}
+          {catchingUp ? labels.loading : awaitingReply ? labels.awaitingReply : thinking ? labels.thinking : chatId === undefined ? labels.newChat : labels.idle}
         </small>
       </div>
       {onWatch !== undefined ? (
@@ -339,11 +343,13 @@ function BotChat({
           {entry.text}
         </div>
       ))}
-      <ChatActivity key={chatId ?? "new"} chatId={chatId} thinking={thinking}
+      <ChatActivity key={chatId ?? "new"} chatId={chatId} thinking={thinking} waitingTaskIds={waitingTaskIds}
         taskId={terminalTaskId} onWatch={onWatch} labels={labels} />
     </div>
 
     {error !== undefined ? <p className="stelis-chat-error" role="alert">{sendError ?? error}</p> : null}
+
+    {awaitingReply ? <p className="stelis-chat-reply-prompt">{labels.replyPrompt}</p> : null}
 
     <form
       className="stelis-chat-compose"

@@ -1,9 +1,11 @@
 import { defineBot, shellQuote } from "stelisjs";
 import { summarizeNotes } from "../workflows/summarizeNotes.ts";
 
+// Interactive, so the dashboard terminal takes keystrokes; the Stop hook in
+// `.claude/bot-hooks.json` ends the session when a turn is over.
 const claude =
   "claude --model sonnet --mcp-config .mcp.json --strict-mcp-config " +
-  '--allowedTools "Read,mcp__stelis" --permission-mode dontAsk';
+  '--allowedTools "Read,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json';
 
 export const notes = defineBot({
   name: "notes",
@@ -14,10 +16,10 @@ its summary. Say what you are about to do before starting a tool and report how 
 Be brief. Everything the user should see goes through the stelis_say MCP tool; text
 printed anywhere else reaches nobody.`,
   command: ({ taskId, prompt, message }) =>
-    `${claude} --session-id ${taskId} -p ${shellQuote(`${prompt}\n\n${message.content}`)}`,
+    `${claude} --session-id ${taskId} ${shellQuote(`${prompt}\n\n${message.content}`)}`,
   // The resumed conversation was told the first run's id; each turn is a new run.
   reopen: ({ taskId, sessions, message }) =>
-    `${claude} --resume ${sessions[0]} -p ${shellQuote(
+    `${claude} --resume ${sessions[0]} ${shellQuote(
       `This turn is run ${taskId}: pass it as taskId to the stelis tools.\n\n${message.content}`,
     )}`,
   tools: [summarizeNotes],

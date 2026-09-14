@@ -22,9 +22,10 @@ function TerminalIcon() {
   </svg>;
 }
 
-export function ChatActivity({ chatId, thinking, taskId, onWatch, labels }: {
+export function ChatActivity({ chatId, thinking, waitingTaskIds, taskId, onWatch, labels }: {
   chatId?: string;
   thinking: boolean;
+  waitingTaskIds: ReadonlySet<string>;
   taskId?: string;
   onWatch?(): void;
   labels: ChatLabels;
@@ -65,11 +66,13 @@ export function ChatActivity({ chatId, thinking, taskId, onWatch, labels }: {
     ? [...sessions, { taskId }] : sessions;
   const available = candidates.filter(session => runs.some(run => run.taskId === session.taskId));
   const runningIds = new Set(runs.filter(run => run.status === "running").map(run => run.taskId));
-  const running = available.filter(session => runningIds.has(session.taskId)).length;
-  const count = running > 0 ? running : available.length;
-  const summary = running > 0
-    ? (running === 1 ? labels.sessionRunning : labels.sessionsRunning)
-    : (count === 1 ? labels.sessionFinished : labels.sessionsFinished);
+  const isWaiting = (id: string) => runningIds.has(id) && waitingTaskIds.has(id);
+  const waiting = available.filter(session => isWaiting(session.taskId)).length;
+  const running = available.filter(session => runningIds.has(session.taskId)).length - waiting;
+  const summary = [
+    running > 0 ? `${running} ${running === 1 ? labels.sessionRunning : labels.sessionsRunning}` : undefined,
+    waiting > 0 ? `${waiting} ${waiting === 1 ? labels.sessionWaiting : labels.sessionsWaiting}` : undefined,
+  ].filter(Boolean).join(" · ") || `${available.length} ${available.length === 1 ? labels.sessionFinished : labels.sessionsFinished}`;
   const listed = onWatch === undefined && available.length > 0;
   return <>
     {thinking || onWatch || listed ? <div className="stelis-chat-activity">
@@ -81,7 +84,7 @@ export function ChatActivity({ chatId, thinking, taskId, onWatch, labels }: {
         <TerminalIcon />
       </button> : listed ? <button type="button" className="stelis-chat-sessions-toggle"
         aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
-        {count} {summary}
+        {summary}
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
           strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
           <path d={expanded ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
@@ -95,7 +98,10 @@ export function ChatActivity({ chatId, thinking, taskId, onWatch, labels }: {
           <button type="button" className={live ? "running" : undefined} aria-haspopup="dialog"
             onClick={() => setWatching(session)}>
             <TerminalIcon />
-            <span>{live ? labels.runningSession : labels.ranSession} {session.command ?? describeSession(session, labels)}</span>
+            <span>
+              <strong>{describeSession(session, labels)} · {isWaiting(session.taskId) ? labels.waiting : live ? labels.running : labels.exited}</strong>
+              {session.command ? <code>{session.command}</code> : null}
+            </span>
           </button>
         </li>;
       })}
@@ -103,6 +109,7 @@ export function ChatActivity({ chatId, thinking, taskId, onWatch, labels }: {
     {watching !== undefined ? createPortal(<ChatTerminalModal
       session={available.find(session => session.taskId === watching.taskId) ?? watching}
       running={runningIds.has(watching.taskId)}
+      waiting={isWaiting(watching.taskId)}
       labels={labels} onClose={() => setWatching(undefined)} />, document.body) : null}
   </>;
 }
