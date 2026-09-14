@@ -23,6 +23,8 @@ export interface ChatLabels {
   waiting: string;
   awaitingReply: string;
   replyPrompt: string;
+  queued: string;
+  interrupt: string;
   exited: string;
   sessionRunning: string;
   sessionsRunning: string;
@@ -50,6 +52,7 @@ const defaultLabels: ChatLabels = {
   session: "Session", botSession: "Bot session", step: "step",
   running: "running", waiting: "waiting", exited: "exited", sessionDetails: "Session details",
   awaitingReply: "Waiting for your reply", replyPrompt: "Reply below to continue.",
+  queued: "queued until the bot finishes", interrupt: "interrupt",
   sessionRunning: "session running", sessionsRunning: "sessions running",
   sessionWaiting: "session waiting", sessionsWaiting: "sessions waiting",
   sessionFinished: "session finished", sessionsFinished: "sessions finished",
@@ -208,7 +211,8 @@ function BotChat({
   const [opened, setOpened] = useState<string>();
 
   const chatId = opened ?? projectedChatId;
-  const { thinking, awaitingReply, waitingTaskIds } = useChatStatus(chatId, running);
+  const { thinking, awaitingReply, waitingTaskIds, queued } = useChatStatus(chatId, running);
+  const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
   useEffect(() => {
     if (opened !== undefined && projectedChatId === opened) setOpened(undefined);
   }, [opened, projectedChatId]);
@@ -267,6 +271,16 @@ function BotChat({
     } finally {
       lock.current = false;
       setSending(false);
+    }
+  };
+
+  const interrupt = async () => {
+    if (chatId === undefined) return;
+    try {
+      await request(`/api/chats/${encodeURIComponent(chatId)}/stop`);
+      setError(undefined);
+    } catch (err) {
+      failed(err);
     }
   };
 
@@ -338,7 +352,13 @@ function BotChat({
       {entries.length === 0 ? (
         <p className="stelis-chat-empty">{emptyMessage}</p>
       ) : null}
-      {entries.map((entry) => (
+      {entries.map((entry) => queued.has(entry.id) ? <div key={entry.id} className="stelis-chat-queued">
+        <div className={`stelis-chat-bubble ${entry.from} queued`}>{entry.text}</div>
+        <small>
+          {labels.queued}
+          {entry.id === firstQueued ? <button type="button" onClick={() => void interrupt()}>{labels.interrupt}</button> : null}
+        </small>
+      </div> : (
         <div key={entry.id} className={`stelis-chat-bubble ${entry.from}`}>
           {entry.text}
         </div>

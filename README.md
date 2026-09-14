@@ -381,7 +381,8 @@ config itself does, through Node's native type stripping. The exit code is the o
 0 records `stelis.TaskSucceeded`, anything else `stelis.TaskFailed`, either way with
 `{ exitCode }` in its data. The script needs no stelis awareness at all, no claim and no
 CLI, though `STELIS_URL`, `STELIS_TASK_ID` and `STELIS_CORRELATION_ID` are in its
-environment, and a script that does want to reach the log has
+environment and the `stelis` CLI is on its PATH however the server was started, and a
+script that does want to reach the log has
 [`emit` and `readEvents`](#emitting-from-a-script) for it. What it appends belongs to the
 run: `{ exitCode: 0 }` is the host's word on the process, and the events beside it are the
 script's own account of what it did. A script watching an outside system for changes is the
@@ -443,7 +444,8 @@ drops the queue the way it abandons a running instance.
 
 Every step is a run of the reserved `stelis.workflow.step` type: dispatched with the
 instance's lineage, claimed under `step:<taskId>`, spawned in a PTY with `STELIS_URL`,
-`STELIS_TASK_ID` and `STELIS_CORRELATION_ID` in its environment, and on the dashboard
+`STELIS_TASK_ID` and `STELIS_CORRELATION_ID` in its environment and `stelis` on its PATH,
+and on the dashboard
 with its terminal and recorded log. Without a `result` schema the exit code is the
 outcome, like a cron run: 0 succeeds with `{ exitCode }`, anything else fails and the
 await rejects with a `WorkflowStepFailure` carrying the fail data, to catch and branch on
@@ -588,7 +590,7 @@ so a chat is a fold and the timeline shows it like anything else. The core knows
 a process the project defines, the way a workflow step is, and Stelis only hosts it.
 
 ```ts
-import { defineBot, shellQuote, type StelisConfig } from "stelisjs";
+import { defineBot, shellQuote, type ChatMessage, type StelisConfig } from "stelisjs";
 import { discordConnector } from "stelisjs/connectors/discord";
 
 const discord = discordConnector({ id: "team-bot", token: () => process.env.DISCORD_BOT_TOKEN! });
@@ -596,15 +598,16 @@ const discord = discordConnector({ id: "team-bot", token: () => process.env.DISC
 // Absolute path because the session runs in ../the-repo. See MCP agent tools below.
 const mcpConfig = shellQuote(`${import.meta.dirname}/.mcp.json`);
 const agentTools = `--mcp-config ${mcpConfig} --strict-mcp-config --allowedTools "Read,mcp__stelis"`;
+const said = (messages: readonly ChatMessage[]) => messages.map((m) => m.content).join("\n\n");
 
 const helper = defineBot({
   name: "helper",
   persona: "You are the release helper for the-repo. Be terse. Never guess a branch name.",
   cwd: "../the-repo",
-  command: ({ taskId, prompt, message }) =>
-    `claude --session-id ${taskId} ${agentTools} ${shellQuote(`${prompt}\n\n${message.content}`)}`,
-  reopen: ({ sessions, prompt, message }) =>
-    `claude --resume ${sessions[0]} ${agentTools} ${shellQuote(`${prompt}\n\n${message.content}`)}`,
+  command: ({ taskId, prompt, messages }) =>
+    `claude --session-id ${taskId} ${agentTools} ${shellQuote(`${prompt}\n\n${said(messages)}`)}`,
+  reopen: ({ sessions, prompt, messages }) =>
+    `claude --resume ${sessions[0]} ${agentTools} ${shellQuote(`${prompt}\n\n${said(messages)}`)}`,
   tools: [issueFlow, rebaseFlow],
   connections: [
     discord.directMessages({ id: "helper-inbox" }),
@@ -620,9 +623,11 @@ bots: [helper],
 like `execute({ command })`. Model, cwd, allowed tools and everything else live in that string.
 Stelis renders a `prompt` from the persona, the chat protocol, the chat id, the session's run id
 and the tool list, and hands it to the function for splicing. The function argument carries the
-`chatId`, the `taskId` of this run, the `botName`, the host's `stelisUrl`, the rendered `prompt`, the `message` that
-started the session, the `sessions` of
-the chat so far (oldest first), and `history()`, which resolves the chat as an array of
+`chatId`, the `taskId` of this run, the `botName`, the host's `stelisUrl`, the rendered `prompt`, the
+`messages` this session answers (oldest first, every one received since the previous session
+took its last) with `message` the newest, the `sessions` of the chat so far that succeeded
+(oldest first, so `sessions[0]` is a conversation that exists to resume and a launch that
+failed is skipped), and `history()`, which resolves the chat as an array of
 `ChatMessage`. A `command` or `reopen` function may return its string directly or through a
 promise. Use `readEvents(Event, { url: stelisUrl })` in that function to read saved
 settings before constructing the session command.
@@ -645,11 +650,17 @@ conversation; the first session's id is `sessions[0]`. A bot that defines only `
 fresh process per message and reads history through `history()` or `stelis_chat_history`. A
 session that waits with `wait: true` takes the next message itself without exiting.
 
-**One session at a time per chat.** A message that arrives while a session runs is queued in
-memory, in log order. A waiting session receives it directly. Otherwise it starts the next
-session once the running one exits. `POST /api/chats/:id/stop` kills the running session; the
-queue is untouched and the next queued message starts a new session. The queue is memory-only:
-a restart drops it, and those messages stay in the log as received rather than being re-run.
+**One session at a time per chat.** A message that arrives while a session is waiting for
+one, through `wait: true`, is handed to it. Otherwise it queues in memory, in log order, and
+`GET /api/chats/:id` lists it under `queuedMessageIds` so the chat UI can show it as queued.
+When the session ends, by its own `done`, a stop, or exiting, the next session starts through
+`reopen`, or `command` without one, with every queued message as `messages`. So a reply to a
+bot's question needs no listening loop on the bot's side: the bot ends its turn after asking,
+and the reply starts the next one. `POST /api/chats/:id/stop` is the interrupt: it kills the
+running session, fails its run with `{ stopped: true }`, and the queued messages start the
+next session at once. The chat UI offers it beside the first queued message. Nothing waits in
+memory across a restart: a message received with no host to run it stays in the log as
+received.
 
 **A tool is a workflow with a command trigger.** The bot sends that command with input validated
 against the command's schema, then waits on the workflow instance and reports its outcome. A
@@ -662,9 +673,10 @@ rejects a `tools` entry that is not a workflow with a command trigger.
 **Every bot session is a run.** The reserved type `stelis.bot.session`, claimed under
 `bot:<name>`, with the chat id as correlation and the triggering message as causation. It appears
 on the dashboard with its terminal and recorded log like a workflow step, spawned in a PTY with
-`STELIS_URL`, `STELIS_TASK_ID`, `STELIS_CHAT_ID` and `STELIS_CORRELATION_ID` in its environment.
-Its exit code is its outcome: 0 succeeds, anything else fails; a session that said it was done
-succeeds with `{ done: true }` whatever its exit code, and a stop fails it with
+`STELIS_URL`, `STELIS_TASK_ID`, `STELIS_CHAT_ID` and `STELIS_CORRELATION_ID` in its environment
+and the `stelis` CLI on its PATH, which is what lets a hook inside the agent call `stelis say --done`.
+Its exit code is its outcome: 0 succeeds, anything else fails; a session ended by its own
+`done` succeeds with `{ done: true }` whatever its exit code, and a stop fails it with
 `{ stopped: true }`. A session running at shutdown is abandoned like a workflow step, and its
 message is not re-run. Like the other PTY hosts, `bots` needs the optional `node-pty`.
 
@@ -692,7 +704,10 @@ and `cookbook` templates use `Chat` from `stelisjs/react` with
 floating launcher and opens to a searchable bot list. Select a bot to read or
 send messages, and use the back button to return to the list. Each row shows the
 latest message or thinking status and its unread count; opening the list does not
-mark replies as read. Messages go through the provider's server.
+mark replies as read. Messages go through the provider's server. A message sent while
+the bot works is shown as queued, with an interrupt action on the first one that stops the
+running session so the queued messages start the next.
+The `queued` and `interrupt` labels are overridable like the rest.
 For multiple bots, pass `bots={[{ bot, chatId, entries, catchingUp, thinking }, ...]}`
 instead of the single bot props. Each bot keeps its own draft and chat id while
 navigating. Bot names must be unique within the list.
@@ -702,6 +717,8 @@ whose events share the selected `chatId`, and remains after work finishes while 
 server still has the terminals. Expanding it lists each session with its workflow
 name, step number and run status, and the command beneath when the dispatch carried
 one; choosing one opens that terminal in a modal with expandable command details. Only terminals returned by `/api/runs` are listed.
+Runs launched through a bot's `reopen` continue one conversation, and the dispatch records
+`reopen: true`, so the list shows them as a single session: the latest run.
 `terminalTaskId` can supply a task before its dispatch reaches the event stream;
 `onWatch` replaces the list with a shortcut to an app's own terminal viewer.
 `openChat` can override chat creation, and `allowNewChat={false}` hides the new
@@ -1155,7 +1172,7 @@ tool.
 | GET    | `/api/bots`                 | the declared bots, each with its tools and connections                                        |
 | POST   | `/api/bots/:bot/chats`      | mint a chat for a bot → `201 { chatId }`                                                      |
 | GET    | `/api/chats`                | open chats and their status (`?bot=` narrows)                                                 |
-| GET    | `/api/chats/:id`            | one chat: bot, channel, status, running session, queued count                                 |
+| GET    | `/api/chats/:id`            | one chat: bot, channel, status, running session, queued count and message ids                 |
 | GET    | `/api/chats/:id/messages`   | the chat's messages (`?after=` and `?from=user\|bot` narrow)                                  |
 | POST   | `/api/chats/:id/messages`   | a message to the bot → `202 { messageId }`; runs or queues a session                          |
 | GET    | `/api/chats/:id/wait`       | long-poll the next message from a side or a status change; `?taskId=` hands the running session its next message |

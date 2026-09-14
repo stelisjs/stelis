@@ -14,6 +14,7 @@ import type { z } from "zod";
 import type { StepCommand, StepExecutor, StepRun, StepRunOptions } from "../tasks/workflow.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
+import { spawnEnv } from "./spawn-env.js";
 import type { ReopenRefusal, SessionHealth } from "./terminal.js";
 
 // The claim origin a step carries, so a dashboard can link the run to its
@@ -255,12 +256,11 @@ export class WorkflowStepHost implements StepExecutor {
         cwd: run.cwd,
         // A reopened terminal works nothing. Blanked rather than left out: the
         // inherited environment may hold another run's.
-        env: {
-          ...process.env,
+        env: spawnEnv({
           STELIS_URL: this.#stelisUrl,
           STELIS_TASK_ID: "",
           STELIS_CORRELATION_ID: "",
-        } as Record<string, string>,
+        }),
       });
     } catch (err) {
       this.#warn(`Reopen for step "${taskId}" could not start: ${reason(err)}`);
@@ -364,15 +364,12 @@ export class WorkflowStepHost implements StepExecutor {
         exited = terminal.spawn(this.#pty!, {
           command,
           cwd: state.cwd,
-          env: {
-            ...process.env,
+          env: spawnEnv({
             STELIS_URL: this.#stelisUrl,
             STELIS_TASK_ID: taskId,
-            ...(step.lineage.correlationId === undefined
-              ? {}
-              : { STELIS_CORRELATION_ID: step.lineage.correlationId }),
+            STELIS_CORRELATION_ID: step.lineage.correlationId,
             STELIS_CLAIM_ORIGIN: stepOrigin(taskId),
-          } as Record<string, string>,
+          }),
         });
       } catch (err) {
         recordOutput?.(taskId, note(`workflow step could not start: ${reason(err)}`));

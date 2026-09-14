@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pnpm exec stelis say --done"
+            "command": "stelis say --done"
           }
         ]
       }

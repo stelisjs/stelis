@@ -73,6 +73,8 @@ export const botSessionTask = task({
     chatId: z.string(),
     command: z.string(),
     cwd: z.string().optional(),
+    // Launched through the bot's `reopen`: continues the chat's conversation.
+    reopen: z.boolean().optional(),
   }),
   onSuccess: BotSessionSucceeded,
   onFail: BotSessionFailed,

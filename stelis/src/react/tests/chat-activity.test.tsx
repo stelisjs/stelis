@@ -283,6 +283,33 @@ test("discovers this chat's completed workflow terminals and lets the user inspe
   expect(terminal("data-terminal")).toBe("bot");
 });
 
+test("runs that reopen the bot's conversation are listed as one session, the latest", async () => {
+  const fetch = vi.fn().mockResolvedValue(json([
+    { taskId: "first", status: "exited" },
+    { taskId: "second", status: "exited" },
+    { taskId: "third", status: "running" },
+  ]));
+  vi.stubGlobal("fetch", fetch);
+  mounted = await mount(<StelisProvider url="http://stelis.test">
+    <Chat bot="notes" chatId="chat" entries={[]} catchingUp={false} open />
+  </StelisProvider>);
+  await click(mounted.container.querySelector(".stelis-chat-bot-row"));
+  const reopened = (position: number, taskId: string) => ({
+    ...envelope(position, TaskDispatched.name, { taskId, taskType: BOT_SESSION_TASK_TYPE, input: { reopen: true } }),
+    correlationId: "chat",
+  });
+  await act(async () => {
+    MockEventSource.last.deliver(dispatch(1, "first", "chat"), reopened(2, "second"), reopened(3, "third"));
+    MockEventSource.last.caughtUp();
+  });
+  await poll();
+  expect(toggle()?.textContent).toBe("1 session running");
+  await click(toggle());
+  expect(rows().map(row => row.querySelector("strong")?.textContent)).toEqual(["Bot session · running"]);
+  await click(rows()[0]);
+  expect(terminal("data-terminal")).toBe("third");
+});
+
 test("adds workflow steps to the expanded list and follows the open session's status", async () => {
   const fetch = vi.fn().mockResolvedValue(json([{ taskId: "bot", status: "running" }]));
   vi.stubGlobal("fetch", fetch);

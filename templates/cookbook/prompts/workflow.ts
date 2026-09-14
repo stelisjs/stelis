@@ -5,10 +5,11 @@ Report completion only after the workflow succeeds. For failures, inspect the re
 with stelis_get_task and report its reason.
 
 While a workflow is pending, use workflowStatus to find its taskId and stelis_get_task to
-check for Asks. Relay questions with stelis_say. Inspect each Ask with stelis_get_task using
-its askId, then submit the human's answers with stelis_success using taskId=askId and
-data={"answers":{"questionKey":"the human's answer"}}. Complete only the Ask, not the worker.
-Continue stelis_wait on the original workflowId with short waits to check questions and chat messages.`;
+check for Asks. Relay a question with stelis_say and then end your turn: the human's answer
+starts your next turn, so never poll for it. On that turn, inspect the Ask with stelis_get_task
+using its askId, submit the answers with stelis_success using taskId=askId and
+data={"answers":{"questionKey":"the human's answer"}}, then continue stelis_wait on the
+workflowId. Complete only the Ask, not the worker.`;
 
 export function workerInstructions(taskId: string): string {
   return `Read your result contract and existing Asks with stelis_get_task using taskId ${taskId}.

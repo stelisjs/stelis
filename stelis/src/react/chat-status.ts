@@ -2,11 +2,18 @@ import { useEffect, useState } from "react";
 import { useStelisClient } from "./provider.js";
 import { useChatQuestions } from "./chat-questions.js";
 
+interface Snapshot {
+  chatId: string;
+  value: boolean;
+  taskId?: string;
+  queued: string[];
+}
+
 /** A live bot session can remain open while it listens for a user reply. */
 export function useChatStatus(chatId: string | undefined, running: boolean) {
   const client = useStelisClient();
   const questions = useChatQuestions(chatId);
-  const [waiting, setWaiting] = useState<{ chatId: string; value: boolean; taskId?: string }>();
+  const [waiting, setWaiting] = useState<Snapshot>();
   useEffect(() => {
     setWaiting(undefined);
     if (chatId === undefined || !running) return;
@@ -18,8 +25,15 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(`Could not read chat status: ${response.status}`);
-        const snapshot = await response.json() as { waitingForMessage?: boolean; running?: string };
-        if (!controller.signal.aborted) setWaiting({ chatId, value: snapshot.waitingForMessage === true, taskId: snapshot.running });
+        const snapshot = await response.json() as {
+          waitingForMessage?: boolean; running?: string; queuedMessageIds?: string[];
+        };
+        if (!controller.signal.aborted) {
+          setWaiting({
+            chatId, value: snapshot.waitingForMessage === true, taskId: snapshot.running,
+            queued: snapshot.queuedMessageIds ?? [],
+          });
+        }
       } catch {
         // A failed poll does not mean a bot waiting for the human resumed work.
       } finally {
@@ -33,5 +47,8 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
   const awaitingReply = listening || questions.size > 0;
   const waitingTaskIds = new Set(questions);
   if (awaitingReply && waiting?.chatId === chatId && waiting?.taskId) waitingTaskIds.add(waiting.taskId);
-  return { thinking: running && !awaitingReply, awaitingReply, waitingTaskIds };
+  const queued: ReadonlySet<string> = new Set(
+    running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : [],
+  );
+  return { thinking: running && !awaitingReply, awaitingReply, waitingTaskIds, queued };
 }

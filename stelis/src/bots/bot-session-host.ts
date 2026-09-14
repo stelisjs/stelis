@@ -2,11 +2,11 @@
 // streamed to the dashboard the way a workflow step is.
 //
 // Host-driven like a step: a received message dispatches and claims a
-// `stelis.bot.session` run, then spawns the bot's command. Messages arriving
-// while a session runs wait in memory, in log order; a session that asks for the
-// next message takes it from that queue, and when a session exits the next queued
-// message starts another. The exit code is the outcome, unless the session said it
-// was done first: then the host ends the process and the run succeeds.
+// `stelis.bot.session` run, then spawns the bot's command. One session runs per
+// chat. A message arriving while one runs goes to it if it is waiting for one and
+// queues otherwise; when the session ends, by its own `done`, a stop, or exiting,
+// the next session starts with every queued message. A session that said `done`
+// succeeds whatever its exit code; otherwise the exit code is the outcome.
 
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
@@ -14,6 +14,7 @@ import { isTerminal, type TaskState } from "../tasks/task-fold.js";
 import type { DispatchMetadata } from "../tasks/task.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
 import { loadNodePty, PtyError, PtyTerminal } from "../runs/pty-terminal.js";
+import { spawnEnv } from "../runs/spawn-env.js";
 import type { SessionHealth } from "../runs/terminal.js";
 import { botOrigin, renderBotPrompt, type BotDef, type BotSession, type ChatMessage } from "./bot.js";
 
@@ -23,7 +24,7 @@ export interface BotSessionLog {
   dispatched(
     session: {
       taskId: string;
-      input: { bot: string; chatId: string; command: string; cwd?: string };
+      input: { bot: string; chatId: string; command: string; cwd?: string; reopen?: true };
     },
     lineage: DispatchMetadata,
   ): Promise<void>;
@@ -89,8 +90,8 @@ interface Session {
   cwd: string;
   lastMessageId: string;
   waiter?: (message: ChatMessage | undefined) => void;
-  stopped: boolean;
-  done: boolean;
+  // Why the host ended the process, once it has; how the run is then recorded.
+  end?: "done" | "stopped";
   killTimer?: ReturnType<typeof setTimeout>;
   finishedAt?: number;
 }
@@ -98,10 +99,11 @@ interface Session {
 interface ChatRuntime {
   chatId: string;
   running?: Session;
-  // Received and not yet taken by any session, in log order.
+  // Received while a session was running, in log order; the next session
+  // starts with all of them.
   queue: ChatMessage[];
-  // Task ids of every session this chat has had, oldest first. Seeded from the
-  // board on first use, then extended here.
+  // Task ids of this chat's sessions that succeeded, oldest first. Seeded from
+  // the board on first use, then extended as sessions are recorded.
   sessions?: string[];
 }
 
@@ -194,24 +196,26 @@ export class BotSessionHost {
   }
 
   /**
-   * A message the chat board has folded. A waiting session takes it, a running
-   * one leaves it queued, and an idle chat starts a session with it.
+   * A message the chat board has folded. A waiting session takes it, any other
+   * running session leaves it queued for the next, and an idle chat starts a
+   * session with it at once.
    */
   received(message: ChatMessage): void {
     const chat = this.#chat(message.chatId);
     const running = chat.running;
-    if (running !== undefined) {
-      if (running.waiter !== undefined) {
-        const waiter = running.waiter;
-        running.waiter = undefined;
-        running.lastMessageId = message.messageId;
-        waiter(message);
-      } else {
-        chat.queue.push(message);
-      }
+    if (running === undefined) {
+      this.#start(chat, [message]);
       return;
     }
-    this.#start(chat, message);
+    if (running.waiter !== undefined) {
+      const waiter = running.waiter;
+      running.waiter = undefined;
+      running.lastMessageId = message.messageId;
+      waiter(message);
+      return;
+    }
+    chat.queue.push(message);
+    this.#notify();
   }
 
   /**
@@ -256,12 +260,12 @@ export class BotSessionHost {
     });
   }
 
-  // Kills the chat's running session, leaving the queue as it is. Returns whether
-  // there was one to kill.
+  // Kills the chat's running session and fails its run; queued messages start
+  // the next. Returns whether there was one to kill.
   stopSession(chatId: string): boolean {
     const session = this.#chats.get(chatId)?.running;
     if (session === undefined) return false;
-    session.stopped = true;
+    session.end = "stopped";
     this.#end(session);
     return true;
   }
@@ -271,7 +275,7 @@ export class BotSessionHost {
   done(chatId: string): boolean {
     const session = this.#chats.get(chatId)?.running;
     if (session === undefined) return false;
-    session.done = true;
+    session.end ??= "done";
     this.#end(session);
     return true;
   }
@@ -285,11 +289,17 @@ export class BotSessionHost {
     );
   }
 
-  status(chatId: string): { running?: string; queued: number; waitingForMessage: boolean } {
+  status(chatId: string): {
+    running?: string;
+    queued: number;
+    queuedMessageIds: string[];
+    waitingForMessage: boolean;
+  } {
     const chat = this.#chats.get(chatId);
     return {
       running: chat?.running?.taskId,
       queued: chat?.queue.length ?? 0,
+      queuedMessageIds: chat?.queue.map((message) => message.messageId) ?? [],
       waitingForMessage: chat?.running?.waiter !== undefined,
     };
   }
@@ -347,7 +357,10 @@ export class BotSessionHost {
     chat.sessions ??= this.#options.taskBoard
       .all()
       .filter(
-        (task) => task.taskType === BOT_SESSION_TASK_TYPE && task.input["chatId"] === chat.chatId,
+        (task) =>
+          task.taskType === BOT_SESSION_TASK_TYPE &&
+          task.input["chatId"] === chat.chatId &&
+          task.status === "succeeded",
       )
       .map((task) => task.taskId);
     return chat.sessions;
@@ -355,7 +368,8 @@ export class BotSessionHost {
 
   // Marks the chat busy synchronously, so a message arriving during preparation
   // queues rather than starting a second session.
-  #start(chat: ChatRuntime, message: ChatMessage): void {
+  #start(chat: ChatRuntime, messages: ChatMessage[]): void {
+    const message = messages[messages.length - 1]!;
     if (!this.#started || this.#stopping || this.#pty === undefined) {
       this.#warn(`Chat "${chat.chatId}": message ${message.messageId} arrived with no host to run it.`);
       return;
@@ -378,14 +392,12 @@ export class BotSessionHost {
       health: { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "running" },
       cwd: bot.cwd === undefined ? this.#options.projectRoot : resolve(this.#options.projectRoot, bot.cwd),
       lastMessageId: message.messageId,
-      stopped: false,
-      done: false,
     };
     chat.running = session;
     this.#runs.set(taskId, session);
     this.#notify();
 
-    const execution = this.#execute(chat, session, message)
+    const execution = this.#execute(chat, session, messages)
       .catch((err: unknown) => {
         this.#warn(`Bot session "${taskId}" for chat "${chat.chatId}" failed: ${reason(err)}`);
       })
@@ -402,15 +414,16 @@ export class BotSessionHost {
   }
 
   #next(chat: ChatRuntime): void {
-    if (this.#stopping || chat.running !== undefined) return;
-    const message = chat.queue.shift();
-    if (message !== undefined) this.#start(chat, message);
+    if (this.#stopping || chat.running !== undefined || chat.queue.length === 0) return;
+    this.#start(chat, chat.queue.splice(0));
   }
 
-  async #execute(chat: ChatRuntime, session: Session, message: ChatMessage): Promise<void> {
+  async #execute(chat: ChatRuntime, session: Session, messages: ChatMessage[]): Promise<void> {
+    const message = messages[messages.length - 1]!;
     const { bot, taskId, chatId } = session;
     const sessions = this.#sessionsOf(chat);
-    const shape = bot.reopen !== undefined && sessions.length > 0 ? bot.reopen : bot.command;
+    const reopen = bot.reopen !== undefined && sessions.length > 0;
+    const shape = reopen ? bot.reopen! : bot.command;
     const botSession: BotSession = {
       chatId,
       taskId,
@@ -418,11 +431,12 @@ export class BotSessionHost {
       stelisUrl: this.#stelisUrl,
       prompt: renderBotPrompt(bot, chatId, taskId),
       message,
+      messages: [...messages],
       sessions: [...sessions],
       history: async () => [...(this.#options.chats.get(chatId)?.messages ?? [])],
     };
     const command = typeof shape === "function" ? await shape(botSession) : shape;
-    if (session.stopped || this.#stopping) {
+    if (session.end !== undefined || this.#stopping) {
       this.#runs.delete(taskId);
       return;
     }
@@ -440,11 +454,11 @@ export class BotSessionHost {
           chatId,
           command,
           ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),
+          ...(reopen ? { reopen: true as const } : {}),
         },
       },
       lineage,
     );
-    sessions.push(taskId);
 
     const { recordOutput } = this.#options;
     if (recordOutput !== undefined) {
@@ -458,7 +472,7 @@ export class BotSessionHost {
       throw new Error(`Bot session "${taskId}" could not be claimed: ${reason(err)}`);
     }
 
-    if (session.stopped) {
+    if (session.end !== undefined) {
       this.#finish(session, 1);
       await this.#report(session, 1);
       return;
@@ -469,13 +483,12 @@ export class BotSessionHost {
       exited = session.terminal.spawn(this.#pty!, {
         command,
         cwd: session.cwd,
-        env: {
-          ...process.env,
+        env: spawnEnv({
           STELIS_URL: this.#stelisUrl,
           STELIS_TASK_ID: taskId,
           STELIS_CHAT_ID: chatId,
           STELIS_CORRELATION_ID: chatId,
-        } as Record<string, string>,
+        }),
       });
     } catch (err) {
       recordOutput?.(taskId, note(`bot session could not start: ${reason(err)}`));
@@ -492,14 +505,15 @@ export class BotSessionHost {
   async #report(session: Session, exitCode: number, failure?: string): Promise<void> {
     const { sessionLog } = this.#options;
     try {
-      if (session.done) {
+      if (session.end === "done") {
         await sessionLog.succeeded(session.taskId, { exitCode, done: true });
-      } else if (session.stopped) {
+      } else if (session.end === "stopped") {
         await sessionLog.failed(session.taskId, {
           exitCode,
           stopped: true,
           reason: "The session was stopped.",
         });
+        return;
       } else if (exitCode === 0 && failure === undefined) {
         await sessionLog.succeeded(session.taskId, { exitCode });
       } else {
@@ -507,7 +521,9 @@ export class BotSessionHost {
           session.taskId,
           failure === undefined ? { exitCode } : { exitCode, reason: failure },
         );
+        return;
       }
+      this.#chat(session.chatId).sessions?.push(session.taskId);
     } catch (err) {
       this.#warn(`Bot session "${session.taskId}" could not record its outcome: ${reason(err)}`);
     }

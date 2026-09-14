@@ -108,6 +108,7 @@ class FakeSessions implements ChatSessions {
     return {
       running: this.running?.chatId === chatId ? this.running.taskId : undefined,
       queued: this.queue.length,
+      queuedMessageIds: this.queue.map((message) => message.messageId),
       waitingForMessage: this.running?.chatId === chatId && this.waiter !== undefined,
     };
   }

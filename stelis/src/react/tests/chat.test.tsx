@@ -72,6 +72,26 @@ test("opens the floating panel, remembers read replies, and opens a session term
   expect(reloaded.querySelector(".stelis-chat-badge")).toBeNull();
 });
 
+test("marks queued messages while the bot works, and interrupt stops the running session", async () => {
+  const fetch = vi.fn(async (url: string) => url.endsWith("/stop")
+    ? json({ stopped: true })
+    : json({ waitingForMessage: false, running: "s1", queuedMessageIds: ["u2", "u3"] }));
+  vi.stubGlobal("fetch", fetch);
+  const container = await render({ chatId: "one", thinking: true, entries: [
+    { id: "u1", from: "user", text: "First" },
+    { id: "b1", from: "bot", text: "Working on it" },
+    { id: "u2", from: "user", text: "Also this" },
+    { id: "u3", from: "user", text: "And this" },
+  ] });
+  await click(container.querySelector(".stelis-chat-launcher"));
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  await vi.waitFor(() => expect(container.querySelectorAll(".stelis-chat-queued")).toHaveLength(2));
+  expect([...container.querySelectorAll(".stelis-chat-queued small")].map(el => el.textContent))
+    .toEqual(["queued until the bot finishesinterrupt", "queued until the bot finishes"]);
+  await click(container.querySelector(".stelis-chat-queued button"));
+  await vi.waitFor(() => expect(fetch.mock.calls.some(call => String(call[0]).endsWith("/api/chats/one/stop"))).toBe(true));
+});
+
 test("opens once and reuses the returned id before the event projection catches up", async () => {
   const fetch = vi.fn().mockResolvedValueOnce(json({ chatId: "new/chat" }))
     .mockResolvedValue(json({}));

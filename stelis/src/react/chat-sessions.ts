@@ -11,6 +11,8 @@ export interface ChatSession {
   step?: number;
   command?: string;
   cwd?: string;
+  // A bot session that continues the conversation of the one before it.
+  reopen?: boolean;
 }
 
 /** Discover terminals from the shared event stream, including completed workflow steps. */
@@ -41,6 +43,7 @@ export function useChatSessions(chatId?: string): readonly ChatSession[] {
             typeof input.workflow === "string" ? input.workflow : workflowNameFromOrigin(event.origin) ?? taskType,
           command: typeof input.command === "string" ? input.command : undefined,
           cwd: typeof input.cwd === "string" ? input.cwd : undefined,
+          reopen: input.reopen === true,
         });
         changed = true;
       }

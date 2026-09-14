@@ -15,6 +15,7 @@ const chatLabels = (copy: Copy) => ({
   sessionRunning: copy.oneSessionRunning, sessionsRunning: copy.sessionsRunning,
   waiting: copy.sessionWaiting, sessionWaiting: copy.oneSessionWaiting, sessionsWaiting: copy.sessionsWaiting,
   awaitingReply: copy.awaitingReply, replyPrompt: copy.replyPrompt,
+  queued: copy.queued, interrupt: copy.interrupt,
   sessionFinished: copy.oneSessionFinished, sessionsFinished: copy.sessionsFinished,
 });
 

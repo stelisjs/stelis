@@ -31,7 +31,16 @@ export function ChatActivity({ chatId, thinking, waitingTaskIds, taskId, onWatch
   labels: ChatLabels;
 }) {
   const client = useStelisClient();
-  const sessions = useChatSessions(chatId);
+  const sessions = useChatSessions(chatId).reduce<ChatSession[]>((conversations, session) => {
+    let continued = -1;
+    if (session.reopen) {
+      for (let i = conversations.length - 1; i >= 0 && continued < 0; i--) {
+        if (conversations[i]!.workflowId === undefined) continued = i;
+      }
+    }
+    if (continued >= 0) conversations[continued] = session; else conversations.push(session);
+    return conversations;
+  }, []);
   const [runs, setRuns] = useState<Run[]>([]);
   const [expanded, setExpanded] = useState(false);
   const list = useRef<HTMLUListElement>(null);

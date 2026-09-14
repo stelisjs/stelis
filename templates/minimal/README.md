@@ -152,8 +152,8 @@ without it.
   function of the step's task id, which is how the id reaches the prompt and its MCP
   calls. The handler returns the summary, which lands in `stelis.WorkflowSucceeded.result`
   for whoever waits on the instance: the bot, when this workflow runs as its tool.
-- `bots/notes.ts`: `command` splices the rendered `prompt` and the message into one `-p`
-  argument, so the model has the protocol and the question in one turn. `reopen` names
+- `bots/notes.ts`: `command` splices the rendered `prompt` and the new messages into one
+  prompt argument, so the model has the protocol and the question in one turn. `reopen` names
   `sessions[0]`, the first run's id, which is the `--session-id` that run gave `claude`;
   each turn is a new run, so the message tells the model the task id its tool calls carry.
   Bash is not on the allowlist, which leaves the MCP tools as the session's only way to

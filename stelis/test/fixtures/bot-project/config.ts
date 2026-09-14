@@ -65,6 +65,14 @@ const runner = defineBot({
 
 const sleeper = defineBot({ name: "sleeper", command: "sleep 600", tools: [rebaseFlow] });
 
+// Ignores SIGTERM, then answers with every message it was started for, so
+// messages arriving while it is being ended pile up for the next session.
+const stubborn = defineBot({
+  name: "stubborn",
+  command: ({ chatId, messages }) =>
+    `trap '' TERM; stelis say --chat ${chatId} ${shellQuote(`got ${messages.map((m) => m.content).join("+")}`)}; sleep 600`,
+});
+
 // Would stay up forever, like an interactive agent, but says it is done first,
 // the way an agent's end-of-turn hook does: chat and session from the environment.
 const finisher = defineBot({
@@ -78,5 +86,5 @@ export default {
   events: { Rebased, LanguageChanged },
   commands: { Rebase },
   workflows: [rebaseFlow],
-  bots: [echo, resumer, waiter, runner, sleeper, localized, finisher],
+  bots: [echo, resumer, waiter, runner, sleeper, localized, finisher, stubborn],
 } satisfies StelisConfig;

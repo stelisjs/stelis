@@ -22,12 +22,11 @@ const recipe = Recipe.parse({
     { id: "tomato", name: { en: "Tomatoes", hr: "Rajčice" }, amount: "200 g" },
   ], steps: [{ en: "Cook the tomatoes, then add the eggs.", hr: "Skuhajte rajčice, zatim dodajte jaja." }],
 });
-const result = { recipe, summary: "Added tomato eggs.", sources: ["https://example.com/recipe"] };
 const recipeId = "00000000-0000-4000-8000-000000000001";
 function kitchen() {
   const log = testLog();
   const events: Envelope[] = [];
-  const worker = vi.fn<Execute>().mockResolvedValue(result);
+  const worker = vi.fn<Execute>().mockRejectedValue(new Error("Cookbook commands must not launch another agent."));
   const context: WorkflowContext = {
     fold: async (reducer, initialState) => events.reduce(reducer, initialState),
     emit: async pending => { const event = log(pending); events.push(event); return event; },
@@ -39,72 +38,58 @@ function kitchen() {
 }
 
 describe("recipe workflows", () => {
-  test("delegates the human request to a web-enabled worker and saves its validated result", async () => {
+  test("saves the recipe supplied by the chat agent without launching a worker", async () => {
     const { log, events, context, worker } = kitchen();
-    events.push(log(LanguageChanged.create({ language: "hr" })));
-    const added = await addRecipe.handler(log(AddRecipe.create({ request: "Add tomato eggs from https://example.com/recipe" })), context);
-    expect(worker).toHaveBeenCalledTimes(1);
-    const step = worker.mock.calls[0]![0];
-    expect(typeof step.command).toBe("function");
-    const command = typeof step.command === "function" ? await step.command({ taskId: "worker-1" }) : step.command;
-    expect(command).toContain("--session-id worker-1");
-    expect(command).toContain("Saved language code: hr.");
-    expect(command).not.toMatch(/English|Croatian/);
-    expect(command).toContain("Read,WebSearch,WebFetch,mcp__stelis");
-    expect(command).toContain("Add tomato eggs from https://example.com/recipe");
-    expect(command).toContain("stelis_ask");
-    expect(command).toContain("stelis_wait");
-    const reopen = typeof step.reopen === "function" ? await step.reopen({ taskId: "worker-1" }) : step.reopen;
-    expect(reopen).toContain("--resume worker-1");
-    expect(step.result).toHaveProperty("recipe");
-    expect(added).toMatchObject({ revision: 1, summary: result.summary, sources: result.sources });
-    expect(events.reduce(cookbook, initial).recipes).toHaveLength(1);
+    const added = await addRecipe.handler(log(AddRecipe.create({ recipe })), context);
+    expect(worker).not.toHaveBeenCalled();
+    expect(added).toMatchObject({ revision: 1, title: recipe.title });
+    expect(events.reduce(cookbook, initial).recipes).toEqual([
+      { recipeId: added!.recipeId, revision: 1, recipe, addedAt: events[0]!.timestamp.toISOString() },
+    ]);
   });
-  test("keeps the book unchanged until the worker finishes, including while asking the human", async () => {
-    const { log, events, context, worker } = kitchen();
-    let answer!: (value: typeof result) => void;
-    worker.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
-    const pending = addRecipe.handler(log(AddRecipe.create({ request: "Add a recipe; ask me for missing quantities" })), context);
-    await vi.waitFor(() => expect(worker).toHaveBeenCalledOnce());
-    expect(events).toHaveLength(0);
-    answer(result);
-    await pending;
-    expect(events).toHaveLength(1);
-  });
-  test("edits an existing recipe in place using its current content", async () => {
+  test("edits an existing recipe in place without launching a worker", async () => {
     const { log, events, context, worker, seedRecipe } = kitchen();
     seedRecipe();
-    worker.mockResolvedValue({ ...result, recipe: { ...recipe, servings: "2" } });
-    await editRecipe.handler(log(EditRecipe.create({ recipeId, request: "Set servings to two" })), context);
+    await editRecipe.handler(log(EditRecipe.create({ recipeId, expectedRevision: 1, recipe: { ...recipe, servings: "2" } })), context);
     const state = events.reduce(cookbook, initial);
     expect(state.recipes).toHaveLength(1);
     expect(state.recipes[0]).toMatchObject({ revision: 2, recipe: { servings: "2" } });
     expect(state.recipes[0]!.addedAt).toBe(events[0]!.timestamp.toISOString());
-    const step = worker.mock.calls[0]![0];
-    expect(await (step.command as (args: {taskId: string}) => string)({taskId: "edit"})).toContain("currentRecipe");
-  });
-  test("rejects intervening changes after the worker returns", async () => {
-    const { log, events, context, worker, seedRecipe } = kitchen();
-    seedRecipe();
-    worker.mockImplementation(async () => {
-      events.push(log(RecipeSaved.create({ recipeId, revision: 2, recipe: { ...recipe, servings: "4" } })));
-      return result;
-    });
-    await expect(editRecipe.handler(log(EditRecipe.create({ recipeId, request: "Set servings to two" })), context)).rejects.toThrow("changed while the agent was working");
-    expect(events).toHaveLength(2);
-    expect(events.reduce(cookbook, initial).recipes[0]!.recipe.servings).toBe("4");
-  });
-  test("refuses an unknown recipe before launching a worker", async () => {
-    const { log, context, worker } = kitchen();
-    await expect(editRecipe.handler(log(EditRecipe.create({ recipeId, request: "Edit this" })), context)).rejects.toThrow("not found");
     expect(worker).not.toHaveBeenCalled();
   });
-  test.each(["failure", "invalid result"])("does not save after worker %s", async mode => {
+  test("rejects a stale edit and allows a retry against the latest revision", async () => {
+    const { log, events, context, seedRecipe } = kitchen();
+    seedRecipe();
+    await editRecipe.handler(log(EditRecipe.create({ recipeId, expectedRevision: 1, recipe: { ...recipe, servings: "4" } })), context);
+    await expect(editRecipe.handler(log(EditRecipe.create({ recipeId, expectedRevision: 1, recipe: { ...recipe, cookTime: "10 min" } })), context))
+      .rejects.toThrow("The recipe changed");
+    expect(events).toHaveLength(2);
+    const latest = events.reduce(cookbook, initial).recipes[0]!;
+    expect(latest.recipe.servings).toBe("4");
+    await editRecipe.handler(log(EditRecipe.create({ recipeId, expectedRevision: latest.revision, recipe: { ...latest.recipe, cookTime: "10 min" } })), context);
+    expect(events.reduce(cookbook, initial).recipes[0]).toMatchObject({ revision: 3, recipe: { servings: "4", cookTime: "10 min" } });
+  });
+  test("refuses an unknown recipe without saving", async () => {
     const { log, events, context, worker } = kitchen();
-    if (mode === "failure") worker.mockRejectedValue(new Error("Could not fetch the recipe."));
-    else worker.mockResolvedValue({ ...result, recipe: { ...recipe, ingredients: [] } });
-    await expect(addRecipe.handler(log(AddRecipe.create({ request: "Add a recipe" })), context)).rejects.toThrow();
+    await expect(editRecipe.handler(log(EditRecipe.create({ recipeId, expectedRevision: 1, recipe })), context)).rejects.toThrow("not found");
     expect(events).toHaveLength(0);
+    expect(worker).not.toHaveBeenCalled();
+  });
+  test.each([addRecipe, editRecipe])("$name rejects invalid recipe data before saving", async workflow => {
+    const { log, events, context, worker } = kitchen();
+    const event = log(workflow.trigger.create({ recipeId, expectedRevision: 1, recipe }));
+    // Bypass command creation to check the handler's validation too.
+    event.payload = { recipeId, expectedRevision: 1, recipe: { ...recipe, ingredients: [] } };
+    await expect(workflow.handler(event, context)).rejects.toThrow();
+    expect(events).toHaveLength(0);
+    expect(worker).not.toHaveBeenCalled();
+  });
+  test("requires structured recipe data and an edit revision", () => {
+    expect(AddRecipe.schema.safeParse({ request: "Add tomato eggs" }).success).toBe(false);
+    expect(EditRecipe.schema.safeParse({ recipeId, recipe }).success).toBe(false);
+    for (const expectedRevision of [0, -1, 1.5]) {
+      expect(EditRecipe.schema.safeParse({ recipeId, recipe, expectedRevision }).success).toBe(false);
+    }
   });
 });
 
@@ -176,7 +161,7 @@ describe("pantry and language", () => {
 describe("ingredient catalog and pantry scans", () => {
   test("derives the catalog as soon as a recipe is saved, without a scan", async () => {
     const { log, events, context } = kitchen();
-    const saved = await addRecipe.handler(log(AddRecipe.create({ request: "Add tomato eggs" })), context);
+    const saved = await addRecipe.handler(log(AddRecipe.create({ recipe })), context);
     const state = events.reduce(cookbook, initial);
     expect(ingredientCatalog(state)).toEqual(recipe.ingredients.map(({ id, name }) => ({ id, name })));
     expect(state.pantry).toEqual([]);
@@ -196,25 +181,25 @@ describe("ingredient catalog and pantry scans", () => {
     }
   });
   test("edits update the catalog and preserve ingredients used by other recipes", async () => {
-    const { log, events, context, worker, seedRecipe } = kitchen();
+    const { log, events, context, seedRecipe } = kitchen();
     seedRecipe();
-    const other = await addRecipe.handler(log(AddRecipe.create({ request: "Add another recipe" })), context);
-    worker.mockResolvedValue({ ...result, recipe: { ...recipe, ingredients: [recipe.ingredients[0]!] } });
-    await editRecipe.handler(log(EditRecipe.create({ recipeId, request: "Remove tomatoes" })), context);
+    const other = await addRecipe.handler(log(AddRecipe.create({ recipe })), context);
+    const updated = { ...recipe, ingredients: [recipe.ingredients[0]!] };
+    await editRecipe.handler(log(EditRecipe.create({ recipeId, expectedRevision: 1, recipe: updated })), context);
     expect(ingredientCatalog(events.reduce(cookbook, initial)).map(item => item.id)).toEqual(["egg", "tomato"]);
-    await editRecipe.handler(log(EditRecipe.create({ recipeId: other!.recipeId as string, request: "Remove tomatoes" })), context);
+    await editRecipe.handler(log(EditRecipe.create({ recipeId: other!.recipeId as string, expectedRevision: 1, recipe: updated })), context);
     expect(ingredientCatalog(events.reduce(cookbook, initial)).map(item => item.id)).toEqual(["egg"]);
     const scanned = await scanRecipe.handler(log(ScanRecipe.create({ recipeId })), context);
     expect(scanned).toMatchObject({ recipeId, revision: 2, ingredientCount: 1 });
   });
   test("includes pantry-only ingredients and keeps them when removed from recipes", async () => {
-    const { log, events, context, worker, seedRecipe } = kitchen();
+    const { log, events, context, seedRecipe } = kitchen();
     const tomato = { id: "tomato", name: { en: "Tomatoes" }, quantity: "0", stock: "out" as const, location: "fridge" as const };
     await updatePantry.handler(log(UpdatePantry.create({ items: [tomato] })), context);
     expect(ingredientCatalog(events.reduce(cookbook, initial))).toEqual([{ id: tomato.id, name: tomato.name }]);
     seedRecipe();
-    worker.mockResolvedValue({ ...result, recipe: { ...recipe, ingredients: [{ ...recipe.ingredients[0]!, name: { en: "Chicken eggs", hr: "Kokošja jaja" } }] } });
-    await editRecipe.handler(log(EditRecipe.create({ recipeId, request: "Remove tomatoes and clarify the eggs" })), context);
+    const updated = { ...recipe, ingredients: [{ ...recipe.ingredients[0]!, name: { en: "Chicken eggs", hr: "Kokošja jaja" } }] };
+    await editRecipe.handler(log(EditRecipe.create({ recipeId, expectedRevision: 1, recipe: updated })), context);
     const state = events.reduce(cookbook, initial);
     expect(ingredientCatalog(state)).toEqual([
       { id: tomato.id, name: tomato.name }, { id: "egg", name: { en: "Chicken eggs", hr: "Kokošja jaja" } },
@@ -235,37 +220,41 @@ describe("ingredient catalog and pantry scans", () => {
 });
 
 describe("ingredient pictures", () => {
-  test("finds and saves a picture only for ingredients missing one", async () => {
+  const egg = { id: "egg", image: "https://example.com/egg.jpg", source: "https://example.com/egg-source" };
+  test("saves supplied pictures without launching a worker", async () => {
     const { log, events, context, worker, seedRecipe } = kitchen();
     seedRecipe();
-    worker.mockResolvedValue({ images: [{ id: "egg", image: "https://example.com/egg.jpg", source: "https://example.com/egg-source" }] });
-    const outcome = await pictureIngredients.handler(log(PictureIngredients.create({})), context);
-    const command = worker.mock.calls[0]![0];
-    const built = typeof command.command === "function" ? await command.command({ taskId: "picture-1" }) : command.command;
-    expect(built).toContain("egg");
-    expect(built).toContain("tomato");
-    expect(built).toContain("Read,WebSearch,WebFetch,mcp__stelis");
-    expect(outcome).toEqual({ pictured: ["egg"], sources: ["https://example.com/egg-source"] });
-    const state = events.reduce(cookbook, initial);
-    expect(state.ingredientImages).toEqual({ egg: "https://example.com/egg.jpg" });
-    expect(ingredientCatalog(state)).toContainEqual({ id: "egg", name: { en: "Eggs", hr: "Jaja" }, image: "https://example.com/egg.jpg" });
-  });
-  test("skips the worker once every ingredient already has a picture", async () => {
-    const { log, events, context, worker, seedRecipe } = kitchen();
-    seedRecipe();
-    events.push(log(IngredientImagesUpdated.create({ items: [
-      { id: "egg", image: "https://example.com/egg.jpg" }, { id: "tomato", image: "https://example.com/tomato.jpg" },
-    ] })));
-    const outcome = await pictureIngredients.handler(log(PictureIngredients.create({})), context);
+    const outcome = await pictureIngredients.handler(log(PictureIngredients.create({ images: [egg] })), context);
     expect(worker).not.toHaveBeenCalled();
-    expect(outcome).toEqual({ pictured: [], sources: [] });
+    expect(outcome).toEqual({ pictured: ["egg"], sources: [egg.source] });
+    const state = events.reduce(cookbook, initial);
+    expect(state.ingredientImages).toEqual({ egg: egg.image });
+    expect(ingredientCatalog(state)).toContainEqual({ id: "egg", name: { en: "Eggs", hr: "Jaja" }, image: egg.image });
   });
-  test("ignores a picture the worker returns for an id outside the request", async () => {
+  test("preserves existing pictures and ignores unknown ingredients", async () => {
     const { log, events, context, worker, seedRecipe } = kitchen();
     seedRecipe();
-    worker.mockResolvedValue({ images: [{ id: "pepper", image: "https://example.com/pepper.jpg", source: "https://example.com/pepper-source" }] });
-    const outcome = await pictureIngredients.handler(log(PictureIngredients.create({})), context);
+    const original = "https://example.com/original-egg.jpg";
+    events.push(log(IngredientImagesUpdated.create({ items: [{ id: "egg", image: original }] })));
+    const tomato = { id: "tomato", image: "https://example.com/tomato.jpg", source: "https://example.com/tomato-source" };
+    const outcome = await pictureIngredients.handler(log(PictureIngredients.create({ images: [egg, tomato, { ...egg, id: "pepper" }] })), context);
+    expect(outcome).toEqual({ pictured: ["tomato"], sources: [tomato.source] });
+    expect(events.reduce(cookbook, initial).ingredientImages).toEqual({ egg: original, tomato: tomato.image });
+    expect(worker).not.toHaveBeenCalled();
+    const before = [...events];
+    expect(await pictureIngredients.handler(log(PictureIngredients.create({ images: [egg] })), context))
+      .toEqual({ pictured: [], sources: [] });
+    expect(events).toEqual(before);
+  });
+  test("ignores pictures for ingredients no longer in the cookbook", async () => {
+    const { log, events, context } = kitchen();
+    const outcome = await pictureIngredients.handler(log(PictureIngredients.create({ images: [egg] })), context);
     expect(outcome).toEqual({ pictured: [], sources: [] });
-    expect(events.reduce(cookbook, initial).ingredientImages).toEqual({});
+    expect(events).toEqual([]);
+  });
+  test("rejects duplicate ingredients and invalid image or source URLs", () => {
+    for (const images of [[], [egg, egg], [{ ...egg, image: "javascript:alert(1)" }], [{ ...egg, source: "file:///tmp/egg" }]]) {
+      expect(PictureIngredients.schema.safeParse({ images }).success).toBe(false);
+    }
   });
 });

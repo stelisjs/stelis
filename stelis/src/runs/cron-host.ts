@@ -10,6 +10,7 @@
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
 import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
+import { spawnEnv } from "./spawn-env.js";
 import type { SessionHealth } from "./terminal.js";
 import { isTerminal, type TaskState } from "../tasks/task-fold.js";
 import { parseCron, type CronSchedule } from "./cron-schedule.js";
@@ -396,12 +397,11 @@ export class CronHost {
           entry.def.cwd === undefined
             ? this.#options.projectRoot
             : resolve(this.#options.projectRoot, entry.def.cwd),
-        env: {
-          ...process.env,
+        env: spawnEnv({
           STELIS_URL: this.#stelisUrl,
           STELIS_TASK_ID: taskId,
           STELIS_CORRELATION_ID: correlationId,
-        } as Record<string, string>,
+        }),
       });
     } catch (err) {
       this.#warn(`Cron run "${taskId}" could not start: ${reason(err)}`);

@@ -30,9 +30,13 @@ export interface BotSession {
   stelisUrl: string;
   // Persona, chat protocol and tool list, rendered by Stelis.
   prompt: string;
-  // The message that started this session.
+  // The newest of `messages`.
   message: ChatMessage;
-  // Task ids of this chat's earlier sessions, oldest first: empty for the first.
+  // The user messages this session answers, oldest first: every one received
+  // since the previous session took its last.
+  messages: readonly ChatMessage[];
+  // Task ids of this chat's earlier sessions that succeeded, oldest first, so
+  // `sessions[0]` is a conversation that exists to resume; empty for the first.
   sessions: readonly string[];
   // The chat so far, oldest first.
   history(): Promise<ChatMessage[]>;

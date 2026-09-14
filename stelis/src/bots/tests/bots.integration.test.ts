@@ -1,14 +1,11 @@
 // Bots under a real `stelis start`: sessions as real PTY runs speaking through
-// the real CLI, the queue, a stop, a tool, and what a restart rebuilds.
+// the `stelis` CLI the host puts on their PATH, the queue, a stop, a tool, and
+// what a restart rebuilds.
 
-import { mkdtemp, writeFile, chmod } from "node:fs/promises";
-import { delimiter, join } from "node:path";
-import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { Pool } from "pg";
 import {
-  cliPath,
   killSpawned,
   startServer,
   stopCli,
@@ -23,16 +20,11 @@ const { name: testDb, url: testUrl } = testDatabase("bots_test");
 const projectDir = fileURLToPath(new URL("../../../test/fixtures/bot-project", import.meta.url));
 
 let pool!: Pool;
-let binDir!: string;
 let server: StartedCli | undefined;
 
 beforeAll(async () => {
   await withAdmin(`create database ${testDb}`);
   pool = new Pool({ connectionString: testUrl });
-  binDir = await mkdtemp(join(tmpdir(), "stelis-bots-bin-"));
-  const shim = join(binDir, "stelis");
-  await writeFile(shim, `#!/bin/sh\nexec ${process.execPath} ${cliPath} "$@"\n`);
-  await chmod(shim, 0o755);
 });
 
 afterAll(async () => {
@@ -51,10 +43,7 @@ afterEach(async () => {
 });
 
 async function startBots(): Promise<StartedCli> {
-  server = await startServer(
-    { DATABASE_URL: testUrl, STELIS_PORT: "0", PATH: `${binDir}${delimiter}${process.env.PATH}` },
-    projectDir,
-  );
+  server = await startServer({ DATABASE_URL: testUrl, STELIS_PORT: "0" }, projectDir);
   return server;
 }
 
@@ -140,6 +129,10 @@ test("a reopen bot continues one session across messages", async () => {
   // `reopen` was told the chat's earlier sessions, so it names the first.
   expect(secondReply.content).toBe(`resumed ${firstSession}: carry on`);
   expect(second).toBeDefined();
+  // The run records that it continued the conversation rather than starting one.
+  const tasks = await api<{ tasks: { taskId: string; taskType: string; input: Record<string, unknown> }[] }>(`/api/tasks`);
+  const runs = tasks.tasks.filter((t) => t.taskType === "stelis.bot.session");
+  expect(runs.map((t) => t.input["reopen"])).toEqual([undefined, true]);
 }, 45_000);
 
 test("a session that waits receives the next message without exiting", async () => {
@@ -183,23 +176,32 @@ test("a session that says it is done is ended and its run succeeds", async () =>
   expect((await nextBotMessage(chatId, second)).content).toBe("bye two");
 }, 45_000);
 
-test("messages queue while a session runs, and stop starts the next", async () => {
+test("messages queue while a session runs, and stopping it starts the next with all of them", async () => {
   await startBots();
-  const chatId = await openChat("sleeper");
+  const chatId = await openChat("stubborn");
 
-  await send(chatId, "first");
-  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("running");
-  const running = (await chat(chatId)).running;
+  const first = await send(chatId, "one");
+  const opening = await nextBotMessage(chatId, first);
+  expect(opening.content).toBe("got one");
+  const firstRun = (await chat(chatId)).running;
+  expect(firstRun).toBeDefined();
 
-  await send(chatId, "second");
-  await expect.poll(async () => (await chat(chatId)).queued, { timeout: 10_000 }).toBe(1);
+  const two = await send(chatId, "two");
+  const three = await send(chatId, "three");
+  await expect.poll(async () => (await chat(chatId)).queuedMessageIds, { timeout: 10_000 }).toEqual([two, three]);
+  const queued = await chat(chatId);
+  expect(queued).toMatchObject({ status: "running", running: firstRun, queued: 2 });
 
+  // The interrupt: the session is killed, fails, and the next answers everything queued.
   await api(`/api/chats/${chatId}/stop`, { method: "POST" });
-  // The stop failed the running session and the queued message started a new one.
-  await expect
-    .poll(async () => (await chat(chatId)).running, { timeout: 15_000 })
-    .not.toBe(running);
-  await expect.poll(async () => (await chat(chatId)).queued, { timeout: 10_000 }).toBe(0);
+  const answer = await nextBotMessage(chatId, opening.messageId);
+  expect(answer.content).toBe("got two+three");
+  const summary = await chat(chatId);
+  expect(summary.running).toBeDefined();
+  expect(summary.running).not.toBe(firstRun);
+  expect(summary.queued).toBe(0);
+  const tasks = await api<{ tasks: { taskId: string; status: string }[] }>(`/api/tasks`);
+  expect(tasks.tasks.find((t) => t.taskId === firstRun)?.status).toBe("failed");
 }, 45_000);
 
 test("a tool call returns a workflow id whose outcome carries the handler's result", async () => {
