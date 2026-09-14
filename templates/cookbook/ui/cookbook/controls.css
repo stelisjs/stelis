@@ -23,8 +23,10 @@ button:disabled, select:disabled { opacity: .45; cursor: default; }
 .drawer-intro { margin: 0; padding: 0 1.5rem 1rem; color: var(--ink-soft); font-size: .8rem; }
 .shopping { font-size: .8rem; padding: .6rem .8rem; border-left: 3px solid var(--accent); background: var(--paper-deep); }
 .tracked, .stock-grid, .ingredient-index { list-style: none; padding: 0; margin: 0; }
-.tracked li { display: grid; grid-template-columns: 2.6rem 1fr 1fr; align-items: center; gap: .75rem; padding: .6rem 0; border-top: 1px dotted var(--rule); font-size: .8rem; }
+.tracked li { display: grid; grid-template-columns: 1.2rem 2.6rem 1fr 1fr; align-items: center; gap: .75rem; padding: .6rem 0; border-top: 1px dotted var(--rule); font-size: .8rem; }
+.tracked .field-error { grid-column: 1 / -1; }
 .thumb { display: flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.6rem; background: var(--paper-deep); color: var(--accent); border-radius: 3px; font: 1.5rem var(--display); }
+img.thumb { object-fit: cover; }
 .who, .stock { display: flex; flex-direction: column; }
 .pantry-drawer small { color: var(--ink-soft); font-size: .7rem; }
 .stock.plenty { color: var(--success); }

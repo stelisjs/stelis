@@ -58,12 +58,15 @@ function TerminalPane({
   const holder = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | undefined>(undefined);
   const fit = useRef<FitAddon | undefined>(undefined);
+  const runningRef = useRef(running);
+  runningRef.current = running;
 
   useEffect(() => {
     let cancelled = false;
     let socket: WebSocket | undefined;
     let opened: Terminal | undefined;
     let onWindowResize: (() => void) | undefined;
+    let observer: ResizeObserver | undefined;
 
     // Imported here rather than at the top: xterm needs a real browser, and this
     // only runs once there is something to render, so a UI that renders no
@@ -78,7 +81,7 @@ function TerminalPane({
       ]);
       if (cancelled || holder.current === null) return;
 
-      opened = new Terminal({ scrollback: 5_000 });
+      opened = new Terminal({ scrollback: 5_000, disableStdin: !runningRef.current });
       const fitAddon = new FitAddon();
       opened.loadAddon(fitAddon);
       opened.open(holder.current);
@@ -98,12 +101,15 @@ function TerminalPane({
 
       onWindowResize = () => fitAddon.fit();
       window.addEventListener("resize", onWindowResize);
+      observer = new ResizeObserver(() => fitAddon.fit());
+      observer.observe(holder.current);
       fitAddon.fit();
     })();
 
     return () => {
       cancelled = true;
       if (onWindowResize !== undefined) window.removeEventListener("resize", onWindowResize);
+      observer?.disconnect();
       socket?.close();
       opened?.dispose();
       term.current = undefined;

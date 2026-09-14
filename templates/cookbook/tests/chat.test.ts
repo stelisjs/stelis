@@ -29,7 +29,7 @@ test("configures separate cookbook and template bots with registered workflows",
   expect(config.bots).toEqual([cookbookBot, templateBot]);
   expect(cookbookBot.name).toBe(BOT);
   expect(cookbookBot.tools.map(tool => tool.name)).toEqual([
-    "workflowStatus", "readCookbook", "addRecipe", "editRecipe", "updatePantry", "scanRecipe",
+    "workflowStatus", "readCookbook", "addRecipe", "editRecipe", "updatePantry", "scanRecipe", "pictureIngredients",
   ]);
   for (const tool of cookbookBot.tools) expect(config.workflows).toContain(tool);
   expect(templateBot.tools.map(tool => tool.name)).toEqual(["workflowStatus", "changeTemplate"]);

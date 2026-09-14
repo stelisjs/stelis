@@ -2,23 +2,43 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ChatLabels } from "./chat.js";
 import { useStelisClient } from "./provider.js";
-import { SessionTerminal } from "./terminal.js";
+import { useChatSessions, type ChatSession } from "./chat-sessions.js";
+import { ChatTerminalModal } from "./chat-terminal-modal.js";
 
 interface Run {
   taskId: string;
   status: "running" | "exited";
 }
 
-export function ChatActivity({ thinking, taskId, onWatch, labels }: {
+export function describeSession(session: ChatSession, labels: ChatLabels): string {
+  return `${session.workflow ?? labels.botSession}${session.step ? ` · ${labels.step} ${session.step}` : ""}`;
+}
+
+function TerminalIcon() {
+  return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="m7 9 3 3-3 3m6 0h4" />
+  </svg>;
+}
+
+export function ChatActivity({ chatId, thinking, taskId, onWatch, labels }: {
+  chatId?: string;
   thinking: boolean;
   taskId?: string;
   onWatch?(): void;
   labels: ChatLabels;
 }) {
   const client = useStelisClient();
+  const sessions = useChatSessions(chatId);
   const [runs, setRuns] = useState<Run[]>([]);
-  const [watching, setWatching] = useState<string>();
-  const polling = (thinking && taskId !== undefined && onWatch === undefined) || watching !== undefined;
+  const [expanded, setExpanded] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (expanded) list.current?.scrollIntoView?.({ block: "nearest" });
+  }, [expanded]);
+  const [watching, setWatching] = useState<ChatSession>();
+  const polling = sessions.length > 0 || (taskId !== undefined && onWatch === undefined) || watching !== undefined;
 
   useEffect(() => {
     setRuns([]);
@@ -41,43 +61,48 @@ export function ChatActivity({ thinking, taskId, onWatch, labels }: {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [client, polling, taskId]);
 
-  const available = runs.some(run => run.taskId === taskId);
-  const watch = onWatch ?? (available ? () => setWatching(taskId) : undefined);
+  const candidates = taskId !== undefined && !sessions.some(session => session.taskId === taskId)
+    ? [...sessions, { taskId }] : sessions;
+  const available = candidates.filter(session => runs.some(run => run.taskId === session.taskId));
+  const runningIds = new Set(runs.filter(run => run.status === "running").map(run => run.taskId));
+  const running = available.filter(session => runningIds.has(session.taskId)).length;
+  const count = running > 0 ? running : available.length;
+  const summary = running > 0
+    ? (running === 1 ? labels.sessionRunning : labels.sessionsRunning)
+    : (count === 1 ? labels.sessionFinished : labels.sessionsFinished);
+  const listed = onWatch === undefined && available.length > 0;
   return <>
-    {thinking ? <div className="stelis-chat-activity">
-      <div className="stelis-chat-bubble bot stelis-chat-typing" aria-label={labels.thinking}>
+    {thinking || onWatch || listed ? <div className="stelis-chat-activity">
+      {thinking ? <div className="stelis-chat-bubble bot stelis-chat-typing" aria-label={labels.thinking}>
         <span /><span /><span />
-      </div>
-      {watch ? <button type="button" className="stelis-chat-terminal-button"
-        title={labels.terminal} aria-label={labels.terminal} aria-haspopup="dialog" onClick={watch}>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-          strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <rect x="3" y="4" width="18" height="16" rx="2" />
-          <path d="m7 9 3 3-3 3m6 0h4" />
+      </div> : null}
+      {onWatch ? <button type="button" className="stelis-chat-sessions-toggle"
+        title={labels.terminal} aria-label={labels.terminal} aria-haspopup="dialog" onClick={onWatch}>
+        <TerminalIcon />
+      </button> : listed ? <button type="button" className="stelis-chat-sessions-toggle"
+        aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
+        {count} {summary}
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <path d={expanded ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
         </svg>
       </button> : null}
     </div> : null}
-    {watching !== undefined ? createPortal(<TerminalModal taskId={watching}
-      running={runs.some(run => run.taskId === watching && run.status === "running")}
+    {listed && expanded ? <ul ref={list} className="stelis-chat-sessions" aria-label={labels.session}>
+      {available.map(session => {
+        const live = runningIds.has(session.taskId);
+        return <li key={session.taskId}>
+          <button type="button" className={live ? "running" : undefined} aria-haspopup="dialog"
+            onClick={() => setWatching(session)}>
+            <TerminalIcon />
+            <span>{live ? labels.runningSession : labels.ranSession} {session.command ?? describeSession(session, labels)}</span>
+          </button>
+        </li>;
+      })}
+    </ul> : null}
+    {watching !== undefined ? createPortal(<ChatTerminalModal
+      session={available.find(session => session.taskId === watching.taskId) ?? watching}
+      running={runningIds.has(watching.taskId)}
       labels={labels} onClose={() => setWatching(undefined)} />, document.body) : null}
   </>;
-}
-
-function TerminalModal({ taskId, running, labels, onClose }: {
-  taskId: string; running: boolean; labels: ChatLabels; onClose(): void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => element.close();
-  }, []);
-  return <dialog ref={dialog} className="stelis-chat-terminal-modal" aria-label={labels.terminal}
-    onCancel={onClose} onKeyDown={event => event.stopPropagation()}>
-    <header>
-      <strong>{labels.terminal}</strong>
-      <button type="button" aria-label={labels.closeTerminal} title={labels.closeTerminal} onClick={onClose}>×</button>
-    </header>
-    <SessionTerminal taskId={taskId} running={running} />
-  </dialog>;
 }

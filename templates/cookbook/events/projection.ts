@@ -1,10 +1,10 @@
 import type { Envelope } from "stelisjs/events";
-import { LanguageChanged, PantryUpdated, RecipeSaved } from "./events.ts";
+import { IngredientImagesUpdated, LanguageChanged, PantryUpdated, RecipeSaved } from "./events.ts";
 import type { Language, PantryItem, Recipe, Text } from "./schema.ts";
 
 export interface SavedRecipe { recipeId: string; revision: number; recipe: Recipe; addedAt: string }
-export interface State { language: Language; recipes: SavedRecipe[]; pantry: PantryItem[] }
-export const initial: State = { language: "en", recipes: [], pantry: [] };
+export interface State { language: Language; recipes: SavedRecipe[]; pantry: PantryItem[]; ingredientImages: Record<string, string> }
+export const initial: State = { language: "en", recipes: [], pantry: [], ingredientImages: {} };
 
 export function cookbook(state: State, event: Envelope): State {
   if (LanguageChanged.is(event)) return { ...state, language: event.payload.language };
@@ -20,6 +20,11 @@ export function cookbook(state: State, event: Envelope): State {
     for (const item of event.payload.items) pantry.set(item.id, item);
     return { ...state, pantry: [...pantry.values()] };
   }
+  if (IngredientImagesUpdated.is(event)) {
+    const ingredientImages = { ...state.ingredientImages };
+    for (const item of event.payload.items) ingredientImages[item.id] = item.image;
+    return { ...state, ingredientImages };
+  }
   return state;
 }
 
@@ -27,7 +32,7 @@ export function cookbook(state: State, event: Envelope): State {
 export function scanRecipe(state: State, recipe: Recipe) {
   return recipe.ingredients.map(ingredient => {
     const pantry = state.pantry.find(item => item.id === ingredient.id);
-    return { ...ingredient, pantry, available: pantry !== undefined && pantry.stock !== "out" };
+    return { ...ingredient, pantry, available: pantry !== undefined && pantry.stock !== "out", image: state.ingredientImages[ingredient.id] };
   });
 }
 
@@ -36,7 +41,7 @@ export function ingredientCatalog(state: State) {
   for (const { recipe } of state.recipes) {
     for (const { id, name } of recipe.ingredients) catalog.set(id, { id, name });
   }
-  return [...catalog.values()];
+  return [...catalog.values()].map(item => ({ ...item, image: state.ingredientImages[item.id] }));
 }
 
 // Preserves quantity and location when only the have/don't-have checkbox changes.

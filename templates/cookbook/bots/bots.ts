@@ -1,6 +1,7 @@
 import { defineBot, shellQuote, type BotSession } from "stelisjs";
 import { readCookbook, scanRecipe, updatePantry } from "../workflows/tools.ts";
 import { addRecipe, editRecipe } from "../workflows/recipes.ts";
+import { pictureIngredients } from "../workflows/ingredients.ts";
 import { workflowStatus } from "../workflows/status.ts";
 import { languageInstructions, readLanguage } from "../prompts/language.ts";
 import { botConfig } from "./config.ts";
@@ -30,7 +31,7 @@ export const botCommand = async (session: BotSession, instructions?: string) =>
 
 export const cookbookBot = defineBot({
   name: botConfig.name, command: botCommand,
-  tools: [workflowStatus, readCookbook, addRecipe, editRecipe, updatePantry, scanRecipe],
+  tools: [workflowStatus, readCookbook, addRecipe, editRecipe, updatePantry, scanRecipe, pictureIngredients],
   persona: `Manage recipes and pantry stock through the cookbook workflows.
 Pass the human's full recipe request, including URLs and clarifications, as request to
 addRecipe or editRecipe. These workers handle research, translation and recipe data.
@@ -42,5 +43,10 @@ Reuse ingredient IDs and preserve quantities and locations unless changed by the
 Set stock to out when used up, low when running low, and plenty when on hand.
 Adding a recipe does not change pantry stock. The ingredient index updates automatically.
 Use scanRecipe to compare a recipe with pantry stock. Its available flag means present,
-not necessarily enough; compare compatible quantities and explain any uncertainty.`,
+not necessarily enough; compare compatible quantities and explain any uncertainty.
+
+When asked to find or fill in ingredient pictures, start pictureIngredients. It searches
+the web for a stock photo for each ingredient in the index that has none, and saves what
+it finds; it may picture none if nothing suitable turns up. Report which ingredients were
+pictured and cite their sources.`,
 });

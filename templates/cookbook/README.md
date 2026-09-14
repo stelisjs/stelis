@@ -82,7 +82,17 @@ The ingredient index lists saved recipe ingredients and pantry stock. Each entry
 has a checkbox for whether you currently have it; checking or unchecking it patches
 that ingredient's pantry stock and is saved immediately. Click a recipe there to
 open its pages. The pantry badge on an open recipe shows its available ingredient
-count. Recipe and pantry changes appear as their events arrive.
+count and opens its "For this recipe" tab, where each ingredient has the same
+have/don't-have checkbox, patching the same pantry stock as the ingredient index.
+Recipe and pantry changes appear as their events arrive.
+
+Each ingredient entry shows its picture when one is saved, falling back to a
+letter otherwise. Ask the assistant to find pictures and it starts
+`pictureIngredients`. A worker searches the web for one stock photo per
+ingredient that has none, favoring a clean, well-lit picture of the ingredient
+alone in the style of the cookbook's existing recipe photos, and skips any it
+cannot confidently picture that way. The workflow saves only ingredients the
+worker found and reports their sources.
 The conversation is restored from the event log, including replies and failed sessions.
 The book keeps the first API chat for each bot on replay and while open. Creating another
 chat through the CLI or API does not replace the book's conversation.
@@ -113,13 +123,16 @@ buttons, then teach the recipe worker and assistant the new text field.
 ## Small pieces
 
 - `events/schema.ts` validates recipe and pantry data.
-- `events/events.ts` declares `RecipeSaved`, `PantryUpdated`, and `LanguageChanged`.
+- `events/events.ts` declares `RecipeSaved`, `PantryUpdated`, `LanguageChanged`, and `IngredientImagesUpdated`.
 - `events/projection.ts` reconstructs the book, derives its ingredient index and compares ingredient presence.
 - `commands/commands.ts` declares the requests. Recipe requests contain the user's
   words and, for edits, a recipe ID; the bot does not construct recipe data.
 - `workflows/recipes.ts` runs `addRecipe` and `editRecipe`. Only validated worker
   results are saved. Edits recheck the revision after the worker finishes.
 - `workflows/recipeAgent.ts` owns the recipe prompt, web access and result contract.
+- `workflows/ingredients.ts` runs `pictureIngredients`, saving only the pictures
+  its worker found for ingredients that had none.
+- `workflows/ingredientAgent.ts` owns that worker's prompt, web access and result contract.
 - `workflows/status.ts` reconstructs recent recipe and template work for bot status reports.
 - `workflows/template.ts` runs the coding worker and verifies template changes.
 - `workflows/tools.ts` handles cookbook reads, pantry updates and ingredient checks.

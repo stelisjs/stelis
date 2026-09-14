@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useStelisClient } from "./provider.js";
 import { ChatActivity } from "./chat-activity.js";
+import { useChatThinking } from "./chat-thinking.js";
 
 export interface ChatEntry {
   id: string;
@@ -15,6 +16,18 @@ export interface ChatLabels {
   newChat: string;
   terminal: string;
   closeTerminal: string;
+  session: string;
+  botSession: string;
+  step: string;
+  running: string;
+  exited: string;
+  sessionRunning: string;
+  sessionsRunning: string;
+  sessionFinished: string;
+  sessionsFinished: string;
+  runningSession: string;
+  ranSession: string;
+  sessionDetails: string;
   close: string;
   open: string;
   unread: string;
@@ -31,6 +44,11 @@ const defaultLabels: ChatLabels = {
   loading: "loading…", thinking: "thinking…", idle: "idle", newChat: "new chat",
   terminal: "terminal", close: "close chat", open: "open chat", unread: "unread",
   closeTerminal: "close terminal",
+  session: "Session", botSession: "Bot session", step: "step",
+  running: "running", exited: "exited", sessionDetails: "Session details",
+  sessionRunning: "session running", sessionsRunning: "sessions running",
+  sessionFinished: "session finished", sessionsFinished: "sessions finished",
+  runningSession: "Running", ranSession: "Ran",
   message: "Message the bot…", send: "send",
   bots: "Bots", back: "Back to bots", searchBots: "Search bots",
   noBots: "No bots available.", noMatches: "No bots found.",
@@ -51,7 +69,7 @@ export interface ChatBot {
   openChat?(): Promise<string>;
   allowNewChat?: boolean;
   onWatch?(): void;
-  /** Task doing this bot's work. Shows a terminal shortcut when its run is available. */
+  /** Task doing this bot's work. Listed beside the thinking dots once its run is available. */
   terminalTaskId?: string;
   /** A controlled draft lets app actions prepare a message. */
   draft?: string;
@@ -166,7 +184,7 @@ interface BotChatProps extends ChatBot {
 
 // Keep each bot mounted while navigating so drafts and pending requests stay with it.
 function BotChat({
-  bot, chatId: projectedChatId, entries, catchingUp, thinking = false, title = bot, avatar,
+  bot, chatId: projectedChatId, entries, catchingUp, thinking: running = false, title = bot, avatar,
   emptyMessage = "Message the bot to start a conversation.", labels: overrides,
   openChat: createChat, allowNewChat = true, onWatch, terminalTaskId,
   draft: controlledDraft, onDraftChange, suggestions = [], sendError,
@@ -186,6 +204,7 @@ function BotChat({
   const [opened, setOpened] = useState<string>();
 
   const chatId = opened ?? projectedChatId;
+  const thinking = useChatThinking(chatId, running);
   useEffect(() => {
     if (opened !== undefined && projectedChatId === opened) setOpened(undefined);
   }, [opened, projectedChatId]);
@@ -320,7 +339,8 @@ function BotChat({
           {entry.text}
         </div>
       ))}
-      <ChatActivity thinking={thinking} taskId={terminalTaskId} onWatch={onWatch} labels={labels} />
+      <ChatActivity key={chatId ?? "new"} chatId={chatId} thinking={thinking}
+        taskId={terminalTaskId} onWatch={onWatch} labels={labels} />
     </div>
 
     {error !== undefined ? <p className="stelis-chat-error" role="alert">{sendError ?? error}</p> : null}

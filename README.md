@@ -685,6 +685,14 @@ For multiple bots, pass `bots={[{ bot, chatId, entries, catchingUp, thinking }, 
 instead of the single bot props. Each bot keeps its own draft and chat id while
 navigating. Bot names must be unique within the list.
 Templates keep their own event reducers and conversation selection rules.
+A session count beside the thinking dots discovers bot sessions and workflow tasks
+whose events share the selected `chatId`, and remains after work finishes while the
+server still has the terminals. Expanding it lists each session on one line as
+"Running" or "Ran" followed by its command, or its workflow name and step when the
+dispatch carried no command; choosing one opens that terminal in a modal with
+expandable command details. Only terminals returned by `/api/runs` are listed.
+`terminalTaskId` can supply a task before its dispatch reaches the event stream;
+`onWatch` replaces the list with a shortcut to an app's own terminal viewer.
 `openChat` can override chat creation, and `allowNewChat={false}` hides the new
 chat action for an app that keeps one conversation. Controlled `open` and `draft`
 props, with `onOpenChange` and `onDraftChange`, let app actions prepare a message.

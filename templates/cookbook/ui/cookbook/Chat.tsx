@@ -10,6 +10,11 @@ const chatLabels = (copy: Copy) => ({
   loading: copy.loading, thinking: copy.thinking, idle: copy.ready, newChat: copy.ready,
   close: copy.close, open: copy.bots, unread: copy.unread, message: copy.message, send: copy.send,
   closeTerminal: copy.close,
+  terminal: copy.terminal, session: copy.session, botSession: copy.botSession, step: copy.step,
+  running: copy.sessionRunning, exited: copy.sessionExited, sessionDetails: copy.sessionDetails,
+  sessionRunning: copy.oneSessionRunning, sessionsRunning: copy.sessionsRunning,
+  sessionFinished: copy.oneSessionFinished, sessionsFinished: copy.sessionsFinished,
+  runningSession: copy.runningSession, ranSession: copy.ranSession,
 });
 
 export function Chat({ conversation, templateConversation, copy, catchingUp, draft, onDraftChange, open, onOpenChange, recipeTitle = "" }: {

@@ -13,6 +13,8 @@ export function Pantry({ state, recipe, copy, onOpen, initialTab }: {
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const name = (value: Parameters<typeof text>[0]) => text(value, state.language);
+  const thumb = (item: { name: Parameters<typeof text>[0]; image?: string }) =>
+    item.image ? <img className="thumb" src={item.image} alt="" /> : <span className="thumb">{name(item.name).slice(0, 1)}</span>;
   const filtered = ingredientCatalog(state).filter(item => name(item.name).toLocaleLowerCase(state.language).includes(search.toLocaleLowerCase(state.language)));
   const matches = recipe ? scanRecipe(state, recipe.recipe) : [];
   const toggleStock = async (ingredient: { id: string; name: Parameters<typeof text>[0] }, have: boolean) => {
@@ -34,9 +36,13 @@ export function Pantry({ state, recipe, copy, onOpen, initialTab }: {
     </div>
     <div className="tab-body">
       {tab === "recipe" && <><p className="shopping">{matches.filter(item => item.available).length} / {matches.length} · {copy.presence}</p>
-        <ul className="tracked">{matches.map(item => <li key={item.id}><span className="thumb">{name(item.name).slice(0, 1)}</span>
+        <ul className="tracked">{matches.map(item => <li key={item.id}>
+          <label className="ingredient-have"><input type="checkbox" checked={item.available} disabled={pending.has(item.id)}
+            aria-label={name(item.name)} onChange={event => void toggleStock(item, event.target.checked)} /></label>
+          {thumb(item)}
           <span className="who"><strong>{name(item.name)}</strong><small>{item.amount}</small></span>
           <span className={`stock ${item.pantry?.stock ?? "out"}`}>{item.available ? copy[item.pantry!.stock] : copy.missing}<small>{item.pantry?.quantity}</small></span>
+          {failed.has(item.id) && <small className="field-error">{copy.pantryUpdateFailed}</small>}
         </li>)}</ul></>}
       {tab === "pantry" && <>
         {!state.pantry.length && <p className="muted">{copy.pantryEmpty}</p>}
@@ -44,7 +50,7 @@ export function Pantry({ state, recipe, copy, onOpen, initialTab }: {
           const items = state.pantry.filter(item => item.location === location);
           return items.length ? <section className="place" key={location}><h3>{location === "pantry" ? copy.pantryPlace : copy[location]}</h3>
             <ul className="stock-grid">{items.map(item => <li key={item.id} className={item.stock}>
-              <span className="thumb">{name(item.name).slice(0, 1)}</span><strong>{name(item.name)}</strong><small>{item.quantity || copy.quantity}</small><span className={`stock ${item.stock}`}>{copy[item.stock]}</span>
+              {thumb({ name: item.name, image: state.ingredientImages[item.id] })}<strong>{name(item.name)}</strong><small>{item.quantity || copy.quantity}</small><span className={`stock ${item.stock}`}>{copy[item.stock]}</span>
             </li>)}</ul></section> : null;
         })}
       </>}
@@ -57,6 +63,7 @@ export function Pantry({ state, recipe, copy, onOpen, initialTab }: {
             <label className="ingredient-have">
               <input type="checkbox" checked={have} disabled={pending.has(item.id)}
                 onChange={event => void toggleStock(item, event.target.checked)} />
+              {thumb(item)}
               <strong>{name(item.name)}</strong>
             </label>
             {failed.has(item.id) && <small className="field-error">{copy.pantryUpdateFailed}</small>}

@@ -269,9 +269,13 @@ export class BotSessionHost {
     return true;
   }
 
-  status(chatId: string): { running?: string; queued: number } {
+  status(chatId: string): { running?: string; queued: number; waitingForMessage: boolean } {
     const chat = this.#chats.get(chatId);
-    return { running: chat?.running?.taskId, queued: chat?.queue.length ?? 0 };
+    return {
+      running: chat?.running?.taskId,
+      queued: chat?.queue.length ?? 0,
+      waitingForMessage: chat?.running?.waiter !== undefined,
+    };
   }
 
   // The running session with this task id, if any.

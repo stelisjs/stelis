@@ -14,3 +14,4 @@ export const UpdatePantry = command("UpdatePantry", z.object({
 }));
 export const ScanRecipe = command("ScanRecipe", z.object({ recipeId: z.string().uuid() }));
 export const ChangeLanguage = command("ChangeLanguage", z.object({ language: Language }));
+export const PictureIngredients = command("PictureIngredients", z.object({}));

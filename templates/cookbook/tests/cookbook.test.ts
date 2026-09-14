@@ -5,12 +5,13 @@ import {
   type WorkflowContext, type Execute,
 } from "stelisjs";
 import type { Envelope } from "stelisjs/events";
-import { AddRecipe, EditRecipe, WorkflowStatus, ChangeLanguage, ScanRecipe, UpdatePantry } from "../commands/commands.ts";
-import { LanguageChanged, RecipeSaved } from "../events/events.ts";
+import { AddRecipe, EditRecipe, WorkflowStatus, ChangeLanguage, PictureIngredients, ScanRecipe, UpdatePantry } from "../commands/commands.ts";
+import { IngredientImagesUpdated, LanguageChanged, RecipeSaved } from "../events/events.ts";
 import { Recipe } from "../events/schema.ts";
 import { cookbook, ingredientCatalog, initial, pantryToggle } from "../events/projection.ts";
 import { changeLanguage, scanRecipe, updatePantry } from "../workflows/tools.ts";
 import { addRecipe, editRecipe } from "../workflows/recipes.ts";
+import { pictureIngredients } from "../workflows/ingredients.ts";
 import { workflowStatus } from "../workflows/status.ts";
 import { text } from "../ui/cookbook/i18n.ts";
 
@@ -148,6 +149,12 @@ describe("pantry and language", () => {
     expect(pantryToggle(state, { id: "pepper", name: { en: "Pepper" } }, false))
       .toEqual({ id: "pepper", name: { en: "Pepper" }, quantity: "", location: "pantry", stock: "out" });
   });
+  test("toggles pantry stock the same way from a recipe's scanned ingredient as from the ingredient index", () => {
+    const salt = { id: "salt", name: { en: "Salt" }, quantity: "1 kg", stock: "out" as const, location: "pantry" as const };
+    const state = { ...initial, pantry: [salt] };
+    const scanned = { id: "salt", name: salt.name, amount: "1 tsp", pantry: salt, available: false };
+    expect(pantryToggle(state, scanned, true)).toEqual({ ...salt, stock: "plenty" });
+  });
   test("defaults to English and restores language changes through event replay", async () => {
     const { log, events, context } = kitchen();
     expect(initial.language).toBe("en");
@@ -224,5 +231,41 @@ describe("ingredient catalog and pantry scans", () => {
     events.push(log(WorkflowFailed.create({ workflowId: "scan", name: "scanRecipe", reason: "Recipe not found" }), { correlationId: "c" }));
     const status = await workflowStatus.handler(log(WorkflowStatus.create({}), { correlationId: "c" }), context);
     expect(status!.workflows).toEqual([{ workflowId: "scan", name: "scanRecipe", status: "failed", reason: "Recipe not found" }]);
+  });
+});
+
+describe("ingredient pictures", () => {
+  test("finds and saves a picture only for ingredients missing one", async () => {
+    const { log, events, context, worker, seedRecipe } = kitchen();
+    seedRecipe();
+    worker.mockResolvedValue({ images: [{ id: "egg", image: "https://example.com/egg.jpg", source: "https://example.com/egg-source" }] });
+    const outcome = await pictureIngredients.handler(log(PictureIngredients.create({})), context);
+    const command = worker.mock.calls[0]![0];
+    const built = typeof command.command === "function" ? await command.command({ taskId: "picture-1" }) : command.command;
+    expect(built).toContain("egg");
+    expect(built).toContain("tomato");
+    expect(built).toContain("Read,WebSearch,WebFetch,mcp__stelis");
+    expect(outcome).toEqual({ pictured: ["egg"], sources: ["https://example.com/egg-source"] });
+    const state = events.reduce(cookbook, initial);
+    expect(state.ingredientImages).toEqual({ egg: "https://example.com/egg.jpg" });
+    expect(ingredientCatalog(state)).toContainEqual({ id: "egg", name: { en: "Eggs", hr: "Jaja" }, image: "https://example.com/egg.jpg" });
+  });
+  test("skips the worker once every ingredient already has a picture", async () => {
+    const { log, events, context, worker, seedRecipe } = kitchen();
+    seedRecipe();
+    events.push(log(IngredientImagesUpdated.create({ items: [
+      { id: "egg", image: "https://example.com/egg.jpg" }, { id: "tomato", image: "https://example.com/tomato.jpg" },
+    ] })));
+    const outcome = await pictureIngredients.handler(log(PictureIngredients.create({})), context);
+    expect(worker).not.toHaveBeenCalled();
+    expect(outcome).toEqual({ pictured: [], sources: [] });
+  });
+  test("ignores a picture the worker returns for an id outside the request", async () => {
+    const { log, events, context, worker, seedRecipe } = kitchen();
+    seedRecipe();
+    worker.mockResolvedValue({ images: [{ id: "pepper", image: "https://example.com/pepper.jpg", source: "https://example.com/pepper-source" }] });
+    const outcome = await pictureIngredients.handler(log(PictureIngredients.create({})), context);
+    expect(outcome).toEqual({ pictured: [], sources: [] });
+    expect(events.reduce(cookbook, initial).ingredientImages).toEqual({});
   });
 });
