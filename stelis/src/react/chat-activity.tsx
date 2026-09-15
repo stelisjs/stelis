@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ChatLabels } from "./chat.js";
 import { useStelisClient } from "./provider.js";
 import { useChatSessions, type ChatSession } from "./chat-sessions.js";
+import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { ChatTerminalModal } from "./chat-terminal-modal.js";
 
 interface Run {
@@ -22,9 +23,8 @@ function TerminalIcon() {
   </svg>;
 }
 
-export function ChatActivity({ chatId, thinking, waitingTaskIds, taskId, onWatch, labels }: {
+export function ChatActivity({ chatId, waitingTaskIds, taskId, onWatch, labels }: {
   chatId?: string;
-  thinking: boolean;
   waitingTaskIds: ReadonlySet<string>;
   taskId?: string;
   onWatch?(): void;
@@ -42,16 +42,13 @@ export function ChatActivity({ chatId, thinking, waitingTaskIds, taskId, onWatch
     return conversations;
   }, []);
   const [runs, setRuns] = useState<Run[]>([]);
-  const [expanded, setExpanded] = useState(false);
-  const list = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    if (expanded) list.current?.scrollIntoView?.({ block: "nearest" });
-  }, [expanded]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [watching, setWatching] = useState<ChatSession>();
   const polling = sessions.length > 0 || (taskId !== undefined && onWatch === undefined) || watching !== undefined;
 
   useEffect(() => {
     setRuns([]);
+    setLoadFailed(false);
     if (!polling) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -60,9 +57,15 @@ export function ChatActivity({ chatId, thinking, waitingTaskIds, taskId, onWatch
         const response = await fetch(`${client.url}/api/runs`, { signal: controller.signal });
         if (!response.ok) throw new Error(`Could not list terminals: ${response.status}`);
         const snapshot = await response.json() as { runs: Run[] };
-        if (!controller.signal.aborted) setRuns(snapshot.runs);
+        if (!controller.signal.aborted) {
+          setRuns(snapshot.runs);
+          setLoadFailed(false);
+        }
       } catch {
-        if (!controller.signal.aborted) setRuns([]);
+        if (!controller.signal.aborted) {
+          setRuns([]);
+          setLoadFailed(true);
+        }
       } finally {
         if (!controller.signal.aborted) timer = setTimeout(() => void load(), 1_000);
       }
@@ -76,49 +79,44 @@ export function ChatActivity({ chatId, thinking, waitingTaskIds, taskId, onWatch
   const available = candidates.filter(session => runs.some(run => run.taskId === session.taskId));
   const runningIds = new Set(runs.filter(run => run.status === "running").map(run => run.taskId));
   const isWaiting = (id: string) => runningIds.has(id) && waitingTaskIds.has(id);
-  const waiting = available.filter(session => isWaiting(session.taskId)).length;
-  const running = available.filter(session => runningIds.has(session.taskId)).length - waiting;
-  const summary = [
-    running > 0 ? `${running} ${running === 1 ? labels.sessionRunning : labels.sessionsRunning}` : undefined,
-    waiting > 0 ? `${waiting} ${waiting === 1 ? labels.sessionWaiting : labels.sessionsWaiting}` : undefined,
-  ].filter(Boolean).join(" · ") || `${available.length} ${available.length === 1 ? labels.sessionFinished : labels.sessionsFinished}`;
-  const listed = onWatch === undefined && available.length > 0;
-  return <>
-    {thinking || onWatch || listed ? <div className="stelis-chat-activity">
-      {thinking ? <div className="stelis-chat-bubble bot stelis-chat-typing" aria-label={labels.thinking}>
-        <span /><span /><span />
-      </div> : null}
-      {onWatch ? <button type="button" className="stelis-chat-sessions-toggle"
-        title={labels.terminal} aria-label={labels.terminal} aria-haspopup="dialog" onClick={onWatch}>
-        <TerminalIcon />
-      </button> : listed ? <button type="button" className="stelis-chat-sessions-toggle"
-        aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
-        {summary}
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <path d={expanded ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
-        </svg>
-      </button> : null}
-    </div> : null}
-    {listed && expanded ? <ul ref={list} className="stelis-chat-sessions" aria-label={labels.session}>
-      {available.map(session => {
-        const live = runningIds.has(session.taskId);
-        return <li key={session.taskId}>
-          <button type="button" className={live ? "running" : undefined} aria-haspopup="dialog"
-            onClick={() => setWatching(session)}>
-            <TerminalIcon />
-            <span>
-              <strong>{describeSession(session, labels)} · {isWaiting(session.taskId) ? labels.waiting : live ? labels.running : labels.exited}</strong>
-              {session.command ? <code>{session.command}</code> : null}
-            </span>
-          </button>
-        </li>;
-      })}
-    </ul> : null}
+  const groups = [
+    { label: labels.inProgress, sessions: available.filter(session => runningIds.has(session.taskId)) },
+    { label: labels.completed, sessions: available.filter(session => !runningIds.has(session.taskId)) },
+  ];
+  return <aside className="stelis-chat-session-sidebar" aria-label={labels.sessions}>
+    <ChatResizeHandle side="sessions" label={labels.resizeSessions} />
+    <header className="stelis-chat-header">
+      <strong>{labels.sessions}</strong>
+      {onWatch ? <button type="button" title={labels.terminal} aria-label={labels.terminal}
+        aria-haspopup="dialog" onClick={onWatch}><TerminalIcon /></button> : null}
+    </header>
+    {loadFailed ? <p className="stelis-chat-error" role="alert">{labels.sessionsUnavailable}</p> : null}
+    <div className="stelis-chat-session-groups">
+      {groups.map(group => <section key={group.label} aria-label={group.label}>
+        <h3>{group.label}<span>{group.sessions.length}</span></h3>
+        {group.sessions.length === 0 ? <p className="stelis-chat-session-empty">{labels.noSessions}</p> :
+          <ul className="stelis-chat-sessions">
+            {group.sessions.map(session => {
+              const live = runningIds.has(session.taskId);
+              const description = `${describeSession(session, labels)} · ${isWaiting(session.taskId) ? labels.waiting : live ? labels.running : labels.exited}`;
+              return <li key={session.taskId}>
+                <button type="button" className={live ? "running" : undefined} aria-label={description} aria-haspopup="dialog"
+                  onClick={() => setWatching(session)}>
+                  <TerminalIcon />
+                  <span>
+                    <strong>{description}</strong>
+                    {session.command ? <code title={session.command}>{session.command}</code> : null}
+                  </span>
+                </button>
+              </li>;
+            })}
+          </ul>}
+      </section>)}
+    </div>
     {watching !== undefined ? createPortal(<ChatTerminalModal
       session={available.find(session => session.taskId === watching.taskId) ?? watching}
       running={runningIds.has(watching.taskId)}
       waiting={isWaiting(watching.taskId)}
       labels={labels} onClose={() => setWatching(undefined)} />, document.body) : null}
-  </>;
+  </aside>;
 }

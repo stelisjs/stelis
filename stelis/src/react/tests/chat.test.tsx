@@ -47,7 +47,7 @@ test("shows a configured avatar in the bot list and conversation header", async 
   expect(container.querySelector(".stelis-chat-title strong")?.textContent).toBe("Guesteau");
 });
 
-test("opens the floating panel, remembers read replies, and opens a session terminal", async () => {
+test("opens the modal, remembers read replies, and opens a session terminal", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ waitingForMessage: false })));
   const onWatch = vi.fn();
   const props = { chatId: "one", entries: [
@@ -55,7 +55,7 @@ test("opens the floating panel, remembers read replies, and opens a session term
     { id: "b", from: "bot" as const, text: "Hi" },
   ], onWatch, thinking: true };
   const container = await render(props);
-  expect(container.querySelector("section")?.hidden).toBe(true);
+  expect(container.querySelector("dialog")?.open).toBe(false);
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("1");
   await click(container.querySelector(".stelis-chat-launcher"));
   expect(container.querySelector(".stelis-chat-avatar")?.textContent).toBe("NO");
@@ -164,7 +164,7 @@ test("app actions and recipe suggestions update the controlled composer", async 
   await click(mounted.container.querySelector(".stelis-chat-actions button"));
   expect(mounted.container.querySelector("textarea")?.value).toBe("Edit soup");
   await click(mounted.container.querySelector(".stelis-chat-launcher"));
-  expect(mounted.container.querySelector("section")?.hidden).toBe(true);
+  expect(mounted.container.querySelector("dialog")?.open).toBe(false);
   await click(mounted.container.querySelector(".stelis-chat-launcher"));
   expect(mounted.container.querySelector("textarea")).toBeNull();
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
@@ -197,7 +197,7 @@ test("starts with bot previews and only marks the selected conversation as read"
   ] });
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("2");
   await click(container.querySelector(".stelis-chat-launcher"));
-  expect(container.querySelector("section")?.getAttribute("aria-label")).toBe("Bots");
+  expect(container.querySelector("dialog")?.getAttribute("aria-label")).toBe("Bots");
   expect(container.querySelector("textarea")).toBeNull();
   expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(2);
   expect(container.querySelectorAll(".stelis-chat-row-unread")).toHaveLength(2);
@@ -227,8 +227,12 @@ test("searches bots by display name or id and shows an empty result", async () =
   expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
   expect(container.querySelector(".stelis-chat-bot-row strong")?.textContent).toBe("Kitchen");
   expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe("thinking…");
+  await typeInput(search, "");
+  expect([...container.querySelectorAll(".stelis-chat-bot-row strong")].map(row => row.textContent)).toEqual(["Notebook", "Kitchen"]);
   await typeInput(search, "Notebook");
   expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
+  await typeInput(search, "");
+  expect([...container.querySelectorAll(".stelis-chat-bot-row strong")].map(row => row.textContent)).toEqual(["Notebook", "Kitchen"]);
   await typeInput(search, "missing");
   expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(0);
   expect(container.querySelector('[role="status"]')?.textContent).toBe("No bots found.");
@@ -302,4 +306,99 @@ test("finishing a send after switching bots leaves the other bot's draft untouch
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("");
   expect(fetch).toHaveBeenCalledOnce();
+});
+
+
+test("keeps the bot list visible while switching conversations directly", async () => {
+  const container = await render({ open: true, bots: [
+    { bot: "notes", catchingUp: false, entries: [{ id: "n", from: "bot", text: "Notes reply" }] },
+    { bot: "cookbook", catchingUp: false, entries: [{ id: "c", from: "bot", text: "Cookbook reply" }] },
+  ] });
+  await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
+  await typeMessage(container, "Keep notes draft");
+  expect(container.querySelectorAll(".stelis-chat-sidebar .stelis-chat-bot-row")).toHaveLength(2);
+  expect(container.querySelector('.stelis-chat-bot-row[aria-current="true"] strong')?.textContent).toBe("notes");
+  await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
+  expect(container.querySelector('[role="log"]')?.textContent).toBe("Cookbook reply");
+  expect(container.querySelector("textarea")?.value).toBe("");
+  await typeInput(container.querySelector('input[type="search"]'), "missing");
+  expect(container.querySelector('[role="log"]')?.textContent).toBe("Cookbook reply");
+  await typeInput(container.querySelector('input[type="search"]'), "");
+  await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
+  expect(container.querySelector("textarea")?.value).toBe("Keep notes draft");
+});
+
+test("Escape dismisses the modal and restores focus to the launcher", async () => {
+  const container = await render();
+  const launcher = container.querySelector<HTMLButtonElement>(".stelis-chat-launcher")!;
+  await click(launcher);
+  const dialog = container.querySelector("dialog")!;
+  expect(dialog.open).toBe(true);
+  expect(document.activeElement).toBe(container.querySelector("input"));
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  expect(document.activeElement).toBe(container.querySelector("textarea"));
+  await act(async () => { dialog.dispatchEvent(new Event("cancel", { cancelable: true })); });
+  expect(dialog.open).toBe(false);
+  expect(document.activeElement).toBe(launcher);
+  expect(launcher.getAttribute("aria-expanded")).toBe("false");
+});
+
+
+test("shows the sessions split only while a bot is selected", async () => {
+  const container = await render({ open: true });
+  expect(container.querySelector(".stelis-chat-session-sidebar")).toBeNull();
+  expect(container.querySelectorAll('[role="separator"]')).toHaveLength(1);
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  expect(container.querySelector(".stelis-chat-workspace .stelis-chat-session-sidebar")).not.toBeNull();
+  const toolbar = container.querySelector(".stelis-chat-workspace > .stelis-chat-toolbar");
+  expect(toolbar?.querySelector('[aria-label="Hide sessions panel"]')).not.toBeNull();
+  expect(toolbar?.querySelector('[aria-label="close chat"]')).not.toBeNull();
+  expect(container.querySelectorAll('.stelis-chat-panel [aria-label="close chat"]')).toHaveLength(1);
+  expect(container.querySelector(".stelis-chat-conversation > header")).toBeNull();
+  expect(container.querySelectorAll('[role="separator"]')).toHaveLength(2);
+  expect(container.querySelector(".stelis-chat-session-count")).toBeNull();
+  await typeMessage(container, "Keep my draft");
+  const toggle = container.querySelector('[aria-label="Hide sessions panel"]');
+  await click(toggle);
+  expect(container.querySelector(".stelis-chat-session-sidebar")).toBeNull();
+  expect(container.querySelector(".stelis-chat-panel")?.getAttribute("data-sessions-visible")).toBe("false");
+  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+  expect(container.querySelectorAll('[role="separator"]')).toHaveLength(1);
+  expect(container.querySelector("textarea")?.value).toBe("Keep my draft");
+  await click(container.querySelector('[aria-label="Show sessions panel"]'));
+  expect(container.querySelector(".stelis-chat-session-sidebar")).not.toBeNull();
+  expect(container.querySelector(".stelis-chat-panel")?.getAttribute("data-sessions-visible")).toBe("true");
+  expect(container.querySelector("textarea")?.value).toBe("Keep my draft");
+  await click(container.querySelector('[aria-label="Back to bots"]'));
+  expect(container.querySelector(".stelis-chat-session-sidebar")).toBeNull();
+});
+
+test("keyboard resizing respects minimum widths and reserves space for messages", async () => {
+  const container = await render({ open: true });
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  const panel = container.querySelector<HTMLElement>(".stelis-chat-panel")!;
+  const bots = container.querySelector<HTMLElement>(".stelis-chat-sidebar")!;
+  const workspace = container.querySelector<HTMLElement>(".stelis-chat-workspace")!;
+  const sessions = container.querySelector<HTMLElement>(".stelis-chat-session-sidebar")!;
+  Object.defineProperty(panel, "clientWidth", { value: 1200 });
+  Object.defineProperty(bots, "clientWidth", { get: () => parseInt(panel.style.getPropertyValue("--stelis-chat-bots-width")) || 248 });
+  Object.defineProperty(workspace, "clientWidth", { get: () => 1200 - bots.clientWidth });
+  Object.defineProperty(sessions, "clientWidth", { get: () => parseInt(panel.style.getPropertyValue("--stelis-chat-sessions-width")) || 272 });
+  for (const pane of [bots, sessions]) {
+    pane.getBoundingClientRect = () => ({ width: pane.clientWidth } as DOMRect);
+  }
+  const key = async (label: string, key: string) => act(async () => {
+    container.querySelector(`[aria-label="${label}"]`)!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+  await key("Resize bots panel", "ArrowRight");
+  expect(panel.style.getPropertyValue("--stelis-chat-bots-width")).toBe("258px");
+  await key("Resize bots panel", "Home");
+  expect(bots.clientWidth).toBe(180);
+  await key("Resize sessions panel", "End");
+  expect(sessions.clientWidth).toBe(740);
+  expect(workspace.clientWidth - sessions.clientWidth).toBe(280);
+  await key("Resize sessions panel", "Home");
+  expect(sessions.clientWidth).toBe(200);
+  await key("Resize bots panel", "End");
+  expect(bots.clientWidth).toBe(720);
 });

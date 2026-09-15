@@ -23,7 +23,8 @@ export function ChatTerminalModal({ session, running, waiting, labels, onClose }
   }, []);
 
   return <dialog ref={dialog} className="stelis-chat-terminal-modal" aria-label={labels.terminal}
-    onCancel={onClose} onKeyDown={event => event.stopPropagation()}>
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }}
+    onKeyDown={event => event.stopPropagation()}>
     <header>
       <strong>{labels.terminal}</strong>
       <span className="stelis-chat-terminal-session">

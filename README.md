@@ -701,8 +701,14 @@ Discord as the only connector, though another binds the same way once it exists.
 and `cookbook` templates use `Chat` from `stelisjs/react` with
 `import "stelisjs/react/chat.css"`. Pass the bot name, projected `chatId` and
 `entries`, and `catchingUp` and `thinking` flags. The component renders the
-floating launcher and opens to a searchable bot list. Select a bot to read or
-send messages, and use the back button to return to the list. Each row shows the
+floating launcher and opens a large modal with a searchable bot list on the left,
+the selected chat in the middle, and its sessions on the right. Before a bot is
+selected, the chat area shows a prompt without a sessions panel. Drag the dividers
+to resize the bot list and the sessions panel, or focus a divider and use the arrow
+keys. Home and End set its minimum and maximum size. The panel icon in the chat
+header hides or reopens sessions, preserving their width. Select a bot to read
+or send messages; the bot list stays visible when switching chats. Escape or the
+close button dismisses the modal and returns focus to the launcher. Each row shows the
 latest message or thinking status and its unread count; opening the list does not
 mark replies as read. Messages go through the provider's server. A message sent while
 the bot works is shown as queued, with an interrupt action on the first one that stops the
@@ -712,15 +718,17 @@ For multiple bots, pass `bots={[{ bot, chatId, entries, catchingUp, thinking }, 
 instead of the single bot props. Each bot keeps its own draft and chat id while
 navigating. Bot names must be unique within the list.
 Templates keep their own event reducers and conversation selection rules.
-A session count beside the thinking dots discovers bot sessions and workflow tasks
-whose events share the selected `chatId`, and remains after work finishes while the
-server still has the terminals. Expanding it lists each session with its workflow
-name, step number and run status, and the command beneath when the dispatch carried
-one; choosing one opens that terminal in a modal with expandable command details. Only terminals returned by `/api/runs` are listed.
+The sessions sidebar discovers bot sessions and workflow tasks whose events share
+the selected `chatId`. It groups running and waiting sessions under "In progress"
+and exited sessions under "Completed", updating as work finishes. Each session shows
+its workflow name, step number and run status, and the command beneath when the
+dispatch carried one. Choosing a session opens its terminal in a second modal with
+expandable command details. Only terminals returned by `/api/runs` are listed. On
+small screens, bots appear across the top and sessions below the chat.
 Runs launched through a bot's `reopen` continue one conversation, and the dispatch records
 `reopen: true`, so the list shows them as a single session: the latest run.
 `terminalTaskId` can supply a task before its dispatch reaches the event stream;
-`onWatch` replaces the list with a shortcut to an app's own terminal viewer.
+`onWatch` adds a shortcut to an app's own terminal viewer.
 `openChat` can override chat creation, and `allowNewChat={false}` hides the new
 chat action for an app that keeps one conversation. Controlled `open` and `draft`
 props, with `onOpenChange` and `onDraftChange`, let app actions prepare a message.
