@@ -9,10 +9,10 @@ import { AddRecipe, EditRecipe, WorkflowStatus, ChangeLanguage, PictureIngredien
 import { IngredientImagesUpdated, LanguageChanged, RecipeSaved } from "../events/events.ts";
 import { Recipe } from "../events/schema.ts";
 import { cookbook, ingredientCatalog, initial, pantryToggle } from "../events/projection.ts";
-import { changeLanguage, scanRecipe, updatePantry } from "../workflows/tools.ts";
-import { addRecipe, editRecipe } from "../workflows/recipes.ts";
-import { pictureIngredients } from "../workflows/ingredients.ts";
-import { workflowStatus } from "../workflows/status.ts";
+import { changeLanguage, scanRecipe, updatePantry } from "../handlers/tools.ts";
+import { addRecipe, editRecipe } from "../handlers/recipes.ts";
+import { pictureIngredients } from "../handlers/ingredients.ts";
+import { workflowStatus } from "../handlers/status.ts";
 import { text } from "../ui/cookbook/i18n.ts";
 
 const recipe = Recipe.parse({
@@ -37,7 +37,7 @@ function kitchen() {
   return { events, log, context, worker, seedRecipe };
 }
 
-describe("recipe workflows", () => {
+describe("recipe command handlers", () => {
   test("saves the recipe supplied by the chat agent without launching a worker", async () => {
     const { log, events, context, worker } = kitchen();
     const added = await addRecipe.handler(log(AddRecipe.create({ recipe })), context);
@@ -75,12 +75,12 @@ describe("recipe workflows", () => {
     expect(events).toHaveLength(0);
     expect(worker).not.toHaveBeenCalled();
   });
-  test.each([addRecipe, editRecipe])("$name rejects invalid recipe data before saving", async workflow => {
+  test.each([addRecipe, editRecipe])("$trigger.name rejects invalid recipe data before saving", async handler => {
     const { log, events, context, worker } = kitchen();
-    const event = log(workflow.trigger.create({ recipeId, expectedRevision: 1, recipe }));
+    const event = log(handler.trigger.create({ recipeId, expectedRevision: 1, recipe }));
     // Bypass command creation to check the handler's validation too.
     event.payload = { recipeId, expectedRevision: 1, recipe: { ...recipe, ingredients: [] } };
-    await expect(workflow.handler(event, context)).rejects.toThrow();
+    await expect(handler.handler(event, context)).rejects.toThrow();
     expect(events).toHaveLength(0);
     expect(worker).not.toHaveBeenCalled();
   });

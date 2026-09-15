@@ -54,20 +54,20 @@ translate them, and edit existing ones. Open the assistant while viewing a recip
 then choose **Edit this recipe** to include its title in the message. The message remains a draft until you send it.
 The assistant researches, translates and prepares the recipe in its own chat session.
 It can search the web and read source pages for timings, techniques, ingredient details
-and images. It verifies additions and cites their sources. It reads `readCookbook`, then
-calls `addRecipe` with the complete recipe data, or `editRecipe` with the recipe ID,
+and images. It verifies additions and cites their sources. It reads `ReadCookbook`, then
+calls `AddRecipe` with the complete recipe data, or `EditRecipe` with the recipe ID,
 expected revision and updated recipe. These commands validate and save data through
-short workflows. They launch no worker sessions. An edit based on an old revision fails;
+handlers and return results directly. They launch no worker sessions. An edit based on an old revision fails;
 the assistant must read the latest recipe and reapply your changes.
 
 If essential information is missing, the assistant asks you directly in chat and continues
 from your answer on the next turn. It reports success only after the save completes.
-For progress, failures or interrupted requests, it can use `workflowStatus` to inspect this
-chat's recent operations and `stelis_wait` to check their outcomes before retrying.
+After a pending or interrupted command, it reads the saved cookbook before retrying a
+change. `WorkflowStatus` and `stelis_wait` recover older workflow operations.
 
 The ingredient index is derived from saved recipes and pantry stock, so additions
 and edits appear immediately. When asked to compare a recipe with pantry stock,
-the assistant calls `scanRecipe`. This workflow reads the latest saved recipe and
+the assistant calls `ScanRecipe`. This command reads the latest saved recipe and
 pantry together; it does not change either or record an ingredient index.
 
 Tell the same assistant what you have, where you keep it, and how much is left.
@@ -87,7 +87,7 @@ Each ingredient entry shows its picture when one is saved, falling back to a
 letter otherwise. Ask the assistant to find pictures. It searches the web itself for
 one stock photo per ingredient that has none, favoring a clean, well-lit picture of the
 ingredient alone. It checks direct image URLs and skips unsuitable results, then calls
-`pictureIngredients` with ingredient IDs, image URLs and source page URLs. The command
+`PictureIngredients` with ingredient IDs, image URLs and source page URLs. The command
 saves only known ingredients that still have no picture and returns the saved IDs and sources.
 
 The conversation is restored from the event log, including replies and failed sessions.
@@ -98,7 +98,7 @@ later turns resume that conversation with `claude --resume`, sending the run id,
 current language and the new messages. Stelis lists only sessions that succeeded, so a
 launch that failed before Claude saved anything is skipped and the next message starts
 afresh. ProgrammerBot starts a new session per turn with the chat history in its prompt.
-Guesteau checks workflow status when recovering interrupted work or reporting progress.
+Guesteau reads the saved cookbook when recovering interrupted changes.
 Every session is interactive, so its dashboard terminal takes keystrokes; the Stop hook in
 `.claude/bot-hooks.json` runs `stelis say --done` when a turn ends, which closes the session
 and shows the chat idle.
@@ -114,7 +114,8 @@ It is not stored in localStorage. Before launching each assistant turn, the
 Guesteau command builder reads `LanguageChanged` events from the running server and inserts
 the latest language code into the prompt. With no language event, it uses the app's
 default. The assistant refreshes this setting when it reads the cookbook.
-Language instructions live in `prompts/language.ts`, including ProgrammerBot's fixed English instructions.
+Language instructions live with the bots in `bots/bots.ts` and `bots/template.ts`.
+The coding worker's English instructions live in `workflows/template.ts`.
 
 Interface strings live in `ui/cookbook/i18n.ts`. Recipe titles, ingredients, steps
 and difficulty use `{ en, hr? }` text objects, with English as the fallback. The assistant
@@ -130,13 +131,13 @@ buttons, then teach the assistant the new text field.
 - `events/projection.ts` reconstructs the book, derives its ingredient index and compares ingredient presence.
 - `commands/commands.ts` declares structured recipe and ingredient-picture inputs,
   pantry updates and the remaining requests.
-- `workflows/recipes.ts` validates and saves recipes supplied by the assistant.
+- `handlers/recipes.ts` validates and saves recipes supplied by the assistant.
   Edits check the expected revision before saving.
-- `workflows/ingredients.ts` saves supplied pictures for ingredients that have none.
-- `workflows/status.ts` reconstructs recent recipe and template work for bot status reports.
+- `handlers/ingredients.ts` saves supplied pictures for ingredients that have none.
+- `handlers/status.ts` reconstructs recent recipe and template work for bot status reports.
 - `workflows/template.ts` runs the coding worker and verifies template changes.
-- `workflows/tools.ts` handles cookbook reads, pantry updates and ingredient checks.
-- `prompts/workflow.ts` supplies worker recovery and question handling instructions for ProgrammerBot.
+- `handlers/tools.ts` handles cookbook reads, pantry updates and ingredient checks.
+- `bots/template.ts` includes ProgrammerBot's workflow recovery and question handling instructions.
 - `bots/config.ts` sets both bot names, Guesteau's chef avatar and ProgrammerBot's keyboard avatar. Names are shared with the UI and never translated.
 - `bots/bots.ts` declares Guesteau and the shared chat session command. Guesteau researches
   and prepares recipes, asks questions, and calls commands to manage cookbook content.
@@ -156,3 +157,14 @@ Tests exercise command validation, saves without worker sessions, revision confl
 status replay, ingredient pictures, pantry matching and conversation replay. ProgrammerBot
 tests use controlled worker results to check source-change verification and failures.
 The tests need neither Postgres nor a live model.
+
+## Commands and workflows
+
+The bots list command definitions directly for cookbook reads, recipe saves, pantry
+updates, scans, ingredient pictures and workflow status. Their handlers live in
+`handlers/` and return results in the tool response. A `done` status confirms completion;
+`rejected` or `failed` includes a reason. After a pending or interrupted command, read
+the saved cookbook before retrying a change.
+
+`changeTemplate` remains a workflow because it runs a coding worker and verification
+steps. Its tool response returns a workflow ID for `stelis_wait`.

@@ -18,5 +18,5 @@
     "jsx": "react-jsx",
     "skipLibCheck": true
   },
-  "include": ["config.ts", "events", "commands", "handlers", "workflows", "bots", "scripts", "ui", "prompts", "tests"]
+  "include": ["config.ts", "events", "commands", "handlers", "workflows", "bots", "scripts", "ui", "tests"]
 }

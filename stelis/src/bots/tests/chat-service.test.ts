@@ -20,7 +20,7 @@ import { BOT_SESSION_TASK_TYPE } from "../../stelisTasks.js";
 import { NotAChatSession, ToolInputError, UnknownBot, UnknownChat, UnknownTool } from "../../tasks/errors.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { WorkflowRouter } from "../../tasks/workflow-router.js";
-import { defineWorkflow, type StepExecutor } from "../../tasks/workflow.js";
+import { defineHandler, defineWorkflow, type StepExecutor } from "../../tasks/workflow.js";
 import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 import { defineBot, type ChatMessage } from "../bot.js";
 import { ChatBoard } from "../chat-board.js";
@@ -28,6 +28,18 @@ import type { RunningSession } from "../bot-session-host.js";
 import { ChatService, type ChatSessions } from "../chat-service.js";
 
 const Rebase = command("Rebase", z.object({ branch: z.string() }));
+const Direct = command("Direct", z.object({
+  action: z.enum(["read", "save", "reject", "partial"]), branch: z.string().trim().default("main"),
+}));
+const directHandler = defineHandler({
+  trigger: Direct,
+  async handler({ payload }, { emit }) {
+    if (payload.action === "reject") throw new Error("cannot save");
+    if (payload.action !== "read") await emit(Rebased.create({ branch: payload.branch }));
+    if (payload.action === "partial") throw new Error("failed after save");
+    return { branch: payload.branch };
+  },
+});
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
 const rebaseFlow = defineWorkflow({
   name: "rebaseFlow",
@@ -164,18 +176,18 @@ describe("ChatService", () => {
     const helper = defineBot({
       name: "helper",
       command: "true",
-      tools: [rebaseFlow],
+      tools: [rebaseFlow, Direct, Rebase],
       connections: [inbox],
     });
     const registry = buildEventRegistry({ ...stelisEvents, Rebased, [inbox.name]: inbox });
-    log = new EventLog({ store: new MemoryStore(), registry, commands: buildCommandRegistry({ Rebase }) });
+    log = new EventLog({ store: new MemoryStore(), registry, commands: buildCommandRegistry({ Rebase, Direct }) });
     warn = vi.fn();
     board = new ChatBoard({ log, warn });
     await board.start();
     taskBoard = new TaskBoard({ log });
     await taskBoard.start();
     const executor: StepExecutor = { run: () => Promise.reject(new Error("no steps here")) };
-    router = new WorkflowRouter({ log, workflows: [rebaseFlow], executor, warn });
+    router = new WorkflowRouter({ log, workflows: [rebaseFlow], handlers: [directHandler], executor, warn });
     await router.start();
     sessions = new FakeSessions();
     service = new ChatService({
@@ -317,10 +329,80 @@ describe("ChatService", () => {
     expect(sent.taskId).toBe("s1");
     expect(sent.correlationId).toBe(chatId);
     expect(sent.causationId).toBe(board.eventIdOf(messageId));
+    if (!("workflowId" in started)) throw new Error("Expected a workflow tool");
     expect(await router.awaitInstance(started.workflowId, never)).toMatchObject({
       status: "succeeded",
       result: { branch: "main" },
     });
+  });
+
+  test.each(["read", "save"])("direct command %s returns its result with no workflow instance", async action => {
+    const { chatId } = await service.open("helper");
+    const { messageId } = await service.receive(chatId, "save please");
+    sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: messageId });
+    const outcome = await service.runTool(chatId, "s1", "Direct", { action, branch: " main " }, never);
+    expect(outcome).toMatchObject({ status: "done", result: { branch: "main" } });
+    expect(outcome).not.toHaveProperty("workflowId");
+    const sent = (await logged()).find(e => e.id === outcome.commandId)!;
+    expect(sent).toMatchObject({ kind: "command", type: "Direct", origin: "bot:helper", taskId: "s1", correlationId: chatId, causationId: board.eventIdOf(messageId), payload: { action, branch: "main" } });
+    if (!("caused" in outcome)) throw new Error("Expected command outcome");
+    expect(outcome.caused.map(e => e.type)).toEqual(action === "save" ? ["Rebased"] : []);
+    expect(outcome.caused.every(e => e.causationId === sent.id && e.workflowId === undefined)).toBe(true);
+    expect(router.snapshot()).toEqual([]);
+  });
+
+  test.each([
+    ["reject", "rejected", "cannot save", []],
+    ["partial", "failed", "failed after save", ["Rebased"]],
+  ] as const)("direct command %s reports the failure and any saved events", async (action, status, reason, caused) => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    const outcome = await service.runTool(chatId, "s1", "Direct", { action }, never);
+    expect(outcome).toMatchObject({ status, reason });
+    expect(outcome).not.toHaveProperty("result");
+    if (!("caused" in outcome)) throw new Error("Expected command outcome");
+    expect(outcome.caused.map(e => e.type)).toEqual(caused);
+  });
+
+  test("a slow command returns pending after 25 seconds without cancelling its handler", async () => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    let finish!: () => void;
+    const gate = new Promise<void>(resolve => { finish = resolve; });
+    const handler = vi.spyOn(directHandler, "handler").mockImplementationOnce(async () => {
+      await gate;
+      return { finished: true };
+    });
+    vi.useFakeTimers();
+    try {
+      const waiting = service.runTool(chatId, "s1", "Direct", { action: "read" }, never);
+      await vi.advanceTimersByTimeAsync(25_000);
+      const pending = await waiting;
+      expect(pending).toMatchObject({ status: "pending", caused: [] });
+      const sent = (await logged()).find(e => e.id === pending.commandId)!;
+      finish();
+      expect(await router.awaitCommand(sent, never)).toMatchObject({ status: "done", result: { finished: true } });
+      expect(handler).toHaveBeenCalledTimes(1);
+    } finally {
+      finish();
+      vi.useRealTimers();
+      handler.mockRestore();
+    }
+  });
+
+  test("a direct command can also be handled by a workflow", async () => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    expect(await service.runTool(chatId, "s1", "Rebase", { branch: "main" }, never))
+      .toMatchObject({ status: "done", result: { branch: "main" } });
+  });
+
+  test("direct commands validate input and session ownership before appending", async () => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    await expect(service.runTool(chatId, "s1", "Direct", {}, never)).rejects.toThrow(ToolInputError);
+    await expect(service.runTool(chatId, "other", "Direct", { action: "read" }, never)).rejects.toThrow(NotAChatSession);
+    expect((await logged()).filter(e => e.kind === "command")).toEqual([]);
   });
 
   test("runTool refuses a tool the bot lacks and input the schema rejects, with the issues", async () => {

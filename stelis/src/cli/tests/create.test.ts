@@ -148,8 +148,8 @@ describe("stelis create", () => {
     expect(pkg.name).toBe("my-cookbook");
     expect(pkg.dependencies.stelisjs).toBe(stelisVersion);
     for (const file of ["config.ts", "events/events.ts", "events/schema.ts", "events/projection.ts",
-      "commands/commands.ts", "workflows/tools.ts", "workflows/recipes.ts", "workflows/ingredients.ts",
-      "workflows/status.ts", "bots/bots.ts", "ui/cookbook/App.tsx",
+      "commands/commands.ts", "handlers/tools.ts", "handlers/recipes.ts", "handlers/ingredients.ts",
+      "handlers/status.ts", "bots/bots.ts", "ui/cookbook/App.tsx",
       "ui/cookbook/index.html", "ui/cookbook/i18n.ts", "tests/cookbook.test.ts", ".mcp.json", ".gitignore"]) {
       await expect(read("my-cookbook", file)).resolves.toBeTypeOf("string");
     }

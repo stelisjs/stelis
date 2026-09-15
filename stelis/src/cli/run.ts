@@ -1,6 +1,7 @@
 // `stelis run`: a scripted bot session starting one of its tools. Sends the
-// command through the chat and prints the workflow id for the HTTP wait endpoint.
+// command through the chat and prints its outcome, or a workflow id to wait on.
 
+import type { BotToolResult } from "../bots/chat-service.js";
 import { parseData } from "./complete.js";
 import { ApiError, CliError, request, resolveBaseUrl } from "./shared.js";
 
@@ -11,10 +12,10 @@ export interface RunOptions {
   server?: string;
 }
 
-const USAGE = "stelis run <workflow> --input '{...}' [--chat <id>]";
+const USAGE = "stelis run <tool> --input '{...}' [--chat <id>]";
 
-export async function run(workflow: string | undefined, options: RunOptions = {}): Promise<void> {
-  const tool = workflow?.trim();
+export async function run(toolName: string | undefined, options: RunOptions = {}): Promise<void> {
+  const tool = toolName?.trim();
   if (tool === undefined || tool === "") throw new CliError(`Usage: ${USAGE}`);
   const chatId = fromEnv(options.chat, "STELIS_CHAT_ID");
   const taskId = fromEnv(options.task, "STELIS_TASK_ID");
@@ -27,7 +28,7 @@ export async function run(workflow: string | undefined, options: RunOptions = {}
   const input = parseData(options.input);
 
   const baseUrl = await resolveBaseUrl(options.server);
-  let started: { commandId: string; workflowId: string } | undefined;
+  let started: BotToolResult | undefined;
   try {
     started = await request(baseUrl, `/api/chats/${encodeURIComponent(chatId)}/tools`, {
       method: "POST",
@@ -39,9 +40,9 @@ export async function run(workflow: string | undefined, options: RunOptions = {}
     }
     throw err;
   }
-  if (started === undefined) throw new CliError("The server started the tool without naming its workflow.");
+  if (started === undefined) throw new CliError("The server returned no tool result.");
 
-  console.log(started.workflowId);
+  console.log("workflowId" in started ? started.workflowId : JSON.stringify(started));
 }
 
 function issueLines(details: unknown): string[] {

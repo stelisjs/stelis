@@ -76,7 +76,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "Use the Stelis tools only with the Run ID supplied by the host. Keep the agent session active while an Ask is pending, or resume it later and call stelis_wait with the durable Ask ID. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and start a tool with stelis_run_tool, then stelis_wait on the workflow id it returns.",
+        "Use the Stelis tools only with the Run ID supplied by the host. Keep the agent session active while an Ask is pending, or resume it later and call stelis_wait with the durable Ask ID. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call a tool with stelis_run_tool. Command tools return their outcome directly; workflow tools return a workflow id for stelis_wait.",
     },
   );
 
@@ -224,7 +224,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_run_tool",
     {
       description:
-        "Start one of the bot's tools from the session identified by taskId: sends the tool's command with input validated against its schema and returns the workflow id of the instance it started. Call stelis_wait with that id for the outcome. Invalid input comes back as an error with the issues to correct.",
+        "Call one of the bot's tools from the session identified by taskId, validating input against its command schema. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is unsettled; check saved state before retrying a change. Command IDs cannot be passed to stelis_wait. Workflow tools return a workflowId; call stelis_wait with that id for the outcome. Invalid input comes back as an error with the issues to correct.",
       inputSchema: runToolInput,
       outputSchema: runToolOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -325,9 +325,12 @@ function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 function result<T extends object>(structuredContent: T): CallToolResult {
+  // Validate the same JSON in both forms, including envelope timestamps and
+  // omitted optional fields in command outcomes.
+  const text = JSON.stringify(structuredContent, null, 2);
   return {
-    content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
-    structuredContent: structuredContent as Record<string, unknown>,
+    content: [{ type: "text", text }],
+    structuredContent: JSON.parse(text) as Record<string, unknown>,
   };
 }
 

@@ -86,8 +86,8 @@ export type Fold = <State>(
   options?: FoldOptions,
 ) => Promise<State>;
 
-// What a handler may return: a JSON object, recorded in `stelis.WorkflowSucceeded`
-// as the instance's result for whoever waits on it.
+// A JSON object returned by a handler or workflow. Command outcomes retain it
+// in memory; workflows also record it in `stelis.WorkflowSucceeded`.
 export type WorkflowResult = Record<string, unknown>;
 
 export interface WorkflowContext<
@@ -162,12 +162,12 @@ export interface HandlerSpec<
   handler: (
     command: Envelope<z.infer<Trigger["schema"]>>,
     ctx: HandlerContext<Tasks>,
-  ) => Promise<void>;
+  ) => Promise<void | WorkflowResult>;
 }
 
 export interface HandlerDef {
   readonly trigger: TriggerDef;
-  readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void>;
+  readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | WorkflowResult>;
 }
 
 /**

@@ -747,7 +747,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       clearTimeout(timer);
     }
     if (res.closed) return;
-    res.status(202).json(started);
+    res.status("workflowId" in started || started.status === "pending" ? 202 : 200).json(started);
   });
 
   // The definition side of the board: the tasks a run can be a run of.

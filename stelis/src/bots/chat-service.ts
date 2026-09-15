@@ -7,6 +7,7 @@
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Connector, ConnectorTriggerDef } from "../connectors/connector.js";
+import { isCommandDef, type CommandOutcome } from "../event-store/command.js";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { ChatNotReady, NotAChatSession, ToolInputError, UnknownBot, UnknownChat, UnknownTool } from "../tasks/errors.js";
@@ -43,9 +44,10 @@ export interface ChatSessions {
   onChange(listener: () => void): () => void;
 }
 
-// What the service needs of the workflow router: the instance a command
-// spawned, and how an instance ended.
+// What the service needs of the router: a command outcome or the workflow
+// instance a command spawned.
 export interface ChatWorkflows {
+  awaitCommand(command: Envelope, signal: AbortSignal): Promise<CommandOutcome>;
   instanceFor(triggerEventId: string, signal: AbortSignal): Promise<WorkflowInstance | undefined>;
 }
 
@@ -70,6 +72,10 @@ export interface ChatServiceOptions {
   // Discord's message length ceiling; a longer message is sent in pieces.
   deliveryLimit?: number;
 }
+
+export type BotToolResult =
+  | { commandId: string; workflowId: string }
+  | ({ commandId: string } & Omit<CommandOutcome, "command">);
 
 export type ChatStatus = "idle" | "running";
 
@@ -380,8 +386,8 @@ export class ChatService {
 
   /**
    * Sends a tool's command on the session's behalf and resolves with the
-   * workflow instance it spawned. Refuses a tool the bot does not list, and
-   * input the command's schema rejects, with the issues.
+   * command outcome or the workflow instance it spawned. Refuses tools the bot
+   * does not list and input the command's schema rejects, with the issues.
    */
   async runTool(
     chatId: string,
@@ -389,7 +395,7 @@ export class ChatService {
     toolName: string,
     input: unknown,
     signal: AbortSignal,
-  ): Promise<{ commandId: string; workflowId: string }> {
+  ): Promise<BotToolResult> {
     const chat = this.#chat(chatId);
     const bot = this.#bots.get(chat.bot);
     if (bot === undefined) throw new UnknownBot(chat.bot);
@@ -399,11 +405,11 @@ export class ChatService {
     if (!parsed.success) throw new ToolInputError(toolName, parsed.issues);
     const session = this.#sessionOf(chat, taskId);
     if (this.#workflows === undefined) {
-      throw new Error("This server runs no workflows, so a tool has nothing to start.");
+      throw new Error("This server has no command router for bot tools.");
     }
 
     const [command] = await this.#log.append(
-      { kind: "command", type: tool.trigger.name, payload: parsed.data },
+      { kind: "command", type: (isCommandDef(tool) ? tool : tool.trigger).name, payload: parsed.data },
       {
         origin: botOrigin(bot.name),
         taskId,
@@ -414,6 +420,18 @@ export class ChatService {
             : this.#board.eventIdOf(session.lastMessageId),
       },
     );
+    if (isCommandDef(tool)) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 25_000);
+      try {
+        const { command: _, ...outcome } = await this.#workflows.awaitCommand(
+          command!, AbortSignal.any([signal, controller.signal]),
+        );
+        return { commandId: command!.id, ...outcome };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     const instance = await this.#workflows.instanceFor(command!.id, signal);
     if (instance === undefined) {
       throw new Error(`Workflow "${tool.name}" did not start for command ${command!.id}.`);

@@ -1,9 +1,10 @@
-// `defineBot`: a persona, the shell command that runs its session, the workflows
-// it may trigger, and the connections it listens on. Stelis hosts the session and
+// `defineBot`: a persona, the shell command that runs its session, the commands and workflows
+// it may use, and the connections it listens on. Stelis hosts the session and
 // knows nothing about what runs inside it.
 
 import { z } from "zod";
 import type { ConnectorTriggerDef } from "../connectors/connector.js";
+import { isCommandDef, type CommandDef } from "../event-store/command.js";
 import type { WorkflowDef } from "../tasks/workflow.js";
 import { inspectInputSchema } from "../tasks/schema-inspection.js";
 import type { ChatChannel } from "../stelisEvents.js";
@@ -44,6 +45,8 @@ export interface BotSession {
 
 export type BotCommand = string | ((session: BotSession) => string | Promise<string>);
 
+export type BotTool = CommandDef | WorkflowDef;
+
 export interface BotSpec {
   name: string;
   // The first paragraph of the rendered prompt.
@@ -54,8 +57,8 @@ export interface BotSpec {
   command: BotCommand;
   // Runs a chat's later sessions, so `claude --resume` continues the first one.
   reopen?: BotCommand;
-  // Workflows with a command trigger; a session runs one by sending its command.
-  tools?: readonly WorkflowDef[];
+  // Commands and workflows with a command trigger, called by their declared name.
+  tools?: readonly BotTool[];
   // Connector subscriptions whose messages open and continue chats.
   connections?: readonly ConnectorTriggerDef[];
 }
@@ -66,7 +69,7 @@ export interface BotDef {
   readonly cwd?: string;
   readonly command: BotCommand;
   readonly reopen?: BotCommand;
-  readonly tools: readonly WorkflowDef[];
+  readonly tools: readonly BotTool[];
   readonly connections: readonly ConnectorTriggerDef[];
 }
 
@@ -114,8 +117,8 @@ export function isToolWorkflow(def: WorkflowDef): boolean {
 
 /**
  * What a session is told: the persona first, then how to speak into the chat
- * and read it, then each tool as its workflow name, the command it sends and
- * that command's input schema. The MCP tools take the session's run as
+ * and read it, then each tool as its command or workflow name and
+ * its command's input schema. The MCP tools take the session's run as
  * `taskId`, which nothing but this text can tell the model.
  */
 export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): string {
@@ -133,16 +136,30 @@ export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): st
 
   if (bot.tools.length > 0) {
     const lines = [
-      `Tools are workflows you start with \`stelis_run_tool\`, passing taskId "${taskId}", chatId "${chatId}", ` +
-        "the workflow name as `tool`, and its command payload as `input`. It returns a workflowId. " +
-        "Call `stelis_wait` with that workflowId as `taskId` to read the outcome, " +
-        "including the handler's result under data.result. " +
-        "If the result is pending, call `stelis_wait` again with the same ID. Available tools:",
+      `Call tools with \`stelis_run_tool\`, passing taskId "${taskId}", chatId "${chatId}", ` +
+        "the listed name as `tool`, and its command payload as `input`.",
     ];
-    for (const tool of bot.tools) {
-      const { schema } = inspectInputSchema(tool.trigger.schema);
+    if (bot.tools.some(isCommandDef)) {
       lines.push(
-        `- ${tool.name}: sends command "${tool.trigger.name}"; input schema ${JSON.stringify(schema)}`,
+        "Command tools return commandId, status, caused events, and an optional result directly. " +
+        "Only status `done` confirms completion. For `rejected` or `failed`, report the reason. " +
+        "A `pending` command is still unsettled; check saved state before retrying a change. " +
+        "Command IDs cannot be passed to `stelis_wait`.",
+      );
+    }
+    if (bot.tools.some(tool => !isCommandDef(tool))) {
+      lines.push(
+        "Workflow tools return a workflowId. Call `stelis_wait` with that workflowId as `taskId` " +
+        "to read the outcome, including the handler's result under data.result. " +
+        "If the result is pending, call `stelis_wait` again with the same ID.",
+      );
+    }
+    lines.push("Available tools:");
+    for (const tool of bot.tools) {
+      const command = isCommandDef(tool) ? tool : tool.trigger;
+      const { schema } = inspectInputSchema(command.schema);
+      lines.push(
+        `- ${tool.name}: ${isCommandDef(tool) ? "command" : `sends command "${command.name}"`}; input schema ${JSON.stringify(schema)}`,
       );
     }
     parts.push(lines.join("\n"));
@@ -154,10 +171,10 @@ export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): st
 // Validates a tool's input against its command schema, for the API that sends
 // the command on a session's behalf.
 export function parseToolInput(
-  tool: WorkflowDef,
+  tool: BotTool,
   input: unknown,
 ): { success: true; data: unknown } | { success: false; issues: z.core.$ZodIssue[] } {
-  const parsed = tool.trigger.schema.safeParse(input);
+  const parsed = (isCommandDef(tool) ? tool : tool.trigger).schema.safeParse(input);
   return parsed.success
     ? { success: true, data: parsed.data }
     : { success: false, issues: parsed.error.issues };

@@ -85,7 +85,7 @@ interface Live {
   appended: boolean;
 }
 
-type Settled = Pick<CommandOutcome, "status" | "reason">;
+type Settled = Pick<CommandOutcome, "status" | "reason" | "result">;
 
 export interface WorkflowRouterOptions {
   log: EventLog;
@@ -457,7 +457,7 @@ export class WorkflowRouter {
             }),
             lineage,
           );
-          this.#settle(trigger, { status: "done" });
+          this.#settle(trigger, { status: "done", ...(result === undefined ? {} : { result }) });
           this.#ended(record);
         },
         async (err: unknown) => {
@@ -507,7 +507,10 @@ export class WorkflowRouter {
     const run = (this.#queues.get(command.type) ?? Promise.resolve())
       .then(() => def.handler(command, this.#base(metadata, live)))
       .then(
-        () => this.#settle(command, { status: "done" }),
+        returned => this.#settle(command, {
+          status: "done",
+          ...(isJsonObject(returned) ? { result: returned } : {}),
+        }),
         async (err: unknown) => {
           const why = reason(err);
           this.#warn(`Handler for "${def.trigger.name}" failed: ${why}`);

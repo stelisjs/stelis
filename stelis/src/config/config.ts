@@ -8,6 +8,7 @@ import { z } from "zod";
 import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
 import {
   buildCommandRegistry,
+  isCommandDef,
   type CommandDef,
   type CommandRegistry,
 } from "../event-store/command.js";
@@ -41,7 +42,7 @@ export interface StelisConfig {
   handlers?: HandlerDef[];
   connectors?: Connector[];
   // The bots `stelis start` hosts: each a persona, the command that runs its
-  // session, the workflows it may start and the connections it listens on.
+  // session, the commands and workflows it may use and the connections it listens on.
   bots?: BotDef[];
   // The scripts `stelis start` runs on a schedule. Keyed by the task type each
   // entry's runs appear under, so a key shares the namespace of `tasks` without
@@ -299,6 +300,7 @@ function connectorOwners(
 function validateBots(config: ResolvedStelisConfig, configPath: string): void {
   const names = new Set<string>();
   const declared = new Set(config.workflows);
+  const commands = new Set(Object.values(config.commands));
   const connections = new Map<string, string>();
   for (const bot of config.bots) {
     if (!isBotDef(bot)) {
@@ -318,7 +320,18 @@ function validateBots(config: ResolvedStelisConfig, configPath: string): void {
           `Rename one of the two.`,
       );
     }
+    const toolNames = new Set<string>();
     for (const tool of bot.tools) {
+      if (toolNames.has(tool.name)) {
+        throw new ConfigError(`Bot "${bot.name}" lists tool name "${tool.name}" twice. Tool names must be unique.`);
+      }
+      toolNames.add(tool.name);
+      if (isCommandDef(tool)) {
+        if (!commands.has(tool)) {
+          throw new ConfigError(`Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`commands\`.`);
+        }
+        continue;
+      }
       if (!declared.has(tool)) {
         throw new ConfigError(
           `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`workflows\`.`,
@@ -327,7 +340,7 @@ function validateBots(config: ResolvedStelisConfig, configPath: string): void {
       if (!isToolWorkflow(tool)) {
         throw new ConfigError(
           `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", whose trigger ` +
-            `"${tool.trigger.name}" is an event. A tool is a workflow with a command trigger.`,
+            `"${tool.trigger.name}" is an event. Workflow tools need a command trigger.`,
         );
       }
     }

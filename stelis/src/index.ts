@@ -144,7 +144,7 @@ export {
   renderBotPrompt,
   BOT_ORIGIN_PREFIX,
 } from "./bots/bot.js";
-export type { BotDef, BotSpec, BotSession, BotCommand, ChatMessage } from "./bots/bot.js";
+export type { BotDef, BotSpec, BotSession, BotCommand, BotTool, ChatMessage } from "./bots/bot.js";
 export { foldChat, ChatBoard } from "./bots/chat-board.js";
 export type { ChatState, ChatMap, ChatBoardOptions } from "./bots/chat-board.js";
 export { BotSessionHost, BotSessionError } from "./bots/bot-session-host.js";
@@ -152,6 +152,7 @@ export type { BotSessionHostOptions, BotSessionLog, RunningSession } from "./bot
 export { ChatService, splitMessage } from "./bots/chat-service.js";
 export type {
   ChatServiceOptions,
+  BotToolResult,
   ChatSummary,
   ChatStatus,
   ChatWaitOptions,

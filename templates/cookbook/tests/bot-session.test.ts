@@ -57,7 +57,7 @@ console.log(JSON.stringify(args));
       expect(prompt).toContain("Ask the human directly in chat");
       expect(prompt).not.toContain("stelis_ask");
       expect(prompt).not.toContain("taskId=askId");
-      expect(prompt).not.toContain("Call workflowStatus at the start of each turn");
+      expect(prompt).not.toContain("Call WorkflowStatus at the start of each turn");
     } else {
       expect(prompt).toContain("taskId=askId");
     }

@@ -30,7 +30,7 @@ describe("defineBot", () => {
     expect(() => defineBot({ name: "x", command: 3 as unknown as string })).toThrow(/needs a `command`/);
   });
 
-  test("a tool is a workflow with a command trigger", () => {
+  test("workflow tools require a command trigger", () => {
     expect(isToolWorkflow(rebaseFlow)).toBe(true);
     expect(isToolWorkflow(tickFlow)).toBe(false);
     expect(botOrigin("helper")).toBe("bot:helper");
@@ -61,6 +61,18 @@ describe("renderBotPrompt", () => {
     expect(prompt).not.toMatch(/stelis (say|run|wait|chat)|STELIS_TASK_ID|CLI/);
     expect(tools).toContain('- rebaseFlow: sends command "Rebase"; input schema {');
     expect(tools).toContain('"branch"');
+  });
+
+  test("renders direct commands and workflows with distinct completion instructions", () => {
+    const bot = defineBot({ name: "helper", command: "true", tools: [Rebase, rebaseFlow] });
+    const prompt = renderBotPrompt(bot, "chat", "run");
+    expect(prompt).toContain('- Rebase: command; input schema');
+    expect(prompt).toContain('Command tools return commandId, status');
+    expect(prompt).toContain('Workflow tools return a workflowId');
+    expect(parseToolInput(Rebase, { branch: "main" })).toEqual({ success: true, data: { branch: "main" } });
+    expect(parseToolInput(Rebase, { branch: 5 }).success).toBe(false);
+    const commandsOnly = renderBotPrompt(defineBot({ name: "helper", command: "true", tools: [Rebase] }), "chat", "run");
+    expect(commandsOnly).not.toContain("Workflow tools return");
   });
 
   test("a bot without persona or tools gets the protocol alone", () => {

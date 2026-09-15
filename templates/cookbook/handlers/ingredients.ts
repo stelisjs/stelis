@@ -1,10 +1,10 @@
-import { defineWorkflow } from "stelisjs";
+import { defineHandler } from "stelisjs";
 import { PictureIngredients } from "../commands/commands.ts";
 import { IngredientImagesUpdated } from "../events/events.ts";
 import { cookbook, ingredientCatalog, initial } from "../events/projection.ts";
 
-export const pictureIngredients = defineWorkflow({
-  name: "pictureIngredients", trigger: PictureIngredients, maxConcurrent: 1,
+export const pictureIngredients = defineHandler({
+  trigger: PictureIngredients,
   handler: async ({ payload }, { fold, emit }) => {
     const { images: supplied } = PictureIngredients.schema.parse(payload);
     const state = await fold(cookbook, initial);

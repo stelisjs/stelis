@@ -74,6 +74,20 @@ describe("loadConfig", () => {
     expect(subscriptionsForConnector(loaded.config, fixtureModule.discord)).toEqual([fixtureModule.inbox]);
   });
 
+  test("loads a bot with a registered command tool handled without a workflow", async () => {
+    const loaded = await loadConfig(fixture("bot-command-valid"));
+    expect(loaded.config.bots[0]!.tools[0]).toBe(loaded.commands.get("Read"));
+    expect(loaded.config.workflows).toEqual([]);
+  });
+
+  test("rejects an unregistered command tool", async () => {
+    await expect(loadConfig(fixture("bot-command-undeclared"))).rejects.toThrow(/tool "Read", which is not in `commands`/);
+  });
+
+  test("rejects ambiguous names between command and workflow tools", async () => {
+    await expect(loadConfig(fixture("bot-tool-name-collision"))).rejects.toThrow(/tool name "Read" twice/);
+  });
+
   test("rejects two bots sharing a name", async () => {
     await expect(loadConfig(fixture("bot-duplicate"))).rejects.toThrow(/Bot "helper".*defined twice/);
   });

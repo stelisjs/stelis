@@ -4,7 +4,7 @@ import { testLog } from "stelisjs/testing";
 import { TaskDispatched, WorkflowFailed, WORKFLOW_STEP_TASK_TYPE, type Execute, type WorkflowContext } from "stelisjs";
 import { ChangeTemplate, WorkflowStatus } from "../commands/commands.ts";
 import { changeTemplate } from "../workflows/template.ts";
-import { workflowStatus } from "../workflows/status.ts";
+import { workflowStatus } from "../handlers/status.ts";
 
 const result = { summary: "Added recipe search.", files: ["ui/cookbook/Book.tsx"], restartRequired: false };
 const log = testLog();

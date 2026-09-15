@@ -220,7 +220,7 @@ _Avoid_: cron job, scheduled task, feeder
 
 **Bot**:
 A config-declared chat participant (`bots`): a persona, the shell command that runs its
-session, the Workflows it may trigger as Tools, and the Discord Connections it listens on.
+session, the Commands and Workflows it may use as Tools, and the Discord Connections it listens on.
 Stelis renders the session's prompt and hosts the process; the core knows nothing about what
 runs inside, the way it knows nothing about a Step's command.
 _Avoid_: agent, assistant
@@ -240,9 +240,12 @@ arriving while one runs is queued in memory in Log order, or handed to a session
 _Avoid_: agent session (when a Bot's is meant)
 
 **Tool**:
-A Workflow with a Command Trigger that a Bot may start: the Bot sends the Command with input
-its schema validates and waits on the instance's durable Outcome. A Workflow triggered by an
-Event cannot be a Tool, and the loader rejects one.
+A Command or a Workflow with a Command Trigger that a Bot may call. The Bot sends the
+Command with input its schema validates. A Command Tool returns its status, caused Events
+and optional handler result directly; the result is retained in memory. A Workflow Tool
+returns an instance ID for waiting on its durable Outcome. Use Command Tools for reads and
+single decisions, Workflow Tools for Steps. A Workflow triggered by an Event cannot be a
+Tool, and the loader rejects one.
 _Avoid_: function, skill
 
 **Task log**:

@@ -100,5 +100,7 @@ export interface CommandOutcome {
   status: "done" | "rejected" | "failed" | "pending";
   // Every envelope appended with the command as its causation, in log order.
   caused: Envelope[];
+  // The handler's JSON return value, retained in memory with this outcome.
+  result?: Record<string, unknown>;
   reason?: string;
 }

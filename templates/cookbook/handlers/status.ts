@@ -1,5 +1,5 @@
 import {
-  defineWorkflow, TaskDispatched, WorkflowFailed, WorkflowSucceeded,
+  defineHandler, TaskDispatched, WorkflowFailed, WorkflowSucceeded,
   WORKFLOW_STEP_TASK_TYPE, type Envelope,
 } from "stelisjs";
 import { WorkflowStatus } from "../commands/commands.ts";
@@ -33,8 +33,8 @@ export function workflowActivity(state: Activity[], event: Envelope): Activity[]
     : [...state, update];
 }
 
-export const workflowStatus = defineWorkflow({
-  name: "workflowStatus", trigger: WorkflowStatus,
+export const workflowStatus = defineHandler({
+  trigger: WorkflowStatus,
   handler: async (request, { fold }) => {
     const state = await fold(cookbook, initial);
     const workflows = await fold(

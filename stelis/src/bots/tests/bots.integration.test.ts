@@ -2,6 +2,8 @@
 // the `stelis` CLI the host puts on their PATH, the queue, a stop, a tool, and
 // what a restart rebuilds.
 
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { STELIS_MCP_PROTOCOL_VERSION } from "../../mcp/tools.js";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { Pool } from "pg";
@@ -275,4 +277,50 @@ test("command builders can read saved settings on the host's actual port before 
   });
   const second = await nextBotMessage(chatId, await send(chatId, "next turn"));
   expect(second.content).toBe("hr");
+});
+
+
+test("a scripted bot gets a command handler result directly from the CLI", async () => {
+  await startBots();
+  const chatId = await openChat("directRunner");
+  const first = await send(chatId, JSON.stringify({ branch: " main " }));
+  const reply = await nextBotMessage(chatId, first);
+  expect(JSON.parse(reply.content.slice("tool: ".length))).toMatchObject({
+    commandId: expect.any(String), status: "done", result: { branch: "main", saved: true },
+    caused: [expect.objectContaining({ type: "Rebased", origin: "handler:SaveBranch" })],
+  });
+  expect(await api("/api/workflows")).toMatchObject({ workflows: [] });
+});
+
+test("MCP command tools return results, emitted events and rejections", async () => {
+  await startBots();
+  const chatId = await openChat("sleeper");
+  await send(chatId, "ready");
+  let taskId: string | undefined;
+  for (let i = 0; i < 200 && !taskId; i++) {
+    taskId = (await chat(chatId)).running;
+    if (!taskId) await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  expect(taskId).toBeDefined();
+  const client = new Client({ name: "bot-command-test", version: "1" }, {
+    versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } },
+  });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(url("/mcp"))));
+    const call = (branch: unknown) => client.callTool({ name: "stelis_run_tool", arguments: {
+      taskId, chatId, tool: "SaveBranch", input: { branch },
+    } });
+    const saved = await call(" main ");
+    expect(saved.isError, JSON.stringify(saved)).not.toBe(true);
+    expect(saved.structuredContent).toMatchObject({
+      status: "done", result: { branch: "main", saved: true },
+      caused: [expect.objectContaining({ type: "Rebased", timestamp: expect.any(String) })],
+    });
+    const rejected = await call("reject");
+    expect(rejected.isError).not.toBe(true);
+    expect(rejected.structuredContent).toMatchObject({ status: "rejected", reason: "Branch rejected", caused: [] });
+    expect((await call(7)).isError).toBe(true);
+  } finally {
+    await client.close();
+  }
 });

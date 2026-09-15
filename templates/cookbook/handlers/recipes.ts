@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { defineWorkflow } from "stelisjs";
+import { defineHandler } from "stelisjs";
 import { AddRecipe, EditRecipe } from "../commands/commands.ts";
 import { RecipeSaved } from "../events/events.ts";
 import { cookbook, initial } from "../events/projection.ts";
 
-export const addRecipe = defineWorkflow({
-  name: "addRecipe", trigger: AddRecipe, maxConcurrent: 1,
+export const addRecipe = defineHandler({
+  trigger: AddRecipe,
   handler: async ({ payload }, { emit }) => {
     const { recipe } = AddRecipe.schema.parse(payload);
     const recipeId = randomUUID();
@@ -14,8 +14,8 @@ export const addRecipe = defineWorkflow({
   },
 });
 
-export const editRecipe = defineWorkflow({
-  name: "editRecipe", trigger: EditRecipe, maxConcurrent: 1,
+export const editRecipe = defineHandler({
+  trigger: EditRecipe,
   handler: async ({ payload }, { fold, emit }) => {
     const { recipeId, expectedRevision, recipe } = EditRecipe.schema.parse(payload);
     const state = await fold(cookbook, initial);

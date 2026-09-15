@@ -666,6 +666,14 @@ describe("WorkflowRouter", () => {
       expect(outcome.reason).toBeUndefined();
     });
 
+    test("returns a read-only handler result without appending a workflow outcome", async () => {
+      await startRouter([], [defineHandler({ trigger: Summarize, handler: async () => ({ count: 3 }) })]);
+      const sent = await send();
+      await tick();
+      expect(await router.awaitCommand(sent, never)).toEqual({ command: sent, status: "done", caused: [], result: { count: 3 } });
+      expect(router.snapshot()).toEqual([]);
+    });
+
     test("resolves `rejected` with the reason and nothing caused", async () => {
       const hide = defineHandler({
         trigger: Summarize,

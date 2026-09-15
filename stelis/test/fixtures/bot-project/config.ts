@@ -2,9 +2,24 @@
 // the real CLI. Port and db come from the environment so the test can bind an
 // ephemeral port and its own Postgres.
 import { z } from "zod";
-import { command, defineBot, defineWorkflow, event, readEvents, shellQuote, type BotSession, type StelisConfig } from "stelisjs";
+import { command, defineBot, defineHandler, defineWorkflow, event, readEvents, shellQuote, type BotSession, type StelisConfig } from "stelisjs";
 
 const Rebase = command("Rebase", z.object({ branch: z.string().min(1) }));
+const SaveBranch = command("SaveBranch", z.object({ branch: z.string().trim().min(1) }));
+const saveBranch = defineHandler({
+  trigger: SaveBranch,
+  async handler({ payload }, { emit }) {
+    if (payload.branch === "reject") throw new Error("Branch rejected");
+    await emit(Rebased.create(payload));
+    return { branch: payload.branch, saved: true };
+  },
+});
+const directRunner = defineBot({
+  name: "directRunner",
+  command: ({ message }) =>
+    `out=$(stelis run SaveBranch --input ${shellQuote(message.content)}) && stelis say "tool: $out"`,
+  tools: [SaveBranch],
+});
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
 const LanguageChanged = event("LanguageChanged", z.object({ language: z.string() }));
 
@@ -63,7 +78,7 @@ const runner = defineBot({
   tools: [rebaseFlow],
 });
 
-const sleeper = defineBot({ name: "sleeper", command: "sleep 600", tools: [rebaseFlow] });
+const sleeper = defineBot({ name: "sleeper", command: "sleep 600", tools: [rebaseFlow, SaveBranch] });
 
 // Ignores SIGTERM, then answers with every message it was started for, so
 // messages arriving while it is being ended pile up for the next session.
@@ -84,7 +99,8 @@ export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Rebased, LanguageChanged },
-  commands: { Rebase },
+  commands: { Rebase, SaveBranch },
+  handlers: [saveBranch],
   workflows: [rebaseFlow],
-  bots: [echo, resumer, waiter, runner, sleeper, localized, finisher, stubborn],
+  bots: [directRunner, echo, resumer, waiter, runner, sleeper, localized, finisher, stubborn],
 } satisfies StelisConfig;

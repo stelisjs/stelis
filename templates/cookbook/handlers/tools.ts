@@ -1,21 +1,21 @@
-import { defineHandler, defineWorkflow } from "stelisjs";
+import { defineHandler } from "stelisjs";
 import { ChangeLanguage, ReadCookbook, ScanRecipe, UpdatePantry } from "../commands/commands.ts";
 import { LanguageChanged, PantryUpdated } from "../events/events.ts";
 import { cookbook, initial, scanRecipe as compare } from "../events/projection.ts";
 
-export const readCookbook = defineWorkflow({
-  name: "readCookbook", trigger: ReadCookbook,
+export const readCookbook = defineHandler({
+  trigger: ReadCookbook,
   handler: async (_event, { fold }) => ({ ...await fold(cookbook, initial) }),
 });
-export const updatePantry = defineWorkflow({
-  name: "updatePantry", trigger: UpdatePantry, maxConcurrent: 1,
+export const updatePantry = defineHandler({
+  trigger: UpdatePantry,
   handler: async ({ payload }, { emit }) => {
     await emit(PantryUpdated.create(payload));
     return { updated: payload.items.map(item => item.id) };
   },
 });
-export const scanRecipe = defineWorkflow({
-  name: "scanRecipe", trigger: ScanRecipe,
+export const scanRecipe = defineHandler({
+  trigger: ScanRecipe,
   handler: async ({ payload }, { fold }) => {
     const state = await fold(cookbook, initial);
     const saved = state.recipes.find(item => item.recipeId === payload.recipeId);

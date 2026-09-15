@@ -181,14 +181,14 @@ program
 
 program
   .command("run")
-  .description("from a bot session: start a tool workflow and print its workflow id")
-  .usage("<workflow> --input '{\"…\": \"…\"}'")
-  .argument("[workflow]", "the tool's workflow name")
+  .description("from a bot session: call a tool and print its command outcome or workflow id")
+  .usage("<tool> --input '{\"…\": \"…\"}'")
+  .argument("[tool]", "the command or workflow tool name")
   .option("--input <json>", "the command's payload, as a JSON object")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
   .option("--task <id>", "the session (default: STELIS_TASK_ID)")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (workflow: string | undefined, options: RunOptions) => await run(workflow, options));
+  .action(async (tool: string | undefined, options: RunOptions) => await run(tool, options));
 
 for (const kind of ["success", "fail"] as const) {
   program
