@@ -1,14 +1,16 @@
+import { botCommand } from "./bot-command.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, test, vi } from "vitest";
-import type { BotSession } from "stelisjs";
-import { CHAT_HISTORY_WINDOW_MS, cookbookBot } from "../bots/bots.ts";
+import type { BotSessionContext } from "stelisjs";
+import { cookbookBot } from "../bots/bots.ts";
 import { templateBot } from "../bots/template.ts";
 
 const run = promisify(execFile);
+const CHAT_HISTORY_WINDOW_MS = 5 * 60 * 1000;
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -45,20 +47,19 @@ console.log(JSON.stringify(args));
         content: "Add my grandmother's soup",
         at: "2026-09-13T00:00:00Z",
       };
-      const session: BotSession = {
+      const session: BotSessionContext = {
         chatId: "chat",
         taskId: "first",
         botName: bot.name,
         stelisUrl: "http://localhost:1234",
-        prompt: bot.persona!,
         message: firstMessage,
         messages: [firstMessage],
         sessions: [],
         history: async () => [firstMessage],
+        getMessages: async () => [],
       };
-      const launch = async (turn: BotSession, fail = false) => {
-        const shape = turn.sessions.length ? (bot.reopen ?? bot.command) : bot.command;
-        const command = typeof shape === "function" ? await shape(turn) : shape;
+      const launch = async (turn: BotSessionContext, fail = false) => {
+        const command = await botCommand(bot, turn);
         const { stdout } = await run("/bin/sh", ["-c", command], {
           cwd: directory,
           env: {
@@ -80,6 +81,7 @@ console.log(JSON.stringify(args));
         message: retry,
         messages: [retry],
         history: async () => [firstMessage, retry, queued],
+        getMessages: async () => [firstMessage],
       });
       expect(second[second.indexOf("--session-id") + 1]).toBe("second");
       const prompt = second.at(-1)!;
@@ -111,8 +113,9 @@ console.log(JSON.stringify(args));
         message: answer,
         messages: [answer],
         history: async () => [firstMessage, retry, reply, answer],
+        getMessages: async () => [firstMessage, retry, reply],
       });
-      if (bot.reopen) {
+      if (bot.reopenSessionCli) {
         // Guesteau resumes the conversation that succeeded and sends only what is new.
         expect(third[third.indexOf("--resume") + 1]).toBe("second");
         expect(third.at(-1)).toContain("run third");
@@ -151,15 +154,15 @@ test.each([cookbookBot, templateBot])(
     const delayedRequest = message("delayed pending request", CHAT_HISTORY_WINDOW_MS + 1);
     const request = message("current request", 0);
     const queued = message("queued for next turn", 0);
-    const session: BotSession = {
+    const session: BotSessionContext = {
       chatId: request.chatId,
       taskId: "run",
       botName: bot.name,
       stelisUrl: "http://localhost:1234",
-      prompt: bot.persona!,
       message: request,
       messages: [delayedRequest, request],
       sessions: [],
+      getMessages: vi.fn(async () => [boundary, recentReply]),
       history: async () => [
         oldUser,
         oldBot,
@@ -170,7 +173,7 @@ test.each([cookbookBot, templateBot])(
         queued,
       ],
     };
-    const command = typeof bot.command === "function" ? await bot.command(session) : bot.command;
+    const command = await botCommand(bot, session);
     expect(command).not.toContain(oldUser.content);
     expect(command).not.toContain(oldBot.content);
     expect(command).toContain(boundary.content);
@@ -186,9 +189,9 @@ test.each([cookbookBot, templateBot])(
     expect(command).toContain('"messageId":"boundary context"');
     expect(command).toContain("pass its `nextCursor` as `before`");
 
-    session.history = async () => [oldUser, oldBot, delayedRequest, request];
-    const withoutRecent =
-      typeof bot.command === "function" ? await bot.command(session) : bot.command;
+    expect(session.getMessages).toHaveBeenCalledWith({ withinMs: CHAT_HISTORY_WINDOW_MS });
+    session.getMessages = async () => [];
+    const withoutRecent = await botCommand(bot, session);
     expect(withoutRecent).toContain("oldest first:\n[]");
     expect(withoutRecent).toContain(request.content);
     expect(withoutRecent).toContain("stelis_chat_history");

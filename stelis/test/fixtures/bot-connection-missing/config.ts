@@ -9,7 +9,7 @@ export default {
   bots: [
     defineBot({
       name: "helper",
-      command: "true",
+      newSessionCli: "true",
       connections: [discord.directMessages({ id: "inbox" })],
     }),
   ],

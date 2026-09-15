@@ -19,9 +19,9 @@ export const rebaseFlow = defineWorkflow({
 
 export const helper = defineBot({
   name: "helper",
-  persona: "You are the release helper.",
-  command: ({ prompt, message }) => `echo ${JSON.stringify(`${prompt}\n${message.content}`)}`,
-  tools: [rebaseFlow],
+  prompt: "You are the release helper.",
+  newSessionCli: ({ prompt, message }) => `echo ${JSON.stringify(`${prompt}\n${message.content}`)}`,
+  mcpTools: [rebaseFlow],
   connections: [inbox],
 });
 

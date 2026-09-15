@@ -418,7 +418,7 @@ export class ChatService {
     const chat = this.#chat(chatId);
     const bot = this.#bots.get(chat.bot);
     if (bot === undefined) throw new UnknownBot(chat.bot);
-    const tool = bot.tools.find((candidate) => candidate.name === toolName);
+    const tool = bot.mcpTools.find((candidate) => candidate.name === toolName);
     if (tool === undefined) throw new UnknownTool(bot.name, toolName);
     const parsed = parseToolInput(tool, input);
     if (!parsed.success) throw new ToolInputError(toolName, parsed.issues);

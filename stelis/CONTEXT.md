@@ -219,10 +219,11 @@ mid-run is skipped, never queued.
 _Avoid_: cron job, scheduled task, feeder
 
 **Bot**:
-A config-declared chat participant (`bots`): a persona, the shell command that runs its
-session, the Commands and Workflows it may use as Tools, and the Discord Connections it listens on.
-Stelis renders the session's prompt and hosts the process; the core knows nothing about what
-runs inside, the way it knows nothing about a Step's command.
+A config-declared chat participant (`bots`): session state, a Prompt, shell commands that start
+and reopen its sessions, the Commands and Workflows it may use as Tools, and the Discord Connections it listens on.
+Stelis resolves state before generating the Prompt and the session's CLI command, then hosts
+the process. The core knows nothing about what runs inside, the way it knows nothing about
+a Step's command.
 _Avoid_: agent, assistant
 
 **Chat**:

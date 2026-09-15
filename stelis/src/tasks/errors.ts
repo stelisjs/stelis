@@ -144,7 +144,7 @@ export class NotAChatSession extends Error {
   }
 }
 
-// A tool the bot's `tools` list does not hold.
+// A tool the bot's `mcpTools` list does not hold.
 export class UnknownTool extends Error {
   readonly bot: string;
   readonly tool: string;

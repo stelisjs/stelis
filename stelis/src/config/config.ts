@@ -41,7 +41,7 @@ export interface StelisConfig {
   workflows?: WorkflowDef[];
   handlers?: HandlerDef[];
   connectors?: Connector[];
-  // The bots `stelis start` hosts: each a persona, the command that runs its
+  // The bots `stelis start` hosts: each with state, a prompt, CLI commands for its
   // session, the commands and workflows it may use and the connections it listens on.
   bots?: BotDef[];
   // The scripts `stelis start` runs on a schedule. Keyed by the task type each
@@ -322,7 +322,7 @@ function validateBots(config: ResolvedStelisConfig, configPath: string): void {
       );
     }
     const toolNames = new Set<string>();
-    for (const tool of bot.tools) {
+    for (const tool of bot.mcpTools) {
       if (toolNames.has(tool.name)) {
         throw new ConfigError(
           `Bot "${bot.name}" lists tool name "${tool.name}" twice. Tool names must be unique.`,

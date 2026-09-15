@@ -189,8 +189,8 @@ describe("ChatService", () => {
     });
     const helper = defineBot({
       name: "helper",
-      command: "true",
-      tools: [rebaseFlow, Direct, Rebase],
+      newSessionCli: "true",
+      mcpTools: [rebaseFlow, Direct, Rebase],
       connections: [inbox],
     });
     const registry = buildEventRegistry({ ...stelisEvents, Rebased, [inbox.name]: inbox });

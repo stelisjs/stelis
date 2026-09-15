@@ -581,8 +581,8 @@ run continues.
 
 ### Bots
 
-A `bots` entry is a chat participant a project declares. A bot has a persona, a shell command
-that runs its session, a list of commands and workflows it may call as tools, and optionally Discord
+A `bots` entry is a chat participant a project declares. A bot has session state, a prompt, shell commands
+that start and reopen sessions, a list of commands and workflows it may call as tools, and optionally Discord
 connections it listens on. A message sent to a bot, over the HTTP API or through Discord, runs
 a session; an agent replies with `stelis_say` through MCP, and the reply reaches the sender
 the way the message came in. Every message in both directions is an event in the log,
@@ -590,7 +590,7 @@ so a chat is a fold and the timeline shows it like anything else. The core knows
 a process the project defines, the way a workflow step is, and Stelis only hosts it.
 
 ```ts
-import { defineBot, shellQuote, type ChatMessage, type StelisConfig } from "stelisjs";
+import { defineBot, shellQuote, type StelisConfig } from "stelisjs";
 import { discordConnector } from "stelisjs/connectors/discord";
 
 const discord = discordConnector({ id: "team-bot", token: () => process.env.DISCORD_BOT_TOKEN! });
@@ -598,17 +598,24 @@ const discord = discordConnector({ id: "team-bot", token: () => process.env.DISC
 // Absolute path because the session runs in ../the-repo. See MCP agent tools below.
 const mcpConfig = shellQuote(`${import.meta.dirname}/.mcp.json`);
 const agentTools = `--mcp-config ${mcpConfig} --strict-mcp-config --allowedTools "Read,mcp__stelis"`;
-const said = (messages: readonly ChatMessage[]) => messages.map((m) => m.content).join("\n\n");
 
 const helper = defineBot({
   name: "helper",
-  persona: "You are the release helper for the-repo. Be terse. Never guess a branch name.",
+  state: (session) => ({
+    recentMessages: async () => JSON.stringify(await session.getMessages({ withinMs: 10 * 60_000 })),
+    messages: session.messages.map((message) => message.content).join("\n\n"),
+    model: "sonnet",
+  }),
+  prompt: (state) => `You are the release helper for the-repo. Be terse. Never guess a branch name.
+
+Earlier messages: ${state.recentMessages}
+New user messages: ${state.messages}`,
   cwd: "../the-repo",
-  command: ({ taskId, prompt, messages }) =>
-    `claude --session-id ${taskId} ${agentTools} ${shellQuote(`${prompt}\n\n${said(messages)}`)}`,
-  reopen: ({ sessions, prompt, messages }) =>
-    `claude --resume ${sessions[0]} ${agentTools} ${shellQuote(`${prompt}\n\n${said(messages)}`)}`,
-  tools: [issueFlow, rebaseFlow],
+  newSessionCli: ({ taskId, prompt }, state) =>
+    `claude --model ${state.model} --session-id ${taskId} ${agentTools} ${shellQuote(prompt)}`,
+  reopenSessionCli: ({ sessions, prompt }, state) =>
+    `claude --model ${state.model} --resume ${sessions[0]} ${agentTools} ${shellQuote(prompt)}`,
+  mcpTools: [issueFlow, rebaseFlow],
   connections: [
     discord.directMessages({ id: "helper-inbox" }),
     discord.messages({ id: "helper-channel", channels: [process.env.RELEASE_CHANNEL!] }),
@@ -619,18 +626,33 @@ const helper = defineBot({
 bots: [helper],
 ```
 
-**The session is a shell command.** `command` is a string or a function of the session, exactly
-like `execute({ command })`. Model, cwd, allowed tools and everything else live in that string.
-Stelis renders a `prompt` from the persona, the chat protocol, the chat id, the session's run id
-and the tool list, and hands it to the function for splicing. The function argument carries the
-`chatId`, the `taskId` of this run, the `botName`, the host's `stelisUrl`, the rendered `prompt`, the
-`messages` this session answers (oldest first, every one received since the previous session
-took its last) with `message` the newest, the `sessions` of the chat so far that succeeded
-(oldest first, so `sessions[0]` is a conversation that exists to resume and a launch that
-failed is skipped), and `history()`, which resolves the chat as an array of
-`ChatMessage`. A `command` or `reopen` function may return its string directly or through a
-promise. Use `readLastEvent(Event, { url: stelisUrl })` in that function to read saved
-settings before constructing the session command.
+**State resolves before the prompt and CLI.** `state(session)` returns an object or a
+promise of one. Each top-level field can be a value, a promise, or a zero-argument function
+that returns either. Stelis runs those functions, awaits the fields together, and passes
+one resolved state object to `prompt(state)` and the selected CLI callback. TypeScript
+infers each resolved field's type. State is recomputed for every session, including reopens.
+Use `readLastEvent(Event, { url: session.stelisUrl })` in a state loader for saved settings.
+If preparation fails, the run fails without spawning a process, and queued messages can
+start another session.
+
+`prompt` is optional and accepts a string or a synchronous function. Stelis appends its chat
+protocol, chat id, run id and tool list, then exposes the result as `session.prompt` to the
+CLI callback. There is no `persona` field.
+
+**The session is a shell command.** `newSessionCli` is a string or a synchronous
+`(session, state) => string` callback. `reopenSessionCli` has the same shape and runs when
+an earlier session succeeded; without it, each session uses `newSessionCli`. Model, allowed
+tools and other CLI options belong in that string. Load async data in `state`.
+
+The session context carries `chatId`, `taskId`, `botName`, the host's `stelisUrl`, and the
+`messages` this session answers, oldest first, with `message` the newest. `sessions` holds
+successful earlier run ids, oldest first, so `sessions[0]` is a conversation that exists to
+resume. Failed launches are skipped. `history()` resolves the full live chat.
+`getMessages({ withinMs: 10 * 60_000 })` resolves earlier messages from a snapshot taken when preparation
+starts. It includes the time boundary and excludes this session's pending messages and messages
+queued for later sessions. `withinMs` is a non-negative duration in milliseconds, measured
+backward from session start. Include `session.messages` separately so delayed requests are
+still answered. The state callback receives this context before `session.prompt` exists.
 
 **A session ends when it says it is done.** The example runs `claude` interactively, so
 the terminal on the dashboard accepts keystrokes and the process would otherwise stay up
@@ -640,7 +662,7 @@ so the chat shows idle. The model is not asked to send it. The agent's own end-o
 does, so the prompt stays about the chat: the templates register a Claude Code `Stop` hook
 in `.claude/bot-hooks.json` that runs `stelis say --done`, passed with `--settings` so it
 applies only to hosted sessions. An agent without such a hook needs the instruction in its
-persona, or a wrapper that sends the signal when the process goes quiet. A session that
+prompt, or a wrapper that sends the signal when the process goes quiet. A session that
 expects a quick follow-up may call `stelis_say` with `wait: true` instead; each call waits up
 to 25 seconds, and a pending result means no message arrived.
 
@@ -663,7 +685,7 @@ memory across a restart: a message received with no host to run it stays in the 
 received.
 
 **Bot tools can be commands or workflows with command triggers.** List command definitions
-in `tools`, for example `tools: [ReadCookbook, AddRecipe, changeTemplate]`. Use commands
+in `mcpTools`, for example `mcpTools: [ReadCookbook, AddRecipe, changeTemplate]`. Use commands
 with `defineHandler` for reads and saves. Use workflows for work that runs steps and needs
 an instance to watch. Register each command in `commands` with exactly one handler or
 workflow, and each workflow tool in `workflows`. Tool names must be unique within a bot.

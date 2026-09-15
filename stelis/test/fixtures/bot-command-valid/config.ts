@@ -9,5 +9,5 @@ export default {
   events: {},
   commands: { Read },
   handlers: [handler],
-  bots: [defineBot({ name: "reader", command: "true", tools: [Read] })],
+  bots: [defineBot({ name: "reader", newSessionCli: "true", mcpTools: [Read] })],
 };

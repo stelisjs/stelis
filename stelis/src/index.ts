@@ -138,8 +138,23 @@ export type {
 } from "./runs/workflow-step-host.js";
 export type { WorkflowResult } from "./tasks/workflow.js";
 export type { WorkflowOutcome } from "./tasks/workflow-router.js";
-export { defineBot, botOrigin, renderBotPrompt, BOT_ORIGIN_PREFIX } from "./bots/bot.js";
-export type { BotDef, BotSpec, BotSession, BotCommand, BotTool, ChatMessage } from "./bots/bot.js";
+export {
+  defineBot,
+  botOrigin,
+  renderBotPrompt,
+  resolveBotState,
+  BOT_ORIGIN_PREFIX,
+} from "./bots/bot.js";
+export type {
+  BotDef,
+  BotSpec,
+  BotSession,
+  BotSessionContext,
+  BotCli,
+  ResolvedBotState,
+  BotTool,
+  ChatMessage,
+} from "./bots/bot.js";
 export { foldChat, ChatBoard } from "./bots/chat-board.js";
 export type { ChatState, ChatMap, ChatBoardOptions } from "./bots/chat-board.js";
 export { BotSessionHost, BotSessionError } from "./bots/bot-session-host.js";

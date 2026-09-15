@@ -685,8 +685,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({
       bots: (chats?.bots() ?? []).map((bot) => ({
         name: bot.name,
-        ...(bot.persona === undefined ? {} : { persona: bot.persona }),
-        tools: bot.tools.map((tool) => tool.name),
+        tools: bot.mcpTools.map((tool) => tool.name),
         connections: bot.connections.map((trigger) => trigger.name),
       })),
     });

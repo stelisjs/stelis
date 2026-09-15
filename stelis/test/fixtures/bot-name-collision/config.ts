@@ -8,5 +8,5 @@ export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Done, Undone },
   tasks: { helper: task({ input: z.object({}), onSuccess: Done, onFail: Undone }) },
-  bots: [defineBot({ name: "helper", command: "true" })],
+  bots: [defineBot({ name: "helper", newSessionCli: "true" })],
 } satisfies StelisConfig;

@@ -19,8 +19,10 @@ import type { SessionHealth } from "../runs/terminal.js";
 import {
   botOrigin,
   renderBotPrompt,
+  resolveBotState,
+  recentBotMessages,
   type BotDef,
-  type BotSession,
+  type BotSessionContext,
   type ChatMessage,
 } from "./bot.js";
 
@@ -433,20 +435,38 @@ export class BotSessionHost {
     const message = messages[messages.length - 1]!;
     const { bot, taskId, chatId } = session;
     const sessions = this.#sessionsOf(chat);
-    const reopen = bot.reopen !== undefined && sessions.length > 0;
-    const shape = reopen ? bot.reopen! : bot.command;
-    const botSession: BotSession = {
+    const reopen = bot.reopenSessionCli !== undefined && sessions.length > 0;
+    const shape = reopen ? bot.reopenSessionCli! : bot.newSessionCli;
+    const now = Date.now();
+    const history = [...(this.#options.chats.get(chatId)?.messages ?? [])];
+    const context: BotSessionContext = {
       chatId,
       taskId,
       botName: bot.name,
       stelisUrl: this.#stelisUrl,
-      prompt: renderBotPrompt(bot, chatId, taskId),
       message,
       messages: [...messages],
       sessions: [...sessions],
       history: async () => [...(this.#options.chats.get(chatId)?.messages ?? [])],
+      getMessages: async ({ withinMs }) => recentBotMessages(history, messages, withinMs, now),
     };
-    const command = typeof shape === "function" ? await shape(botSession) : shape;
+    let command = "";
+    let preparationFailure: string | undefined;
+    try {
+      const state = await resolveBotState(bot, context);
+      if (session.end !== undefined || this.#stopping) {
+        this.#runs.delete(taskId);
+        return;
+      }
+      const botSession = { ...context, prompt: renderBotPrompt(bot, chatId, taskId, state) };
+      command = typeof shape === "function" ? shape(botSession, state) : shape;
+      if (typeof command !== "string") {
+        command = "";
+        throw new TypeError(`Bot "${bot.name}" CLI must return a shell string.`);
+      }
+    } catch (err) {
+      preparationFailure = `The session could not be prepared: ${reason(err)}`;
+    }
     if (session.end !== undefined || this.#stopping) {
       this.#runs.delete(taskId);
       return;
@@ -474,6 +494,12 @@ export class BotSessionHost {
     const { recordOutput } = this.#options;
     if (recordOutput !== undefined) {
       session.terminal.subscribe((chunk) => recordOutput(taskId, chunk));
+    }
+
+    if (preparationFailure !== undefined) {
+      this.#finish(session, 1);
+      await this.#report(session, 1, preparationFailure);
+      return;
     }
 
     try {

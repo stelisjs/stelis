@@ -1,5 +1,5 @@
-// `defineBot`: a persona, the shell command that runs its session, the commands and workflows
-// it may use, and the connections it listens on. Stelis hosts the session and
+// `defineBot`: session state, a prompt, the shell commands that run its sessions,
+// its tools, and the connections it listens on. Stelis hosts the session and
 // knows nothing about what runs inside it.
 
 import { z } from "zod";
@@ -21,16 +21,14 @@ export interface ChatMessage {
   at: string;
 }
 
-// The argument of a bot's `command` and `reopen` functions.
-export interface BotSession {
+// Available while resolving state, before a prompt exists.
+export interface BotSessionContext {
   chatId: string;
   // The run, unique per session.
   taskId: string;
   botName: string;
   // This host's HTTP endpoint, available before the session process starts.
   stelisUrl: string;
-  // Persona, chat protocol and tool list, rendered by Stelis.
-  prompt: string;
   // The newest of `messages`.
   message: ChatMessage;
   // The user messages this session answers, oldest first: every one received
@@ -41,54 +39,108 @@ export interface BotSession {
   sessions: readonly string[];
   // The chat so far, oldest first.
   history(): Promise<ChatMessage[]>;
+  // Earlier messages within this many milliseconds of session start, oldest first.
+  // Excludes this session's
+  // pending messages and anything queued for a later session.
+  getMessages(options: { withinMs: number }): Promise<ChatMessage[]>;
 }
 
-export type BotCommand = string | ((session: BotSession) => string | Promise<string>);
+export interface BotSession extends BotSessionContext {
+  // The generated prompt followed by the chat protocol and tool list.
+  prompt: string;
+}
+
+type MaybePromise<T> = T | PromiseLike<T>;
+
+// Top-level state fields may be values, promises, or zero-argument loaders.
+export type ResolvedBotState<State> = {
+  [Key in keyof State]: Awaited<State[Key] extends () => infer Value ? Value : State[Key]>;
+};
+
+export type BotCli<State = Record<string, unknown>> =
+  string | ((session: BotSession, state: State) => string);
 
 export type BotTool = CommandDef | WorkflowDef;
 
-export interface BotSpec {
+export interface BotSpec<State extends Record<string, unknown> = Record<string, unknown>> {
   name: string;
-  // The first paragraph of the rendered prompt.
-  persona?: string;
+  state?: (session: BotSessionContext) => MaybePromise<State>;
+  prompt?: string | ((state: ResolvedBotState<State>) => string);
   // Relative to the project root, or absolute.
   cwd?: string;
-  // Runs a chat's first session, and every session of a bot without `reopen`.
-  command: BotCommand;
-  // Runs a chat's later sessions, so `claude --resume` continues the first one.
-  reopen?: BotCommand;
-  // Commands and workflows with a command trigger, called by their declared name.
-  tools?: readonly BotTool[];
-  // Connector subscriptions whose messages open and continue chats.
+  // Runs the first session, and every session without reopenSessionCli.
+  newSessionCli: BotCli<ResolvedBotState<State>>;
+  // Runs later sessions when an earlier session succeeded.
+  reopenSessionCli?: BotCli<ResolvedBotState<State>>;
+  mcpTools?: readonly BotTool[];
   connections?: readonly ConnectorTriggerDef[];
 }
 
-export interface BotDef {
-  readonly name: string;
-  readonly persona?: string;
-  readonly cwd?: string;
-  readonly command: BotCommand;
-  readonly reopen?: BotCommand;
-  readonly tools: readonly BotTool[];
+// Configs hold bots with different state shapes. defineBot infers and checks
+// each shape before it enters that heterogeneous collection.
+export interface BotDef<State extends Record<string, unknown> = any> extends Readonly<
+  BotSpec<State>
+> {
+  readonly mcpTools: readonly BotTool[];
   readonly connections: readonly ConnectorTriggerDef[];
 }
 
-export function defineBot(spec: BotSpec): BotDef {
+export function defineBot<State extends Record<string, unknown> = Record<string, never>>(
+  spec: BotSpec<State>,
+): BotDef<State> {
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
   }
-  if (typeof spec.command !== "string" && typeof spec.command !== "function") {
-    throw new TypeError(`Bot "${spec.name}" needs a \`command\`: a shell string or a function.`);
+  for (const key of ["newSessionCli", "reopenSessionCli", "prompt"] as const) {
+    if (key !== "newSessionCli" && spec[key] === undefined) continue;
+    if (typeof spec[key] !== "string" && typeof spec[key] !== "function") {
+      throw new TypeError(`Bot "${spec.name}" needs a \`${key}\`: a string or a function.`);
+    }
+  }
+  if (spec.state !== undefined && typeof spec.state !== "function") {
+    throw new TypeError(`Bot "${spec.name}" state must be a function.`);
   }
   return {
     name: spec.name,
-    persona: spec.persona,
+    state: spec.state,
+    prompt: spec.prompt,
     cwd: spec.cwd,
-    command: spec.command,
-    reopen: spec.reopen,
-    tools: spec.tools ?? [],
+    newSessionCli: spec.newSessionCli,
+    reopenSessionCli: spec.reopenSessionCli,
+    mcpTools: spec.mcpTools ?? [],
     connections: spec.connections ?? [],
   };
+}
+
+export async function resolveBotState<State extends Record<string, unknown>>(
+  bot: BotDef<State>,
+  session: BotSessionContext,
+): Promise<ResolvedBotState<State>> {
+  const state = (await bot.state?.(session)) ?? {};
+  const entries = await Promise.all(
+    Object.entries(state).map(async ([key, value]) => [
+      key,
+      await (typeof value === "function" ? value() : value),
+    ]),
+  );
+  return Object.fromEntries(entries) as ResolvedBotState<State>;
+}
+
+// Uses a fixed session-start time so slow state loaders do not move the window.
+export function recentBotMessages(
+  history: readonly ChatMessage[],
+  messages: readonly ChatMessage[],
+  withinMs: number,
+  now: number,
+): ChatMessage[] {
+  if (!Number.isFinite(withinMs) || withinMs < 0) {
+    throw new TypeError("Chat history withinMs must be a finite, non-negative number.");
+  }
+  const first = history.findIndex((message) => message.messageId === messages[0]?.messageId);
+  return (first < 0 ? history : history.slice(0, first)).filter((message) => {
+    const at = Date.parse(message.at);
+    return at >= now - withinMs && at <= now;
+  });
 }
 
 // The claim origin of a bot session, and the origin of everything the chat
@@ -103,8 +155,8 @@ export function isBotDef(value: unknown): value is BotDef {
   const def = value as BotDef | undefined;
   return (
     typeof def?.name === "string" &&
-    (typeof def.command === "string" || typeof def.command === "function") &&
-    Array.isArray(def.tools) &&
+    (typeof def.newSessionCli === "string" || typeof def.newSessionCli === "function") &&
+    Array.isArray(def.mcpTools) &&
     Array.isArray(def.connections)
   );
 }
@@ -116,14 +168,20 @@ export function isToolWorkflow(def: WorkflowDef): boolean {
 }
 
 /**
- * What a session is told: the persona first, then how to speak into the chat
+ * What a session is told: the generated prompt first, then how to speak into the chat
  * and read it, then each tool as its command or workflow name and
  * its command's input schema. The MCP tools take the session's run as
  * `taskId`, which nothing but this text can tell the model.
  */
-export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): string {
+export function renderBotPrompt<State extends Record<string, unknown>>(
+  bot: BotDef<State>,
+  chatId: string,
+  taskId: string,
+  state: ResolvedBotState<State>,
+): string {
   const parts: string[] = [];
-  if (bot.persona !== undefined && bot.persona.trim() !== "") parts.push(bot.persona.trim());
+  const prompt = typeof bot.prompt === "function" ? bot.prompt(state) : bot.prompt;
+  if (prompt !== undefined && prompt.trim() !== "") parts.push(prompt.trim());
 
   parts.push(
     [
@@ -135,12 +193,12 @@ export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): st
     ].join("\n"),
   );
 
-  if (bot.tools.length > 0) {
+  if (bot.mcpTools.length > 0) {
     const lines = [
       `Call tools with \`stelis_run_tool\`, passing taskId "${taskId}", chatId "${chatId}", ` +
         "the listed name as `tool`, and its command payload as `input`.",
     ];
-    if (bot.tools.some(isCommandDef)) {
+    if (bot.mcpTools.some(isCommandDef)) {
       lines.push(
         "Command tools return commandId, status, caused events, and an optional result directly. " +
           "Only status `done` confirms completion. For `rejected` or `failed`, report the reason. " +
@@ -148,7 +206,7 @@ export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): st
           "Command IDs cannot be passed to `stelis_wait`.",
       );
     }
-    if (bot.tools.some((tool) => !isCommandDef(tool))) {
+    if (bot.mcpTools.some((tool) => !isCommandDef(tool))) {
       lines.push(
         "Workflow tools return a workflowId. Call `stelis_wait` with that workflowId as `taskId` " +
           "to read the outcome, including the handler's result under data.result. " +
@@ -156,7 +214,7 @@ export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): st
       );
     }
     lines.push("Available tools:");
-    for (const tool of bot.tools) {
+    for (const tool of bot.mcpTools) {
       const command = isCommandDef(tool) ? tool : tool.trigger;
       const { schema } = inspectInputSchema(command.schema);
       lines.push(

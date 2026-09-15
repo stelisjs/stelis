@@ -75,7 +75,7 @@ describe("loadConfig", () => {
 
   test("loads a bot with a registered command tool handled without a workflow", async () => {
     const loaded = await loadConfig(fixture("bot-command-valid"));
-    expect(loaded.config.bots[0]!.tools[0]).toBe(loaded.commands.get("Read"));
+    expect(loaded.config.bots[0]!.mcpTools[0]).toBe(loaded.commands.get("Read"));
     expect(loaded.config.workflows).toEqual([]);
   });
 

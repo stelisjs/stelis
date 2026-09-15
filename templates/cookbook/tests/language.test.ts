@@ -1,6 +1,7 @@
+import { botCommand } from "./bot-command.ts";
 import { afterEach, expect, test, vi } from "vitest";
 import { testLog } from "stelisjs/testing";
-import type { BotSession, ChatMessage } from "stelisjs";
+import type { BotSessionContext, ChatMessage } from "stelisjs";
 import { LanguageChanged } from "../events/events.ts";
 import { cookbookBot } from "../bots/bots.ts";
 import { templateBot } from "../bots/template.ts";
@@ -20,22 +21,19 @@ test("ProgrammerBot keeps English on first and later turns without reading the s
     content: "Dodaj pretraživanje",
     at: "2026-09-13T00:00:00Z",
   };
-  const session: BotSession = {
+  const session: BotSessionContext = {
     chatId: "chat",
     taskId: "first",
     botName: templateBot.name,
     stelisUrl: "http://localhost:43210",
-    prompt: templateBot.persona!,
     message,
     messages: [message],
     sessions: [],
     history: async () => [],
+    getMessages: async () => [],
   };
   for (const turn of [session, { ...session, taskId: "next", sessions: ["first"] }]) {
-    const shape = turn.sessions.length
-      ? (templateBot.reopen ?? templateBot.command)
-      : templateBot.command;
-    const command = typeof shape === "function" ? await shape(turn) : shape;
+    const command = await botCommand(templateBot, turn);
     expect(command).toContain(
       "Always communicate in English, regardless of the cookbook language.",
     );
@@ -64,28 +62,24 @@ test.each([cookbookBot])(
       content: "Hello",
       at: "2026-09-13T00:00:00Z",
     };
-    const session: BotSession = {
+    const session: BotSessionContext = {
       chatId: "chat",
       taskId: "first",
       botName: bot.name,
       stelisUrl: "http://localhost:43210",
-      prompt: bot.persona!,
       message,
       messages: [message],
       sessions: [],
       history: async () => [],
+      getMessages: async () => [],
     };
-    const first = typeof bot.command === "function" ? await bot.command(session) : bot.command;
+    const first = await botCommand(bot, session);
     expect(first).toContain("Saved language code: en.");
     expect(first).not.toMatch(/English|Croatian/);
-    const shape = bot.reopen ?? bot.command;
-    const next =
-      typeof shape === "function"
-        ? await shape({ ...session, taskId: "next", sessions: ["first"] })
-        : shape;
+    const next = await botCommand(bot, { ...session, taskId: "next", sessions: ["first"] });
     expect(next).toContain("Saved language code: hr.");
-    expect(next).toContain(bot.reopen ? "--resume first" : "--session-id next");
-    expect(next).toContain(bot.reopen ? "run next" : "--session-id next");
+    expect(next).toContain(bot.reopenSessionCli ? "--resume first" : "--session-id next");
+    expect(next).toContain(bot.reopenSessionCli ? "run next" : "--session-id next");
     expect(next).not.toMatch(/English|Croatian/);
     expect(fetch.mock.calls.map((call) => call[0])).toEqual([
       "http://localhost:43210/api/events/last?type=LanguageChanged",

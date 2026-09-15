@@ -52,7 +52,7 @@ The chat bubble in the corner of the `notes` UI talks to the `notes` bot declare
 runs a session: `claude --model sonnet --session-id <task-id> '<prompt>'` with the same
 MCP configuration as the workflow steps and `Read,mcp__stelis` as its allowed tools. The
 prompt Stelis renders names the chat, the session's run id, the reply protocol and the one
-tool, `summarizeNotes`; the persona in front of it says what the bot is for. The session
+tool, `summarizeNotes`; the generated prompt in front of it says what the bot is for. The session
 answers with the `stelis_say` MCP tool, which appends `stelis.ChatMessageSent`. The
 `claude` process is interactive, so the dashboard terminal takes keystrokes; when a turn
 ends, the Stop hook in `.claude/bot-hooks.json` runs `stelis say --done`, which closes the
@@ -129,7 +129,7 @@ events/events.ts      the event registry: nothing outside it can be appended
 commands/commands.ts  the command registry: each one a request for exactly one handler
 handlers/             one decision and its emit per command or event
 workflows/            imperative handlers whose awaited steps are runs
-bots/notes.ts         the bot: a persona, the claude command that runs a session, its tools
+bots/notes.ts         the bot: state, prompt, CLI commands and tools
 scripts/tick.ts       the clock: a cron script emitting one Tick per run
 ui/notes/             a React app: fold the log, send commands, chat with the bot
 .mcp.json             Claude's HTTP connection to this server's `/mcp` endpoint
@@ -152,8 +152,8 @@ without it.
   function of the step's task id, which is how the id reaches the prompt and its MCP
   calls. The handler returns the summary, which lands in `stelis.WorkflowSucceeded.result`
   for whoever waits on the instance: the bot, when this workflow runs as its tool.
-- `bots/notes.ts`: `command` splices the rendered `prompt` and the new messages into one
-  prompt argument, so the model has the protocol and the question in one turn. `reopen` names
+- `bots/notes.ts`: `state` collects the run id, whether the session is reopening, and formatted messages. `prompt`
+  formats them before `newSessionCli` inserts `session.prompt` into the CLI. `reopenSessionCli` names
   `sessions[0]`, the first run's id, which is the `--session-id` that run gave `claude`;
   each turn is a new run, so the message tells the model the task id its tool calls carry.
   Bash is not on the allowlist, which leaves the MCP tools as the session's only way to

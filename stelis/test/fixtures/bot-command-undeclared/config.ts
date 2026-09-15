@@ -7,5 +7,5 @@ export default {
   db: "postgres://localhost/stelis",
   events: {},
   commands: {},
-  bots: [defineBot({ name: "reader", command: "true", tools: [Read] })],
+  bots: [defineBot({ name: "reader", newSessionCli: "true", mcpTools: [Read] })],
 };

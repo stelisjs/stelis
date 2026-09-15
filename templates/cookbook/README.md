@@ -94,7 +94,7 @@ The conversation is restored from the event log, including replies and failed se
 The book keeps the first API chat for each bot on replay and while open. Creating another
 chat through the CLI or API does not replace the book's conversation.
 Guesteau's first turn starts a Claude conversation with earlier chat messages from the
-last five minutes in its prompt, controlled by `CHAT_HISTORY_WINDOW_MS` in `bots/bots.ts`;
+last five minutes in its prompt, selected by `session.getMessages({ withinMs: 5 * 60_000 })` in each bot's `state`;
 later turns resume that conversation with `claude --resume`, sending the run id, the
 current language and the new messages. Stelis lists only sessions that succeeded, so a
 launch that failed before Claude saved anything is skipped and the next message starts

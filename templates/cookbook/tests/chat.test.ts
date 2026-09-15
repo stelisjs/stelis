@@ -55,7 +55,7 @@ test("replays recipe and pantry messages in one conversation, ignoring unrelated
 test("configures cookbook commands and reserves workflows for template steps", () => {
   expect(config.bots).toEqual([cookbookBot, templateBot]);
   expect(cookbookBot.name).toBe(BOT);
-  expect(cookbookBot.tools.map((tool) => tool.name)).toEqual([
+  expect(cookbookBot.mcpTools.map((tool) => tool.name)).toEqual([
     "WorkflowStatus",
     "ReadCookbook",
     "AddRecipe",
@@ -64,14 +64,17 @@ test("configures cookbook commands and reserves workflows for template steps", (
     "ScanRecipe",
     "PictureIngredients",
   ]);
-  for (const tool of cookbookBot.tools) {
+  for (const tool of cookbookBot.mcpTools) {
     expect(Object.values(config.commands)).toContain(tool);
     expect(config.handlers.some((handler) => handler.trigger === tool)).toBe(true);
   }
-  expect(templateBot.tools.map((tool) => tool.name)).toEqual(["WorkflowStatus", "changeTemplate"]);
+  expect(templateBot.mcpTools.map((tool) => tool.name)).toEqual([
+    "WorkflowStatus",
+    "changeTemplate",
+  ]);
   expect(config.workflows.map((workflow) => workflow.name)).toEqual(["changeTemplate"]);
-  expect(templateBot.tools[0]).toBe(config.commands.WorkflowStatus);
-  expect(templateBot.tools[1]).toBe(config.workflows[0]);
+  expect(templateBot.mcpTools[0]).toBe(config.commands.WorkflowStatus);
+  expect(templateBot.mcpTools[1]).toBe(config.workflows[0]);
 });
 
 test("restores each bot's first conversation and keeps messages and failures separate", () => {

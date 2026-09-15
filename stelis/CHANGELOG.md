@@ -11,7 +11,13 @@
   are removed. MCP Asks return an ID for repeated bounded waits. Bot prompts explain
   how to continue a pending chat wait without resending the reply.
 
-- Bots as a `bots` config key. `defineBot` declares a persona, the shell command that runs a
+- Bot setup now uses `state`, `prompt`, `newSessionCli` and `reopenSessionCli`.
+  The bot tool list is named `mcpTools`, replacing `tools`.
+  State fields resolve before prompt and CLI generation on every session. Move async reads
+  out of `command`/`reopen` and into `state`; move `persona` into `prompt`. CLI callbacks are
+  synchronous and receive the resolved state as their second argument.
+  `session.getMessages({ withinMs: 10 * 60_000 })` reads earlier messages from the session-start snapshot.
+- Bots as a `bots` config key. `defineBot` declares session state, a prompt, CLI commands for a
   chat session, the workflows it may trigger as tools, and the Discord connections it listens
   on. A message over the HTTP API or Discord runs a session as a `stelis.bot.session` run; the
   agent session replies with `stelis_say` and starts tools with `stelis_run_tool`, and every message in
