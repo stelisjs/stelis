@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Hosted chat tools use session IDs from MCP headers, including on reopened sessions.
+  Bot prompts no longer repeat chat and run IDs or instruct the agent to pass them.
+
 - `readLastEvent(Event, { url })` returns the last event of one type, or `undefined`.
   The database returns one row by log position using a type/position index.
   Cookbook language settings and the minimal tick script use it.
@@ -11,6 +14,10 @@
   are removed. MCP Asks return an ID for repeated bounded waits. Bot prompts explain
   how to continue a pending chat wait without resending the reply.
 
+- `config.mcp.tools` extends the main MCP endpoint with directly callable Command and
+  Workflow tools. Clients discover each tool's name and input schema. Bot connections
+  supply chat and run IDs through HTTP headers and discover only their `mcpTools`.
+  `stelis_run_tool` remains available for existing clients.
 - Bot setup now uses `state`, `prompt`, `newSessionCli` and `reopenSessionCli`.
   The bot tool list is named `mcpTools`, replacing `tools`.
   State fields resolve before prompt and CLI generation on every session. Move async reads

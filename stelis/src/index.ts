@@ -50,6 +50,7 @@ export type {
 } from "./client/stelis-api.js";
 export { StelisError } from "./client/http.js";
 export { loadConfig, ConfigError, DEFAULT_PORT } from "./config/config.js";
+export type { StelisMcpConfig, McpTool } from "./mcp/project-tools.js";
 export type { StelisConfig, ResolvedStelisConfig, LoadedConfig } from "./config/config.js";
 export { connectorEventName, isConnectorTrigger, connectorEvent } from "./connectors/connector.js";
 export type {

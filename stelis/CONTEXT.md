@@ -161,8 +161,12 @@ _Avoid_: bot, worker
 
 **MCP adapter**:
 The stateless Streamable HTTP boundary at `/mcp`. It validates protocol requests and
-maps eight agent tools to TaskService and ChatService operations. It owns no Task, Ask,
-Outcome, or connection-scoped Run context.
+maps built-in tools to TaskService and ChatService operations. `config.mcp.tools` adds named
+Command and Workflow tools with their input schemas. A hosted Bot connection supplies Chat
+and Run IDs through HTTP headers, so project tool arguments contain only Command inputs.
+Built-in chat tools also use these headers instead of requiring IDs in the Prompt or tool
+arguments. Current headers take precedence over IDs retained by a reopened session.
+It owns no Task, Ask or Outcome. It reads Run context from each request.
 _Avoid_: agent runtime, scheduler
 
 **Orphaned outcome**:

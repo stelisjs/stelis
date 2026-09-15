@@ -1,4 +1,5 @@
 import { McpServer, type CallToolResult, type ServerContext } from "@modelcontextprotocol/server";
+import type { z } from "zod";
 import {
   CompletionValidationError,
   NotAChatSession,
@@ -11,7 +12,9 @@ import {
   UnknownTool,
   UnknownWorkflow,
 } from "../tasks/errors.js";
-import type { ChatService } from "../bots/chat-service.js";
+import type { ChatService, BotToolResult } from "../bots/chat-service.js";
+import { isCommandDef } from "../event-store/command.js";
+import { mcpToolInput, type McpTool, type StelisMcpConfig } from "./project-tools.js";
 import { UnknownChatMessage } from "../bots/chat-history.js";
 import type { WorkflowOutcome } from "../tasks/workflow-router.js";
 import { reportCompletion } from "../tasks/completion-report.js";
@@ -59,6 +62,14 @@ export interface McpWorkflowWaits {
 export interface StelisMcpToolsOptions {
   taskService: TaskService;
   version: string;
+  mcp?: StelisMcpConfig;
+  session?: { chatId?: string; taskId?: string };
+  runProjectTool?: (
+    tool: McpTool,
+    input: unknown,
+    signal: AbortSignal,
+    taskId?: string,
+  ) => Promise<BotToolResult>;
   isWorkflowLive?: (workflowId: string) => boolean;
   chats?: ChatService;
   workflows?: McpWorkflowWaits;
@@ -68,12 +79,16 @@ export interface StelisMcpToolsOptions {
 export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer {
   const isWorkflowLive = options.isWorkflowLive ?? (() => false);
   const warn = options.warn ?? (() => {});
+  const sessionIds = {
+    chatId: bindSessionId(sayInput.shape.chatId, options.session?.chatId),
+    taskId: bindSessionId(sayInput.shape.taskId, options.session?.taskId),
+  };
   const server = new McpServer(
     { name: "stelis", version: options.version },
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "Use the Stelis tools only with the Run ID supplied by the host. Keep the agent session active while an Ask is pending, or resume it later and call stelis_wait with the durable Ask ID. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call a tool with stelis_run_tool. Command tools return their outcome directly; workflow tools return a workflow id for stelis_wait.",
+        "For built-in tools that take taskId, use the Run or workflow ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and taskId from the connection; omit these arguments. Project tools take only their command input. Keep the agent session active while an Ask is pending, or resume it later and call stelis_wait with the durable Ask ID. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Command tools return their outcome directly; workflow tools return a workflow id for stelis_wait.",
     },
   );
 
@@ -144,7 +159,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_wait",
     {
       description:
-        "Wait up to 25 seconds for the named Run, Ask or workflow instance. Pass an Ask ID to collect human answers under data.answers, or the workflow id stelis_run_tool returned to learn how the tool ended, with the handler's result under data.result. A pending result means no Outcome arrived; call again while the agent session remains active, or resume the session later with the same durable ID. A failed Outcome is returned as data and is not a tool error.",
+        "Wait up to 25 seconds for the named Run, Ask or workflow instance. Pass an Ask ID to collect human answers under data.answers, or the workflow id a project tool returned to learn how the tool ended, with the handler's result under data.result. A pending result means no Outcome arrived; call again while the agent session remains active, or resume the session later with the same durable ID. A failed Outcome is returned as data and is not a tool error.",
       inputSchema: waitInput,
       outputSchema: waitOutput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -174,7 +189,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       description:
         "Speak into a Stelis chat as the bot session identified by taskId: one whole message per call. With done, end this session once the message is sent; the chat continues in a later session. With wait, block up to 25 seconds for the next message from the user and return it; omit content to only wait or only finish. A pending status means no message arrived; call again with wait and no content, or finish with done.",
-      inputSchema: sayInput,
+      inputSchema: sayInput.extend(sessionIds),
       outputSchema: sayOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -217,7 +232,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       description:
         "Read a bounded page of user and bot messages in log order. Defaults to limit 10 and order desc (newest first); limit must be 1-100. Use before to get messages older than a messageId, after for newer messages, or both for an interval. Cursors are exclusive and must belong to this chat. For another page, pass nextCursor as before for desc or after for asc, keeping the other boundary. No nextCursor means the interval is exhausted.",
-      inputSchema: chatHistoryInput,
+      inputSchema: chatHistoryInput.extend({ chatId: sessionIds.chatId }),
       outputSchema: chatHistoryOutput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -230,7 +245,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       description:
         "Call one of the bot's tools from the session identified by taskId, validating input against its command schema. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is unsettled; check saved state before retrying a change. Command IDs cannot be passed to stelis_wait. Workflow tools return a workflowId; call stelis_wait with that id for the outcome. Invalid input comes back as an error with the issues to correct.",
-      inputSchema: runToolInput,
+      inputSchema: runToolInput.extend(sessionIds),
       outputSchema: runToolOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -248,7 +263,61 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       ),
   );
 
+  const allowed =
+    options.session?.chatId === undefined
+      ? undefined
+      : requireChats(options.chats).toolsForChat(options.session.chatId);
+  for (const tool of options.mcp?.tools ?? []) {
+    if (allowed !== undefined && !allowed.includes(tool)) continue;
+    const command = isCommandDef(tool) ? tool : tool.trigger;
+    server.registerTool(
+      tool.name,
+      {
+        description:
+          command.schema.description ??
+          (isCommandDef(tool)
+            ? `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; check saved state before retrying a pending change.`
+            : `Start ${tool.name}. Returns a workflowId; call stelis_wait with that ID as taskId to read its outcome.`),
+        inputSchema: mcpToolInput(tool),
+        outputSchema: runToolOutput,
+        annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      },
+      (input, context) =>
+        runTool(warn, async () => {
+          const { chatId, taskId } = options.session ?? {};
+          if (chatId !== undefined) {
+            if (taskId === undefined)
+              throw new ToolFailure(
+                "not_a_session",
+                "A bot MCP connection needs both X-Stelis-Chat-Id and X-Stelis-Task-Id.",
+              );
+            return result(
+              await requireChats(options.chats).runTool(
+                chatId,
+                taskId,
+                tool.name,
+                input,
+                context.mcpReq.signal,
+              ),
+            );
+          }
+          if (options.runProjectTool === undefined)
+            throw new ToolFailure(
+              "no_command_router",
+              "This server has no command router for MCP tools.",
+            );
+          return result(await options.runProjectTool(tool, input, context.mcpReq.signal, taskId));
+        }),
+    );
+  }
+
   return server;
+}
+
+// A reopened client may still supply IDs from its previous turn. The host's
+// current request identifies the session; unbound clients must supply their IDs.
+function bindSessionId(schema: z.ZodString, id: string | undefined) {
+  return id === undefined ? schema : schema.optional().transform(() => id);
 }
 
 function requireChats(chats: ChatService | undefined): ChatService {

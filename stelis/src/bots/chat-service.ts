@@ -27,7 +27,7 @@ import {
   type ChatChannel,
 } from "../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
-import { botOrigin, parseToolInput, type BotDef, type ChatMessage } from "./bot.js";
+import { botOrigin, parseToolInput, type BotDef, type BotTool, type ChatMessage } from "./bot.js";
 import type { ChatBoard, ChatState } from "./chat-board.js";
 import { readChatHistory, type ChatHistoryOptions, type ChatHistoryPage } from "./chat-history.js";
 import type { NextMessageOptions, RunningSession } from "./bot-session-host.js";
@@ -403,6 +403,15 @@ export class ChatService {
     return { stopped: this.#sessions.stopSession(chatId) };
   }
 
+  // Discovery lists only the tools the chat's bot may call. runTool also checks
+  // the session and tool on every invocation.
+  toolsForChat(chatId: string): readonly BotTool[] {
+    const chat = this.#chat(chatId);
+    const bot = this.#bots.get(chat.bot);
+    if (bot === undefined) throw new UnknownBot(chat.bot);
+    return bot.mcpTools;
+  }
+
   /**
    * Sends a tool's command on the session's behalf and resolves with the
    * command outcome or the workflow instance it spawned. Refuses tools the bot
@@ -431,7 +440,7 @@ export class ChatService {
       {
         kind: "command",
         type: (isCommandDef(tool) ? tool : tool.trigger).name,
-        payload: parsed.data,
+        payload: input,
       },
       {
         origin: botOrigin(bot.name),

@@ -13,7 +13,6 @@ export const templateBot = defineBot({
         recentMessages.map(({ messageId, from, content }) => ({ messageId, from, content })),
       ),
       historyQuery: JSON.stringify({
-        chatId: session.chatId,
         before: recentMessages[0]?.messageId ?? session.messages[0]?.messageId,
         limit: 10,
         order: "desc",
@@ -23,13 +22,12 @@ export const templateBot = defineBot({
   prompt: (state) => `Help the human change this cookbook application's code, design, workflows,
 tests and documentation. Direct recipe and pantry content requests to the cookbook assistant.
 Tell the human what work you are starting, then pass their full request and clarifications
-as request to changeTemplate. It runs a coding worker followed by typechecking and tests.
+to changeTemplate.
 Summarize the result, changed files, checks and any required server restart.
 Source edits may remain after a failed or interrupted workflow; they are not rolled back.
 
 Call WorkflowStatus at the start of each turn to recover this chat's work.
-Check existing workflow IDs with stelis_wait before starting a retry; unfinished history may
-refer to work abandoned after a server restart. Retry interrupted work when the human requests it.
+Use stelis_wait to check existing workflows before retrying work the human requests.
 Report completion only after the workflow succeeds. For failures, inspect the recorded task
 with stelis_get_task and report its reason.
 
@@ -46,8 +44,6 @@ Earlier chat messages from the last 5 minutes, oldest first:
 ${state.recentMessages}
 
 For older context, call \`stelis_chat_history\` with ${state.historyQuery}.
-It returns up to 10 messages, newest first. For another page, pass its \`nextCursor\` as \`before\` with the same limit and order.
-Stop when \`nextCursor\` is absent or you have enough context for the request.
 
 New user messages, oldest first:
 ${state.messages}`,

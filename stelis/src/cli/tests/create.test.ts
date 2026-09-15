@@ -70,6 +70,10 @@ describe("stelis create", () => {
     expect(mcp.mcpServers.stelis).toEqual({
       type: "http",
       url: "${STELIS_URL:-http://localhost:1234}/mcp",
+      headers: {
+        "X-Stelis-Task-Id": "${STELIS_TASK_ID:-}",
+        "X-Stelis-Chat-Id": "${STELIS_CHAT_ID:-}",
+      },
     });
 
     const workflow = await read("demo", "workflows/noteOnTick.ts");

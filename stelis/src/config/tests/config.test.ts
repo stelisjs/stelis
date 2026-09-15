@@ -31,6 +31,7 @@ describe("loadConfig", () => {
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.workflows).toEqual([]);
     expect(loaded.config.connectors).toEqual([]);
+    expect(loaded.config.mcp).toEqual({ tools: [] });
     expect(loaded.config.crons).toEqual({});
     expect(loaded.config.port).toBe(DEFAULT_PORT);
   });
@@ -77,6 +78,15 @@ describe("loadConfig", () => {
     const loaded = await loadConfig(fixture("bot-command-valid"));
     expect(loaded.config.bots[0]!.mcpTools[0]).toBe(loaded.commands.get("Read"));
     expect(loaded.config.workflows).toEqual([]);
+    expect(loaded.config.mcp.tools).toEqual([loaded.commands.get("Read")]);
+  });
+
+  test.each([
+    ["mcp-undeclared", /MCP tool "Read" must be registered in commands/],
+    ["mcp-duplicate", /MCP tool name "Read" is declared twice/],
+    ["mcp-bot-missing", /Bot "reader" tool "Read" must be listed in mcp.tools/],
+  ])("rejects invalid project MCP config: %s", async (name, message) => {
+    await expect(loadConfig(fixture(name))).rejects.toThrow(message);
   });
 
   test("rejects an unregistered command tool", async () => {

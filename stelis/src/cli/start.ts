@@ -266,6 +266,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       commands,
       workflowRouter,
       emitFromUi: config.emitFromUi,
+      mcp: config.mcp,
       taskService,
       sessions: combineTerminals([cronHost, stepHost, botHost]),
       // A cron run has no reopen command, so this addresses the step host directly.

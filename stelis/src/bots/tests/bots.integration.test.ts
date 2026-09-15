@@ -308,7 +308,7 @@ test("a scripted bot gets a command handler result directly from the CLI", async
   expect(await api("/api/workflows")).toMatchObject({ workflows: [] });
 });
 
-test("MCP command tools return results, emitted events and rejections", async () => {
+test("named MCP tools discover schemas and preserve bot session lineage and permissions", async () => {
   await startBots();
   const chatId = await openChat("sleeper");
   await send(chatId, "ready");
@@ -325,16 +325,20 @@ test("MCP command tools return results, emitted events and rejections", async ()
     },
   );
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL(url("/mcp"))));
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(url("/mcp")), {
+        requestInit: { headers: { "X-Stelis-Chat-Id": chatId, "X-Stelis-Task-Id": taskId! } },
+      }),
+    );
+    const listed = (await client.listTools()).tools;
+    expect(listed.find((tool) => tool.name === "SaveBranch")?.inputSchema).toMatchObject({
+      properties: { branch: { type: "string", minLength: 1 } },
+      required: ["branch"],
+    });
     const call = (branch: unknown) =>
       client.callTool({
-        name: "stelis_run_tool",
-        arguments: {
-          taskId,
-          chatId,
-          tool: "SaveBranch",
-          input: { branch },
-        },
+        name: "SaveBranch",
+        arguments: { branch },
       });
     const saved = await call(" main ");
     expect(saved.isError, JSON.stringify(saved)).not.toBe(true);
@@ -351,6 +355,40 @@ test("MCP command tools return results, emitted events and rejections", async ()
       caused: [],
     });
     expect((await call(7)).isError).toBe(true);
+    const events = await api<{
+      events: Array<{ type: string; taskId?: string; correlationId: string; origin: string }>;
+    }>("/api/events?types=SaveBranch&kinds=command");
+    expect(
+      events.events.some(
+        (event) =>
+          event.taskId === taskId &&
+          event.correlationId === chatId &&
+          event.origin === "bot:sleeper",
+      ),
+    ).toBe(true);
+
+    const otherChat = await openChat("echo");
+    const restricted = new Client(
+      { name: "restricted-bot", version: "1" },
+      {
+        versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } },
+      },
+    );
+    try {
+      await restricted.connect(
+        new StreamableHTTPClientTransport(new URL(url("/mcp")), {
+          requestInit: { headers: { "X-Stelis-Chat-Id": otherChat, "X-Stelis-Task-Id": taskId! } },
+        }),
+      );
+      expect((await restricted.listTools()).tools.map((tool) => tool.name)).not.toContain(
+        "SaveBranch",
+      );
+      expect(
+        (await restricted.callTool({ name: "rebaseFlow", arguments: { branch: "main" } })).isError,
+      ).toBe(true);
+    } finally {
+      await restricted.close();
+    }
   } finally {
     await client.close();
   }

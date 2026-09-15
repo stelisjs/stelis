@@ -80,7 +80,7 @@ describe("bot session preparation", () => {
         order.push("new");
         expect(state).toBe(promptState);
         expect(session.prompt).toContain("en 10 chat true");
-        expect(session.prompt).toContain(`This session is run ${session.taskId}`);
+        expect(session.prompt).not.toContain(session.taskId);
         expect(session.sessions).toEqual([]);
         return "first";
       },

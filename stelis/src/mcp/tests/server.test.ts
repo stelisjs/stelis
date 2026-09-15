@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { EventLog } from "../../event-store/event-log.js";
 import { buildEventRegistry } from "../../event-store/event.js";
@@ -17,6 +17,112 @@ import type { TaskService } from "../../tasks/task-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 
 describe("the MCP HTTP endpoint", () => {
+  test("binds chat calls to current request headers, including reopened sessions", async () => {
+    const say = vi.fn(async () => ({ messageId: "reply" }));
+    const wait = vi.fn(async () => ({ status: "timeout" }));
+    const history = vi.fn(() => ({ messages: [] }));
+    const runTool = vi.fn(async () => ({ commandId: "command", status: "done" }));
+    const server = createStelisServer({
+      log: {} as EventLog,
+      events: new Map(),
+      taskService: {} as TaskService,
+      chats: { say, wait, history, runTool, toolsForChat: () => [] } as unknown as ChatService,
+    });
+    const port = await server.listen(0);
+    const clients: Client[] = [];
+    const connect = async (headers: Record<string, string>) => {
+      const client = new Client(
+        { name: "session-test", version: "1" },
+        { versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } } },
+      );
+      clients.push(client);
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+          requestInit: { headers },
+        }),
+      );
+      return client;
+    };
+    try {
+      const first = await connect({ "X-Stelis-Chat-Id": "chat", "X-Stelis-Task-Id": "run-1" });
+      const reopened = await connect({ "X-Stelis-Chat-Id": "chat", "X-Stelis-Task-Id": "run-2" });
+      const other = await connect({ "X-Stelis-Chat-Id": "other", "X-Stelis-Task-Id": "run-3" });
+      const listed = (await reopened.listTools()).tools;
+      for (const name of ["stelis_say", "stelis_run_tool", "stelis_chat_history"]) {
+        const required = listed.find((tool) => tool.name === name)!.inputSchema.required ?? [];
+        expect(required).not.toContain("chatId");
+        expect(required).not.toContain("taskId");
+      }
+      expect(listed.find((tool) => tool.name === "stelis_wait")!.inputSchema.required).toContain(
+        "taskId",
+      );
+      for (const [client, chatId, taskId] of [
+        [first, "chat", "run-1"],
+        [reopened, "chat", "run-2"],
+        [other, "other", "run-3"],
+      ] as const) {
+        const reply = await client.callTool({
+          name: "stelis_say",
+          arguments: { content: "Hello" },
+        });
+        expect(reply.isError).not.toBe(true);
+        expect(say).toHaveBeenLastCalledWith(chatId, taskId, "Hello");
+      }
+      // Old IDs in resumed conversation history cannot redirect the current call.
+      const staleIds = { chatId: "old-chat", taskId: "old-run" };
+      expect(
+        (await reopened.callTool({ name: "stelis_say", arguments: { ...staleIds, wait: true } }))
+          .isError,
+      ).not.toBe(true);
+      expect(wait).toHaveBeenLastCalledWith("chat", expect.objectContaining({ taskId: "run-2" }));
+      expect(
+        (await reopened.callTool({ name: "stelis_say", arguments: { done: true } })).isError,
+      ).not.toBe(true);
+      expect(say).toHaveBeenLastCalledWith("chat", "run-2", undefined, { done: true });
+      expect(
+        (
+          await reopened.callTool({
+            name: "stelis_chat_history",
+            arguments: { chatId: "old-chat" },
+          })
+        ).isError,
+      ).not.toBe(true);
+      expect(history).toHaveBeenLastCalledWith("chat", expect.any(Object));
+      expect(
+        (
+          await reopened.callTool({
+            name: "stelis_run_tool",
+            arguments: { tool: "Save", input: {} },
+          })
+        ).isError,
+      ).not.toBe(true);
+      expect(runTool).toHaveBeenLastCalledWith(
+        "chat",
+        "run-2",
+        "Save",
+        {},
+        expect.any(AbortSignal),
+      );
+
+      const unbound = await connect({});
+      expect(
+        (await unbound.callTool({ name: "stelis_say", arguments: { content: "Hello" } })).isError,
+      ).toBe(true);
+      expect(
+        (
+          await unbound.callTool({
+            name: "stelis_say",
+            arguments: { chatId: "manual-chat", taskId: "manual-run", content: "Hello" },
+          })
+        ).isError,
+      ).not.toBe(true);
+      expect(say).toHaveBeenLastCalledWith("manual-chat", "manual-run", "Hello");
+    } finally {
+      await Promise.all(clients.map((client) => client.close()));
+      await server.close();
+    }
+  });
+
   test("reads bounded chat pages through MCP and validates cursors and limits", async () => {
     const events = buildEventRegistry(stelisEvents);
     const log = new EventLog({ store: new MemoryStore(), registry: events });

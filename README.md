@@ -624,6 +624,7 @@ New user messages: ${state.messages}`,
 
 // config.ts
 bots: [helper],
+mcp: { tools: [issueFlow, rebaseFlow] },
 ```
 
 **State resolves before the prompt and CLI.** `state(session)` returns an object or a
@@ -636,8 +637,20 @@ If preparation fails, the run fails without spawning a process, and queued messa
 start another session.
 
 `prompt` is optional and accepts a string or a synchronous function. Stelis appends its chat
-protocol, chat id, run id and tool list, then exposes the result as `session.prompt` to the
-CLI callback. There is no `persona` field.
+instructions, chat id and run id, then exposes the result as `session.prompt` to the
+CLI callback. MCP discovery supplies tool names, descriptions and input schemas. There is no `persona` field.
+
+The templates pass the session context through `.mcp.json`:
+
+```json
+"headers": {
+  "X-Stelis-Task-Id": "${STELIS_TASK_ID:-}",
+  "X-Stelis-Chat-Id": "${STELIS_CHAT_ID:-}"
+}
+```
+
+Claude expands these environment variables in HTTP headers. See the
+[Claude MCP configuration docs](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcpjson).
 
 **The session is a shell command.** `newSessionCli` is a string or a synchronous
 `(session, state) => string` callback. `reopenSessionCli` has the same shape and runs when
@@ -688,9 +701,29 @@ received.
 in `mcpTools`, for example `mcpTools: [ReadCookbook, AddRecipe, changeTemplate]`. Use commands
 with `defineHandler` for reads and saves. Use workflows for work that runs steps and needs
 an instance to watch. Register each command in `commands` with exactly one handler or
-workflow, and each workflow tool in `workflows`. Tool names must be unique within a bot.
+workflow, and each workflow tool in `workflows`. Expose the tools through the main server
+in `config.ts`:
 
-`stelis_run_tool` validates input against the command schema. A command tool returns
+```ts
+mcp: {
+  tools: [ReadCookbook, AddRecipe, changeTemplate],
+},
+```
+
+The main `/mcp` endpoint advertises these as individually named tools with their command
+input schemas. Call `ReadCookbook({})` or `AddRecipe({ recipe: ... })` directly; there is no
+`tool` or `input` wrapper. `mcpTools` selects which of those definitions a bot may use.
+Every bot tool must also appear in `mcp.tools`. Project tool names must be unique and
+cannot start with `stelis_`, which is reserved for built-ins.
+
+The templates' `.mcp.json` carries `X-Stelis-Task-Id` and `X-Stelis-Chat-Id` from the hosted
+session's environment. These headers bind each call to its chat and run without adding
+routing fields to command payloads. A bot connection discovers only its allowed project
+tools; each call checks the session and records the same origin, correlation and causation
+as a CLI tool call. Clients without chat headers can call the project's exposed tools
+without a bot session; those commands use origin `mcp`.
+
+The server validates input against the command schema. A command tool returns
 `{ commandId, status, caused, result?, reason? }` directly. `done` confirms completion;
 `rejected` means the handler threw before appending, and `failed` means it threw after
 appending. The optional `result` is the handler's JSON object return value, also available
@@ -1139,7 +1172,7 @@ const client = new Client(
 await client.connect(new StreamableHTTPClientTransport(new URL("http://127.0.0.1:1234/mcp")));
 ```
 
-The endpoint exposes eight tools in a fixed order:
+The endpoint exposes these eight built-in tools, followed by the project tools from `mcp.tools`:
 
 | Tool                  | Use                                                                                                          |
 | --------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -1152,10 +1185,13 @@ The endpoint exposes eight tools in a fixed order:
 | `stelis_chat_history` | Read a bounded chat page, newest first by default; use before/after, limit and order                         |
 | `stelis_run_tool`     | From a bot session: call a command and return its outcome, or start a workflow and return its id             |
 
-The last three answer only while a bot session is running; without a Run ID from a session they
-have nothing to act on. `stelis_wait` also takes the workflow id `stelis_run_tool` returns and
-reports how the instance ended, with the handler's result under `data.result`. See
-[Bots](#bots).
+`stelis_say`, `stelis_run_tool` and `stelis_chat_history` obtain session IDs from the
+MCP connection headers. Hosted bots omit those arguments; current headers take precedence
+over IDs retained in a resumed conversation. Clients without headers supply IDs explicitly.
+Project tools use their own command inputs and obtain bot context from the same headers.
+`stelis_run_tool` remains available for existing clients; new bots call the named tools
+directly. `stelis_wait` accepts the workflow ID returned by either path and reports the
+handler's result under `data.result`. See [Bots](#bots).
 
 Call `stelis_get_task` first. Its completion contracts name the Outcome event and
 return the Zod schema converted to JSON Schema in input mode. `merged_input` means
@@ -1201,7 +1237,7 @@ tool.
 | Method | Path                         | Purpose                                                                                                                                                                                                                       |
 | ------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/api/health`                | `{ ok, version }`                                                                                                                                                                                                             |
-| POST   | `/mcp`                       | Streamable HTTP MCP endpoint with eight task and bot tools                                                                                                                                                                    |
+| POST   | `/mcp`                       | Streamable HTTP MCP endpoint with built-in tools and configured project tools                                                                                                                                                 |
 | GET    | `/api/events/stream`         | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command`                                                                                                                             |
 | GET    | `/api/events`                | history as one JSON body (`?from=`, `?types=`, `?kinds=` to include commands, `?limit=`, any other parameter a payload-field equality filter)                                                                                 |
 | POST   | `/api/events`                | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |

@@ -118,6 +118,7 @@ const finisher = defineBot({
 });
 
 export default {
+  mcp: { tools: [SaveBranch, rebaseFlow] },
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Rebased, LanguageChanged },

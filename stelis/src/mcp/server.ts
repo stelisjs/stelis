@@ -1,18 +1,9 @@
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { Request, Response } from "express";
-import type { TaskService } from "../tasks/task-service.js";
-import { createStelisMcpServer, type McpWorkflowWaits } from "./tools.js";
-import type { ChatService } from "../bots/chat-service.js";
+import { createStelisMcpServer, type StelisMcpToolsOptions } from "./tools.js";
 
-export interface StelisMcpEndpointOptions {
-  taskService: TaskService;
-  version: string;
-  isWorkflowLive?: (workflowId: string) => boolean;
-  chats?: ChatService;
-  workflows?: McpWorkflowWaits;
-  warn?: (message: string) => void;
-}
+export type StelisMcpEndpointOptions = Omit<StelisMcpToolsOptions, "session">;
 
 export interface StelisMcpEndpoint {
   handle(req: Request, res: Response): Promise<void>;
@@ -21,11 +12,21 @@ export interface StelisMcpEndpoint {
 
 export function createStelisMcpEndpoint(options: StelisMcpEndpointOptions): StelisMcpEndpoint {
   const warn = options.warn ?? (() => {});
-  const handler = createMcpHandler(() => createStelisMcpServer(options), {
-    legacy: "reject",
-    responseMode: "auto",
-    onerror: (error) => warn(`MCP request failed: ${error.message}`),
-  });
+  const handler = createMcpHandler(
+    ({ requestInfo }) =>
+      createStelisMcpServer({
+        ...options,
+        session: {
+          taskId: requestInfo?.headers.get("X-Stelis-Task-Id")?.trim() || undefined,
+          chatId: requestInfo?.headers.get("X-Stelis-Chat-Id")?.trim() || undefined,
+        },
+      }),
+    {
+      legacy: "reject",
+      responseMode: "auto",
+      onerror: (error) => warn(`MCP request failed: ${error.message}`),
+    },
+  );
   const nodeHandler = toNodeHandler(handler, {
     onerror: (error) => warn(`MCP HTTP adapter failed: ${error.message}`),
   });

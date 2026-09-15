@@ -93,6 +93,11 @@ saves only known ingredients that still have no picture and returns the saved ID
 The conversation is restored from the event log, including replies and failed sessions.
 The book keeps the first API chat for each bot on replay and while open. Creating another
 chat through the CLI or API does not replace the book's conversation.
+`config.mcp.tools` extends the main MCP server with the cookbook commands and `changeTemplate`.
+Each bot's `mcpTools` selects its allowed tools. The agent discovers their names and schemas
+through MCP and calls them directly. `.mcp.json` passes the session's chat and run IDs as
+headers, keeping command inputs free of routing fields.
+
 Guesteau's first turn starts a Claude conversation with earlier chat messages from the
 last five minutes in its prompt, selected by `session.getMessages({ withinMs: 5 * 60_000 })` in each bot's `state`;
 later turns resume that conversation with `claude --resume`, sending the run id, the

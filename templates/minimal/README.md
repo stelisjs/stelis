@@ -51,8 +51,10 @@ The chat bubble in the corner of the `notes` UI talks to the `notes` bot declare
 `bots/notes.ts`. Type a message and the server appends `stelis.ChatMessageReceived`, then
 runs a session: `claude --model sonnet --session-id <task-id> '<prompt>'` with the same
 MCP configuration as the workflow steps and `Read,mcp__stelis` as its allowed tools. The
-prompt Stelis renders names the chat, the session's run id, the reply protocol and the one
-tool, `summarizeNotes`; the generated prompt in front of it says what the bot is for. The session
+prompt tells the bot when to use `summarizeNotes`. Stelis appends chat instructions and
+the session's chat and run IDs; MCP discovery supplies tool descriptions and schemas.
+`config.mcp.tools` registers that tool on the main MCP server. `.mcp.json` supplies the
+chat and run IDs as headers, so the tool receives only its command input. The session
 answers with the `stelis_say` MCP tool, which appends `stelis.ChatMessageSent`. The
 `claude` process is interactive, so the dashboard terminal takes keystrokes; when a turn
 ends, the Stop hook in `.claude/bot-hooks.json` runs `stelis say --done`, which closes the
@@ -61,8 +63,8 @@ The next message resumes the same conversation with `claude --resume` against th
 session's id, as a new run of its own. Each session is a `stelis.bot.session` run on the
 dashboard; the terminal button in the chat header opens the latest one.
 
-Ask for a summary and the bot calls `stelis_run_tool`, which sends the `SummarizeNotes`
-command on the session's behalf and answers with a workflow id. The bot waits on that id
+Ask for a summary and the bot calls the named MCP tool `summarizeNotes`, which sends the
+`SummarizeNotes` command on the session's behalf and answers with a workflow id. The bot waits on that id
 with `stelis_wait`, gets the handler's return value once `summarizeNotes` has finished, and
 reports it. The widget shows the same outcome as a system line, folded from
 `stelis.WorkflowSucceeded`, so the log and the bot's account of it sit side by side.

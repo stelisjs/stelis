@@ -24,6 +24,7 @@ import {
   type ConnectorTriggerDef,
 } from "../connectors/connector.js";
 import { isBotDef, isToolWorkflow, type BotDef } from "../bots/bot.js";
+import { validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 
 // The port `stelis start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;
@@ -44,6 +45,8 @@ export interface StelisConfig {
   // The bots `stelis start` hosts: each with state, a prompt, CLI commands for its
   // session, the commands and workflows it may use and the connections it listens on.
   bots?: BotDef[];
+  // Named command and workflow tools added to the main MCP endpoint.
+  mcp?: StelisMcpConfig;
   // The scripts `stelis start` runs on a schedule. Keyed by the task type each
   // entry's runs appear under, so a key shares the namespace of `tasks` without
   // reusing any of its names.
@@ -84,6 +87,9 @@ const configSchema = z.object({
   handlers: z.array(z.custom<HandlerDef>()).default([]),
   connectors: z.array(z.custom<Connector>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
+  mcp: z
+    .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
+    .default({ tools: [] }),
   crons: z
     .record(
       z.string().min(1),
@@ -257,6 +263,32 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
   }
 
   validateBots(resolved, configPath);
+  try {
+    validateMcpTools(resolved.mcp.tools);
+    for (const tool of resolved.mcp.tools) {
+      if (
+        isCommandDef(tool)
+          ? !Object.values(resolved.commands).includes(tool)
+          : !resolved.workflows.includes(tool)
+      ) {
+        throw new TypeError(
+          `MCP tool "${tool.name}" must be registered in ${isCommandDef(tool) ? "commands" : "workflows"}.`,
+        );
+      }
+    }
+    for (const bot of resolved.bots) {
+      for (const tool of bot.mcpTools) {
+        if (!resolved.mcp.tools.includes(tool)) {
+          throw new TypeError(`Bot "${bot.name}" tool "${tool.name}" must be listed in mcp.tools.`);
+        }
+      }
+    }
+  } catch (cause) {
+    throw new ConfigError(
+      `Invalid "mcp" in config at "${configPath}": ${(cause as Error).message}`,
+      { cause },
+    );
+  }
 
   return {
     config: resolved,

@@ -26,6 +26,7 @@ export const helper = defineBot({
 });
 
 export default {
+  mcp: { tools: [rebaseFlow] },
   db: "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Rebased },
   commands: { Rebase },

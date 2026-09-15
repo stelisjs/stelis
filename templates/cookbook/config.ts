@@ -26,6 +26,18 @@ export default {
   ],
   workflows: [changeTemplate],
   bots: [cookbookBot, templateBot],
+  mcp: {
+    tools: [
+      commands.WorkflowStatus,
+      commands.ReadCookbook,
+      commands.AddRecipe,
+      commands.EditRecipe,
+      commands.UpdatePantry,
+      commands.ScanRecipe,
+      commands.PictureIngredients,
+      changeTemplate,
+    ],
+  },
   emitFromUi: false,
   ui: [
     { port: 1235, entrypoint: "stelisjs/dashboard" },

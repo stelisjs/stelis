@@ -6,7 +6,6 @@ import { z } from "zod";
 import type { ConnectorTriggerDef } from "../connectors/connector.js";
 import { isCommandDef, type CommandDef } from "../event-store/command.js";
 import type { WorkflowDef } from "../tasks/workflow.js";
-import { inspectInputSchema } from "../tasks/schema-inspection.js";
 import type { ChatChannel } from "../stelisEvents.js";
 
 export type { ChatChannel };
@@ -46,7 +45,7 @@ export interface BotSessionContext {
 }
 
 export interface BotSession extends BotSessionContext {
-  // The generated prompt followed by the chat protocol and tool list.
+  // The generated prompt followed by chat instructions and session IDs.
   prompt: string;
 }
 
@@ -167,16 +166,11 @@ export function isToolWorkflow(def: WorkflowDef): boolean {
   return def.trigger.kind === "command";
 }
 
-/**
- * What a session is told: the generated prompt first, then how to speak into the chat
- * and read it, then each tool as its command or workflow name and
- * its command's input schema. The MCP tools take the session's run as
- * `taskId`, which nothing but this text can tell the model.
- */
+/** Appends chat instructions. MCP supplies session context, descriptions and schemas. */
 export function renderBotPrompt<State extends Record<string, unknown>>(
   bot: BotDef<State>,
-  chatId: string,
-  taskId: string,
+  _chatId: string,
+  _taskId: string,
   state: ResolvedBotState<State>,
 ): string {
   const parts: string[] = [];
@@ -185,44 +179,11 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
 
   parts.push(
     [
-      `You are the bot "${bot.name}" in Stelis chat ${chatId}. This session is run ${taskId}.`,
-      `Use the stelis MCP tools. Pass taskId "${taskId}" and chatId "${chatId}" to \`stelis_say\`.`,
-      "Reply with one whole message per `stelis_say` call, using `content` for the text.",
-      `Read chat context with \`stelis_chat_history\`, passing chatId "${chatId}", limit 10 and order "desc".`,
-      "Use `before` with a messageId to read older messages. Page backward by passing `nextCursor` as `before`; stop when it is absent or you have enough context.",
+      `You are the bot "${bot.name}" in Stelis.`,
+      "Send all user-facing replies with `stelis_say`.",
+      "Use `stelis_chat_history` when you need more context.",
     ].join("\n"),
   );
-
-  if (bot.mcpTools.length > 0) {
-    const lines = [
-      `Call tools with \`stelis_run_tool\`, passing taskId "${taskId}", chatId "${chatId}", ` +
-        "the listed name as `tool`, and its command payload as `input`.",
-    ];
-    if (bot.mcpTools.some(isCommandDef)) {
-      lines.push(
-        "Command tools return commandId, status, caused events, and an optional result directly. " +
-          "Only status `done` confirms completion. For `rejected` or `failed`, report the reason. " +
-          "A `pending` command is still unsettled; check saved state before retrying a change. " +
-          "Command IDs cannot be passed to `stelis_wait`.",
-      );
-    }
-    if (bot.mcpTools.some((tool) => !isCommandDef(tool))) {
-      lines.push(
-        "Workflow tools return a workflowId. Call `stelis_wait` with that workflowId as `taskId` " +
-          "to read the outcome, including the handler's result under data.result. " +
-          "If the result is pending, call `stelis_wait` again with the same ID.",
-      );
-    }
-    lines.push("Available tools:");
-    for (const tool of bot.mcpTools) {
-      const command = isCommandDef(tool) ? tool : tool.trigger;
-      const { schema } = inspectInputSchema(command.schema);
-      lines.push(
-        `- ${tool.name}: ${isCommandDef(tool) ? "command" : `sends command "${command.name}"`}; input schema ${JSON.stringify(schema)}`,
-      );
-    }
-    parts.push(lines.join("\n"));
-  }
 
   return parts.join("\n\n");
 }

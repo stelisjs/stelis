@@ -2,7 +2,11 @@
   "mcpServers": {
     "stelis": {
       "type": "http",
-      "url": "${STELIS_URL:-http://localhost:1234}/mcp"
+      "url": "${STELIS_URL:-http://localhost:1234}/mcp",
+      "headers": {
+        "X-Stelis-Task-Id": "${STELIS_TASK_ID:-}",
+        "X-Stelis-Chat-Id": "${STELIS_CHAT_ID:-}"
+      }
     }
   }
 }

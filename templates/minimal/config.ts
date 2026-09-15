@@ -14,6 +14,7 @@ export default {
   handlers: [tickOnRequest],
   workflows: [noteOnTick, summarizeNotes],
   bots: [notes],
+  mcp: { tools: [summarizeNotes] },
   crons: {
     tick: { cron: "* * * * *", script: "scripts/tick.ts" },
   },

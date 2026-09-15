@@ -43,6 +43,7 @@ import { SSE_CAUGHT_UP } from "../client/sse.js";
 import type { TaskQuery, TaskService } from "../tasks/task-service.js";
 import { reportCompletion } from "../tasks/completion-report.js";
 import { createStelisMcpEndpoint } from "../mcp/server.js";
+import { runProjectTool, validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
 // workflow instance and dispatch work.
@@ -285,6 +286,7 @@ export interface StelisServerOptions {
   events: EventRegistry;
   // `config.commands`; what `POST /api/commands` validates against.
   commands?: CommandRegistry;
+  mcp?: StelisMcpConfig;
   // Only `stelis start` composes one.
   workflowRouter?: WorkflowRouter;
   // `false` refuses `POST /api/events` from a browser. Defaults to `true`.
@@ -509,7 +511,14 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   const app = express();
   const version = packageVersion();
+  validateMcpTools(options.mcp?.tools ?? []);
   const mcp = createStelisMcpEndpoint({
+    mcp: options.mcp,
+    runProjectTool: (tool, input, signal, taskId) => {
+      if (workflowRouter === undefined)
+        throw new Error("This server has no command router for MCP tools.");
+      return runProjectTool(tool, input, log, workflowRouter, { origin: "mcp", taskId }, signal);
+    },
     taskService,
     version,
     isWorkflowLive: (workflowId) => workflowRouter?.isLive(workflowId) ?? false,

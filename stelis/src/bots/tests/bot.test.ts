@@ -49,7 +49,7 @@ describe("defineBot", () => {
 });
 
 describe("renderBotPrompt", () => {
-  test("leads with the prompt, then the chat protocol, then each tool with its schema", () => {
+  test("leads with the prompt, then chat instructions without session IDs", () => {
     const bot = defineBot({
       name: "helper",
       prompt: "  You are terse.  ",
@@ -57,45 +57,27 @@ describe("renderBotPrompt", () => {
       mcpTools: [rebaseFlow],
     });
     const prompt = renderBotPrompt(bot, "chat-1", "run-1", {});
-    const [instructions, protocol, tools] = prompt.split("\n\n");
+    const [instructions, protocol, ...extra] = prompt.split("\n\n");
     expect(instructions).toBe("You are terse.");
-    expect(protocol).toContain('bot "helper" in Stelis chat chat-1');
-    expect(protocol).toContain("This session is run run-1");
-    expect(protocol).toContain('taskId "run-1" and chatId "chat-1"');
+    expect(protocol).toContain('bot "helper" in Stelis');
+    expect(protocol).not.toMatch(/chat-1|run-1|taskId|chatId/);
     expect(protocol).toContain("stelis_say");
     expect(protocol).not.toMatch(/wait|done/);
     expect(protocol).toContain("stelis_chat_history");
-    expect(tools).toContain("stelis_run_tool");
-    expect(tools).toContain('taskId "run-1", chatId "chat-1"');
-    expect(tools).toContain("workflowId as `taskId`");
-    expect(tools).toContain("call `stelis_wait` again");
+    expect(extra).toEqual([]);
+    expect(prompt).not.toContain("rebaseFlow");
     expect(prompt).not.toMatch(/stelis (say|run|wait|chat)|STELIS_TASK_ID|CLI/);
-    expect(tools).toContain('- rebaseFlow: sends command "Rebase"; input schema {');
-    expect(tools).toContain('"branch"');
   });
 
-  test("renders direct commands and workflows with distinct completion instructions", () => {
+  test("leaves command and workflow discovery to MCP", () => {
     const bot = defineBot({
       name: "helper",
       newSessionCli: "true",
       mcpTools: [Rebase, rebaseFlow],
     });
-    const prompt = renderBotPrompt(bot, "chat", "run", {});
-    expect(prompt).toContain("- Rebase: command; input schema");
-    expect(prompt).toContain("Command tools return commandId, status");
-    expect(prompt).toContain("Workflow tools return a workflowId");
-    expect(parseToolInput(Rebase, { branch: "main" })).toEqual({
-      success: true,
-      data: { branch: "main" },
-    });
-    expect(parseToolInput(Rebase, { branch: 5 }).success).toBe(false);
-    const commandsOnly = renderBotPrompt(
-      defineBot({ name: "helper", newSessionCli: "true", mcpTools: [Rebase] }),
-      "chat",
-      "run",
-      {},
+    expect(renderBotPrompt(bot, "chat", "run", {})).toBe(
+      renderBotPrompt({ ...bot, mcpTools: [] }, "chat", "run", {}),
     );
-    expect(commandsOnly).not.toContain("Workflow tools return");
   });
 
   test("a bot without prompt or tools gets the protocol alone", () => {
@@ -116,6 +98,11 @@ describe("parseToolInput", () => {
       success: true,
       data: { branch: "main" },
     });
+    expect(parseToolInput(Rebase, { branch: "main" })).toEqual({
+      success: true,
+      data: { branch: "main" },
+    });
+    expect(parseToolInput(Rebase, { branch: 5 }).success).toBe(false);
     const rejected = parseToolInput(rebaseFlow, { force: "yes" });
     expect(rejected.success).toBe(false);
     if (!rejected.success) {

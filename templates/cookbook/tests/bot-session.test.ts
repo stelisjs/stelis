@@ -118,7 +118,7 @@ console.log(JSON.stringify(args));
       if (bot.reopenSessionCli) {
         // Guesteau resumes the conversation that succeeded and sends only what is new.
         expect(third[third.indexOf("--resume") + 1]).toBe("second");
-        expect(third.at(-1)).toContain("run third");
+        expect(third.at(-1)).not.toContain("run third");
         expect(third.at(-1)).toContain(answer.content);
         expect(third.at(-1)).not.toContain(reply.content);
       } else {
@@ -184,10 +184,9 @@ test.each([cookbookBot, templateBot])(
     expect(command).not.toContain(queued.content);
     expect(command).toContain("last 5 minutes");
     expect(command).toContain(
-      '`stelis_chat_history` with {"chatId":"chat-history-test","before":"boundary context","limit":10,"order":"desc"}',
+      '`stelis_chat_history` with {"before":"boundary context","limit":10,"order":"desc"}',
     );
     expect(command).toContain('"messageId":"boundary context"');
-    expect(command).toContain("pass its `nextCursor` as `before`");
 
     expect(session.getMessages).toHaveBeenCalledWith({ withinMs: CHAT_HISTORY_WINDOW_MS });
     session.getMessages = async () => [];
