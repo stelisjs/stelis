@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `readLastEvent(Event, { url })` returns the last event of one type, or `undefined`.
+  The database returns one row by log position using a type/position index.
+  Cookbook language settings and the minimal tick script use it.
+
 - Agent prompts and examples use MCP exclusively. The CLI remains available to scripts
   and humans, including `success` and `fail`; the standalone `ask` and `wait` commands
   are removed. MCP Asks return an ID for repeated bounded waits. Bot prompts explain

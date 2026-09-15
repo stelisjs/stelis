@@ -1,8 +1,8 @@
-import { emit, readEvents } from "stelisjs";
+import { emit, readLastEvent } from "stelisjs";
 import { Tick } from "../events/events.ts";
 
-const ticks = await readEvents(Tick);
-const n = (ticks.at(-1)?.payload.n ?? 0) + 1;
+const tick = await readLastEvent(Tick);
+const n = (tick?.payload.n ?? 0) + 1;
 
 await emit(Tick.create({ n }));
 

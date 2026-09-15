@@ -32,11 +32,19 @@ export type {
   AppendToStream,
   AppendResult,
 } from "./event-store/event-store.js";
-export { emit, emitAll, readEvents, resolveStelisUrl, send } from "./client/stelis-api.js";
+export {
+  emit,
+  emitAll,
+  readEvents,
+  readLastEvent,
+  resolveStelisUrl,
+  send,
+} from "./client/stelis-api.js";
 export type {
   EmitOptions,
   SendOptions,
   ReadEventsOptions,
+  ReadLastEventOptions,
   EventSelector,
   RunLineage,
 } from "./client/stelis-api.js";

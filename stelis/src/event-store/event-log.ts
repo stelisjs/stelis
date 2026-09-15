@@ -19,6 +19,7 @@ import type {
 export interface EventLogStore {
   append(batch: AppendToStream): Promise<AppendResult[]>;
   read(options?: ReadOptions): AsyncGenerator<StoredEventRow>;
+  readLast(type: string): Promise<StoredEventRow | undefined>;
 }
 
 export interface EventLogOptions {
@@ -238,6 +239,11 @@ export class EventLog {
     return () => {
       this.#subscribers.delete(handler);
     };
+  }
+
+  async readLast(type: string): Promise<Envelope | undefined> {
+    const row = await this.#store.readLast(type);
+    return row === undefined ? undefined : rowToEnvelope(row);
   }
 
   async *read(options: LogReadOptions = {}): AsyncGenerator<Envelope> {

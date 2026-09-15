@@ -629,7 +629,7 @@ took its last) with `message` the newest, the `sessions` of the chat so far that
 (oldest first, so `sessions[0]` is a conversation that exists to resume and a launch that
 failed is skipped), and `history()`, which resolves the chat as an array of
 `ChatMessage`. A `command` or `reopen` function may return its string directly or through a
-promise. Use `readEvents(Event, { url: stelisUrl })` in that function to read saved
+promise. Use `readLastEvent(Event, { url: stelisUrl })` in that function to read saved
 settings before constructing the session command.
 
 **A session ends when it says it is done.** The example runs `claude` interactively, so
@@ -801,18 +801,18 @@ project, beside the code it describes, so it stays true to the version you scaff
 
 ## Emitting from a script
 
-Anything outside the server reaches the log through three functions rather than through
-`fetch`. That covers a cron entry's script, a git hook, a one-off:
+Anything outside the server reaches the log through client functions. That covers a cron
+entry's script, a git hook, a one-off:
 
 ```ts
-import { emit, readEvents } from "stelisjs";
+import { emit, readLastEvent } from "stelisjs";
 import { Tick } from "../events/events.ts";
 
-const ticks = await readEvents(Tick); // payload is typed { n: number }
-await emit(Tick.create({ n: (ticks.at(-1)?.payload.n ?? 0) + 1 }));
+const tick = await readLastEvent(Tick); // payload is typed { n: number }
+await emit(Tick.create({ n: (tick?.payload.n ?? 0) + 1 }));
 ```
 
-None of them takes a url. All resolve one the way the CLI does: `STELIS_URL` first, which is
+None of them requires a url. All resolve one the way the CLI does: `STELIS_URL` first, which is
 injected into every cron script and workflow step, then the project's own `port`, then the
 default. Pass
 `{ url }` to override it. An emit carries `origin: "script:<filename>"` unless `{ origin }`
@@ -862,6 +862,11 @@ await emit(HeartbeatSent.create({}), { run: null }); // no run
 A batch belongs to one run the way it carries one `origin`: two runs in the same `emitAll`
 is a 400 that appends none of them. A script run by hand has no variables to read, so its
 events receive a fresh correlation id and no task id.
+
+`readLastEvent(Event, { url })` returns the last event of that type by log position,
+or `undefined` if none exists. It fetches a single row from the database, excludes commands,
+and types the payload when given an event definition. A bare type name returns an
+`unknown` payload. The URL override is optional.
 
 `readEvents` reads history as an array: the whole log, or the types named. Name one
 definition, several, or a bare type name, which comes back typed `unknown`. `{ from }`

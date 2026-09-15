@@ -32,7 +32,7 @@ console.log(JSON.stringify(args));
       );
       vi.stubGlobal(
         "fetch",
-        vi.fn(async () => Response.json({ events: [] })),
+        vi.fn(async () => Response.json({ event: null })),
       );
       const firstMessage = {
         chatId: "chat",

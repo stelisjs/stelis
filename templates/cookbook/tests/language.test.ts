@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 test("ProgrammerBot keeps English on first and later turns without reading the saved language", async () => {
   const fetch = vi.fn(async () =>
-    Response.json({ events: [log(LanguageChanged.create({ language: "hr" }))] }),
+    Response.json({ event: log(LanguageChanged.create({ language: "hr" })) }),
   );
   vi.stubGlobal("fetch", fetch);
   const message: ChatMessage = {
@@ -50,13 +50,10 @@ test.each([cookbookBot])(
   async (bot) => {
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce(Response.json({ events: [] }))
+      .mockResolvedValueOnce(Response.json({ event: null }))
       .mockResolvedValueOnce(
         Response.json({
-          events: [
-            log(LanguageChanged.create({ language: "en" })),
-            log(LanguageChanged.create({ language: "hr" })),
-          ],
+          event: log(LanguageChanged.create({ language: "hr" })),
         }),
       );
     vi.stubGlobal("fetch", fetch);
@@ -91,8 +88,8 @@ test.each([cookbookBot])(
     expect(next).toContain(bot.reopen ? "run next" : "--session-id next");
     expect(next).not.toMatch(/English|Croatian/);
     expect(fetch.mock.calls.map((call) => call[0])).toEqual([
-      "http://localhost:43210/api/events?types=LanguageChanged",
-      "http://localhost:43210/api/events?types=LanguageChanged",
+      "http://localhost:43210/api/events/last?type=LanguageChanged",
+      "http://localhost:43210/api/events/last?type=LanguageChanged",
     ]);
   },
 );

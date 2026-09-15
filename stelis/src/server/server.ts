@@ -217,6 +217,8 @@ const eventsQuery = z
   })
   .catchall(z.unknown());
 
+const lastEventQuery = z.object({ type: z.string().min(1) }).strict();
+
 const EVENT_KINDS: readonly EventKind[] = ["event", "command"];
 
 // Absent means the log's default, events only.
@@ -616,6 +618,11 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       if (limit !== undefined && collected.length > limit) collected.shift();
     }
     res.json({ events: collected });
+  });
+
+  app.get("/api/events/last", async (req, res) => {
+    const { type } = parseQuery(lastEventQuery, req.query);
+    res.json({ event: (await log.readLast(type)) ?? null });
   });
 
   app.get("/api/events/stream", stream);

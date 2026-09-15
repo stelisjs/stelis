@@ -252,7 +252,7 @@ test(
     });
     expect(finished.status).toBe("done");
 
-    // The template's `tick` script is the packaged `emit`/`readEvents`: run out of
+    // The template's `tick` script is the packaged `emit`/`readLastEvent`: run out of
     // band it finds this server on its own and stamps the file it came from.
     const ran = await fetch(`${api}/api/crons/tick/run`, { method: "POST" });
     expect(ran.status, await ran.text()).toBe(202);

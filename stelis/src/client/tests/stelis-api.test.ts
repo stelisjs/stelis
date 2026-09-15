@@ -1,11 +1,11 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vitest";
 import { z } from "zod";
 import { DEFAULT_PORT } from "../../config/config.js";
 import { event } from "../../event-store/event.js";
 import { StelisError } from "../http.js";
-import { emit, emitAll, readEvents, resolveStelisUrl, send } from "../stelis-api.js";
+import { emit, emitAll, readEvents, readLastEvent, resolveStelisUrl, send } from "../stelis-api.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");
 const fixture = (name: string) => resolve(fixtures, name);
@@ -380,5 +380,38 @@ describe("readEvents", () => {
     const ticks = await readEvents(Tick);
 
     expect(ticks.at(-1)?.payload.n).toBe(7);
+  });
+});
+
+describe("readLastEvent", () => {
+  test("requests one typed event and revives its timestamp", async () => {
+    stubFetch(() => json(200, { event: envelope("Tick", { n: 7 }, 12) }));
+
+    const tick = await readLastEvent(Tick);
+
+    expect(calls).toEqual([
+      { url: "http://stelis.test/api/events/last?type=Tick", method: "GET", body: undefined },
+    ]);
+    expect(tick?.payload.n).toBe(7);
+    expect(tick?.position).toBe(12);
+    expect(tick?.timestamp).toBeInstanceOf(Date);
+    expectTypeOf(tick?.payload).toEqualTypeOf<{ n: number } | undefined>();
+  });
+
+  test("returns undefined when no event matches", async () => {
+    stubFetch(() => json(200, { event: null }));
+    expect(await readLastEvent(Tick)).toBeUndefined();
+  });
+
+  test("encodes bare type names and accepts a URL override", async () => {
+    stubFetch(() => json(200, { event: null }));
+    const result = await readLastEvent("setting/a & b", { url: "http://elsewhere:1111/" });
+    expect(calls[0]!.url).toBe("http://elsewhere:1111/api/events/last?type=setting%2Fa+%26+b");
+    expectTypeOf(result?.payload).toBeUnknown();
+  });
+
+  test("propagates server errors", async () => {
+    stubFetch(() => json(400, { error: { code: "invalid_type", message: "Invalid type" } }));
+    await expect(readLastEvent("")).rejects.toMatchObject({ status: 400, code: "invalid_type" });
   });
 });

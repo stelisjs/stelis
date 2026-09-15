@@ -159,7 +159,7 @@ without it.
   Bash is not on the allowlist, which leaves the MCP tools as the session's only way to
   speak.
 - `scripts/tick.ts`: the tick number comes from the log's own history, because a script that
-  exits after every run keeps no count of its own. `readEvents` and `emit` find the server
+  exits after every run keeps no count of its own. `readLastEvent` and `emit` find the server
   themselves (`STELIS_URL`, else this project's `port`) and type both sides against the
   `Tick` definition, so the script names no url and parses no JSON.
 - `ui/notes/projection.ts`: the fold ties a task to its tick through the dispatch's

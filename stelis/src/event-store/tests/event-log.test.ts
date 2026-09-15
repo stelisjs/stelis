@@ -32,6 +32,10 @@ class StubStore implements EventLogStore {
     return Promise.resolve(results);
   }
 
+  async readLast(): Promise<StoredEventRow | undefined> {
+    return undefined;
+  }
+
   async *read(): AsyncGenerator<StoredEventRow> {
     // Unused by these unit tests.
   }
@@ -274,6 +278,10 @@ describe("subscribe", () => {
         return results;
       }
 
+      async readLast(): Promise<StoredEventRow | undefined> {
+        return undefined;
+      }
+
       async *read(): AsyncGenerator<StoredEventRow> {
         // Unused by this test.
       }
@@ -303,6 +311,7 @@ describe("readThenLive", () => {
     let readCalls = 0;
     const trackingStore: EventLogStore = {
       append: (batch) => store.append(batch),
+      readLast: () => store.readLast(),
       read: () => {
         readCalls++;
         return (async function* (): AsyncGenerator<StoredEventRow> {

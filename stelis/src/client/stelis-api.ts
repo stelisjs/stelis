@@ -212,12 +212,7 @@ export interface ReadEventsOptions {
 
 /**
  * Reads history as an array: the log up to the moment of the call, filtered to
- * `types`. A script that keeps no state of its own folds this instead:
- *
- * ```ts
- * const ticks = await readEvents(Tick);
- * const n = (ticks.at(-1)?.payload.n ?? 0) + 1;
- * ```
+ * `types`. Use `readLastEvent` when only the most recent event is needed.
  *
  * Passing definitions rather than names is what types `payload`; passing none
  * reads every type.
@@ -238,6 +233,32 @@ export async function readEvents<const Selector extends EventSelector>(
     `/api/events${suffix}`,
   );
   return events.map((event) => reviveEnvelope(event));
+}
+
+export interface ReadLastEventOptions {
+  url?: string;
+}
+
+/**
+ * Reads the event with the greatest log position for one type, or `undefined`
+ * when none exists. Fetches one event without loading its history. Commands
+ * are excluded. Passing an event definition types the returned payload.
+ *
+ * ```ts
+ * const tick = await readLastEvent(Tick);
+ * const n = (tick?.payload.n ?? 0) + 1;
+ * ```
+ */
+export async function readLastEvent<const Selector extends EventSelector>(
+  type: Selector,
+  options: ReadLastEventOptions = {},
+): Promise<Envelope<SelectedPayload<Selector>> | undefined> {
+  const query = new URLSearchParams({ type: typeof type === "string" ? type : type.name });
+  const { event } = await request<{ event: Envelope<SelectedPayload<Selector>> | null }>(
+    await serverUrl(options.url),
+    `/api/events/last?${query.toString()}`,
+  );
+  return event === null ? undefined : reviveEnvelope(event);
 }
 
 // An override is trimmed like the resolved url is: a base ending in a slash

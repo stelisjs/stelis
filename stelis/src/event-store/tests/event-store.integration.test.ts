@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Pool } from "pg";
 import {
   ConcurrencyError,
@@ -385,5 +385,41 @@ describe("read", () => {
 
     const read = await drain(exact.read());
     expect(read).toHaveLength(total);
+  });
+});
+
+describe("readLast", () => {
+  test("selects one row by position, excluding other types and commands", async () => {
+    await store.append({ events: [newRow("keep", 1), newRow("keep", 2)] });
+    const [latest] = await store.append({ streamId: "another", events: [newRow("keep", 3)] });
+    await store.append({ events: [newRow("other", 4), { ...newRow("keep", 5), kind: "command" }] });
+    // Timestamp order must not affect which event is last.
+    await pool.query(
+      `update "${schema}".events set created_at = '2000-01-01' where global_position = $1`,
+      [latest!.position],
+    );
+    const query = vi.spyOn(pool, "query");
+    try {
+      const last = await store.readLast("keep");
+      expect(last).toMatchObject({
+        globalPosition: latest!.position,
+        streamId: "another",
+        version: 1,
+        kind: "event",
+        payload: { n: 3 },
+      });
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(query.mock.calls[0]![0]).toMatch(/order by global_position desc\s+limit 1/);
+    } finally {
+      query.mockRestore();
+    }
+  });
+
+  test("returns undefined for an empty log, unmatched type, or command-only type", async () => {
+    expect(await store.readLast("keep")).toBeUndefined();
+    await store.append({ events: [{ ...newRow("keep", 1), kind: "command" }] });
+    expect(await store.readLast("keep")).toBeUndefined();
+    expect(await store.readLast("missing")).toBeUndefined();
+    expect(await store.readLast("keep' or true --")).toBeUndefined();
   });
 });

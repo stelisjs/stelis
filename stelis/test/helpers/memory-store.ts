@@ -33,6 +33,10 @@ export class MemoryStore implements EventLogStore {
     return Promise.resolve(results);
   }
 
+  async readLast(type: string): Promise<StoredEventRow | undefined> {
+    return this.committed.findLast((row) => row.type === type && row.kind === "event");
+  }
+
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
     const from = options.fromPosition ?? 0;
     const types = options.types ? new Set(options.types) : undefined;

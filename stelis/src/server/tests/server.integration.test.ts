@@ -14,7 +14,7 @@ import { stelisEvents, TaskClaimed, TaskDispatched, TaskSucceeded } from "../../
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { SSE_CAUGHT_UP } from "../../client/sse.js";
-import { emitAll } from "../../client/stelis-api.js";
+import { emitAll, readLastEvent } from "../../client/stelis-api.js";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
@@ -684,6 +684,37 @@ describe("GET /api/events", () => {
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_limit");
   });
+});
+
+describe("GET /api/events/last", () => {
+  test("reads the latest matching event through the client without replaying history", async () => {
+    await log.append(
+      [Counted.create({ n: 1 }), Counted.create({ n: 2 }), Keyed.create({ key: "later" })],
+      { origin: "cli" },
+    );
+    const replay = vi.spyOn(log, "read");
+    const latest = await readLastEvent(Counted, { url: base });
+    expect(latest?.payload).toEqual({ n: 2 });
+    expect(latest?.position).toBe(2);
+    expect(latest?.timestamp).toBeInstanceOf(Date);
+    expect(replay).not.toHaveBeenCalled();
+    replay.mockRestore();
+  });
+
+  test("returns null on the wire and undefined to the client when absent", async () => {
+    const response = await fetch(`${base}/api/events/last?type=Counted`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ event: null });
+    expect(await readLastEvent(Counted, { url: base })).toBeUndefined();
+  });
+
+  test.each(["", "?type=", "?type=Counted&type=Keyed"])(
+    "rejects a missing, empty or repeated type: %s",
+    async (query) => {
+      const response = await fetch(`${base}/api/events/last${query}`);
+      expect(response.status).toBe(400);
+    },
+  );
 });
 
 describe("GET /api/tasks/:id", () => {

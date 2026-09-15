@@ -1,4 +1,4 @@
-import { defineBot, readEvents, shellQuote, type BotSession } from "stelisjs";
+import { defineBot, readLastEvent, shellQuote, type BotSession } from "stelisjs";
 import {
   ReadCookbook,
   ScanRecipe,
@@ -16,9 +16,10 @@ import { botConfig } from "./config.ts";
 // `.claude/bot-hooks.json` ends the session when a turn is over.
 const claude =
   'claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,WebSearch,WebFetch,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json';
+
 async function languageInstructions(stelisUrl: string): Promise<string> {
-  const events = await readEvents(LanguageChanged, { url: stelisUrl });
-  const language = events.at(-1)?.payload.language ?? initial.language;
+  const event = await readLastEvent(LanguageChanged, { url: stelisUrl });
+  const language = event?.payload.language ?? initial.language;
   return `Saved language code: ${language}.
 Use the latest saved language for replies, summaries and questions.
 For localized text, fill the selected language's key and fallback key ${initial.language},

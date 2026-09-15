@@ -81,6 +81,10 @@ class VersionedMemoryStore implements EventLogStore {
     });
   }
 
+  async readLast(type: string): Promise<StoredEventRow | undefined> {
+    return this.rows.findLast((row) => row.type === type && row.kind === "event");
+  }
+
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
     for (const row of this.rows) {
       if (row.globalPosition <= (options.fromPosition ?? 0)) continue;

@@ -45,6 +45,30 @@ export interface StoredEventRow {
   createdAt: Date;
 }
 
+interface DatabaseEventRow {
+  global_position: string;
+  stream_id: string;
+  version: string | null;
+  kind: EventKind;
+  type: string;
+  payload: unknown;
+  metadata: unknown;
+  created_at: Date;
+}
+
+function storedRow(row: DatabaseEventRow): StoredEventRow {
+  return {
+    globalPosition: Number(row.global_position),
+    streamId: row.stream_id,
+    version: row.version === null ? null : Number(row.version),
+    kind: row.kind,
+    type: row.type,
+    payload: row.payload,
+    metadata: row.metadata,
+    createdAt: row.created_at,
+  };
+}
+
 // Raised when an append's expected version doesn't match the stream's actual
 // version, because a concurrent writer got there first.
 export class ConcurrencyError extends Error {
@@ -166,6 +190,25 @@ export class EventStore {
     await this.#pool.query(
       `alter table ${this.#table} add column if not exists kind text not null default 'event'`,
     );
+    await this.#pool.query(
+      `create index if not exists events_type_position_idx
+       on ${this.#table} (type, global_position) where kind = 'event'`,
+    );
+  }
+
+  // The event with the greatest log position for this type, across all streams.
+  // Commands are excluded, even when they share the type's name.
+  async readLast(type: string): Promise<StoredEventRow | undefined> {
+    const result = await this.#pool.query<DatabaseEventRow>(
+      `select global_position, stream_id, version, kind, type, payload, metadata, created_at
+       from ${this.#table}
+       where type = $1 and kind = 'event'
+       order by global_position desc
+       limit 1`,
+      [type],
+    );
+    const row = result.rows[0];
+    return row === undefined ? undefined : storedRow(row);
   }
 
   // Appends a batch to one stream atomically, in argument order. On a versioned
@@ -343,16 +386,7 @@ export class EventStore {
       }
       params.push(batchSize);
 
-      const result = await this.#pool.query<{
-        global_position: string;
-        stream_id: string;
-        version: string | null;
-        kind: EventKind;
-        type: string;
-        payload: unknown;
-        metadata: unknown;
-        created_at: Date;
-      }>(
+      const result = await this.#pool.query<DatabaseEventRow>(
         `select global_position, stream_id, version, kind, type, payload, metadata, created_at
          from ${this.#table}
          where global_position > $1${filter}
@@ -362,16 +396,7 @@ export class EventStore {
       );
 
       for (const row of result.rows) {
-        yield {
-          globalPosition: Number(row.global_position),
-          streamId: row.stream_id,
-          version: row.version === null ? null : Number(row.version),
-          kind: row.kind,
-          type: row.type,
-          payload: row.payload,
-          metadata: row.metadata,
-          createdAt: row.created_at,
-        };
+        yield storedRow(row);
       }
 
       if (result.rows.length === 0) return;

@@ -8,7 +8,7 @@ import {
   defineHandler,
   defineWorkflow,
   event,
-  readEvents,
+  readLastEvent,
   shellQuote,
   type BotSession,
   type StelisConfig,
@@ -34,8 +34,8 @@ const Rebased = event("Rebased", z.object({ branch: z.string() }));
 const LanguageChanged = event("LanguageChanged", z.object({ language: z.string() }));
 
 const localizedCommand = async ({ chatId, stelisUrl }: BotSession) => {
-  const events = await readEvents(LanguageChanged, { url: stelisUrl });
-  const language = events.at(-1)?.payload.language ?? "en";
+  const event = await readLastEvent(LanguageChanged, { url: stelisUrl });
+  const language = event?.payload.language ?? "en";
   return `stelis say --chat ${chatId} ${shellQuote(language)}`;
 };
 const localized = defineBot({
