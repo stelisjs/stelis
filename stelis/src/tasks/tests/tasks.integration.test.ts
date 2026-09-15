@@ -6,12 +6,7 @@ import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { WorkflowRouter, type WorkflowInstance } from "../workflow-router.js";
 import { defineWorkflow } from "../workflow.js";
-import {
-  bindTasks,
-  buildTaskRegistry,
-  installRuntime,
-  uninstallRuntime,
-} from "../runtime.js";
+import { bindTasks, buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
 import { stelisEvents } from "../../stelisEvents.js";
 import { ASK_TASK_TYPE } from "../../stelisTasks.js";
@@ -519,13 +514,8 @@ describe("GET /api/tasks", () => {
     const withoutBranch = await dispatched({ owner: "acme" });
     await dispatched({ owner: "acme", branch: "other" });
 
-    expect((await list("?branch=main")).map((t) => t.taskId)).toEqual([
-      withBranch,
-      withoutBranch,
-    ]);
-    expect((await list("?branch=main&strict=branch")).map((t) => t.taskId)).toEqual([
-      withBranch,
-    ]);
+    expect((await list("?branch=main")).map((t) => t.taskId)).toEqual([withBranch, withoutBranch]);
+    expect((await list("?branch=main&strict=branch")).map((t) => t.taskId)).toEqual([withBranch]);
   });
 
   test("lists a pending ask alongside ordinary tasks, filtered by its parent", async () => {
@@ -536,7 +526,10 @@ describe("GET /api/tasks", () => {
 
     const open = await list(`?type=${ASK_TASK_TYPE}&parentTaskId=${taskId}&strict=parentTaskId`);
     expect(open.map((t) => t.taskId)).toEqual([askId]);
-    expect(open[0]!.input).toEqual({ parentTaskId: taskId, questions: { base: "which base branch?" } });
+    expect(open[0]!.input).toEqual({
+      parentTaskId: taskId,
+      questions: { base: "which base branch?" },
+    });
   });
 
   test("filters by task type", async () => {

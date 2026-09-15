@@ -1,14 +1,7 @@
 // Thin line glyphs for the facts row on the recipe opening. Drawn inline so no
 // icon font or image request is needed; they take the text colour of their parent.
 
-export type Glyph =
-  | "prep"
-  | "cook"
-  | "serves"
-  | "difficulty"
-  | "protein"
-  | "carbs"
-  | "fat";
+export type Glyph = "prep" | "cook" | "serves" | "difficulty" | "protein" | "carbs" | "fat";
 
 // Paths on a 24×24 grid, stroked with round joins.
 const PATHS: Record<Glyph, string> = {

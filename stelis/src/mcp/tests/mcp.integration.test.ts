@@ -7,7 +7,12 @@ import { EventStore } from "../../event-store/event-store.js";
 import { buildEventRegistry, event } from "../../event-store/event.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import { bindTasks, buildTaskRegistry, installRuntime, uninstallRuntime } from "../../tasks/runtime.js";
+import {
+  bindTasks,
+  buildTaskRegistry,
+  installRuntime,
+  uninstallRuntime,
+} from "../../tasks/runtime.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { task } from "../../tasks/task.js";
@@ -21,10 +26,7 @@ const Finished = event(
   "McpFixtureFinished",
   z.object({ owner: z.string().describe("Repository owner"), sha: z.string() }),
 );
-const Failed = event(
-  "McpFixtureFailed",
-  z.object({ owner: z.string(), reason: z.string() }),
-);
+const Failed = event("McpFixtureFailed", z.object({ owner: z.string(), reason: z.string() }));
 const work = task({
   input: z.object({ owner: z.string() }),
   onSuccess: Finished,
@@ -90,9 +92,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function connectClient(
-  onRequest?: (request: Request) => void,
-): Promise<Client> {
+async function connectClient(onRequest?: (request: Request) => void): Promise<Client> {
   const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
     fetch: async (input, init) => {
       const request = new Request(input, init);
@@ -133,16 +133,9 @@ describe("the MCP client contract", () => {
     const client = await connectClient((request) => requests.push(request));
 
     expect(client.getProtocolEra()).toBe("modern");
-    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(
-      STELIS_MCP_TOOL_NAMES,
-    );
-    expect(requests.map((request) => request.headers.get("mcp-session-id"))).toEqual([
-      null,
-      null,
-    ]);
-    expect(requests[1]!.headers.get("mcp-protocol-version")).toBe(
-      STELIS_MCP_PROTOCOL_VERSION,
-    );
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(STELIS_MCP_TOOL_NAMES);
+    expect(requests.map((request) => request.headers.get("mcp-session-id"))).toEqual([null, null]);
+    expect(requests[1]!.headers.get("mcp-protocol-version")).toBe(STELIS_MCP_PROTOCOL_VERSION);
     expect(requests[1]!.headers.get("mcp-method")).toBe("tools/list");
   });
 
@@ -226,9 +219,7 @@ describe("the MCP client contract", () => {
     await service.succeed(askId, { answers: { base: "main" } });
     const resumed = await connectClient();
     expect(
-      structured(
-        await resumed.callTool({ name: "stelis_wait", arguments: { taskId: askId } }),
-      ),
+      structured(await resumed.callTool({ name: "stelis_wait", arguments: { taskId: askId } })),
     ).toEqual({
       taskId: askId,
       status: "succeeded",
@@ -236,9 +227,7 @@ describe("the MCP client contract", () => {
     });
 
     expect(
-      structured(
-        await resumed.callTool({ name: "stelis_get_task", arguments: { taskId } }),
-      ),
+      structured(await resumed.callTool({ name: "stelis_get_task", arguments: { taskId } })),
     ).toMatchObject({ asks: { items: [{ askId, status: "succeeded" }], total: 1 } });
 
     expect(
@@ -334,10 +323,7 @@ describe("the MCP client contract", () => {
   });
 
   test("reports an Outcome addressed to a dead Workflow as orphaned", async () => {
-    const workflowTasks = bindTasks(
-      { work },
-      { origin: "mcp-test", workflowId: "dead-workflow" },
-    );
+    const workflowTasks = bindTasks({ work }, { origin: "mcp-test", workflowId: "dead-workflow" });
     const { taskId } = await workflowTasks.work({ owner: "acme" });
     await until(() => board.get(taskId) !== undefined, `task ${taskId} to fold`);
     const client = await connectClient();
@@ -369,7 +355,10 @@ describe("the MCP client contract", () => {
     ]);
 
     expect([mcp.isError === true, rest.status === 409].filter(Boolean)).toHaveLength(1);
-    await until(() => ["succeeded", "failed"].includes(board.get(taskId)?.status ?? ""), "terminal fold");
+    await until(
+      () => ["succeeded", "failed"].includes(board.get(taskId)?.status ?? ""),
+      "terminal fold",
+    );
     const lifecycle = [];
     for await (const event of log.read({ types: ["stelis.TaskSucceeded", "stelis.TaskFailed"] })) {
       lifecycle.push(event);
@@ -471,9 +460,10 @@ describe("the MCP protocol boundary", () => {
     expect(await unknownResponse.json()).toMatchObject({ error: { code: -32601 } });
 
     const client = await connectClient();
-    await expect(
-      client.callTool({ name: "stelis_nope", arguments: {} }),
-    ).rejects.toMatchObject({ code: -32602, message: expect.stringMatching(/not found/i) });
+    await expect(client.callTool({ name: "stelis_nope", arguments: {} })).rejects.toMatchObject({
+      code: -32602,
+      message: expect.stringMatching(/not found/i),
+    });
   });
 
   test("rejects invalid tool arguments before invoking the operation", async () => {
@@ -484,11 +474,17 @@ describe("the MCP protocol boundary", () => {
     });
 
     expect(invalid.isError).toBe(true);
-    expect((invalid.content[0] as { text: string }).text).toMatch(/At least one question|required/i);
+    expect((invalid.content[0] as { text: string }).text).toMatch(
+      /At least one question|required/i,
+    );
   });
 });
 
-function modernRequest(method: string, params: Record<string, unknown>, version = STELIS_MCP_PROTOCOL_VERSION) {
+function modernRequest(
+  method: string,
+  params: Record<string, unknown>,
+  version = STELIS_MCP_PROTOCOL_VERSION,
+) {
   return {
     jsonrpc: "2.0",
     id: 1,

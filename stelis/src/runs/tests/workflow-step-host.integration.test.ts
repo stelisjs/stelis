@@ -9,11 +9,7 @@ import type { TaskState } from "../../tasks/task-fold.js";
 import type { TaskOutcome, WaitOptions, WaitResult } from "../../tasks/task-service.js";
 import type { DispatchMetadata } from "../../tasks/task.js";
 import type { StepRun } from "../../tasks/workflow.js";
-import {
-  stepOrigin,
-  WorkflowStepHost,
-  type WorkflowStepLog,
-} from "../workflow-step-host.js";
+import { stepOrigin, WorkflowStepHost, type WorkflowStepLog } from "../workflow-step-host.js";
 
 const STELIS_URL = "http://localhost:4242";
 
@@ -33,12 +29,10 @@ class FakeStepLog implements WorkflowStepLog {
   readonly #waiters = new Map<string, Set<(outcome: TaskOutcome) => void>>();
   failClaims = false;
 
-  dispatched(
-    step: {
-      taskId: string;
-      input: { workflow: string; command: string; cwd?: string; reopen?: string };
-    },
-  ): Promise<void> {
+  dispatched(step: {
+    taskId: string;
+    input: { workflow: string; command: string; cwd?: string; reopen?: string };
+  }): Promise<void> {
     this.dispatches.push({ taskId: step.taskId, input: { ...step.input } });
     return Promise.resolve();
   }
@@ -119,12 +113,14 @@ describe("WorkflowStepHost", () => {
   // Mutable, so a test can settle a task on the board after its run.
   let boardTasks: TaskState[];
 
-  async function startHost(options: {
-    boardTasks?: TaskState[];
-    reportGraceMs?: number;
-    completionGraceMs?: number;
-    maxFinishedRuns?: number;
-  } = {}): Promise<WorkflowStepHost> {
+  async function startHost(
+    options: {
+      boardTasks?: TaskState[];
+      reportGraceMs?: number;
+      completionGraceMs?: number;
+      maxFinishedRuns?: number;
+    } = {},
+  ): Promise<WorkflowStepHost> {
     stepLog = new FakeStepLog();
     output = new Map();
     schemas = new Map();
@@ -138,8 +134,7 @@ describe("WorkflowStepHost", () => {
       stepLog,
       waitForOutcome: (taskId, waitOptions) => stepLog.wait(taskId, waitOptions),
       schemas,
-      recordOutput: (taskId, chunk) =>
-        output.set(taskId, (output.get(taskId) ?? "") + chunk),
+      recordOutput: (taskId, chunk) => output.set(taskId, (output.get(taskId) ?? "") + chunk),
       reportGraceMs: options.reportGraceMs ?? 300,
       completionGraceMs: options.completionGraceMs ?? 300,
       killTimeoutMs: 1_000,
@@ -187,7 +182,10 @@ describe("WorkflowStepHost", () => {
   test("the spawned command sees the stelis env and the step's claim origin", async () => {
     const running = await startHost();
     const { taskId } = await running.run(
-      step({ command: 'echo "URL=$STELIS_URL ID=$STELIS_TASK_ID BY=$STELIS_CLAIM_ORIGIN CORR=$STELIS_CORRELATION_ID"' }),
+      step({
+        command:
+          'echo "URL=$STELIS_URL ID=$STELIS_TASK_ID BY=$STELIS_CLAIM_ORIGIN CORR=$STELIS_CORRELATION_ID"',
+      }),
     );
 
     const written = output.get(taskId) ?? "";
@@ -390,10 +388,9 @@ describe("WorkflowStepHost", () => {
   test("a result step resolves with the outcome the process reports, then ends the PTY", async () => {
     const running = await startHost({ completionGraceMs: 100 });
     let dispatched: string | undefined;
-    const run = running.run(
-      step({ command: "sleep 60", result: z.object({ plan: z.string() }) }),
-      { onDispatched: (id) => (dispatched = id) },
-    );
+    const run = running.run(step({ command: "sleep 60", result: z.object({ plan: z.string() }) }), {
+      onDispatched: (id) => (dispatched = id),
+    });
     await new Promise((resolve) => setTimeout(resolve, 200));
     await stepLog.settle(dispatched!, { status: "succeeded", data: { plan: "the plan" } });
 
@@ -422,10 +419,9 @@ describe("WorkflowStepHost", () => {
   test("a report that lands within the grace after exit wins", async () => {
     const running = await startHost({ reportGraceMs: 2_000 });
     let dispatched: string | undefined;
-    const run = running.run(
-      step({ command: "exit 0", result: z.object({ plan: z.string() }) }),
-      { onDispatched: (id) => (dispatched = id) },
-    );
+    const run = running.run(step({ command: "exit 0", result: z.object({ plan: z.string() }) }), {
+      onDispatched: (id) => (dispatched = id),
+    });
     await expect
       .poll(() => (output.get(dispatched!) ?? "").includes("[exited: 0]"), { timeout: 10_000 })
       .toBe(true);
@@ -438,9 +434,7 @@ describe("WorkflowStepHost", () => {
   test("a claim that cannot be recorded refuses to spawn and rejects", async () => {
     const running = await startHost();
     stepLog.failClaims = true;
-    await expect(running.run(step({ command: "true" }))).rejects.toThrow(
-      /could not be claimed/,
-    );
+    await expect(running.run(step({ command: "true" }))).rejects.toThrow(/could not be claimed/);
     expect(stepLog.outcomes.size).toBe(0);
   });
 
@@ -552,7 +546,8 @@ describe("WorkflowStepHost", () => {
     expect(running.snapshot()).toEqual([]);
     expect(input["reopen"]).toBe(`echo persisted-${taskId}`);
     expect(running.reopen(taskId)).toBeUndefined();
-    await expect.poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
+    await expect
+      .poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
       .toContain(`persisted-${taskId}`);
     expect(reopenCalls).toBe(1);
   });
@@ -576,19 +571,22 @@ describe("WorkflowStepHost", () => {
   test("reopen restores a failed run from its recorded command after the terminal was lost", async () => {
     const taskId = "failed-claude";
     const running = await startHost({
-      boardTasks: [{
-        ...stranded(taskId, "failed"),
-        input: {
-          workflow: "issueFlow",
-          command: "false",
-          reopen: `echo resumed-${taskId}`,
+      boardTasks: [
+        {
+          ...stranded(taskId, "failed"),
+          input: {
+            workflow: "issueFlow",
+            command: "false",
+            reopen: `echo resumed-${taskId}`,
+          },
         },
-      }],
+      ],
     });
 
     expect(running.snapshot()).toEqual([]);
     expect(running.reopen(taskId)).toBeUndefined();
-    await expect.poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
+    await expect
+      .poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
       .toContain(`resumed-${taskId}`);
   });
 

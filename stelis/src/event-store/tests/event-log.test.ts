@@ -3,26 +3,14 @@ import { z } from "zod";
 import { buildEventRegistry, DEFAULT_STREAM, event, type Envelope } from "../event.js";
 import { EventLog, type EventLogStore } from "../event-log.js";
 import { buildCommandRegistry, command } from "../command.js";
-import type {
-  AppendResult,
-  AppendToStream,
-  NewEventRow,
-  StoredEventRow,
-} from "../event-store.js";
+import type { AppendResult, AppendToStream, NewEventRow, StoredEventRow } from "../event-store.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
 
-const OrderPlaced = event(
-  "OrderPlaced",
-  z.object({ orderId: z.string(), amount: z.number() }),
-);
-const OrderShipped = event(
-  "OrderShipped",
-  z.object({ orderId: z.string(), carrier: z.string() }),
-);
+const OrderPlaced = event("OrderPlaced", z.object({ orderId: z.string(), amount: z.number() }));
+const OrderShipped = event("OrderShipped", z.object({ orderId: z.string(), carrier: z.string() }));
 const registry = buildEventRegistry({ OrderPlaced, OrderShipped });
 
-const UUID_V7 =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // Records appended batches and hands back contiguous positions, mirroring the
 // real store's argument-order guarantee. A batch naming a stream is assigned
@@ -180,9 +168,9 @@ describe("append stamping", () => {
 
 describe("append validation", () => {
   test("throws on an unknown event type", async () => {
-    await expect(
-      log.append({ type: "Nope", payload: {} }, { origin: "cli" }),
-    ).rejects.toThrow(/Unknown event type/);
+    await expect(log.append({ type: "Nope", payload: {} }, { origin: "cli" })).rejects.toThrow(
+      /Unknown event type/,
+    );
     expect(store.rows).toHaveLength(0);
   });
 

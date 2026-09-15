@@ -124,7 +124,10 @@ export class WorkflowRouter {
   // Instances running per workflow name, to weigh against its `maxConcurrent`.
   readonly #liveCount = new Map<string, number>();
   // Triggers held past `maxConcurrent`, in arrival order, per workflow name.
-  readonly #pending = new Map<string, { def: WorkflowDef; trigger: Envelope; record: WorkflowInstance }[]>();
+  readonly #pending = new Map<
+    string,
+    { def: WorkflowDef; trigger: Envelope; record: WorkflowInstance }[]
+  >();
   readonly #running = new Set<Promise<void>>();
   readonly #settled = new Map<string, Settled>();
   readonly #waiters = new Map<string, Set<(settled: Settled | undefined) => void>>();
@@ -254,7 +257,10 @@ export class WorkflowRouter {
    * How the instance ended, once it has; `undefined` when `signal` fires first.
    * Throws {@link UnknownWorkflow} for an id the router has never seen.
    */
-  async awaitInstance(workflowId: string, signal: AbortSignal): Promise<WorkflowOutcome | undefined> {
+  async awaitInstance(
+    workflowId: string,
+    signal: AbortSignal,
+  ): Promise<WorkflowOutcome | undefined> {
     const known = this.#instances.get(workflowId);
     if (known === undefined) throw new UnknownWorkflow(workflowId);
     const now = outcomeOf(known);
@@ -394,7 +400,10 @@ export class WorkflowRouter {
 
   // Spawns now if the workflow is under its cap, otherwise queues the trigger.
   #trigger(def: WorkflowDef, trigger: Envelope): void {
-    if (def.maxConcurrent !== undefined && (this.#liveCount.get(def.name) ?? 0) >= def.maxConcurrent) {
+    if (
+      def.maxConcurrent !== undefined &&
+      (this.#liveCount.get(def.name) ?? 0) >= def.maxConcurrent
+    ) {
       this.#enqueue(def, trigger);
       return;
     }
@@ -488,7 +497,10 @@ export class WorkflowRouter {
   // the router has not been stopped in the meantime.
   #dequeue(def: WorkflowDef): void {
     if (this.#controller === undefined) return;
-    if (def.maxConcurrent !== undefined && (this.#liveCount.get(def.name) ?? 0) >= def.maxConcurrent) {
+    if (
+      def.maxConcurrent !== undefined &&
+      (this.#liveCount.get(def.name) ?? 0) >= def.maxConcurrent
+    ) {
       return;
     }
     const queue = this.#pending.get(def.name);
@@ -507,10 +519,11 @@ export class WorkflowRouter {
     const run = (this.#queues.get(command.type) ?? Promise.resolve())
       .then(() => def.handler(command, this.#base(metadata, live)))
       .then(
-        returned => this.#settle(command, {
-          status: "done",
-          ...(isJsonObject(returned) ? { result: returned } : {}),
-        }),
+        (returned) =>
+          this.#settle(command, {
+            status: "done",
+            ...(isJsonObject(returned) ? { result: returned } : {}),
+          }),
         async (err: unknown) => {
           const why = reason(err);
           this.#warn(`Handler for "${def.trigger.name}" failed: ${why}`);
@@ -650,7 +663,8 @@ export class WorkflowRouter {
 
   #spawned(record: WorkflowInstance): void {
     if (record.triggerEventId === undefined) return;
-    for (const waiter of this.#spawnWaiters.get(record.triggerEventId) ?? []) waiter(copyOf(record));
+    for (const waiter of this.#spawnWaiters.get(record.triggerEventId) ?? [])
+      waiter(copyOf(record));
   }
 
   #ended(record: WorkflowInstance): void {
@@ -709,9 +723,17 @@ function outcomeOf(record: WorkflowInstance): WorkflowOutcome | undefined {
   const base = { workflowId: record.workflowId, name: record.name };
   switch (record.status) {
     case "done":
-      return { ...base, status: "succeeded", ...(record.result === undefined ? {} : { result: record.result }) };
+      return {
+        ...base,
+        status: "succeeded",
+        ...(record.result === undefined ? {} : { result: record.result }),
+      };
     case "failed":
-      return { ...base, status: "failed", ...(record.error === undefined ? {} : { reason: record.error }) };
+      return {
+        ...base,
+        status: "failed",
+        ...(record.error === undefined ? {} : { reason: record.error }),
+      };
     case "abandoned":
       return { ...base, status: "abandoned", reason: "The instance did not survive a restart." };
     default:

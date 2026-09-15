@@ -43,7 +43,9 @@ export function useTimelineOutput(path: string) {
     setState(EMPTY);
 
     const read = async (cursor?: { before: string } | { after: string }): Promise<OutputPage> => {
-      const suffix = cursor ? `${path.includes("?") ? "&" : "?"}${new URLSearchParams(cursor)}` : "";
+      const suffix = cursor
+        ? `${path.includes("?") ? "&" : "?"}${new URLSearchParams(cursor)}`
+        : "";
       const response = await fetch(`${client.url}${path}${suffix}`, { signal: controller.signal });
       const body: unknown = await response.json();
       if (!response.ok) throw new Error(failure(response, body));
@@ -56,8 +58,18 @@ export function useTimelineOutput(path: string) {
         if (oldest === undefined || compareIds(entry.id, oldest) < 0) oldest = entry.id;
       }
       setState((previous) => {
-        if (page.entries.length === 0 && previous.error === undefined && previous.available === page.available) return previous;
-        return { ...previous, entries: [...entries.values()], available: page.available, error: undefined };
+        if (
+          page.entries.length === 0 &&
+          previous.error === undefined &&
+          previous.available === page.available
+        )
+          return previous;
+        return {
+          ...previous,
+          entries: [...entries.values()],
+          available: page.available,
+          error: undefined,
+        };
       });
     };
     const failed = (err: unknown) => {
@@ -90,18 +102,26 @@ export function useTimelineOutput(path: string) {
       if (loadingOlder || oldest === undefined) return;
       loadingOlder = true;
       setState((previous) => ({ ...previous, loading: true }));
-      void read({ before: oldest }).then((page) => {
-        if (controller.signal.aborted) return;
-        merge(page);
-        setState((previous) => ({ ...previous, hasMore: page.hasMore }));
-      }).catch(failed).finally(() => {
-        loadingOlder = false;
-        if (!controller.signal.aborted) setState((previous) => ({ ...previous, loading: false }));
-      });
+      void read({ before: oldest })
+        .then((page) => {
+          if (controller.signal.aborted) return;
+          merge(page);
+          setState((previous) => ({ ...previous, hasMore: page.hasMore }));
+        })
+        .catch(failed)
+        .finally(() => {
+          loadingOlder = false;
+          if (!controller.signal.aborted) setState((previous) => ({ ...previous, loading: false }));
+        });
     };
     void poll();
     const timer = setInterval(() => void poll(), 1_000);
-    return () => { controller.abort(); clearInterval(timer); clearTimeout(catchUpTimer); older.current = () => {}; };
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      clearTimeout(catchUpTimer);
+      older.current = () => {};
+    };
   }, [client, path]);
 
   return { ...state, loadOlder: () => older.current() };

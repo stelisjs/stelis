@@ -248,10 +248,7 @@ export interface ResolvedUiEntrypoint {
  * An entrypoint that does not resolve is reported rather than thrown: one broken
  * UI entry must not stop `stelis start`.
  */
-export function resolveUiEntrypoint(
-  entrypoint: string,
-  projectRoot: string,
-): ResolvedUiEntrypoint {
+export function resolveUiEntrypoint(entrypoint: string, projectRoot: string): ResolvedUiEntrypoint {
   const appName = appNameOf(entrypoint);
   const isPath = entrypoint.startsWith(".") || isAbsolute(entrypoint);
   const root = isPath

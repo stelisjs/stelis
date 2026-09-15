@@ -45,11 +45,7 @@ export function isTerminal(status: TaskStatus): status is "succeeded" | "failed"
 // total: events for unknown tasks or invalid transitions are ignored (routed to
 // `warn`) and non-lifecycle events pass through untouched, so a full replay
 // never throws.
-export function foldTask(
-  state: TaskMap,
-  event: Envelope,
-  warn: WarningHook = noop,
-): TaskMap {
+export function foldTask(state: TaskMap, event: Envelope, warn: WarningHook = noop): TaskMap {
   if (TaskDispatched.is(event)) {
     const { taskId } = event.payload;
     if (state.has(taskId)) {
@@ -71,9 +67,7 @@ export function foldTask(
   if (TaskClaimed.is(event)) {
     return transition(state, event, event.payload.taskId, warn, (task) => {
       if (task.status !== "pending") {
-        warn(
-          `Ignoring ${event.type} for task "${task.taskId}": not pending (${task.status}).`,
-        );
+        warn(`Ignoring ${event.type} for task "${task.taskId}": not pending (${task.status}).`);
         return task;
       }
       return { ...task, status: "running", claimedBy: event.origin };
@@ -116,9 +110,7 @@ function transition(
     return state;
   }
   if (isTerminal(task.status)) {
-    warn(
-      `Ignoring ${event.type} for already-terminal task "${taskId}" (${task.status}).`,
-    );
+    warn(`Ignoring ${event.type} for already-terminal task "${taskId}" (${task.status}).`);
     return state;
   }
   const next = update(task);

@@ -19,7 +19,13 @@ afterEach(async () => {
   delete process.env.STELIS_TASK_ID;
 });
 
-const message = { messageId: "m2", chatId: "c1", from: "user" as const, content: "next?", at: "2026-01-01T00:00:00.000Z" };
+const message = {
+  messageId: "m2",
+  chatId: "c1",
+  from: "user" as const,
+  content: "next?",
+  at: "2026-01-01T00:00:00.000Z",
+};
 
 describe("stelis say", () => {
   test("posts the message for the session named in the environment", async () => {
@@ -34,7 +40,11 @@ describe("stelis say", () => {
   });
 
   test("--wait re-enters on pending until the user's next message, and prints it", async () => {
-    stub.reply({ status: 200, body: { messageId: "m1" } }, { status: 200, body: { pending: true } }, { status: 200, body: { message } });
+    stub.reply(
+      { status: 200, body: { messageId: "m1" } },
+      { status: 200, body: { pending: true } },
+      { status: 200, body: { message } },
+    );
 
     await say("hello", { chat: "c1", task: "s1", wait: true, server: stub.url });
 
@@ -47,7 +57,10 @@ describe("stelis say", () => {
   });
 
   test("--wait alone only waits", async () => {
-    stub.reply({ status: 200, body: { message: { ...message, author: { id: "u1", name: "Ann" } } } });
+    stub.reply({
+      status: 200,
+      body: { message: { ...message, author: { id: "u1", name: "Ann" } } },
+    });
     await say(undefined, { chat: "c1", task: "s1", wait: true, server: stub.url });
     expect(stub.requests).toEqual(["GET /api/chats/c1/wait?from=user&taskId=s1"]);
     expect(logged).toEqual(["Ann: next?"]);
@@ -55,8 +68,12 @@ describe("stelis say", () => {
 
   test("refuses to run without a chat, a session, or anything to do", async () => {
     await expect(say("x", { task: "s1", server: stub.url })).rejects.toThrow(/needs the chat/);
-    await expect(say("x", { chat: "c1", server: stub.url })).rejects.toThrow(/speaks for a session/);
-    await expect(say(undefined, { chat: "c1", task: "s1", server: stub.url })).rejects.toThrow(/Nothing to say/);
+    await expect(say("x", { chat: "c1", server: stub.url })).rejects.toThrow(
+      /speaks for a session/,
+    );
+    await expect(say(undefined, { chat: "c1", task: "s1", server: stub.url })).rejects.toThrow(
+      /Nothing to say/,
+    );
     expect(stub.requests).toEqual([]);
   });
 
@@ -71,7 +88,12 @@ describe("stelis say", () => {
 describe("stelis run", () => {
   test("sends the tool with its input and prints the workflow id", async () => {
     stub.reply({ status: 202, body: { commandId: "cmd-1", workflowId: "wf-1" } });
-    await run("rebaseFlow", { input: '{"branch":"main"}', chat: "c1", task: "s1", server: stub.url });
+    await run("rebaseFlow", {
+      input: '{"branch":"main"}',
+      chat: "c1",
+      task: "s1",
+      server: stub.url,
+    });
     expect(stub.requests).toEqual(["POST /api/chats/c1/tools"]);
     expect(logged).toEqual(["wf-1"]);
   });
@@ -87,13 +109,15 @@ describe("stelis run", () => {
         },
       },
     });
-    await expect(run("rebaseFlow", { input: "{}", chat: "c1", task: "s1", server: stub.url })).rejects.toThrow(
-      /rebaseFlow" is invalid\.\n  branch: Invalid input: expected string/,
-    );
+    await expect(
+      run("rebaseFlow", { input: "{}", chat: "c1", task: "s1", server: stub.url }),
+    ).rejects.toThrow(/rebaseFlow" is invalid\.\n  branch: Invalid input: expected string/);
   });
 
   test("needs a workflow name and a session", async () => {
     await expect(run(undefined, { server: stub.url })).rejects.toThrow(/Usage/);
-    await expect(run("rebaseFlow", { server: stub.url })).rejects.toThrow(/STELIS_CHAT_ID and STELIS_TASK_ID/);
+    await expect(run("rebaseFlow", { server: stub.url })).rejects.toThrow(
+      /STELIS_CHAT_ID and STELIS_TASK_ID/,
+    );
   });
 });

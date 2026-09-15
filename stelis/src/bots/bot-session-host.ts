@@ -16,7 +16,13 @@ import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
 import { loadNodePty, PtyError, PtyTerminal } from "../runs/pty-terminal.js";
 import { spawnEnv } from "../runs/spawn-env.js";
 import type { SessionHealth } from "../runs/terminal.js";
-import { botOrigin, renderBotPrompt, type BotDef, type BotSession, type ChatMessage } from "./bot.js";
+import {
+  botOrigin,
+  renderBotPrompt,
+  type BotDef,
+  type BotSession,
+  type ChatMessage,
+} from "./bot.js";
 
 // The lifecycle facts a session leaves behind. The host does not append them
 // itself: what they mean on the log belongs to whoever composed it.
@@ -371,7 +377,9 @@ export class BotSessionHost {
   #start(chat: ChatRuntime, messages: ChatMessage[]): void {
     const message = messages[messages.length - 1]!;
     if (!this.#started || this.#stopping || this.#pty === undefined) {
-      this.#warn(`Chat "${chat.chatId}": message ${message.messageId} arrived with no host to run it.`);
+      this.#warn(
+        `Chat "${chat.chatId}": message ${message.messageId} arrived with no host to run it.`,
+      );
       return;
     }
     const state = this.#options.chats.get(chat.chatId);
@@ -390,7 +398,10 @@ export class BotSessionHost {
       bot,
       terminal: new PtyTerminal({ label: taskId, warn: this.#warn }),
       health: { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "running" },
-      cwd: bot.cwd === undefined ? this.#options.projectRoot : resolve(this.#options.projectRoot, bot.cwd),
+      cwd:
+        bot.cwd === undefined
+          ? this.#options.projectRoot
+          : resolve(this.#options.projectRoot, bot.cwd),
       lastMessageId: message.messageId,
     };
     chat.running = session;

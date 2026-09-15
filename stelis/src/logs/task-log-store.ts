@@ -146,7 +146,10 @@ export class TaskLogStore {
       conditions.push(`task_id = any($${params.length}::text[])`);
     }
     const result = await this.#pool.query<{
-      id: string; task_id: string; chunk: string; created_at: Date;
+      id: string;
+      task_id: string;
+      chunk: string;
+      created_at: Date;
     }>(
       `select id, task_id, chunk, created_at from ${this.#table}
        ${conditions.length ? `where ${conditions.join(" and ")}` : ""}
@@ -156,7 +159,10 @@ export class TaskLogStore {
     );
     return {
       entries: result.rows.slice(0, ENTRY_LIMIT).map((row) => ({
-        id: row.id, taskId: row.task_id, chunk: row.chunk, recordedAt: row.created_at,
+        id: row.id,
+        taskId: row.task_id,
+        chunk: row.chunk,
+        recordedAt: row.created_at,
       })),
       hasMore: result.rows.length > ENTRY_LIMIT,
     };

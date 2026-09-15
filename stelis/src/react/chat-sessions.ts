@@ -18,7 +18,9 @@ export interface ChatSession {
 /** Discover terminals from the shared event stream, including completed workflow steps. */
 export function useChatSessions(chatId?: string): readonly ChatSession[] {
   const client = useStelisClient();
-  const [snapshot, setSnapshot] = useState<{ chatId?: string; sessions: ChatSession[] }>({ sessions: [] });
+  const [snapshot, setSnapshot] = useState<{ chatId?: string; sessions: ChatSession[] }>({
+    sessions: [],
+  });
   useEffect(() => {
     let folded = 0;
     const sessions = new Map<string, ChatSession>();
@@ -29,18 +31,29 @@ export function useChatSessions(chatId?: string): readonly ChatSession[] {
       let changed = false;
       for (; folded < events.length; folded++) {
         const event = events[folded]!;
-        if (event.kind !== "event" || event.correlationId !== chatId || !TaskDispatched.is(event)) continue;
+        if (event.kind !== "event" || event.correlationId !== chatId || !TaskDispatched.is(event))
+          continue;
         const { taskId, taskType, input } = event.payload;
-        if (sessions.has(taskId) || (taskType !== BOT_SESSION_TASK_TYPE && event.workflowId === undefined)) continue;
+        if (
+          sessions.has(taskId) ||
+          (taskType !== BOT_SESSION_TASK_TYPE && event.workflowId === undefined)
+        )
+          continue;
         let step: number | undefined;
         if (taskType === WORKFLOW_STEP_TASK_TYPE && event.workflowId !== undefined) {
           step = (steps.get(event.workflowId) ?? 0) + 1;
           steps.set(event.workflowId, step);
         }
         sessions.set(taskId, {
-          taskId, workflowId: event.workflowId, step,
-          workflow: event.workflowId === undefined ? undefined :
-            typeof input.workflow === "string" ? input.workflow : workflowNameFromOrigin(event.origin) ?? taskType,
+          taskId,
+          workflowId: event.workflowId,
+          step,
+          workflow:
+            event.workflowId === undefined
+              ? undefined
+              : typeof input.workflow === "string"
+                ? input.workflow
+                : (workflowNameFromOrigin(event.origin) ?? taskType),
           command: typeof input.command === "string" ? input.command : undefined,
           cwd: typeof input.cwd === "string" ? input.cwd : undefined,
           reopen: input.reopen === true,

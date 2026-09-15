@@ -7,7 +7,8 @@ const claude =
   "claude --model sonnet --mcp-config .mcp.json --strict-mcp-config " +
   '--allowedTools "Read,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json';
 
-const said = (messages: readonly ChatMessage[]) => messages.map(message => message.content).join("\n\n");
+const said = (messages: readonly ChatMessage[]) =>
+  messages.map((message) => message.content).join("\n\n");
 
 export const notes = defineBot({
   name: "notes",

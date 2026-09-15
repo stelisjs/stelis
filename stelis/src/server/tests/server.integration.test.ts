@@ -2,11 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vit
 import { Pool } from "pg";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
-import {
-  buildCommandRegistry,
-  command,
-  type CommandOutcome,
-} from "../../event-store/command.js";
+import { buildCommandRegistry, command, type CommandOutcome } from "../../event-store/command.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { WorkflowRouter, type WorkflowInstance } from "../../tasks/workflow-router.js";
@@ -14,12 +10,7 @@ import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
 import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskLogStore } from "../../logs/task-log-store.js";
 import { createStelisServer, type CronSchedules, type StelisServer } from "../server.js";
-import {
-  stelisEvents,
-  TaskClaimed,
-  TaskDispatched,
-  TaskSucceeded,
-} from "../../stelisEvents.js";
+import { stelisEvents, TaskClaimed, TaskDispatched, TaskSucceeded } from "../../stelisEvents.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { SSE_CAUGHT_UP } from "../../client/sse.js";
@@ -489,10 +480,7 @@ describe("POST /api/events", () => {
       expect([started.position, counted.position]).toEqual([1, 2]);
       expect(counted.payload.n).toBe(7);
       expect(started.timestamp).toBeInstanceOf(Date);
-      expect((await history()).map((e) => e.origin)).toEqual([
-        "script:sync.ts",
-        "script:sync.ts",
-      ]);
+      expect((await history()).map((e) => e.origin)).toEqual(["script:sync.ts", "script:sync.ts"]);
     });
 
     test("reaches the live stream in the order it was appended", async () => {
@@ -528,7 +516,11 @@ describe("POST /api/commands", () => {
 
     await expect
       .poll(async () => (await history()).find((e) => e.type === "Counted"))
-      .toMatchObject({ payload: { n: 5 }, causationId: sent.id, correlationId: sent.correlationId });
+      .toMatchObject({
+        payload: { n: 5 },
+        causationId: sent.id,
+        correlationId: sent.correlationId,
+      });
     // The workflow records its end after the event, so wait for it before reading.
     await expect
       .poll(async () => (await history()).some((e) => e.type === "stelis.WorkflowSucceeded"))
@@ -627,9 +619,7 @@ describe("GET /api/events", () => {
   test("?kinds= selects commands, and refuses anything else", async () => {
     await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
     // The workflow emits a count and then records its end, so two events follow.
-    await expect
-      .poll(async () => (await history()).length)
-      .toBe(2);
+    await expect.poll(async () => (await history()).length).toBe(2);
 
     const only = await fetch(`${base}/api/events?kinds=command`);
     expect(((await only.json()) as { events: Envelope[] }).events.map((e) => e.type)).toEqual([
@@ -666,11 +656,7 @@ describe("GET /api/events", () => {
 
   test("a payload filter and a type filter compose", async () => {
     await log.append(
-      [
-        Keyed.create({ key: "o/r#1" }),
-        Keyed.create({ key: "o/r#2" }),
-        Counted.create({ n: 1 }),
-      ],
+      [Keyed.create({ key: "o/r#1" }), Keyed.create({ key: "o/r#2" }), Counted.create({ n: 1 })],
       { origin: "cli" },
     );
 
@@ -745,19 +731,21 @@ describe("GET /api/tasks/:id", () => {
   });
 
   test("shows the claim origin and, once finished, the outcome payload", async () => {
-    await log.append(
-      TaskDispatched.create({ taskId: "t-2", taskType: "groom", input: {} }),
-      { origin: "server", taskId: "t-2", correlationId: "corr-2" },
-    );
+    await log.append(TaskDispatched.create({ taskId: "t-2", taskType: "groom", input: {} }), {
+      origin: "server",
+      taskId: "t-2",
+      correlationId: "corr-2",
+    });
     await log.append(TaskClaimed.create({ taskId: "t-2" }), {
       origin: "session:t-2",
       taskId: "t-2",
       correlationId: "corr-2",
     });
-    await log.append(
-      TaskSucceeded.create({ taskId: "t-2", data: { branch: "feature/x" } }),
-      { origin: "server", taskId: "t-2", correlationId: "corr-2" },
-    );
+    await log.append(TaskSucceeded.create({ taskId: "t-2", data: { branch: "feature/x" } }), {
+      origin: "server",
+      taskId: "t-2",
+      correlationId: "corr-2",
+    });
     await terminal("t-2");
 
     const res = await fetch(`${base}/api/tasks/t-2`);
@@ -824,10 +812,22 @@ describe("GET /api/tasks/:id/logs", () => {
     await taskLogs.append("t-1", ["first"]);
     await taskLogs.append("t-10", ["other"]);
     const response = await fetch(`${loggedBase}/api/logs/entries?task=t-1`);
-    const page = await response.json() as { entries: { id: string; recordedAt: string; taskId: string }[] };
+    const page = (await response.json()) as {
+      entries: { id: string; recordedAt: string; taskId: string }[];
+    };
     expect(page.entries).toHaveLength(1);
-    expect(page.entries[0]).toMatchObject({ id: expect.any(String), recordedAt: expect.any(String), taskId: "t-1" });
-    for (const query of ["before=-1", "after=1.5", "before=1&after=2", "before=9223372036854775808", "before=1&before=2"]) {
+    expect(page.entries[0]).toMatchObject({
+      id: expect.any(String),
+      recordedAt: expect.any(String),
+      taskId: "t-1",
+    });
+    for (const query of [
+      "before=-1",
+      "after=1.5",
+      "before=1&after=2",
+      "before=9223372036854775808",
+      "before=1&before=2",
+    ]) {
       expect((await fetch(`${loggedBase}/api/logs/entries?${query}`)).status).toBe(400);
     }
     const unavailable = await fetch(`${base}/api/logs/entries`);
@@ -871,9 +871,7 @@ describe("GET /api/events/stream", () => {
   test("carries commands only when ?kinds= asks for them", async () => {
     await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
     // A count, then the workflow's own recorded end.
-    await expect
-      .poll(async () => (await history()).length)
-      .toBe(2);
+    await expect.poll(async () => (await history()).length).toBe(2);
 
     const controller = new AbortController();
     openStreams.push(controller);
@@ -1057,7 +1055,12 @@ describe("/api/crons", () => {
     triggered = [];
     const crons: CronSchedules = {
       schedules: () => [
-        { taskType: "tick", cron: "*/5 * * * *", script: "scripts/tick.ts", nextAt: 1_754_000_000_000 },
+        {
+          taskType: "tick",
+          cron: "*/5 * * * *",
+          script: "scripts/tick.ts",
+          nextAt: 1_754_000_000_000,
+        },
       ],
       trigger: async (taskType) => {
         triggered.push(taskType);

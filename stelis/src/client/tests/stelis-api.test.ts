@@ -116,7 +116,10 @@ describe("send", () => {
       }),
     );
 
-    const outcome = await send({ kind: "command", type: "Summarize", payload: {} }, { await: true });
+    const outcome = await send(
+      { kind: "command", type: "Summarize", payload: {} },
+      { await: true },
+    );
 
     expect(calls[0]!.url).toBe("http://stelis.test/api/commands?await=1");
     expect(outcome.status).toBe("done");
@@ -202,7 +205,11 @@ describe("emit", () => {
     const issues = [{ code: "invalid_type", path: ["n"], message: "Expected number" }];
     stubFetch(() =>
       json(400, {
-        error: { code: "invalid_payload", message: 'Invalid payload for event "Tick".', details: issues },
+        error: {
+          code: "invalid_payload",
+          message: 'Invalid payload for event "Tick".',
+          details: issues,
+        },
       }),
     );
 

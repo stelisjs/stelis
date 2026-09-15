@@ -18,10 +18,7 @@ export interface PendingCommand<Payload = unknown> {
 
 export type Pending<Payload = unknown> = PendingEvent<Payload> | PendingCommand<Payload>;
 
-export interface CommandDef<
-  Name extends string = string,
-  Schema extends z.ZodType = z.ZodType,
-> {
+export interface CommandDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {
   readonly kind: "command";
   readonly name: Name;
   readonly schema: Schema;
@@ -66,9 +63,7 @@ export function isCommandDef(value: unknown): value is CommandDef {
   );
 }
 
-export function buildCommandRegistry(
-  commands: Record<string, CommandDef>,
-): CommandRegistry {
+export function buildCommandRegistry(commands: Record<string, CommandDef>): CommandRegistry {
   const registry: CommandRegistry = new Map();
   const exportedAs = new Map<string, string>();
   for (const [key, def] of Object.entries(commands)) {

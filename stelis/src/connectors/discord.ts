@@ -7,10 +7,7 @@ import {
   type ConnectorStartContext,
   type ConnectorTriggerDef,
 } from "./connector.js";
-import {
-  ConnectorIngestion,
-  type ConnectorBoundary,
-} from "./ingestion.js";
+import { ConnectorIngestion, type ConnectorBoundary } from "./ingestion.js";
 
 const DISCORD_TEXT_LIMIT = 2_000;
 const HISTORY_PAGE_SIZE = 100;
@@ -192,8 +189,10 @@ class DiscordConnection implements DiscordConnector {
   #stopping = false;
 
   constructor(options: DiscordConnectorOptions) {
-    if (options.id.trim().length === 0) throw new TypeError("Discord connector id cannot be empty.");
-    if (typeof options.token !== "function") throw new TypeError("Discord connector token must be a function.");
+    if (options.id.trim().length === 0)
+      throw new TypeError("Discord connector id cannot be empty.");
+    if (typeof options.token !== "function")
+      throw new TypeError("Discord connector token must be a function.");
     this.id = options.id;
     this.#token = options.token;
     this.#transportFactory = options.transport ?? (() => new DiscordJsTransport());
@@ -283,7 +282,9 @@ class DiscordConnection implements DiscordConnector {
       throw new Error(`Discord connector "${this.id}" token callback returned an empty token.`);
     }
 
-    const guildMessages = this.#subscriptions.some(({ definition }) => definition.kind === "channel");
+    const guildMessages = this.#subscriptions.some(
+      ({ definition }) => definition.kind === "channel",
+    );
     const directMessages = this.#subscriptions.some(({ definition }) => definition.kind === "dm");
     this.#transport = this.#transportFactory();
     await this.#transport.connect({
@@ -400,7 +401,10 @@ class DiscordConnection implements DiscordConnector {
         continue;
       }
 
-      const conversations = await this.#ingestion!.conversations(this.id, subscription.definition.id);
+      const conversations = await this.#ingestion!.conversations(
+        this.id,
+        subscription.definition.id,
+      );
       for (const [channelId, userId] of conversations) {
         preparations.push(this.#prepareChannel({ subscription, channelId, userId }));
       }
@@ -549,10 +553,7 @@ class DiscordConnection implements DiscordConnector {
           channelId: message.channelId,
           discoveryBoundary: { ...boundaryOf(message), includeMessage: true },
         };
-        this.#tracked.set(
-          trackedKey(subscription.definition.id, message.channelId),
-          channel,
-        );
+        this.#tracked.set(trackedKey(subscription.definition.id, message.channelId), channel);
       }
       if (subscription.definition.catchUp && channel !== undefined) {
         const key = trackedKey(subscription.definition.id, message.channelId);
@@ -644,11 +645,7 @@ class DiscordConnection implements DiscordConnector {
       });
       succeeded = true;
     } catch (error) {
-      this.#channelError(
-        state.channel.subscription.definition.id,
-        state.channel.channelId,
-        error,
-      );
+      this.#channelError(state.channel.subscription.definition.id, state.channel.channelId, error);
     } finally {
       state.running = undefined;
     }
@@ -695,12 +692,7 @@ class DiscordConnection implements DiscordConnector {
 
   async #reconcile(channel: TrackedChannel): Promise<void> {
     const definition = channel.subscription.definition;
-    this.#diagnostic(
-      "catching-up",
-      "Scanning Discord history.",
-      definition.id,
-      channel.channelId,
-    );
+    this.#diagnostic("catching-up", "Scanning Discord history.", definition.id, channel.channelId);
     await this.#persistConversation(channel);
     await this.#ensureInitialized(channel);
     await this.#retry(async () => await this.#transport!.assertHistoryReadable(channel.channelId));
@@ -729,12 +721,7 @@ class DiscordConnection implements DiscordConnector {
       before = oldest.messageId;
     }
     if (this.#stopping) return;
-    await this.#ingestion!.advanceCheckpoint(
-      this.id,
-      definition.id,
-      channel.channelId,
-      upper,
-    );
+    await this.#ingestion!.advanceCheckpoint(this.id, definition.id, channel.channelId, upper);
   }
 
   async #ensureInitialized(channel: TrackedChannel): Promise<void> {
@@ -743,8 +730,10 @@ class DiscordConnection implements DiscordConnector {
     if (position.initialized !== undefined) return;
     const boundary =
       definition.startFrom === "now"
-        ? channel.discoveryBoundary ??
-          (await this.#retry(async () => await this.#transport!.currentBoundary(channel.channelId)))
+        ? (channel.discoveryBoundary ??
+          (await this.#retry(
+            async () => await this.#transport!.currentBoundary(channel.channelId),
+          )))
         : { timestamp: definition.startFrom };
     await this.#ingestion!.initialize(this.id, definition.id, channel.channelId, boundary);
   }
@@ -763,7 +752,11 @@ class DiscordConnection implements DiscordConnector {
     throw last;
   }
 
-  #channelError(subscriptionId: string | undefined, channelId: string | undefined, error: unknown): void {
+  #channelError(
+    subscriptionId: string | undefined,
+    channelId: string | undefined,
+    error: unknown,
+  ): void {
     this.#diagnostic("channel-error", reason(error), subscriptionId, channelId, "error");
   }
 
@@ -801,7 +794,8 @@ function uniqueIds(values: readonly string[], label: string): string[] {
     if (!/^\d+$/.test(id)) throw new TypeError(`Discord ${label} accepts IDs, not names.`);
     return id;
   });
-  if (new Set(ids).size !== ids.length) throw new TypeError(`Discord ${label} contains a duplicate ID.`);
+  if (new Set(ids).size !== ids.length)
+    throw new TypeError(`Discord ${label} contains a duplicate ID.`);
   return ids.sort();
 }
 
@@ -821,7 +815,9 @@ function startFrom(value: "now" | string | undefined): "now" | string {
 
 function validateContent(content: string): void {
   if (typeof content !== "string" || content.length < 1 || content.length > DISCORD_TEXT_LIMIT) {
-    throw new RangeError(`Discord message content must contain 1 to ${DISCORD_TEXT_LIMIT} characters.`);
+    throw new RangeError(
+      `Discord message content must contain 1 to ${DISCORD_TEXT_LIMIT} characters.`,
+    );
   }
 }
 
@@ -861,7 +857,10 @@ function isAfter(message: DiscordRawMessage, boundary: ConnectorBoundary): boole
 function isAtOrBefore(message: DiscordRawMessage, boundary: ConnectorBoundary): boolean {
   const time = Date.parse(message.timestamp) - Date.parse(boundary.timestamp);
   if (time !== 0) return time < 0;
-  return boundary.messageId === undefined || compareSnowflakes(message.messageId, boundary.messageId) <= 0;
+  return (
+    boundary.messageId === undefined ||
+    compareSnowflakes(message.messageId, boundary.messageId) <= 0
+  );
 }
 
 function compareNewestFirst(a: DiscordRawMessage, b: DiscordRawMessage): number {
@@ -881,7 +880,9 @@ function compareSnowflakes(a: string, b: string): number {
 
 function isPermissionError(error: unknown): boolean {
   const code = (error as { code?: unknown } | undefined)?.code;
-  return code === 50_001 || code === 50_013 || code === "MissingAccess" || code === "MissingPermissions";
+  return (
+    code === 50_001 || code === 50_013 || code === "MissingAccess" || code === "MissingPermissions"
+  );
 }
 
 function reason(error: unknown): string {
@@ -957,7 +958,10 @@ export class DiscordJsTransport implements DiscordTransport {
     this.#module = discord;
     const intents = [discord.GatewayIntentBits.Guilds!];
     if (options.guildMessages) {
-      intents.push(discord.GatewayIntentBits.GuildMessages!, discord.GatewayIntentBits.MessageContent!);
+      intents.push(
+        discord.GatewayIntentBits.GuildMessages!,
+        discord.GatewayIntentBits.MessageContent!,
+      );
     }
     if (options.directMessages) intents.push(discord.GatewayIntentBits.DirectMessages!);
     const partials = options.directMessages ? [discord.Partials.Channel!] : [];
@@ -1013,13 +1017,17 @@ export class DiscordJsTransport implements DiscordTransport {
     const channel = await this.#textChannel(channelId);
     const record = channel as Record<string, unknown>;
     if (typeof record["permissionsFor"] !== "function") return;
-    const permissions = (record["permissionsFor"] as (
-      this: unknown,
-      user: unknown,
-    ) => { has(flags: bigint[]): boolean } | null).call(channel, this.#client!.user);
+    const permissions = (
+      record["permissionsFor"] as (
+        this: unknown,
+        user: unknown,
+      ) => { has(flags: bigint[]): boolean } | null
+    ).call(channel, this.#client!.user);
     const flags = this.#module!.PermissionsBitField.Flags;
     if (permissions === null || !permissions.has([flags.ViewChannel!, flags.ReadMessageHistory!])) {
-      const error = new Error(`Discord channel "${channelId}" is missing View Channel or Read Message History permission.`) as Error & { code: number };
+      const error = new Error(
+        `Discord channel "${channelId}" is missing View Channel or Read Message History permission.`,
+      ) as Error & { code: number };
       error.code = 50_013;
       throw error;
     }
@@ -1034,10 +1042,11 @@ export class DiscordJsTransport implements DiscordTransport {
 
   async resolveDirectMessageChannel(userId: string): Promise<string> {
     const user = (await this.#client!.users.fetch(userId)) as Record<string, unknown>;
-    if (typeof user["createDM"] !== "function") throw new Error(`Discord user "${userId}" cannot receive DMs.`);
-    const channel = (await (user["createDM"] as (
-      this: unknown,
-    ) => Promise<unknown>).call(user)) as Record<string, unknown>;
+    if (typeof user["createDM"] !== "function")
+      throw new Error(`Discord user "${userId}" cannot receive DMs.`);
+    const channel = (await (user["createDM"] as (this: unknown) => Promise<unknown>).call(
+      user,
+    )) as Record<string, unknown>;
     return String(channel["id"]);
   }
 
@@ -1091,12 +1100,12 @@ async function loadDiscordJs(): Promise<DiscordJsModule> {
 
 async function fetchCollection(channel: unknown, query: unknown): Promise<unknown[]> {
   const messages = (channel as Record<string, unknown>)["messages"] as Record<string, unknown>;
-  if (typeof messages?.["fetch"] !== "function") throw new Error("Discord channel has no message history.");
-  const collection = await (messages["fetch"] as (
-    this: unknown,
-    query: unknown,
-  ) => Promise<unknown>).call(messages, query);
-  return [...((collection as { values(): IterableIterator<unknown> }).values())];
+  if (typeof messages?.["fetch"] !== "function")
+    throw new Error("Discord channel has no message history.");
+  const collection = await (
+    messages["fetch"] as (this: unknown, query: unknown) => Promise<unknown>
+  ).call(messages, query);
+  return [...(collection as { values(): IterableIterator<unknown> }).values()];
 }
 
 async function sendToChannel(channel: unknown, body: unknown): Promise<unknown> {
@@ -1137,20 +1146,21 @@ function toRawMessage(value: unknown): DiscordRawMessage {
             channelId: String(reference["channelId"] ?? message["channelId"]),
             guildId: reference["guildId"] == null ? undefined : String(reference["guildId"]),
           },
-    attachments: attachments === undefined
-      ? []
-      : [...attachments.values()].map((entry) => {
-          const attachment = entry as Record<string, unknown>;
-          return {
-            id: String(attachment["id"]),
-            name: String(attachment["name"]),
-            size: Number(attachment["size"]),
-            url: String(attachment["url"]),
-            contentType: optionalString(attachment["contentType"]),
-            width: optionalNumber(attachment["width"]),
-            height: optionalNumber(attachment["height"]),
-          };
-        }),
+    attachments:
+      attachments === undefined
+        ? []
+        : [...attachments.values()].map((entry) => {
+            const attachment = entry as Record<string, unknown>;
+            return {
+              id: String(attachment["id"]),
+              name: String(attachment["name"]),
+              size: Number(attachment["size"]),
+              url: String(attachment["url"]),
+              contentType: optionalString(attachment["contentType"]),
+              width: optionalNumber(attachment["width"]),
+              height: optionalNumber(attachment["height"]),
+            };
+          }),
     isDirectMessage: message["guildId"] == null,
     authorIsBot: author["bot"] === true,
     webhookId: optionalString(message["webhookId"]),

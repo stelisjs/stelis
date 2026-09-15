@@ -5,7 +5,10 @@ import type { SessionHealth } from "../../runs/terminal.js";
 import type { SessionTerminals } from "../server.js";
 import { combineTerminals } from "../terminal-mux.js";
 
-function stubHost(taskIds: string[], taskType: string): SessionTerminals & {
+function stubHost(
+  taskIds: string[],
+  taskType: string,
+): SessionTerminals & {
   inputs: string[];
 } {
   const inputs: string[] = [];

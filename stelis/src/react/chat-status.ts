@@ -25,12 +25,16 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(`Could not read chat status: ${response.status}`);
-        const snapshot = await response.json() as {
-          waitingForMessage?: boolean; running?: string; queuedMessageIds?: string[];
+        const snapshot = (await response.json()) as {
+          waitingForMessage?: boolean;
+          running?: string;
+          queuedMessageIds?: string[];
         };
         if (!controller.signal.aborted) {
           setWaiting({
-            chatId, value: snapshot.waitingForMessage === true, taskId: snapshot.running,
+            chatId,
+            value: snapshot.waitingForMessage === true,
+            taskId: snapshot.running,
             queued: snapshot.queuedMessageIds ?? [],
           });
         }
@@ -41,12 +45,16 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
       }
     };
     void load();
-    return () => { controller.abort(); clearTimeout(timer); };
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [client, chatId, running]);
   const listening = running && waiting?.chatId === chatId && waiting?.value === true;
   const awaitingReply = listening || questions.size > 0;
   const waitingTaskIds = new Set(questions);
-  if (awaitingReply && waiting?.chatId === chatId && waiting?.taskId) waitingTaskIds.add(waiting.taskId);
+  if (awaitingReply && waiting?.chatId === chatId && waiting?.taskId)
+    waitingTaskIds.add(waiting.taskId);
   const queued: ReadonlySet<string> = new Set(
     running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : [],
   );

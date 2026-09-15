@@ -35,7 +35,8 @@ export function parseFlags(tokens: readonly string[]): ParsedFlags {
     // `--name value`, unless the next token is a flag of its own, since swallowing it
     // would answer the wrong question or filter on the wrong field.
     const next = tokens[index + 1];
-    const value = inlineValue ?? (next !== undefined && !next.startsWith("--") ? tokens[++index] : undefined);
+    const value =
+      inlineValue ?? (next !== undefined && !next.startsWith("--") ? tokens[++index] : undefined);
     if (value === undefined) {
       throw new CliError(
         `Flag "--${name}" needs a value: --${name} <value>, ` +

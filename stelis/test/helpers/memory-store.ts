@@ -42,10 +42,8 @@ export class MemoryStore implements EventLogStore {
       if (types && !types.has(row.type)) continue;
       if (kinds && !kinds.has(row.kind)) continue;
       if (options.streamId !== undefined && row.streamId !== options.streamId) continue;
-      if (
-        options.streamIdPrefix !== undefined &&
-        !row.streamId.startsWith(options.streamIdPrefix)
-      ) continue;
+      if (options.streamIdPrefix !== undefined && !row.streamId.startsWith(options.streamIdPrefix))
+        continue;
       yield row;
     }
   }
@@ -53,5 +51,4 @@ export class MemoryStore implements EventLogStore {
 
 // Lets events fanned out by `append` drain into asynchronous consumers (a live
 // subscription, a board's live tail) before assertions.
-export const tick = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, 0));
+export const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));

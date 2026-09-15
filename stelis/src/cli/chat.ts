@@ -20,7 +20,8 @@ export interface ChatsOptions {
 
 const USAGE = "stelis chat <bot> [--chat <id>] [--stop]";
 
-type WaitResult = { message: ChatMessage } | { status: "idle" | "running"; running?: string } | { pending: true };
+type WaitResult =
+  { message: ChatMessage } | { status: "idle" | "running"; running?: string } | { pending: true };
 
 export async function chat(bot: string | undefined, options: ChatOptions = {}): Promise<void> {
   const baseUrl = await resolveBaseUrl(options.server);
@@ -32,7 +33,11 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
       `/api/chats/${encodeURIComponent(options.chat)}/stop`,
       { method: "POST" },
     );
-    console.log(stopped?.stopped ? `stopped the running session of ${options.chat}` : `${options.chat} has no running session`);
+    console.log(
+      stopped?.stopped
+        ? `stopped the running session of ${options.chat}`
+        : `${options.chat} has no running session`,
+    );
     return;
   }
 
@@ -47,7 +52,9 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
     );
     if (opened === undefined) throw new CliError("The server opened the chat without an id.");
     chatId = opened.chatId;
-    console.log(`chat ${chatId} with ${name}. Continue it later with \`stelis chat ${name} --chat ${chatId}\`.`);
+    console.log(
+      `chat ${chatId} with ${name}. Continue it later with \`stelis chat ${name} --chat ${chatId}\`.`,
+    );
   }
 
   const summary = await request<ChatSummary>(baseUrl, `/api/chats/${encodeURIComponent(chatId)}`);
@@ -64,7 +71,12 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
   stdin.on("close", () => controller.abort());
   process.once("SIGINT", () => controller.abort());
 
-  const follow = followChat(baseUrl, chatId, { ...summary, lastMessageId: lastPrinted }, controller.signal);
+  const follow = followChat(
+    baseUrl,
+    chatId,
+    { ...summary, lastMessageId: lastPrinted },
+    controller.signal,
+  );
   for await (const line of stdin) {
     if (controller.signal.aborted) break;
     if (line.trim() === "") continue;
@@ -111,7 +123,10 @@ async function followChat(
   }
 }
 
-export async function chatHistory(chatId: string | undefined, options: { server?: string } = {}): Promise<void> {
+export async function chatHistory(
+  chatId: string | undefined,
+  options: { server?: string } = {},
+): Promise<void> {
   const id = chatId?.trim();
   if (id === undefined || id === "") throw new CliError("Usage: stelis chat history <chat-id>");
   const baseUrl = await resolveBaseUrl(options.server);
@@ -155,6 +170,7 @@ export async function chats(options: ChatsOptions = {}): Promise<void> {
 }
 
 export function formatMessage(message: ChatMessage): string {
-  const who = message.from === "bot" ? "bot" : message.author?.name ?? message.author?.id ?? "you";
+  const who =
+    message.from === "bot" ? "bot" : (message.author?.name ?? message.author?.id ?? "you");
   return `${who}: ${message.content}`;
 }

@@ -24,9 +24,7 @@ export function workflowNameFromOrigin(origin: string): string | undefined {
 
 // One shell string, or a function of the step's task id. The host mints the id
 // and resolves the function before dispatch.
-export type StepCommand =
-  | string
-  | ((step: { taskId: string }) => string | Promise<string>);
+export type StepCommand = string | ((step: { taskId: string }) => string | Promise<string>);
 
 export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends z.ZodRawShape
   ? z.infer<z.ZodObject<Shape>>
@@ -143,9 +141,7 @@ export function handlerOrigin(trigger: string): string {
   return `${HANDLER_ORIGIN_PREFIX}${trigger}`;
 }
 
-export interface HandlerContext<
-  Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
-> {
+export interface HandlerContext<Tasks extends Record<string, TaskDef> = Record<string, TaskDef>> {
   fold: Fold;
   emit: WorkflowEmit;
   // `config.tasks`, bound to the trigger's lineage.

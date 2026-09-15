@@ -27,7 +27,9 @@ describe("defineBot", () => {
 
   test("refuses an empty name or a missing command", () => {
     expect(() => defineBot({ name: " ", command: "true" })).toThrow(/non-empty name/);
-    expect(() => defineBot({ name: "x", command: 3 as unknown as string })).toThrow(/needs a `command`/);
+    expect(() => defineBot({ name: "x", command: 3 as unknown as string })).toThrow(
+      /needs a `command`/,
+    );
   });
 
   test("workflow tools require a command trigger", () => {
@@ -66,17 +68,28 @@ describe("renderBotPrompt", () => {
   test("renders direct commands and workflows with distinct completion instructions", () => {
     const bot = defineBot({ name: "helper", command: "true", tools: [Rebase, rebaseFlow] });
     const prompt = renderBotPrompt(bot, "chat", "run");
-    expect(prompt).toContain('- Rebase: command; input schema');
-    expect(prompt).toContain('Command tools return commandId, status');
-    expect(prompt).toContain('Workflow tools return a workflowId');
-    expect(parseToolInput(Rebase, { branch: "main" })).toEqual({ success: true, data: { branch: "main" } });
+    expect(prompt).toContain("- Rebase: command; input schema");
+    expect(prompt).toContain("Command tools return commandId, status");
+    expect(prompt).toContain("Workflow tools return a workflowId");
+    expect(parseToolInput(Rebase, { branch: "main" })).toEqual({
+      success: true,
+      data: { branch: "main" },
+    });
     expect(parseToolInput(Rebase, { branch: 5 }).success).toBe(false);
-    const commandsOnly = renderBotPrompt(defineBot({ name: "helper", command: "true", tools: [Rebase] }), "chat", "run");
+    const commandsOnly = renderBotPrompt(
+      defineBot({ name: "helper", command: "true", tools: [Rebase] }),
+      "chat",
+      "run",
+    );
     expect(commandsOnly).not.toContain("Workflow tools return");
   });
 
   test("a bot without persona or tools gets the protocol alone", () => {
-    const prompt = renderBotPrompt(defineBot({ name: "helper", command: "true" }), "chat-1", "run-1");
+    const prompt = renderBotPrompt(
+      defineBot({ name: "helper", command: "true" }),
+      "chat-1",
+      "run-1",
+    );
     expect(prompt.startsWith('You are the bot "helper"')).toBe(true);
     expect(prompt).not.toContain("Tools");
   });
@@ -84,7 +97,10 @@ describe("renderBotPrompt", () => {
 
 describe("parseToolInput", () => {
   test("returns the parsed input, or the zod issues", () => {
-    expect(parseToolInput(rebaseFlow, { branch: "main" })).toEqual({ success: true, data: { branch: "main" } });
+    expect(parseToolInput(rebaseFlow, { branch: "main" })).toEqual({
+      success: true,
+      data: { branch: "main" },
+    });
     const rejected = parseToolInput(rebaseFlow, { force: "yes" });
     expect(rejected.success).toBe(false);
     if (!rejected.success) {

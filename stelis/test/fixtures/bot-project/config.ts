@@ -2,7 +2,17 @@
 // the real CLI. Port and db come from the environment so the test can bind an
 // ephemeral port and its own Postgres.
 import { z } from "zod";
-import { command, defineBot, defineHandler, defineWorkflow, event, readEvents, shellQuote, type BotSession, type StelisConfig } from "stelisjs";
+import {
+  command,
+  defineBot,
+  defineHandler,
+  defineWorkflow,
+  event,
+  readEvents,
+  shellQuote,
+  type BotSession,
+  type StelisConfig,
+} from "stelisjs";
 
 const Rebase = command("Rebase", z.object({ branch: z.string().min(1) }));
 const SaveBranch = command("SaveBranch", z.object({ branch: z.string().trim().min(1) }));
@@ -28,7 +38,11 @@ const localizedCommand = async ({ chatId, stelisUrl }: BotSession) => {
   const language = events.at(-1)?.payload.language ?? "en";
   return `stelis say --chat ${chatId} ${shellQuote(language)}`;
 };
-const localized = defineBot({ name: "localized", command: localizedCommand, reopen: localizedCommand });
+const localized = defineBot({
+  name: "localized",
+  command: localizedCommand,
+  reopen: localizedCommand,
+});
 
 const rebaseFlow = defineWorkflow({
   name: "rebaseFlow",
@@ -78,7 +92,11 @@ const runner = defineBot({
   tools: [rebaseFlow],
 });
 
-const sleeper = defineBot({ name: "sleeper", command: "sleep 600", tools: [rebaseFlow, SaveBranch] });
+const sleeper = defineBot({
+  name: "sleeper",
+  command: "sleep 600",
+  tools: [rebaseFlow, SaveBranch],
+});
 
 // Ignores SIGTERM, then answers with every message it was started for, so
 // messages arriving while it is being ended pile up for the next session.
@@ -92,7 +110,8 @@ const stubborn = defineBot({
 // the way an agent's end-of-turn hook does: chat and session from the environment.
 const finisher = defineBot({
   name: "finisher",
-  command: ({ message }) => `stelis say --done ${shellQuote(`bye ${message.content}`)} && sleep 600`,
+  command: ({ message }) =>
+    `stelis say --done ${shellQuote(`bye ${message.content}`)} && sleep 600`,
 });
 
 export default {

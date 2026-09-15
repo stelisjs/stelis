@@ -54,16 +54,8 @@ export interface CronRunLog {
   // events share.
   dispatched(run: CronRun): Promise<string>;
   claimed(run: CronRun, correlationId: string): Promise<void>;
-  succeeded(
-    run: CronRun,
-    correlationId: string,
-    data: Record<string, unknown>,
-  ): Promise<void>;
-  failed(
-    run: CronRun,
-    correlationId: string,
-    data: Record<string, unknown>,
-  ): Promise<void>;
+  succeeded(run: CronRun, correlationId: string, data: Record<string, unknown>): Promise<void>;
+  failed(run: CronRun, correlationId: string, data: Record<string, unknown>): Promise<void>;
 }
 
 // What the host needs of the live board: only the boot sweep reads it.
@@ -339,9 +331,7 @@ export class CronHost {
   #tick(entry: Entry): Promise<void> {
     if (this.#stopping) return Promise.resolve();
     if (entry.activeTaskId !== undefined) {
-      this.#warn(
-        `Cron "${entry.taskType}" skipped a tick: the previous run is still going.`,
-      );
+      this.#warn(`Cron "${entry.taskType}" skipped a tick: the previous run is still going.`);
       return Promise.resolve();
     }
     const execution = this.#execute(entry).finally(() => this.#inFlight.delete(execution));

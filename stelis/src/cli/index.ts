@@ -157,7 +157,10 @@ chatCommand
   .usage("<chat-id>")
   .argument("[chat-id]", "the chat to print")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (chatId: string | undefined, options: { server?: string }) => await chatHistory(chatId, options));
+  .action(
+    async (chatId: string | undefined, options: { server?: string }) =>
+      await chatHistory(chatId, options),
+  );
 
 program
   .command("chats")
@@ -169,7 +172,9 @@ program
 
 program
   .command("say")
-  .description("from a bot session: send a message into its chat; --wait prints the next one, --done ends the session")
+  .description(
+    "from a bot session: send a message into its chat; --wait prints the next one, --done ends the session",
+  )
   .usage('[--chat <id>] [--wait | --done] "text"')
   .argument("[text]", "the message")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
@@ -182,7 +187,7 @@ program
 program
   .command("run")
   .description("from a bot session: call a tool and print its command outcome or workflow id")
-  .usage("<tool> --input '{\"…\": \"…\"}'")
+  .usage('<tool> --input \'{"…": "…"}\'')
   .argument("[tool]", "the command or workflow tool name")
   .option("--input <json>", "the command's payload, as a JSON object")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
@@ -194,7 +199,7 @@ for (const kind of ["success", "fail"] as const) {
   program
     .command(kind)
     .description(`complete a task through its ${kind === "success" ? "onSuccess" : "onFail"} event`)
-    .usage("--task <id> [--data '{\"…\": \"…\"}']")
+    .usage('--task <id> [--data \'{"…": "…"}\']')
     .option("--task <id>", "the task being completed")
     .option("--data <json>", "the outcome's fields, as a JSON object")
     .option("--server <url>", SERVER_FLAG)

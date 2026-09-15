@@ -12,13 +12,18 @@
   --rule: #cfc5b3;
   --accent: #a8322c;
   --desk: #2a2725;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, serif;
-  --display: "Didot", "Bodoni 72", "Bodoni MT", "Iowan Old Style", "Playfair Display", Georgia, serif;
+  --serif:
+    "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, serif;
+  --display:
+    "Didot", "Bodoni 72", "Bodoni MT", "Iowan Old Style", "Playfair Display", Georgia, serif;
   --sans: -apple-system, system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
 
   --toolbar-h: 3rem;
   --page-ratio: 0.72;
-  --page-h: min(calc(100vh - var(--toolbar-h) - 3rem), calc((100vw - 4rem) / 2 / var(--page-ratio)));
+  --page-h: min(
+    calc(100vh - var(--toolbar-h) - 3rem),
+    calc((100vw - 4rem) / 2 / var(--page-ratio))
+  );
   --page-w: calc(var(--page-h) * var(--page-ratio));
   --pad: calc(var(--page-w) * 0.075);
 }
@@ -35,8 +40,7 @@ body,
 }
 
 body {
-  background:
-    radial-gradient(ellipse at 50% 30%, #3a3532 0%, var(--desk) 60%, #1c1a18 100%);
+  background: radial-gradient(ellipse at 50% 30%, #3a3532 0%, var(--desk) 60%, #1c1a18 100%);
   color: var(--ink);
   font-family: var(--serif);
   font-size: 16px;
@@ -260,8 +264,7 @@ p {
 .cover-hero.placeholder {
   background:
     radial-gradient(circle at 30% 20%, #d9c8a8 0, transparent 45%),
-    radial-gradient(circle at 75% 80%, #b9433b 0, transparent 40%),
-    var(--paper-deep);
+    radial-gradient(circle at 75% 80%, #b9433b 0, transparent 40%), var(--paper-deep);
 }
 
 .cover-ink {
@@ -496,9 +499,7 @@ button.link {
   display: flex;
   align-items: center;
   justify-content: center;
-  background:
-    radial-gradient(circle at 30% 30%, #e6d8bd 0, transparent 50%),
-    var(--paper-deep);
+  background: radial-gradient(circle at 30% 30%, #e6d8bd 0, transparent 50%), var(--paper-deep);
   font-family: var(--display);
   font-size: calc(var(--page-w) * 0.4);
   color: rgb(168 50 44 / 25%);

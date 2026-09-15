@@ -4,5 +4,9 @@ import { StelisProvider } from "stelisjs/react";
 import { App } from "./App.tsx";
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><StelisProvider app="cookbook"><App /></StelisProvider></StrictMode>,
+  <StrictMode>
+    <StelisProvider app="cookbook">
+      <App />
+    </StelisProvider>
+  </StrictMode>,
 );

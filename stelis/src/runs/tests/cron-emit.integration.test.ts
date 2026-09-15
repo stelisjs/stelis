@@ -12,7 +12,13 @@ import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
-import { stelisEvents, TaskClaimed, TaskDispatched, TaskFailed, TaskSucceeded } from "../../stelisEvents.js";
+import {
+  stelisEvents,
+  TaskClaimed,
+  TaskDispatched,
+  TaskFailed,
+  TaskSucceeded,
+} from "../../stelisEvents.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
 import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskBoard } from "../../tasks/task-board.js";

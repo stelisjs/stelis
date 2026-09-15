@@ -46,10 +46,7 @@ export interface Connector {
   stop(): Promise<void>;
 }
 
-export function connectorEvent<
-  Name extends string,
-  Schema extends z.ZodType,
->(
+export function connectorEvent<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
   source: ConnectorSource,

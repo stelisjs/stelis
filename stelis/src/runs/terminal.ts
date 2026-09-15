@@ -19,8 +19,4 @@ export interface SessionHealth {
 
 // Why `reopen` did not start a terminal. Each maps to one HTTP answer.
 export type ReopenRefusal =
-  | "unknown-task"
-  | "not-declared"
-  | "not-finished"
-  | "already-open"
-  | "unavailable";
+  "unknown-task" | "not-declared" | "not-finished" | "already-open" | "unavailable";

@@ -168,10 +168,7 @@ export class ConnectorIngestion {
     }
   }
 
-  async conversations(
-    connectionId: string,
-    subscriptionId: string,
-  ): Promise<Map<string, string>> {
+  async conversations(connectionId: string, subscriptionId: string): Promise<Map<string, string>> {
     const found = new Map<string, string>();
     for await (const event of this.#log.read({
       streamIdPrefix: `${conversationsStreamId(connectionId, subscriptionId)}/`,

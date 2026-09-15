@@ -23,7 +23,11 @@ describe("definition", () => {
     expect(shipOrder.onSuccess).toBe(Shipped);
     expect(shipOrder.onFail).toBe(Failed);
     expect(
-      shipOrder.prompt({ taskId: "t-1", taskType: "shipOrder", input: { orderId: "o1", amount: 1 } }),
+      shipOrder.prompt({
+        taskId: "t-1",
+        taskType: "shipOrder",
+        input: { orderId: "o1", amount: 1 },
+      }),
     ).toBe("Ship order o1.");
   });
 });
@@ -72,15 +76,11 @@ describe("dispatch", () => {
 
   test("throws the zod error on invalid input", () => {
     setDispatch(vi.fn<DispatchHook>());
-    expect(() =>
-      shipOrder({ orderId: "o1", amount: "nope" } as never),
-    ).toThrow(z.ZodError);
+    expect(() => shipOrder({ orderId: "o1", amount: "nope" } as never)).toThrow(z.ZodError);
   });
 
   test("throws a clear error when no runtime is installed", () => {
-    expect(() => shipOrder({ orderId: "o1", amount: 42 })).toThrow(
-      /no stelis runtime/,
-    );
+    expect(() => shipOrder({ orderId: "o1", amount: 42 })).toThrow(/no stelis runtime/);
   });
 });
 

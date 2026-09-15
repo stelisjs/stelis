@@ -236,9 +236,10 @@ export class WorkflowStepHost implements StepExecutor {
       const recordedCwd = task.input["cwd"];
       run = {
         terminal,
-        cwd: typeof recordedCwd === "string"
-          ? resolve(this.#options.projectRoot, recordedCwd)
-          : this.#options.projectRoot,
+        cwd:
+          typeof recordedCwd === "string"
+            ? resolve(this.#options.projectRoot, recordedCwd)
+            : this.#options.projectRoot,
         reopen,
         health: { taskId, taskType: WORKFLOW_STEP_TASK_TYPE, status: "exited" },
         finishedAt: Date.now(),
@@ -310,9 +311,10 @@ export class WorkflowStepHost implements StepExecutor {
     options: StepRunOptions,
   ): Promise<{ taskId: string; outcome: TaskOutcome }> {
     const command = await this.#resolve(step.command, taskId, options.signal);
-    const reopen = step.reopen === undefined
-      ? undefined
-      : await this.#resolve(step.reopen, taskId, options.signal);
+    const reopen =
+      step.reopen === undefined
+        ? undefined
+        : await this.#resolve(step.reopen, taskId, options.signal);
     this.#throwIfPreparationCancelled(taskId, options.signal);
 
     await this.#options.stepLog.dispatched(
@@ -384,11 +386,9 @@ export class WorkflowStepHost implements StepExecutor {
       if (step.result === undefined) {
         const exitCode = await exited;
         this.#finish(state, exitCode);
-        const outcome = await this.#report(
-          taskId,
-          exitCode === 0 ? "succeeded" : "failed",
-          { exitCode },
-        );
+        const outcome = await this.#report(taskId, exitCode === 0 ? "succeeded" : "failed", {
+          exitCode,
+        });
         return { taskId, outcome };
       }
       return { taskId, outcome: await this.#settle(taskId, state, exited) };

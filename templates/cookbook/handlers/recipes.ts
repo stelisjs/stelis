@@ -19,11 +19,13 @@ export const editRecipe = defineHandler({
   handler: async ({ payload }, { fold, emit }) => {
     const { recipeId, expectedRevision, recipe } = EditRecipe.schema.parse(payload);
     const state = await fold(cookbook, initial);
-    const previous = state.recipes.find(item => item.recipeId === recipeId);
+    const previous = state.recipes.find((item) => item.recipeId === recipeId);
     if (!previous) throw new Error("Recipe not found. Read the cookbook again.");
     // The chat agent may have researched or asked questions since its last read.
     if (previous.revision !== expectedRevision) {
-      throw new Error("The recipe changed. Read the cookbook again and apply the edit to the latest recipe.");
+      throw new Error(
+        "The recipe changed. Read the cookbook again and apply the edit to the latest recipe.",
+      );
     }
     const revision = previous.revision + 1;
     await emit(RecipeSaved.create({ recipeId, revision, recipe }));

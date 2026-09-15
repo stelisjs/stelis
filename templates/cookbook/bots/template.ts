@@ -5,7 +5,9 @@ import { botCommand } from "./bots.ts";
 import { templateBotConfig } from "./config.ts";
 
 export const templateBot = defineBot({
-  name: templateBotConfig.name, command: session => botCommand(session, "Always communicate in English, regardless of the cookbook language."),
+  name: templateBotConfig.name,
+  command: (session) =>
+    botCommand(session, "Always communicate in English, regardless of the cookbook language."),
   tools: [WorkflowStatus, changeTemplate],
   persona: `Help the human change this cookbook application's code, design, workflows,
 tests and documentation. Direct recipe and pantry content requests to the cookbook assistant.

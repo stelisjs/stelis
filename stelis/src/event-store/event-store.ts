@@ -297,10 +297,7 @@ export class EventStore {
     throw new AppendConflictError(streamId, maxAttempts, { cause: lastError });
   }
 
-  async #streamVersion(
-    queryable: Pick<Pool, "query">,
-    streamId: string,
-  ): Promise<number> {
+  async #streamVersion(queryable: Pick<Pool, "query">, streamId: string): Promise<number> {
     const result = await queryable.query<{ version: string }>(
       `select coalesce(max(version), 0) as version from ${this.#table} where stream_id = $1`,
       [streamId],
@@ -339,7 +336,9 @@ export class EventStore {
         filter += ` and stream_id = $${params.length}`;
       }
       if (streamIdPrefix !== undefined) {
-        params.push(`${streamIdPrefix.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`);
+        params.push(
+          `${streamIdPrefix.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`,
+        );
         filter += ` and stream_id like $${params.length} escape '\\'`;
       }
       params.push(batchSize);

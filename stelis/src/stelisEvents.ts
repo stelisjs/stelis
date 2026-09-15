@@ -18,10 +18,7 @@ export const TaskDispatched = systemEvent(
   }),
 );
 
-export const TaskClaimed = systemEvent(
-  "stelis.TaskClaimed",
-  z.object({ taskId: z.string() }),
-);
+export const TaskClaimed = systemEvent("stelis.TaskClaimed", z.object({ taskId: z.string() }));
 
 export const TaskSucceeded = systemEvent(
   "stelis.TaskSucceeded",
@@ -56,9 +53,9 @@ export const taskLifecycleEvents = {
 // board folds, and the `types` filter for a board rebuild. A system task's
 // outcome events do not belong here. The board folds such a task's own
 // dispatch, claim and completion, like any task's, and never its outcome.
-export const TASK_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(
-  taskLifecycleEvents,
-).map((def) => def.name);
+export const TASK_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(taskLifecycleEvents).map(
+  (def) => def.name,
+);
 
 // One answer per question key, so an agent reads `answers.base` for the question
 // it asked under `base`.
@@ -80,10 +77,7 @@ export const askEvents = { AskAnswered, AskAbandoned } as const;
 
 // The real success shape is per step, from `execute({ result })`. Loose here, so
 // the append registry admits whatever that schema accepted.
-export const WorkflowStepSucceeded = systemEvent(
-  "stelis.WorkflowStepSucceeded",
-  z.looseObject({}),
-);
+export const WorkflowStepSucceeded = systemEvent("stelis.WorkflowStepSucceeded", z.looseObject({}));
 
 export const WorkflowStepFailed = systemEvent(
   "stelis.WorkflowStepFailed",
@@ -174,9 +168,7 @@ export const ChatMessageSent = systemEvent(
 export const chatEvents = { ChatOpened, ChatMessageReceived, ChatMessageSent } as const;
 
 // What the chat board folds, and the `types` filter for its rebuild.
-export const CHAT_EVENT_TYPES: readonly string[] = Object.values(chatEvents).map(
-  (def) => def.name,
-);
+export const CHAT_EVENT_TYPES: readonly string[] = Object.values(chatEvents).map((def) => def.name);
 
 // A bot session's outcome is its exit code, so both shapes are loose.
 export const BotSessionSucceeded = systemEvent(

@@ -49,25 +49,35 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
 
   if (ChatMessageReceived.is(event)) {
     const { chatId, messageId, content, author } = event.payload;
-    return appendMessage(state, event, {
-      messageId,
-      chatId,
-      from: "user",
-      content,
-      ...(author === undefined ? {} : { author }),
-      at: event.timestamp.toISOString(),
-    }, warn);
+    return appendMessage(
+      state,
+      event,
+      {
+        messageId,
+        chatId,
+        from: "user",
+        content,
+        ...(author === undefined ? {} : { author }),
+        at: event.timestamp.toISOString(),
+      },
+      warn,
+    );
   }
 
   if (ChatMessageSent.is(event)) {
     const { chatId, messageId, content } = event.payload;
-    return appendMessage(state, event, {
-      messageId,
-      chatId,
-      from: "bot",
-      content,
-      at: event.timestamp.toISOString(),
-    }, warn);
+    return appendMessage(
+      state,
+      event,
+      {
+        messageId,
+        chatId,
+        from: "bot",
+        content,
+        at: event.timestamp.toISOString(),
+      },
+      warn,
+    );
   }
 
   return state;
@@ -219,11 +229,7 @@ export class ChatBoard {
   // The messages after `after` (exclusive), from one side or both, oldest first.
   // An unknown `after` reads as the beginning: the caller's cursor is stale, and
   // replaying is the safe answer.
-  messagesAfter(
-    chatId: string,
-    after?: string,
-    from?: ChatMessage["from"],
-  ): ChatMessage[] {
+  messagesAfter(chatId: string, after?: string, from?: ChatMessage["from"]): ChatMessage[] {
     const chat = this.#chats.get(chatId);
     if (chat === undefined) return [];
     const index = after === undefined ? -1 : chat.messages.findIndex((m) => m.messageId === after);

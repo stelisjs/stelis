@@ -19,10 +19,7 @@ const registry = buildEventRegistry(taskLifecycleEvents);
 // `overrides` sets envelope fields the fold reads (workflowId, correlationId,
 // timestamp).
 let position = 0;
-function enveloped(
-  pending: PendingEvent,
-  overrides: Partial<Envelope> = {},
-): Envelope {
+function enveloped(pending: PendingEvent, overrides: Partial<Envelope> = {}): Envelope {
   position += 1;
   return {
     id: `e-${position}`,
@@ -359,26 +356,17 @@ describe("TaskBoard queries", () => {
   });
 
   test("filters by taskType", () => {
-    expect(board.query({ taskType: "rebase" }).map((t) => t.taskId)).toEqual([
-      "t-1",
-      "t-3",
-    ]);
+    expect(board.query({ taskType: "rebase" }).map((t) => t.taskId)).toEqual(["t-1", "t-3"]);
   });
 
   test("strict field filter requires the field to match", () => {
-    expect(
-      board.query({ fields: { repo: "web" } }).map((t) => t.taskId),
-    ).toEqual(["t-1", "t-3"]);
+    expect(board.query({ fields: { repo: "web" } }).map((t) => t.taskId)).toEqual(["t-1", "t-3"]);
     // t-4 has no repo field, so it is excluded in strict mode.
-    expect(board.query({ fields: { repo: "web" } }).some((t) => t.taskId === "t-4")).toBe(
-      false,
-    );
+    expect(board.query({ fields: { repo: "web" } }).some((t) => t.taskId === "t-4")).toBe(false);
   });
 
   test("lenient field filter includes tasks that don't declare the field", () => {
-    const ids = board
-      .query({ fields: { repo: "web" }, mode: "lenient" })
-      .map((t) => t.taskId);
+    const ids = board.query({ fields: { repo: "web" }, mode: "lenient" }).map((t) => t.taskId);
     // t-1 and t-3 match on value; t-4 lacks the field so it matches; t-2
     // declares repo:"api" (a different value) so it is excluded.
     expect(ids).toEqual(["t-1", "t-3", "t-4"]);

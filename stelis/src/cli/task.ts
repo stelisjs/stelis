@@ -26,18 +26,12 @@ interface TaskDetail {
   data?: Record<string, unknown>;
 }
 
-export async function task(
-  taskId: string | undefined,
-  options: TaskOptions = {},
-): Promise<void> {
+export async function task(taskId: string | undefined, options: TaskOptions = {}): Promise<void> {
   const id = taskId?.trim();
   if (id === undefined || id === "") throw new CliError(`Usage: ${USAGE}`);
 
   const baseUrl = await resolveBaseUrl(options.server);
-  const body = await request<{ task: TaskDetail }>(
-    baseUrl,
-    `/api/tasks/${encodeURIComponent(id)}`,
-  );
+  const body = await request<{ task: TaskDetail }>(baseUrl, `/api/tasks/${encodeURIComponent(id)}`);
   if (body !== undefined) print(body.task);
 }
 

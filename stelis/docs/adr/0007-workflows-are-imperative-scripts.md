@@ -32,7 +32,7 @@ router tells its own ids apart from a foreign one on the same field.
 ## Considered options
 
 - Compiling a handler to a state machine. Rejected: an async function's conditionals,
-  loops and try/catch do not compile to states; the handler *is* the machine, held on the
+  loops and try/catch do not compile to states; the handler _is_ the machine, held on the
   JS heap.
 - A task type per step or per workflow, declared in config. Rejected: steps are ad-hoc by
   design, the command being written inline, and a declared contract per step brings back

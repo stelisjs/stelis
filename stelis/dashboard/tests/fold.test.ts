@@ -96,9 +96,7 @@ test("an ask abandoned when its task finished carries the reason", () => {
   const state = fold([
     dispatch("t1"),
     ask("a1", "t1", { base: "Which base branch?" }),
-    enveloped(
-      TaskFailed.create({ taskId: "a1", data: { reason: "Task \"t1\" succeeded first." } }),
-    ),
+    enveloped(TaskFailed.create({ taskId: "a1", data: { reason: 'Task "t1" succeeded first.' } })),
   ]);
 
   expect(openAsks(state)).toHaveLength(0);

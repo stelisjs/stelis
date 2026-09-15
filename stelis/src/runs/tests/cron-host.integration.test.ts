@@ -52,11 +52,7 @@ class RecordingRunLog implements CronRunLog {
     this.calls.push({ kind: "succeeded", run, correlationId, data });
   }
 
-  async failed(
-    run: CronRun,
-    correlationId: string,
-    data: Record<string, unknown>,
-  ): Promise<void> {
+  async failed(run: CronRun, correlationId: string, data: Record<string, unknown>): Promise<void> {
     this.calls.push({ kind: "failed", run, correlationId, data });
   }
 }

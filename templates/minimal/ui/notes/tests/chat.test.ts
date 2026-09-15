@@ -104,13 +104,19 @@ test("a tool's outcome under the chat is a system line; another story's is not",
   const state = fold([
     opened(log, "c-1"),
     log(
-      WorkflowSucceeded.create({ workflowId: "w-1", name: "summarizeNotes", result: { summary: "quiet" } }),
+      WorkflowSucceeded.create({
+        workflowId: "w-1",
+        name: "summarizeNotes",
+        result: { summary: "quiet" },
+      }),
       { correlationId: "c-1" },
     ),
     log(WorkflowFailed.create({ workflowId: "w-2", name: "summarizeNotes", reason: "no notes" }), {
       correlationId: "c-1",
     }),
-    log(WorkflowSucceeded.create({ workflowId: "w-3", name: "noteOnTick" }), { correlationId: "tick" }),
+    log(WorkflowSucceeded.create({ workflowId: "w-3", name: "noteOnTick" }), {
+      correlationId: "tick",
+    }),
   ]);
 
   expect(state.entries.map((entry) => [entry.from, entry.text])).toEqual([

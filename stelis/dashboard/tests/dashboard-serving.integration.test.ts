@@ -16,9 +16,7 @@ import {
 } from "../../test/helpers/cli.js";
 
 const { name: testDb, url: testUrl } = testDatabase("dashboard_test");
-const projectDir = fileURLToPath(
-  new URL("../../test/fixtures/dashboard-project", import.meta.url),
-);
+const projectDir = fileURLToPath(new URL("../../test/fixtures/dashboard-project", import.meta.url));
 
 let cli!: StartedCli;
 let port!: number;
@@ -89,7 +87,10 @@ test("the terminal component's lazy imports are served, stylesheet included", as
   expect(module.status).toBe(200);
 
   const lazy = [...module.body.matchAll(/import\(["']([^"']+)["']\)/g)].map(([, url]) => url!);
-  expect(lazy.filter((url) => url.includes("xterm")), module.body).toHaveLength(3);
+  expect(
+    lazy.filter((url) => url.includes("xterm")),
+    module.body,
+  ).toHaveLength(3);
   expect(lazy.some((url) => url.includes(".css"))).toBe(true);
   for (const url of lazy) expect((await get(url)).status, url).toBe(200);
 });

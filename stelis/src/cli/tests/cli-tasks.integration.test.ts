@@ -60,7 +60,10 @@ async function api(path: string, body?: unknown): Promise<Response> {
 }
 
 // Dispatches a real ask against a pending task, the way `stelis_ask` does.
-async function askAgainst(parentTaskId: string, questions: Record<string, string>): Promise<string> {
+async function askAgainst(
+  parentTaskId: string,
+  questions: Record<string, string>,
+): Promise<string> {
   const response = await api(`/api/tasks/${parentTaskId}/ask`, { questions });
   expect(response.status).toBe(202);
   return ((await response.json()) as { askId: string }).askId;
@@ -92,7 +95,16 @@ async function fixtureRepo(prefix: string): Promise<string> {
   await run("git", ["remote", "add", "origin", REMOTE], { cwd: dir });
   await run(
     "git",
-    ["-c", "user.email=test@example.com", "-c", "user.name=test", "commit", "--allow-empty", "-m", "init"],
+    [
+      "-c",
+      "user.email=test@example.com",
+      "-c",
+      "user.name=test",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "init",
+    ],
     { cwd: dir },
   );
   return dir;
@@ -448,7 +460,9 @@ describe("integration: stelis answer", () => {
       { versionNegotiation: { mode: { pin: "2026-07-28" } } },
     );
     try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${server!.port}/mcp`)));
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(`http://localhost:${server!.port}/mcp`)),
+      );
       const asked = await client.callTool({
         name: "stelis_ask",
         arguments: { taskId: parentId, questions: { keep: "keep both sides of the conflict?" } },

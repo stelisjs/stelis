@@ -125,30 +125,53 @@ describe("index", () => {
 describe("timeline entries", () => {
   test("pages both ways without dropping tied timestamps, preserving bigint IDs", async () => {
     await pool.query(`alter sequence "${schema}".task_logs_id_seq restart with 9007199254740992`);
-    await store.append("old-run", Array.from({ length: 205 }, (_, i) => `line ${i}`));
+    await store.append(
+      "old-run",
+      Array.from({ length: 205 }, (_, i) => `line ${i}`),
+    );
     const latest = await store.entries();
     expect(latest.entries).toHaveLength(200);
     expect(latest.hasMore).toBe(true);
     expect(latest.entries[0].chunk).toBe("line 204");
     expect(latest.entries[0].recordedAt).toBeInstanceOf(Date);
     const older = await store.entries({ before: latest.entries.at(-1)!.id });
-    expect(older.entries.map((entry) => entry.chunk)).toEqual(["line 4", "line 3", "line 2", "line 1", "line 0"]);
+    expect(older.entries.map((entry) => entry.chunk)).toEqual([
+      "line 4",
+      "line 3",
+      "line 2",
+      "line 1",
+      "line 0",
+    ]);
     expect(older.entries.at(-1)!.id).toBe("9007199254740992");
     expect(older.hasMore).toBe(false);
-    await store.append("new-run", Array.from({ length: 205 }, (_, i) => `new ${i}`));
+    await store.append(
+      "new-run",
+      Array.from({ length: 205 }, (_, i) => `new ${i}`),
+    );
     const forward = await store.entries({ after: latest.entries[0].id });
     expect(forward.entries[0].chunk).toBe("new 0");
     expect(forward.hasMore).toBe(true);
     const rest = await store.entries({ after: forward.entries.at(-1)!.id });
-    expect(rest.entries.map((entry) => entry.chunk)).toEqual(["new 200", "new 201", "new 202", "new 203", "new 204"]);
+    expect(rest.entries.map((entry) => entry.chunk)).toEqual([
+      "new 200",
+      "new 201",
+      "new 202",
+      "new 203",
+      "new 204",
+    ]);
     expect(rest.hasMore).toBe(false);
   });
 
   test("filters exact run IDs before pagination and supports a multi-run story", async () => {
     await store.append("run%", ["root"]);
     await store.append("child", ["child"]);
-    await store.append("run-other", Array.from({ length: 201 }, () => "unrelated"));
-    expect((await store.entries({ taskIds: ["run%", "child"] })).entries.map((entry) => entry.chunk)).toEqual(["child", "root"]);
+    await store.append(
+      "run-other",
+      Array.from({ length: 201 }, () => "unrelated"),
+    );
+    expect(
+      (await store.entries({ taskIds: ["run%", "child"] })).entries.map((entry) => entry.chunk),
+    ).toEqual(["child", "root"]);
     expect((await store.entries({ taskIds: [] })).entries).toEqual([]);
   });
 });

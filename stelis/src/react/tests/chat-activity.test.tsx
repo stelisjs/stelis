@@ -5,11 +5,20 @@ import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, type Mounted } from "../../../test/helpers/react.js";
-import { ASK_TASK_TYPE, BOT_SESSION_TASK_TYPE, Chat, StelisProvider, TaskDispatched, TaskSucceeded, WORKFLOW_STEP_TASK_TYPE } from "../index.js";
+import {
+  ASK_TASK_TYPE,
+  BOT_SESSION_TASK_TYPE,
+  Chat,
+  StelisProvider,
+  TaskDispatched,
+  TaskSucceeded,
+  WORKFLOW_STEP_TASK_TYPE,
+} from "../index.js";
 
 vi.mock("../terminal.js", () => ({
-  SessionTerminal: ({ taskId, running }: { taskId: string; running: boolean }) =>
-    <div data-terminal={taskId} data-running={running} />,
+  SessionTerminal: ({ taskId, running }: { taskId: string; running: boolean }) => (
+    <div data-terminal={taskId} data-running={running} />
+  ),
 }));
 
 let mounted: Mounted | undefined;
@@ -25,23 +34,38 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const json = (runs: { taskId: string; status: string }[], status = 200) =>
-  ({ ok: status === 200, status, json: async () => ({ runs }) });
-const watchButton = () => document.querySelector('.stelis-chat-session-sidebar [aria-label="terminal"]');
-const groupRows = (group: string) => [...document.querySelectorAll(`.stelis-chat-session-sidebar section[aria-label="${group}"] button`)];
+const json = (runs: { taskId: string; status: string }[], status = 200) => ({
+  ok: status === 200,
+  status,
+  json: async () => ({ runs }),
+});
+const watchButton = () =>
+  document.querySelector('.stelis-chat-session-sidebar [aria-label="terminal"]');
+const groupRows = (group: string) => [
+  ...document.querySelectorAll(
+    `.stelis-chat-session-sidebar section[aria-label="${group}"] button`,
+  ),
+];
 const rows = () => [...document.querySelectorAll(".stelis-chat-sessions button")];
 const modal = () => document.querySelector<HTMLDialogElement>(".stelis-chat-terminal-modal");
 const terminal = (attribute: "data-terminal" | "data-running") =>
   modal()?.querySelector("[data-terminal]")?.getAttribute(attribute);
-const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+const poll = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
 const openSession = async (taskId: string) => {
-  await click(rows().find(row => row.textContent?.includes(taskId)) ?? rows().at(-1));
+  await click(rows().find((row) => row.textContent?.includes(taskId)) ?? rows().at(-1));
 };
 
 async function render(taskId?: string) {
-  mounted = await mount(<StrictMode><StelisProvider url="http://stelis.test">
-    <Chat bot="notes" entries={[]} catchingUp={false} thinking terminalTaskId={taskId} open />
-  </StelisProvider></StrictMode>);
+  mounted = await mount(
+    <StrictMode>
+      <StelisProvider url="http://stelis.test">
+        <Chat bot="notes" entries={[]} catchingUp={false} thinking terminalTaskId={taskId} open />
+      </StelisProvider>
+    </StrictMode>,
+  );
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
 }
 
@@ -56,13 +80,15 @@ test("lists this task's terminal in the sidebar and opens it in a nested modal",
   expect(fetch.mock.calls[0][0]).toBe("http://stelis.test/api/runs");
   expect(groupRows("In progress")).toHaveLength(1);
   expect(groupRows("Completed")).toHaveLength(0);
-  expect(rows().map(row => row.textContent)).toEqual(["Bot session · running"]);
+  expect(rows().map((row) => row.textContent)).toEqual(["Bot session · running"]);
   expect(rows()[0]!.querySelector("svg")).not.toBeNull();
   expect(modal()).toBeNull();
   await click(rows()[0]);
   expect(modal()?.open).toBe(true);
   // StrictMode closes and reopens the dialog; browsers queue that first close event.
-  await act(async () => { modal()!.dispatchEvent(new Event("close")); });
+  await act(async () => {
+    modal()!.dispatchEvent(new Event("close"));
+  });
   expect(modal()?.open).toBe(true);
   expect(modal()?.querySelector("select")).toBeNull();
   expect(modal()?.querySelector("header")?.textContent).toContain("Bot session · running");
@@ -72,7 +98,9 @@ test("lists this task's terminal in the sidebar and opens it in a nested modal",
   expect(modal()).toBeNull();
   expect(rows()).toHaveLength(1);
   await click(rows()[0]);
-  await act(async () => { modal()!.dispatchEvent(new Event("cancel")); });
+  await act(async () => {
+    modal()!.dispatchEvent(new Event("cancel"));
+  });
   expect(modal()).toBeNull();
   expect(document.querySelector<HTMLDialogElement>(".stelis-chat-panel")?.open).toBe(true);
 });
@@ -82,11 +110,21 @@ test("keeps the opened terminal after work finishes and stops polling when dismi
   vi.stubGlobal("fetch", fetch);
   function App() {
     const [thinking, setThinking] = useState(true);
-    return <StelisProvider url="http://stelis.test">
-      <button id="finish" onClick={() => setThinking(false)}>finish</button>
-      <Chat bot="notes" entries={[]} catchingUp={false} thinking={thinking}
-        terminalTaskId={thinking ? "task" : undefined} open />
-    </StelisProvider>;
+    return (
+      <StelisProvider url="http://stelis.test">
+        <button id="finish" onClick={() => setThinking(false)}>
+          finish
+        </button>
+        <Chat
+          bot="notes"
+          entries={[]}
+          catchingUp={false}
+          thinking={thinking}
+          terminalTaskId={thinking ? "task" : undefined}
+          open
+        />
+      </StelisProvider>
+    );
   }
   mounted = await mount(<App />);
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
@@ -116,7 +154,9 @@ test("removes session rows when the terminal disappears or the runs endpoint fai
   fetch.mockResolvedValue(json([], 503));
   await poll();
   expect(rows()).toHaveLength(0);
-  expect(document.querySelector('.stelis-chat-session-sidebar [role="alert"]')?.textContent).toBe("Could not load sessions. Retrying…");
+  expect(document.querySelector('.stelis-chat-session-sidebar [role="alert"]')?.textContent).toBe(
+    "Could not load sessions. Retrying…",
+  );
 });
 
 test("leaves the dots alone without a terminal task and does not poll", async () => {
@@ -132,12 +172,31 @@ test("hides typing while waiting for a reply, keeps session counts live, and res
   let waitingForMessage = false;
   let statusOk = true;
   const runs = [{ taskId: "bot", status: "running" }];
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/api/runs")
-    ? json(runs)
-    : { ok: statusOk, status: statusOk ? 200 : 503, json: async () => ({ waitingForMessage, running: "bot" }) }));
-  mounted = await mount(<StelisProvider url="http://stelis.test">
-    <Chat bot="notes" chatId="chat" entries={[]} catchingUp={false} thinking terminalTaskId="bot" open />
-  </StelisProvider>);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.endsWith("/api/runs")
+        ? json(runs)
+        : {
+            ok: statusOk,
+            status: statusOk ? 200 : 503,
+            json: async () => ({ waitingForMessage, running: "bot" }),
+          },
+    ),
+  );
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat
+        bot="notes"
+        chatId="chat"
+        entries={[]}
+        catchingUp={false}
+        thinking
+        terminalTaskId="bot"
+        open
+      />
+    </StelisProvider>,
+  );
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
   expect(document.querySelector(".stelis-chat-typing")).not.toBeNull();
   waitingForMessage = true;
@@ -146,20 +205,27 @@ test("hides typing while waiting for a reply, keeps session counts live, and res
   expect(document.querySelector('[role="status"]')?.textContent).toBe("Waiting for your reply");
   expect(groupRows("In progress")).toHaveLength(1);
   expect(groupRows("Completed")).toHaveLength(0);
-  expect(groupRows("In progress").filter(row => row.textContent?.includes("waiting"))).toHaveLength(1);
+  expect(
+    groupRows("In progress").filter((row) => row.textContent?.includes("waiting")),
+  ).toHaveLength(1);
   await openSession("bot");
   expect(rows()[0]?.textContent).toBe("Bot session · waiting");
   expect(modal()?.querySelector("header")?.textContent).toContain("Bot session · waiting");
   expect(terminal("data-running")).toBe("true");
   await act(async () => {
-    MockEventSource.last.deliver(dispatch(1, "bot", "chat"), dispatch(2, "worker", "chat", "workflow"));
+    MockEventSource.last.deliver(
+      dispatch(1, "bot", "chat"),
+      dispatch(2, "worker", "chat", "workflow"),
+    );
     MockEventSource.last.caughtUp();
   });
   runs.push({ taskId: "worker", status: "running" });
   await poll();
   expect(groupRows("In progress")).toHaveLength(2);
   expect(groupRows("Completed")).toHaveLength(0);
-  expect(groupRows("In progress").filter(row => row.textContent?.includes("waiting"))).toHaveLength(1);
+  expect(
+    groupRows("In progress").filter((row) => row.textContent?.includes("waiting")),
+  ).toHaveLength(1);
   expect(rows()[1]?.textContent).toContain("step 1 · running");
   waitingForMessage = false;
   await poll();
@@ -190,9 +256,11 @@ test("uses the app's existing terminal modal callback without polling", async ()
   const fetch = vi.fn();
   const onWatch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  mounted = await mount(<StelisProvider url="http://stelis.test">
-    <Chat bot="notes" entries={[]} catchingUp={false} thinking onWatch={onWatch} open />
-  </StelisProvider>);
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat bot="notes" entries={[]} catchingUp={false} thinking onWatch={onWatch} open />
+    </StelisProvider>,
+  );
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
   expect(watchButton()?.getAttribute("aria-label")).toBe("terminal");
   expect(watchButton()?.querySelector("svg")).not.toBeNull();
@@ -204,40 +272,82 @@ test("uses the app's existing terminal modal callback without polling", async ()
 
 const dispatch = (position: number, taskId: string, chatId: string, workflowId?: string) => ({
   ...envelope(position, TaskDispatched.name, {
-    taskId, taskType: workflowId ? WORKFLOW_STEP_TASK_TYPE : BOT_SESSION_TASK_TYPE,
-    input: workflowId ? { workflow: "changeTemplate", command: `echo ${taskId}`, cwd: "/cookbook" } : {},
-  }), correlationId: chatId, workflowId,
+    taskId,
+    taskType: workflowId ? WORKFLOW_STEP_TASK_TYPE : BOT_SESSION_TASK_TYPE,
+    input: workflowId
+      ? { workflow: "changeTemplate", command: `echo ${taskId}`, cwd: "/cookbook" }
+      : {},
+  }),
+  correlationId: chatId,
+  workflowId,
 });
 
 test("a workflow question hides typing and explicitly asks for a reply until the Ask is answered", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/api/runs")
-    ? json([{ taskId: "bot", status: "running" }, { taskId: "worker", status: "running" }])
-    : { ok: true, json: async () => ({ running: "bot", waitingForMessage: false }) }));
-  mounted = await mount(<StelisProvider url="http://stelis.test">
-    <Chat bot="notes" chatId="chat" entries={[{ id: "question", from: "bot", text: "Which language should I use?" }]}
-      catchingUp={false} thinking terminalTaskId="bot" open />
-  </StelisProvider>);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.endsWith("/api/runs")
+        ? json([
+            { taskId: "bot", status: "running" },
+            { taskId: "worker", status: "running" },
+          ])
+        : { ok: true, json: async () => ({ running: "bot", waitingForMessage: false }) },
+    ),
+  );
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat
+        bot="notes"
+        chatId="chat"
+        entries={[{ id: "question", from: "bot", text: "Which language should I use?" }]}
+        catchingUp={false}
+        thinking
+        terminalTaskId="bot"
+        open
+      />
+    </StelisProvider>,
+  );
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
   const ask = (position: number, taskId: string, chatId: string) => ({
     ...envelope(position, TaskDispatched.name, {
-      taskId, taskType: ASK_TASK_TYPE, input: { parentTaskId: "worker", questions: { language: "Which language should I use?" } },
-    }), correlationId: chatId, workflowId: "workflow",
+      taskId,
+      taskType: ASK_TASK_TYPE,
+      input: { parentTaskId: "worker", questions: { language: "Which language should I use?" } },
+    }),
+    correlationId: chatId,
+    workflowId: "workflow",
   });
   await act(async () => {
-    MockEventSource.last.deliver(dispatch(1, "bot", "chat"), dispatch(2, "worker", "chat", "workflow"), ask(3, "unrelated", "other"));
+    MockEventSource.last.deliver(
+      dispatch(1, "bot", "chat"),
+      dispatch(2, "worker", "chat", "workflow"),
+      ask(3, "unrelated", "other"),
+    );
     MockEventSource.last.caughtUp();
   });
   expect(document.querySelector(".stelis-chat-typing")).not.toBeNull();
-  await act(async () => { MockEventSource.last.deliver(ask(4, "question", "chat")); });
+  await act(async () => {
+    MockEventSource.last.deliver(ask(4, "question", "chat"));
+  });
   await poll();
   expect(document.querySelector(".stelis-chat-typing")).toBeNull();
   expect(document.querySelector('[role="status"]')?.textContent).toBe("Waiting for your reply");
-  expect(document.querySelector(".stelis-chat-reply-prompt")?.textContent).toBe("Reply below to continue.");
+  expect(document.querySelector(".stelis-chat-reply-prompt")?.textContent).toBe(
+    "Reply below to continue.",
+  );
   expect(groupRows("In progress")).toHaveLength(2);
   expect(groupRows("Completed")).toHaveLength(0);
-  expect(groupRows("In progress").filter(row => row.textContent?.includes("waiting"))).toHaveLength(2);
+  expect(
+    groupRows("In progress").filter((row) => row.textContent?.includes("waiting")),
+  ).toHaveLength(2);
   await act(async () => {
-    MockEventSource.last.deliver({ ...envelope(5, TaskSucceeded.name, { taskId: "question", data: { answers: { language: "English" } } }), correlationId: "chat" });
+    MockEventSource.last.deliver({
+      ...envelope(5, TaskSucceeded.name, {
+        taskId: "question",
+        data: { answers: { language: "English" } },
+      }),
+      correlationId: "chat",
+    });
   });
   await poll();
   expect(document.querySelector(".stelis-chat-reply-prompt")).toBeNull();
@@ -247,16 +357,20 @@ test("a workflow question hides typing and explicitly asks for a reply until the
 });
 
 test("discovers this chat's completed workflow terminals and lets the user inspect any of them", async () => {
-  const fetch = vi.fn().mockResolvedValue(json([
-    { taskId: "bot", status: "exited" },
-    { taskId: "worker", status: "exited" },
-    { taskId: "checks", status: "exited" },
-    { taskId: "other-bot-worker", status: "running" },
-  ]));
+  const fetch = vi.fn().mockResolvedValue(
+    json([
+      { taskId: "bot", status: "exited" },
+      { taskId: "worker", status: "exited" },
+      { taskId: "checks", status: "exited" },
+      { taskId: "other-bot-worker", status: "running" },
+    ]),
+  );
   vi.stubGlobal("fetch", fetch);
-  mounted = await mount(<StelisProvider url="http://stelis.test">
-    <Chat bot="notes" chatId="chat" entries={[]} catchingUp={false} open />
-  </StelisProvider>);
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat bot="notes" chatId="chat" entries={[]} catchingUp={false} open />
+    </StelisProvider>,
+  );
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
   await act(async () => {
     MockEventSource.last.deliver(
@@ -272,15 +386,23 @@ test("discovers this chat's completed workflow terminals and lets the user inspe
   expect(document.querySelector(".stelis-chat-typing")).toBeNull();
   expect(groupRows("In progress")).toHaveLength(0);
   expect(groupRows("Completed")).toHaveLength(3);
-  expect(rows().map(row => row.querySelector("strong")?.textContent)).toEqual([
-    "Bot session · exited", "changeTemplate · step 1 · exited", "changeTemplate · step 2 · exited",
+  expect(rows().map((row) => row.querySelector("strong")?.textContent)).toEqual([
+    "Bot session · exited",
+    "changeTemplate · step 1 · exited",
+    "changeTemplate · step 2 · exited",
   ]);
-  expect(rows().map(row => row.querySelector("code")?.textContent)).toEqual([undefined, "echo worker", "echo checks"]);
-  expect(rows().map(row => row.className)).toEqual(["", "", ""]);
+  expect(rows().map((row) => row.querySelector("code")?.textContent)).toEqual([
+    undefined,
+    "echo worker",
+    "echo checks",
+  ]);
+  expect(rows().map((row) => row.className)).toEqual(["", "", ""]);
   await click(rows()[1]);
   expect(terminal("data-terminal")).toBe("worker");
   expect(terminal("data-running")).toBe("false");
-  expect(modal()?.querySelector("header")?.textContent).toContain("changeTemplate · step 1 · exited");
+  expect(modal()?.querySelector("header")?.textContent).toContain(
+    "changeTemplate · step 1 · exited",
+  );
   await click(modal()!.querySelector("summary"));
   expect(modal()?.querySelector("details")?.open).toBe(true);
   expect(modal()?.querySelector("pre")?.textContent).toBe("echo worker");
@@ -291,28 +413,42 @@ test("discovers this chat's completed workflow terminals and lets the user inspe
 });
 
 test("runs that reopen the bot's conversation are listed as one session, the latest", async () => {
-  const fetch = vi.fn().mockResolvedValue(json([
-    { taskId: "first", status: "exited" },
-    { taskId: "second", status: "exited" },
-    { taskId: "third", status: "running" },
-  ]));
+  const fetch = vi.fn().mockResolvedValue(
+    json([
+      { taskId: "first", status: "exited" },
+      { taskId: "second", status: "exited" },
+      { taskId: "third", status: "running" },
+    ]),
+  );
   vi.stubGlobal("fetch", fetch);
-  mounted = await mount(<StelisProvider url="http://stelis.test">
-    <Chat bot="notes" chatId="chat" entries={[]} catchingUp={false} open />
-  </StelisProvider>);
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat bot="notes" chatId="chat" entries={[]} catchingUp={false} open />
+    </StelisProvider>,
+  );
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
   const reopened = (position: number, taskId: string) => ({
-    ...envelope(position, TaskDispatched.name, { taskId, taskType: BOT_SESSION_TASK_TYPE, input: { reopen: true } }),
+    ...envelope(position, TaskDispatched.name, {
+      taskId,
+      taskType: BOT_SESSION_TASK_TYPE,
+      input: { reopen: true },
+    }),
     correlationId: "chat",
   });
   await act(async () => {
-    MockEventSource.last.deliver(dispatch(1, "first", "chat"), reopened(2, "second"), reopened(3, "third"));
+    MockEventSource.last.deliver(
+      dispatch(1, "first", "chat"),
+      reopened(2, "second"),
+      reopened(3, "third"),
+    );
     MockEventSource.last.caughtUp();
   });
   await poll();
   expect(groupRows("In progress")).toHaveLength(1);
   expect(groupRows("Completed")).toHaveLength(0);
-  expect(rows().map(row => row.querySelector("strong")?.textContent)).toEqual(["Bot session · running"]);
+  expect(rows().map((row) => row.querySelector("strong")?.textContent)).toEqual([
+    "Bot session · running",
+  ]);
   await click(rows()[0]);
   expect(terminal("data-terminal")).toBe("third");
 });
@@ -320,48 +456,85 @@ test("runs that reopen the bot's conversation are listed as one session, the lat
 test("adds workflow steps to the sidebar and follows the open session's status", async () => {
   const fetch = vi.fn().mockResolvedValue(json([{ taskId: "bot", status: "running" }]));
   vi.stubGlobal("fetch", fetch);
-  mounted = await mount(<StrictMode><StelisProvider url="http://stelis.test">
-    <Chat bot="notes" chatId="chat" entries={[]} catchingUp={false} thinking terminalTaskId="bot" open />
-  </StelisProvider></StrictMode>);
+  mounted = await mount(
+    <StrictMode>
+      <StelisProvider url="http://stelis.test">
+        <Chat
+          bot="notes"
+          chatId="chat"
+          entries={[]}
+          catchingUp={false}
+          thinking
+          terminalTaskId="bot"
+          open
+        />
+      </StelisProvider>
+    </StrictMode>,
+  );
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
   await act(async () => {
-    MockEventSource.last.deliver(dispatch(1, "bot", "chat"), dispatch(2, "worker", "chat", "workflow"));
+    MockEventSource.last.deliver(
+      dispatch(1, "bot", "chat"),
+      dispatch(2, "worker", "chat", "workflow"),
+    );
     MockEventSource.last.caughtUp();
   });
   await poll();
   expect(rows()).toHaveLength(1);
   expect(groupRows("In progress")).toHaveLength(1);
   expect(groupRows("Completed")).toHaveLength(0);
-  fetch.mockResolvedValue(json([{ taskId: "bot", status: "running" }, { taskId: "worker", status: "running" }]));
+  fetch.mockResolvedValue(
+    json([
+      { taskId: "bot", status: "running" },
+      { taskId: "worker", status: "running" },
+    ]),
+  );
   await poll();
-  expect(rows().map(row => row.textContent)).toEqual(["Bot session · running", "changeTemplate · step 1 · runningecho worker"]);
-  expect(rows().map(row => row.className)).toEqual(["running", "running"]);
+  expect(rows().map((row) => row.textContent)).toEqual([
+    "Bot session · running",
+    "changeTemplate · step 1 · runningecho worker",
+  ]);
+  expect(rows().map((row) => row.className)).toEqual(["running", "running"]);
   expect(groupRows("In progress")).toHaveLength(2);
   expect(groupRows("Completed")).toHaveLength(0);
   await click(rows()[1]);
   expect(terminal("data-terminal")).toBe("worker");
   expect(terminal("data-running")).toBe("true");
-  fetch.mockResolvedValue(json([{ taskId: "bot", status: "running" }, { taskId: "worker", status: "exited" }]));
+  fetch.mockResolvedValue(
+    json([
+      { taskId: "bot", status: "running" },
+      { taskId: "worker", status: "exited" },
+    ]),
+  );
   await poll();
   expect(terminal("data-terminal")).toBe("worker");
   expect(terminal("data-running")).toBe("false");
-  expect(rows().map(row => row.className)).toEqual(["running", ""]);
+  expect(rows().map((row) => row.className)).toEqual(["running", ""]);
   expect(groupRows("In progress")).toHaveLength(1);
   expect(groupRows("Completed")).toHaveLength(1);
 });
 
-
 test("dismissing a terminal keeps the chat modal open", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json([{ taskId: "task", status: "running" }])));
   const onOpenChange = vi.fn();
-  mounted = await mount(<StelisProvider url="http://stelis.test">
-    <Chat bot="notes" entries={[]} catchingUp={false} terminalTaskId="task" onOpenChange={onOpenChange} />
-  </StelisProvider>);
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat
+        bot="notes"
+        entries={[]}
+        catchingUp={false}
+        terminalTaskId="task"
+        onOpenChange={onOpenChange}
+      />
+    </StelisProvider>,
+  );
   await click(mounted.container.querySelector(".stelis-chat-launcher"));
   await click(mounted.container.querySelector(".stelis-chat-bot-row"));
   await openSession("task");
   onOpenChange.mockClear();
-  await act(async () => { modal()!.dispatchEvent(new Event("cancel", { cancelable: true })); });
+  await act(async () => {
+    modal()!.dispatchEvent(new Event("cancel", { cancelable: true }));
+  });
   expect(modal()).toBeNull();
   expect(document.querySelector<HTMLDialogElement>(".stelis-chat-panel")?.open).toBe(true);
   expect(onOpenChange).not.toHaveBeenCalled();

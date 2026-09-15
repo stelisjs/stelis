@@ -174,7 +174,6 @@ export class StelisClient {
   #snapshot(): StelisSnapshot {
     return { events: this.#events, catchingUp: this.#catchingUp };
   }
-
 }
 
 // A frame where there is one, a microtask where there is not (Node, and any

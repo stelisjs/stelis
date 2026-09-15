@@ -9,11 +9,7 @@ import {
   UnregisteredTaskType,
 } from "../errors.js";
 import { EventLog } from "../../event-store/event-log.js";
-import {
-  buildTaskRegistry,
-  installRuntime,
-  uninstallRuntime,
-} from "../runtime.js";
+import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
 import {
   AskAbandoned,
   AskAnswered,
@@ -57,17 +53,15 @@ describe("TaskService", () => {
     input: Record<string, unknown>,
     overrides: { workflowId?: string } = {},
   ) =>
-    log.append(
-      taskLifecycleEvents.TaskDispatched.create({ taskId, taskType: "rebase", input }),
-      { origin: "test", taskId, workflowId: overrides.workflowId },
-    );
+    log.append(taskLifecycleEvents.TaskDispatched.create({ taskId, taskType: "rebase", input }), {
+      origin: "test",
+      taskId,
+      workflowId: overrides.workflowId,
+    });
 
   // Dispatches an ask and lets the board fold it, so callers that read the ask
   // back (claim, wait, abandonment) see it.
-  async function askFor(
-    parentTaskId: string,
-    questions: Record<string, string>,
-  ): Promise<string> {
+  async function askFor(parentTaskId: string, questions: Record<string, string>): Promise<string> {
     const askId = await service.askFor(parentTaskId, questions);
     await tick();
     return askId;
@@ -101,9 +95,7 @@ describe("TaskService", () => {
       }
       await board.start();
 
-      const claimed = await Promise.all(
-        Array.from({ length: 100 }, () => service.claim()),
-      );
+      const claimed = await Promise.all(Array.from({ length: 100 }, () => service.claim()));
 
       const ids = claimed.map((c) => c.taskId);
       expect(new Set(ids).size).toBe(100);
@@ -155,9 +147,9 @@ describe("TaskService", () => {
       // taken, the field-less task is not a strict match.
       const strict = await service.claim({ strictFilters: { branch: "main" } });
       expect(strict.taskId).toBe("with-field");
-      await expect(
-        service.claim({ strictFilters: { branch: "main" } }),
-      ).rejects.toBeInstanceOf(NoPendingTask);
+      await expect(service.claim({ strictFilters: { branch: "main" } })).rejects.toBeInstanceOf(
+        NoPendingTask,
+      );
     });
 
     test("lenient filter selects a task that omits the field", async () => {
@@ -194,9 +186,9 @@ describe("TaskService", () => {
       const gitContext = { owner: "acme", repo: "web", branch: "feat" };
       // The ask's input declares none of these fields, so lenient matching alone
       // would hand it over.
-      expect(
-        board.query({ fields: gitContext, mode: "lenient" }).map((t) => t.taskId),
-      ).toContain(askId);
+      expect(board.query({ fields: gitContext, mode: "lenient" }).map((t) => t.taskId)).toContain(
+        askId,
+      );
 
       const claimed = await service.claim({ lenientFilters: gitContext });
       expect(claimed.taskId).toBe("t-next");
@@ -318,21 +310,19 @@ describe("TaskService", () => {
       const theirs = await askFor("t-2", { base: "which base?" });
 
       expect(
-        board.query({ taskType: ASK_TASK_TYPE, fields: { parentTaskId: "t-1" } }).map(
-          (t) => t.taskId,
-        ),
+        board
+          .query({ taskType: ASK_TASK_TYPE, fields: { parentTaskId: "t-1" } })
+          .map((t) => t.taskId),
       ).toEqual([mine]);
       expect(
-        board.query({ taskType: ASK_TASK_TYPE, fields: { parentTaskId: "t-2" } }).map(
-          (t) => t.taskId,
-        ),
+        board
+          .query({ taskType: ASK_TASK_TYPE, fields: { parentTaskId: "t-2" } })
+          .map((t) => t.taskId),
       ).toEqual([theirs]);
     });
 
     test("an unknown parent throws UnknownTask", async () => {
-      await expect(service.askFor("t-99", { base: "?" })).rejects.toBeInstanceOf(
-        UnknownTask,
-      );
+      await expect(service.askFor("t-99", { base: "?" })).rejects.toBeInstanceOf(UnknownTask);
     });
 
     test("a terminal parent throws TaskAlreadyTerminal", async () => {
@@ -416,12 +406,13 @@ describe("TaskService", () => {
         limit: 1,
         nextCursor: "1",
       });
-      expect(service.inspect("t-1", { askCursor: pageOne.nextCursor, askLimit: 1 }).asks)
-        .toMatchObject({
-          items: [{ askId: second, questions: { strategy: "rebase or merge?" } }],
-          total: 2,
-          limit: 1,
-        });
+      expect(
+        service.inspect("t-1", { askCursor: pageOne.nextCursor, askLimit: 1 }).asks,
+      ).toMatchObject({
+        items: [{ askId: second, questions: { strategy: "rebase or merge?" } }],
+        total: 2,
+        limit: 1,
+      });
     });
   });
 
@@ -659,9 +650,7 @@ describe("TaskService", () => {
       const rejected = results.filter((r) => r.status === "rejected");
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
-      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
-        TaskAlreadyTerminal,
-      );
+      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(TaskAlreadyTerminal);
 
       const events = await loggedEvents();
       expect(events.filter((e) => e.type === "stelis.TaskSucceeded")).toHaveLength(1);
@@ -677,17 +666,13 @@ describe("TaskService", () => {
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
       const rejected = results.filter((r) => r.status === "rejected");
       expect(rejected).toHaveLength(1);
-      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
-        TaskAlreadyTerminal,
-      );
+      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(TaskAlreadyTerminal);
 
       const events = await loggedEvents();
       const lifecycle = events.filter(
         (e) => e.type === "stelis.TaskSucceeded" || e.type === "stelis.TaskFailed",
       );
-      const outcome = events.filter(
-        (e) => e.type === "Rebased" || e.type === "Failed",
-      );
+      const outcome = events.filter((e) => e.type === "Rebased" || e.type === "Failed");
       expect(lifecycle).toHaveLength(1);
       expect(outcome).toHaveLength(1);
     });

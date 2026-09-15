@@ -65,9 +65,7 @@ describe("the shared stream", () => {
 
   test("notifies once for a burst of history events", async () => {
     client.subscribe((snapshot) => snapshots.push(snapshot));
-    MockEventSource.last.deliver(
-      ...Array.from({ length: 50 }, (_, i) => envelope(i + 1, "A")),
-    );
+    MockEventSource.last.deliver(...Array.from({ length: 50 }, (_, i) => envelope(i + 1, "A")));
     await flush();
 
     // The subscribe-time snapshot, then exactly one for the whole burst.
@@ -238,13 +236,18 @@ describe("emit", () => {
     const issues = [{ code: "invalid_type", path: ["n"], message: "Expected number" }];
     stubFetch(() =>
       json(400, {
-        error: { code: "invalid_payload", message: 'Invalid payload for event "IssueReady".', details: issues },
+        error: {
+          code: "invalid_payload",
+          message: 'Invalid payload for event "IssueReady".',
+          details: issues,
+        },
       }),
     );
 
-    const rejection = await client
-      .emit({ type: "IssueReady", payload: {} })
-      .then(() => undefined, (err: unknown) => err);
+    const rejection = await client.emit({ type: "IssueReady", payload: {} }).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
 
     expect(rejection).toBeInstanceOf(StelisError);
     const err = rejection as StelisError;
@@ -284,7 +287,11 @@ describe("succeed", () => {
     const issues = [{ code: "invalid_type", path: ["answers"], message: "Required" }];
     stubFetch(() =>
       json(400, {
-        error: { code: "invalid_completion_data", message: "Completion data is invalid.", details: issues },
+        error: {
+          code: "invalid_completion_data",
+          message: "Completion data is invalid.",
+          details: issues,
+        },
       }),
     );
 

@@ -2,22 +2,11 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
-import {
-  buildEventRegistry,
-  event,
-  systemEvent,
-  type Envelope,
-} from "../event.js";
+import { buildEventRegistry, event, systemEvent, type Envelope } from "../event.js";
 
-const OrderPlaced = event(
-  "OrderPlaced",
-  z.object({ orderId: z.string(), amount: z.number() }),
-);
+const OrderPlaced = event("OrderPlaced", z.object({ orderId: z.string(), amount: z.number() }));
 
-const OrderShipped = event(
-  "OrderShipped",
-  z.object({ orderId: z.string(), carrier: z.string() }),
-);
+const OrderShipped = event("OrderShipped", z.object({ orderId: z.string(), carrier: z.string() }));
 
 function envelope<P>(type: string, payload: P): Envelope<P> {
   return {

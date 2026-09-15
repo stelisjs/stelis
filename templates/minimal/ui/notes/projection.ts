@@ -1,4 +1,9 @@
-import { TaskDispatched, TaskSucceeded, WORKFLOW_STEP_TASK_TYPE, type Envelope } from "stelisjs/react";
+import {
+  TaskDispatched,
+  TaskSucceeded,
+  WORKFLOW_STEP_TASK_TYPE,
+  type Envelope,
+} from "stelisjs/react";
 import { Tick } from "../../events/events.ts";
 
 export interface Note {
@@ -26,9 +31,7 @@ export function notes(state: State, e: Envelope): State {
   ) {
     const { taskId } = e.payload;
     return {
-      notes: state.notes.map((note) =>
-        note.id === e.correlationId ? { ...note, taskId } : note,
-      ),
+      notes: state.notes.map((note) => (note.id === e.correlationId ? { ...note, taskId } : note)),
     };
   }
   if (TaskSucceeded.is(e)) {

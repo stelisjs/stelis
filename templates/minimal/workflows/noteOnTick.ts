@@ -9,7 +9,9 @@ export const noteOnTick = defineWorkflow({
   trigger: Tick,
   maxConcurrent: 1,
   handler: async (tick, { execute, emit }) => {
-    const prompt = (taskId: string) => `Append one line to NOTES.md describing tick ${tick.payload.n},
+    const prompt = (
+      taskId: string,
+    ) => `Append one line to NOTES.md describing tick ${tick.payload.n},
 creating the file if it is not there yet. Keep it to one sentence.
 
 Use the stelis MCP tools with taskId ${taskId}. Inspect the task with

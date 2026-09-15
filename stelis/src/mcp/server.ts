@@ -21,14 +21,11 @@ export interface StelisMcpEndpoint {
 
 export function createStelisMcpEndpoint(options: StelisMcpEndpointOptions): StelisMcpEndpoint {
   const warn = options.warn ?? (() => {});
-  const handler = createMcpHandler(
-    () => createStelisMcpServer(options),
-    {
-      legacy: "reject",
-      responseMode: "auto",
-      onerror: (error) => warn(`MCP request failed: ${error.message}`),
-    },
-  );
+  const handler = createMcpHandler(() => createStelisMcpServer(options), {
+    legacy: "reject",
+    responseMode: "auto",
+    onerror: (error) => warn(`MCP request failed: ${error.message}`),
+  });
   const nodeHandler = toNodeHandler(handler, {
     onerror: (error) => warn(`MCP HTTP adapter failed: ${error.message}`),
   });

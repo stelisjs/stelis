@@ -4,16 +4,10 @@
 import { describe, expect, test } from "vitest";
 import { CronParseError, parseCron } from "../cron-schedule.js";
 
-const at = (
-  year: number,
-  month: number,
-  day: number,
-  hour = 0,
-  minute = 0,
-): Date => new Date(year, month - 1, day, hour, minute);
+const at = (year: number, month: number, day: number, hour = 0, minute = 0): Date =>
+  new Date(year, month - 1, day, hour, minute);
 
-const next = (expression: string, after: Date): Date =>
-  parseCron(expression).next(after);
+const next = (expression: string, after: Date): Date => parseCron(expression).next(after);
 
 describe("parseCron", () => {
   test("rejects the wrong number of fields", () => {

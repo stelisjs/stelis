@@ -55,7 +55,10 @@ function url(path: string): string {
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url(path), init);
-  expect(response.ok, `${init?.method ?? "GET"} ${path}: ${response.status} ${await response.clone().text()}`).toBe(true);
+  expect(
+    response.ok,
+    `${init?.method ?? "GET"} ${path}: ${response.status} ${await response.clone().text()}`,
+  ).toBe(true);
   return (await response.json()) as T;
 }
 
@@ -132,7 +135,9 @@ test("a reopen bot continues one session across messages", async () => {
   expect(secondReply.content).toBe(`resumed ${firstSession}: carry on`);
   expect(second).toBeDefined();
   // The run records that it continued the conversation rather than starting one.
-  const tasks = await api<{ tasks: { taskId: string; taskType: string; input: Record<string, unknown> }[] }>(`/api/tasks`);
+  const tasks = await api<{
+    tasks: { taskId: string; taskType: string; input: Record<string, unknown> }[];
+  }>(`/api/tasks`);
   const runs = tasks.tasks.filter((t) => t.taskType === "stelis.bot.session");
   expect(runs.map((t) => t.input["reopen"])).toEqual([undefined, true]);
 }, 45_000);
@@ -146,12 +151,16 @@ test("a session that waits receives the next message without exiting", async () 
   expect(opening.content).toBe("got one");
 
   // One session is still up, waiting; the next message reaches it directly.
-  await expect.poll(async () => (await chat(chatId)).waitingForMessage, { timeout: 10_000 }).toBe(true);
+  await expect
+    .poll(async () => (await chat(chatId)).waitingForMessage, { timeout: 10_000 })
+    .toBe(true);
   expect((await chat(chatId)).status).toBe("running");
   const second = await send(chatId, "two");
   const answer = await nextBotMessage(chatId, opening.messageId);
   expect(answer.content).toBe("then two");
-  await expect.poll(async () => (await chat(chatId)).waitingForMessage, { timeout: 10_000 }).toBe(false);
+  await expect
+    .poll(async () => (await chat(chatId)).waitingForMessage, { timeout: 10_000 })
+    .toBe(false);
   expect(second).toBeDefined();
 }, 45_000);
 
@@ -164,7 +173,9 @@ test("a session that says it is done is ended and its run succeeds", async () =>
   expect(reply.content).toBe("bye one");
   await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("idle");
 
-  const tasks = await api<{ tasks: { taskType: string; status: string; result?: unknown }[] }>(`/api/tasks`);
+  const tasks = await api<{ tasks: { taskType: string; status: string; result?: unknown }[] }>(
+    `/api/tasks`,
+  );
   const sessions = tasks.tasks.filter((t) => t.taskType === "stelis.bot.session");
   expect(sessions).toHaveLength(1);
   expect(sessions[0]!.status).toBe("succeeded");
@@ -190,7 +201,9 @@ test("messages queue while a session runs, and stopping it starts the next with 
 
   const two = await send(chatId, "two");
   const three = await send(chatId, "three");
-  await expect.poll(async () => (await chat(chatId)).queuedMessageIds, { timeout: 10_000 }).toEqual([two, three]);
+  await expect
+    .poll(async () => (await chat(chatId)).queuedMessageIds, { timeout: 10_000 })
+    .toEqual([two, three]);
   const queued = await chat(chatId);
   expect(queued).toMatchObject({ status: "running", running: firstRun, queued: 2 });
 
@@ -231,7 +244,9 @@ test("invalid tool input is refused with the zod issues", async () => {
     body: JSON.stringify({ taskId, tool: "rebaseFlow", input: { branch: 7 } }),
   });
   expect(response.status).toBe(400);
-  const body = (await response.json()) as { error: { code: string; details: { path: string[] }[] } };
+  const body = (await response.json()) as {
+    error: { code: string; details: { path: string[] }[] };
+  };
   expect(body.error.code).toBe("invalid_tool_input");
   expect(body.error.details[0]!.path).toEqual(["branch"]);
 }, 45_000);
@@ -264,7 +279,6 @@ test("a restart rebuilds chats and messages and abandons a session that was runn
   expect(sessions[0]!.status).toBe("failed");
 }, 60_000);
 
-
 test("command builders can read saved settings on the host's actual port before launch and resume", async () => {
   await startBots();
   const chatId = await openChat("localized");
@@ -272,13 +286,13 @@ test("command builders can read saved settings on the host's actual port before 
   expect(first.content).toBe("en");
   await expect.poll(async () => (await chat(chatId)).status).toBe("idle");
   await api("/api/events", {
-    method: "POST", headers: { "content-type": "application/json" },
+    method: "POST",
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({ type: "LanguageChanged", payload: { language: "hr" } }),
   });
   const second = await nextBotMessage(chatId, await send(chatId, "next turn"));
   expect(second.content).toBe("hr");
 });
-
 
 test("a scripted bot gets a command handler result directly from the CLI", async () => {
   await startBots();
@@ -286,7 +300,9 @@ test("a scripted bot gets a command handler result directly from the CLI", async
   const first = await send(chatId, JSON.stringify({ branch: " main " }));
   const reply = await nextBotMessage(chatId, first);
   expect(JSON.parse(reply.content.slice("tool: ".length))).toMatchObject({
-    commandId: expect.any(String), status: "done", result: { branch: "main", saved: true },
+    commandId: expect.any(String),
+    status: "done",
+    result: { branch: "main", saved: true },
     caused: [expect.objectContaining({ type: "Rebased", origin: "handler:SaveBranch" })],
   });
   expect(await api("/api/workflows")).toMatchObject({ workflows: [] });
@@ -299,26 +315,41 @@ test("MCP command tools return results, emitted events and rejections", async ()
   let taskId: string | undefined;
   for (let i = 0; i < 200 && !taskId; i++) {
     taskId = (await chat(chatId)).running;
-    if (!taskId) await new Promise(resolve => setTimeout(resolve, 10));
+    if (!taskId) await new Promise((resolve) => setTimeout(resolve, 10));
   }
   expect(taskId).toBeDefined();
-  const client = new Client({ name: "bot-command-test", version: "1" }, {
-    versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } },
-  });
+  const client = new Client(
+    { name: "bot-command-test", version: "1" },
+    {
+      versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } },
+    },
+  );
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(url("/mcp"))));
-    const call = (branch: unknown) => client.callTool({ name: "stelis_run_tool", arguments: {
-      taskId, chatId, tool: "SaveBranch", input: { branch },
-    } });
+    const call = (branch: unknown) =>
+      client.callTool({
+        name: "stelis_run_tool",
+        arguments: {
+          taskId,
+          chatId,
+          tool: "SaveBranch",
+          input: { branch },
+        },
+      });
     const saved = await call(" main ");
     expect(saved.isError, JSON.stringify(saved)).not.toBe(true);
     expect(saved.structuredContent).toMatchObject({
-      status: "done", result: { branch: "main", saved: true },
+      status: "done",
+      result: { branch: "main", saved: true },
       caused: [expect.objectContaining({ type: "Rebased", timestamp: expect.any(String) })],
     });
     const rejected = await call("reject");
     expect(rejected.isError).not.toBe(true);
-    expect(rejected.structuredContent).toMatchObject({ status: "rejected", reason: "Branch rejected", caused: [] });
+    expect(rejected.structuredContent).toMatchObject({
+      status: "rejected",
+      reason: "Branch rejected",
+      caused: [],
+    });
     expect((await call(7)).isError).toBe(true);
   } finally {
     await client.close();

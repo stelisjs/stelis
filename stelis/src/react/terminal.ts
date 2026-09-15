@@ -47,13 +47,7 @@ interface TerminalPaneProps extends TerminalProps {
   name: string;
 }
 
-function TerminalPane({
-  path,
-  name,
-  running = true,
-  visible = true,
-  testId,
-}: TerminalPaneProps) {
+function TerminalPane({ path, name, running = true, visible = true, testId }: TerminalPaneProps) {
   const client = useStelisClient();
   const holder = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | undefined>(undefined);

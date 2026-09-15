@@ -4,12 +4,7 @@
 
 import { uuidv7 } from "uuidv7";
 import type { CommandRegistry, Pending } from "./command.js";
-import {
-  DEFAULT_STREAM,
-  type Envelope,
-  type EventKind,
-  type EventRegistry,
-} from "./event.js";
+import { DEFAULT_STREAM, type Envelope, type EventKind, type EventRegistry } from "./event.js";
 import type {
   AppendResult,
   AppendToStream,
@@ -139,19 +134,13 @@ export class EventLog {
 
   // Queues the append behind any in-flight one so that stamping, commit and
   // fan-out for concurrent calls never interleave.
-  async append(
-    pending: Pending | Pending[],
-    opts: AppendOptions,
-  ): Promise<Envelope[]> {
+  async append(pending: Pending | Pending[], opts: AppendOptions): Promise<Envelope[]> {
     return this.#enqueue(() => this.#appendSerialized(pending, opts));
   }
 
   // Stamps an envelope on each event, persists the batch atomically, then fans
   // out the committed events to live subscribers in position order.
-  async #appendSerialized(
-    pending: Pending | Pending[],
-    opts: AppendOptions,
-  ): Promise<Envelope[]> {
+  async #appendSerialized(pending: Pending | Pending[], opts: AppendOptions): Promise<Envelope[]> {
     const events = Array.isArray(pending) ? pending : [pending];
     if (events.length === 0) return [];
 
@@ -183,9 +172,7 @@ export class EventLog {
       // Within a batch each event is caused by the one before it, and the whole
       // batch belongs to the first event's story.
       const causationId = first ? opts.causationId : envelopes[i - 1]!.id;
-      const correlationId = first
-        ? (opts.correlationId ?? id)
-        : envelopes[0]!.correlationId;
+      const correlationId = first ? (opts.correlationId ?? id) : envelopes[0]!.correlationId;
 
       envelopes.push({
         id,
@@ -272,9 +259,7 @@ export class EventLog {
   // without limit. On overflow the generator throws rather than dropping events,
   // since a silent gap in an event stream is worse than a surfaced failure.
   // Callers should abort via `signal` or fully consume the iterator when done.
-  async *readThenLive(
-    options: ReadThenLiveOptions = {},
-  ): AsyncGenerator<Envelope> {
+  async *readThenLive(options: ReadThenLiveOptions = {}): AsyncGenerator<Envelope> {
     // Bail before subscribing or touching the store at all if the signal is
     // already aborted, so callers that race an abort don't pay for a query.
     if (options.signal?.aborted) return;

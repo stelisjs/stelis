@@ -10,7 +10,14 @@ import type { Connector, ConnectorTriggerDef } from "../connectors/connector.js"
 import { isCommandDef, type CommandOutcome } from "../event-store/command.js";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
-import { ChatNotReady, NotAChatSession, ToolInputError, UnknownBot, UnknownChat, UnknownTool } from "../tasks/errors.js";
+import {
+  ChatNotReady,
+  NotAChatSession,
+  ToolInputError,
+  UnknownBot,
+  UnknownChat,
+  UnknownTool,
+} from "../tasks/errors.js";
 import type { TaskState } from "../tasks/task-fold.js";
 import type { WorkflowInstance } from "../tasks/workflow-router.js";
 import {
@@ -110,9 +117,7 @@ export interface ChatWaitOptions {
 }
 
 export type ChatWaitResult =
-  | { message: ChatMessage }
-  | { status: ChatStatus; running?: string }
-  | { pending: true };
+  { message: ChatMessage } | { status: ChatStatus; running?: string } | { pending: true };
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
 const DEFAULT_DELIVERY_LIMIT = 2_000;
@@ -227,7 +232,11 @@ export class ChatService {
     const { connectionId } = connection.trigger.source;
     const chat =
       this.#board.forDiscordChannel(connectionId, channelId) ??
-      (await this.#openChat(connection.bot, { kind: "discord", connectionId, channelId }, event.id));
+      (await this.#openChat(
+        connection.bot,
+        { kind: "discord", connectionId, channelId },
+        event.id,
+      ));
     const name = author?.displayName ?? author?.globalName ?? author?.username;
     await this.receive(
       chat.chatId,
@@ -317,7 +326,9 @@ export class ChatService {
         taskId,
         correlationId: chatId,
         causationId:
-          session.lastMessageId === undefined ? undefined : this.#board.eventIdOf(session.lastMessageId),
+          session.lastMessageId === undefined
+            ? undefined
+            : this.#board.eventIdOf(session.lastMessageId),
       });
       const id = messageId;
       await this.#folded(() => this.#board.eventIdOf(id) !== undefined);
@@ -338,7 +349,10 @@ export class ChatService {
     if (options.taskId !== undefined) {
       const running = this.#sessions.status(chatId).running;
       if (running !== options.taskId) throw new NotAChatSession(chatId, options.taskId);
-      const message = await this.#sessions.nextMessage(chatId, options.taskId, { signal, timeoutMs });
+      const message = await this.#sessions.nextMessage(chatId, options.taskId, {
+        signal,
+        timeoutMs,
+      });
       return message === undefined ? { pending: true } : { message };
     }
 
@@ -409,7 +423,11 @@ export class ChatService {
     }
 
     const [command] = await this.#log.append(
-      { kind: "command", type: (isCommandDef(tool) ? tool : tool.trigger).name, payload: parsed.data },
+      {
+        kind: "command",
+        type: (isCommandDef(tool) ? tool : tool.trigger).name,
+        payload: parsed.data,
+      },
       {
         origin: botOrigin(bot.name),
         taskId,
@@ -425,7 +443,8 @@ export class ChatService {
       const timer = setTimeout(() => controller.abort(), 25_000);
       try {
         const { command: _, ...outcome } = await this.#workflows.awaitCommand(
-          command!, AbortSignal.any([signal, controller.signal]),
+          command!,
+          AbortSignal.any([signal, controller.signal]),
         );
         return { commandId: command!.id, ...outcome };
       } finally {
@@ -460,8 +479,12 @@ export class ChatService {
   }
 
   #summary(chat: ChatState): ChatSummary {
-    const { running, queued, queuedMessageIds = [], waitingForMessage = false } =
-      this.#sessions.status(chat.chatId);
+    const {
+      running,
+      queued,
+      queuedMessageIds = [],
+      waitingForMessage = false,
+    } = this.#sessions.status(chat.chatId);
     return {
       chatId: chat.chatId,
       bot: chat.bot,
@@ -486,8 +509,13 @@ export class ChatService {
     const chat = this.#board.get(chatId);
     if (chat === undefined || chat.channel.kind !== "discord") return;
     const connector = this.#connectors.get(chat.channel.connectionId);
-    if (connector === undefined || typeof (connector as Partial<ChannelSender>).send !== "function") {
-      this.#warn(`Chat "${chatId}": connector "${chat.channel.connectionId}" cannot send; message not delivered.`);
+    if (
+      connector === undefined ||
+      typeof (connector as Partial<ChannelSender>).send !== "function"
+    ) {
+      this.#warn(
+        `Chat "${chatId}": connector "${chat.channel.connectionId}" cannot send; message not delivered.`,
+      );
       return;
     }
     const sender = connector as Connector & ChannelSender;

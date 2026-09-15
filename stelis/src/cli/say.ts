@@ -20,16 +20,22 @@ export async function say(text: string | undefined, options: SayOptions = {}): P
   const chatId = fromEnv(options.chat, "STELIS_CHAT_ID");
   const taskId = fromEnv(options.task, "STELIS_TASK_ID");
   if (chatId === undefined) {
-    throw new CliError(`\`stelis say\` needs the chat: --chat <id>, or STELIS_CHAT_ID in the environment. Usage: ${USAGE}`);
+    throw new CliError(
+      `\`stelis say\` needs the chat: --chat <id>, or STELIS_CHAT_ID in the environment. Usage: ${USAGE}`,
+    );
   }
   if (taskId === undefined) {
-    throw new CliError(`\`stelis say\` speaks for a session: --task <id>, or STELIS_TASK_ID in the environment.`);
+    throw new CliError(
+      `\`stelis say\` speaks for a session: --task <id>, or STELIS_TASK_ID in the environment.`,
+    );
   }
   if (text === undefined && options.wait !== true && options.done !== true) {
     throw new CliError(`Nothing to say. Usage: ${USAGE}`);
   }
   if (options.wait === true && options.done === true) {
-    throw new CliError(`--wait listens for the next message and --done ends the session; pick one. Usage: ${USAGE}`);
+    throw new CliError(
+      `--wait listens for the next message and --done ends the session; pick one. Usage: ${USAGE}`,
+    );
   }
 
   const baseUrl = await resolveBaseUrl(options.server);
@@ -55,8 +61,7 @@ export async function nextUserMessage(
   chatId: string,
   taskId: string,
 ): Promise<ChatMessage> {
-  const path =
-    `/api/chats/${encodeURIComponent(chatId)}/wait?from=user&taskId=${encodeURIComponent(taskId)}`;
+  const path = `/api/chats/${encodeURIComponent(chatId)}/wait?from=user&taskId=${encodeURIComponent(taskId)}`;
   for (;;) {
     const body = await request<{ message: ChatMessage } | { pending: true }>(baseUrl, path);
     if (body !== undefined && "message" in body) return body.message;

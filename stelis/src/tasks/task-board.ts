@@ -84,9 +84,7 @@ export class TaskBoard {
       } catch (err) {
         // A listener is a waiter's business, not the fold's: the live tail has to
         // keep folding whatever one of them does.
-        this.#warn(
-          `TaskBoard listener threw: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        this.#warn(`TaskBoard listener threw: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   }
@@ -153,9 +151,7 @@ export class TaskBoard {
 
   // All tasks in FIFO (dispatch) order.
   all(): TaskState[] {
-    return [...this.#tasks.values()].sort(
-      (a, b) => a.dispatchPosition - b.dispatchPosition,
-    );
+    return [...this.#tasks.values()].sort((a, b) => a.dispatchPosition - b.dispatchPosition);
   }
 
   // Matching tasks in FIFO order. `stelis tasks` and claim selection both read

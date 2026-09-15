@@ -34,8 +34,8 @@ bots             notes
 2. Each `Tick` spawns a `noteOnTick` workflow instance, `maxConcurrent: 1` so a second
    tick never spawns a second agent while the last one is still writing. Its one
    `execute` step runs `claude --model sonnet --session-id <task-id> '<the step's prompt>'
-   --mcp-config .mcp.json --strict-mcp-config --allowedTools
-   "Read,Edit,Write,mcp__stelis" --permission-mode dontAsk` in a PTY of its own. The MCP
+--mcp-config .mcp.json --strict-mcp-config --allowedTools
+"Read,Edit,Write,mcp__stelis" --permission-mode dontAsk` in a PTY of its own. The MCP
    configuration points Claude at this project's `/mcp` endpoint through the injected
    `STELIS_URL`. Expand the step's row on the dashboard's tasks tab to watch that
    terminal, or open the same one from the note it belongs to in the `notes` UI, where

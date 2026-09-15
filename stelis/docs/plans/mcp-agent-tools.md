@@ -20,15 +20,15 @@ Use deterministic tool discovery, JSON Schema inputs, and structured results wit
 
 ## Existing implementation to reuse
 
-| File | Responsibility |
-| --- | --- |
-| `stelis/src/server/server.ts` | Express host, REST task routes, origin checks, bounded waits, orphaned-outcome reporting |
-| `stelis/src/tasks/task-service.ts` | `get`, `list`, `promptOf`, `askFor`, `waitForOutcome`, `succeed`, and `fail` |
-| `stelis/src/tasks/errors.ts` | Domain errors, including rejected completion data and terminal tasks |
-| `stelis/src/tasks/task.ts` | Task contracts and outcome definitions |
-| `stelis/src/cli/ask.ts` | Ask creation followed by resumable waiting |
-| `stelis/src/cli/wait.ts` | Outcome waiting and handling projection lag after Ask creation |
-| `stelis/src/tasks/tests/tasks.integration.test.ts` | Existing task lifecycle and REST integration coverage |
+| File                                               | Responsibility                                                                           |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `stelis/src/server/server.ts`                      | Express host, REST task routes, origin checks, bounded waits, orphaned-outcome reporting |
+| `stelis/src/tasks/task-service.ts`                 | `get`, `list`, `promptOf`, `askFor`, `waitForOutcome`, `succeed`, and `fail`             |
+| `stelis/src/tasks/errors.ts`                       | Domain errors, including rejected completion data and terminal tasks                     |
+| `stelis/src/tasks/task.ts`                         | Task contracts and outcome definitions                                                   |
+| `stelis/src/cli/ask.ts`                            | Ask creation followed by resumable waiting                                               |
+| `stelis/src/cli/wait.ts`                           | Outcome waiting and handling projection lag after Ask creation                           |
+| `stelis/src/tasks/tests/tasks.integration.test.ts` | Existing task lifecycle and REST integration coverage                                    |
 
 Mount the MCP router alongside the REST routes. Pass the existing `TaskService` instance into it. Do not shell out to the CLI or make loopback HTTP requests from MCP handlers.
 
@@ -40,13 +40,13 @@ Protocol statelessness does not make the Stelis application stateless. Its board
 
 Provide four lifecycle tools and one read-only inspection tool. Every `taskId` identifies a dispatched Run. Require a nonempty ID in each call; never default it from a previous request or an MCP process's environment.
 
-| Tool | Arguments | Structured result |
-| --- | --- | --- |
-| `stelis_get_task` | `{ taskId }` | Run identity, status, input, prompt, completion contracts, and associated Ask IDs/statuses |
-| `stelis_success` | `{ taskId, data }` | `{ taskId, status: "succeeded", orphaned }` |
-| `stelis_fail` | `{ taskId, data }` | `{ taskId, status: "failed", orphaned }` |
-| `stelis_ask` | `{ taskId, questions }` | `{ askId }` |
-| `stelis_wait` | `{ taskId, timeoutMs? }` | `{ taskId, status: "pending" }` or `{ taskId, status: "succeeded" | "failed", data }` |
+| Tool              | Arguments                | Structured result                                                                          |
+| ----------------- | ------------------------ | ------------------------------------------------------------------------------------------ |
+| `stelis_get_task` | `{ taskId }`             | Run identity, status, input, prompt, completion contracts, and associated Ask IDs/statuses |
+| `stelis_success`  | `{ taskId, data }`       | `{ taskId, status: "succeeded", orphaned }`                                                |
+| `stelis_fail`     | `{ taskId, data }`       | `{ taskId, status: "failed", orphaned }`                                                   |
+| `stelis_ask`      | `{ taskId, questions }`  | `{ askId }`                                                                                |
+| `stelis_wait`     | `{ taskId, timeoutMs? }` | `{ taskId, status: "pending" }` or `{ taskId, status: "succeeded"                          | "failed", data }` |
 
 `data` is a JSON object, required even when empty. `questions` is a nonempty map of nonempty keys to nonempty question strings. Define input and result schemas centrally and reject invalid arguments before invoking an operation.
 

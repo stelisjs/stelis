@@ -1,0 +1,5 @@
+# Prettier also respects .gitignore.
+node_modules/
+dist/
+coverage/
+pnpm-lock.yaml

@@ -77,11 +77,7 @@ test("drops a command from the fold unless the projection asks for them", async 
       <Both />
     </StelisProvider>,
   );
-  MockEventSource.last.deliver(
-    item(1, "a"),
-    { ...item(2, "sent"), kind: "command" },
-    item(3, "b"),
-  );
+  MockEventSource.last.deliver(item(1, "a"), { ...item(2, "sent"), kind: "command" }, item(3, "b"));
   await settle();
 
   expect(text(mounted, "items")).toBe("catching-up:a,b");
@@ -96,9 +92,7 @@ test("renders once for a burst of history events", async () => {
   );
   const initialRenders = renders;
 
-  MockEventSource.last.deliver(
-    ...Array.from({ length: 200 }, (_, i) => item(i + 1, `item-${i}`)),
-  );
+  MockEventSource.last.deliver(...Array.from({ length: 200 }, (_, i) => item(i + 1, `item-${i}`)));
   await settle();
 
   expect(text(mounted, "items")).toContain("item-199");

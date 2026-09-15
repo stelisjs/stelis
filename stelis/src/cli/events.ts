@@ -67,9 +67,7 @@ export interface EventsQuery {
 const QUERY_PARAMETERS = ["from", "types", "limit"];
 
 export function eventsQueryString(query: EventsQuery): string {
-  const collision = [...query.fields.keys()].find((field) =>
-    QUERY_PARAMETERS.includes(field),
-  );
+  const collision = [...query.fields.keys()].find((field) => QUERY_PARAMETERS.includes(field));
   if (collision !== undefined) {
     throw new CliError(
       `\`stelis events\` cannot filter on a payload field named "${collision}". ` +
@@ -86,11 +84,7 @@ export function eventsQueryString(query: EventsQuery): string {
   return encoded === "" ? "" : `?${encoded}`;
 }
 
-function parseCount(
-  value: string | undefined,
-  flag: string,
-  minimum: number,
-): number | undefined {
+function parseCount(value: string | undefined, flag: string, minimum: number): number | undefined {
   if (value === undefined) return undefined;
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < minimum) {

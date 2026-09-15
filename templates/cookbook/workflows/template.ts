@@ -4,7 +4,8 @@ import { z } from "zod";
 import { ChangeTemplate } from "../commands/commands.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const claude = 'claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,Glob,Grep,Edit,Write,Bash,mcp__stelis" --permission-mode dontAsk';
+const claude =
+  'claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,Glob,Grep,Edit,Write,Bash,mcp__stelis" --permission-mode dontAsk';
 const TemplateResult = z.object({
   summary: z.string().trim().min(1),
   files: z.array(z.string().trim().min(1)),
@@ -12,9 +13,13 @@ const TemplateResult = z.object({
 });
 
 export const changeTemplate = defineWorkflow({
-  name: "changeTemplate", trigger: ChangeTemplate, maxConcurrent: 1,
+  name: "changeTemplate",
+  trigger: ChangeTemplate,
+  maxConcurrent: 1,
   handler: async ({ payload }, { execute }) => {
-    const prompt = (taskId: string) => `Apply the requested change to the cookbook source in your working directory.
+    const prompt = (
+      taskId: string,
+    ) => `Apply the requested change to the cookbook source in your working directory.
 Read the project instructions and relevant code before editing. Preserve existing user edits,
 translations and compatibility with saved recipe, pantry and language events.
 Update documentation and tests for changed behavior. Keep edits within this project;
@@ -33,13 +38,18 @@ Use project-relative paths in files. Include any partial edits in a failure repo
 
 Human request:
 ${JSON.stringify(payload.request)}`;
-    const result = TemplateResult.parse(await execute({
+    const result = TemplateResult.parse(
+      await execute({
+        cwd: root,
+        command: ({ taskId }) => `${claude} --session-id ${taskId} ${shellQuote(prompt(taskId))}`,
+        result: TemplateResult.shape,
+        reopen: ({ taskId }) => `${claude} --resume ${taskId}`,
+      }),
+    );
+    await execute({
       cwd: root,
-      command: ({ taskId }) => `${claude} --session-id ${taskId} ${shellQuote(prompt(taskId))}`,
-      result: TemplateResult.shape,
-      reopen: ({ taskId }) => `${claude} --resume ${taskId}`,
-    }));
-    await execute({ cwd: root, command: "pnpm exec tsc --project tsconfig.json && pnpm exec vitest run" });
+      command: "pnpm exec tsc --project tsconfig.json && pnpm exec vitest run",
+    });
     return { ...result, checks: ["pnpm exec tsc --project tsconfig.json", "pnpm exec vitest run"] };
   },
 });

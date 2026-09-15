@@ -24,9 +24,7 @@ describe("testLog", () => {
 
   test("counts positions, ids and timestamps up from the first event", () => {
     const log = testLog();
-    const events = [Tick.create({ n: 1 }), Tick.create({ n: 2 })].map((pending) =>
-      log(pending),
-    );
+    const events = [Tick.create({ n: 1 }), Tick.create({ n: 2 })].map((pending) => log(pending));
 
     expect(events.map((e) => e.position)).toEqual([1, 2]);
     expect(events.map((e) => e.id)).toEqual(["e-1", "e-2"]);

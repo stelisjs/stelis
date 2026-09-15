@@ -35,11 +35,7 @@ import {
   type EventRegistry,
   type PendingEvent,
 } from "../event-store/event.js";
-import type {
-  CommandOutcome,
-  CommandRegistry,
-  PendingCommand,
-} from "../event-store/command.js";
+import type { CommandOutcome, CommandRegistry, PendingCommand } from "../event-store/command.js";
 import type { WorkflowRouter } from "../tasks/workflow-router.js";
 import { HANDLER_ORIGIN_PREFIX, workflowNameFromOrigin } from "../tasks/workflow.js";
 import type { WarningHook } from "../tasks/task-board.js";
@@ -190,16 +186,27 @@ const completionBody = z.object({ data: z.record(z.string(), z.unknown()).option
 
 const chatMessageBody = z.object({ content: z.string() });
 const sayBody = z
-  .object({ taskId: z.string().min(1), content: z.string().optional(), done: z.boolean().optional() })
+  .object({
+    taskId: z.string().min(1),
+    content: z.string().optional(),
+    done: z.boolean().optional(),
+  })
   .refine((body) => body.content !== undefined || body.done === true, {
     message: "Give content, done: true, or both.",
   });
-const toolBody = z.object({ taskId: z.string().min(1), tool: z.string().min(1), input: z.unknown() });
+const toolBody = z.object({
+  taskId: z.string().min(1),
+  tool: z.string().min(1),
+  input: z.unknown(),
+});
 const messageSide = z.enum(["user", "bot"]);
 const chatStatus = z.enum(["idle", "running"]);
 
 const positionParam = z.string().regex(/^\d+$/).transform(Number);
-const limitParam = z.string().regex(/^[1-9]\d*$/).transform(Number);
+const limitParam = z
+  .string()
+  .regex(/^[1-9]\d*$/)
+  .transform(Number);
 
 const eventsQuery = z
   .object({
@@ -319,17 +326,8 @@ export interface StelisServer {
  * auth: v0 is a localhost tool.
  */
 export function createStelisServer(options: StelisServerOptions): StelisServer {
-  const {
-    log,
-    events,
-    workflowRouter,
-    taskService,
-    sessions,
-    reopens,
-    crons,
-    taskLogs,
-    chats,
-  } = options;
+  const { log, events, workflowRouter, taskService, sessions, reopens, crons, taskLogs, chats } =
+    options;
   const commands = options.commands ?? new Map();
   const emitFromUi = options.emitFromUi ?? true;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
@@ -523,10 +521,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   app.use(allowLoopbackOrigins);
   // Keep malformed JSON in the MCP adapter so it can return a JSON-RPC parse
   // error, but cap the raw bytes before that adapter buffers and parses them.
-  app.all(
-    "/mcp",
-    express.raw({ limit: MAX_BODY_SIZE, type: "application/json" }),
-    (req, res) => mcp.handle(req, res),
+  app.all("/mcp", express.raw({ limit: MAX_BODY_SIZE, type: "application/json" }), (req, res) =>
+    mcp.handle(req, res),
   );
   app.use(express.json({ limit: MAX_BODY_SIZE }));
 
@@ -656,7 +652,10 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.on("close", () => controller.abort());
     const timer = setTimeout(
       () => controller.abort(),
-      Math.min(waitTimeout(req.query.timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+      Math.min(
+        waitTimeout(req.query.timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS,
+        DEFAULT_WAIT_TIMEOUT_MS,
+      ),
     );
     let outcome;
     try {
@@ -720,7 +719,10 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       taskId: single(req.query.taskId),
       status: optionalEnum(chatStatus, req.query.status, "status"),
       signal: controller.signal,
-      timeoutMs: Math.min(waitTimeout(req.query.timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+      timeoutMs: Math.min(
+        waitTimeout(req.query.timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS,
+        DEFAULT_WAIT_TIMEOUT_MS,
+      ),
     });
     if (res.closed) return;
     res.json(result);
@@ -731,7 +733,11 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   });
 
   app.post("/api/chats/:id/say", async (req, res) => {
-    const { taskId, content, done } = parseBody(sayBody, req.body ?? {}, "{ taskId, content?, done? }");
+    const { taskId, content, done } = parseBody(
+      sayBody,
+      req.body ?? {},
+      "{ taskId, content?, done? }",
+    );
     res.json(await chatService().say(req.params.id, taskId, content, { done }));
   });
 
@@ -790,7 +796,10 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     try {
       task = await taskService.waitForPending(taskQuery(filters), {
         signal: controller.signal,
-        timeoutMs: Math.min(waitTimeout(timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+        timeoutMs: Math.min(
+          waitTimeout(timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS,
+          DEFAULT_WAIT_TIMEOUT_MS,
+        ),
       });
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -874,23 +883,35 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // Timestamped diagnostics for the dashboard timeline. Keep the existing
   // joined-output endpoint unchanged for CLI and terminal readers.
   app.get("/api/logs/entries", async (req, res) => {
-    const cursor = z.string().regex(/^[0-9]+$/).refine(
-      (value) => /^[0-9]+$/.test(value) && BigInt(value) <= 9223372036854775807n,
-    );
-    const parsed = z.object({
-      before: cursor.optional(),
-      after: cursor.optional(),
-      task: z.union([z.string(), z.array(z.string())]).optional(),
-    }).refine((value) => value.before === undefined || value.after === undefined)
+    const cursor = z
+      .string()
+      .regex(/^[0-9]+$/)
+      .refine((value) => /^[0-9]+$/.test(value) && BigInt(value) <= 9223372036854775807n);
+    const parsed = z
+      .object({
+        before: cursor.optional(),
+        after: cursor.optional(),
+        task: z.union([z.string(), z.array(z.string())]).optional(),
+      })
+      .refine((value) => value.before === undefined || value.after === undefined)
       .safeParse(req.query);
     if (!parsed.success) {
-      throw new HttpError(400, "invalid_log_query", "Use one bigint cursor, before or after, and optional task IDs.");
+      throw new HttpError(
+        400,
+        "invalid_log_query",
+        "Use one bigint cursor, before or after, and optional task IDs.",
+      );
     }
     const { before, after, task } = parsed.data;
     const page = await taskLogs?.entries?.({
-      before, after, taskIds: typeof task === "string" ? [task] : task,
+      before,
+      after,
+      taskIds: typeof task === "string" ? [task] : task,
     });
-    res.json({ ...(page ?? { entries: [], hasMore: false }), available: taskLogs?.entries !== undefined });
+    res.json({
+      ...(page ?? { entries: [], hasMore: false }),
+      available: taskLogs?.entries !== undefined,
+    });
   });
 
   // Everything the run working this task wrote, in the chunks it was written
@@ -1069,12 +1090,7 @@ function parseTerminalMessage(raw: unknown): z.infer<typeof terminalMessage> | u
 function parseBody<T extends z.ZodType>(schema: T, body: unknown, shape: string): z.infer<T> {
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
-    throw new HttpError(
-      400,
-      "invalid_body",
-      `Request body must be ${shape}.`,
-      parsed.error.issues,
-    );
+    throw new HttpError(400, "invalid_body", `Request body must be ${shape}.`, parsed.error.issues);
   }
   return parsed.data as z.infer<T>;
 }

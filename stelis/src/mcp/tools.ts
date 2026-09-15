@@ -1,8 +1,4 @@
-import {
-  McpServer,
-  type CallToolResult,
-  type ServerContext,
-} from "@modelcontextprotocol/server";
+import { McpServer, type CallToolResult, type ServerContext } from "@modelcontextprotocol/server";
 import {
   CompletionValidationError,
   NotAChatSession,
@@ -138,7 +134,9 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
     ({ taskId, questions }) =>
-      runTool(warn, async () => result({ askId: await options.taskService.askFor(taskId, questions) })),
+      runTool(warn, async () =>
+        result({ askId: await options.taskService.askFor(taskId, questions) }),
+      ),
   );
 
   server.registerTool(
@@ -183,10 +181,16 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       runTool(warn, async () => {
         const chats = requireChats(options.chats);
         if (content === undefined && wait !== true && done !== true) {
-          throw new ToolFailure("invalid_arguments", "Give content to say, wait to listen, done to finish, or a combination.");
+          throw new ToolFailure(
+            "invalid_arguments",
+            "Give content to say, wait to listen, done to finish, or a combination.",
+          );
         }
         if (wait === true && done === true) {
-          throw new ToolFailure("invalid_arguments", "A session cannot both wait for a message and finish.");
+          throw new ToolFailure(
+            "invalid_arguments",
+            "A session cannot both wait for a message and finish.",
+          );
         }
         if (done === true) {
           const said = await chats.say(chatId, taskId, content, { done: true });
@@ -217,7 +221,9 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ chatId, after }) =>
-      runTool(warn, () => result({ messages: requireChats(options.chats).messages(chatId, after) })),
+      runTool(warn, () =>
+        result({ messages: requireChats(options.chats).messages(chatId, after) }),
+      ),
   );
 
   server.registerTool(
@@ -231,7 +237,15 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     },
     ({ chatId, taskId, tool, input }, context) =>
       runTool(warn, async () =>
-        result(await requireChats(options.chats).runTool(chatId, taskId, tool, input, context.mcpReq.signal)),
+        result(
+          await requireChats(options.chats).runTool(
+            chatId,
+            taskId,
+            tool,
+            input,
+            context.mcpReq.signal,
+          ),
+        ),
       ),
   );
 

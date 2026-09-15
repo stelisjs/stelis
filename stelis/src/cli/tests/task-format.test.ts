@@ -9,7 +9,9 @@ describe("inputSummary", () => {
   });
 
   test("collapses and cuts a value too long for a line", () => {
-    const summary = inputSummary({ prompt: `Rebase the branch onto main\nand\tresolve conflicts.` });
+    const summary = inputSummary({
+      prompt: `Rebase the branch onto main\nand\tresolve conflicts.`,
+    });
 
     expect(summary).toBe(`{ prompt: "Rebase the branch onto main and resolve …" }`);
   });
@@ -33,9 +35,11 @@ describe("inputSummary", () => {
 
 describe("formatRows", () => {
   test("aligns every column but the last", () => {
-    expect(formatRows([["TASK", "TYPE", "INPUT"], ["t-1", "rebase", "{}"]])).toEqual([
-      "TASK  TYPE    INPUT",
-      "t-1   rebase  {}",
-    ]);
+    expect(
+      formatRows([
+        ["TASK", "TYPE", "INPUT"],
+        ["t-1", "rebase", "{}"],
+      ]),
+    ).toEqual(["TASK  TYPE    INPUT", "t-1   rebase  {}"]);
   });
 });

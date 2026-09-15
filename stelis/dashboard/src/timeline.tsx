@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-} from "@tanstack/react-table";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import type { SessionHealth } from "./api.ts";
 import type { DashboardState } from "./fold.ts";
@@ -22,9 +25,7 @@ import {
 const ROW_HEIGHT_ESTIMATE = 62;
 
 function columnStyle(id: string, size: number): CSSProperties {
-  return id === "summary"
-    ? { flex: "1 1 0", minWidth: 0 }
-    : { flex: `0 0 ${size}px`, width: size };
+  return id === "summary" ? { flex: "1 1 0", minWidth: 0 } : { flex: `0 0 ${size}px`, width: size };
 }
 
 const columns: ColumnDef<TimelineEntry>[] = [
@@ -35,16 +36,23 @@ const columns: ColumnDef<TimelineEntry>[] = [
     meta: { className: "timeline-time" },
     cell: ({ row }) => {
       const stamp = row.original.timestamp.toISOString();
-      return <time dateTime={stamp}><span>{stamp.slice(0, 10)}</span>{stamp.slice(11, 23)}</time>;
+      return (
+        <time dateTime={stamp}>
+          <span>{stamp.slice(0, 10)}</span>
+          {stamp.slice(11, 23)}
+        </time>
+      );
     },
   },
   {
     id: "kind",
     header: "Type",
     size: 112,
-    cell: ({ row }) => <span className={`timeline-kind timeline-kind-${row.original.kind}`}>
-      {entryKind(row.original)}
-    </span>,
+    cell: ({ row }) => (
+      <span className={`timeline-kind timeline-kind-${row.original.kind}`}>
+        {entryKind(row.original)}
+      </span>
+    ),
   },
   {
     id: "summary",
@@ -53,22 +61,40 @@ const columns: ColumnDef<TimelineEntry>[] = [
     meta: { className: "timeline-content" },
     cell: ({ row, table }) => {
       const entry = row.original;
-      const open = (table.options.meta as { selectedId?: string } | undefined)?.selectedId === entry.id;
-      return <button className="timeline-open" aria-label={entrySummary(entry)}
-        aria-haspopup="dialog" aria-expanded={open} aria-controls="timeline-drawer">
-        {shellCommand(entry) !== undefined
-          ? <code className="timeline-row-title timeline-shell-command">{cappedTitle(entry.title)}</code>
-          : <span className="timeline-row-title">{cappedTitle(entry.title)}</span>}
-        <span className={`timeline-row-outcome ${entry.failure ? "failed" : ""}`}>
-          {entryOutcome(entry)}
-        </span>
-      </button>;
+      const open =
+        (table.options.meta as { selectedId?: string } | undefined)?.selectedId === entry.id;
+      return (
+        <button
+          className="timeline-open"
+          aria-label={entrySummary(entry)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls="timeline-drawer"
+        >
+          {shellCommand(entry) !== undefined ? (
+            <code className="timeline-row-title timeline-shell-command">
+              {cappedTitle(entry.title)}
+            </code>
+          ) : (
+            <span className="timeline-row-title">{cappedTitle(entry.title)}</span>
+          )}
+          <span className={`timeline-row-outcome ${entry.failure ? "failed" : ""}`}>
+            {entryOutcome(entry)}
+          </span>
+        </button>
+      );
     },
   },
 ];
 
-export function Timeline({ state, catchingUp = false, sessions = [] }: {
-  state: DashboardState; catchingUp?: boolean; sessions?: readonly SessionHealth[];
+export function Timeline({
+  state,
+  catchingUp = false,
+  sessions = [],
+}: {
+  state: DashboardState;
+  catchingUp?: boolean;
+  sessions?: readonly SessionHealth[];
 }) {
   const [visible, setVisible] = useState<DashboardState>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -77,17 +103,13 @@ export function Timeline({ state, catchingUp = false, sessions = [] }: {
   const lastSelectedId = useRef<string | undefined>(undefined);
   const ready = !catchingUp;
   const visibleState = visible ?? state;
-  const entries = useMemo(
-    () => timelineEntries(visibleState),
-    [visibleState],
-  );
-  const incomingEntries = useMemo(
-    () => timelineEntries(state),
-    [state],
-  );
+  const entries = useMemo(() => timelineEntries(visibleState), [visibleState]);
+  const incomingEntries = useMemo(() => timelineEntries(state), [state]);
   const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries]);
-  const pendingCount = visible === undefined ? 0
-    : incomingEntries.reduce((count, entry) => count + (entriesById.has(entry.id) ? 0 : 1), 0);
+  const pendingCount =
+    visible === undefined
+      ? 0
+      : incomingEntries.reduce((count, entry) => count + (entriesById.has(entry.id) ? 0 : 1), 0);
   const selected = selectedId ? entriesById.get(selectedId) : undefined;
   const highlighted = highlightedId ? entriesById.get(highlightedId) : undefined;
 
@@ -135,17 +157,20 @@ export function Timeline({ state, catchingUp = false, sessions = [] }: {
     scrollPaddingStart: 64,
     directDomUpdates: true,
   });
-  const setBody = useCallback((node: HTMLTableSectionElement | null) => {
-    body.current = node;
-    rowVirtualizer.containerRef(node);
-  }, [rowVirtualizer]);
+  const setBody = useCallback(
+    (node: HTMLTableSectionElement | null) => {
+      body.current = node;
+      rowVirtualizer.containerRef(node);
+    },
+    [rowVirtualizer],
+  );
 
   // Window virtualization preserves the page as the only timeline scroller.
   // Recalculate the list's document offset whenever content above it changes.
   useLayoutEffect(() => {
     if (!body.current) return;
     const nextMargin = body.current.getBoundingClientRect().top + window.scrollY;
-    setScrollMargin((current) => current === nextMargin ? current : nextMargin);
+    setScrollMargin((current) => (current === nextMargin ? current : nextMargin));
   });
 
   const navigate = (id: string) => {
@@ -182,50 +207,102 @@ export function Timeline({ state, catchingUp = false, sessions = [] }: {
   }, [rowVirtualizer, rows, selectedId]);
 
   return (
-    <section ref={root} className={`timeline ${selected ? "timeline-with-drawer" : ""}`} data-testid="timeline">
+    <section
+      ref={root}
+      className={`timeline ${selected ? "timeline-with-drawer" : ""}`}
+      data-testid="timeline"
+    >
       <header className="timeline-heading">
-        <div><h1>Timeline</h1><p>Newest activity first. Select a row to inspect its details and log.</p></div>
+        <div>
+          <h1>Timeline</h1>
+          <p>Newest activity first. Select a row to inspect its details and log.</p>
+        </div>
       </header>
       <div className="timeline-status">
         <span className="count">{entries.length} rows</span>
-        {highlighted && <span className="timeline-navigation" role="status">
-          Highlighted: {entrySummary(highlighted)}.
-          <button onClick={() => setHighlightedId(undefined)}>Clear highlight</button>
-        </span>}
+        {highlighted && (
+          <span className="timeline-navigation" role="status">
+            Highlighted: {entrySummary(highlighted)}.
+            <button onClick={() => setHighlightedId(undefined)}>Clear highlight</button>
+          </span>
+        )}
       </div>
       <p className="timeline-note">Times are UTC. Runs stay at their start time.</p>
-      {pendingCount > 0 && <button className="timeline-pending" data-testid="timeline-pending"
-        onClick={showPending} aria-live="polite">
-        <strong>{pendingCount} new {pendingCount === 1 ? "row" : "rows"} happened in the meantime</strong>
-        <span>Show now</span>
-      </button>}
+      {pendingCount > 0 && (
+        <button
+          className="timeline-pending"
+          data-testid="timeline-pending"
+          onClick={showPending}
+          aria-live="polite"
+        >
+          <strong>
+            {pendingCount} new {pendingCount === 1 ? "row" : "rows"} happened in the meantime
+          </strong>
+          <span>Show now</span>
+        </button>
+      )}
       {entries.length === 0 && ready && <p role="status">No activity recorded yet.</p>}
       <div className="timeline-scroll">
         <table className="timeline-table" aria-rowcount={rows.length}>
-          <thead>{table.getHeaderGroups().map((group) => <tr key={group.id}>
-            {group.headers.map((header) => <th key={header.id} style={columnStyle(header.column.id, header.column.getSize())}>
-              {flexRender(header.column.columnDef.header, header.getContext())}
-            </th>)}
-          </tr>)}</thead>
-          <tbody ref={setBody}>{rowVirtualizer.getVirtualItems().map((virtualRow) => {
-            const row = rows[virtualRow.index]!;
-            const entry = row.original;
-            const open = selectedId === entry.id;
-            return <tr key={row.id} id={`timeline-${entry.id}`} data-testid={`timeline-${entry.id}`}
-              data-index={virtualRow.index} aria-rowindex={virtualRow.index + 2} ref={rowVirtualizer.measureElement}
-              tabIndex={-1} aria-current={open ? "true" : undefined}
-              onClick={() => setSelectedId(entry.id)}
-              className={`${entry.failure ? "timeline-failure" : ""} ${open ? "timeline-selected" : ""} ${highlightedId === entry.id ? "timeline-highlighted" : ""}`}>
-              {row.getVisibleCells().map((cell) => <td key={cell.id} className={cell.column.columnDef.meta?.className}
-                style={columnStyle(cell.column.id, cell.column.getSize())}>
-                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-              </td>)}
-            </tr>;
-          })}</tbody>
+          <thead>
+            {table.getHeaderGroups().map((group) => (
+              <tr key={group.id}>
+                {group.headers.map((header) => (
+                  <th
+                    key={header.id}
+                    style={columnStyle(header.column.id, header.column.getSize())}
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </th>
+                ))}
+              </tr>
+            ))}
+          </thead>
+          <tbody ref={setBody}>
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const row = rows[virtualRow.index]!;
+              const entry = row.original;
+              const open = selectedId === entry.id;
+              return (
+                <tr
+                  key={row.id}
+                  id={`timeline-${entry.id}`}
+                  data-testid={`timeline-${entry.id}`}
+                  data-index={virtualRow.index}
+                  aria-rowindex={virtualRow.index + 2}
+                  ref={rowVirtualizer.measureElement}
+                  tabIndex={-1}
+                  aria-current={open ? "true" : undefined}
+                  onClick={() => setSelectedId(entry.id)}
+                  className={`${entry.failure ? "timeline-failure" : ""} ${open ? "timeline-selected" : ""} ${highlightedId === entry.id ? "timeline-highlighted" : ""}`}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <td
+                      key={cell.id}
+                      className={cell.column.columnDef.meta?.className}
+                      style={columnStyle(cell.column.id, cell.column.getSize())}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
         </table>
       </div>
-      {selected && <TimelineDrawer entry={selected} entries={entries} entriesById={entriesById} state={visibleState}
-        sessions={sessions} liveTasks={state.tasks} onNavigate={navigate} onClose={closeDrawer} />}
+      {selected && (
+        <TimelineDrawer
+          entry={selected}
+          entries={entries}
+          entriesById={entriesById}
+          state={visibleState}
+          sessions={sessions}
+          liveTasks={state.tasks}
+          onNavigate={navigate}
+          onClose={closeDrawer}
+        />
+      )}
     </section>
   );
 }

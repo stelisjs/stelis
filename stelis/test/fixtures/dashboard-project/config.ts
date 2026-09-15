@@ -11,7 +11,5 @@ export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { IssueReady },
-  ui: process.env.STELIS_NO_DASHBOARD
-    ? []
-    : [{ port: 0, entrypoint: "stelisjs/dashboard" }],
+  ui: process.env.STELIS_NO_DASHBOARD ? [] : [{ port: 0, entrypoint: "stelisjs/dashboard" }],
 } satisfies StelisConfig;

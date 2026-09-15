@@ -63,8 +63,9 @@ beforeAll(() => {
   // cross-origin request and refuses without the CORS exchange a browser would
   // make. A real UI is cross-origin too, and the API allows loopback origins for
   // exactly that reason; here there is no browser to run the exchange.
-  const happyDom = (globalThis as { happyDOM?: { settings: { fetch: { disableSameOriginPolicy: boolean } } } })
-    .happyDOM;
+  const happyDom = (
+    globalThis as { happyDOM?: { settings: { fetch: { disableSameOriginPolicy: boolean } } } }
+  ).happyDOM;
   if (happyDom !== undefined) happyDom.settings.fetch.disableSameOriginPolicy = true;
 });
 
@@ -115,10 +116,7 @@ function items(node: Mounted): string[] {
 
 // Every non-empty SSE line the stream produces before the caught-up marker,
 // which is where a resumed stream stops having anything more to say.
-async function readFrames(
-  response: Response,
-  controller: AbortController,
-): Promise<string[]> {
+async function readFrames(response: Response, controller: AbortController): Promise<string[]> {
   const lines: string[] = [];
   const decoder = new TextDecoder();
   const reader = response.body!.getReader();
@@ -126,7 +124,12 @@ async function readFrames(
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      lines.push(...decoder.decode(value).split("\n").filter((line) => line !== ""));
+      lines.push(
+        ...decoder
+          .decode(value)
+          .split("\n")
+          .filter((line) => line !== ""),
+      );
       if (lines.includes(`event: ${SSE_CAUGHT_UP}`)) break;
     }
   } finally {
@@ -172,9 +175,10 @@ test("the fixture app renders history, then live events, then its own", async ()
 test("an emit the registry rejects comes back with the server's zod issues", async () => {
   client = new StelisClient({ url: base, app: "items" });
 
-  const rejection = await client
-    .emit({ type: ITEM_ADDED, payload: { name: 42 } })
-    .then(() => undefined, (err: unknown) => err);
+  const rejection = await client.emit({ type: ITEM_ADDED, payload: { name: 42 } }).then(
+    () => undefined,
+    (err: unknown) => err,
+  );
 
   expect(rejection).toBeInstanceOf(StelisError);
   const err = rejection as StelisError;

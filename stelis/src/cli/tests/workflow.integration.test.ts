@@ -129,7 +129,8 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
 
   // The rejected report printed its zod issues; the corrected one carried the plan.
   const planStep = steps.find(
-    (t) => typeof t.input["command"] === "string" && (t.input["command"] as string).includes("--data"),
+    (t) =>
+      typeof t.input["command"] === "string" && (t.input["command"] as string).includes("--data"),
   )!;
   const log = await taskLog(planStep.taskId);
   expect(log).toMatch(/expected string/);
@@ -137,7 +138,8 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
 
   // The third step consumed the plan, and the handler's emit landed.
   const echoStep = steps.find(
-    (t) => typeof t.input["command"] === "string" && (t.input["command"] as string).startsWith("echo"),
+    (t) =>
+      typeof t.input["command"] === "string" && (t.input["command"] as string).startsWith("echo"),
   )!;
   expect(echoStep.input["command"]).toBe('echo "consumed: plan for https://issues/7"');
   const shipped = (await loggedEvents()).find((e) => e.type === "PlanShipped");

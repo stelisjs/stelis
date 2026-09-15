@@ -77,7 +77,9 @@ export function App() {
         </span>
       </nav>
 
-      {tab === "timeline" && <Timeline state={state} catchingUp={catchingUp} sessions={runs.value.runs} />}
+      {tab === "timeline" && (
+        <Timeline state={state} catchingUp={catchingUp} sessions={runs.value.runs} />
+      )}
       {tab === "tasks" && (
         <Tasks
           state={state}
@@ -97,9 +99,7 @@ export function App() {
           onShowLogs={showLogs}
         />
       )}
-      {tab === "schedules" && (
-        <Schedules snapshot={crons} state={state} onShowRuns={showRuns} />
-      )}
+      {tab === "schedules" && <Schedules snapshot={crons} state={state} onShowRuns={showRuns} />}
       {tab === "questions" && <Questions state={state} asks={asks} />}
       {tab === "logs" && <Logs state={state} filter={logFilter} onFilter={setLogFilter} />}
       {tab === "events" && <EventLog state={state} filter={filter} onFilter={setFilter} />}

@@ -42,16 +42,8 @@ export type {
 } from "./client/stelis-api.js";
 export { StelisError } from "./client/http.js";
 export { loadConfig, ConfigError, DEFAULT_PORT } from "./config/config.js";
-export type {
-  StelisConfig,
-  ResolvedStelisConfig,
-  LoadedConfig,
-} from "./config/config.js";
-export {
-  connectorEventName,
-  isConnectorTrigger,
-  connectorEvent,
-} from "./connectors/connector.js";
+export type { StelisConfig, ResolvedStelisConfig, LoadedConfig } from "./config/config.js";
+export { connectorEventName, isConnectorTrigger, connectorEvent } from "./connectors/connector.js";
 export type {
   Connector,
   ConnectorDiagnostic,
@@ -138,17 +130,16 @@ export type {
 } from "./runs/workflow-step-host.js";
 export type { WorkflowResult } from "./tasks/workflow.js";
 export type { WorkflowOutcome } from "./tasks/workflow-router.js";
-export {
-  defineBot,
-  botOrigin,
-  renderBotPrompt,
-  BOT_ORIGIN_PREFIX,
-} from "./bots/bot.js";
+export { defineBot, botOrigin, renderBotPrompt, BOT_ORIGIN_PREFIX } from "./bots/bot.js";
 export type { BotDef, BotSpec, BotSession, BotCommand, BotTool, ChatMessage } from "./bots/bot.js";
 export { foldChat, ChatBoard } from "./bots/chat-board.js";
 export type { ChatState, ChatMap, ChatBoardOptions } from "./bots/chat-board.js";
 export { BotSessionHost, BotSessionError } from "./bots/bot-session-host.js";
-export type { BotSessionHostOptions, BotSessionLog, RunningSession } from "./bots/bot-session-host.js";
+export type {
+  BotSessionHostOptions,
+  BotSessionLog,
+  RunningSession,
+} from "./bots/bot-session-host.js";
 export { ChatService, splitMessage } from "./bots/chat-service.js";
 export type {
   ChatServiceOptions,
@@ -183,7 +174,13 @@ export type { SessionHealth, SessionStatus, ReopenRefusal } from "./runs/termina
 // Where a run's output is kept once the process that hosted it is gone: the
 // table, and the buffer that writes into it.
 export { TaskLogStore } from "./logs/task-log-store.js";
-export type { TaskLogStoreOptions, TaskLogSummary, TaskLogEntry, TaskLogQuery, TaskLogPage } from "./logs/task-log-store.js";
+export type {
+  TaskLogStoreOptions,
+  TaskLogSummary,
+  TaskLogEntry,
+  TaskLogQuery,
+  TaskLogPage,
+} from "./logs/task-log-store.js";
 export { TaskLogRecorder } from "./logs/task-log-recorder.js";
 export type { TaskLogRecorderOptions, TaskLogSink } from "./logs/task-log-recorder.js";
 export { PtyTerminal, PtyError, loadNodePty } from "./runs/pty-terminal.js";

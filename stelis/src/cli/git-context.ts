@@ -34,7 +34,10 @@ export async function inferGitContext(cwd = process.cwd()): Promise<GitContext> 
  */
 export function parseRemote(url: string | undefined): { owner: string; repo: string } | undefined {
   if (url === undefined) return undefined;
-  const trimmed = url.trim().replace(/\.git\/*$/, "").replace(/\/+$/, "");
+  const trimmed = url
+    .trim()
+    .replace(/\.git\/*$/, "")
+    .replace(/\/+$/, "");
 
   let path: string;
   if (trimmed.includes("://")) {

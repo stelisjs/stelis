@@ -1,15 +1,9 @@
 import { z } from "zod";
 import { event, task, type StelisConfig } from "stelisjs";
 
-const OrderPlaced = event(
-  "OrderPlaced",
-  z.object({ orderId: z.string(), amount: z.number() }),
-);
+const OrderPlaced = event("OrderPlaced", z.object({ orderId: z.string(), amount: z.number() }));
 
-const OrderShipped = event(
-  "OrderShipped",
-  z.object({ orderId: z.string(), carrier: z.string() }),
-);
+const OrderShipped = event("OrderShipped", z.object({ orderId: z.string(), carrier: z.string() }));
 
 const OrderShipFailed = event("OrderShipFailed", z.object({ reason: z.string() }));
 

@@ -10,12 +10,7 @@ import {
   ConfigError,
   subscriptionsForConnector,
 } from "../config/config.js";
-import {
-  CronHost,
-  cronOrigin,
-  CRON_DISPATCH_ORIGIN,
-  type CronDef,
-} from "../runs/cron-host.js";
+import { CronHost, cronOrigin, CRON_DISPATCH_ORIGIN, type CronDef } from "../runs/cron-host.js";
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
@@ -28,7 +23,13 @@ import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
 import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../tasks/runtime.js";
 import { createStelisServer } from "../server/server.js";
 import { combineTerminals } from "../server/terminal-mux.js";
-import { stelisEvents, TaskClaimed, TaskDispatched, TaskFailed, TaskSucceeded } from "../stelisEvents.js";
+import {
+  stelisEvents,
+  TaskClaimed,
+  TaskDispatched,
+  TaskFailed,
+  TaskSucceeded,
+} from "../stelisEvents.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
@@ -90,10 +91,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     // name: merging the source records instead would let a project's `events`
     // key shadow a system definition, since those keys are arbitrary while the
     // `stelis.` prefix a system event's *name* carries is closed to projects.
-    const events: EventRegistry = new Map([
-      ...buildEventRegistry(stelisEvents),
-      ...projectEvents,
-    ]);
+    const events: EventRegistry = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
     const log = new EventLog({ store, registry: events, commands });
 
     const taskBoard = new TaskBoard({ log, warn });

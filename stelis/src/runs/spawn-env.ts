@@ -34,7 +34,8 @@ export function spawnEnv(vars: Record<string, string | undefined>): Record<strin
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
   const bin = stelisBinDir();
-  if (bin !== undefined) env["PATH"] = env["PATH"] === undefined ? bin : `${bin}${delimiter}${env["PATH"]}`;
+  if (bin !== undefined)
+    env["PATH"] = env["PATH"] === undefined ? bin : `${bin}${delimiter}${env["PATH"]}`;
   for (const [key, value] of Object.entries(vars)) if (value !== undefined) env[key] = value;
   return env;
 }

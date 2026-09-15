@@ -51,6 +51,8 @@
     "!templates/*/NOTES.md"
   ],
   "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "build": "node stelis/scripts/build.mjs",
     "prepack": "pnpm build",
     "pretest": "pnpm build",
@@ -84,6 +86,7 @@
     "@types/react-dom": "^19.2.3",
     "@types/ws": "^8.18.1",
     "happy-dom": "^20.11.1",
+    "prettier": "3.9.6",
     "typescript": "^5.8.0",
     "vitest": "^3.2.0"
   },

@@ -48,11 +48,21 @@ export function chat(state: ChatState, e: Envelope): ChatState {
 
   if (ChatMessageReceived.is(e) && e.payload.chatId === state.chatId) {
     const { messageId, content } = e.payload;
-    return append(state, { id: messageId, from: "user", text: content, at: e.timestamp.toISOString() });
+    return append(state, {
+      id: messageId,
+      from: "user",
+      text: content,
+      at: e.timestamp.toISOString(),
+    });
   }
   if (ChatMessageSent.is(e) && e.payload.chatId === state.chatId) {
     const { messageId, content } = e.payload;
-    return append(state, { id: messageId, from: "bot", text: content, at: e.timestamp.toISOString() });
+    return append(state, {
+      id: messageId,
+      from: "bot",
+      text: content,
+      at: e.timestamp.toISOString(),
+    });
   }
   if (
     TaskDispatched.is(e) &&
@@ -73,12 +83,18 @@ export function chat(state: ChatState, e: Envelope): ChatState {
   }
   if (WorkflowSucceeded.is(e) && e.correlationId === state.chatId) {
     const { name, result } = e.payload;
-    const text = result === undefined ? `${name} succeeded` : `${name} succeeded: ${JSON.stringify(result)}`;
+    const text =
+      result === undefined ? `${name} succeeded` : `${name} succeeded: ${JSON.stringify(result)}`;
     return append(state, { id: e.id, from: "system", text, at: e.timestamp.toISOString() });
   }
   if (WorkflowFailed.is(e) && e.correlationId === state.chatId) {
     const { name, reason } = e.payload;
-    return append(state, { id: e.id, from: "system", text: `${name} failed: ${reason}`, at: e.timestamp.toISOString() });
+    return append(state, {
+      id: e.id,
+      from: "system",
+      text: `${name} failed: ${reason}`,
+      at: e.timestamp.toISOString(),
+    });
   }
   return state;
 }

@@ -96,7 +96,11 @@ describe("connector ingestion in Postgres", () => {
     const router = new WorkflowRouter({
       log,
       workflows: [workflow],
-      executor: { async run() { throw new Error("no steps expected"); } },
+      executor: {
+        async run() {
+          throw new Error("no steps expected");
+        },
+      },
     });
     await router.start();
 

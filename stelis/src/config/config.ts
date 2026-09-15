@@ -286,7 +286,8 @@ function connectorOwners(
   const owners: { label: string; trigger: ConnectorTriggerDef }[] = [];
   for (const owner of [...config.workflows, ...config.handlers]) {
     if (!isConnectorTrigger(owner.trigger)) continue;
-    const label = "name" in owner ? `Workflow "${owner.name}"` : `Handler for "${owner.trigger.name}"`;
+    const label =
+      "name" in owner ? `Workflow "${owner.name}"` : `Handler for "${owner.trigger.name}"`;
     owners.push({ label, trigger: owner.trigger });
   }
   for (const bot of config.bots) {
@@ -323,12 +324,16 @@ function validateBots(config: ResolvedStelisConfig, configPath: string): void {
     const toolNames = new Set<string>();
     for (const tool of bot.tools) {
       if (toolNames.has(tool.name)) {
-        throw new ConfigError(`Bot "${bot.name}" lists tool name "${tool.name}" twice. Tool names must be unique.`);
+        throw new ConfigError(
+          `Bot "${bot.name}" lists tool name "${tool.name}" twice. Tool names must be unique.`,
+        );
       }
       toolNames.add(tool.name);
       if (isCommandDef(tool)) {
         if (!commands.has(tool)) {
-          throw new ConfigError(`Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`commands\`.`);
+          throw new ConfigError(
+            `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`commands\`.`,
+          );
         }
         continue;
       }
@@ -407,7 +412,10 @@ function validateConnectors(
         `${label} in config at "${configPath}" uses connector "${source.connectionId}", but that connector is not in \`connectors\`.`,
       );
     }
-    if (source.connectionId !== source.connector.id || source.provider !== source.connector.provider) {
+    if (
+      source.connectionId !== source.connector.id ||
+      source.provider !== source.connector.provider
+    ) {
       throw new ConfigError(`${label} has inconsistent connector source metadata.`);
     }
     const expectedName = connectorEventName(
@@ -460,9 +468,7 @@ export function assertOneHandlerPerCommand(
     if (def.trigger.kind !== "command") continue;
     const name = def.trigger.name;
     if (!commands.has(name)) {
-      throw new Error(
-        `${label} triggers on command "${name}", which is not in \`commands\`.`,
-      );
+      throw new Error(`${label} triggers on command "${name}", which is not in \`commands\`.`);
     }
     const first = handlers.get(name);
     if (first !== undefined) {

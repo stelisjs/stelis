@@ -3,7 +3,7 @@
 > Agent interface guidance is updated by [ADR 0012](./0012-agents-use-mcp-scripts-keep-the-cli.md).
 > Agents use MCP; scripts and humans retain the CLI without standalone `ask` or `wait`.
 
-An Ask is not a concept the Task model knows about. It *is* a Task. Stelis ships one task
+An Ask is not a concept the Task model knows about. It _is_ a Task. Stelis ships one task
 definition of its own, registered under the reserved type `stelis.ask` beside the user's
 `config.tasks`. It takes the parent task's id and a keyed map of questions; its success
 outcome carries the answers under the same keys:
@@ -24,7 +24,7 @@ therefore `input`/`onSuccess`/`onFail`, with no `onAsk`, and the task board carr
 pending ask task naming it as parent, which the existing board query already expresses
 (`fields: { parentTaskId }`), so the derived view costs no new machinery.
 
-The dispatch above is the *server's*, not the agent's. An agent session has no runtime and
+The dispatch above is the _server's_, not the agent's. An agent session has no runtime and
 so cannot dispatch (`dispatchTask` throws without one); it still runs
 `stelis ask --task <id> --q <key>="…"` and the server turns that into the ask task's
 dispatch. `stelis.ask` is the one fixed dispatch an agent can trigger, so the agent-facing
@@ -36,8 +36,8 @@ it the workflow's own work item, which it is not: the workflow dispatched a task
 and it is the parent's outcome it waits for.
 
 Blocking semantics from ADR-0003 are unchanged: the agent session still waits in place and
-resumes with `stelis wait`. The wait simply generalises from *await this task's answer* to
-*await this task's outcome*, which any task can use.
+resumes with `stelis wait`. The wait simply generalises from _await this task's answer_ to
+_await this task's outcome_, which any task can use.
 
 One open ask at a time is emergent rather than enforced. Independent questions are
 batched into a single ask task, so one is in flight. Dependent questions ("which base?" →

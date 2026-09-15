@@ -142,16 +142,16 @@ export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): st
     if (bot.tools.some(isCommandDef)) {
       lines.push(
         "Command tools return commandId, status, caused events, and an optional result directly. " +
-        "Only status `done` confirms completion. For `rejected` or `failed`, report the reason. " +
-        "A `pending` command is still unsettled; check saved state before retrying a change. " +
-        "Command IDs cannot be passed to `stelis_wait`.",
+          "Only status `done` confirms completion. For `rejected` or `failed`, report the reason. " +
+          "A `pending` command is still unsettled; check saved state before retrying a change. " +
+          "Command IDs cannot be passed to `stelis_wait`.",
       );
     }
-    if (bot.tools.some(tool => !isCommandDef(tool))) {
+    if (bot.tools.some((tool) => !isCommandDef(tool))) {
       lines.push(
         "Workflow tools return a workflowId. Call `stelis_wait` with that workflowId as `taskId` " +
-        "to read the outcome, including the handler's result under data.result. " +
-        "If the result is pending, call `stelis_wait` again with the same ID.",
+          "to read the outcome, including the handler's result under data.result. " +
+          "If the result is pending, call `stelis_wait` again with the same ID.",
       );
     }
     lines.push("Available tools:");

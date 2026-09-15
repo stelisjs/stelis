@@ -43,9 +43,7 @@ export async function create(
   // directory and would copy this whole package out as a project.
   const available = await templates();
   if (!available.includes(template)) {
-    throw new CliError(
-      `There is no "${template}" template. Available: ${available.join(", ")}.`,
-    );
+    throw new CliError(`There is no "${template}" template. Available: ${available.join(", ")}.`);
   }
   const source = join(TEMPLATES_DIR, template);
 

@@ -87,7 +87,8 @@ class VersionedMemoryStore implements EventLogStore {
       if (options.types !== undefined && !options.types.includes(row.type)) continue;
       if (options.kinds !== undefined && !options.kinds.includes(row.kind)) continue;
       if (options.streamId !== undefined && row.streamId !== options.streamId) continue;
-      if (options.streamIdPrefix !== undefined && !row.streamId.startsWith(options.streamIdPrefix)) continue;
+      if (options.streamIdPrefix !== undefined && !row.streamId.startsWith(options.streamIdPrefix))
+        continue;
       yield row;
     }
   }
@@ -212,7 +213,10 @@ function message(
   };
 }
 
-function logFor(store: VersionedMemoryStore, trigger: ReturnType<ReturnType<typeof discordConnector>["messages"]>) {
+function logFor(
+  store: VersionedMemoryStore,
+  trigger: ReturnType<ReturnType<typeof discordConnector>["messages"]>,
+) {
   return new EventLog({
     store,
     registry: buildEventRegistry({ ...stelisEvents, DiscordMessage: trigger }),
@@ -292,7 +296,11 @@ describe("discordConnector", () => {
 
   test("imports duplicate live delivery once and sends replies through the same bot", async () => {
     const transport = new FakeDiscordTransport();
-    const discord = discordConnector({ id: "team", token: () => "secret", transport: () => transport });
+    const discord = discordConnector({
+      id: "team",
+      token: () => "secret",
+      transport: () => transport,
+    });
     const trigger = discord.messages({ id: "requests", channels: ["100"] });
     const log = logFor(store, trigger);
 
@@ -313,13 +321,19 @@ describe("discordConnector", () => {
       { channelId: "100", content: "hello" },
       { channelId: "100", messageId: "1", content: "ack" },
     ]);
-    await expect(discord.reply(events[0]!.payload as never, "after stop")).rejects.toThrow(/not running/);
+    await expect(discord.reply(events[0]!.payload as never, "after stop")).rejects.toThrow(
+      /not running/,
+    );
     expect(transport.stopped).toBe(true);
   });
 
   test("routes an imported message through the existing workflow router", async () => {
     const transport = new FakeDiscordTransport();
-    const discord = discordConnector({ id: "team", token: () => "secret", transport: () => transport });
+    const discord = discordConnector({
+      id: "team",
+      token: () => "secret",
+      transport: () => transport,
+    });
     const trigger = discord.messages({ id: "requests", channels: ["100"] });
     const log = logFor(store, trigger);
     let handled!: (messageId: string) => void;
@@ -336,7 +350,11 @@ describe("discordConnector", () => {
     const router = new WorkflowRouter({
       log,
       workflows: [workflow],
-      executor: { async run() { throw new Error("no steps expected"); } },
+      executor: {
+        async run() {
+          throw new Error("no steps expected");
+        },
+      },
     });
 
     await router.start();
@@ -350,8 +368,16 @@ describe("discordConnector", () => {
   test("keeps overlapping subscriptions and bot identities independent", async () => {
     const teamTransport = new FakeDiscordTransport();
     const alertsTransport = new FakeDiscordTransport();
-    const team = discordConnector({ id: "team", token: () => "team-secret", transport: () => teamTransport });
-    const alerts = discordConnector({ id: "alerts", token: () => "alerts-secret", transport: () => alertsTransport });
+    const team = discordConnector({
+      id: "team",
+      token: () => "team-secret",
+      transport: () => teamTransport,
+    });
+    const alerts = discordConnector({
+      id: "alerts",
+      token: () => "alerts-secret",
+      transport: () => alertsTransport,
+    });
     const teamFirst = team.messages({ id: "first", channels: ["100"] });
     const teamSecond = team.messages({ id: "second", channels: ["100"] });
     const alertMessages = alerts.messages({ id: "first", channels: ["100"] });
@@ -382,14 +408,26 @@ describe("discordConnector", () => {
   test("skips old messages on first start and recovers messages sent while stopped", async () => {
     const history = new Map([["100", [message(1)]]]);
     const firstTransport = new FakeDiscordTransport(history);
-    const first = discordConnector({ id: "team", token: () => "secret", transport: () => firstTransport });
+    const first = discordConnector({
+      id: "team",
+      token: () => "secret",
+      transport: () => firstTransport,
+    });
     const firstTrigger = first.messages({ id: "requests", channels: ["100"] });
-    await first.start({ log: logFor(store, firstTrigger), subscriptions: [firstTrigger], diagnostic() {} });
+    await first.start({
+      log: logFor(store, firstTrigger),
+      subscriptions: [firstTrigger],
+      diagnostic() {},
+    });
     await first.stop();
 
     history.get("100")!.push(message(2));
     const secondTransport = new FakeDiscordTransport(history);
-    const second = discordConnector({ id: "team", token: () => "rotated", transport: () => secondTransport });
+    const second = discordConnector({
+      id: "team",
+      token: () => "rotated",
+      transport: () => secondTransport,
+    });
     const secondTrigger = second.messages({ id: "requests", channels: ["100"] });
     const secondLog = logFor(store, secondTrigger);
     await second.start({ log: secondLog, subscriptions: [secondTrigger], diagnostic() {} });
@@ -405,7 +443,11 @@ describe("discordConnector", () => {
   test("starts catch-up when enabled later and honors an explicit initial date", async () => {
     const history = new Map([["100", [message(1)]]]);
     const liveTransport = new FakeDiscordTransport(history);
-    const liveOnly = discordConnector({ id: "team", token: () => "secret", transport: () => liveTransport });
+    const liveOnly = discordConnector({
+      id: "team",
+      token: () => "secret",
+      transport: () => liveTransport,
+    });
     const liveTrigger = liveOnly.messages({ id: "requests", channels: ["100"], catchUp: false });
     const liveLog = logFor(store, liveTrigger);
     await liveOnly.start({ log: liveLog, subscriptions: [liveTrigger], diagnostic() {} });
@@ -429,9 +471,9 @@ describe("discordConnector", () => {
     await catchingUp.stop();
 
     const events = await imported(catchUpLog, catchUpTrigger.name);
-    expect(new Set(events.map((event) => (event.payload as { messageId: string }).messageId))).toEqual(
-      new Set(["1", "2", "3"]),
-    );
+    expect(
+      new Set(events.map((event) => (event.payload as { messageId: string }).messageId)),
+    ).toEqual(new Set(["1", "2", "3"]));
   });
 
   test("repeats an interrupted multi-page scan without duplicates", async () => {
@@ -450,7 +492,11 @@ describe("discordConnector", () => {
       startFrom: "2025-12-31T00:00:00.000Z",
     });
     const firstLog = logFor(store, interruptedTrigger);
-    await interrupted.start({ log: firstLog, subscriptions: [interruptedTrigger], diagnostic() {} });
+    await interrupted.start({
+      log: firstLog,
+      subscriptions: [interruptedTrigger],
+      diagnostic() {},
+    });
     await interrupted.stop();
 
     const resumed = discordConnector({
@@ -469,13 +515,19 @@ describe("discordConnector", () => {
 
     const events = await imported(resumedLog, resumedTrigger.name);
     expect(events).toHaveLength(205);
-    expect(new Set(events.map((event) => (event.payload as { messageId: string }).messageId)).size).toBe(205);
+    expect(
+      new Set(events.map((event) => (event.payload as { messageId: string }).messageId)).size,
+    ).toBe(205);
   });
 
   test("filtered history advances its checkpoint and missing permissions do not", async () => {
     const history = new Map([["100", [message(1, { authorId: "201" })]]]);
     const transport = new FakeDiscordTransport(history);
-    const discord = discordConnector({ id: "team", token: () => "secret", transport: () => transport });
+    const discord = discordConnector({
+      id: "team",
+      token: () => "secret",
+      transport: () => transport,
+    });
     const trigger = discord.messages({
       id: "filtered",
       channels: ["100"],
@@ -485,13 +537,19 @@ describe("discordConnector", () => {
     const log = logFor(store, trigger);
     await discord.start({ log, subscriptions: [trigger], diagnostic() {} });
     await discord.stop();
-    expect(store.rows.filter((row) => row.type === "stelis.ConnectorCheckpointAdvanced")).toHaveLength(1);
+    expect(
+      store.rows.filter((row) => row.type === "stelis.ConnectorCheckpointAdvanced"),
+    ).toHaveLength(1);
     expect(await imported(log, trigger.name)).toHaveLength(0);
 
     const deniedStore = new VersionedMemoryStore();
     const deniedTransport = new FakeDiscordTransport(history);
     deniedTransport.unreadable.add("100");
-    const denied = discordConnector({ id: "denied", token: () => "secret", transport: () => deniedTransport });
+    const denied = discordConnector({
+      id: "denied",
+      token: () => "secret",
+      transport: () => deniedTransport,
+    });
     const deniedTrigger = denied.messages({
       id: "requests",
       channels: ["100"],
@@ -503,12 +561,18 @@ describe("discordConnector", () => {
       diagnostic() {},
     });
     await denied.stop();
-    expect(deniedStore.rows.some((row) => row.type === "stelis.ConnectorCheckpointAdvanced")).toBe(false);
+    expect(deniedStore.rows.some((row) => row.type === "stelis.ConnectorCheckpointAdvanced")).toBe(
+      false,
+    );
   });
 
   test("discovers an unrestricted DM conversation and validates outbound text", async () => {
     const transport = new FakeDiscordTransport();
-    const discord = discordConnector({ id: "personal", token: () => "secret", transport: () => transport });
+    const discord = discordConnector({
+      id: "personal",
+      token: () => "secret",
+      transport: () => transport,
+    });
     const trigger = discord.directMessages({ id: "inbox" });
     const log = new EventLog({
       store,
@@ -520,7 +584,9 @@ describe("discordConnector", () => {
     await discord.stop();
 
     expect(await imported(log, trigger.name)).toHaveLength(1);
-    expect(store.rows.some((row) => row.type === "stelis.ConnectorConversationDiscovered")).toBe(true);
+    expect(store.rows.some((row) => row.type === "stelis.ConnectorConversationDiscovered")).toBe(
+      true,
+    );
   });
 
   test("recovers a failed first DM from its inclusive boundary without importing older DMs", async () => {
@@ -571,7 +637,9 @@ describe("discordConnector", () => {
     await resumed.stop();
 
     const events = await imported(resumedLog, resumedTrigger.name);
-    expect(events.map((event) => (event.payload as { messageId: string }).messageId)).toEqual(["2"]);
+    expect(events.map((event) => (event.payload as { messageId: string }).messageId)).toEqual([
+      "2",
+    ]);
   });
 
   test("recovers a transient live failure and keeps matching subscriptions independent", async () => {
@@ -598,12 +666,12 @@ describe("discordConnector", () => {
     });
     await discord.stop();
 
-    expect(new Set((await imported(log, first.name)).map((event) => event.payload.messageId))).toEqual(
-      new Set(["1", "2"]),
-    );
-    expect(new Set((await imported(log, second.name)).map((event) => event.payload.messageId))).toEqual(
-      new Set(["1", "2"]),
-    );
+    expect(
+      new Set((await imported(log, first.name)).map((event) => event.payload.messageId)),
+    ).toEqual(new Set(["1", "2"]));
+    expect(
+      new Set((await imported(log, second.name)).map((event) => event.payload.messageId)),
+    ).toEqual(new Set(["1", "2"]));
   });
 
   test("bounds repeated recovery failures, preserves the checkpoint, and cancels reconnect work on stop", async () => {
@@ -635,7 +703,9 @@ describe("discordConnector", () => {
     expect(
       store.rows.filter((row) => row.type === "stelis.ConnectorCheckpointAdvanced"),
     ).toHaveLength(checkpointsBefore);
-    expect(diagnostics.some((entry) => entry.includes("paused after 5 failed attempts"))).toBe(true);
+    expect(diagnostics.some((entry) => entry.includes("paused after 5 failed attempts"))).toBe(
+      true,
+    );
 
     transport.reconnect();
     await discord.stop();
@@ -670,9 +740,9 @@ describe("discordConnector", () => {
     await started.promise;
     for (let id = 2; id <= 8; id++) transport.emit(message(id));
     expect(store.pendingMessageAppends).toBe(1);
-    expect(
-      diagnostics.filter((entry) => entry.includes("ingestion buffer is full")),
-    ).toHaveLength(1);
+    expect(diagnostics.filter((entry) => entry.includes("ingestion buffer is full"))).toHaveLength(
+      1,
+    );
 
     gate.resolve();
     await eventually(async () => {
@@ -680,7 +750,9 @@ describe("discordConnector", () => {
     }, 5_000);
     await discord.stop();
     expect(store.maxPendingMessageAppends).toBeLessThanOrEqual(2);
-    expect(new Set((await imported(log, trigger.name)).map((event) => event.payload.messageId)).size).toBe(8);
+    expect(
+      new Set((await imported(log, trigger.name)).map((event) => event.payload.messageId)).size,
+    ).toBe(8);
   });
 
   test("recovers startup-buffer overflow without treating those messages as old history", async () => {
@@ -705,12 +777,12 @@ describe("discordConnector", () => {
     });
     await discord.stop();
 
-    expect(new Set((await imported(log, trigger.name)).map((event) => event.payload.messageId))).toEqual(
-      new Set(["1", "2", "3"]),
-    );
     expect(
-      diagnostics.filter((entry) => entry.includes("ingestion buffer is full")),
-    ).toHaveLength(1);
+      new Set((await imported(log, trigger.name)).map((event) => event.payload.messageId)),
+    ).toEqual(new Set(["1", "2", "3"]));
+    expect(diagnostics.filter((entry) => entry.includes("ingestion buffer is full"))).toHaveLength(
+      1,
+    );
   });
 
   test("reports live-only overflow without claiming history recovery", async () => {
@@ -772,7 +844,11 @@ describe("discordConnector", () => {
   test("reports gateway failures after readiness as error diagnostics", async () => {
     const transport = new FakeDiscordTransport();
     const diagnostics: { level: string; status: string; message: string }[] = [];
-    const discord = discordConnector({ id: "team", token: () => "secret", transport: () => transport });
+    const discord = discordConnector({
+      id: "team",
+      token: () => "secret",
+      transport: () => transport,
+    });
     const trigger = discord.messages({ id: "requests", channels: ["100"] });
     await discord.start({
       log: logFor(store, trigger),
@@ -782,7 +858,9 @@ describe("discordConnector", () => {
       },
     });
 
-    transport.gatewayError(new Error("Discord gateway closed with code 4004 and will not reconnect."));
+    transport.gatewayError(
+      new Error("Discord gateway closed with code 4004 and will not reconnect."),
+    );
     await discord.stop();
 
     expect(diagnostics).toContainEqual(
@@ -796,7 +874,9 @@ describe("discordConnector", () => {
 
   test("scans at most recoveryConcurrency channels at a time on start and on reconnect", async () => {
     const channels = ["101", "102", "103", "104", "105"];
-    const history = new Map(channels.map((channelId) => [channelId, [message(Number(channelId), { channelId })]]));
+    const history = new Map(
+      channels.map((channelId) => [channelId, [message(Number(channelId), { channelId })]]),
+    );
     const transport = new FakeDiscordTransport(history);
     const discord = discordConnector({
       id: "team",
@@ -839,7 +919,11 @@ describe("discordConnector", () => {
     const old = message(1, { channelId: "300", authorId: "201", dm: true });
     const history = new Map([["300", [old]]]);
     const transport = new FakeDiscordTransport(history);
-    const discord = discordConnector({ id: "personal", token: () => "secret", transport: () => transport });
+    const discord = discordConnector({
+      id: "personal",
+      token: () => "secret",
+      transport: () => transport,
+    });
     const trigger = discord.directMessages({ id: "inbox", startFrom: "2025-12-31T00:00:00.000Z" });
     const log = new EventLog({
       store,
@@ -866,7 +950,10 @@ describe("discordConnector", () => {
       token: () => "secret",
       transport: () => resumedTransport,
     });
-    const resumedTrigger = resumed.directMessages({ id: "inbox", startFrom: "2025-12-31T00:00:00.000Z" });
+    const resumedTrigger = resumed.directMessages({
+      id: "inbox",
+      startFrom: "2025-12-31T00:00:00.000Z",
+    });
     const resumedLog = new EventLog({
       store,
       registry: buildEventRegistry({ ...stelisEvents, DiscordDm: resumedTrigger }),
@@ -875,7 +962,11 @@ describe("discordConnector", () => {
     await resumed.stop();
 
     expect(
-      new Set((await imported(resumedLog, resumedTrigger.name)).map((event) => (event.payload as { messageId: string }).messageId)),
+      new Set(
+        (await imported(resumedLog, resumedTrigger.name)).map(
+          (event) => (event.payload as { messageId: string }).messageId,
+        ),
+      ),
     ).toEqual(new Set(["1", "2", "3"]));
   });
 
@@ -959,10 +1050,22 @@ class AdapterClient {
   static destroyed = deferred();
   readonly channels = {
     async fetch(id: string) {
-      return { id, isTextBased: () => true, messages: { async fetch() { return new Map(); } } };
+      return {
+        id,
+        isTextBased: () => true,
+        messages: {
+          async fetch() {
+            return new Map();
+          },
+        },
+      };
     },
   };
-  readonly users = { async fetch() { return undefined; } };
+  readonly users = {
+    async fetch() {
+      return undefined;
+    },
+  };
   readonly #listeners = new Map<string, Set<(...args: unknown[]) => void>>();
   user = {};
 

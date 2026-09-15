@@ -24,7 +24,12 @@ describe("foldChat", () => {
       { origin: "bot:helper", correlationId: "c1" },
     );
     const [received] = await log.append(
-      ChatMessageReceived.create({ chatId: "c1", messageId: "m1", content: "hi", author: { id: "u1", name: "Ann" } }),
+      ChatMessageReceived.create({
+        chatId: "c1",
+        messageId: "m1",
+        content: "hi",
+        author: { id: "u1", name: "Ann" },
+      }),
       { origin: "bot:helper" },
     );
     const [sent] = await log.append(
@@ -40,8 +45,21 @@ describe("foldChat", () => {
     expect(chat.channel).toEqual({ kind: "api" });
     expect(chat.openedPosition).toBe(opened!.position);
     expect(chat.messages).toEqual([
-      { messageId: "m1", chatId: "c1", from: "user", content: "hi", author: { id: "u1", name: "Ann" }, at: received!.timestamp.toISOString() },
-      { messageId: "m2", chatId: "c1", from: "bot", content: "hello", at: sent!.timestamp.toISOString() },
+      {
+        messageId: "m1",
+        chatId: "c1",
+        from: "user",
+        content: "hi",
+        author: { id: "u1", name: "Ann" },
+        at: received!.timestamp.toISOString(),
+      },
+      {
+        messageId: "m2",
+        chatId: "c1",
+        from: "bot",
+        content: "hello",
+        at: sent!.timestamp.toISOString(),
+      },
     ]);
   });
 
@@ -62,7 +80,11 @@ describe("ChatBoard", () => {
   test("replays history, follows the live tail, and tells listeners about live events only", async () => {
     const log = freshLog();
     await log.append(
-      ChatOpened.create({ chatId: "c1", bot: "helper", channel: { kind: "discord", connectionId: "team", channelId: "55" } }),
+      ChatOpened.create({
+        chatId: "c1",
+        bot: "helper",
+        channel: { kind: "discord", connectionId: "team", channelId: "55" },
+      }),
       { origin: "bot:helper" },
     );
     await log.append(

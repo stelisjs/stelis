@@ -60,7 +60,10 @@ let base: string;
 let services: Pick<Parameters<typeof createStelisServer>[0], "log" | "events" | "taskService">;
 
 beforeEach(async () => {
-  const log = new EventLog({ store: new MemoryStore(), registry: buildEventRegistry(stelisEvents) });
+  const log = new EventLog({
+    store: new MemoryStore(),
+    registry: buildEventRegistry(stelisEvents),
+  });
   const taskBoard = new TaskBoard({ log });
   await taskBoard.start();
   services = {

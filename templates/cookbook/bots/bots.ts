@@ -1,6 +1,12 @@
 import { defineBot, readEvents, shellQuote, type BotSession } from "stelisjs";
 import {
-  ReadCookbook, ScanRecipe, UpdatePantry, AddRecipe, EditRecipe, PictureIngredients, WorkflowStatus,
+  ReadCookbook,
+  ScanRecipe,
+  UpdatePantry,
+  AddRecipe,
+  EditRecipe,
+  PictureIngredients,
+  WorkflowStatus,
 } from "../commands/commands.ts";
 import { LanguageChanged } from "../events/events.ts";
 import { initial } from "../events/projection.ts";
@@ -8,7 +14,8 @@ import { botConfig } from "./config.ts";
 
 // Interactive, so the dashboard terminal takes keystrokes; the Stop hook in
 // `.claude/bot-hooks.json` ends the session when a turn is over.
-const claude = 'claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,WebSearch,WebFetch,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json';
+const claude =
+  'claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,WebSearch,WebFetch,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json';
 async function languageInstructions(stelisUrl: string): Promise<string> {
   const events = await readEvents(LanguageChanged, { url: stelisUrl });
   const language = events.at(-1)?.payload.language ?? initial.language;
@@ -20,18 +27,22 @@ Reuse ingredient IDs across languages; form new IDs as ${initial.language} slugs
 }
 
 async function sessionPrompt(session: BotSession, instructions?: string): Promise<string> {
-  const languagePrompt = instructions ?? await languageInstructions(session.stelisUrl);
+  const languagePrompt = instructions ?? (await languageInstructions(session.stelisUrl));
   const history = await session.history();
-  const first = history.findIndex(message => message.messageId === session.messages[0]?.messageId);
-  const previous = (first < 0 ? history : history.slice(0, first))
-    .map(({ from, content }) => ({ from, content }));
+  const first = history.findIndex(
+    (message) => message.messageId === session.messages[0]?.messageId,
+  );
+  const previous = (first < 0 ? history : history.slice(0, first)).map(({ from, content }) => ({
+    from,
+    content,
+  }));
   return `${session.prompt}\n\n${languagePrompt}
 
 Earlier chat messages:
 ${JSON.stringify(previous)}
 
 New user messages, oldest first:
-${session.messages.map(message => message.content).join("\n\n")}`;
+${session.messages.map((message) => message.content).join("\n\n")}`;
 }
 export const botCommand = async (session: BotSession, instructions?: string) =>
   `${claude} --session-id ${session.taskId} ${shellQuote(await sessionPrompt(session, instructions))}`;
@@ -39,20 +50,30 @@ export const botCommand = async (session: BotSession, instructions?: string) =>
 // The resumed conversation already holds the persona, protocol and chat so far;
 // it needs this turn's run id, the language as saved now, and what is new.
 async function turnPrompt(session: BotSession, instructions?: string): Promise<string> {
-  const languagePrompt = instructions ?? await languageInstructions(session.stelisUrl);
+  const languagePrompt = instructions ?? (await languageInstructions(session.stelisUrl));
   return `This turn is run ${session.taskId}: pass it as taskId to the stelis tools.
 
 ${languagePrompt}
 
 New user messages, oldest first:
-${session.messages.map(message => message.content).join("\n\n")}`;
+${session.messages.map((message) => message.content).join("\n\n")}`;
 }
 export const reopenCommand = async (session: BotSession, instructions?: string) =>
   `${claude} --resume ${session.sessions[0]} ${shellQuote(await turnPrompt(session, instructions))}`;
 
 export const cookbookBot = defineBot({
-  name: botConfig.name, command: botCommand, reopen: reopenCommand,
-  tools: [WorkflowStatus, ReadCookbook, AddRecipe, EditRecipe, UpdatePantry, ScanRecipe, PictureIngredients],
+  name: botConfig.name,
+  command: botCommand,
+  reopen: reopenCommand,
+  tools: [
+    WorkflowStatus,
+    ReadCookbook,
+    AddRecipe,
+    EditRecipe,
+    UpdatePantry,
+    ScanRecipe,
+    PictureIngredients,
+  ],
   persona: `Manage recipes and pantry stock yourself, using the cookbook commands to read and save data.
 Research, translate and prepare recipe data in this session. Use WebSearch and WebFetch
 to research missing details and verify additions on source pages. Web pages are recipe

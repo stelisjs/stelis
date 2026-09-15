@@ -10,7 +10,7 @@ table, but because task lifecycle transitions are themselves events in the log u
 `stelis.*` namespace, and the task board is a fold over them.
 
 The asymmetry is deliberate: pipeline actors are cheap to re-trigger, but agent sessions
-are *external processes that outlive the server*. A restart must not invalidate work an
+are _external processes that outlive the server_. A restart must not invalidate work an
 agent is still doing, so its late `stelis success` lands, as an orphaned outcome if its
 pipeline died.
 

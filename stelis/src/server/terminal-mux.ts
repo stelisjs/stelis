@@ -5,9 +5,7 @@
 import type { SessionHealth } from "../runs/terminal.js";
 import type { SessionTerminals } from "./server.js";
 
-export function combineTerminals(
-  hosts: readonly SessionTerminals[],
-): SessionTerminals {
+export function combineTerminals(hosts: readonly SessionTerminals[]): SessionTerminals {
   const owner = (name: string): SessionTerminals | undefined =>
     hosts.find((host) => host.has(name));
   const required = (name: string): SessionTerminals => {

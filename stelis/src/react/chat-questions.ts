@@ -34,11 +34,12 @@ export function useChatQuestions(chatId?: string): ReadonlySet<string> {
       // The bot relays these questions while its workers wait for their answers.
       if (waiting.size > 0) {
         for (const task of tasks.values()) {
-          if (task.taskType === BOT_SESSION_TASK_TYPE && !isTerminal(task.status)) waiting.add(task.taskId);
+          if (task.taskType === BOT_SESSION_TASK_TYPE && !isTerminal(task.status))
+            waiting.add(task.taskId);
         }
       }
       setSnapshot({ chatId, waiting });
     });
   }, [client, chatId]);
-  return snapshot?.chatId === chatId ? snapshot?.waiting ?? new Set() : new Set();
+  return snapshot?.chatId === chatId ? (snapshot?.waiting ?? new Set()) : new Set();
 }

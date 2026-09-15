@@ -165,11 +165,7 @@ function parseField(text: string, spec: FieldSpec, expression: string): Field {
   return { values, restricted: text !== "*" };
 }
 
-function parseNumber(
-  text: string,
-  spec: FieldSpec,
-  fail: (why: string) => never,
-): number {
+function parseNumber(text: string, spec: FieldSpec, fail: (why: string) => never): number {
   if (!/^\d+$/.test(text)) fail(`"${text}" is not a number`);
   const value = Number(text);
   if (value < spec.min || value > spec.max) {

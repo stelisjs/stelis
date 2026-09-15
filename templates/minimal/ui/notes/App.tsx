@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  SessionTerminal,
-  useStelis,
-  useStelisClient,
-  useProjection,
-} from "stelisjs/react";
+import { SessionTerminal, useStelis, useStelisClient, useProjection } from "stelisjs/react";
 import { RequestTick } from "../../commands/commands.ts";
 import { Chat } from "./Chat.tsx";
 import { initial, notes } from "./projection.ts";
@@ -70,9 +65,7 @@ export function App() {
             <li key={note.id}>
               tick {note.n}: {note.line ?? "waiting for a worker"}
               {run !== undefined ? (
-                <button onClick={() => setWatching(run.taskId)}>
-                  terminal ({run.status})
-                </button>
+                <button onClick={() => setWatching(run.taskId)}>terminal ({run.status})</button>
               ) : null}
             </li>
           );
@@ -85,7 +78,10 @@ export function App() {
           onClose={() => setWatching(undefined)}
         />
       ) : null}
-      <Chat hasTerminal={(taskId) => runs.some((run) => run.taskId === taskId)} onWatch={setWatching} />
+      <Chat
+        hasTerminal={(taskId) => runs.some((run) => run.taskId === taskId)}
+        onWatch={setWatching}
+      />
     </main>
   );
 }

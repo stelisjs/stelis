@@ -72,10 +72,9 @@ export function Tasks({ state, taskTypes, crons, onShowRuns }: TasksProps) {
 
   const runNow = async (taskType: string) => {
     try {
-      const response = await fetch(
-        `${client.url}/api/crons/${encodeURIComponent(taskType)}/run`,
-        { method: "POST" },
-      );
+      const response = await fetch(`${client.url}/api/crons/${encodeURIComponent(taskType)}/run`, {
+        method: "POST",
+      });
       if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
       setRunError(undefined);
     } catch (err) {
@@ -120,9 +119,7 @@ export function Tasks({ state, taskTypes, crons, onShowRuns }: TasksProps) {
         header: "queued",
         accessorFn: ({ counts }) => counts.queued,
         cell: ({ row }) => (
-          <span data-testid={`task-queued-${row.original.type}`}>
-            {row.original.counts.queued}
-          </span>
+          <span data-testid={`task-queued-${row.original.type}`}>{row.original.counts.queued}</span>
         ),
         meta: { className: "count" },
       },
@@ -192,8 +189,8 @@ function TaskTypeDetails({
         <p>Never dispatched.</p>
       ) : (
         <p>
-          latest run <span className={`flag ${latest.status}`}>{latest.status}</span>,
-          dispatched {latest.dispatchedAt.toLocaleString()}{" "}
+          latest run <span className={`flag ${latest.status}`}>{latest.status}</span>, dispatched{" "}
+          {latest.dispatchedAt.toLocaleString()}{" "}
           <button data-testid={`task-latest-${type}`} onClick={() => onShowRuns(type)}>
             open runs
           </button>

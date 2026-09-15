@@ -8,9 +8,9 @@ import { resolveStelisUrl } from "../client/stelis-api.js";
 // The version of stelis that is running: what `--version` prints, and what a
 // scaffolded project depends on.
 export const stelisVersion: string = (
-  JSON.parse(
-    readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
-  ) as { version: string }
+  JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as {
+    version: string;
+  }
 ).version;
 
 // Exit codes the script and operator commands share. `FAILURE` covers everything a
@@ -89,8 +89,7 @@ export async function request<T>(
   const { method = "GET", body, signal } = options;
   // Serialised outside the try: a body that cannot be encoded is a bug in the
   // caller, not the server being unreachable.
-  const payload =
-    body === undefined || body instanceof FormData ? body : JSON.stringify(body);
+  const payload = body === undefined || body instanceof FormData ? body : JSON.stringify(body);
 
   let response: Response;
   try {

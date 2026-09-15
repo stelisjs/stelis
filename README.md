@@ -63,12 +63,12 @@ command is a request for exactly one handler, which folds the same log, decides,
 the events that record what happened. `emit` is for a participant that is itself the source
 of a fact: a clock ticking, an upload landing, a worker reporting an outcome.
 
-| Participant         | Runs                           | Reads via             | Writes via                       |
-| ------------------- | ------------------------------ | --------------------- | -------------------------------- |
-| Handler / Workflow  | stelis process                 | `fold`                | `emit`, task dispatch            |
-| Agent (task worker) | external process               | generated prompt      | MCP task tools                   |
-| UI / Dashboard      | browser                        | `useProjection` (SSE) | `send()` (HTTP)                  |
-| Script              | external process               | `readEvents`          | `send()`, `emit()` (HTTP)        |
+| Participant         | Runs             | Reads via             | Writes via                |
+| ------------------- | ---------------- | --------------------- | ------------------------- |
+| Handler / Workflow  | stelis process   | `fold`                | `emit`, task dispatch     |
+| Agent (task worker) | external process | generated prompt      | MCP task tools            |
+| UI / Dashboard      | browser          | `useProjection` (SSE) | `send()` (HTTP)           |
+| Script              | external process | `readEvents`          | `send()`, `emit()` (HTTP) |
 
 The config composes, and every piece of it decomposes. Anything declared in `config.ts` is
 hosted by `stelis start`; anything not declared can run standalone against the server's
@@ -88,14 +88,14 @@ privileged access.
 A project is Node code and browser code in one repository, and which entry point an import
 names decides whether it can be bundled:
 
-| Import                   | Runs                | Holds                                                        |
-| ------------------------ | ------------------- | ------------------------------------------------------------ |
-| `stelisjs`           | Node only           | the server, event store, config loader, `send` / `emit` / `readEvents` |
-| `stelisjs/events`    | anywhere            | `event()`, `command()`, `EventDef`, `CommandDef`, `Envelope`, the registries' own import |
-| `stelisjs/react`     | browser             | `useProjection`, `useStelis`, `Chat`, `SessionTerminal`, and the system event definitions a UI folds |
-| `stelisjs/testing`   | anywhere            | `testLog()`, for folding a projection in a test               |
-| `stelisjs/connectors/discord` | Node only | Discord connection, source triggers, sending, and replies |
-| `stelisjs/dashboard` | browser             | the built-in UI, named as a `ui` entrypoint                   |
+| Import                        | Runs      | Holds                                                                                                |
+| ----------------------------- | --------- | ---------------------------------------------------------------------------------------------------- |
+| `stelisjs`                    | Node only | the server, event store, config loader, `send` / `emit` / `readEvents`                               |
+| `stelisjs/events`             | anywhere  | `event()`, `command()`, `EventDef`, `CommandDef`, `Envelope`, the registries' own import             |
+| `stelisjs/react`              | browser   | `useProjection`, `useStelis`, `Chat`, `SessionTerminal`, and the system event definitions a UI folds |
+| `stelisjs/testing`            | anywhere  | `testLog()`, for folding a projection in a test                                                      |
+| `stelisjs/connectors/discord` | Node only | Discord connection, source triggers, sending, and replies                                            |
+| `stelisjs/dashboard`          | browser   | the built-in UI, named as a `ui` entrypoint                                                          |
 
 `stelisjs` is the one to keep out of a UI: it reaches express, `ws` and `node:*`, and a
 bundler asked for it pulls the whole server in behind the one name you wanted. Everything a
@@ -270,7 +270,7 @@ import { z } from "zod";
 export const Tick = event("Tick", z.object({ n: z.number() }));
 ```
 
-`config.ts` hands the module to stelis whole, so the module's value exports *are* the registry
+`config.ts` hands the module to stelis whole, so the module's value exports _are_ the registry
 and every one of them must come from `event()`. Two events sharing a sub-schema keep it a
 private const and export only its `z.infer` type.
 
@@ -495,12 +495,12 @@ A terminal's scrollback lives in the process that spawned it, so a restart takes
 a run wrote is also recorded in Postgres as it writes it, in a `task_logs` table
 `stelis start` creates beside `events`:
 
-| column       | |
-| ------------ | ---------------------------------------------------------- |
-| `id`         | `bigserial`, write order, which is read order              |
-| `task_id`    | the task the run worked                                    |
-| `chunk`      | raw terminal output, escape sequences and all              |
-| `created_at` | when the chunk was written                                 |
+| column       |                                               |
+| ------------ | --------------------------------------------- |
+| `id`         | `bigserial`, write order, which is read order |
+| `task_id`    | the task the run worked                       |
+| `chunk`      | raw terminal output, escape sequences and all |
+| `created_at` | when the chunk was written                    |
 
 This is not the event log: no envelope, no type, nothing folds it. Terminal output is not
 a fact anyone replays, so it is stored as diagnostics.
@@ -825,10 +825,7 @@ server that is not up rejects saying which url it tried.
 issue for the first time has one: the issue, and the comments it already carries.
 
 ```ts
-await emitAll([
-  IssueCreated.create(snapshot),
-  CommentsAdded.create({ key, comments }),
-]);
+await emitAll([IssueCreated.create(snapshot), CommentsAdded.create({ key, comments })]);
 ```
 
 The batch is a single atomic append, so a projection folding the log sees both events or
@@ -857,9 +854,9 @@ its steps under its own correlation id, so a run it started has its script's eve
 workflow's correlation too.
 
 ```ts
-await emit(IssueCreated.create(snapshot));                                  // the run's
+await emit(IssueCreated.create(snapshot)); // the run's
 await emit(IssueCreated.create(snapshot), { run: { taskId, correlationId } }); // another's
-await emit(HeartbeatSent.create({}), { run: null });                        // no run
+await emit(HeartbeatSent.create({}), { run: null }); // no run
 ```
 
 A batch belongs to one run the way it carries one `origin`: two runs in the same `emitAll`
@@ -1106,23 +1103,21 @@ const client = new Client(
   { name: "my-agent-host", version: "1.0.0" },
   { versionNegotiation: { mode: { pin: "2026-07-28" } } },
 );
-await client.connect(
-  new StreamableHTTPClientTransport(new URL("http://127.0.0.1:1234/mcp")),
-);
+await client.connect(new StreamableHTTPClientTransport(new URL("http://127.0.0.1:1234/mcp")));
 ```
 
 The endpoint exposes eight tools in a fixed order:
 
-| Tool | Use |
-| --- | --- |
-| `stelis_get_task` | Read the Run's prompt, input, status, completion contracts, and associated Asks |
-| `stelis_success` | Record a successful Outcome with required `data` |
-| `stelis_fail` | Record a failed Outcome with required `data` |
-| `stelis_ask` | Create a durable human Ask and return its ID |
-| `stelis_wait` | Wait up to 25 seconds for a Run, Ask, or workflow instance Outcome |
-| `stelis_say` | From a bot session: send one message into the chat; with `wait` return the next, with `done` end the session |
-| `stelis_chat_history` | Read the chat, oldest first |
-| `stelis_run_tool` | From a bot session: call a command and return its outcome, or start a workflow and return its id |
+| Tool                  | Use                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `stelis_get_task`     | Read the Run's prompt, input, status, completion contracts, and associated Asks                              |
+| `stelis_success`      | Record a successful Outcome with required `data`                                                             |
+| `stelis_fail`         | Record a failed Outcome with required `data`                                                                 |
+| `stelis_ask`          | Create a durable human Ask and return its ID                                                                 |
+| `stelis_wait`         | Wait up to 25 seconds for a Run, Ask, or workflow instance Outcome                                           |
+| `stelis_say`          | From a bot session: send one message into the chat; with `wait` return the next, with `done` end the session |
+| `stelis_chat_history` | Read the chat, oldest first                                                                                  |
+| `stelis_run_tool`     | From a bot session: call a command and return its outcome, or start a workflow and return its id             |
 
 The last three answer only while a bot session is running; without a Run ID from a session they
 have nothing to act on. `stelis_wait` also takes the workflow id `stelis_run_tool` returns and
@@ -1170,40 +1165,40 @@ schema, matching the existing restart behavior.
 Everything the CLI and the UIs do goes through these. No auth in v0; it is a localhost
 tool.
 
-| Method | Path                        | Purpose                                                                                    |
-| ------ | --------------------------- | ------------------------------------------------------------------------------------------ |
-| GET    | `/api/health`               | `{ ok, version }`                                                                            |
-| POST   | `/mcp`                      | Streamable HTTP MCP endpoint with eight task and bot tools                                  |
-| GET    | `/api/events/stream`        | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command` |
-| GET    | `/api/events`               | history as one JSON body (`?from=`, `?types=`, `?kinds=` to include commands, `?limit=`, any other parameter a payload-field equality filter) |
-| POST   | `/api/events`               | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |
-| POST   | `/api/commands`             | send one command; validated against the command registry with the same origin rules, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
-| GET    | `/api/tasks`                | the task board, with the filters the CLI takes                                               |
-| GET    | `/api/tasks/:id`            | one task's folded state: status, input, claim origin, outcome data, workflow                 |
-| POST   | `/api/tasks/claim`          | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt` |
-| GET    | `/api/tasks/:id/prompt`     | the prompt a claim of this task would carry, for a reader that is not claiming it            |
-| POST   | `/api/tasks/:id/ask`        | dispatch the built-in ask against this task → `202 { askId }`                                 |
-| GET    | `/api/tasks/:id/wait`       | long-poll a task's outcome; `204` means "ask again"                                          |
-| POST   | `/api/tasks/:id/success`    | complete through the task's `onSuccess` event                                                |
-| POST   | `/api/tasks/:id/fail`       | complete through `onFail`                                                                    |
-| GET    | `/api/workflows`            | workflow instances and their step progress (memory, not the log)                             |
-| GET    | `/api/workflows/:id/wait`   | long-poll how an instance ended, with the handler's result; `{ pending: true }` means "ask again" |
-| GET    | `/api/bots`                 | the declared bots, each with its tools and connections                                        |
-| POST   | `/api/bots/:bot/chats`      | mint a chat for a bot → `201 { chatId }`                                                      |
-| GET    | `/api/chats`                | open chats and their status (`?bot=` narrows)                                                 |
-| GET    | `/api/chats/:id`            | one chat: bot, channel, status, running session, queued count and message ids                 |
-| GET    | `/api/chats/:id/messages`   | the chat's messages (`?after=` and `?from=user\|bot` narrow)                                  |
-| POST   | `/api/chats/:id/messages`   | a message to the bot → `202 { messageId }`; runs or queues a session                          |
-| GET    | `/api/chats/:id/wait`       | long-poll the next message from a side or a status change; `?taskId=` hands the running session its next message |
-| POST   | `/api/chats/:id/stop`       | kill the running session; the queue is untouched                                              |
-| POST   | `/api/chats/:id/say`        | from a session (`{ taskId, content?, done? }`): a bot message → `{ messageId }`; `done` ends the session |
-| POST   | `/api/chats/:id/tools`      | from a session (`{ taskId, tool, input }`): call a tool → `200 { commandId, status, caused, result?, reason? }` for commands, `202` if pending or starting a workflow, or `400` with input issues |
-| GET    | `/api/runs`                 | health of every run with a terminal: cron scripts and workflow steps (memory, not the log)    |
-| GET    | `/api/crons`                | the declared schedules, each with its next fire and any run in flight                        |
-| POST   | `/api/crons/:type/run`      | run a schedule now, without waiting it out → `202`; skipped if a run is already going        |
-| WS     | `/api/runs/:taskId/terminal` | the run's terminal: scrollback, then live output; input and resize back                     |
-| GET    | `/api/tasks/:id/logs`       | `{ chunks }`, what the task's run wrote, recorded in Postgres and outliving the run           |
-| GET    | `/api/logs`                 | `{ logs }`, which tasks have a recorded log, newest first, narrowed by `?task=` substring    |
+| Method | Path                         | Purpose                                                                                                                                                                                                                       |
+| ------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/health`                | `{ ok, version }`                                                                                                                                                                                                             |
+| POST   | `/mcp`                       | Streamable HTTP MCP endpoint with eight task and bot tools                                                                                                                                                                    |
+| GET    | `/api/events/stream`         | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command`                                                                                                                             |
+| GET    | `/api/events`                | history as one JSON body (`?from=`, `?types=`, `?kinds=` to include commands, `?limit=`, any other parameter a payload-field equality filter)                                                                                 |
+| POST   | `/api/events`                | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |
+| POST   | `/api/commands`              | send one command; validated against the command registry with the same origin rules, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
+| GET    | `/api/tasks`                 | the task board, with the filters the CLI takes                                                                                                                                                                                |
+| GET    | `/api/tasks/:id`             | one task's folded state: status, input, claim origin, outcome data, workflow                                                                                                                                                  |
+| POST   | `/api/tasks/claim`           | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt`                                                                                                                                |
+| GET    | `/api/tasks/:id/prompt`      | the prompt a claim of this task would carry, for a reader that is not claiming it                                                                                                                                             |
+| POST   | `/api/tasks/:id/ask`         | dispatch the built-in ask against this task → `202 { askId }`                                                                                                                                                                 |
+| GET    | `/api/tasks/:id/wait`        | long-poll a task's outcome; `204` means "ask again"                                                                                                                                                                           |
+| POST   | `/api/tasks/:id/success`     | complete through the task's `onSuccess` event                                                                                                                                                                                 |
+| POST   | `/api/tasks/:id/fail`        | complete through `onFail`                                                                                                                                                                                                     |
+| GET    | `/api/workflows`             | workflow instances and their step progress (memory, not the log)                                                                                                                                                              |
+| GET    | `/api/workflows/:id/wait`    | long-poll how an instance ended, with the handler's result; `{ pending: true }` means "ask again"                                                                                                                             |
+| GET    | `/api/bots`                  | the declared bots, each with its tools and connections                                                                                                                                                                        |
+| POST   | `/api/bots/:bot/chats`       | mint a chat for a bot → `201 { chatId }`                                                                                                                                                                                      |
+| GET    | `/api/chats`                 | open chats and their status (`?bot=` narrows)                                                                                                                                                                                 |
+| GET    | `/api/chats/:id`             | one chat: bot, channel, status, running session, queued count and message ids                                                                                                                                                 |
+| GET    | `/api/chats/:id/messages`    | the chat's messages (`?after=` and `?from=user\|bot` narrow)                                                                                                                                                                  |
+| POST   | `/api/chats/:id/messages`    | a message to the bot → `202 { messageId }`; runs or queues a session                                                                                                                                                          |
+| GET    | `/api/chats/:id/wait`        | long-poll the next message from a side or a status change; `?taskId=` hands the running session its next message                                                                                                              |
+| POST   | `/api/chats/:id/stop`        | kill the running session; the queue is untouched                                                                                                                                                                              |
+| POST   | `/api/chats/:id/say`         | from a session (`{ taskId, content?, done? }`): a bot message → `{ messageId }`; `done` ends the session                                                                                                                      |
+| POST   | `/api/chats/:id/tools`       | from a session (`{ taskId, tool, input }`): call a tool → `200 { commandId, status, caused, result?, reason? }` for commands, `202` if pending or starting a workflow, or `400` with input issues                             |
+| GET    | `/api/runs`                  | health of every run with a terminal: cron scripts and workflow steps (memory, not the log)                                                                                                                                    |
+| GET    | `/api/crons`                 | the declared schedules, each with its next fire and any run in flight                                                                                                                                                         |
+| POST   | `/api/crons/:type/run`       | run a schedule now, without waiting it out → `202`; skipped if a run is already going                                                                                                                                         |
+| WS     | `/api/runs/:taskId/terminal` | the run's terminal: scrollback, then live output; input and resize back                                                                                                                                                       |
+| GET    | `/api/tasks/:id/logs`        | `{ chunks }`, what the task's run wrote, recorded in Postgres and outliving the run                                                                                                                                           |
+| GET    | `/api/logs`                  | `{ logs }`, which tasks have a recorded log, newest first, narrowed by `?task=` substring                                                                                                                                     |
 
 Completion is accepted from any non-terminal state, because claiming is bookkeeping rather
 than a gate.

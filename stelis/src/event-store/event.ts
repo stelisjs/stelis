@@ -34,10 +34,7 @@ export interface PendingEvent<Payload = unknown> {
   payload: Payload;
 }
 
-export interface EventDef<
-  Name extends string = string,
-  Schema extends z.ZodType = z.ZodType,
-> {
+export interface EventDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {
   readonly kind: "event";
   readonly name: Name;
   readonly schema: Schema;
@@ -104,9 +101,7 @@ export function isEventDef(value: unknown): value is EventDef {
   );
 }
 
-export function buildEventRegistry(
-  events: Record<string, EventDef>,
-): EventRegistry {
+export function buildEventRegistry(events: Record<string, EventDef>): EventRegistry {
   const registry: EventRegistry = new Map();
   const exportedAs = new Map<string, string>();
   for (const [key, def] of Object.entries(events)) {

@@ -119,11 +119,7 @@ describe("append", () => {
     const rows = await drain(store.read());
     expect(rows.map((r) => r.type)).toEqual(["a", "b", "c"]);
     expect(rows.map((r) => r.payload)).toEqual([{ n: 0 }, { n: 1 }, { n: 2 }]);
-    expect(rows.map((r) => r.metadata)).toEqual([
-      { seq: 0 },
-      { seq: 1 },
-      { seq: 2 },
-    ]);
+    expect(rows.map((r) => r.metadata)).toEqual([{ seq: 0 }, { seq: 1 }, { seq: 2 }]);
     expect(rows.every((r) => r.streamId === "$all")).toBe(true);
     // Returned positions match the positions read back for the same rows.
     expect(rows.map((r) => r.globalPosition)).toEqual(positions);
@@ -299,9 +295,7 @@ describe("stream versioning", () => {
     const rejected = settled.filter((s) => s.status === "rejected");
     expect(fulfilled).toHaveLength(1);
     expect(rejected).toHaveLength(1);
-    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
-      ConcurrencyError,
-    );
+    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(ConcurrencyError);
 
     const rows = await drain(store.read());
     expect(rows).toHaveLength(1);
@@ -319,12 +313,7 @@ describe("read", () => {
 
   test("respects types filter", async () => {
     await store.append({
-      events: [
-        newRow("keep", 0),
-        newRow("drop", 1),
-        newRow("keep", 2),
-        newRow("other", 3),
-      ],
+      events: [newRow("keep", 0), newRow("drop", 1), newRow("keep", 2), newRow("other", 3)],
     });
     const rows = await drain(store.read({ types: ["keep", "other"] }));
     expect(rows.map((r) => r.type)).toEqual(["keep", "keep", "other"]);
@@ -337,16 +326,9 @@ describe("read", () => {
 
   test("combines fromPosition and types filters", async () => {
     const results = await store.append({
-      events: [
-        newRow("keep", 0),
-        newRow("drop", 1),
-        newRow("keep", 2),
-        newRow("keep", 3),
-      ],
+      events: [newRow("keep", 0), newRow("drop", 1), newRow("keep", 2), newRow("keep", 3)],
     });
-    const rows = await drain(
-      store.read({ fromPosition: results[0]!.position, types: ["keep"] }),
-    );
+    const rows = await drain(store.read({ fromPosition: results[0]!.position, types: ["keep"] }));
     expect(rows.map((r) => (r.payload as { n: number }).n)).toEqual([2, 3]);
   });
 
@@ -355,8 +337,12 @@ describe("read", () => {
     await store.append({ streamId: "receipt/team/b", events: [newRow("b", 2)] });
     await store.append({ streamId: "receipt/other/a", events: [newRow("c", 3)] });
 
-    expect((await drain(store.read({ streamId: "receipt/team/a" }))).map((row) => row.type)).toEqual(["a"]);
-    expect((await drain(store.read({ streamIdPrefix: "receipt/team/" }))).map((row) => row.type)).toEqual(["a", "b"]);
+    expect(
+      (await drain(store.read({ streamId: "receipt/team/a" }))).map((row) => row.type),
+    ).toEqual(["a"]);
+    expect(
+      (await drain(store.read({ streamIdPrefix: "receipt/team/" }))).map((row) => row.type),
+    ).toEqual(["a", "b"]);
     await expect(
       drain(store.read({ streamId: "receipt/team/a", streamIdPrefix: "receipt/" })),
     ).rejects.toThrow(/either streamId or streamIdPrefix/);

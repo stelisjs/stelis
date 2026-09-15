@@ -128,9 +128,7 @@ describe("stelis create", () => {
   test.each(["../src", "..", "."])(
     "takes a template name, not a path out of the package: %j",
     async (template) => {
-      await expect(create("demo", { template }, cwd)).rejects.toThrow(
-        `no "${template}" template`,
-      );
+      await expect(create("demo", { template }, cwd)).rejects.toThrow(`no "${template}" template`);
       expect(await readdir(cwd)).toEqual([]);
     },
   );
@@ -147,10 +145,24 @@ describe("stelis create", () => {
     const pkg = JSON.parse(await read("my-cookbook", "package.json"));
     expect(pkg.name).toBe("my-cookbook");
     expect(pkg.dependencies.stelisjs).toBe(stelisVersion);
-    for (const file of ["config.ts", "events/events.ts", "events/schema.ts", "events/projection.ts",
-      "commands/commands.ts", "handlers/tools.ts", "handlers/recipes.ts", "handlers/ingredients.ts",
-      "handlers/status.ts", "bots/bots.ts", "ui/cookbook/App.tsx",
-      "ui/cookbook/index.html", "ui/cookbook/i18n.ts", "tests/cookbook.test.ts", ".mcp.json", ".gitignore"]) {
+    for (const file of [
+      "config.ts",
+      "events/events.ts",
+      "events/schema.ts",
+      "events/projection.ts",
+      "commands/commands.ts",
+      "handlers/tools.ts",
+      "handlers/recipes.ts",
+      "handlers/ingredients.ts",
+      "handlers/status.ts",
+      "bots/bots.ts",
+      "ui/cookbook/App.tsx",
+      "ui/cookbook/index.html",
+      "ui/cookbook/i18n.ts",
+      "tests/cookbook.test.ts",
+      ".mcp.json",
+      ".gitignore",
+    ]) {
       await expect(read("my-cookbook", file)).resolves.toBeTypeOf("string");
     }
     expect(await read("my-cookbook", "config.ts")).toContain("bots: [cookbookBot, templateBot]");

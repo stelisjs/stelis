@@ -56,9 +56,7 @@ const QUERY_PARAMETERS = ["strict"];
 // `strict` naming which of them are strict (see `taskQuery` in
 // src/server/server.ts).
 export function taskQueryString(filters: TaskFilters): string {
-  const collision = Object.keys(filters.strict).find((field) =>
-    QUERY_PARAMETERS.includes(field),
-  );
+  const collision = Object.keys(filters.strict).find((field) => QUERY_PARAMETERS.includes(field));
   if (collision !== undefined) {
     throw new CliError(
       `\`stelis tasks\` cannot filter on a field named "${collision}". ` +

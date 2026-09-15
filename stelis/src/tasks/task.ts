@@ -12,9 +12,7 @@ export interface TaskSnapshot<Input = Record<string, unknown>> {
   input: Input;
 }
 
-export type PromptRenderer<Input = Record<string, unknown>> = (
-  task: TaskSnapshot<Input>,
-) => string;
+export type PromptRenderer<Input = Record<string, unknown>> = (task: TaskSnapshot<Input>) => string;
 
 // A task's input schema, the outcome events a worker may report, and what a claim
 // tells that worker. Input is always an object, and its fields are what a dispatch
@@ -86,11 +84,7 @@ export function setDispatch(hook: DispatchHook | undefined): void {
  * A missing runtime or invalid input surfaces as a synchronous throw, before any
  * append.
  */
-export function dispatchTask(
-  def: TaskDef,
-  input: unknown,
-  metadata?: DispatchMetadata,
-): unknown {
+export function dispatchTask(def: TaskDef, input: unknown, metadata?: DispatchMetadata): unknown {
   if (dispatchHook === undefined) {
     throw new Error(
       "Cannot dispatch a task: no stelis runtime is installed. Tasks can only " +
@@ -98,9 +92,7 @@ export function dispatchTask(
     );
   }
   const parsed = def.input.parse(input);
-  return metadata === undefined
-    ? dispatchHook(def, parsed)
-    : dispatchHook(def, parsed, metadata);
+  return metadata === undefined ? dispatchHook(def, parsed) : dispatchHook(def, parsed, metadata);
 }
 
 /**

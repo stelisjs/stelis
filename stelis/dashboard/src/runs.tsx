@@ -16,12 +16,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import {
-  commandHint,
-  isTerminal,
-  SessionTerminal,
-  type TaskState,
-} from "stelisjs/react";
+import { commandHint, isTerminal, SessionTerminal, type TaskState } from "stelisjs/react";
 import { useTaskPrompt, type SessionHealth } from "./api.ts";
 import { eventCountsByTask, listedTasks, type DashboardState } from "./fold.ts";
 import { ReopenButton } from "./session-reopen.tsx";
@@ -182,11 +177,7 @@ export function RunList({
         testId={(row) => `run-row-${row.original.task.taskId}`}
         expanded={({ original: { task, waiting } }) => (
           <>
-            <ClaimedBy
-              taskId={task.taskId}
-              claimedBy={task.claimedBy}
-              onShowLogs={onShowLogs}
-            />
+            <ClaimedBy taskId={task.taskId} claimedBy={task.claimedBy} onShowLogs={onShowLogs} />
             <TaskCard task={task} waiting={waiting} />
             <Session task={task} session={sessions.find((s) => s.taskId === task.taskId)} />
           </>
@@ -235,7 +226,7 @@ function Prompt({ taskId }: { taskId: string }) {
   // `null` is an answer: this task type defines no prompt, and its input above is
   // the whole brief. Distinct from the fetch not having landed yet.
   const text =
-    prompt === null ? "no prompt, this task type defines none" : prompt ?? error ?? "loading…";
+    prompt === null ? "no prompt, this task type defines none" : (prompt ?? error ?? "loading…");
   return <Copyable label="prompt" text={text} testId="prompt" />;
 }
 
@@ -309,8 +300,8 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
   return (
     <div data-testid={`session-log-${task.taskId}`}>
       <p>
-        <span className="flag exited">recorded</span> {terminalLabel(task.claimedBy)}: output
-        kept after the run
+        <span className="flag exited">recorded</span> {terminalLabel(task.claimedBy)}: output kept
+        after the run
         {reopen && <ReopenButton taskId={task.taskId} />}
       </p>
       <LogText taskId={task.taskId} />

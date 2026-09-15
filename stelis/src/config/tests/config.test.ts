@@ -15,10 +15,7 @@ describe("loadConfig", () => {
     const loaded = await loadConfig(fixture("valid"));
 
     expect(loaded.config.db).toContain("postgres://");
-    expect([...loaded.events.keys()].sort()).toEqual([
-      "OrderPlaced",
-      "OrderShipped",
-    ]);
+    expect([...loaded.events.keys()].sort()).toEqual(["OrderPlaced", "OrderShipped"]);
   });
 
   test("loads a plain config.js", async () => {
@@ -71,7 +68,9 @@ describe("loadConfig", () => {
 
     expect(loaded.config.bots).toEqual([fixtureModule.helper]);
     expect(loaded.events.get(fixtureModule.inbox.name)).toBe(fixtureModule.inbox);
-    expect(subscriptionsForConnector(loaded.config, fixtureModule.discord)).toEqual([fixtureModule.inbox]);
+    expect(subscriptionsForConnector(loaded.config, fixtureModule.discord)).toEqual([
+      fixtureModule.inbox,
+    ]);
   });
 
   test("loads a bot with a registered command tool handled without a workflow", async () => {
@@ -81,15 +80,21 @@ describe("loadConfig", () => {
   });
 
   test("rejects an unregistered command tool", async () => {
-    await expect(loadConfig(fixture("bot-command-undeclared"))).rejects.toThrow(/tool "Read", which is not in `commands`/);
+    await expect(loadConfig(fixture("bot-command-undeclared"))).rejects.toThrow(
+      /tool "Read", which is not in `commands`/,
+    );
   });
 
   test("rejects ambiguous names between command and workflow tools", async () => {
-    await expect(loadConfig(fixture("bot-tool-name-collision"))).rejects.toThrow(/tool name "Read" twice/);
+    await expect(loadConfig(fixture("bot-tool-name-collision"))).rejects.toThrow(
+      /tool name "Read" twice/,
+    );
   });
 
   test("rejects two bots sharing a name", async () => {
-    await expect(loadConfig(fixture("bot-duplicate"))).rejects.toThrow(/Bot "helper".*defined twice/);
+    await expect(loadConfig(fixture("bot-duplicate"))).rejects.toThrow(
+      /Bot "helper".*defined twice/,
+    );
   });
 
   test("rejects a bot tool whose workflow is triggered by an event", async () => {
@@ -151,9 +156,7 @@ describe("loadConfig", () => {
   });
 
   test("rejects a cron expression that never matches a date", async () => {
-    await expect(loadConfig(fixture("dead-cron"))).rejects.toThrow(
-      /never matches a date/,
-    );
+    await expect(loadConfig(fixture("dead-cron"))).rejects.toThrow(/never matches a date/);
   });
 
   test("rejects a cron entry in the reserved namespace", async () => {
@@ -197,9 +200,7 @@ describe("loadConfig", () => {
   });
 
   test("rejects a missing default export", async () => {
-    await expect(loadConfig(fixture("no-default"))).rejects.toThrow(
-      /default export/,
-    );
+    await expect(loadConfig(fixture("no-default"))).rejects.toThrow(/default export/);
   });
 
   test("rejects duplicate event names", async () => {
@@ -258,40 +259,28 @@ describe("loadConfig", () => {
   });
 
   test("surfaces the user's own error when config.ts throws while loading", async () => {
-    await expect(loadConfig(fixture("throws-on-load"))).rejects.toThrow(
-      /boom from config\.ts/,
-    );
+    await expect(loadConfig(fixture("throws-on-load"))).rejects.toThrow(/boom from config\.ts/);
   });
 
   test("rejects a config missing the required events field", async () => {
-    await expect(loadConfig(fixture("missing-events"))).rejects.toThrow(
-      ConfigError,
-    );
-    await expect(loadConfig(fixture("missing-events"))).rejects.toThrow(
-      /"events"/,
-    );
+    await expect(loadConfig(fixture("missing-events"))).rejects.toThrow(ConfigError);
+    await expect(loadConfig(fixture("missing-events"))).rejects.toThrow(/"events"/);
   });
 
   test("rejects a config missing the required db field", async () => {
-    await expect(loadConfig(fixture("missing-db"))).rejects.toThrow(
-      ConfigError,
-    );
+    await expect(loadConfig(fixture("missing-db"))).rejects.toThrow(ConfigError);
     await expect(loadConfig(fixture("missing-db"))).rejects.toThrow(/"db"/);
   });
 
   test("rejects two task keys sharing the same definition", async () => {
-    await expect(loadConfig(fixture("duplicate-task"))).rejects.toThrow(
-      ConfigError,
-    );
+    await expect(loadConfig(fixture("duplicate-task"))).rejects.toThrow(ConfigError);
     await expect(loadConfig(fixture("duplicate-task"))).rejects.toThrow(
       /shipOrder.*alsoShipOrder|alsoShipOrder.*shipOrder/,
     );
   });
 
   test("rejects a task key in the reserved namespace", async () => {
-    await expect(loadConfig(fixture("reserved-task"))).rejects.toThrow(
-      ConfigError,
-    );
+    await expect(loadConfig(fixture("reserved-task"))).rejects.toThrow(ConfigError);
     await expect(loadConfig(fixture("reserved-task"))).rejects.toThrow(
       /stelis\.ask.*reserved|reserved.*stelis\.ask/,
     );

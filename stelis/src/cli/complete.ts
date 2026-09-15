@@ -16,10 +16,7 @@ export type Completion = "success" | "fail";
 // the issues are what the caller needs to try again.
 const REJECTED = "invalid_completion_data";
 
-export async function complete(
-  kind: Completion,
-  options: CompleteOptions = {},
-): Promise<void> {
+export async function complete(kind: Completion, options: CompleteOptions = {}): Promise<void> {
   const taskId = options.task?.trim();
   if (taskId === undefined || taskId === "") {
     throw new CliError(`Usage: stelis ${kind} --task <id> [--data '{"…": "…"}']`);

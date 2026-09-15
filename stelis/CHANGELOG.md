@@ -81,7 +81,7 @@
   the server's own log, so a handler decides on the state a UI's `useProjection` shows.
 - `send(cmd, { await: true })` on both clients, `POST /api/commands?await=1`: resolves once
   the handler has returned or refused with `{ command, status, caused, reason? }`, `202
-  pending` only when `timeoutMs` runs out.
+pending` only when `timeoutMs` runs out.
 - `emitFromUi: false` in config: `POST /api/events` refuses a browser, naming `send`.
 - The `minimal` template's UI sends `RequestTick`, handled in `handlers/tickOnRequest.ts`;
   `useStelis()` returns `send` first. The README's contract is fold the log, send commands.
@@ -130,7 +130,7 @@
   project's `port`), stamp `origin: "script:<filename>"`, and type payloads from the event
   definitions they are given, so the `minimal` template's `tick` script holds neither a
   url nor a cast. `emitAll` appends several events as one atomic fact, which `POST
-  /api/events` accepts as an array.
+/api/events` accepts as an array.
 
 ## 0.1.0
 

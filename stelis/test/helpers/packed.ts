@@ -11,11 +11,9 @@ import { runProcess } from "./cli.js";
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 
 export async function packStelis(destination: string): Promise<string> {
-  const { code, output } = await runProcess(
-    "pnpm",
-    ["pack", "--pack-destination", destination],
-    { cwd: repoRoot },
-  );
+  const { code, output } = await runProcess("pnpm", ["pack", "--pack-destination", destination], {
+    cwd: repoRoot,
+  });
   if (code !== 0) throw new Error(`pnpm pack failed:\n${output}`);
   const tarball = (await readdir(destination)).find((entry) => entry.endsWith(".tgz"));
   if (tarball === undefined) throw new Error(`no tarball in ${destination}:\n${output}`);

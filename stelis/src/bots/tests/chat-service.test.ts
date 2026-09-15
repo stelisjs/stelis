@@ -17,7 +17,13 @@ import {
   TaskDispatched,
 } from "../../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE } from "../../stelisTasks.js";
-import { NotAChatSession, ToolInputError, UnknownBot, UnknownChat, UnknownTool } from "../../tasks/errors.js";
+import {
+  NotAChatSession,
+  ToolInputError,
+  UnknownBot,
+  UnknownChat,
+  UnknownTool,
+} from "../../tasks/errors.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { WorkflowRouter } from "../../tasks/workflow-router.js";
 import { defineHandler, defineWorkflow, type StepExecutor } from "../../tasks/workflow.js";
@@ -28,9 +34,13 @@ import type { RunningSession } from "../bot-session-host.js";
 import { ChatService, type ChatSessions } from "../chat-service.js";
 
 const Rebase = command("Rebase", z.object({ branch: z.string() }));
-const Direct = command("Direct", z.object({
-  action: z.enum(["read", "save", "reject", "partial"]), branch: z.string().trim().default("main"),
-}));
+const Direct = command(
+  "Direct",
+  z.object({
+    action: z.enum(["read", "save", "reject", "partial"]),
+    branch: z.string().trim().default("main"),
+  }),
+);
 const directHandler = defineHandler({
   trigger: Direct,
   async handler({ payload }, { emit }) {
@@ -94,7 +104,11 @@ class FakeSessions implements ChatSessions {
       this.queue.push(message);
     }
   }
-  nextMessage(_chatId: string, _taskId: string, options: { signal?: AbortSignal; timeoutMs?: number } = {}) {
+  nextMessage(
+    _chatId: string,
+    _taskId: string,
+    options: { signal?: AbortSignal; timeoutMs?: number } = {},
+  ) {
     const queued = this.queue.shift();
     if (queued !== undefined) return Promise.resolve(queued);
     return new Promise<ChatMessage | undefined>((resolve) => {
@@ -180,14 +194,24 @@ describe("ChatService", () => {
       connections: [inbox],
     });
     const registry = buildEventRegistry({ ...stelisEvents, Rebased, [inbox.name]: inbox });
-    log = new EventLog({ store: new MemoryStore(), registry, commands: buildCommandRegistry({ Rebase, Direct }) });
+    log = new EventLog({
+      store: new MemoryStore(),
+      registry,
+      commands: buildCommandRegistry({ Rebase, Direct }),
+    });
     warn = vi.fn();
     board = new ChatBoard({ log, warn });
     await board.start();
     taskBoard = new TaskBoard({ log });
     await taskBoard.start();
     const executor: StepExecutor = { run: () => Promise.reject(new Error("no steps here")) };
-    router = new WorkflowRouter({ log, workflows: [rebaseFlow], handlers: [directHandler], executor, warn });
+    router = new WorkflowRouter({
+      log,
+      workflows: [rebaseFlow],
+      handlers: [directHandler],
+      executor,
+      warn,
+    });
     await router.start();
     sessions = new FakeSessions();
     service = new ChatService({
@@ -217,7 +241,13 @@ describe("ChatService", () => {
     expect(opened.payload).toEqual({ chatId, bot: "helper", channel: { kind: "api" } });
     expect(opened.correlationId).toBe(chatId);
     expect(opened.origin).toBe("bot:helper");
-    expect(service.get(chatId)).toMatchObject({ chatId, bot: "helper", status: "idle", queued: 0, messages: 0 });
+    expect(service.get(chatId)).toMatchObject({
+      chatId,
+      bot: "helper",
+      status: "idle",
+      queued: 0,
+      messages: 0,
+    });
     expect(service.list("helper")).toHaveLength(1);
     expect(service.list("other")).toEqual([]);
     await expect(service.open("other")).rejects.toThrow(UnknownBot);
@@ -228,7 +258,12 @@ describe("ChatService", () => {
     const { chatId } = await service.open("helper");
     const { messageId } = await service.receive(chatId, "hi there");
     await until(() => sessions.handed.length === 1, "the host to be handed the message");
-    expect(sessions.handed[0]).toMatchObject({ messageId, chatId, from: "user", content: "hi there" });
+    expect(sessions.handed[0]).toMatchObject({
+      messageId,
+      chatId,
+      from: "user",
+      content: "hi there",
+    });
     const received = (await logged()).find((e) => ChatMessageReceived.is(e))!;
     expect(received.correlationId).toBe(chatId);
     expect(service.messages(chatId)).toHaveLength(1);
@@ -261,20 +296,32 @@ describe("ChatService", () => {
     expect(service.get(chatId).status).toBe("idle");
 
     // Nothing runs any more, so done alone has nothing to end and says so.
-    await expect(service.say(chatId, "not-a-session", undefined, { done: true })).rejects.toThrow(NotAChatSession);
+    await expect(service.say(chatId, "not-a-session", undefined, { done: true })).rejects.toThrow(
+      NotAChatSession,
+    );
     sessions.run({ taskId: "s2", chatId, bot: "helper", lastMessageId: messageId });
-    await expect(service.say(chatId, "s2", undefined, { done: true })).resolves.toEqual({ done: true });
-    expect(await logged().then((events) => events.filter((e) => ChatMessageSent.is(e)).length)).toBe(1);
+    await expect(service.say(chatId, "s2", undefined, { done: true })).resolves.toEqual({
+      done: true,
+    });
+    expect(
+      await logged().then((events) => events.filter((e) => ChatMessageSent.is(e)).length),
+    ).toBe(1);
   });
 
   test("a finished session of the chat may still say, known from the task board", async () => {
     const { chatId } = await service.open("helper");
     await log.append(
-      TaskDispatched.create({ taskId: "old", taskType: BOT_SESSION_TASK_TYPE, input: { bot: "helper", chatId, command: "true" } }),
+      TaskDispatched.create({
+        taskId: "old",
+        taskType: BOT_SESSION_TASK_TYPE,
+        input: { bot: "helper", chatId, command: "true" },
+      }),
       { origin: "bot:helper", taskId: "old" },
     );
     await until(() => taskBoard.get("old") !== undefined, "the dispatch to fold");
-    await expect(service.say(chatId, "old", "late")).resolves.toMatchObject({ messageId: expect.any(String) });
+    await expect(service.say(chatId, "old", "late")).resolves.toMatchObject({
+      messageId: expect.any(String),
+    });
   });
 
   test("wait resolves on the next message from one side, on a status change, or pending", async () => {
@@ -288,11 +335,18 @@ describe("ChatService", () => {
     const { messageId } = await service.say(chatId, "s1", "reply");
     expect(await waiting).toMatchObject({ message: { messageId, content: "reply" } });
 
-    expect(await service.wait(chatId, { after: messageId, from: "bot", status: "idle", timeoutMs: 20 })).toEqual({
+    expect(
+      await service.wait(chatId, { after: messageId, from: "bot", status: "idle", timeoutMs: 20 }),
+    ).toEqual({
       status: "running",
       running: "s1",
     });
-    const statusChange = service.wait(chatId, { after: messageId, from: "bot", status: "running", timeoutMs: 5_000 });
+    const statusChange = service.wait(chatId, {
+      after: messageId,
+      from: "bot",
+      status: "running",
+      timeoutMs: 5_000,
+    });
     sessions.stopSession(chatId);
     expect(await statusChange).toEqual({ status: "idle", running: undefined });
   });
@@ -301,7 +355,11 @@ describe("ChatService", () => {
     const { chatId } = await service.open("helper");
     sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: "m0" });
     const next = service.wait(chatId, { taskId: "s1", timeoutMs: 5_000 });
-    expect(service.get(chatId)).toMatchObject({ status: "running", running: "s1", waitingForMessage: true });
+    expect(service.get(chatId)).toMatchObject({
+      status: "running",
+      running: "s1",
+      waitingForMessage: true,
+    });
     const { messageId } = await service.receive(chatId, "follow-up");
     expect(await next).toMatchObject({ message: { messageId, from: "user" } });
     expect(service.get(chatId)).toMatchObject({ status: "running", waitingForMessage: false });
@@ -336,39 +394,63 @@ describe("ChatService", () => {
     });
   });
 
-  test.each(["read", "save"])("direct command %s returns its result with no workflow instance", async action => {
-    const { chatId } = await service.open("helper");
-    const { messageId } = await service.receive(chatId, "save please");
-    sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: messageId });
-    const outcome = await service.runTool(chatId, "s1", "Direct", { action, branch: " main " }, never);
-    expect(outcome).toMatchObject({ status: "done", result: { branch: "main" } });
-    expect(outcome).not.toHaveProperty("workflowId");
-    const sent = (await logged()).find(e => e.id === outcome.commandId)!;
-    expect(sent).toMatchObject({ kind: "command", type: "Direct", origin: "bot:helper", taskId: "s1", correlationId: chatId, causationId: board.eventIdOf(messageId), payload: { action, branch: "main" } });
-    if (!("caused" in outcome)) throw new Error("Expected command outcome");
-    expect(outcome.caused.map(e => e.type)).toEqual(action === "save" ? ["Rebased"] : []);
-    expect(outcome.caused.every(e => e.causationId === sent.id && e.workflowId === undefined)).toBe(true);
-    expect(router.snapshot()).toEqual([]);
-  });
+  test.each(["read", "save"])(
+    "direct command %s returns its result with no workflow instance",
+    async (action) => {
+      const { chatId } = await service.open("helper");
+      const { messageId } = await service.receive(chatId, "save please");
+      sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: messageId });
+      const outcome = await service.runTool(
+        chatId,
+        "s1",
+        "Direct",
+        { action, branch: " main " },
+        never,
+      );
+      expect(outcome).toMatchObject({ status: "done", result: { branch: "main" } });
+      expect(outcome).not.toHaveProperty("workflowId");
+      const sent = (await logged()).find((e) => e.id === outcome.commandId)!;
+      expect(sent).toMatchObject({
+        kind: "command",
+        type: "Direct",
+        origin: "bot:helper",
+        taskId: "s1",
+        correlationId: chatId,
+        causationId: board.eventIdOf(messageId),
+        payload: { action, branch: "main" },
+      });
+      if (!("caused" in outcome)) throw new Error("Expected command outcome");
+      expect(outcome.caused.map((e) => e.type)).toEqual(action === "save" ? ["Rebased"] : []);
+      expect(
+        outcome.caused.every((e) => e.causationId === sent.id && e.workflowId === undefined),
+      ).toBe(true);
+      expect(router.snapshot()).toEqual([]);
+    },
+  );
 
   test.each([
     ["reject", "rejected", "cannot save", []],
     ["partial", "failed", "failed after save", ["Rebased"]],
-  ] as const)("direct command %s reports the failure and any saved events", async (action, status, reason, caused) => {
-    const { chatId } = await service.open("helper");
-    sessions.run({ taskId: "s1", chatId, bot: "helper" });
-    const outcome = await service.runTool(chatId, "s1", "Direct", { action }, never);
-    expect(outcome).toMatchObject({ status, reason });
-    expect(outcome).not.toHaveProperty("result");
-    if (!("caused" in outcome)) throw new Error("Expected command outcome");
-    expect(outcome.caused.map(e => e.type)).toEqual(caused);
-  });
+  ] as const)(
+    "direct command %s reports the failure and any saved events",
+    async (action, status, reason, caused) => {
+      const { chatId } = await service.open("helper");
+      sessions.run({ taskId: "s1", chatId, bot: "helper" });
+      const outcome = await service.runTool(chatId, "s1", "Direct", { action }, never);
+      expect(outcome).toMatchObject({ status, reason });
+      expect(outcome).not.toHaveProperty("result");
+      if (!("caused" in outcome)) throw new Error("Expected command outcome");
+      expect(outcome.caused.map((e) => e.type)).toEqual(caused);
+    },
+  );
 
   test("a slow command returns pending after 25 seconds without cancelling its handler", async () => {
     const { chatId } = await service.open("helper");
     sessions.run({ taskId: "s1", chatId, bot: "helper" });
     let finish!: () => void;
-    const gate = new Promise<void>(resolve => { finish = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     const handler = vi.spyOn(directHandler, "handler").mockImplementationOnce(async () => {
       await gate;
       return { finished: true };
@@ -379,9 +461,12 @@ describe("ChatService", () => {
       await vi.advanceTimersByTimeAsync(25_000);
       const pending = await waiting;
       expect(pending).toMatchObject({ status: "pending", caused: [] });
-      const sent = (await logged()).find(e => e.id === pending.commandId)!;
+      const sent = (await logged()).find((e) => e.id === pending.commandId)!;
       finish();
-      expect(await router.awaitCommand(sent, never)).toMatchObject({ status: "done", result: { finished: true } });
+      expect(await router.awaitCommand(sent, never)).toMatchObject({
+        status: "done",
+        result: { finished: true },
+      });
       expect(handler).toHaveBeenCalledTimes(1);
     } finally {
       finish();
@@ -393,25 +478,35 @@ describe("ChatService", () => {
   test("a direct command can also be handled by a workflow", async () => {
     const { chatId } = await service.open("helper");
     sessions.run({ taskId: "s1", chatId, bot: "helper" });
-    expect(await service.runTool(chatId, "s1", "Rebase", { branch: "main" }, never))
-      .toMatchObject({ status: "done", result: { branch: "main" } });
+    expect(await service.runTool(chatId, "s1", "Rebase", { branch: "main" }, never)).toMatchObject({
+      status: "done",
+      result: { branch: "main" },
+    });
   });
 
   test("direct commands validate input and session ownership before appending", async () => {
     const { chatId } = await service.open("helper");
     sessions.run({ taskId: "s1", chatId, bot: "helper" });
-    await expect(service.runTool(chatId, "s1", "Direct", {}, never)).rejects.toThrow(ToolInputError);
-    await expect(service.runTool(chatId, "other", "Direct", { action: "read" }, never)).rejects.toThrow(NotAChatSession);
-    expect((await logged()).filter(e => e.kind === "command")).toEqual([]);
+    await expect(service.runTool(chatId, "s1", "Direct", {}, never)).rejects.toThrow(
+      ToolInputError,
+    );
+    await expect(
+      service.runTool(chatId, "other", "Direct", { action: "read" }, never),
+    ).rejects.toThrow(NotAChatSession);
+    expect((await logged()).filter((e) => e.kind === "command")).toEqual([]);
   });
 
   test("runTool refuses a tool the bot lacks and input the schema rejects, with the issues", async () => {
     const { chatId } = await service.open("helper");
     sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: "m0" });
-    await expect(service.runTool(chatId, "s1", "deployFlow", {}, never)).rejects.toThrow(UnknownTool);
+    await expect(service.runTool(chatId, "s1", "deployFlow", {}, never)).rejects.toThrow(
+      UnknownTool,
+    );
     const rejected = service.runTool(chatId, "s1", "rebaseFlow", { branch: 7 }, never);
     await expect(rejected).rejects.toThrow(ToolInputError);
-    await expect(rejected).rejects.toMatchObject({ issues: [expect.objectContaining({ path: ["branch"] })] });
+    await expect(rejected).rejects.toMatchObject({
+      issues: [expect.objectContaining({ path: ["branch"] })],
+    });
     expect((await logged()).filter((e) => e.kind === "command")).toEqual([]);
   });
 

@@ -74,12 +74,8 @@ test("execute infers the result type from the shape, or the exit code without on
   expectTypeOf<ReturnType<typeof calls>["plan"]>().toEqualTypeOf<
     Promise<{ planMarkdown: string }>
   >();
-  expectTypeOf<ReturnType<typeof calls>["exit"]>().toEqualTypeOf<
-    Promise<{ exitCode: number }>
-  >();
-  expectTypeOf<ReturnType<typeof calls>["async"]>().toEqualTypeOf<
-    Promise<{ exitCode: number }>
-  >();
+  expectTypeOf<ReturnType<typeof calls>["exit"]>().toEqualTypeOf<Promise<{ exitCode: number }>>();
+  expectTypeOf<ReturnType<typeof calls>["async"]>().toEqualTypeOf<Promise<{ exitCode: number }>>();
 });
 
 test("the step task type resolves without config and is skipped by unfiltered claims", () => {
@@ -107,8 +103,7 @@ class ScriptedExecutor implements StepExecutor {
     this.steps.push(step);
     if (step.result !== undefined) this.deps.schemas.set(taskId, step.result);
     try {
-      const command =
-        typeof step.command === "function" ? step.command({ taskId }) : step.command;
+      const command = typeof step.command === "function" ? step.command({ taskId }) : step.command;
       this.commands.push(command);
       await this.deps.log.append(
         TaskDispatched.create({
@@ -145,10 +140,7 @@ describe("WorkflowRouter", () => {
   let router: WorkflowRouter;
   let warn: ReturnType<typeof vi.fn>;
 
-  async function until(
-    predicate: () => boolean | Promise<boolean>,
-    what: string,
-  ): Promise<void> {
+  async function until(predicate: () => boolean | Promise<boolean>, what: string): Promise<void> {
     for (let attempt = 0; attempt < 200; attempt++) {
       if (await predicate()) return;
       await tick();
@@ -174,10 +166,7 @@ describe("WorkflowRouter", () => {
   async function triggerIssue(url = "https://issues/1"): Promise<WorkflowInstance> {
     const before = new Set(instances().map((i) => i.workflowId));
     await log.append(IssueAssigned.create({ url }), { origin: "test" });
-    await until(
-      () => instances().some((i) => !before.has(i.workflowId)),
-      "an instance to spawn",
-    );
+    await until(() => instances().some((i) => !before.has(i.workflowId)), "an instance to spawn");
     return instances().find((i) => !before.has(i.workflowId))!;
   }
 
@@ -231,10 +220,7 @@ describe("WorkflowRouter", () => {
     await completeStep("step-2", { exitCode: 0 });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
-    expect(executor.commands).toEqual([
-      "plan step-1 https://issues/1",
-      "implement the plan",
-    ]);
+    expect(executor.commands).toEqual(["plan step-1 https://issues/1", "implement the plan"]);
     expect(seen).toEqual(["the plan"]);
     expect(recorded(instance.workflowId).stepsCompleted).toBe(2);
     expect(recorded(instance.workflowId).currentStepTaskId).toBeUndefined();
@@ -293,9 +279,7 @@ describe("WorkflowRouter", () => {
     await expect(service.succeed("step-1", { planMarkdown: 42 })).rejects.toBeInstanceOf(
       CompletionValidationError,
     );
-    const rejected = (await loggedEvents()).find(
-      (e) => e.type === "stelis.TaskCompletionRejected",
-    );
+    const rejected = (await loggedEvents()).find((e) => e.type === "stelis.TaskCompletionRejected");
     expect(rejected).toBeDefined();
 
     // The step is untouched: a corrected completion still lands.
@@ -316,9 +300,7 @@ describe("WorkflowRouter", () => {
     await completeStep("step-1", { planMarkdown: "the plan" });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
-    const outcome = (await loggedEvents()).find(
-      (e) => e.type === "stelis.WorkflowStepSucceeded",
-    )!;
+    const outcome = (await loggedEvents()).find((e) => e.type === "stelis.WorkflowStepSucceeded")!;
     expect(outcome.payload).toEqual({ planMarkdown: "the plan" });
   });
 
@@ -356,9 +338,7 @@ describe("WorkflowRouter", () => {
     await triggerIssue();
 
     await until(() => board.get("step-1") !== undefined, "the step on the board");
-    await expect(service.succeed("step-1", {})).rejects.toBeInstanceOf(
-      CompletionValidationError,
-    );
+    await expect(service.succeed("step-1", {})).rejects.toBeInstanceOf(CompletionValidationError);
   });
 
   test("a failed step rejects the await with the fail data", async () => {
@@ -417,10 +397,7 @@ describe("WorkflowRouter", () => {
       const [sent] = await log.append(Summarize.create({ url: "https://issues/9" }), {
         origin: "http",
       });
-      await until(
-        () => instances().some((i) => !before.has(i.workflowId)),
-        "an instance to spawn",
-      );
+      await until(() => instances().some((i) => !before.has(i.workflowId)), "an instance to spawn");
       return { command: sent!, instance: instances().find((i) => !before.has(i.workflowId))! };
     }
 
@@ -437,7 +414,10 @@ describe("WorkflowRouter", () => {
       const { command: sent, instance } = await sendSummarize();
 
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
-      await until(async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)), "the outcome");
+      await until(
+        async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)),
+        "the outcome",
+      );
       const mine = (await loggedEvents()).filter((e) => e.workflowId === instance.workflowId);
       expect(mine.map((e) => e.type)).toEqual([
         "stelis.TaskDispatched",
@@ -667,10 +647,18 @@ describe("WorkflowRouter", () => {
     });
 
     test("returns a read-only handler result without appending a workflow outcome", async () => {
-      await startRouter([], [defineHandler({ trigger: Summarize, handler: async () => ({ count: 3 }) })]);
+      await startRouter(
+        [],
+        [defineHandler({ trigger: Summarize, handler: async () => ({ count: 3 }) })],
+      );
       const sent = await send();
       await tick();
-      expect(await router.awaitCommand(sent, never)).toEqual({ command: sent, status: "done", caused: [], result: { count: 3 } });
+      expect(await router.awaitCommand(sent, never)).toEqual({
+        command: sent,
+        status: "done",
+        caused: [],
+        result: { count: 3 },
+      });
       expect(router.snapshot()).toEqual([]);
     });
 
@@ -828,7 +816,10 @@ describe("WorkflowRouter", () => {
       const instance = await triggerIssue("https://issues/3");
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
-      await until(async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)), "the outcome");
+      await until(
+        async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)),
+        "the outcome",
+      );
       const recordedEnd = (await loggedEvents()).find((e) => WorkflowSucceeded.is(e))!;
       expect(recordedEnd.payload).toEqual({
         workflowId: instance.workflowId,
@@ -837,7 +828,10 @@ describe("WorkflowRouter", () => {
       });
       expect(recordedEnd.workflowId).toBe(instance.workflowId);
       expect(recordedEnd.origin).toBe("workflow:issueFlow");
-      expect(recorded(instance.workflowId).result).toEqual({ url: "https://issues/3", planned: true });
+      expect(recorded(instance.workflowId).result).toEqual({
+        url: "https://issues/3",
+        planned: true,
+      });
     });
 
     test("a non-object return leaves `result` out", async () => {
@@ -848,7 +842,10 @@ describe("WorkflowRouter", () => {
       });
       await startRouter([flow]);
       const instance = await triggerIssue();
-      await until(async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)), "the outcome");
+      await until(
+        async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)),
+        "the outcome",
+      );
 
       const ended = (await loggedEvents()).find((e) => WorkflowSucceeded.is(e))!;
       expect(ended.payload).toEqual({ workflowId: instance.workflowId, name: "issueFlow" });
@@ -864,10 +861,17 @@ describe("WorkflowRouter", () => {
       });
       await startRouter([flow]);
       const instance = await triggerIssue();
-      await until(async () => (await loggedEvents()).some((e) => WorkflowFailed.is(e)), "the outcome");
+      await until(
+        async () => (await loggedEvents()).some((e) => WorkflowFailed.is(e)),
+        "the outcome",
+      );
 
       const ended = (await loggedEvents()).find((e) => WorkflowFailed.is(e))!;
-      expect(ended.payload).toEqual({ workflowId: instance.workflowId, name: "issueFlow", reason: "no branch" });
+      expect(ended.payload).toEqual({
+        workflowId: instance.workflowId,
+        name: "issueFlow",
+        reason: "no branch",
+      });
     });
 
     test("awaitInstance resolves with the outcome, at once for a finished one", async () => {
@@ -891,8 +895,12 @@ describe("WorkflowRouter", () => {
         status: "succeeded",
         result: { ok: 1 },
       });
-      expect(await router.awaitInstance(instance.workflowId, never)).toMatchObject({ status: "succeeded" });
-      await expect(router.awaitInstance("nope", never)).rejects.toThrow(/Unknown workflow instance "nope"/);
+      expect(await router.awaitInstance(instance.workflowId, never)).toMatchObject({
+        status: "succeeded",
+      });
+      await expect(router.awaitInstance("nope", never)).rejects.toThrow(
+        /Unknown workflow instance "nope"/,
+      );
     });
 
     test("awaitInstance resolves undefined when the signal fires first", async () => {
@@ -953,11 +961,20 @@ describe("WorkflowRouter", () => {
         () => instances().filter((i) => i.status === "done" || i.status === "failed").length === 2,
         "both to end",
       );
-      await until(async () => (await loggedEvents()).some((e) => WorkflowFailed.is(e)), "the fail record");
+      await until(
+        async () => (await loggedEvents()).some((e) => WorkflowFailed.is(e)),
+        "the fail record",
+      );
       const failed = instances().find((i) => i.name === "planFlow")!;
       router.stop();
 
-      const replayed = new WorkflowRouter({ log, workflows: [flow, failing], executor, tasks, warn });
+      const replayed = new WorkflowRouter({
+        log,
+        workflows: [flow, failing],
+        executor,
+        tasks,
+        warn,
+      });
       await replayed.start();
       const again = replayed.snapshot();
       expect(again.find((i) => i.workflowId === finished.workflowId)).toMatchObject({
@@ -1114,6 +1131,5 @@ describe("WorkflowRouter", () => {
         },
       ]);
     });
-
   });
 });

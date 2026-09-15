@@ -13,12 +13,7 @@ import {
 } from "./errors.js";
 import type { EventLog } from "../event-store/event-log.js";
 import type { DispatchResult } from "./runtime.js";
-import {
-  TaskClaimed,
-  TaskCompletionRejected,
-  TaskFailed,
-  TaskSucceeded,
-} from "../stelisEvents.js";
+import { TaskClaimed, TaskCompletionRejected, TaskFailed, TaskSucceeded } from "../stelisEvents.js";
 import { askTask, ASK_TASK_TYPE } from "../stelisTasks.js";
 import { isTerminal } from "./task-board.js";
 import type { TaskBoard, TaskState, WarningHook } from "./task-board.js";
@@ -338,9 +333,7 @@ export class TaskService {
     });
     if (query.lenientFilters === undefined) return strict;
     const lenient = new Set(
-      this.#board
-        .query({ fields: query.lenientFilters, mode: "lenient" })
-        .map((t) => t.taskId),
+      this.#board.query({ fields: query.lenientFilters, mode: "lenient" }).map((t) => t.taskId),
     );
     return strict.filter((t) => lenient.has(t.taskId));
   }
@@ -363,10 +356,7 @@ export class TaskService {
    * The parent must exist and be non-terminal. Participants reach the ask task
    * only through here: the server dispatches it on their behalf.
    */
-  async askFor(
-    parentTaskId: string,
-    questions: Record<string, string>,
-  ): Promise<string> {
+  async askFor(parentTaskId: string, questions: Record<string, string>): Promise<string> {
     this.#pruneCompleting();
     const parent = this.#requireNonTerminal(parentTaskId);
     // The ask inherits the parent's correlation, so both belong to one story,
@@ -386,10 +376,7 @@ export class TaskService {
    * `timeoutMs` elapses, so a long-poll caller can re-enter. Any task can be
    * waited on: an agent waiting for an answer is waiting for its ask's outcome.
    */
-  async waitForOutcome(
-    taskId: string,
-    options: WaitOptions = {},
-  ): Promise<WaitResult> {
+  async waitForOutcome(taskId: string, options: WaitOptions = {}): Promise<WaitResult> {
     const { signal, timeoutMs } = options;
     this.#pruneCompleting();
     const task = this.#board.get(taskId);
@@ -547,10 +534,7 @@ export class TaskService {
   // A completed task's outcome makes its questions moot, so each ask still open
   // against it is failed through its own `onFail`, releasing anyone waiting on
   // it rather than leaving a human to answer into the void.
-  async #abandonAsks(
-    parentTaskId: string,
-    status: "succeeded" | "failed",
-  ): Promise<void> {
+  async #abandonAsks(parentTaskId: string, status: "succeeded" | "failed"): Promise<void> {
     const asks = this.#board.query({
       taskType: ASK_TASK_TYPE,
       fields: { parentTaskId },
@@ -564,9 +548,7 @@ export class TaskService {
         // The parent's outcome is already recorded, so an ask that cannot be
         // failed, one completed concurrently say, must not undo it.
         const message = err instanceof Error ? err.message : String(err);
-        this.#warn(
-          `Failed to abandon ask "${ask.taskId}" for task "${parentTaskId}": ${message}`,
-        );
+        this.#warn(`Failed to abandon ask "${ask.taskId}" for task "${parentTaskId}": ${message}`);
       }
     }
   }
@@ -575,8 +557,7 @@ export class TaskService {
     const task = this.#board.get(taskId);
     if (task === undefined) throw new UnknownTask(taskId);
     const terminal =
-      this.#completing.get(taskId)?.status ??
-      (isTerminal(task.status) ? task.status : undefined);
+      this.#completing.get(taskId)?.status ?? (isTerminal(task.status) ? task.status : undefined);
     if (terminal !== undefined) throw new TaskAlreadyTerminal(taskId, terminal);
     return task;
   }

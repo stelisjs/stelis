@@ -28,8 +28,8 @@ describe("eventsQueryString", () => {
   });
 
   test("refuses a payload field named after a query parameter", () => {
-    expect(() =>
-      eventsQueryString({ types: [], fields: fields({ limit: "5" }) }),
-    ).toThrow(/named "limit"/);
+    expect(() => eventsQueryString({ types: [], fields: fields({ limit: "5" }) })).toThrow(
+      /named "limit"/,
+    );
   });
 });
