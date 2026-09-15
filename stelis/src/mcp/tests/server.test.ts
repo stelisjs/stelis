@@ -1,9 +1,93 @@
 import { describe, expect, test } from "vitest";
-import type { EventLog } from "../../event-store/event-log.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { EventLog } from "../../event-store/event-log.js";
+import { buildEventRegistry } from "../../event-store/event.js";
+import { ChatBoard } from "../../bots/chat-board.js";
+import { ChatService, type ChatSessions } from "../../bots/chat-service.js";
+import type { ChatHistoryPage } from "../../bots/chat-history.js";
+import {
+  ChatOpened,
+  ChatMessageReceived,
+  ChatMessageSent,
+  stelisEvents,
+} from "../../stelisEvents.js";
+import { MemoryStore } from "../../../test/helpers/memory-store.js";
 import { createStelisServer } from "../../server/server.js";
 import type { TaskService } from "../../tasks/task-service.js";
+import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 
 describe("the MCP HTTP endpoint", () => {
+  test("reads bounded chat pages through MCP and validates cursors and limits", async () => {
+    const events = buildEventRegistry(stelisEvents);
+    const log = new EventLog({ store: new MemoryStore(), registry: events });
+    const metadata = { origin: "test" };
+    for (const chatId of ["chat", "other"]) {
+      await log.append(
+        ChatOpened.create({ chatId, bot: "helper", channel: { kind: "api" } }),
+        metadata,
+      );
+      for (let index = 1; index <= 12; index++) {
+        const event = index % 2 ? ChatMessageReceived : ChatMessageSent;
+        await log.append(
+          event.create({ chatId, messageId: `${chatId}-${index}`, content: `Message ${index}` }),
+          metadata,
+        );
+      }
+    }
+    const board = new ChatBoard({ log });
+    await board.start();
+    const chats = new ChatService({
+      log,
+      board,
+      bots: [],
+      sessions: {} as ChatSessions,
+      taskBoard: { get: () => undefined },
+    });
+    const server = createStelisServer({ log, events, chats, taskService: {} as TaskService });
+    const port = await server.listen(0);
+    const client = new Client(
+      { name: "history-test", version: "1.0.0" },
+      { versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } } },
+    );
+    try {
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)),
+      );
+      const read = (args: Record<string, unknown>) =>
+        client.callTool({ name: "stelis_chat_history", arguments: { chatId: "chat", ...args } });
+      const first = await read({});
+      expect(first.isError).not.toBe(true);
+      const page = first.structuredContent as unknown as ChatHistoryPage;
+      expect(page.messages).toHaveLength(10);
+      expect(page.messages[0]).toMatchObject({ messageId: "chat-12", from: "bot" });
+      expect(page.messages[1]).toMatchObject({ messageId: "chat-11", from: "user" });
+      expect(page.nextCursor).toBe("chat-3");
+      const second = await read({ before: page.nextCursor, limit: 10, order: "desc" });
+      expect(second.structuredContent).toMatchObject({
+        messages: [{ messageId: "chat-2" }, { messageId: "chat-1" }],
+      });
+      expect(second.structuredContent).not.toHaveProperty("nextCursor");
+      const forward = await read({ after: "chat-3", before: "chat-7", order: "asc", limit: 2 });
+      expect(forward.structuredContent).toMatchObject({
+        messages: [{ messageId: "chat-4" }, { messageId: "chat-5" }],
+        nextCursor: "chat-5",
+      });
+      const foreignCursor = await read({ before: "other-5" });
+      expect(foreignCursor.isError).toBe(true);
+      expect(foreignCursor.content).toEqual([
+        { type: "text", text: expect.stringContaining('"code": "unknown_chat_message"') },
+      ]);
+      expect((await read({ chatId: "missing" })).isError).toBe(true);
+      for (const limit of [0, 101, 1.5]) expect((await read({ limit })).isError).toBe(true);
+      expect((await read({ order: "invalid" })).isError).toBe(true);
+      expect((await read({ before: "" })).isError).toBe(true);
+    } finally {
+      await client.close();
+      await server.close();
+      board.stop();
+    }
+  });
+
   test("rejects request bodies larger than the server limit", async () => {
     const server = createStelisServer({
       log: {} as EventLog,

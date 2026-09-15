@@ -12,6 +12,7 @@ import {
   UnknownWorkflow,
 } from "../tasks/errors.js";
 import type { ChatService } from "../bots/chat-service.js";
+import { UnknownChatMessage } from "../bots/chat-history.js";
 import type { WorkflowOutcome } from "../tasks/workflow-router.js";
 import { reportCompletion } from "../tasks/completion-report.js";
 import type { TaskService, WaitResult } from "../tasks/task-service.js";
@@ -215,15 +216,13 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_chat_history",
     {
       description:
-        "Read a Stelis chat, oldest first: every message from the user and the bot. Pass after to read only what followed a message you already have.",
+        "Read a bounded page of user and bot messages in log order. Defaults to limit 10 and order desc (newest first); limit must be 1-100. Use before to get messages older than a messageId, after for newer messages, or both for an interval. Cursors are exclusive and must belong to this chat. For another page, pass nextCursor as before for desc or after for asc, keeping the other boundary. No nextCursor means the interval is exhausted.",
       inputSchema: chatHistoryInput,
       outputSchema: chatHistoryOutput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
-    ({ chatId, after }) =>
-      runTool(warn, () =>
-        result({ messages: requireChats(options.chats).messages(chatId, after) }),
-      ),
+    ({ chatId, ...historyOptions }) =>
+      runTool(warn, () => result(requireChats(options.chats).history(chatId, historyOptions))),
   );
 
   server.registerTool(
@@ -373,6 +372,9 @@ function toolFailure(error: unknown): { code: string; message: string; details?:
   if (error instanceof ToolFailure) return { code: error.code, message: error.message };
   if (error instanceof UnknownBot) return { code: "unknown_bot", message: error.message };
   if (error instanceof UnknownChat) return { code: "unknown_chat", message: error.message };
+  if (error instanceof UnknownChatMessage) {
+    return { code: "unknown_chat_message", message: error.message };
+  }
   if (error instanceof UnknownWorkflow) return { code: "unknown_workflow", message: error.message };
   if (error instanceof UnknownTool) return { code: "unknown_tool", message: error.message };
   if (error instanceof NotAChatSession) return { code: "not_a_session", message: error.message };

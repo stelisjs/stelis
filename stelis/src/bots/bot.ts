@@ -130,7 +130,8 @@ export function renderBotPrompt(bot: BotDef, chatId: string, taskId: string): st
       `You are the bot "${bot.name}" in Stelis chat ${chatId}. This session is run ${taskId}.`,
       `Use the stelis MCP tools. Pass taskId "${taskId}" and chatId "${chatId}" to \`stelis_say\`.`,
       "Reply with one whole message per `stelis_say` call, using `content` for the text.",
-      `Read the chat so far with \`stelis_chat_history\`, passing chatId "${chatId}".`,
+      `Read chat context with \`stelis_chat_history\`, passing chatId "${chatId}", limit 10 and order "desc".`,
+      "Use `before` with a messageId to read older messages. Page backward by passing `nextCursor` as `before`; stop when it is absent or you have enough context.",
     ].join("\n"),
   );
 

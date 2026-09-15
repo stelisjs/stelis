@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { chatHistoryOptions } from "../bots/chat-history.js";
 
 const nonempty = z.string().trim().min(1);
 const jsonRecord = z.record(z.string(), z.json());
@@ -125,12 +126,14 @@ export const sayOutput = z.strictObject({
   message: chatMessage.optional(),
 });
 
-export const chatHistoryInput = z.strictObject({
+export const chatHistoryInput = chatHistoryOptions.extend({
   chatId: nonempty,
-  after: z.string().optional(),
 });
 
-export const chatHistoryOutput = z.strictObject({ messages: z.array(chatMessage) });
+export const chatHistoryOutput = z.strictObject({
+  messages: z.array(chatMessage),
+  nextCursor: z.string().optional(),
+});
 
 export const runToolInput = z.strictObject({
   chatId: nonempty,

@@ -701,7 +701,13 @@ anything that can reach the port can speak in that channel under the bot's ident
 
 The rendered prompt tells the agent to use MCP: who it is, which ids to pass, one whole
 message per `stelis_say`, and `stelis_chat_history` to read the chat. The tool descriptions
-carry the rest: `wait: true` waits for the next message and `done: true` ends the session. `stelis_chat_history` reads the chat, and
+carry the rest: `wait: true` waits for the next message and `done: true` ends the session.
+`stelis_chat_history` returns 10 messages by default, newest first. Pass `before` with a
+message ID to read older messages, or `after` for newer messages. Both boundaries are
+exclusive. `limit` accepts 1-100 and `order` accepts `desc` or `asc`. Page backward by
+passing the returned `nextCursor` as `before`, or forward with `order: "asc"` and
+`nextCursor` as `after`. Keep the other boundary when reading an interval. No `nextCursor`
+means the interval is exhausted.
 `stelis_run_tool` returns command outcomes directly. For a workflow tool, pass its returned `workflowId` as `taskId` to
 `stelis_wait` for the outcome, repeating the wait when it returns pending. The port is
 unauthenticated, so the tool list guides the model but does not enforce access control.
@@ -1121,7 +1127,7 @@ The endpoint exposes eight tools in a fixed order:
 | `stelis_ask`          | Create a durable human Ask and return its ID                                                                 |
 | `stelis_wait`         | Wait up to 25 seconds for a Run, Ask, or workflow instance Outcome                                           |
 | `stelis_say`          | From a bot session: send one message into the chat; with `wait` return the next, with `done` end the session |
-| `stelis_chat_history` | Read the chat, oldest first                                                                                  |
+| `stelis_chat_history` | Read a bounded chat page, newest first by default; use before/after, limit and order                         |
 | `stelis_run_tool`     | From a bot session: call a command and return its outcome, or start a workflow and return its id             |
 
 The last three answer only while a bot session is running; without a Run ID from a session they

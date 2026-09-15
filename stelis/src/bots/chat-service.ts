@@ -29,6 +29,7 @@ import {
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
 import { botOrigin, parseToolInput, type BotDef, type ChatMessage } from "./bot.js";
 import type { ChatBoard, ChatState } from "./chat-board.js";
+import { readChatHistory, type ChatHistoryOptions, type ChatHistoryPage } from "./chat-history.js";
 import type { NextMessageOptions, RunningSession } from "./bot-session-host.js";
 
 // What the service needs of the session host.
@@ -277,6 +278,10 @@ export class ChatService {
   messages(chatId: string, after?: string, from?: ChatMessage["from"]): ChatMessage[] {
     this.#chat(chatId);
     return this.#board.messagesAfter(chatId, after, from);
+  }
+
+  history(chatId: string, options: ChatHistoryOptions = {}): ChatHistoryPage {
+    return readChatHistory(this.#chat(chatId).messages, options);
   }
 
   // A message to the bot. `causationId` is the envelope the message came from,

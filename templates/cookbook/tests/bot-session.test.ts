@@ -5,15 +5,19 @@ import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, test, vi } from "vitest";
 import type { BotSession } from "stelisjs";
-import { cookbookBot } from "../bots/bots.ts";
+import { CHAT_HISTORY_WINDOW_MS, cookbookBot } from "../bots/bots.ts";
 import { templateBot } from "../bots/template.ts";
 
 const run = promisify(execFile);
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 test.each([cookbookBot, templateBot])(
   "$name recovers from a first launch without a Claude session and continues on later turns",
   async (bot) => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-09-13T00:01:00Z"));
     const directory = await mkdtemp(join(tmpdir(), "cookbook-bot-"));
     try {
       // A failed first launch leaves no Claude conversation to resume; a later one does.
@@ -121,5 +125,73 @@ console.log(JSON.stringify(args));
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  },
+);
+
+test.each([cookbookBot, templateBot])(
+  "$name inlines only recent history and explains how to read older messages",
+  async (bot) => {
+    const now = Date.parse("2026-09-15T12:00:00Z");
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ event: null })),
+    );
+    const message = (content: string, age: number, from: "user" | "bot" = "user") => ({
+      chatId: "chat-history-test",
+      messageId: content,
+      from,
+      content,
+      at: new Date(now - age).toISOString(),
+    });
+    const oldUser = message("old user context", CHAT_HISTORY_WINDOW_MS + 1);
+    const oldBot = message("old bot context", CHAT_HISTORY_WINDOW_MS + 1, "bot");
+    const boundary = message("boundary context", CHAT_HISTORY_WINDOW_MS);
+    const recentReply = message("recent bot reply", 60_000, "bot");
+    const delayedRequest = message("delayed pending request", CHAT_HISTORY_WINDOW_MS + 1);
+    const request = message("current request", 0);
+    const queued = message("queued for next turn", 0);
+    const session: BotSession = {
+      chatId: request.chatId,
+      taskId: "run",
+      botName: bot.name,
+      stelisUrl: "http://localhost:1234",
+      prompt: bot.persona!,
+      message: request,
+      messages: [delayedRequest, request],
+      sessions: [],
+      history: async () => [
+        oldUser,
+        oldBot,
+        boundary,
+        recentReply,
+        delayedRequest,
+        request,
+        queued,
+      ],
+    };
+    const command = typeof bot.command === "function" ? await bot.command(session) : bot.command;
+    expect(command).not.toContain(oldUser.content);
+    expect(command).not.toContain(oldBot.content);
+    expect(command).toContain(boundary.content);
+    expect(command).toContain(recentReply.content);
+    expect(command.indexOf(boundary.content)).toBeLessThan(command.indexOf(recentReply.content));
+    expect(command.split(delayedRequest.content)).toHaveLength(2);
+    expect(command.split(request.content)).toHaveLength(2);
+    expect(command).not.toContain(queued.content);
+    expect(command).toContain("last 5 minutes");
+    expect(command).toContain(
+      '`stelis_chat_history` with {"chatId":"chat-history-test","before":"boundary context","limit":10,"order":"desc"}',
+    );
+    expect(command).toContain('"messageId":"boundary context"');
+    expect(command).toContain("pass its `nextCursor` as `before`");
+
+    session.history = async () => [oldUser, oldBot, delayedRequest, request];
+    const withoutRecent =
+      typeof bot.command === "function" ? await bot.command(session) : bot.command;
+    expect(withoutRecent).toContain("oldest first:\n[]");
+    expect(withoutRecent).toContain(request.content);
+    expect(withoutRecent).toContain("stelis_chat_history");
+    expect(withoutRecent).toContain('"before":"delayed pending request"');
   },
 );

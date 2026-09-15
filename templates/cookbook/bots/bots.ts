@@ -12,6 +12,8 @@ import { LanguageChanged } from "../events/events.ts";
 import { initial } from "../events/projection.ts";
 import { botConfig } from "./config.ts";
 
+export const CHAT_HISTORY_WINDOW_MS = 5 * 60 * 1000;
+
 // Interactive, so the dashboard terminal takes keystrokes; the Stop hook in
 // `.claude/bot-hooks.json` ends the session when a turn is over.
 const claude =
@@ -28,19 +30,29 @@ Reuse ingredient IDs across languages; form new IDs as ${initial.language} slugs
 }
 
 async function sessionPrompt(session: BotSession, instructions?: string): Promise<string> {
+  const cutoff = Date.now() - CHAT_HISTORY_WINDOW_MS;
   const languagePrompt = instructions ?? (await languageInstructions(session.stelisUrl));
   const history = await session.history();
   const first = history.findIndex(
     (message) => message.messageId === session.messages[0]?.messageId,
   );
-  const previous = (first < 0 ? history : history.slice(0, first)).map(({ from, content }) => ({
-    from,
-    content,
-  }));
+  const previous = (first < 0 ? history : history.slice(0, first))
+    .filter((message) => Date.parse(message.at) >= cutoff)
+    .map(({ messageId, from, content }) => ({ messageId, from, content }));
+  const historyQuery = {
+    chatId: session.chatId,
+    before: previous[0]?.messageId ?? session.messages[0]?.messageId,
+    limit: 10,
+    order: "desc",
+  };
   return `${session.prompt}\n\n${languagePrompt}
 
-Earlier chat messages:
+Earlier chat messages from the last ${CHAT_HISTORY_WINDOW_MS / 60_000} minutes, oldest first:
 ${JSON.stringify(previous)}
+
+For older context, call \`stelis_chat_history\` with ${JSON.stringify(historyQuery)}.
+It returns up to 10 messages, newest first. For another page, pass its \`nextCursor\` as \`before\` with the same limit and order.
+Stop when \`nextCursor\` is absent or you have enough context for the request.
 
 New user messages, oldest first:
 ${session.messages.map((message) => message.content).join("\n\n")}`;

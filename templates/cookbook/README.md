@@ -93,11 +93,15 @@ saves only known ingredients that still have no picture and returns the saved ID
 The conversation is restored from the event log, including replies and failed sessions.
 The book keeps the first API chat for each bot on replay and while open. Creating another
 chat through the CLI or API does not replace the book's conversation.
-Guesteau's first turn starts a Claude conversation with the chat so far in its prompt;
+Guesteau's first turn starts a Claude conversation with earlier chat messages from the
+last five minutes in its prompt, controlled by `CHAT_HISTORY_WINDOW_MS` in `bots/bots.ts`;
 later turns resume that conversation with `claude --resume`, sending the run id, the
 current language and the new messages. Stelis lists only sessions that succeeded, so a
 launch that failed before Claude saved anything is skipped and the next message starts
-afresh. ProgrammerBot starts a new session per turn with the chat history in its prompt.
+afresh. ProgrammerBot starts a new session per turn with the same five-minute history window.
+Both bots receive all pending user messages and instructions to read older context with
+`stelis_chat_history` in pages of 10, newest first. The first read passes `before` with
+the earliest inline message ID; further reads pass the returned `nextCursor` as `before`.
 Guesteau reads the saved cookbook when recovering interrupted changes.
 Every session is interactive, so its dashboard terminal takes keystrokes; the Stop hook in
 `.claude/bot-hooks.json` runs `stelis say --done` when a turn ends, which closes the session
