@@ -9,7 +9,7 @@ import { defineWorkflow } from "../workflow.js";
 import { bindTasks, buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import { ASK_TASK_TYPE } from "../../stelisTasks.js";
+import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import { TaskBoard, type TaskState } from "../task-board.js";
 import { task } from "../task.js";
 import { TaskService } from "../task-service.js";
@@ -159,17 +159,6 @@ async function claimed(body: unknown = {}): Promise<string> {
   return ((await res.json()) as { taskId: string }).taskId;
 }
 
-async function askedOn(taskId: string, questions: Record<string, string>): Promise<string> {
-  const res = await post(`/api/tasks/${taskId}/ask`, { questions });
-  expect(res.status).toBe(202);
-  const { askId } = (await res.json()) as { askId: string };
-  await folded(askId);
-  return askId;
-}
-
-// Starts a long poll and resolves once the service is actually holding it, so the
-// completion under test cannot land before the waiter is registered. The response
-// stays wrapped so awaiting this does not await the poll itself.
 async function polling(
   taskId: string,
   query = "?timeoutMs=10000",
@@ -192,72 +181,12 @@ async function liveWorkflowId(): Promise<string> {
   throw new Error("no running workflow instance appeared");
 }
 
-describe("the ask lifecycle over HTTP", () => {
-  test("claim, ask, answer from a second connection, then complete the parent", async () => {
-    const taskId = await dispatched({ owner: "acme", branch: "main" });
-
-    const claim = await post("/api/tasks/claim", {});
-    expect(claim.status).toBe(200);
-    expect(await claim.json()).toMatchObject({
-      taskId,
-      taskType: "rebase",
-      input: { owner: "acme", branch: "main" },
-      prompt: `Rebase acme. Finish task ${taskId}.`,
-    });
-
-    const askId = await askedOn(taskId, { base: "which base branch?" });
-    const { response: waiting } = await polling(askId);
-
-    const answered = await post(`/api/tasks/${askId}/success`, {
-      data: { answers: { base: "main" } },
-    });
-    expect(answered.status).toBe(200);
-
-    const waited = await waiting;
-    expect(waited.status).toBe(200);
-    expect(await waited.json()).toEqual({
-      status: "succeeded",
-      data: { answers: { base: "main" } },
-    });
-
-    const done = await post(`/api/tasks/${taskId}/success`, { data: { sha: "abc123" } });
-    expect(done.status).toBe(200);
-    expect(await done.json()).toEqual({ orphaned: false });
-  });
-
-  test("abandons a pending ask when its parent completes, releasing the waiter", async () => {
-    const taskId = await dispatched({ owner: "acme" });
-    await claimed();
-    const askId = await askedOn(taskId, { base: "which base branch?" });
-    const { response: waiting } = await polling(askId);
-
-    await post(`/api/tasks/${taskId}/success`, { data: { sha: "abc123" } });
-
-    const waited = await waiting;
-    expect(waited.status).toBe(200);
-    const outcome = (await waited.json()) as { status: string; data: { reason: string } };
-    expect(outcome.status).toBe("failed");
-    expect(outcome.data.reason).toContain(taskId);
-  });
-
-  test("accepts an answer under a key that was never asked", async () => {
-    const taskId = await dispatched({ owner: "acme" });
-    const askId = await askedOn(taskId, { base: "which base branch?" });
-
-    const res = await post(`/api/tasks/${askId}/success`, {
-      data: { answers: { colour: "red" } },
-    });
-    expect(res.status).toBe(200);
-  });
-
-  test("rejects an ask against a task that is already terminal", async () => {
-    const taskId = await dispatched({ owner: "acme" });
-    await post(`/api/tasks/${taskId}/success`, { data: { sha: "abc123" } });
-
-    const res = await post(`/api/tasks/${taskId}/ask`, { questions: { base: "?" } });
-    expect(res.status).toBe(409);
-    expect((await errorOf(res)).code).toBe("task_already_terminal");
-  });
+test("the removed Ask endpoint returns 404 without dispatching a task", async () => {
+  const taskId = await dispatched({ owner: "acme" });
+  const before = taskService.list().length;
+  const response = await post(`/api/tasks/${taskId}/ask`, { questions: { base: "Which base?" } });
+  expect(response.status).toBe(404);
+  expect(taskService.list()).toHaveLength(before);
 });
 
 describe("POST /api/tasks/claim", () => {
@@ -285,14 +214,23 @@ describe("POST /api/tasks/claim", () => {
   });
 
   test("skips a reserved task type unless the claim names it", async () => {
-    const taskId = await dispatched({ owner: "acme" });
+    await dispatched({ owner: "acme" });
     await claimed();
-    const askId = await askedOn(taskId, { base: "which base branch?" });
+    const stepId = "step";
+    await log.append(
+      stelisEvents.TaskDispatched.create({
+        taskId: stepId,
+        taskType: WORKFLOW_STEP_TASK_TYPE,
+        input: { workflow: "flow", command: "true" },
+      }),
+      { origin: "test" },
+    );
+    await folded(stepId);
 
     const unfiltered = await post("/api/tasks/claim", {});
     expect(unfiltered.status).toBe(404);
 
-    expect(await claimed({ type: ASK_TASK_TYPE })).toBe(askId);
+    expect(await claimed({ type: WORKFLOW_STEP_TASK_TYPE })).toBe(stepId);
   });
 
   test("carries the prompt the task's definition writes", async () => {
@@ -518,23 +456,10 @@ describe("GET /api/tasks", () => {
     expect((await list("?branch=main&strict=branch")).map((t) => t.taskId)).toEqual([withBranch]);
   });
 
-  test("lists a pending ask alongside ordinary tasks, filtered by its parent", async () => {
-    const taskId = await dispatched({ owner: "acme" });
-    const askId = await askedOn(taskId, { base: "which base branch?" });
-
-    expect((await list()).map((t) => t.taskId)).toEqual([taskId, askId]);
-
-    const open = await list(`?type=${ASK_TASK_TYPE}&parentTaskId=${taskId}&strict=parentTaskId`);
-    expect(open.map((t) => t.taskId)).toEqual([askId]);
-    expect(open[0]!.input).toEqual({
-      parentTaskId: taskId,
-      questions: { base: "which base branch?" },
-    });
-  });
-
   test("filters by task type", async () => {
     const taskId = await dispatched({ owner: "acme" });
-    await askedOn(taskId, { base: "which base branch?" });
+    const other = await tasks.groom({ owner: "other" });
+    await folded(other.taskId);
 
     expect((await list("?type=rebase")).map((t) => t.taskId)).toEqual([taskId]);
   });

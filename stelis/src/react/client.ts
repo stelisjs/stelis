@@ -117,15 +117,6 @@ export class StelisClient {
     return reviveEnvelope(envelope);
   }
 
-  // Completing a task, which is how a UI answers an ask: `emit` refuses
-  // lifecycle events by design, so this is the write path for one.
-  succeed(taskId: string, data: Record<string, unknown> = {}): Promise<{ orphaned: boolean }> {
-    return requestJson(this.url, `/api/tasks/${encodeURIComponent(taskId)}/success`, {
-      method: "POST",
-      body: JSON.stringify({ data }),
-    });
-  }
-
   // Drops the connection, keeping the log already folded. Not terminal: a later
   // `subscribe` reopens and resumes, which is what React's development
   // double-mount does to every provider.

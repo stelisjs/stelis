@@ -266,39 +266,3 @@ describe("emit", () => {
     });
   });
 });
-
-describe("succeed", () => {
-  test("posts the completion data to the task's success endpoint", async () => {
-    const seen: { path: string; body: unknown }[] = [];
-    stubFetch((path, body) => {
-      seen.push({ path, body });
-      return json(200, { orphaned: false });
-    });
-
-    const result = await client.succeed("ask/1", { answers: { why: "because" } });
-
-    expect(seen).toEqual([
-      { path: "/api/tasks/ask%2F1/success", body: { data: { answers: { why: "because" } } } },
-    ]);
-    expect(result).toEqual({ orphaned: false });
-  });
-
-  test("rejects a 400 with the server's zod issues", async () => {
-    const issues = [{ code: "invalid_type", path: ["answers"], message: "Required" }];
-    stubFetch(() =>
-      json(400, {
-        error: {
-          code: "invalid_completion_data",
-          message: "Completion data is invalid.",
-          details: issues,
-        },
-      }),
-    );
-
-    await expect(client.succeed("t-1")).rejects.toMatchObject({
-      status: 400,
-      code: "invalid_completion_data",
-      details: issues,
-    });
-  });
-});

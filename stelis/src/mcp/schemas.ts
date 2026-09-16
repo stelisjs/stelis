@@ -6,32 +6,11 @@ const jsonRecord = z.record(z.string(), z.json());
 
 export const getTaskInput = z.strictObject({
   taskId: nonempty,
-  askCursor: z.string().regex(/^\d+$/).optional(),
-  askLimit: z.number().int().min(1).max(100).optional(),
 });
 
 export const completionInput = z.strictObject({
   taskId: nonempty,
   data: jsonRecord,
-});
-
-export const askInput = z.strictObject({
-  taskId: nonempty,
-  questions: z
-    .record(
-      z
-        .string()
-        .min(1)
-        .refine((key) => key.trim().length > 0, "Question keys cannot be empty."),
-      z.string().trim().min(1),
-    )
-    .refine((questions) => Object.keys(questions).length > 0, "At least one question is required.")
-    .meta({ minProperties: 1 }),
-});
-
-export const waitInput = z.strictObject({
-  taskId: nonempty,
-  timeoutMs: z.number().int().min(0).max(25_000).optional(),
 });
 
 const taskStatus = z.enum(["pending", "running", "succeeded", "failed"]);
@@ -44,20 +23,6 @@ const completionContract = z.strictObject({
   schema: jsonRecord,
   exact: z.boolean(),
   limitations: z.array(z.string()),
-});
-
-const askPage = z.strictObject({
-  items: z.array(
-    z.strictObject({
-      askId: z.string(),
-      status: taskStatus,
-      questions: z.record(z.string(), z.string()),
-      data: jsonRecord.optional(),
-    }),
-  ),
-  total: z.number().int().min(0),
-  limit: z.number().int().min(1).max(100),
-  nextCursor: z.string().optional(),
 });
 
 export const getTaskOutput = z.strictObject({
@@ -74,7 +39,6 @@ export const getTaskOutput = z.strictObject({
     success: completionContract,
     failure: completionContract,
   }),
-  asks: askPage,
 });
 
 export const completionOutput = z.strictObject({
@@ -82,23 +46,6 @@ export const completionOutput = z.strictObject({
   status: z.enum(["succeeded", "failed"]),
   orphaned: z.boolean(),
 });
-
-export const askOutput = z.strictObject({ askId: z.string() });
-
-export const waitOutput = z.discriminatedUnion("status", [
-  z.strictObject({ taskId: z.string(), status: z.literal("pending") }),
-  z.strictObject({
-    taskId: z.string(),
-    status: z.enum(["succeeded", "failed"]),
-    data: jsonRecord,
-  }),
-  // A workflow id: how the instance ended, with the handler's result.
-  z.strictObject({
-    taskId: z.string(),
-    status: z.literal("abandoned"),
-    data: jsonRecord,
-  }),
-]);
 
 export const sayInput = z.strictObject({
   chatId: nonempty,
@@ -147,14 +94,6 @@ export const runToolOutput = z.strictObject({
   workflowId: z.string().optional(),
   status: z.enum(["done", "rejected", "failed", "pending"]).optional(),
   caused: z.array(jsonRecord).optional(),
-  result: jsonRecord.optional(),
-  reason: z.string().optional(),
-});
-
-export const workflowOutcome = z.strictObject({
-  workflowId: z.string(),
-  name: z.string(),
-  status: z.enum(["succeeded", "failed", "abandoned"]),
   result: jsonRecord.optional(),
   reason: z.string().optional(),
 });

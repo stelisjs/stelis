@@ -16,9 +16,7 @@ creating the file if it is not there yet. Keep it to one sentence.
 
 Use the stelis MCP tools with taskId ${taskId}. Inspect the task with
 stelis_get_task before acting. When the line is written, call stelis_success
-with data {"line": "…"}. If something is a human's call to make, call
-stelis_ask, save its askId, and call stelis_wait with that askId until it is
-answered. Continue with data.answers. If the work cannot be done, call
+with data {"line": "…"}. If the work cannot be done, call
 stelis_fail with data {"reason": "…"}.`;
 
     const noted = await execute({

@@ -9,16 +9,14 @@ import {
   UnregisteredTaskType,
 } from "../errors.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
+import { buildTaskRegistry } from "../runtime.js";
 import {
-  AskAbandoned,
-  AskAnswered,
   stelisEvents,
   taskLifecycleEvents,
   TaskCompletionRejected,
   TaskSucceeded,
 } from "../../stelisEvents.js";
-import { ASK_TASK_TYPE } from "../../stelisTasks.js";
+import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import { TaskBoard } from "../task-board.js";
 import { task } from "../task.js";
 import { TaskService } from "../task-service.js";
@@ -59,14 +57,6 @@ describe("TaskService", () => {
       workflowId: overrides.workflowId,
     });
 
-  // Dispatches an ask and lets the board fold it, so callers that read the ask
-  // back (claim, wait, abandonment) see it.
-  async function askFor(parentTaskId: string, questions: Record<string, string>): Promise<string> {
-    const askId = await service.askFor(parentTaskId, questions);
-    await tick();
-    return askId;
-  }
-
   async function loggedEvents(): Promise<Envelope[]> {
     const out: Envelope[] = [];
     for await (const e of log.read()) out.push(e);
@@ -80,11 +70,9 @@ describe("TaskService", () => {
     log = new EventLog({ store: new MemoryStore(), registry });
     board = new TaskBoard({ log });
     service = new TaskService({ log, taskBoard: board, taskRegistry });
-    installRuntime({ log, registry: taskRegistry });
   });
 
   afterEach(() => {
-    uninstallRuntime();
     board.stop();
   });
 
@@ -162,50 +150,57 @@ describe("TaskService", () => {
   });
 
   describe("claim and reserved task types", () => {
-    let askId: string;
+    let stepId: string;
 
-    // An ask that is the oldest *pending* task on the board: its parent is
-    // already running, and an agent task follows it.
+    // A workflow step precedes an ordinary task on the board.
     beforeEach(async () => {
       await dispatch("t-parent", { owner: "acme", repo: "web", branch: "feat" });
       await board.start();
       await service.claim({ taskId: "t-parent" });
       await tick();
-      askId = await askFor("t-parent", { base: "which base?" });
+      stepId = "step";
+      await log.append(
+        taskLifecycleEvents.TaskDispatched.create({
+          taskId: stepId,
+          taskType: WORKFLOW_STEP_TASK_TYPE,
+          input: { workflow: "flow", command: "true" },
+        }),
+        { origin: "test" },
+      );
       await dispatch("t-next", { owner: "acme", repo: "web", branch: "feat" });
       await tick();
     });
 
-    test("an unfiltered claim skips the ask and takes the next task", async () => {
-      expect(board.query().find((t) => t.status === "pending")!.taskId).toBe(askId);
+    test("an unfiltered claim skips the step and takes the next task", async () => {
+      expect(board.query().find((t) => t.status === "pending")!.taskId).toBe(stepId);
 
       expect((await service.claim()).taskId).toBe("t-next");
     });
 
-    test("a claim filtered by git context skips the ask too", async () => {
+    test("a claim filtered by git context skips the step too", async () => {
       const gitContext = { owner: "acme", repo: "web", branch: "feat" };
-      // The ask's input declares none of these fields, so lenient matching alone
+      // The step's input declares none of these fields, so lenient matching alone
       // would hand it over.
       expect(board.query({ fields: gitContext, mode: "lenient" }).map((t) => t.taskId)).toContain(
-        askId,
+        stepId,
       );
 
       const claimed = await service.claim({ lenientFilters: gitContext });
       expect(claimed.taskId).toBe("t-next");
     });
 
-    test("naming the type claims the ask", async () => {
-      const claimed = await service.claim({ type: ASK_TASK_TYPE });
-      expect(claimed.taskId).toBe(askId);
-      expect(claimed.taskType).toBe(ASK_TASK_TYPE);
+    test("naming the type claims the step", async () => {
+      const claimed = await service.claim({ type: WORKFLOW_STEP_TASK_TYPE });
+      expect(claimed.taskId).toBe(stepId);
+      expect(claimed.taskType).toBe(WORKFLOW_STEP_TASK_TYPE);
       expect(claimed.input).toStrictEqual({
-        parentTaskId: "t-parent",
-        questions: { base: "which base?" },
+        workflow: "flow",
+        command: "true",
       });
     });
 
-    test("naming the id claims the ask", async () => {
-      expect((await service.claim({ taskId: askId })).taskId).toBe(askId);
+    test("naming the id claims the step", async () => {
+      expect((await service.claim({ taskId: stepId })).taskId).toBe(stepId);
     });
   });
 
@@ -276,64 +271,6 @@ describe("TaskService", () => {
     });
   });
 
-  describe("askFor", () => {
-    beforeEach(async () => {
-      await dispatch("t-1", { owner: "acme", repo: "web" });
-      await dispatch("t-2", { owner: "acme", repo: "api" });
-      await board.start();
-    });
-
-    test("dispatches an ask carrying the parent id and every question", async () => {
-      const askId = await askFor("t-1", {
-        base: "which base?",
-        strategy: "rebase or merge?",
-      });
-
-      const ask = board.get(askId)!;
-      expect(ask.taskType).toBe(ASK_TASK_TYPE);
-      expect(ask.status).toBe("pending");
-      expect(ask.input).toStrictEqual({
-        parentTaskId: "t-1",
-        questions: { base: "which base?", strategy: "rebase or merge?" },
-      });
-      // The ask belongs to the same story as the task that raised it.
-      expect(ask.correlationId).toBe(board.get("t-1")!.correlationId);
-
-      const askDispatch = (await eventsOfType(taskLifecycleEvents.TaskDispatched.name)).find(
-        (e) => (e.payload as { taskId: string }).taskId === askId,
-      )!;
-      expect(askDispatch.origin).toBe("server");
-    });
-
-    test("a query by parent id finds the ask and leaves unrelated asks alone", async () => {
-      const mine = await askFor("t-1", { base: "which base?" });
-      const theirs = await askFor("t-2", { base: "which base?" });
-
-      expect(
-        board
-          .query({ taskType: ASK_TASK_TYPE, fields: { parentTaskId: "t-1" } })
-          .map((t) => t.taskId),
-      ).toEqual([mine]);
-      expect(
-        board
-          .query({ taskType: ASK_TASK_TYPE, fields: { parentTaskId: "t-2" } })
-          .map((t) => t.taskId),
-      ).toEqual([theirs]);
-    });
-
-    test("an unknown parent throws UnknownTask", async () => {
-      await expect(service.askFor("t-99", { base: "?" })).rejects.toBeInstanceOf(UnknownTask);
-    });
-
-    test("a terminal parent throws TaskAlreadyTerminal", async () => {
-      await service.succeed("t-1", { sha: "abc123" });
-      await tick();
-      await expect(service.askFor("t-1", { base: "?" })).rejects.toBeInstanceOf(
-        TaskAlreadyTerminal,
-      );
-    });
-  });
-
   describe("inspect", () => {
     beforeEach(async () => {
       await dispatch("t-1", { owner: "acme", repo: "web" });
@@ -393,26 +330,6 @@ describe("TaskService", () => {
         limitations: [expect.stringContaining("uses coercion")],
       });
       expect(perRun.inspect("t-1").completion.success).not.toHaveProperty("existingInput");
-    });
-
-    test("returns durable asks in bounded pages", async () => {
-      const first = await askFor("t-1", { base: "which base?" });
-      const second = await askFor("t-1", { strategy: "rebase or merge?" });
-
-      const pageOne = service.inspect("t-1", { askLimit: 1 }).asks;
-      expect(pageOne).toEqual({
-        items: [{ askId: first, status: "pending", questions: { base: "which base?" } }],
-        total: 2,
-        limit: 1,
-        nextCursor: "1",
-      });
-      expect(
-        service.inspect("t-1", { askCursor: pageOne.nextCursor, askLimit: 1 }).asks,
-      ).toMatchObject({
-        items: [{ askId: second, questions: { strategy: "rebase or merge?" } }],
-        total: 2,
-        limit: 1,
-      });
     });
   });
 
@@ -477,65 +394,44 @@ describe("TaskService", () => {
       await tick();
     });
 
-    test("answering an ask resolves the waiter with the answers", async () => {
-      const askId = await askFor("t-1", {
-        base: "which base?",
-        strategy: "rebase or merge?",
-      });
-
-      const waiting = service.waitForOutcome(askId);
-      await tick();
-      const answers = { base: "origin/main", strategy: "rebase" };
-      await service.succeed(askId, { answers });
-
-      expect(await waiting).toEqual({ status: "succeeded", data: { answers } });
-      const [answered] = await eventsOfType(AskAnswered.name);
-      expect(answered!.payload).toEqual({ parentTaskId: "t-1", answers });
-    });
-
     test("waiting on an outcome still completing resolves from the completion bridge", async () => {
-      const askId = await askFor("t-1", { base: "which base?" });
-      const answers = { base: "origin/main" };
+      const data = { sha: "abc123" };
 
-      const completing = service.succeed(askId, { answers }); // not awaited
+      const completing = service.succeed("t-1", data); // not awaited
       // succeed's synchronous prefix has already marked the task terminal; the
       // board has folded nothing yet.
-      expect(board.get(askId)!.status).toBe("pending");
-      expect(await service.waitForOutcome(askId)).toEqual({
+      expect(board.get("t-1")!.status).toBe("running");
+      expect(await service.waitForOutcome("t-1")).toEqual({
         status: "succeeded",
-        data: { answers },
+        data,
       });
       await completing;
 
       // Folded path: the same outcome once the board has caught up.
       await tick();
-      expect(await service.waitForOutcome(askId)).toEqual({
+      expect(await service.waitForOutcome("t-1")).toEqual({
         status: "succeeded",
-        data: { answers },
+        data,
       });
     });
 
     test("a timed-out wait can re-enter and resume", async () => {
-      const askId = await askFor("t-1", { base: "which base?" });
-
-      expect(await service.waitForOutcome(askId, { timeoutMs: 5 })).toEqual({
+      expect(await service.waitForOutcome("t-1", { timeoutMs: 5 })).toEqual({
         status: "timeout",
       });
 
-      const waiting = service.waitForOutcome(askId);
+      const waiting = service.waitForOutcome("t-1");
       await tick();
-      await service.succeed(askId, { answers: { base: "origin/main" } });
+      await service.succeed("t-1", { sha: "abc123" });
       expect(await waiting).toEqual({
         status: "succeeded",
-        data: { answers: { base: "origin/main" } },
+        data: { sha: "abc123" },
       });
     });
 
     test("aborts via signal", async () => {
-      const askId = await askFor("t-1", { base: "which base?" });
-
       const controller = new AbortController();
-      const waiting = service.waitForOutcome(askId, { signal: controller.signal });
+      const waiting = service.waitForOutcome("t-1", { signal: controller.signal });
       await tick();
       controller.abort(new Error("caller went away"));
 
@@ -546,7 +442,7 @@ describe("TaskService", () => {
       await expect(service.waitForOutcome("t-99")).rejects.toBeInstanceOf(UnknownTask);
     });
 
-    test("resolves with the outcome of any task, not just an ask", async () => {
+    test("resolves with the task outcome", async () => {
       const waiting = service.waitForOutcome("t-1");
       await tick();
       await service.succeed("t-1", { sha: "abc123" });
@@ -554,31 +450,6 @@ describe("TaskService", () => {
       expect(await waiting).toEqual({
         status: "succeeded",
         data: { sha: "abc123" },
-      });
-    });
-
-    test("two asks against one parent both stand and resolve independently", async () => {
-      const first = await askFor("t-1", { base: "which base?" });
-      const second = await askFor("t-1", { strategy: "rebase or merge?" });
-      expect(second).not.toBe(first);
-      expect(
-        board.query({ taskType: ASK_TASK_TYPE, fields: { parentTaskId: "t-1" } }),
-      ).toHaveLength(2);
-
-      const waitingFirst = service.waitForOutcome(first);
-      const waitingSecond = service.waitForOutcome(second);
-      await tick();
-
-      await service.succeed(first, { answers: { base: "origin/main" } });
-      expect(await waitingFirst).toEqual({
-        status: "succeeded",
-        data: { answers: { base: "origin/main" } },
-      });
-
-      await service.succeed(second, { answers: { strategy: "rebase" } });
-      expect(await waitingSecond).toEqual({
-        status: "succeeded",
-        data: { answers: { strategy: "rebase" } },
       });
     });
   });
@@ -688,74 +559,6 @@ describe("TaskService", () => {
 
       await tick();
       expect(board.get("t-1")!.status).toBe("succeeded");
-    });
-
-    test("an answer key nobody asked about is accepted, not rejected", async () => {
-      const askId = await askFor("t-1", { base: "which base?" });
-
-      await service.succeed(askId, { answers: { neverAsked: "surprise" } });
-
-      const [answered] = await eventsOfType(AskAnswered.name);
-      expect(answered!.payload).toEqual({
-        parentTaskId: "t-1",
-        answers: { neverAsked: "surprise" },
-      });
-    });
-  });
-
-  describe("abandoning asks", () => {
-    beforeEach(async () => {
-      await dispatch("t-1", { owner: "acme", repo: "web" }, { workflowId: "w-1" });
-      await dispatch("t-2", { owner: "acme", repo: "api" });
-      await board.start();
-    });
-
-    test("completing a parent fails its pending ask and releases the waiter", async () => {
-      const askId = await askFor("t-1", { base: "which base?" });
-      const untouched = await askFor("t-2", { base: "which base?" });
-
-      const waiting = service.waitForOutcome(askId);
-      await tick();
-      await service.succeed("t-1", { sha: "abc123" });
-
-      expect(await waiting).toMatchObject({
-        status: "failed",
-        data: { reason: expect.stringMatching(/"t-1" succeeded/) },
-      });
-
-      const [abandoned] = await eventsOfType(AskAbandoned.name);
-      expect(abandoned!.payload).toMatchObject({ parentTaskId: "t-1" });
-
-      await tick();
-      expect(board.get(askId)!.status).toBe("failed");
-      // An ask against another parent is unaffected.
-      expect(board.get(untouched)!.status).toBe("pending");
-    });
-
-    test("a claimed ask is abandoned as well", async () => {
-      const askId = await askFor("t-1", { base: "which base?" });
-      await service.claim({ taskId: askId });
-      await tick();
-      expect(board.get(askId)!.status).toBe("running");
-
-      await service.fail("t-1", { reason: "conflict" });
-      await tick();
-
-      expect(board.get(askId)!.status).toBe("failed");
-      const [abandoned] = await eventsOfType(AskAbandoned.name);
-      expect(abandoned!.payload).toMatchObject({ parentTaskId: "t-1" });
-    });
-
-    test("an answered ask is left alone when its parent completes", async () => {
-      const askId = await askFor("t-1", { base: "which base?" });
-      await service.succeed(askId, { answers: { base: "origin/main" } });
-      await tick();
-
-      await service.succeed("t-1", { sha: "abc123" });
-      await tick();
-
-      expect(board.get(askId)!.status).toBe("succeeded");
-      expect(await eventsOfType(AskAbandoned.name)).toHaveLength(0);
     });
   });
 });

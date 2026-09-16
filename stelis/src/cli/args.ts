@@ -1,5 +1,5 @@
 // The `--<name> <value>` flags whose names are data rather than schema: a task's
-// input fields, an ask's question keys. Commander cannot declare them, so the
+// input fields. Commander cannot declare them, so the
 // tokens it could not classify are parsed here.
 
 import { CliError } from "./shared.js";

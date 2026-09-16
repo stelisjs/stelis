@@ -41,7 +41,7 @@ export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-
 export { plainText } from "../logs/plain-text.js";
 export { commandHint } from "../tasks/task-view.js";
 export type { TaskView } from "../tasks/task-view.js";
-export { ASK_TASK_TYPE, BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
+export { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 export * from "../stelisEvents.js";
 
 export interface Projection<State> {
@@ -119,9 +119,6 @@ export interface StelisWrites {
   // Appends an event this UI is itself the source of. Same rejection shape as
   // `send`.
   emit(event: PendingEvent, options?: { origin?: string }): Promise<Envelope>;
-  // Completes a task, which is how a UI answers an ask, since `emit` refuses
-  // lifecycle events. Same rejection shape as `send`.
-  succeed(taskId: string, data?: Record<string, unknown>): Promise<{ orphaned: boolean }>;
 }
 
 export function useStelis(): StelisWrites {
@@ -131,7 +128,6 @@ export function useStelis(): StelisWrites {
       send: ((command: PendingCommand, options?: SendOptions) =>
         client.send(command, options)) as StelisWrites["send"],
       emit: (event: PendingEvent, options?: { origin?: string }) => client.emit(event, options),
-      succeed: (taskId: string, data?: Record<string, unknown>) => client.succeed(taskId, data),
     }),
     [client],
   );

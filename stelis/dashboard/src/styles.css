@@ -91,7 +91,6 @@ nav {
   background: color-mix(in srgb, red 25%, transparent);
 }
 
-.flag.waiting,
 .flag.abandoned {
   background: color-mix(in srgb, orange 30%, transparent);
 }
@@ -118,24 +117,12 @@ pre {
   margin-left: 0.5rem;
 }
 
-.question {
-  display: block;
-  margin: 0.5rem 0;
-}
-
-.question input,
 .filter {
   display: block;
   width: 100%;
   box-sizing: border-box;
   padding: 0.35rem;
   font: inherit;
-}
-
-.background {
-  margin-top: 0.75rem;
-  border-top: 1px solid var(--line);
-  padding-top: 0.5rem;
 }
 
 table {

@@ -45,9 +45,6 @@ const terminalLabel = (claimedBy?: string) =>
 
 export interface RunListProps {
   state: DashboardState;
-  // Runs with a question open against them: derived from the asks, not from a
-  // status of their own.
-  awaiting: ReadonlySet<string>;
   // Live runs, for the terminal an expanded row renders.
   sessions: readonly SessionHealth[];
   // A task-type substring narrowing the table. Lifted into `App` so the tasks
@@ -63,13 +60,11 @@ export interface RunListProps {
 // A run and what the row shows beside it, which is what the columns sort on.
 interface ListedRun {
   task: TaskState;
-  waiting: boolean;
   events: number;
 }
 
 export function RunList({
   state,
-  awaiting,
   sessions,
   filter,
   onFilter,
@@ -83,10 +78,9 @@ export function RunList({
       .filter((task) => task.taskType.includes(query))
       .map((task) => ({
         task,
-        waiting: awaiting.has(task.taskId),
         events: events.get(task.taskId) ?? 0,
       }));
-  }, [state, awaiting, query]);
+  }, [state, query]);
 
   const columns = useMemo<ColumnDef<ListedRun>[]>(
     () => [
@@ -131,13 +125,6 @@ export function RunList({
         accessorFn: ({ task }) => task.dispatchedAt,
         cell: ({ row }) => row.original.task.dispatchedAt.toLocaleString(),
       },
-      {
-        id: "flags",
-        header: "",
-        enableSorting: false,
-        cell: ({ row }) =>
-          row.original.waiting && <span className="flag waiting">waiting on a human</span>,
-      },
     ],
     [onShowEvents],
   );
@@ -175,10 +162,10 @@ export function RunList({
       <DataTable
         table={table}
         testId={(row) => `run-row-${row.original.task.taskId}`}
-        expanded={({ original: { task, waiting } }) => (
+        expanded={({ original: { task } }) => (
           <>
             <ClaimedBy taskId={task.taskId} claimedBy={task.claimedBy} onShowLogs={onShowLogs} />
-            <TaskCard task={task} waiting={waiting} />
+            <TaskCard task={task} />
             <Session task={task} session={sessions.find((s) => s.taskId === task.taskId)} />
           </>
         )}
@@ -189,10 +176,9 @@ export function RunList({
 
 interface TaskCardProps {
   task: TaskState;
-  waiting: boolean;
 }
 
-function TaskCard({ task, waiting }: TaskCardProps) {
+function TaskCard({ task }: TaskCardProps) {
   return (
     <article className="card" data-testid={`task-${task.taskId}`}>
       <header>
@@ -200,11 +186,6 @@ function TaskCard({ task, waiting }: TaskCardProps) {
         <code className="id">{task.taskId}</code>
       </header>
 
-      {waiting && (
-        <p className="flag waiting" data-testid="waiting-flag">
-          waiting on a human, see Questions
-        </p>
-      )}
       <Copyable label="input" text={JSON.stringify(task.input, null, 2)} />
 
       {task.status === "pending" && (

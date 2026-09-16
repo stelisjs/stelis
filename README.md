@@ -467,9 +467,8 @@ or through a promise. The host mints the task id, resolves `command`, then resol
 when present. It dispatches and spawns only after both have resolved. A throw or rejected
 promise rejects `execute` without putting a step on the board. Cancellation or shutdown while
 a function is pending also prevents dispatch and spawn. Its unfinished work may continue, but
-the host ignores its result. No `stelis claim`: the host claims before it spawns, and
-`stelis_ask` works from inside a step as it does from any other run, with the human
-answering through the dashboard or `stelis answer`. The handler also gets
+the host ignores its result. No `stelis claim`: the host claims before it spawns.
+The handler also gets
 `emit` and `tasks` (lineage-bound like a handler's), so a workflow announces its own events and
 dispatches declared tasks under `workflow:<name>`, and [`fold`](#the-command-registry) to read
 the log before a step.
@@ -729,12 +728,12 @@ The server validates input against the command schema. A command tool returns
 appending. The optional `result` is the handler's JSON object return value, also available
 through `send(command, { await: true })`. Handler results are retained in memory, not
 recorded as workflow outcomes. After 25 seconds an unsettled command returns `pending`.
-Check saved state before retrying a change; command IDs cannot be passed to `stelis_wait`.
+Check saved state before retrying a change.
 
-A workflow tool returns `{ commandId, workflowId }`. Pass the workflow ID to `stelis_wait`
-for its durable `stelis.WorkflowSucceeded` or `stelis.WorkflowFailed` outcome, with the
-handler's result under `data.result`. A tool the bot does not list, or invalid input,
-returns an error for the session to correct.
+A workflow tool returns `{ commandId, workflowId }`. Read its outcome through a project
+status tool or the dashboard. Scripts can use `GET /api/workflows/:id/wait`, which returns
+the workflow status and the handler's result under `result`. A tool the bot does not list,
+or invalid input, returns an error for the session to correct.
 
 **Every bot session is a run.** The reserved type `stelis.bot.session`, claimed under
 `bot:<name>`, with the chat id as correlation and the triggering message as causation. It appears
@@ -763,8 +762,8 @@ exclusive. `limit` accepts 1-100 and `order` accepts `desc` or `asc`. Page backw
 passing the returned `nextCursor` as `before`, or forward with `order: "asc"` and
 `nextCursor` as `after`. Keep the other boundary when reading an interval. No `nextCursor`
 means the interval is exhausted.
-`stelis_run_tool` returns command outcomes directly. For a workflow tool, pass its returned `workflowId` as `taskId` to
-`stelis_wait` for the outcome, repeating the wait when it returns pending. The port is
+`stelis_run_tool` returns command outcomes directly and workflow IDs for workflow tools.
+Workflow outcomes are available through project status tools and the dashboard. The port is
 unauthenticated, so the tool list guides the model but does not enforce access control.
 
 Out of scope for now: no dashboard chat tab and no chat hooks in `stelisjs/react`, so the HTTP
@@ -821,16 +820,13 @@ const appendNote = task({
 
 Use the MCP tools with taskId ${taskId}. Inspect the run with stelis_get_task.
 When the line is written, call stelis_success with data {"line": "…"}.
-If a human must decide, call stelis_ask with questions {"key": "question"}.
-Save its askId and call stelis_wait with that ID as taskId until it is answered.
-Repeat pending waits without creating another Ask, then continue with data.answers.
 If the work cannot be done, call stelis_fail with data {"reason": "…"}.`,
 });
 ```
 
 It is handed to the worker verbatim. stelis adds nothing to it, supplies none of it, and
 has no wording of its own to fall back on. If the agent should know how to report the
-outcome, or that `stelis_ask` exists, it has to be written here. `input` arrives
+outcome, it has to be written here. `input` arrives
 parsed against the task's own schema, so its fields are typed.
 
 The server runs it, being the one participant that always has the definitions, and the
@@ -1071,7 +1067,6 @@ stelis start                                             run the composed server
 
 # operators (HTTP to config.port)
 stelis claim [task-id] [--type t] [--<field> value ...] [--no-git-context]
-stelis answer <ask-id> --<key> "answer" [--<key> "answer" ...]
 stelis tasks [--type t] [--<field> value ...]
 stelis task <task-id>
 stelis events [--type t ...] [--<field> value ...] [--from p] [--last n] [--json]
@@ -1090,8 +1085,8 @@ stelis run <tool> --input '{...}'
 ```
 
 **Task selection.** With no id, `claim` takes the oldest pending task, FIFO, whose
-type is not reserved. The `stelis.*` types, today just `stelis.ask`, are work for a human, so
-taking one means naming it. `--type` filters by the task's key in `config.tasks`; any other
+type is not reserved. Workflow steps and bot sessions use reserved `stelis.*` types
+and are claimed by their hosts. An explicit claim must name their type or ID. `--type` filters by the task's key in `config.tasks`; any other
 flag is an equality filter on task input fields. Selection and claim are one atomic
 server-side request, so concurrent claims cannot race: one wins, the others exit non-zero.
 `stelis tasks` takes the same filters and hides nothing.
@@ -1172,15 +1167,13 @@ const client = new Client(
 await client.connect(new StreamableHTTPClientTransport(new URL("http://127.0.0.1:1234/mcp")));
 ```
 
-The endpoint exposes these eight built-in tools, followed by the project tools from `mcp.tools`:
+The endpoint exposes these six built-in tools, followed by the project tools from `mcp.tools`:
 
 | Tool                  | Use                                                                                                          |
 | --------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `stelis_get_task`     | Read the Run's prompt, input, status, completion contracts, and associated Asks                              |
+| `stelis_get_task`     | Read the Run's prompt, input, status, and completion contracts                                               |
 | `stelis_success`      | Record a successful Outcome with required `data`                                                             |
 | `stelis_fail`         | Record a failed Outcome with required `data`                                                                 |
-| `stelis_ask`          | Create a durable human Ask and return its ID                                                                 |
-| `stelis_wait`         | Wait up to 25 seconds for a Run, Ask, or workflow instance Outcome                                           |
 | `stelis_say`          | From a bot session: send one message into the chat; with `wait` return the next, with `done` end the session |
 | `stelis_chat_history` | Read a bounded chat page, newest first by default; use before/after, limit and order                         |
 | `stelis_run_tool`     | From a bot session: call a command and return its outcome, or start a workflow and return its id             |
@@ -1190,8 +1183,8 @@ MCP connection headers. Hosted bots omit those arguments; current headers take p
 over IDs retained in a resumed conversation. Clients without headers supply IDs explicitly.
 Project tools use their own command inputs and obtain bot context from the same headers.
 `stelis_run_tool` remains available for existing clients; new bots call the named tools
-directly. `stelis_wait` accepts the workflow ID returned by either path and reports the
-handler's result under `data.result`. See [Bots](#bots).
+directly. Workflow tools return an ID; project status tools can expose their recorded
+outcomes. See [Bots](#bots).
 
 Call `stelis_get_task` first. Its completion contracts name the Outcome event and
 return the Zod schema converted to JSON Schema in input mode. `merged_input` means
@@ -1200,15 +1193,10 @@ Step's per-Run schema checks `data` alone. A conversion with custom refinements,
 coercion, catch fallbacks, preprocessing, or an unrepresentable Zod type returns
 `exact: false` and lists its limitations. Runtime Zod validation remains authoritative.
 
-An agent that needs a human calls `stelis_ask`, saves the returned Ask ID, and calls
-`stelis_wait` with that ID. A timeout returns `pending`; it does not alter either Run.
-The host must keep the agent session active or resume it later to call `stelis_wait`
-again. MCP connectivity does not schedule a continuation. Answers return under
-`data.answers`, including when a fresh connection performs the wait.
+Bots collect clarifications through chat before starting workers.
 
-Mutating calls are not idempotent. If the connection drops after `stelis_ask`,
-`stelis_success`, or `stelis_fail`, do not repeat the call automatically. Inspect the
-parent Run to find its durable Ask IDs or terminal status first. JSON-RPC request IDs
+Mutating calls are not idempotent. If the connection drops after `stelis_success` or
+`stelis_fail`, inspect the Run's terminal status before retrying. JSON-RPC request IDs
 do not deduplicate domain operations.
 
 A task definition can make this workflow explicit in its own Prompt:
@@ -1216,14 +1204,13 @@ A task definition can make this workflow explicit in its own Prompt:
 ```ts
 prompt: ({ taskId, input }) => `Rebase ${input.owner}/${input.repo}.
 Your Stelis Run ID is ${taskId}. Inspect it with stelis_get_task before reporting.
-If a human must decide something, call stelis_ask once, save the Ask ID, and wait for it.
 Finish with stelis_success, or use stelis_fail if the work cannot be completed.`,
 ```
 
 Stelis passes that Prompt unchanged. It does not add MCP instructions to task
 definitions that omit them.
 
-Ordinary Task definitions remain available after a restart, and persisted Runs, Asks,
+Ordinary Task definitions remain available after a restart, and persisted Runs
 and Outcomes can be inspected by ID. A Workflow Step's per-Run success schema exists
 only while that Run is open in the step host. If its Workflow instance dies, later
 inspection and completion fall back to the Workflow Step task type's loose Outcome
@@ -1246,7 +1233,6 @@ tool.
 | GET    | `/api/tasks/:id`             | one task's folded state: status, input, claim origin, outcome data, workflow                                                                                                                                                  |
 | POST   | `/api/tasks/claim`           | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt`                                                                                                                                |
 | GET    | `/api/tasks/:id/prompt`      | the prompt a claim of this task would carry, for a reader that is not claiming it                                                                                                                                             |
-| POST   | `/api/tasks/:id/ask`         | dispatch the built-in ask against this task → `202 { askId }`                                                                                                                                                                 |
 | GET    | `/api/tasks/:id/wait`        | long-poll a task's outcome; `204` means "ask again"                                                                                                                                                                           |
 | POST   | `/api/tasks/:id/success`     | complete through the task's `onSuccess` event                                                                                                                                                                                 |
 | POST   | `/api/tasks/:id/fail`        | complete through `onFail`                                                                                                                                                                                                     |
@@ -1293,14 +1279,6 @@ Deliberate v0 exclusions:
 - **No generic MCP emit.** The agent tools stay narrow: UIs and scripts
   emit over HTTP, agents complete tasks.
 - **No checkpointed subscriptions, no migrations tooling, no SSR UIs.**
-
-One behavioural limitation beyond that list, because it shows up in the dashboard: an ask
-dispatched just before its parent task completes can outlive the abandonment sweep and
-remain as a stale question. The sweep finds a parent's pending asks by querying the
-asynchronously folded task board, so an ask whose dispatch has not yet folded is absent from
-the result set and stays pending. The window is bounded on the far side, since an ask cannot
-start once the parent's terminal event is appended, and answering a stale question costs
-nothing but the keystrokes. See [ADR-0005](./stelis/docs/adr/0005-asks-are-tasks.md).
 
 ## Development
 

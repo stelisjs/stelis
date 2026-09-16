@@ -11,7 +11,7 @@ import {
   type TaskTypeRegistry,
 } from "../runtime.js";
 import { taskLifecycleEvents, TaskDispatched } from "../../stelisEvents.js";
-import { askTask, ASK_TASK_TYPE } from "../../stelisTasks.js";
+import { workflowStepTask, WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import { TaskBoard } from "../task-board.js";
 import { task, type TaskDef } from "../task.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
@@ -145,21 +145,21 @@ describe("buildTaskRegistry", () => {
     expect(taskRegistry.taskDefOf("rebase")).toBe(rebase);
   });
 
-  test("resolves the ask task without the user declaring it", () => {
+  test("resolves the workflow step task without the user declaring it", () => {
     const taskRegistry = buildTaskRegistry({ rebase });
-    expect(taskRegistry.taskDefOf(ASK_TASK_TYPE)).toBe(askTask);
-    expect(taskRegistry.taskTypeOf(askTask)).toBe(ASK_TASK_TYPE);
+    expect(taskRegistry.taskDefOf(WORKFLOW_STEP_TASK_TYPE)).toBe(workflowStepTask);
+    expect(taskRegistry.taskTypeOf(workflowStepTask)).toBe(WORKFLOW_STEP_TASK_TYPE);
     // Also with a config that declares no tasks at all.
-    expect(buildTaskRegistry().taskDefOf(ASK_TASK_TYPE)).toBe(askTask);
+    expect(buildTaskRegistry().taskDefOf(WORKFLOW_STEP_TASK_TYPE)).toBe(workflowStepTask);
   });
 
   test("a task type in the reserved namespace is rejected", () => {
-    expect(() => buildTaskRegistry({ [ASK_TASK_TYPE]: rebase })).toThrow(/reserved/);
+    expect(() => buildTaskRegistry({ [WORKFLOW_STEP_TASK_TYPE]: rebase })).toThrow(/reserved/);
     expect(() => buildTaskRegistry({ "stelis.mine": rebase })).toThrow(/reserved/);
   });
 
   test("a config key for a reserved definition does not become its task type", () => {
-    const taskRegistry = buildTaskRegistry({ myAsk: askTask });
-    expect(taskRegistry.taskTypeOf(askTask)).toBe(ASK_TASK_TYPE);
+    const taskRegistry = buildTaskRegistry({ myStep: workflowStepTask });
+    expect(taskRegistry.taskTypeOf(workflowStepTask)).toBe(WORKFLOW_STEP_TASK_TYPE);
   });
 });

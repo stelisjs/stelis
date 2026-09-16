@@ -31,9 +31,9 @@ cookbook's design, features, workflows, bot instructions, tests or documentation
 For example, ask it to add recipe search or change the book layout. You can also
 open its chat with `pnpm exec stelis chat "ProgrammerBot"`.
 
-The bot starts `changeTemplate` with your request. A separate Claude coding worker
+The bot clarifies your request in chat before starting `changeTemplate`. A separate Claude coding worker
 reads and edits this local cookbook project's source files, preserving existing edits
-and saved event compatibility. It can ask questions through the same chat. The
+and saved event compatibility. The
 workflow then runs TypeScript checking and the test suite before reporting success,
 with a summary, changed files and any required server restart. Changes run one at a time.
 
@@ -63,7 +63,8 @@ the assistant must read the latest recipe and reapply your changes.
 If essential information is missing, the assistant asks you directly in chat and continues
 from your answer on the next turn. It reports success only after the save completes.
 After a pending or interrupted command, it reads the saved cookbook before retrying a
-change. `WorkflowStatus` and `stelis_wait` recover older workflow operations.
+change. `WorkflowStatus` reads recorded outcomes of older workflow operations. An unfinished
+workflow may have been interrupted by a restart.
 
 The ingredient index is derived from saved recipes and pantry stock, so additions
 and edits appear immediately. When asked to compare a recipe with pantry stock,
@@ -176,4 +177,5 @@ updates, scans, ingredient pictures and workflow status. Their handlers live in
 the saved cookbook before retrying a change.
 
 `changeTemplate` remains a workflow because it runs a coding worker and verification
-steps. Its tool response returns a workflow ID for `stelis_wait`.
+steps. Its tool response returns a workflow ID. Use `WorkflowStatus` to read its recorded
+outcome and `stelis_get_task` to inspect its worker's status and completion contract.

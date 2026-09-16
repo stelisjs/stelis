@@ -92,11 +92,9 @@ console.log(JSON.stringify(args));
         expect(second[second.indexOf("--allowedTools") + 1]).toContain("WebSearch,WebFetch");
         expect(prompt).toContain("expectedRevision");
         expect(prompt).toContain("Ask the human directly in chat");
-        expect(prompt).not.toContain("stelis_ask");
-        expect(prompt).not.toContain("taskId=askId");
         expect(prompt).not.toContain("Call WorkflowStatus at the start of each turn");
       } else {
-        expect(prompt).toContain("taskId=askId");
+        expect(prompt).toContain("Ask the human directly in chat");
       }
 
       const reply = {

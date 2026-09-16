@@ -1,5 +1,5 @@
-// The selection-side CLI end to end: `stelis tasks`, `stelis claim` and
-// `stelis answer` as spawned processes against a live `stelis start`, because
+// The selection-side CLI end to end: `stelis tasks` and `stelis claim`
+// as spawned processes against a live `stelis start`, because
 // argument parsing, git inference and exit codes are the thing under test.
 
 import { execFile } from "node:child_process";
@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   killSpawned,
   runCli,
@@ -57,21 +56,6 @@ async function api(path: string, body?: unknown): Promise<Response> {
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-}
-
-// Dispatches a real ask against a pending task, the way `stelis_ask` does.
-async function askAgainst(
-  parentTaskId: string,
-  questions: Record<string, string>,
-): Promise<string> {
-  const response = await api(`/api/tasks/${parentTaskId}/ask`, { questions });
-  expect(response.status).toBe(202);
-  return ((await response.json()) as { askId: string }).askId;
-}
-
-async function eventCount(): Promise<number> {
-  const { rows } = await pool.query(`select count(*) from "public"."events"`);
-  return Number(rows[0].count);
 }
 
 beforeAll(async () => {
@@ -176,21 +160,6 @@ describe("integration: stelis tasks", () => {
 
     expect(collision.code).not.toBe(0);
     expect(collision.output).toContain(`cannot filter on a field named "strict"`);
-  });
-
-  test("lists a pending ask with its parent and its questions", async () => {
-    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
-    await startWithServer();
-    const askId = await askAgainst(parentId, { keep: "keep both sides of the conflict?" });
-
-    const listed = await stelis(["tasks", "--type", "stelis.ask"]);
-
-    expect(listed.code).toBe(0);
-    expect(listed.output).toContain(askId);
-    expect(listed.output).toContain(`parentTaskId: "${parentId}"`);
-    expect(listed.output).toContain("questions: { keep:");
-    // An ask is answered, not worked by an agent.
-    expect(listed.output).toContain(`→ stelis answer ${askId}`);
   });
 
   // A field name is the project's own, so it can carry the delimiter the strict
@@ -325,33 +294,6 @@ describe("integration: stelis claim", () => {
     expect(again.output).toContain("not available to claim");
   });
 
-  test("skips a pending ask that is the oldest task and takes the next agent task", async () => {
-    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
-    // Seeded rather than dispatched over HTTP so it is older than the task the
-    // claim must find: a worker loop polling for work must not answer its own
-    // questions.
-    const askId = await seedPendingTask(pool, "stelis.ask", {
-      parentTaskId: parentId,
-      questions: { keep: "keep both sides?" },
-    });
-    const nextId = await seedPendingTask(pool, "chore", { prompt: "Tidy the changelog." });
-    await startWithServer();
-    // Leaves the ask as the oldest pending task, the position a bare claim has to
-    // look past.
-    expect((await stelis(["claim", parentId])).code).toBe(0);
-
-    const claimed = await stelis(["claim"]);
-
-    expect(claimed.code).toBe(0);
-    expect(claimed.output).toContain(`claimed ${nextId}  chore`);
-    // Naming the type is the only way to reach one.
-    const named = await stelis(["claim", "--type", "stelis.ask"]);
-    expect(named.code).toBe(0);
-    expect(named.output).toContain(`claimed ${askId}  stelis.ask`);
-    expect(named.output).toContain(`Task ${parentId} is waiting on answers`);
-    expect(named.output).toContain("keep: keep both sides?");
-  });
-
   test("filters by the checkout's owner, repo and branch", async () => {
     const otherId = await seedPendingTask(pool, "rebase", {
       owner: "acme",
@@ -448,137 +390,5 @@ describe("integration: stelis claim", () => {
     // Nothing was claimed, so the opt-out still finds the task.
     const optedOut = await stelis(["claim", "--repo", "other", "--no-git-context"], repoDir);
     expect(optedOut.output).toContain(`claimed ${taskId}`);
-  });
-});
-
-describe("integration: stelis answer", () => {
-  test("answers an MCP Ask and releases the session waiting on it", async () => {
-    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
-    await startWithServer();
-    const client = new Client(
-      { name: "operator-answer-test", version: "1.0.0" },
-      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
-    );
-    try {
-      await client.connect(
-        new StreamableHTTPClientTransport(new URL(`http://localhost:${server!.port}/mcp`)),
-      );
-      const asked = await client.callTool({
-        name: "stelis_ask",
-        arguments: { taskId: parentId, questions: { keep: "keep both sides of the conflict?" } },
-      });
-      expect(asked.isError).not.toBe(true);
-      const { askId } = asked.structuredContent as { askId: string };
-      const waiting = client.callTool({ name: "stelis_wait", arguments: { taskId: askId } });
-
-      const answered = await stelis(["answer", askId, "--keep", "yes, keep both"]);
-      expect(answered.code).toBe(0);
-      expect(answered.output).toContain(`answered ${askId}`);
-      expect((await waiting).structuredContent).toMatchObject({
-        status: "succeeded",
-        data: { answers: { keep: "yes, keep both" } },
-      });
-    } finally {
-      await client.close();
-    }
-  });
-
-  test("refuses a key the ask did not ask, and appends nothing", async () => {
-    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
-    await startWithServer();
-    const askId = await askAgainst(parentId, {
-      keep: "keep both sides of the conflict?",
-      style: "tabs or spaces?",
-    });
-    const before = await eventCount();
-
-    const typo = await stelis(["answer", askId, "--kepe", "yes", "--style", "tabs"]);
-
-    expect(typo.code).not.toBe(0);
-    expect(typo.output).toContain("--kepe");
-    // The keys actually asked, so the caller can see the typo.
-    expect(typo.output).toContain("--keep");
-    expect(typo.output).toContain("tabs or spaces?");
-    expect(await eventCount()).toBe(before);
-  });
-
-  test("refuses to leave a question unanswered", async () => {
-    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
-    await startWithServer();
-    const askId = await askAgainst(parentId, { keep: "keep both?", style: "tabs or spaces?" });
-    const before = await eventCount();
-
-    const partial = await stelis(["answer", askId, "--keep", "yes"]);
-
-    expect(partial.code).not.toBe(0);
-    expect(partial.output).toContain("--style");
-    expect(await eventCount()).toBe(before);
-  });
-
-  test("reports an ask that is already answered, and one that does not exist", async () => {
-    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
-    await startWithServer();
-    const askId = await askAgainst(parentId, { keep: "keep both?" });
-
-    expect((await stelis(["answer", askId, "--keep", "yes"])).code).toBe(0);
-
-    const again = await stelis(["answer", askId, "--keep", "yes"]);
-    expect(again.code).not.toBe(0);
-    expect(again.output).toContain("already been answered");
-
-    const missing = await stelis(["answer", parentId, "--keep", "yes"]);
-    expect(missing.code).not.toBe(0);
-    expect(missing.output).toContain(`No ask "${parentId}"`);
-  });
-
-  // A question key this command cannot spell as a flag, because its own parsing
-  // takes that name first. Saying so beats a flag that looks accepted and isn't.
-  test("says when a question key cannot be spelled as a flag", async () => {
-    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
-    const askId = await seedPendingTask(pool, "stelis.ask", {
-      parentTaskId: parentId,
-      questions: { server: "which server?" },
-    });
-    await startWithServer();
-
-    const unspellable = await stelis(["answer", askId, "--server-name", "web"]);
-
-    expect(unspellable.code).not.toBe(0);
-    expect(unspellable.output).toContain("--server");
-    expect(unspellable.output).toContain(`/api/tasks/${askId}/success`);
-  });
-
-  // A key commander would have answered for itself: it printed a version or a
-  // usage message and exited 0, leaving the question unanswered and the caller
-  // told nothing.
-  test("answers a question keyed like one of commander's own flags", async () => {
-    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
-    await startWithServer();
-    const askId = await askAgainst(parentId, { version: "which version?", help: "need help?" });
-
-    const waiting = api(`/api/tasks/${askId}/wait`);
-    const answered = await stelis(["answer", askId, "--version", "3", "--help", "no"]);
-
-    expect(answered.code).toBe(0);
-    expect(await (await waiting).json()).toMatchObject({
-      data: { answers: { version: "3", help: "no" } },
-    });
-  });
-
-  // Completing a task abandons the asks open against it, and telling the human
-  // their answer arrived too late is not the same as telling them it was already
-  // given.
-  test("reports an ask the parent task outlived as closed, not answered", async () => {
-    const parentId = await seedPendingTask(pool, "rebase", { repo: "web", branch: "main" });
-    await startWithServer();
-    const askId = await askAgainst(parentId, { keep: "keep both?" });
-    expect((await api(`/api/tasks/${parentId}/success`, { data: { sha: "abc123" } })).status).toBe(
-      200,
-    );
-
-    const late = await stelis(["answer", askId, "--keep", "yes"]);
-
-    expect(late.code).not.toBe(0);
-    expect(late.output).toContain("the task that asked it finished first");
   });
 });

@@ -69,13 +69,13 @@ const tables = async (): Promise<string[]> =>
   ).rows.map((row) => row.table_name);
 
 describe("integration: stelis start", () => {
-  test("keeps script completion commands and refuses standalone ask and wait", async () => {
+  test("keeps script completion commands and refuses removed ask, wait, and answer commands", async () => {
     const help = await runCli(["--help"]);
     expect(help.code).toBe(0);
-    for (const command of ["success", "fail", "say", "run", "claim", "answer"]) {
+    for (const command of ["success", "fail", "say", "run", "claim"]) {
       expect(help.output).toMatch(new RegExp(`^  ${command}(?: |\\[|$)`, "m"));
     }
-    for (const command of ["ask", "wait"]) {
+    for (const command of ["ask", "wait", "answer"]) {
       const result = await runCli([command]);
       expect(result.code).not.toBe(0);
       expect(result.output).toContain(`unknown command '${command}'`);

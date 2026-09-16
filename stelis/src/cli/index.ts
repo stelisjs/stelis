@@ -3,7 +3,6 @@
 // level that turns a thrown failure into a printed message and an exit code.
 
 import { Command } from "commander";
-import { answer, type AnswerOptions } from "./answer.js";
 import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from "./chat.js";
 import { claim, type ClaimOptions } from "./claim.js";
 import { complete, type CompleteOptions } from "./complete.js";
@@ -43,8 +42,8 @@ program
     await shutdown(running.stop);
   });
 
-// A field filter's name is the project's own, a task input field or an ask's
-// question key, so there is no option schema to declare it in. The commands
+// A field filter's name is the project's own task input field, so there is no
+// option schema to declare it in. The commands
 // below let those tokens through to `command.args` and parse them themselves;
 // commander still takes each declared flag wherever on the line it appears.
 const SERVER_FLAG = "the Stelis server to talk to (default: the project's port)";
@@ -52,8 +51,8 @@ const SERVER_FLAG = "the Stelis server to talk to (default: the project's port)"
 /**
  * A subcommand whose remaining `--<name> <value>` tokens are data. Commander's own
  * `--help` is off for them: a name it answers for itself would print a usage
- * message and exit successfully instead of filtering on that field or answering
- * that question. A lone `--help`, being nobody's field name, still prints help.
+ * message and exit successfully instead of filtering on that field. A lone
+ * `--help`, being nobody's field name, still prints help.
  */
 function dataCommand(name: string): Command {
   return program
@@ -69,14 +68,6 @@ const HELP_FLAGS = ["--help", "-h"];
 // Whether the tokens ask for help rather than carrying a field named `help`.
 function helpRequested(tokens: readonly string[]): boolean {
   return tokens.length === 1 && HELP_FLAGS.includes(tokens[0]);
-}
-
-// The flag names a command declares, and so the names its arguments cannot spell.
-// Read off commander rather than repeated, so the two cannot drift apart.
-function declaredFlags(command: Command): string[] {
-  return command.options
-    .map((option) => option.long?.replace(/^--(no-)?/, ""))
-    .filter((name): name is string => name !== undefined);
 }
 
 dataCommand("tasks")
@@ -117,14 +108,6 @@ dataCommand("claim")
   .action(async (options: ClaimOptions, command: Command) => {
     if (helpRequested(command.args)) return void command.outputHelp();
     await claim(command.args, options);
-  });
-
-dataCommand("answer")
-  .description("answer an ask's questions, one flag per question key")
-  .usage('<ask-id> --<key> "answer" [--<key> "answer" ...]')
-  .action(async (options: AnswerOptions, command: Command) => {
-    if (helpRequested(command.args)) return void command.outputHelp();
-    await answer(command.args, options, declaredFlags(command));
   });
 
 // Collects a repeated event-type filter in the order given.

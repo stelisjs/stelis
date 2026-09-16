@@ -10,16 +10,8 @@ import { buildEventRegistry, event, type Envelope } from "../../event-store/even
 import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import {
-  bindTasks,
-  buildTaskRegistry,
-  installRuntime,
-  uninstallRuntime,
-} from "../../tasks/runtime.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
-import { TaskBoard } from "../../tasks/task-board.js";
-import { TaskService } from "../../tasks/task-service.js";
-import { task } from "../../tasks/task.js";
+import type { TaskService } from "../../tasks/task-service.js";
 import { SSE_CAUGHT_UP } from "../../client/sse.js";
 import { App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
 import { FetchEventSource } from "../../../test/helpers/fetch-event-source.js";
@@ -32,23 +24,10 @@ const connectionString =
 const pool = new Pool({ connectionString });
 
 const ItemAdded = event(ITEM_ADDED, z.object({ name: z.string() }));
-const Renamed = event("Renamed", z.object({ name: z.string(), to: z.string() }));
-const RenameFailed = event("RenameFailed", z.object({ name: z.string(), reason: z.string() }));
-
-const rename = task({
-  input: z.object({ name: z.string() }),
-  onSuccess: Renamed,
-  onFail: RenameFailed,
-  prompt: ({ input }) => `Rename ${input.name}.`,
-});
-
-const registry = buildEventRegistry({ ...stelisEvents, ItemAdded, Renamed, RenameFailed });
-const taskRegistry = buildTaskRegistry({ rename });
-const tasks = bindTasks({ rename }, { origin: "test" });
+const registry = buildEventRegistry({ ...stelisEvents, ItemAdded });
 
 let schema: string;
 let log: EventLog;
-let taskBoard: TaskBoard;
 let server: StelisServer;
 let base: string;
 let counter = 0;
@@ -79,13 +58,10 @@ beforeEach(async () => {
   const store = new EventStore(pool, { schema });
   await store.ensureSchema();
   log = new EventLog({ store, registry });
-  taskBoard = new TaskBoard({ log });
-  await taskBoard.start();
-  installRuntime({ log, registry: taskRegistry });
   server = createStelisServer({
     log,
     events: registry,
-    taskService: new TaskService({ log, taskBoard, taskRegistry }),
+    taskService: {} as TaskService,
     heartbeatMs: 50,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -96,8 +72,6 @@ afterEach(async () => {
   mounted = undefined;
   client?.close();
   client = undefined;
-  uninstallRuntime();
-  taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
 });
@@ -186,19 +160,6 @@ test("an emit the registry rejects comes back with the server's zod issues", asy
   expect(err.code).toBe("invalid_payload");
   expect(err.details).toMatchObject([{ path: ["name"] }]);
   expect(await logged()).toHaveLength(0);
-});
-
-test("succeed completes a real task and the projection sees the outcome", async () => {
-  const { taskId } = (await tasks.rename({ name: "first" })) as { taskId: string };
-  await waitFor(() => taskBoard.get(taskId) !== undefined);
-
-  client = new StelisClient({ url: base, app: "items" });
-  expect(await client.succeed(taskId, { to: "second" })).toEqual({ orphaned: false });
-
-  const events = await logged();
-  expect(events.map((e) => e.type)).toContain("Renamed");
-  expect(events.at(-1)!.payload).toEqual({ name: "first", to: "second" });
-  expect(taskBoard.get(taskId)?.status).toBe("succeeded");
 });
 
 test("a projection mounted after catch-up still folds the whole log", async () => {

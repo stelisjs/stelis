@@ -1,4 +1,4 @@
-import { McpServer, type CallToolResult, type ServerContext } from "@modelcontextprotocol/server";
+import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import type { z } from "zod";
 import {
   CompletionValidationError,
@@ -16,12 +16,9 @@ import type { ChatService, BotToolResult } from "../bots/chat-service.js";
 import { isCommandDef } from "../event-store/command.js";
 import { mcpToolInput, type McpTool, type StelisMcpConfig } from "./project-tools.js";
 import { UnknownChatMessage } from "../bots/chat-history.js";
-import type { WorkflowOutcome } from "../tasks/workflow-router.js";
 import { reportCompletion } from "../tasks/completion-report.js";
-import type { TaskService, WaitResult } from "../tasks/task-service.js";
+import type { TaskService } from "../tasks/task-service.js";
 import {
-  askInput,
-  askOutput,
   chatHistoryInput,
   chatHistoryOutput,
   completionInput,
@@ -32,8 +29,6 @@ import {
   runToolOutput,
   sayInput,
   sayOutput,
-  waitInput,
-  waitOutput,
 } from "./schemas.js";
 
 export const STELIS_MCP_PROTOCOL_VERSION = "2026-07-28";
@@ -41,23 +36,12 @@ export const STELIS_MCP_TOOL_NAMES = [
   "stelis_get_task",
   "stelis_success",
   "stelis_fail",
-  "stelis_ask",
-  "stelis_wait",
   "stelis_say",
   "stelis_chat_history",
   "stelis_run_tool",
 ] as const;
 
 const DEFAULT_WAIT_TIMEOUT_MS = 25_000;
-const UNKNOWN_TASK_GRACE_MS = 10_000;
-const FIRST_LOOKUP_RETRY_MS = 25;
-const MAX_LOOKUP_RETRY_MS = 500;
-
-// What `stelis_wait` needs to answer for a workflow id.
-export interface McpWorkflowWaits {
-  has(workflowId: string): boolean;
-  awaitInstance(workflowId: string, signal: AbortSignal): Promise<WorkflowOutcome | undefined>;
-}
 
 export interface StelisMcpToolsOptions {
   taskService: TaskService;
@@ -72,7 +56,6 @@ export interface StelisMcpToolsOptions {
   ) => Promise<BotToolResult>;
   isWorkflowLive?: (workflowId: string) => boolean;
   chats?: ChatService;
-  workflows?: McpWorkflowWaits;
   warn?: (message: string) => void;
 }
 
@@ -88,7 +71,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "For built-in tools that take taskId, use the Run or workflow ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and taskId from the connection; omit these arguments. Project tools take only their command input. Keep the agent session active while an Ask is pending, or resume it later and call stelis_wait with the durable Ask ID. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Command tools return their outcome directly; workflow tools return a workflow id for stelis_wait.",
+        "For built-in tools that take taskId, use the Run ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and taskId from the connection; omit these arguments. Project tools take only their command input. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Command tools return their outcome directly; workflow tools return a workflow ID. Use project status tools or the dashboard to inspect workflow outcomes.",
     },
   );
 
@@ -96,14 +79,14 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_get_task",
     {
       description:
-        "Inspect one Stelis Run before acting. Returns its prompt, input, current state, completion contracts, and durable Asks. Use askCursor from the result to read another Ask page.",
+        "Inspect one Stelis Run before acting. Returns its prompt, input, current state, and completion contracts.",
       inputSchema: getTaskInput,
       outputSchema: getTaskOutput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
-    ({ taskId, askCursor, askLimit }) =>
+    ({ taskId }) =>
       runTool(warn, () => {
-        const inspected = options.taskService.inspect(taskId, { askCursor, askLimit });
+        const inspected = options.taskService.inspect(taskId);
         return result({ ...inspected, prompt: inspected.prompt ?? null });
       }),
   );
@@ -137,50 +120,6 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       runTool(warn, async () => {
         const completed = await options.taskService.fail(taskId, data);
         return result(reportCompletion(taskId, "failed", completed, isWorkflowLive));
-      }),
-  );
-
-  server.registerTool(
-    "stelis_ask",
-    {
-      description:
-        "Create one durable human Ask for a non-terminal Run and return its Ask ID immediately. Save that ID. Keep the agent session active to wait for an answer, or resume later and call stelis_wait. Do not repeat this call after a lost response; inspect the parent Run for the existing Ask first.",
-      inputSchema: askInput,
-      outputSchema: askOutput,
-      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
-    },
-    ({ taskId, questions }) =>
-      runTool(warn, async () =>
-        result({ askId: await options.taskService.askFor(taskId, questions) }),
-      ),
-  );
-
-  server.registerTool(
-    "stelis_wait",
-    {
-      description:
-        "Wait up to 25 seconds for the named Run, Ask or workflow instance. Pass an Ask ID to collect human answers under data.answers, or the workflow id a project tool returned to learn how the tool ended, with the handler's result under data.result. A pending result means no Outcome arrived; call again while the agent session remains active, or resume the session later with the same durable ID. A failed Outcome is returned as data and is not a tool error.",
-      inputSchema: waitInput,
-      outputSchema: waitOutput,
-      annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-    },
-    ({ taskId, timeoutMs }, context) =>
-      runTool(warn, async () => {
-        const budget = timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS;
-        if (options.workflows?.has(taskId)) {
-          const outcome = await waitForWorkflow(options.workflows, taskId, budget, context);
-          return result(
-            outcome === undefined
-              ? { taskId, status: "pending" as const }
-              : { taskId, status: outcome.status, data: workflowData(outcome) },
-          );
-        }
-        const waited = await waitForKnownTask(options.taskService, taskId, budget, context);
-        return result(
-          waited.status === "timeout"
-            ? { taskId, status: "pending" as const }
-            : { taskId, status: waited.status, data: waited.data },
-        );
       }),
   );
 
@@ -244,7 +183,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_run_tool",
     {
       description:
-        "Call one of the bot's tools from the session identified by taskId, validating input against its command schema. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is unsettled; check saved state before retrying a change. Command IDs cannot be passed to stelis_wait. Workflow tools return a workflowId; call stelis_wait with that id for the outcome. Invalid input comes back as an error with the issues to correct.",
+        "Call one of the bot's tools from the session identified by taskId, validating input against its command schema. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is unsettled; check saved state before retrying a change. Workflow tools return a workflowId; inspect the outcome through project status tools or the dashboard. Invalid input comes back as an error with the issues to correct.",
       inputSchema: runToolInput.extend(sessionIds),
       outputSchema: runToolOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -277,7 +216,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
           command.schema.description ??
           (isCommandDef(tool)
             ? `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; check saved state before retrying a pending change.`
-            : `Start ${tool.name}. Returns a workflowId; call stelis_wait with that ID as taskId to read its outcome.`),
+            : `Start ${tool.name}. Returns a workflowId. Inspect the outcome through project status tools or the dashboard.`),
         inputSchema: mcpToolInput(tool),
         outputSchema: runToolOutput,
         annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -334,76 +273,6 @@ class ToolFailure extends Error {
     this.name = "ToolFailure";
     this.code = code;
   }
-}
-
-function workflowData(outcome: WorkflowOutcome): Record<string, unknown> {
-  return {
-    workflowId: outcome.workflowId,
-    name: outcome.name,
-    ...(outcome.result === undefined ? {} : { result: outcome.result }),
-    ...(outcome.reason === undefined ? {} : { reason: outcome.reason }),
-  };
-}
-
-async function waitForWorkflow(
-  workflows: McpWorkflowWaits,
-  workflowId: string,
-  timeoutMs: number,
-  context: ServerContext,
-): Promise<WorkflowOutcome | undefined> {
-  const controller = new AbortController();
-  const onAbort = () => controller.abort();
-  context.mcpReq.signal.addEventListener("abort", onAbort, { once: true });
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await workflows.awaitInstance(workflowId, controller.signal);
-  } finally {
-    clearTimeout(timer);
-    context.mcpReq.signal.removeEventListener("abort", onAbort);
-  }
-}
-
-async function waitForKnownTask(
-  taskService: TaskService,
-  taskId: string,
-  timeoutMs: number,
-  context: ServerContext,
-): Promise<WaitResult> {
-  const deadline = Date.now() + timeoutMs;
-  const unknownUntil = Date.now() + Math.min(timeoutMs, UNKNOWN_TASK_GRACE_MS);
-  let retryMs = FIRST_LOOKUP_RETRY_MS;
-
-  for (;;) {
-    const remaining = Math.max(0, deadline - Date.now());
-    try {
-      return await taskService.waitForOutcome(taskId, {
-        signal: context.mcpReq.signal,
-        timeoutMs: remaining,
-      });
-    } catch (error) {
-      if (!(error instanceof UnknownTask) || Date.now() >= unknownUntil) throw error;
-      const delayMs = Math.min(retryMs, Math.max(0, unknownUntil - Date.now()));
-      await abortableDelay(delayMs, context.mcpReq.signal);
-      retryMs = Math.min(retryMs * 2, MAX_LOOKUP_RETRY_MS);
-    }
-  }
-}
-
-function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.reject(signal.reason);
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(done, ms);
-    function done() {
-      signal.removeEventListener("abort", aborted);
-      resolve();
-    }
-    function aborted() {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", aborted);
-      reject(signal.reason);
-    }
-    signal.addEventListener("abort", aborted, { once: true });
-  });
 }
 
 function result<T extends object>(structuredContent: T): CallToolResult {

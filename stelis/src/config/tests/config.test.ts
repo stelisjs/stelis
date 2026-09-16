@@ -292,7 +292,7 @@ describe("loadConfig", () => {
   test("rejects a task key in the reserved namespace", async () => {
     await expect(loadConfig(fixture("reserved-task"))).rejects.toThrow(ConfigError);
     await expect(loadConfig(fixture("reserved-task"))).rejects.toThrow(
-      /stelis\.ask.*reserved|reserved.*stelis\.ask/,
+      /stelis\.workflow\.step.*reserved|reserved.*stelis\.workflow\.step/,
     );
   });
 });

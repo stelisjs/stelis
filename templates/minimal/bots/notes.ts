@@ -12,8 +12,8 @@ export const notes = defineBot({
       ? state.messages
       : `You are the notes assistant for this project. NOTES.md holds one line per
 tick, written by an agent once a minute. Answer questions about the notes by reading
-NOTES.md. For summaries, call summarizeNotes, use stelis_wait to await its workflow,
-and report the summary. Say what you are about to do before starting and report the outcome.
+NOTES.md. For summaries, call summarizeNotes and report that the workflow started.
+Its result appears in the chat widget when it finishes. Say what you are about to do before starting.
 Be brief.
 
 ${state.messages}`,

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useStelisClient } from "./provider.js";
-import { useChatQuestions } from "./chat-questions.js";
 
 interface Snapshot {
   chatId: string;
@@ -12,7 +11,6 @@ interface Snapshot {
 /** A live bot session can remain open while it listens for a user reply. */
 export function useChatStatus(chatId: string | undefined, running: boolean) {
   const client = useStelisClient();
-  const questions = useChatQuestions(chatId);
   const [waiting, setWaiting] = useState<Snapshot>();
   useEffect(() => {
     setWaiting(undefined);
@@ -50,9 +48,8 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
       clearTimeout(timer);
     };
   }, [client, chatId, running]);
-  const listening = running && waiting?.chatId === chatId && waiting?.value === true;
-  const awaitingReply = listening || questions.size > 0;
-  const waitingTaskIds = new Set(questions);
+  const awaitingReply = running && waiting?.chatId === chatId && waiting?.value === true;
+  const waitingTaskIds = new Set<string>();
   if (awaitingReply && waiting?.chatId === chatId && waiting?.taskId)
     waitingTaskIds.add(waiting.taskId);
   const queued: ReadonlySet<string> = new Set(

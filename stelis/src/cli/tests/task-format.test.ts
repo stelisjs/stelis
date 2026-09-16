@@ -16,17 +16,6 @@ describe("inputSummary", () => {
     expect(summary).toBe(`{ prompt: "Rebase the branch onto main and resolve …" }`);
   });
 
-  test("shows an ask's questions, one level deep", () => {
-    const summary = inputSummary({
-      parentTaskId: "t-91",
-      questions: { keep: "keep both?", style: "tabs or spaces?" },
-    });
-
-    expect(summary).toBe(
-      `{ parentTaskId: "t-91", questions: { keep: "keep both?", style: "tabs or spaces?" } }`,
-    );
-  });
-
   test("leaves out what a line cannot carry", () => {
     expect(inputSummary({})).toBe("{}");
     expect(inputSummary({ files: ["a.ts"], nested: { deeper: { still: "x" } } })).toBe("{}");

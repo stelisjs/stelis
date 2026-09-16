@@ -79,7 +79,6 @@ test.each([cookbookBot])(
     const next = await botCommand(bot, { ...session, taskId: "next", sessions: ["first"] });
     expect(next).toContain("Saved language code: hr.");
     expect(next).toContain(bot.reopenSessionCli ? "--resume first" : "--session-id next");
-    expect(next).toContain(bot.reopenSessionCli ? "run next" : "--session-id next");
     expect(next).not.toMatch(/English|Croatian/);
     expect(fetch.mock.calls.map((call) => call[0])).toEqual([
       "http://localhost:43210/api/events/last?type=LanguageChanged",

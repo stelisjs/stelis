@@ -107,8 +107,6 @@ function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): 
         "mcp-method",
         "mcp-name",
         "mcp-param-taskid",
-        "mcp-param-askcursor",
-        "mcp-param-asklimit",
         "mcp-param-timeoutms",
       ].join(", "),
     );
@@ -180,8 +178,6 @@ const claimBody = z.object({
     })
     .optional(),
 });
-
-const askBody = z.object({ questions: z.record(z.string(), z.string()) });
 
 const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
 
@@ -523,7 +519,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     version,
     isWorkflowLive: (workflowId) => workflowRouter?.isLive(workflowId) ?? false,
     chats,
-    workflows: workflowRouter,
     warn,
   });
   // Ahead of the body parser: a body it rejects goes straight to the error
@@ -851,15 +846,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({ prompt: taskService.promptOf(taskIdParam(req)) ?? null });
   });
 
-  // The one dispatch a participant can trigger. 202 rather than 200: the answers
-  // are not here yet, and the caller collects them by waiting on `askId`, so an
-  // agent interrupted after this response loses nothing.
-  app.post("/api/tasks/:id/ask", async (req, res) => {
-    const { questions } = parseBody(askBody, req.body ?? {}, '{ questions: { key: "…" } }');
-    const askId = await taskService.askFor(taskIdParam(req), questions);
-    res.status(202).json({ askId });
-  });
-
   // Long poll. 204 means "ask again", not "no such outcome": the client re-enters
   // and a completion that lands in between is still waiting for it.
   app.get("/api/tasks/:id/wait", async (req, res) => {
@@ -938,8 +924,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({ chunks: (await taskLogs?.read(taskIdParam(req))) ?? [] });
   });
 
-  // Answering an ask is this endpoint against the ask's id: a human is the worker
-  // completing a task, so there is no separate answer route.
   async function complete(req: Request, res: Response, kind: "success" | "fail") {
     const { data } = parseBody(completionBody, req.body ?? {}, "{ data? }");
     const taskId = taskIdParam(req);

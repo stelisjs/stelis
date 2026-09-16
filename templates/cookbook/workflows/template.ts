@@ -28,11 +28,8 @@ Leave changes uncommitted and keep the server running. Report whether a restart 
 The workflow runs typechecking and tests after you return the result.
 
 Always communicate in English, regardless of the cookbook language.
-Read your result contract and existing Asks with stelis_get_task using taskId ${taskId}.
-If essential information is missing, call stelis_ask with that taskId and a questions object
-with stable keys. Wait on the returned Ask ID with stelis_wait; the bot relays the human's
-answers. Reuse pending Asks instead of creating duplicates.
-When the work is ready and questions are answered, return the result with stelis_success.
+Read your result contract with stelis_get_task using taskId ${taskId}.
+When the work is ready, return the result with stelis_success.
 If blocked, call stelis_fail with data {"reason":"specific explanation"}.
 Use project-relative paths in files. Include any partial edits in a failure report.
 

@@ -4,12 +4,11 @@ import { EventLog } from "../../event-store/event-log.js";
 import { DEFAULT_STREAM } from "../../event-store/event.js";
 import type { ReadOptions, StoredEventRow } from "../../event-store/event-store.js";
 import {
-  AskAbandoned,
-  AskAnswered,
+  WorkflowStepFailed,
+  WorkflowStepSucceeded,
   taskLifecycleEvents,
   TASK_LIFECYCLE_EVENT_TYPES,
 } from "../../stelisEvents.js";
-import { ASK_TASK_TYPE } from "../../stelisTasks.js";
 import { foldTask, TaskBoard, type TaskMap } from "../task-board.js";
 import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 
@@ -87,41 +86,14 @@ describe("foldTask lifecycle", () => {
     expect(task.data).toEqual({ summary: "done" });
   });
 
-  test("an ask task folds like any other task", () => {
-    const events = [
-      enveloped(
-        taskLifecycleEvents.TaskDispatched.create({
-          taskId: "ask-1",
-          taskType: ASK_TASK_TYPE,
-          input: { parentTaskId: "t-1", questions: { base: "which base?" } },
-        }),
-      ),
-      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "ask-1" })),
-      enveloped(
-        taskLifecycleEvents.TaskSucceeded.create({
-          taskId: "ask-1",
-          data: { answers: { base: "origin/main" } },
-        }),
-      ),
-    ];
-
-    expect(fold(events.slice(0, 2)).get("ask-1")!.status).toBe("running");
-    const ask = fold(events).get("ask-1")!;
-    expect(ask.taskType).toBe(ASK_TASK_TYPE);
-    expect(ask.status).toBe("succeeded");
-    expect(ask.data).toEqual({ answers: { base: "origin/main" } });
-  });
-
-  test("an ask's outcome events are not lifecycle events, so the board ignores them", () => {
-    expect(TASK_LIFECYCLE_EVENT_TYPES).not.toContain(AskAnswered.name);
-    expect(TASK_LIFECYCLE_EVENT_TYPES).not.toContain(AskAbandoned.name);
+  test("a workflow step's outcome events are not lifecycle events, so the board ignores them", () => {
+    expect(TASK_LIFECYCLE_EVENT_TYPES).not.toContain(WorkflowStepSucceeded.name);
+    expect(TASK_LIFECYCLE_EVENT_TYPES).not.toContain(WorkflowStepFailed.name);
 
     const warn = vi.fn();
     const state = fold([dispatch("t-1")]);
-    const answered = enveloped(
-      AskAnswered.create({ parentTaskId: "t-1", answers: { base: "origin/main" } }),
-    );
-    expect(foldTask(state, answered, warn)).toBe(state);
+    const completed = enveloped(WorkflowStepSucceeded.create({ sha: "abc123" }));
+    expect(foldTask(state, completed, warn)).toBe(state);
     expect(warn).not.toHaveBeenCalled();
   });
 

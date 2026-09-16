@@ -57,24 +57,6 @@ export const TASK_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(taskL
   (def) => def.name,
 );
 
-// One answer per question key, so an agent reads `answers.base` for the question
-// it asked under `base`.
-const keyedStrings = z.record(z.string(), z.string());
-
-export const AskAnswered = systemEvent(
-  "stelis.AskAnswered",
-  z.object({ parentTaskId: z.string(), answers: keyedStrings }),
-);
-
-export const AskAbandoned = systemEvent(
-  "stelis.AskAbandoned",
-  z.object({ parentTaskId: z.string(), reason: z.string() }),
-);
-
-// The ask's outcome events, keyed. Outcome events are not lifecycle events, so
-// these stay out of `TASK_LIFECYCLE_EVENT_TYPES`.
-export const askEvents = { AskAnswered, AskAbandoned } as const;
-
 // The real success shape is per step, from `execute({ result })`. Loose here, so
 // the append registry admits whatever that schema accepted.
 export const WorkflowStepSucceeded = systemEvent("stelis.WorkflowStepSucceeded", z.looseObject({}));
@@ -211,7 +193,6 @@ export const workflowEvents = { WorkflowSucceeded, WorkflowFailed } as const;
 // this aggregate, including each system task's outcome events.
 export const stelisEvents = {
   ...taskLifecycleEvents,
-  ...askEvents,
   ...workflowStepEvents,
   ...commandEvents,
   ...connectorEvents,

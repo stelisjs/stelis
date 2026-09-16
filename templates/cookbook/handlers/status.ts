@@ -27,8 +27,8 @@ const isCookbookWorkflow = (name: string) =>
     "pictureIngredients",
   ].includes(name);
 
-// Unfinished is deliberately not "running": only stelis_wait knows whether an
-// instance is still live or was abandoned by a restart. The task ID exposes Asks.
+// The log cannot distinguish a live instance from one abandoned by a restart,
+// so an instance without an outcome is "unfinished".
 export function workflowActivity(state: Activity[], event: Envelope): Activity[] {
   let update: Activity;
   if (

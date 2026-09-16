@@ -164,6 +164,7 @@ describe("the MCP client contract", () => {
         },
       },
     });
+    expect(inspected.structuredContent).not.toHaveProperty("asks");
     expect(inspected.content[0]).toMatchObject({ type: "text" });
 
     const completed = await client.callTool({
@@ -197,93 +198,18 @@ describe("the MCP client contract", () => {
     ).toMatchObject({ taskId: secondId, status: "pending" });
   });
 
-  test("creates an Ask, returns pending, and resumes the answer on a fresh client", async () => {
+  test("reads persisted Run and Outcome state after Stelis restarts", async () => {
     const taskId = await dispatch();
-    const firstClient = await connectClient();
-    const asked = await firstClient.callTool({
-      name: "stelis_ask",
-      arguments: { taskId, questions: { base: "Which base branch?" } },
-    });
-    const { askId } = structured<{ askId: string }>(asked);
-
-    expect(
-      structured(
-        await firstClient.callTool({
-          name: "stelis_wait",
-          arguments: { taskId: askId, timeoutMs: 0 },
-        }),
-      ),
-    ).toEqual({ taskId: askId, status: "pending" });
-
-    await until(() => board.get(askId) !== undefined, `Ask ${askId} to fold`);
-    await service.succeed(askId, { answers: { base: "main" } });
-    const resumed = await connectClient();
-    expect(
-      structured(await resumed.callTool({ name: "stelis_wait", arguments: { taskId: askId } })),
-    ).toEqual({
-      taskId: askId,
-      status: "succeeded",
-      data: { answers: { base: "main" } },
-    });
-
-    expect(
-      structured(await resumed.callTool({ name: "stelis_get_task", arguments: { taskId } })),
-    ).toMatchObject({ asks: { items: [{ askId, status: "succeeded" }], total: 1 } });
-
-    expect(
-      structured(
-        await resumed.callTool({
-          name: "stelis_success",
-          arguments: { taskId, data: { sha: "abc123" } },
-        }),
-      ),
-    ).toEqual({ taskId, status: "succeeded", orphaned: false });
-  });
-
-  test("reads persisted Ask and Outcome state after Stelis restarts", async () => {
-    const taskId = await dispatch();
-    const client = await connectClient();
-    const asked = await client.callTool({
-      name: "stelis_ask",
-      arguments: { taskId, questions: { base: "Which base branch?" } },
-    });
-    const { askId } = structured<{ askId: string }>(asked);
-    await until(() => board.get(askId) !== undefined, `Ask ${askId} to fold`);
-    await service.succeed(askId, { answers: { base: "main" } });
     await service.succeed(taskId, { sha: "abc123" });
     await restartServer();
 
     const resumed = await connectClient();
     expect(
-      structured(await resumed.callTool({ name: "stelis_wait", arguments: { taskId: askId } })),
-    ).toEqual({
-      taskId: askId,
-      status: "succeeded",
-      data: { answers: { base: "main" } },
-    });
-    expect(
       structured(await resumed.callTool({ name: "stelis_get_task", arguments: { taskId } })),
     ).toMatchObject({
       status: "succeeded",
       data: { sha: "abc123" },
-      asks: { items: [{ askId, status: "succeeded" }], total: 1 },
     });
-  });
-
-  test("recovers a committed Ask through parent inspection without creating another", async () => {
-    const taskId = await dispatch();
-    const client = await connectClient();
-    const asked = await client.callTool({
-      name: "stelis_ask",
-      arguments: { taskId, questions: { base: "Which base branch?" } },
-    });
-    const { askId } = structured<{ askId: string }>(asked);
-    await until(() => board.get(askId) !== undefined, `Ask ${askId} to fold`);
-
-    const recovered = structured<{ asks: { items: { askId: string }[]; total: number } }>(
-      await client.callTool({ name: "stelis_get_task", arguments: { taskId } }),
-    );
-    expect(recovered.asks).toMatchObject({ items: [{ askId }], total: 1 });
   });
 
   test("returns invalid completion as a tool error and leaves the Run correctable", async () => {
@@ -307,7 +233,7 @@ describe("the MCP client contract", () => {
     expect(corrected.isError).not.toBe(true);
   });
 
-  test("recording failure is a successful tool call and waiting returns its data", async () => {
+  test("recording failure is a successful tool call and inspection returns its data", async () => {
     const taskId = await dispatch();
     const client = await connectClient();
 
@@ -317,9 +243,10 @@ describe("the MCP client contract", () => {
     });
     expect(failed.isError).not.toBe(true);
     expect(structured(failed)).toEqual({ taskId, status: "failed", orphaned: false });
+    await until(() => board.get(taskId)?.status === "failed", "failure to fold");
     expect(
-      structured(await client.callTool({ name: "stelis_wait", arguments: { taskId } })),
-    ).toEqual({ taskId, status: "failed", data: { reason: "conflict" } });
+      structured(await client.callTool({ name: "stelis_get_task", arguments: { taskId } })),
+    ).toMatchObject({ taskId, status: "failed", data: { reason: "conflict" } });
   });
 
   test("reports an Outcome addressed to a dead Workflow as orphaned", async () => {
@@ -364,22 +291,6 @@ describe("the MCP client contract", () => {
       lifecycle.push(event);
     }
     expect(lifecycle).toHaveLength(1);
-  });
-
-  test("disconnecting a wait releases its waiter without changing the Run", async () => {
-    const taskId = await dispatch();
-    const client = await connectClient();
-    const controller = new AbortController();
-    const waiting = client.callTool(
-      { name: "stelis_wait", arguments: { taskId, timeoutMs: 25_000 } },
-      { signal: controller.signal },
-    );
-    await until(() => service.waiterCount === 1, "MCP waiter registration");
-
-    controller.abort();
-    await expect(waiting).rejects.toThrow();
-    await until(() => service.waiterCount === 0, "MCP waiter cleanup");
-    expect(board.get(taskId)?.status).toBe("pending");
   });
 });
 
@@ -434,7 +345,7 @@ describe("the MCP protocol boundary", () => {
     });
     const nameMismatch = await fetch(`${baseUrl}/mcp`, {
       method: "POST",
-      headers: modernHeaders("tools/call", "stelis_wait"),
+      headers: modernHeaders("tools/call", "stelis_success"),
       body: JSON.stringify(toolCall),
     });
     expect(nameMismatch.status).toBe(400);
@@ -469,14 +380,12 @@ describe("the MCP protocol boundary", () => {
   test("rejects invalid tool arguments before invoking the operation", async () => {
     const client = await connectClient();
     const invalid = await client.callTool({
-      name: "stelis_ask",
-      arguments: { taskId: "missing", questions: {} },
+      name: "stelis_success",
+      arguments: { taskId: "missing", data: [] },
     });
 
     expect(invalid.isError).toBe(true);
-    expect((invalid.content[0] as { text: string }).text).toMatch(
-      /At least one question|required/i,
-    );
+    expect((invalid.content[0] as { text: string }).text).toMatch(/expected record|invalid input/i);
   });
 });
 

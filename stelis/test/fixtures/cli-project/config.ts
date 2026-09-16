@@ -37,9 +37,6 @@ const rebase = task({
 Repository ${input.repo}, branch ${input.branch}.
 
 Use the MCP tools with taskId ${taskId}. Inspect the Run with stelis_get_task.
-For a human decision, call stelis_ask with questions {"key": "question"}.
-Save its askId and call stelis_wait with that ID as taskId until answered.
-Repeat pending waits without creating another Ask, then continue with data.answers.
 Finish with stelis_success and data {"sha": "…"}, or stelis_fail and
 data {"reason": "…"}.`,
 });

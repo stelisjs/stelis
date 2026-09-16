@@ -7,21 +7,19 @@
 const SUMMARY_VALUE_LIMIT = 40;
 
 export function inputSummary(input: Record<string, unknown>): string {
-  return summaryRecord(input, 0) ?? "{}";
+  return summaryRecord(input) ?? "{}";
 }
 
-// One level of nesting, which is what an ask's `questions` needs; anything
-// deeper is left out rather than wrapped over the line it is summarising.
-function summaryValue(value: unknown, depth: number): string | undefined {
+// Nested values are left out to keep each task on one line.
+function summaryValue(value: unknown): string | undefined {
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (typeof value === "string") return summaryString(value);
-  if (depth === 0 && isRecord(value)) return summaryRecord(value, depth + 1);
   return undefined;
 }
 
-function summaryRecord(record: Record<string, unknown>, depth: number): string | undefined {
+function summaryRecord(record: Record<string, unknown>): string | undefined {
   const fields = Object.entries(record)
-    .map(([field, value]) => [field, summaryValue(value, depth)] as const)
+    .map(([field, value]) => [field, summaryValue(value)] as const)
     .filter((entry): entry is readonly [string, string] => entry[1] !== undefined)
     .map(([field, value]) => `${field}: ${value}`);
   return fields.length === 0 ? undefined : `{ ${fields.join(", ")} }`;
@@ -34,10 +32,6 @@ function summaryString(value: string): string {
       ? collapsed
       : `${collapsed.slice(0, SUMMARY_VALUE_LIMIT)}…`,
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 // Pads a grid into aligned columns. The last cell of a row is left as it is, so a

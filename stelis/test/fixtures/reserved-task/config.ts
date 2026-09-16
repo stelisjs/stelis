@@ -14,5 +14,5 @@ const shipOrder = task({
 export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Ping },
-  tasks: { "stelis.ask": shipOrder },
+  tasks: { "stelis.workflow.step": shipOrder },
 } satisfies StelisConfig;

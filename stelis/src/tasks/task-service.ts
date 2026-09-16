@@ -1,5 +1,5 @@
 // The operations behind the task endpoints: listing, atomic claim, waiting on an
-// outcome, dispatching an ask, and the completion sequence. Reads task state from
+// outcome, and the completion sequence. Reads task state from
 // the board, records every transition on the log.
 
 import type { z } from "zod";
@@ -12,12 +12,10 @@ import {
   UnregisteredTaskType,
 } from "./errors.js";
 import type { EventLog } from "../event-store/event-log.js";
-import type { DispatchResult } from "./runtime.js";
 import { TaskClaimed, TaskCompletionRejected, TaskFailed, TaskSucceeded } from "../stelisEvents.js";
-import { askTask, ASK_TASK_TYPE } from "../stelisTasks.js";
 import { isTerminal } from "./task-board.js";
-import type { TaskBoard, TaskState, WarningHook } from "./task-board.js";
-import { dispatchTask, isReservedTaskType, type TaskDef, type TaskSnapshot } from "./task.js";
+import type { TaskBoard, TaskState } from "./task-board.js";
+import { isReservedTaskType, type TaskDef, type TaskSnapshot } from "./task.js";
 import { inspectInputSchema, type SchemaInspection } from "./schema-inspection.js";
 
 // Resolves a task type back to its definition so the service can reach the
@@ -27,8 +25,6 @@ export interface TaskDefRegistry {
   taskDefOf(taskType: string): TaskDef | undefined;
 }
 
-const noop: WarningHook = () => {};
-
 export interface TaskServiceOptions {
   log: EventLog;
   taskBoard: TaskBoard;
@@ -36,9 +32,6 @@ export interface TaskServiceOptions {
   // Consulted before the task type's own `onSuccess` schema; a task resolving
   // nothing here validates against that type schema as ever.
   successSchemaOf?(taskId: string): z.ZodObject | undefined;
-  // Where diagnostics go, such as an ask that fails to abandon. Defaults to a
-  // no-op.
-  warn?: WarningHook;
 }
 
 // The filters `stelis tasks` and claim selection share.
@@ -60,7 +53,7 @@ export interface ClaimRequest extends TaskQuery {
 
 // The snapshot handed to a worker on a successful claim. Worker instructions
 // travel as ordinary input fields, so `input` carries a task's `prompt` and
-// `context` and an ask's questions alike.
+// `context`.
 export interface ClaimedTask extends TaskSnapshot {
   // What to tell the worker, from the task's own `prompt`. Absent for a task type
   // that defines none: its type and input are the whole brief.
@@ -72,8 +65,7 @@ export interface WaitOptions {
   timeoutMs?: number;
 }
 
-// A completed task's terminal state plus the data its completion carried. For an
-// ask, `data.answers` holds one answer per question key.
+// A completed task's terminal state plus the data its completion carried.
 export interface TaskOutcome {
   status: "succeeded" | "failed";
   data: Record<string, unknown>;
@@ -97,25 +89,6 @@ export interface CompletionContract extends SchemaInspection {
   existingInput?: Record<string, unknown>;
 }
 
-export interface AssociatedAsk {
-  askId: string;
-  status: TaskState["status"];
-  questions: Record<string, string>;
-  data?: Record<string, unknown>;
-}
-
-export interface AskPage {
-  items: AssociatedAsk[];
-  total: number;
-  limit: number;
-  nextCursor?: string;
-}
-
-export interface InspectTaskOptions {
-  askCursor?: string;
-  askLimit?: number;
-}
-
 export interface TaskInspection {
   taskId: string;
   taskType: string;
@@ -130,20 +103,15 @@ export interface TaskInspection {
     success: CompletionContract;
     failure: CompletionContract;
   };
-  asks: AskPage;
 }
-
-const DEFAULT_ASK_PAGE_SIZE = 50;
-const MAX_ASK_PAGE_SIZE = 100;
 
 type Waiter = (result: WaitResult) => void;
 
 const SERVICE_ORIGIN = "server";
 
 /**
- * Server-side task operations: atomic claim selection, the exact completion
- * sequence, and dispatching an ask on a participant's behalf. Reads task state
- * from the live {@link TaskBoard} and records every transition on the
+ * Server-side task operations: atomic claim selection and the completion
+ * sequence. Reads state from the live {@link TaskBoard} and records transitions on the
  * {@link EventLog}.
  */
 export class TaskService {
@@ -163,14 +131,12 @@ export class TaskService {
   readonly #completing = new Map<string, TaskOutcome>();
   readonly #waiters = new Map<string, Set<Waiter>>();
   readonly #successSchemaOf: TaskServiceOptions["successSchemaOf"];
-  readonly #warn: WarningHook;
 
   constructor(options: TaskServiceOptions) {
     this.#log = options.log;
     this.#board = options.taskBoard;
     this.#registry = options.taskRegistry;
     this.#successSchemaOf = options.successSchemaOf;
-    this.#warn = options.warn ?? noop;
   }
 
   async claim(request: ClaimRequest = {}): Promise<ClaimedTask> {
@@ -178,9 +144,7 @@ export class TaskService {
   }
 
   /**
-   * Every task matching the filters, in FIFO order, whatever its status. Hides
-   * nothing claim selection would skip: a pending `stelis.ask` is listed like any
-   * other task, and is how a reader finds the questions open against a task.
+   * Every task matching the filters, in FIFO order, whatever its status.
    */
   list(query: TaskQuery = {}): TaskState[] {
     return this.#matching(query);
@@ -263,25 +227,11 @@ export class TaskService {
 
   /**
    * The Run state and the effective completion contracts an external worker
-   * needs before it reports. Associated Asks are paged in dispatch order.
+   * needs before it reports.
    */
-  inspect(taskId: string, options: InspectTaskOptions = {}): TaskInspection {
+  inspect(taskId: string): TaskInspection {
     const task = this.get(taskId);
     const prompt = this.#promptFor(task);
-    const offset = parseAskCursor(options.askCursor);
-    const limit = askPageSize(options.askLimit);
-    const associated = this.#board.query({
-      taskType: ASK_TASK_TYPE,
-      fields: { parentTaskId: taskId },
-    });
-    const asks = associated.slice(offset, offset + limit).map((ask): AssociatedAsk => ({
-      askId: ask.taskId,
-      status: ask.status,
-      questions: ask.input.questions as Record<string, string>,
-      ...(ask.data === undefined ? {} : { data: ask.data }),
-    }));
-    const nextOffset = offset + asks.length;
-
     return {
       taskId: task.taskId,
       taskType: task.taskType,
@@ -295,12 +245,6 @@ export class TaskService {
       completion: {
         success: this.#inspectCompletion(task, "success"),
         failure: this.#inspectCompletion(task, "fail"),
-      },
-      asks: {
-        items: asks,
-        total: associated.length,
-        limit,
-        ...(nextOffset < associated.length ? { nextCursor: String(nextOffset) } : {}),
       },
     };
   }
@@ -339,8 +283,7 @@ export class TaskService {
   }
 
   // Oldest claimable match. A reserved task type is only reached by a request
-  // that names it: field filters cannot express "not for a human", since a
-  // reserved task's input declares none of the fields they match on.
+  // that names it. Workflow steps and bot sessions are claimed by their hosts.
   #selectPending(request: ClaimRequest): TaskState | undefined {
     return this.#matching(request).find(
       (t) =>
@@ -352,29 +295,9 @@ export class TaskService {
   }
 
   /**
-   * Dispatches an ask against `parentTaskId`, returning the new ask task's id.
-   * The parent must exist and be non-terminal. Participants reach the ask task
-   * only through here: the server dispatches it on their behalf.
-   */
-  async askFor(parentTaskId: string, questions: Record<string, string>): Promise<string> {
-    this.#pruneCompleting();
-    const parent = this.#requireNonTerminal(parentTaskId);
-    // The ask inherits the parent's correlation, so both belong to one story,
-    // which is what lets a reader assemble the background to a question by
-    // folding the story rather than being told it.
-    const dispatched = (await dispatchTask(
-      askTask,
-      { parentTaskId, questions },
-      { origin: SERVICE_ORIGIN, correlationId: parent.correlationId },
-    )) as DispatchResult;
-    return dispatched.taskId;
-  }
-
-  /**
    * Resolves with the task's outcome immediately if the board already shows it
    * terminal, or once this service completes it, or with `timeout` once
-   * `timeoutMs` elapses, so a long-poll caller can re-enter. Any task can be
-   * waited on: an agent waiting for an answer is waiting for its ask's outcome.
+   * `timeoutMs` elapses, so a long-poll caller can re-enter.
    */
   async waitForOutcome(taskId: string, options: WaitOptions = {}): Promise<WaitResult> {
     const { signal, timeoutMs } = options;
@@ -527,39 +450,7 @@ export class TaskService {
     }
 
     this.#wakeWaiters(taskId, { status, data: outcome });
-    await this.#abandonAsks(taskId, status);
     return { workflowId: task.workflowId };
-  }
-
-  // A completed task's outcome makes its questions moot, so each ask still open
-  // against it is failed through its own `onFail`, releasing anyone waiting on
-  // it rather than leaving a human to answer into the void.
-  async #abandonAsks(parentTaskId: string, status: "succeeded" | "failed"): Promise<void> {
-    const asks = this.#board.query({
-      taskType: ASK_TASK_TYPE,
-      fields: { parentTaskId },
-    });
-    const reason = `Task "${parentTaskId}" ${status} before the questions were answered.`;
-    for (const ask of asks) {
-      if (isTerminal(ask.status) || this.#completing.has(ask.taskId)) continue;
-      try {
-        await this.#complete(ask.taskId, { reason }, "fail");
-      } catch (err) {
-        // The parent's outcome is already recorded, so an ask that cannot be
-        // failed, one completed concurrently say, must not undo it.
-        const message = err instanceof Error ? err.message : String(err);
-        this.#warn(`Failed to abandon ask "${ask.taskId}" for task "${parentTaskId}": ${message}`);
-      }
-    }
-  }
-
-  #requireNonTerminal(taskId: string): TaskState {
-    const task = this.#board.get(taskId);
-    if (task === undefined) throw new UnknownTask(taskId);
-    const terminal =
-      this.#completing.get(taskId)?.status ?? (isTerminal(task.status) ? task.status : undefined);
-    if (terminal !== undefined) throw new TaskAlreadyTerminal(taskId, terminal);
-    return task;
   }
 
   // The outcome of a completed task, or undefined while it is still open. The
@@ -634,21 +525,4 @@ export class TaskService {
     if (waiters === undefined) return;
     for (const waiter of [...waiters]) waiter(result);
   }
-}
-
-function parseAskCursor(cursor: string | undefined): number {
-  if (cursor === undefined) return 0;
-  const parsed = Number(cursor);
-  if (!Number.isSafeInteger(parsed) || parsed < 0) {
-    throw new Error(`Invalid Ask cursor "${cursor}".`);
-  }
-  return parsed;
-}
-
-function askPageSize(limit: number | undefined): number {
-  if (limit === undefined) return DEFAULT_ASK_PAGE_SIZE;
-  if (!Number.isSafeInteger(limit) || limit < 1) {
-    throw new Error(`Invalid Ask page size "${limit}".`);
-  }
-  return Math.min(limit, MAX_ASK_PAGE_SIZE);
 }

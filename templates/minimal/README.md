@@ -64,10 +64,9 @@ session's id, as a new run of its own. Each session is a `stelis.bot.session` ru
 dashboard; the terminal button in the chat header opens the latest one.
 
 Ask for a summary and the bot calls the named MCP tool `summarizeNotes`, which sends the
-`SummarizeNotes` command on the session's behalf and answers with a workflow id. The bot waits on that id
-with `stelis_wait`, gets the handler's return value once `summarizeNotes` has finished, and
-reports it. The widget shows the same outcome as a system line, folded from
-`stelis.WorkflowSucceeded`, so the log and the bot's account of it sit side by side.
+`SummarizeNotes` command on the session's behalf and returns a workflow ID. The bot reports
+that the workflow started. When it finishes, the widget shows its outcome as a system line,
+folded from `stelis.WorkflowSucceeded`.
 
 The widget is a fold like the rest of the UI: `ui/notes/chat.ts` picks the bot's latest
 API chat out of the log and gathers its messages, its sessions and the outcomes of the
@@ -113,12 +112,6 @@ to pick the conversation back up by hand. The session is interactive: its termin
 wherever it is shown, and `--permission-mode dontAsk` keeps the allowlisted tools running
 when nobody is there to answer a prompt. The reopen button is on the dashboard, and in
 the `notes` popup once that step has exited.
-
-When an agent needs a decision, it calls `stelis_ask`, keeps the returned Ask ID, and
-calls `stelis_wait` until the answer arrives. The human answers from the dashboard or
-with `stelis answer`; the agent then continues with `data.answers`. Ask and Outcome
-records stay in the event log, so a resumed session can inspect the parent run and
-recover the same Ask instead of creating another one.
 
 Instances live only in memory: a restart abandons one mid-await and the dashboard flags
 it, while every finished step stays on the log.
@@ -166,8 +159,8 @@ without it.
   `Tick` definition, so the script names no url and parses no JSON.
 - `ui/notes/projection.ts`: the fold ties a task to its tick through the dispatch's
   `correlationId`. A `Tick` starts the story and everything descending from it carries it.
-  The guards around `TaskSucceeded` exist because an Ask raised while working a note
-  completes against the same story too. It is a pure function of the log, which is
+  Completion updates only the note whose worker task ID matches the event.
+  It is a pure function of the log, which is
   what lets `ui/notes/tests/projection.test.ts` hand it events and assert on the state.
   `pnpm test` runs it, and needs neither the server nor a browser.
 - `ui/notes/App.tsx`: the projection, rendered, and one write: `send`. A run is not in the

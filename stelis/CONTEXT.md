@@ -131,19 +131,9 @@ _Avoid_: instructions, template
 
 **System task**:
 A Task the framework defines and registers itself, under the reserved `stelis.*`
-namespace, and that a user never declares in config. The Ask, the Workflow Step and the Bot
-session are the three today.
+namespace, and that a user never declares in config. The Workflow Step and the Bot
+session are the two system tasks.
 _Avoid_: internal task, meta task
-
-**Ask**:
-A built-in Task carrying questions from an Agent session to a human, dispatched against the
-Task that raised them. The session waits on the Ask's Outcome and resumes in place. A human
-claims and completes it like any other Task.
-_Avoid_: clarification, decision request
-
-**Answer**:
-The human's response to an Ask, one value per question key, returned as the Ask's success
-Outcome.
 
 **Outcome**:
 The terminal completion of a Task, success or failure, announced by emitting the Task's
@@ -166,7 +156,7 @@ Command and Workflow tools with their input schemas. A hosted Bot connection sup
 and Run IDs through HTTP headers, so project tool arguments contain only Command inputs.
 Built-in chat tools also use these headers instead of requiring IDs in the Prompt or tool
 arguments. Current headers take precedence over IDs retained by a reopened session.
-It owns no Task, Ask or Outcome. It reads Run context from each request.
+It owns no Task or Outcome. It reads Run context from each request.
 _Avoid_: agent runtime, scheduler
 
 **Orphaned outcome**:
@@ -248,7 +238,7 @@ _Avoid_: agent session (when a Bot's is meant)
 A Command or a Workflow with a Command Trigger that a Bot may call. The Bot sends the
 Command with input its schema validates. A Command Tool returns its status, caused Events
 and optional handler result directly; the result is retained in memory. A Workflow Tool
-returns an instance ID for waiting on its durable Outcome. Use Command Tools for reads and
+returns an instance ID for inspecting its durable Outcome. Use Command Tools for reads and
 single decisions, Workflow Tools for Steps. A Workflow triggered by an Event cannot be a
 Tool, and the loader rejects one.
 _Avoid_: function, skill

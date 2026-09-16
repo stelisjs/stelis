@@ -1,17 +1,10 @@
 // The dashboard shares one projection over the Log. HTTP hooks supply runtime
 // snapshots and recorded output, which are not part of that projection.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useProjection } from "stelisjs/react";
-import {
-  emptyDashboard,
-  foldDashboard,
-  openAsks,
-  tasksAwaitingAnswers,
-  type DashboardState,
-} from "./fold.ts";
+import { emptyDashboard, foldDashboard, type DashboardState } from "./fold.ts";
 import { useSnapshot, type CronHealth, type SessionHealth } from "./api.ts";
-import { Questions } from "./questions.tsx";
 import { EventLog } from "./events.tsx";
 import { Logs } from "./logs.tsx";
 import { Schedules } from "./schedules.tsx";
@@ -19,7 +12,7 @@ import { RunList } from "./runs.tsx";
 import { Timeline } from "./timeline.tsx";
 import { Tasks } from "./tasks.tsx";
 
-const TABS = ["timeline", "tasks", "runs", "schedules", "questions", "logs", "events"] as const;
+const TABS = ["timeline", "tasks", "runs", "schedules", "logs", "events"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -55,9 +48,6 @@ export function App() {
     setTab("runs");
   };
 
-  const awaiting = useMemo(() => tasksAwaitingAnswers(state), [state]);
-  const asks = useMemo(() => openAsks(state), [state]);
-
   return (
     <main>
       <nav>
@@ -69,7 +59,6 @@ export function App() {
             onClick={() => setTab(name)}
           >
             {name}
-            {name === "questions" && asks.length > 0 ? <b> {asks.length}</b> : null}
           </button>
         ))}
         <span data-testid="status" className="status">
@@ -91,7 +80,6 @@ export function App() {
       {tab === "runs" && (
         <RunList
           state={state}
-          awaiting={awaiting}
           sessions={runs.value.runs}
           filter={runFilter}
           onFilter={setRunFilter}
@@ -100,7 +88,6 @@ export function App() {
         />
       )}
       {tab === "schedules" && <Schedules snapshot={crons} state={state} onShowRuns={showRuns} />}
-      {tab === "questions" && <Questions state={state} asks={asks} />}
       {tab === "logs" && <Logs state={state} filter={logFilter} onFilter={setLogFilter} />}
       {tab === "events" && <EventLog state={state} filter={filter} onFilter={setFilter} />}
     </main>

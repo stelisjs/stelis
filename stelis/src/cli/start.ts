@@ -99,7 +99,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     started.push(() => taskBoard.stop());
 
     // The registry the runtime resolves a dispatch through, which must include
-    // the system tasks; `config.tasks` alone leaves `stelis.ask` unresolvable.
+    // the workflow-step and bot-session system tasks.
     const taskRegistry = buildTaskRegistry(config.tasks);
     installRuntime({ log, registry: taskRegistry });
     started.push(() => uninstallRuntime());
@@ -111,7 +111,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       taskBoard,
       taskRegistry,
       successSchemaOf: (taskId) => stepSchemas.get(taskId),
-      warn,
     });
 
     // Each `execute` step is a whole run recorded from here: either the exit code

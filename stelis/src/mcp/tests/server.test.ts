@@ -48,14 +48,25 @@ describe("the MCP HTTP endpoint", () => {
       const reopened = await connect({ "X-Stelis-Chat-Id": "chat", "X-Stelis-Task-Id": "run-2" });
       const other = await connect({ "X-Stelis-Chat-Id": "other", "X-Stelis-Task-Id": "run-3" });
       const listed = (await reopened.listTools()).tools;
+      expect(listed.map((tool) => tool.name)).not.toContain("stelis_wait");
+      expect(listed.map((tool) => tool.name)).not.toContain("stelis_ask");
+      await expect(
+        reopened.callTool({
+          name: "stelis_ask",
+          arguments: { taskId: "run-2", questions: { base: "Which base?" } },
+        }),
+      ).rejects.toThrow(/not found/i);
+      await expect(
+        reopened.callTool({ name: "stelis_wait", arguments: { taskId: "run-2" } }),
+      ).rejects.toThrow(/not found/i);
       for (const name of ["stelis_say", "stelis_run_tool", "stelis_chat_history"]) {
         const required = listed.find((tool) => tool.name === name)!.inputSchema.required ?? [];
         expect(required).not.toContain("chatId");
         expect(required).not.toContain("taskId");
       }
-      expect(listed.find((tool) => tool.name === "stelis_wait")!.inputSchema.required).toContain(
-        "taskId",
-      );
+      expect(
+        listed.find((tool) => tool.name === "stelis_get_task")!.inputSchema.required,
+      ).toContain("taskId");
       for (const [client, chatId, taskId] of [
         [first, "chat", "run-1"],
         [reopened, "chat", "run-2"],

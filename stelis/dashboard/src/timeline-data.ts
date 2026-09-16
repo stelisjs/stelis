@@ -27,7 +27,6 @@ export const FAILURE_EVENTS = new Set([
   "stelis.TaskCompletionRejected",
   "stelis.CommandRejected",
   "stelis.WorkflowStepFailed",
-  "stelis.AskAbandoned",
 ]);
 const LIFECYCLE = new Set([
   "stelis.TaskDispatched",

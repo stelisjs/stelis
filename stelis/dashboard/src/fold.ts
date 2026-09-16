@@ -3,14 +3,12 @@
 // tails and the lineage walk reads.
 //
 // Everything else a view shows is derived from this state rather than folded
-// into it: an ask's story, a task's asks, an event's lineage. Nothing here
+// into it: task counts and event lineage. Nothing here
 // touches the network or React, so it is all testable as the pure function it is.
 
 import {
-  ASK_TASK_TYPE,
   foldTask,
   isReservedEventName,
-  isTerminal,
   type Envelope,
   type TaskMap,
   type TaskState,
@@ -35,63 +33,9 @@ export function foldDashboard(state: DashboardState, event: Envelope): Dashboard
   };
 }
 
-// A pending ask, and everything derived from the projection that the human
-// answering it would otherwise have to be told: the questions, and once it is
-// closed, what was answered or why it was abandoned.
-export interface Ask {
-  task: TaskState;
-  parentTaskId: string;
-  questions: Record<string, string>;
-  answers?: Record<string, string>;
-  abandonedReason?: string;
-}
-
-export function isAsk(task: TaskState): boolean {
-  return task.taskType === ASK_TASK_TYPE;
-}
-
 // Tasks in dispatch order, which is the order a claim would take them in.
-export function allTasks(state: DashboardState): TaskState[] {
-  return [...state.tasks.values()].sort((a, b) => a.dispatchPosition - b.dispatchPosition);
-}
-
-// The tasks the task list shows: everything that is not an ask, since an ask is
-// rendered as a question against the task that raised it.
 export function listedTasks(state: DashboardState): TaskState[] {
-  return allTasks(state).filter((task) => !isAsk(task));
-}
-
-export function asAsk(task: TaskState): Ask {
-  const answers = task.status === "succeeded" ? stringRecord(task.data?.answers) : undefined;
-  const reason = task.status === "failed" ? task.data?.reason : undefined;
-  return {
-    task,
-    parentTaskId: String(task.input.parentTaskId ?? ""),
-    questions: stringRecord(task.input.questions) ?? {},
-    answers,
-    abandonedReason: typeof reason === "string" ? reason : undefined,
-  };
-}
-
-// Every ask raised against a task, oldest first: the earlier questions and their
-// answers are the background to the one still open.
-export function asksFor(state: DashboardState, parentTaskId: string): Ask[] {
-  return allTasks(state)
-    .filter((task) => isAsk(task) && task.input.parentTaskId === parentTaskId)
-    .map(asAsk);
-}
-
-// The asks waiting on a human, oldest first.
-export function openAsks(state: DashboardState): Ask[] {
-  return allTasks(state)
-    .filter((task) => isAsk(task) && !isTerminal(task.status))
-    .map(asAsk);
-}
-
-// The tasks with a question open against them, so the task list can say a task is
-// waiting on a human without a task status that means it.
-export function tasksAwaitingAnswers(state: DashboardState): Set<string> {
-  return new Set(openAsks(state).map((ask) => ask.parentTaskId));
+  return [...state.tasks.values()].sort((a, b) => a.dispatchPosition - b.dispatchPosition);
 }
 
 // One task's runs, its dispatches, counted by where they stand. Queued is a
@@ -104,8 +48,7 @@ export interface RunCounts {
 
 export const zeroRunCounts: RunCounts = { total: 0, queued: 0, running: 0 };
 
-// Task type → the counts of its runs. Asks stay out, as they do off the run
-// list: they are runs of a system task, not of anything the config declares.
+// Task type → the counts of its runs.
 export function runCountsByType(state: DashboardState): ReadonlyMap<string, RunCounts> {
   const counts = new Map<string, RunCounts>();
   for (const task of listedTasks(state)) {
@@ -158,11 +101,4 @@ export function lineageOf(state: DashboardState, event: Envelope): Lineage {
     causation: causationOf(state, event),
     correlated: state.events.filter((e) => e.correlationId === event.correlationId),
   };
-}
-
-function stringRecord(value: unknown): Record<string, string> | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const entries = Object.entries(value as Record<string, unknown>);
-  if (!entries.every(([, v]) => typeof v === "string")) return undefined;
-  return Object.fromEntries(entries) as Record<string, string>;
 }

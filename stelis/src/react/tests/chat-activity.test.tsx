@@ -6,12 +6,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, type Mounted } from "../../../test/helpers/react.js";
 import {
-  ASK_TASK_TYPE,
   BOT_SESSION_TASK_TYPE,
   Chat,
   StelisProvider,
   TaskDispatched,
-  TaskSucceeded,
   WORKFLOW_STEP_TASK_TYPE,
 } from "../index.js";
 
@@ -280,80 +278,6 @@ const dispatch = (position: number, taskId: string, chatId: string, workflowId?:
   }),
   correlationId: chatId,
   workflowId,
-});
-
-test("a workflow question hides typing and explicitly asks for a reply until the Ask is answered", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) =>
-      url.endsWith("/api/runs")
-        ? json([
-            { taskId: "bot", status: "running" },
-            { taskId: "worker", status: "running" },
-          ])
-        : { ok: true, json: async () => ({ running: "bot", waitingForMessage: false }) },
-    ),
-  );
-  mounted = await mount(
-    <StelisProvider url="http://stelis.test">
-      <Chat
-        bot="notes"
-        chatId="chat"
-        entries={[{ id: "question", from: "bot", text: "Which language should I use?" }]}
-        catchingUp={false}
-        thinking
-        terminalTaskId="bot"
-        open
-      />
-    </StelisProvider>,
-  );
-  await click(mounted.container.querySelector(".stelis-chat-bot-row"));
-  const ask = (position: number, taskId: string, chatId: string) => ({
-    ...envelope(position, TaskDispatched.name, {
-      taskId,
-      taskType: ASK_TASK_TYPE,
-      input: { parentTaskId: "worker", questions: { language: "Which language should I use?" } },
-    }),
-    correlationId: chatId,
-    workflowId: "workflow",
-  });
-  await act(async () => {
-    MockEventSource.last.deliver(
-      dispatch(1, "bot", "chat"),
-      dispatch(2, "worker", "chat", "workflow"),
-      ask(3, "unrelated", "other"),
-    );
-    MockEventSource.last.caughtUp();
-  });
-  expect(document.querySelector(".stelis-chat-typing")).not.toBeNull();
-  await act(async () => {
-    MockEventSource.last.deliver(ask(4, "question", "chat"));
-  });
-  await poll();
-  expect(document.querySelector(".stelis-chat-typing")).toBeNull();
-  expect(document.querySelector('[role="status"]')?.textContent).toBe("Waiting for your reply");
-  expect(document.querySelector(".stelis-chat-reply-prompt")?.textContent).toBe(
-    "Reply below to continue.",
-  );
-  expect(groupRows("In progress")).toHaveLength(2);
-  expect(groupRows("Completed")).toHaveLength(0);
-  expect(
-    groupRows("In progress").filter((row) => row.textContent?.includes("waiting")),
-  ).toHaveLength(2);
-  await act(async () => {
-    MockEventSource.last.deliver({
-      ...envelope(5, TaskSucceeded.name, {
-        taskId: "question",
-        data: { answers: { language: "English" } },
-      }),
-      correlationId: "chat",
-    });
-  });
-  await poll();
-  expect(document.querySelector(".stelis-chat-reply-prompt")).toBeNull();
-  expect(document.querySelector(".stelis-chat-typing")).not.toBeNull();
-  expect(groupRows("In progress")).toHaveLength(2);
-  expect(groupRows("Completed")).toHaveLength(0);
 });
 
 test("discovers this chat's completed workflow terminals and lets the user inspect any of them", async () => {

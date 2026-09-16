@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Remove Asks, their task and outcome definitions, `stelis_ask`, the Ask HTTP route,
+  `stelis answer`, and the dashboard Questions tab. Remove Ask pagination, abandonment,
+  answer forms, and browser task completion helpers. Bots gather clarifications in chat.
+
+- Remove the `stelis_wait` MCP tool and its schemas, workflow adapter, and lookup retries.
+  Read workflow outcomes through project status tools, the dashboard, or the existing HTTP API.
+
 - Hosted chat tools use session IDs from MCP headers, including on reopened sessions.
   Bot prompts no longer repeat chat and run IDs or instruct the agent to pass them.
 
@@ -11,7 +18,7 @@
 
 - Agent prompts and examples use MCP exclusively. The CLI remains available to scripts
   and humans, including `success` and `fail`; the standalone `ask` and `wait` commands
-  are removed. MCP Asks return an ID for repeated bounded waits. Bot prompts explain
+  are removed. Bot prompts explain
   how to continue a pending chat wait without resending the reply.
 
 - `config.mcp.tools` extends the main MCP endpoint with directly callable Command and
@@ -32,11 +39,10 @@
   chat, with later messages queued in memory; `stelis chat` drives a chat from the terminal.
 - Workflow instances record their end as `stelis.WorkflowSucceeded` or `stelis.WorkflowFailed`,
   carrying the handler's return value when it is a JSON object. `GET /api/workflows/:id/wait`
-  and `stelis_wait` read that outcome. A shutdown-abandoned instance records
+  reads that outcome. A shutdown-abandoned instance records
   nothing, so a restart still marks it abandoned.
-- The MCP endpoint adds `stelis_say`, `stelis_chat_history` and `stelis_run_tool`, and
-  `stelis_wait` now also takes a workflow id. The prompt rendered for a bot session names
-  the session's run id, which those tools take as `taskId`.
+- The MCP endpoint adds `stelis_say`, `stelis_chat_history` and `stelis_run_tool`.
+  Hosted bot connections supply session IDs through MCP headers.
 - `POST /api/chats/:id/messages` answers 503 `chat_not_ready` until the bot session host is
   listening, so a message sent while the server boots is refused rather than recorded and
   never run. A `say` or tool call from a finished session of the chat is caused by the chat's

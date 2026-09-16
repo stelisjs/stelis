@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 
-// The dashboard against a real server: real tasks, real asks, a real long poll
-// waiting on an answer. Everything the browser would do, minus the browser: the
+// The dashboard against a real server: real tasks and live event updates. Everything the browser would do, minus the browser: the
 // app is mounted here rather than loaded over Vite, which
 // `dashboard-serving.integration.test.ts` covers.
 
@@ -35,7 +34,7 @@ import { TaskBoard } from "../../src/tasks/task-board.js";
 import { TaskService } from "../../src/tasks/task-service.js";
 import { task } from "../../src/tasks/task.js";
 import { FetchEventSource } from "../../test/helpers/fetch-event-source.js";
-import { click, mount, submit, type, waitFor, type Mounted } from "../../test/helpers/react.js";
+import { click, mount, type, waitFor, type Mounted } from "../../test/helpers/react.js";
 import { App } from "../src/App.tsx";
 
 const connectionString =
@@ -244,6 +243,7 @@ test("a pending task shows the prompt an agent gets and the command that takes i
   const node = await openDashboard();
   await openTask(node, taskId);
 
+  expect(find(node, "tab-questions")).toBeNull();
   expect(text(node, "command")).toBe(`stelis claim ${taskId}`);
   expect(text(node, "prompt")).toContain("Rebase the branch onto main.");
   expect(text(node, "prompt")).toContain(`Use MCP with taskId ${taskId}`);
@@ -570,53 +570,6 @@ test("a task claimed by a step links to the logs tab, filtered to it", async () 
   await waitFor(() => find(node, "logs") !== null);
   expect((find(node, "log-filter") as HTMLInputElement).value).toBe(taskId);
   await waitFor(() => find(node, `log-${taskId}`) !== null);
-});
-
-test("two questions arrive as one form, and answering it releases the waiting ask", async () => {
-  await startStelis();
-  const taskId = await dispatchRebase();
-  const node = await openDashboard();
-  await openTask(node, taskId);
-
-  // What `stelis_ask` with two questions sends: one ask carrying both.
-  const asked = await fetch(`${base}/api/tasks/${taskId}/ask`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      questions: { base: "Which base branch?", force: "May I force push?" },
-    }),
-  });
-  const { askId } = (await asked.json()) as { askId: string };
-
-  // The agent is now blocked on its ask, while it calls `stelis_wait`.
-  const waiting = fetch(`${base}/api/tasks/${askId}/wait`).then(
-    (response) => response.json() as Promise<{ status: string; data: Record<string, unknown> }>,
-  );
-
-  // The task says it is waiting on a human without a task status for it.
-  await waitFor(() => find(node, "waiting-flag") !== null);
-
-  await show(node, "questions");
-  await waitFor(() => find(node, `ask-${askId}`) !== null);
-  const forms = node.container.querySelectorAll('[data-testid="ask-form"]');
-  expect(forms).toHaveLength(1);
-  expect(forms[0]!.querySelectorAll("input")).toHaveLength(2);
-  // The background a human needs is derived, not restated by the asker.
-  expect(text(node, "ask-background")).toContain(taskId);
-  await waitFor(() => text(node, "ask-parent-prompt").includes("Rebase the branch onto main."));
-
-  await type(find(node, "answer-base"), "main");
-  await type(find(node, "answer-force"), "no");
-  await submit(forms[0]!);
-
-  expect(await waiting).toMatchObject({
-    status: "succeeded",
-    data: { answers: { base: "main", force: "no" } },
-  });
-
-  // And the flag clears, because the ask is no longer open.
-  await openTask(node, taskId);
-  await waitFor(() => find(node, "waiting-flag") === null);
 });
 
 test("a completed task shows its outcome, which the log carries with its lineage", async () => {
