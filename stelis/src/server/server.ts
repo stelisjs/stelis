@@ -42,6 +42,7 @@ import type { WarningHook } from "../tasks/task-board.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
 import type { TaskQuery, TaskService } from "../tasks/task-service.js";
 import { reportCompletion } from "../tasks/completion-report.js";
+import { afterResponse } from "./after-response.js";
 import { createStelisMcpEndpoint } from "../mcp/server.js";
 import { runProjectTool, validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 
@@ -748,7 +749,12 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       req.body ?? {},
       "{ taskId, content?, done? }",
     );
-    res.json(await chatService().say(req.params.id, taskId, content, { done }));
+    res.json(
+      await chatService().say(req.params.id, taskId, content, {
+        done,
+        deferDone: (finish) => afterResponse(res, finish),
+      }),
+    );
   });
 
   app.post("/api/chats/:id/tools", async (req, res) => {

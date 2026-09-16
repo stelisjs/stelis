@@ -308,6 +308,26 @@ describe("ChatService", () => {
     ).toBe(1);
   });
 
+  test("defers done until the response finishes and never ends a replacement session", async () => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    const deferDone = vi.fn();
+    const said = await service.say(chatId, "s1", "bye", { done: true, deferDone });
+    expect(said).toMatchObject({ messageId: expect.any(String), done: true });
+    expect(sessions.finished).toEqual([]);
+    expect(service.messages(chatId).map((message) => message.content)).toEqual(["bye"]);
+    expect(deferDone).toHaveBeenCalledTimes(1);
+    deferDone.mock.calls[0]![0]();
+    expect(sessions.finished).toEqual([chatId]);
+
+    sessions.run({ taskId: "s2", chatId, bot: "helper" });
+    await service.say(chatId, "s2", undefined, { done: true, deferDone });
+    sessions.run({ taskId: "s3", chatId, bot: "helper" });
+    deferDone.mock.calls[1]![0]();
+    expect(sessions.finished).toEqual([chatId]);
+    expect(sessions.running?.taskId).toBe("s3");
+  });
+
   test("a finished session of the chat may still say, known from the task board", async () => {
     const { chatId } = await service.open("helper");
     await log.append(

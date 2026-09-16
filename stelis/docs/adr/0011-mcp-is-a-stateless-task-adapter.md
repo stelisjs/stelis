@@ -30,6 +30,16 @@ Mutating calls are not retried by Stelis. A response can be lost after its opera
 commits, and JSON-RPC request IDs are not idempotency keys. Recovery starts with
 `stelis_get_task`, which returns the current Run state and its completion contracts.
 
+For `stelis_say` with `done`, and the CLI's HTTP `say` endpoint, session termination
+waits for the HTTP response's `finish` event, then a 250 ms shutdown grace period.
+Killing Claude inside the tool handler interrupted its pending call and triggered a
+reconnect and retry. Waiting only for `finish` still reproduced the retry: it means
+the complete response has been handed to the operating system, not that the client
+has acknowledged reading it. The grace period gives its transport time to settle;
+it is not a delivery acknowledgment. An aborted response does not trigger termination, and
+a deferred action cannot terminate a replacement session. There is no reply cache
+or content deduplication; each accepted call remains a separate operation.
+
 The endpoint remains bound to the loopback Stelis server and accepts browser Origins
 only from loopback hosts. Remote hosting and authentication are outside this decision.
 This preserves the narrow Agent operations established by ADR 0003. MCP

@@ -56,6 +56,7 @@ export interface StelisMcpToolsOptions {
   ) => Promise<BotToolResult>;
   isWorkflowLive?: (workflowId: string) => boolean;
   chats?: ChatService;
+  deferDone?: (finish: () => void) => void;
   warn?: (message: string) => void;
 }
 
@@ -148,7 +149,10 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
           );
         }
         if (done === true) {
-          const said = await chats.say(chatId, taskId, content, { done: true });
+          const said = await chats.say(chatId, taskId, content, {
+            done: true,
+            deferDone: options.deferDone,
+          });
           return result({ messageId: said.messageId, status: "done" as const });
         }
         const said = content === undefined ? undefined : await chats.say(chatId, taskId, content);

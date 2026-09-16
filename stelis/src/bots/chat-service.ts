@@ -314,15 +314,18 @@ export class ChatService {
    * The bot's message, from the session `taskId`, appended under that session's
    * lineage. With `done`, the chat's running session is ended once the message
    * is in the log, and its run succeeds; the next message starts a new session.
+   * HTTP adapters use `deferDone` to terminate only after sending the response.
    */
   async say(
     chatId: string,
     taskId: string,
     content: string | undefined,
-    options: { done?: boolean } = {},
+    options: { done?: boolean; deferDone?: (finish: () => void) => void } = {},
   ): Promise<{ messageId?: string; done?: boolean }> {
     const chat = this.#chat(chatId);
     const session = this.#sessionOf(chat, taskId);
+    const taskToEnd =
+      options.done && options.deferDone ? this.#sessions.status(chatId).running : undefined;
     let messageId: string | undefined;
     if (content !== undefined) {
       messageId = uuidv7();
@@ -339,6 +342,14 @@ export class ChatService {
       await this.#folded(() => this.#board.eventIdOf(id) !== undefined);
     }
     if (options.done !== true) return messageId === undefined ? {} : { messageId };
+    if (options.deferDone) {
+      if (taskToEnd !== undefined) {
+        options.deferDone(() => {
+          if (this.#sessions.status(chatId).running === taskToEnd) this.#sessions.done(chatId);
+        });
+      }
+      return { ...(messageId === undefined ? {} : { messageId }), done: taskToEnd !== undefined };
+    }
     return { ...(messageId === undefined ? {} : { messageId }), done: this.#sessions.done(chatId) };
   }
 

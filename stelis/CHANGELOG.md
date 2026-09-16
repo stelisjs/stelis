@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Send the complete `stelis_say` or CLI `say --done` HTTP response, then allow 250 ms
+  for the client to process it before terminating the bot session. This fixes the
+  observed shutdown-triggered Claude Code retry without a reply cache or content deduplication.
+
 - Remove Asks, their task and outcome definitions, `stelis_ask`, the Ask HTTP route,
   `stelis answer`, and the dashboard Questions tab. Remove Ask pagination, abandonment,
   answer forms, and browser task completion helpers. Bots gather clarifications in chat.
