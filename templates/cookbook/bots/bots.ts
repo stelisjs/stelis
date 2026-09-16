@@ -15,6 +15,8 @@ import { botConfig } from "./config.ts";
 export const cookbookBot = defineBot({
   name: botConfig.name,
   state: (session) => ({
+    model: "sonnet",
+    allowedTools: ["Read", "WebSearch", "WebFetch", "mcp__stelis"],
     pendingMessages: session.getPendingMessages(),
     recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
     languageCode: async () =>
@@ -64,12 +66,12 @@ IDs across languages; create new IDs as ${initial.language} slugs.
 Recent chat messages and pending requests, oldest first:
 ${state.recentMessages.toString()}`,
   // The Stop hook ends each interactive session when the turn is over.
-  newSession: (session) =>
-    `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,WebSearch,WebFetch,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${session.taskId} ${shellQuote(session.prompt)}`,
+  newSession: (session, state) =>
+    `claude --model ${shellQuote(state.model)} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${session.taskId} ${shellQuote(session.prompt)}`,
   reopenSession: {
     withinMs: 5 * 60_000,
-    command: (session) =>
-      `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,WebSearch,WebFetch,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --resume ${session.sessions[0]} ${shellQuote(session.prompt)}`,
+    command: (session, state) =>
+      `claude --model ${shellQuote(state.model)} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json --resume ${session.sessions[0]} ${shellQuote(session.prompt)}`,
   },
   mcpTools: [
     WorkflowStatus,
