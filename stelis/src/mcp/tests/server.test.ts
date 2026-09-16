@@ -72,10 +72,12 @@ describe("the MCP HTTP endpoint", () => {
         [reopened, "chat", "run-2"],
         [other, "other", "run-3"],
       ] as const) {
+        say.mockClear();
         const reply = await client.callTool({
           name: "stelis_say",
           arguments: { content: "Hello" },
         });
+        expect(say).toHaveBeenCalledTimes(1);
         expect(reply.isError).not.toBe(true);
         expect(say).toHaveBeenLastCalledWith(chatId, taskId, "Hello");
       }
@@ -99,6 +101,10 @@ describe("the MCP HTTP endpoint", () => {
         ).isError,
       ).not.toBe(true);
       expect(history).toHaveBeenLastCalledWith("chat", expect.any(Object));
+      expect(
+        (await reopened.callTool({ name: "stelis_chat_history", arguments: {} })).isError,
+      ).not.toBe(true);
+      expect(history).toHaveBeenLastCalledWith("chat", { limit: 10, order: "desc" });
       expect(
         (
           await reopened.callTool({

@@ -100,16 +100,21 @@ through MCP and calls them directly. `.mcp.json` passes the session's chat and r
 headers, keeping command inputs free of routing fields.
 
 Guesteau's first turn starts a Claude conversation with earlier chat messages from the
-last five minutes in its prompt, selected by `session.getMessages({ withinMs: 5 * 60_000 })` in each bot's `state`;
-follow-ups less than `reopenSession.withinMs` milliseconds after the preceding chat
-message resume that conversation with `reopenSession.command`, sending the new messages.
+last five minutes plus all pending requests in its prompt, selected by
+`session.getMessages({ withinMs: 5 * 60_000 })` in each bot's `state`; pending requests are
+included regardless of age and messages queued for later sessions are excluded.
+Follow-ups less than `reopenSession.withinMs` milliseconds after the preceding chat
+message resume that conversation with `reopenSession.command`, sending only the messages
+returned by `getPendingMessages().toString()`.
 The configured window is five minutes. Later messages use `newSession` and become the
 resume target for subsequent follow-ups. Stelis lists only sessions that succeeded, so a
 launch that failed before Claude saved anything is skipped and the next message starts
 afresh. ProgrammerBot starts a new session per turn with the same five-minute history window.
-Both bots receive all pending user messages and instructions to read older context with
-`stelis_chat_history` in pages of 10, newest first. The first read passes `before` with
-the earliest inline message ID; further reads pass the returned `nextCursor` as `before`.
+Both bots receive all pending user messages and instructions to use the built-in
+`stelis_chat_history` MCP tool for older context. Its description explains how to read
+pages of 10, newest first, starting before the earliest inline message ID when available.
+With no recent messages in the prompt, the tool can be called with no arguments.
+The connection supplies the chat ID, and the tool returns a `nextCursor` for further pages.
 Guesteau reads the saved cookbook when recovering interrupted changes.
 Every session is interactive, so its dashboard terminal takes keystrokes; the Stop hook in
 `.claude/bot-hooks.json` runs `stelis say --done` when a turn ends, which closes the session

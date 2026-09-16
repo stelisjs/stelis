@@ -18,6 +18,7 @@ import { spawnEnv } from "../runs/spawn-env.js";
 import type { SessionHealth } from "../runs/terminal.js";
 import {
   botOrigin,
+  botMessages,
   renderBotPrompt,
   resolveBotState,
   recentBotMessages,
@@ -456,10 +457,11 @@ export class BotSessionHost {
       botName: bot.name,
       stelisUrl: this.#stelisUrl,
       message,
-      messages: [...messages],
       sessions: reopen ? [...sessions] : [],
       history: async () => [...(this.#options.chats.get(chatId)?.messages ?? [])],
-      getMessages: async ({ withinMs }) => recentBotMessages(history, messages, withinMs, now),
+      getPendingMessages: () => botMessages(messages),
+      getMessages: ({ withinMs }) =>
+        botMessages(recentBotMessages(history, messages, withinMs, now)),
     };
     let command = "";
     let preparationFailure: string | undefined;
@@ -469,7 +471,10 @@ export class BotSessionHost {
         this.#runs.delete(taskId);
         return;
       }
-      const botSession = { ...context, prompt: renderBotPrompt(bot, chatId, taskId, state) };
+      const botSession = {
+        ...context,
+        prompt: renderBotPrompt(bot, chatId, taskId, state, reopen),
+      };
       command = typeof shape === "function" ? shape(botSession, state) : shape;
       if (typeof command !== "string") {
         command = "";

@@ -601,14 +601,14 @@ const agentTools = `--mcp-config ${mcpConfig} --strict-mcp-config --allowedTools
 const helper = defineBot({
   name: "helper",
   state: (session) => ({
-    recentMessages: async () => JSON.stringify(await session.getMessages({ withinMs: 10 * 60_000 })),
-    messages: session.messages.map((message) => message.content).join("\n\n"),
+    recentMessages: session.getMessages({ withinMs: 10 * 60_000 }),
+    pendingMessages: session.getPendingMessages(),
     model: "sonnet",
   }),
-  prompt: (state) => `You are the release helper for the-repo. Be terse. Never guess a branch name.
+  newSessionPrompt: (state) => `You are the release helper for the-repo. Be terse. Never guess a branch name.
 
-Earlier messages: ${state.recentMessages}
-New user messages: ${state.messages}`,
+Recent chat messages and pending requests: ${state.recentMessages.toString()}`,
+  reopenedSessionPrompt: (state) => `New user messages: ${state.pendingMessages.toString()}`,
   cwd: "../the-repo",
   newSession: ({ taskId, prompt }, state) =>
     `claude --model ${state.model} --session-id ${taskId} ${agentTools} ${shellQuote(prompt)}`,
@@ -632,15 +632,18 @@ mcp: { tools: [issueFlow, rebaseFlow] },
 **State resolves before the prompt and CLI.** `state(session)` returns an object or a
 promise of one. Each top-level field can be a value, a promise, or a zero-argument function
 that returns either. Stelis runs those functions, awaits the fields together, and passes
-one resolved state object to `prompt(state)` and the selected CLI callback. TypeScript
+one resolved state object to the selected prompt callback and CLI callback. TypeScript
 infers each resolved field's type. State is recomputed for every session, including reopens.
 Use `readLastEvent(Event, { url: session.stelisUrl })` in a state loader for saved settings.
 If preparation fails, the run fails without spawning a process, and queued messages can
 start another session.
 
-`prompt` is optional and accepts a string or a synchronous function. Stelis appends its chat
-instructions, chat id and run id, then exposes the result as `session.prompt` to the
-CLI callback. MCP discovery supplies tool names, descriptions and input schemas. There is no `persona` field.
+`newSessionPrompt` and `reopenedSessionPrompt` are optional strings or synchronous functions
+of the resolved state. Stelis selects `newSessionPrompt` for a fresh conversation and
+`reopenedSessionPrompt` when reopening. If `reopenedSessionPrompt` is omitted, it uses
+`newSessionPrompt`. An empty string suppresses the custom prompt for that session.
+Stelis appends its chat instructions and exposes the result as `session.prompt` to the
+CLI callback. MCP discovery supplies tool names, descriptions and input schemas.
 
 The templates pass the session context through `.mcp.json`:
 
@@ -665,16 +668,23 @@ message's arrival time, so waiting for a process or state loader does not change
 Model, allowed tools and other CLI options belong in the command string. Load async data in `state`.
 
 The session context carries `chatId`, `taskId`, `botName`, the host's `stelisUrl`, and the
-`messages` this session answers, oldest first, with `message` the newest. `sessions` holds
+newest user `message` assigned to this session. `sessions` holds
 successful run ids from the conversation being reopened, oldest first, so `sessions[0]`
 is its resume target. A new conversation receives an empty `sessions` list, including
 after the reopen window expires. Later reopens target that new conversation, even after
 a server restart. Failed launches are skipped. `history()` resolves the full live chat.
-`getMessages({ withinMs: 10 * 60_000 })` resolves earlier messages from a snapshot taken when preparation
-starts. It includes the time boundary and excludes this session's pending messages and messages
-queued for later sessions. `withinMs` is a non-negative duration in milliseconds, measured
-backward from session start. Include `session.messages` separately so delayed requests are
-still answered. The state callback receives this context before `session.prompt` exists.
+`getMessages({ withinMs: 10 * 60_000 })` returns earlier messages from a snapshot taken when preparation
+starts, followed by all of this session's pending messages regardless of age. It includes
+the time boundary and excludes messages queued for later sessions. `withinMs` is a
+non-negative duration in milliseconds, measured backward from session start.
+Use `getPendingMessages()` to select only pending requests. An idle chat starts with one
+user message, while the next session receives all messages left in the queue.
+`getPendingMessages()` returns that entire batch, oldest first, regardless of age. It
+excludes earlier history and messages queued for later sessions. Use it in reopened
+prompts to avoid repeating context already present in the resumed conversation.
+Both queries return arrays synchronously. Call `.toString()` on the result to format it as
+compact JSON containing each message's `messageId`, `from`, and `content`. An empty result
+formats as `[]`. The state callback receives this context before `session.prompt` exists.
 
 **A session ends when it says it is done.** The example runs `claude` interactively, so
 the terminal on the dashboard accepts keystrokes and the process would otherwise stay up

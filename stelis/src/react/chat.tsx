@@ -19,6 +19,8 @@ export interface ChatLabels {
   terminal: string;
   closeTerminal: string;
   session: string;
+  sessionStarted: string;
+  sessionCompleted: string;
   botSession: string;
   step: string;
   running: string;
@@ -68,6 +70,8 @@ const defaultLabels: ChatLabels = {
   unread: "unread",
   closeTerminal: "close terminal",
   session: "Session",
+  sessionStarted: "Started",
+  sessionCompleted: "Completed",
   botSession: "Bot session",
   step: "step",
   running: "running",

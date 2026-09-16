@@ -5,21 +5,12 @@ import { templateBotConfig } from "./config.ts";
 
 export const templateBot = defineBot({
   name: templateBotConfig.name,
-  state: async (session) => {
-    const recentMessages = await session.getMessages({ withinMs: 5 * 60_000 });
-    return {
-      messages: session.messages.map((message) => message.content).join("\n\n"),
-      recentMessages: JSON.stringify(
-        recentMessages.map(({ messageId, from, content }) => ({ messageId, from, content })),
-      ),
-      historyQuery: JSON.stringify({
-        before: recentMessages[0]?.messageId ?? session.messages[0]?.messageId,
-        limit: 10,
-        order: "desc",
-      }),
-    };
-  },
-  prompt: (state) => `Help the human change this cookbook application's code, design, workflows,
+  state: (session) => ({
+    recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
+  }),
+  newSessionPrompt: (
+    state,
+  ) => `Help the human change this cookbook application's code, design, workflows,
 tests and documentation. Direct recipe and pantry content requests to the cookbook assistant.
 Tell the human what work you are starting, then pass their full request and clarifications
 to changeTemplate. Ask the human directly in chat if essential information is missing,
@@ -35,13 +26,8 @@ with stelis_get_task and report its reason.
 
 Always communicate in English, regardless of the cookbook language.
 
-Earlier chat messages from the last 5 minutes, oldest first:
-${state.recentMessages}
-
-For older context, call \`stelis_chat_history\` with ${state.historyQuery}.
-
-New user messages, oldest first:
-${state.messages}`,
+Recent chat messages and pending requests, oldest first:
+${state.recentMessages.toString()}`,
   // The Stop hook ends each interactive session when the turn is over.
   newSession: (session) =>
     `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,WebSearch,WebFetch,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${session.taskId} ${shellQuote(session.prompt)}`,

@@ -38,7 +38,7 @@ const localized = defineBot({
     language: async () =>
       (await readLastEvent(LanguageChanged, { url: stelisUrl }))?.payload.language ?? "en",
   }),
-  prompt: ({ language }) => language,
+  newSessionPrompt: ({ language }) => language,
   newSession: ({ chatId }, { language }) => `stelis say --chat ${chatId} ${shellQuote(language)}`,
   reopenSession: {
     withinMs: 5 * 60_000,
@@ -60,7 +60,7 @@ const rebaseFlow = defineWorkflow({
 // chat holds so far, which is what `history()` gives it.
 const echo = defineBot({
   name: "echo",
-  prompt: "You echo.",
+  newSessionPrompt: "You echo.",
   state: ({ history }) => ({ history: history() }),
   newSession: ({ chatId, message }, { history }) =>
     `stelis say --chat ${chatId} ${shellQuote(`${history.length}: ${message.content}`)}`,
@@ -109,8 +109,12 @@ const sleeper = defineBot({
 // messages arriving while it is being ended pile up for the next session.
 const stubborn = defineBot({
   name: "stubborn",
-  newSession: ({ chatId, messages }) =>
-    `trap '' TERM; stelis say --chat ${chatId} ${shellQuote(`got ${messages.map((m) => m.content).join("+")}`)}; sleep 600`,
+  newSession: ({ chatId, getPendingMessages }) =>
+    `trap '' TERM; stelis say --chat ${chatId} ${shellQuote(
+      `got ${getPendingMessages()
+        .map((m) => m.content)
+        .join("+")}`,
+    )}; sleep 600`,
 });
 
 // Would stay up forever, like an interactive agent, but says it is done first,

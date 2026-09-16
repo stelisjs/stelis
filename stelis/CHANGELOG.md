@@ -25,14 +25,18 @@
   Workflow tools. Clients discover each tool's name and input schema. Bot connections
   supply chat and run IDs through HTTP headers and discover only their `mcpTools`.
   `stelis_run_tool` remains available for existing clients.
-- Bot setup now uses `state`, `prompt`, `newSession` and `reopenSession`.
+- Bot setup now uses `state`, `newSessionPrompt`, `reopenedSessionPrompt`, `newSession` and `reopenSession`.
   `reopenSession` contains `withinMs` and `command`; follow-ups below that message gap
   resume the current conversation, while messages at or beyond it start a new one.
   The bot tool list is named `mcpTools`, replacing `tools`.
   State fields resolve before prompt and CLI generation on every session. Move async reads
-  out of `command`/`reopen` and into `state`; move `persona` into `prompt`. CLI callbacks are
-  synchronous and receive the resolved state as their second argument.
-  `session.getMessages({ withinMs: 10 * 60_000 })` reads earlier messages from the session-start snapshot.
+  out of `command`/`reopen` and into `state`; move `persona` into `newSessionPrompt`. CLI callbacks are
+  synchronous and receive the resolved state as their second argument. Reopened sessions use
+  `reopenedSessionPrompt`, falling back to `newSessionPrompt` when omitted.
+  `session.getMessages({ withinMs: 10 * 60_000 })` reads recent history from the session-start
+  snapshot and includes all pending messages regardless of age.
+  `session.getPendingMessages()` selects all pending messages assigned to the session. Both return
+  arrays with `.toString()` for compact JSON containing message IDs, senders and content.
 - Bots as a `bots` config key. `defineBot` declares session state, a prompt, CLI commands for a
   chat session, the workflows it may trigger as tools, and the Discord connections it listens
   on. A message over the HTTP API or Discord runs a session as a `stelis.bot.session` run; the

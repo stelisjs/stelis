@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { TaskDispatched } from "../stelisEvents.js";
+import { TaskClaimed, TaskDispatched, TaskFailed, TaskSucceeded } from "../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { workflowNameFromOrigin } from "../tasks/workflow.js";
 import { useStelisClient } from "./provider.js";
 
 export interface ChatSession {
   taskId: string;
+  startedAt?: number;
+  completedAt?: number;
   workflow?: string;
   workflowId?: string;
   step?: number;
@@ -31,8 +33,20 @@ export function useChatSessions(chatId?: string): readonly ChatSession[] {
       let changed = false;
       for (; folded < events.length; folded++) {
         const event = events[folded]!;
-        if (event.kind !== "event" || event.correlationId !== chatId || !TaskDispatched.is(event))
+        if (event.kind !== "event") continue;
+        if (TaskClaimed.is(event) || TaskSucceeded.is(event) || TaskFailed.is(event)) {
+          const session = sessions.get(event.payload.taskId);
+          if (session) {
+            const timestamp = event.timestamp.getTime();
+            sessions.set(session.taskId, {
+              ...session,
+              ...(TaskClaimed.is(event) ? { startedAt: timestamp } : { completedAt: timestamp }),
+            });
+            changed = true;
+          }
           continue;
+        }
+        if (event.correlationId !== chatId || !TaskDispatched.is(event)) continue;
         const { taskId, taskType, input } = event.payload;
         if (
           sessions.has(taskId) ||
@@ -46,6 +60,7 @@ export function useChatSessions(chatId?: string): readonly ChatSession[] {
         }
         sessions.set(taskId, {
           taskId,
+          startedAt: event.timestamp.getTime(),
           workflowId: event.workflowId,
           step,
           workflow:

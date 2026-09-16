@@ -57,6 +57,53 @@ async function idle(host: BotSessionHost) {
 }
 
 describe("bot session preparation", () => {
+  test("returns and formats every pending message assigned to the session in arrival order", async () => {
+    const contexts: BotSessionContext[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const bot = defineBot({
+      name: "helper",
+      state: async (session) => {
+        contexts.push(session);
+        await gate;
+        return {};
+      },
+      newSession: "true",
+    });
+    const { host, receive } = await start(bot, [message("earlier history")]);
+    receive(message("first"));
+    for (let index = 1; index <= 7; index++) receive(message(`queued ${index}`));
+    expect(contexts[0]!.getPendingMessages().map((m) => m.content)).toEqual(["first"]);
+    release();
+    await vi.waitFor(() => expect(contexts).toHaveLength(2));
+    await idle(host);
+    const session = contexts[1]!;
+    const pending = session.getPendingMessages();
+    expect(contexts[0]!.getPendingMessages().toString()).toBe(
+      '[{"messageId":"first","from":"user","content":"first"}]',
+    );
+    expect(pending.map((m) => m.content)).toEqual([
+      "queued 1",
+      "queued 2",
+      "queued 3",
+      "queued 4",
+      "queued 5",
+      "queued 6",
+      "queued 7",
+    ]);
+    expect(JSON.parse(pending.toString())).toEqual(
+      pending.map(({ messageId, from, content }) => ({ messageId, from, content })),
+    );
+    expect(pending[0]!.chatId).toBe("chat");
+    expect(JSON.parse(JSON.stringify(pending))).toEqual([...pending]);
+    pending.pop();
+    expect(session.getPendingMessages()).toHaveLength(7);
+    expect(session).not.toHaveProperty("messages");
+    expect(session).not.toHaveProperty("getMessagesString");
+  });
+
   test("resolves state once before prompt and CLI, then refreshes it when reopening", async () => {
     const order: string[] = [];
     let language = "en";
@@ -74,13 +121,19 @@ describe("bot session preparation", () => {
     const bot = defineBot({
       name: "helper",
       state: stateFactory,
-      prompt: (state) => {
+      newSessionPrompt: (state) => {
         expectTypeOf(state.language).toEqualTypeOf<string>();
         expectTypeOf(state.count).toEqualTypeOf<number>();
         expectTypeOf(state.enabled).toEqualTypeOf<true>();
         order.push("prompt");
         promptState = state;
         return `${state.language} ${state.count} ${state.label} ${state.enabled}`;
+      },
+      reopenedSessionPrompt: (state) => {
+        expectTypeOf(state.language).toEqualTypeOf<string>();
+        order.push("reopened prompt");
+        promptState = state;
+        return `Continue in ${state.language}`;
       },
       newSession: (session, state) => {
         order.push("new");
@@ -96,7 +149,7 @@ describe("bot session preparation", () => {
           order.push("reopen");
           expect(state).toBe(promptState);
           expect(state.language).toBe("hr");
-          expect(session.prompt).toContain("hr 10 chat true");
+          expect(session.prompt).toContain("Continue in hr");
           expect(session.sessions).toHaveLength(1);
           return "resumed";
         },
@@ -108,7 +161,7 @@ describe("bot session preparation", () => {
     language = "hr";
     receive(message("second"));
     await idle(host);
-    expect(order).toEqual(["language", "prompt", "new", "language", "prompt", "reopen"]);
+    expect(order).toEqual(["language", "prompt", "new", "language", "reopened prompt", "reopen"]);
     expect(loader).toHaveBeenCalledTimes(2);
     expect(stateFactory).toHaveBeenCalledTimes(2);
     expect(PtyTerminal.prototype.spawn).toHaveBeenNthCalledWith(
@@ -133,12 +186,18 @@ describe("bot session preparation", () => {
     const factory = vi.fn(async (session: BotSessionContext) => {
       await gate;
       // Time elapsed and another message arrived while the loader was waiting.
-      return { recent: session.getMessages({ withinMs: 10 * 60_000 }), messages: session.messages };
+      return {
+        recent: session.getMessages({ withinMs: 10 * 60_000 }),
+        messages: session.getPendingMessages(),
+      };
     });
     const bot = defineBot({
       name: "helper",
       state: factory,
-      prompt: ({ recent, messages }) => {
+      newSessionPrompt: ({ recent, messages }) => {
+        expect(JSON.parse(recent.toString())).toEqual(
+          recent.map(({ messageId, from, content }) => ({ messageId, from, content })),
+        );
         const prompt = `${recent.map((m) => m.content)}|${messages.map((m) => m.content)}`;
         prompts.push(prompt);
         return prompt;
@@ -158,10 +217,10 @@ describe("bot session preparation", () => {
     release();
     await vi.waitFor(() => expect(PtyTerminal.prototype.spawn).toHaveBeenCalledTimes(2));
     await idle(host);
-    expect(prompts).toEqual(["boundary|first", "first|second"]);
+    expect(prompts).toEqual(["boundary,first|first", "first,second|second"]);
   });
 
-  test.each(["state", "prompt", "newSession"] as const)(
+  test.each(["state", "newSessionPrompt", "newSession"] as const)(
     "records a %s failure without spawning and starts the queued session",
     async (stage) => {
       let attempts = 0;
@@ -174,7 +233,7 @@ describe("bot session preparation", () => {
           attempts += 1;
           return { value: stage === "state" && attempts === 1 ? async () => fail() : "ready" };
         },
-        prompt: () => (stage === "prompt" && attempts === 1 ? fail() : "ready"),
+        newSessionPrompt: () => (stage === "newSessionPrompt" && attempts === 1 ? fail() : "ready"),
         newSession: () => (stage === "newSession" && attempts === 1 ? fail() : "true"),
       });
       const { host, sessionLog } = await start(bot);
@@ -197,15 +256,18 @@ describe("bot session reopen window", () => {
   const at = (id: string, offset: number) => message(id, new Date(base + offset).toISOString());
   const bot = defineBot({
     name: "helper",
-    state: ({ sessions }) => ({ reopening: sessions.length > 0 }),
-    newSession: ({ taskId }, { reopening }) => {
-      expect(reopening).toBe(false);
+    newSessionPrompt: "Start a new conversation.",
+    reopenedSessionPrompt: "Continue the conversation.",
+    newSession: ({ taskId, prompt }) => {
+      expect(prompt).toContain("Start a new conversation.");
+      expect(prompt).not.toContain("Continue the conversation.");
       return `new ${taskId}`;
     },
     reopenSession: {
       withinMs: 5 * 60_000,
-      command: ({ sessions }, { reopening }) => {
-        expect(reopening).toBe(true);
+      command: ({ sessions, prompt }) => {
+        expect(prompt).toContain("Continue the conversation.");
+        expect(prompt).not.toContain("Start a new conversation.");
         return `resume ${sessions[0]}`;
       },
     },

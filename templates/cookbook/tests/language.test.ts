@@ -1,4 +1,4 @@
-import { botCommand } from "./bot-command.ts";
+import { botCommand, messageQuery } from "./bot-command.ts";
 import { afterEach, expect, test, vi } from "vitest";
 import { testLog } from "stelisjs/testing";
 import type { BotSessionContext, ChatMessage } from "stelisjs";
@@ -27,24 +27,24 @@ test("ProgrammerBot keeps English on first and later turns without reading the s
     botName: templateBot.name,
     stelisUrl: "http://localhost:43210",
     message,
-    messages: [message],
     sessions: [],
     history: async () => [],
-    getMessages: async () => [],
+    getMessages: messageQuery([message]),
+    getPendingMessages: messageQuery([message]),
   };
   for (const turn of [session, { ...session, taskId: "next", sessions: ["first"] }]) {
     const command = await botCommand(templateBot, turn);
     expect(command).toContain(
       "Always communicate in English, regardless of the cookbook language.",
     );
-    expect(command).not.toContain("Saved language code:");
+    expect(command).not.toContain("Saved language:");
     expect(command).not.toContain("use that newer value");
   }
   expect(fetch).not.toHaveBeenCalled();
 });
 
 test.each([cookbookBot])(
-  "$name reads the latest saved language before each generated prompt",
+  "$name reads the latest saved language for each fresh conversation",
   async (bot) => {
     const fetch = vi
       .fn()
@@ -68,17 +68,17 @@ test.each([cookbookBot])(
       botName: bot.name,
       stelisUrl: "http://localhost:43210",
       message,
-      messages: [message],
       sessions: [],
       history: async () => [],
-      getMessages: async () => [],
+      getMessages: messageQuery([message]),
+      getPendingMessages: messageQuery([message]),
     };
     const first = await botCommand(bot, session);
-    expect(first).toContain("Saved language code: en.");
+    expect(first).toContain("Saved language: en.");
     expect(first).not.toMatch(/English|Croatian/);
-    const next = await botCommand(bot, { ...session, taskId: "next", sessions: ["first"] });
-    expect(next).toContain("Saved language code: hr.");
-    expect(next).toContain(bot.reopenSession ? "--resume first" : "--session-id next");
+    const next = await botCommand(bot, { ...session, taskId: "next" });
+    expect(next).toContain("Saved language: hr.");
+    expect(next).toContain("--session-id next");
     expect(next).not.toMatch(/English|Croatian/);
     expect(fetch.mock.calls.map((call) => call[0])).toEqual([
       "http://localhost:43210/api/events/last?type=LanguageChanged",

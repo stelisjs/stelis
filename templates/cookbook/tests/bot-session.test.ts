@@ -1,4 +1,4 @@
-import { botCommand } from "./bot-command.ts";
+import { botCommand, messageQuery } from "./bot-command.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -53,10 +53,10 @@ console.log(JSON.stringify(args));
         botName: bot.name,
         stelisUrl: "http://localhost:1234",
         message: firstMessage,
-        messages: [firstMessage],
         sessions: [],
         history: async () => [firstMessage],
-        getMessages: async () => [],
+        getMessages: messageQuery([firstMessage]),
+        getPendingMessages: messageQuery([firstMessage]),
       };
       const launch = async (turn: BotSessionContext, fail = false) => {
         const command = await botCommand(bot, turn);
@@ -79,9 +79,9 @@ console.log(JSON.stringify(args));
         taskId: "second",
         sessions: [],
         message: retry,
-        messages: [retry],
         history: async () => [firstMessage, retry, queued],
-        getMessages: async () => [firstMessage],
+        getMessages: messageQuery([retry], [firstMessage]),
+        getPendingMessages: messageQuery([retry]),
       });
       expect(second[second.indexOf("--session-id") + 1]).toBe("second");
       const prompt = second.at(-1)!;
@@ -91,7 +91,7 @@ console.log(JSON.stringify(args));
       if (bot === cookbookBot) {
         expect(second[second.indexOf("--allowedTools") + 1]).toContain("WebSearch,WebFetch");
         expect(prompt).toContain("expectedRevision");
-        expect(prompt).toContain("Ask the human directly in chat");
+        expect(prompt).toContain("ask in chat, end the turn");
         expect(prompt).not.toContain("Call WorkflowStatus at the start of each turn");
       } else {
         expect(prompt).toContain("Ask the human directly in chat");
@@ -109,9 +109,9 @@ console.log(JSON.stringify(args));
         taskId: "third",
         sessions: ["second"],
         message: answer,
-        messages: [answer],
         history: async () => [firstMessage, retry, reply, answer],
-        getMessages: async () => [firstMessage, retry, reply],
+        getMessages: messageQuery([answer], [firstMessage, retry, reply]),
+        getPendingMessages: messageQuery([answer]),
       });
       if (bot.reopenSession) {
         // Guesteau resumes the conversation that succeeded and sends only what is new.
@@ -158,9 +158,9 @@ test.each([cookbookBot, templateBot])(
       botName: bot.name,
       stelisUrl: "http://localhost:1234",
       message: request,
-      messages: [delayedRequest, request],
       sessions: [],
-      getMessages: vi.fn(async () => [boundary, recentReply]),
+      getMessages: vi.fn(messageQuery([delayedRequest, request], [boundary, recentReply])),
+      getPendingMessages: vi.fn(messageQuery([delayedRequest, request])),
       history: async () => [
         oldUser,
         oldBot,
@@ -177,21 +177,27 @@ test.each([cookbookBot, templateBot])(
     expect(command).toContain(boundary.content);
     expect(command).toContain(recentReply.content);
     expect(command.indexOf(boundary.content)).toBeLessThan(command.indexOf(recentReply.content));
-    expect(command.split(delayedRequest.content)).toHaveLength(2);
-    expect(command.split(request.content)).toHaveLength(2);
+    expect(command.split(`"content":"${delayedRequest.content}"`)).toHaveLength(2);
+    expect(command.split(`"content":"${request.content}"`)).toHaveLength(2);
     expect(command).not.toContain(queued.content);
-    expect(command).toContain("last 5 minutes");
-    expect(command).toContain(
-      '`stelis_chat_history` with {"before":"boundary context","limit":10,"order":"desc"}',
-    );
+    expect(command).toContain("Recent chat messages and pending requests, oldest first:");
+    expect(command.split("Use `stelis_chat_history` when you need more context.")).toHaveLength(2);
     expect(command).toContain('"messageId":"boundary context"');
 
     expect(session.getMessages).toHaveBeenCalledWith({ withinMs: CHAT_HISTORY_WINDOW_MS });
-    session.getMessages = async () => [];
+    if (bot === cookbookBot) {
+      expect(session.getPendingMessages).toHaveBeenCalledWith();
+    } else {
+      expect(session.getPendingMessages).not.toHaveBeenCalled();
+    }
+    expect(session.getMessages).toHaveBeenCalledTimes(1);
+    session.getMessages = messageQuery([delayedRequest, request]);
     const withoutRecent = await botCommand(bot, session);
-    expect(withoutRecent).toContain("oldest first:\n[]");
+    expect(withoutRecent).not.toContain(boundary.content);
+    expect(withoutRecent).not.toContain(recentReply.content);
+    expect(withoutRecent.split(`"content":"${delayedRequest.content}"`)).toHaveLength(2);
+    expect(withoutRecent.split(`"content":"${request.content}"`)).toHaveLength(2);
     expect(withoutRecent).toContain(request.content);
     expect(withoutRecent).toContain("stelis_chat_history");
-    expect(withoutRecent).toContain('"before":"delayed pending request"');
   },
 );

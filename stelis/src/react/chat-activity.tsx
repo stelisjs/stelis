@@ -9,10 +9,27 @@ import { ChatTerminalModal } from "./chat-terminal-modal.js";
 interface Run {
   taskId: string;
   status: "running" | "exited";
+  uptimeMs?: number;
 }
 
 export function describeSession(session: ChatSession, labels: ChatLabels): string {
   return `${session.workflow ?? labels.botSession}${session.step ? ` · ${labels.step} ${session.step}` : ""}`;
+}
+
+const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "always" });
+
+function timeAgo(timestamp: number | undefined, now: number): string {
+  if (timestamp === undefined) return "";
+  const seconds = Math.max(0, Math.floor((now - timestamp) / 1_000));
+  const [value, unit] =
+    seconds < 60
+      ? ([seconds, "second"] as const)
+      : seconds < 3_600
+        ? ([Math.floor(seconds / 60), "minute"] as const)
+        : seconds < 86_400
+          ? ([Math.floor(seconds / 3_600), "hour"] as const)
+          : ([Math.floor(seconds / 86_400), "day"] as const);
+  return ` ${relativeTime.format(-value, unit)}`;
 }
 
 function TerminalIcon() {
@@ -60,6 +77,7 @@ export function ChatActivity({
     else conversations.push(session);
     return conversations;
   }, []);
+  const [now, setNow] = useState(Date.now);
   const [runs, setRuns] = useState<Run[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [watching, setWatching] = useState<ChatSession>();
@@ -80,6 +98,7 @@ export function ChatActivity({
         if (!response.ok) throw new Error(`Could not list terminals: ${response.status}`);
         const snapshot = (await response.json()) as { runs: Run[] };
         if (!controller.signal.aborted) {
+          setNow(Date.now());
           setRuns(snapshot.runs);
           setLoadFailed(false);
         }
@@ -99,27 +118,28 @@ export function ChatActivity({
     };
   }, [client, polling, taskId]);
 
-  const candidates =
+  const candidates: ChatSession[] =
     taskId !== undefined && !sessions.some((session) => session.taskId === taskId)
       ? [...sessions, { taskId }]
       : sessions;
-  const available = candidates.filter((session) =>
-    runs.some((run) => run.taskId === session.taskId),
-  );
+  const available = candidates
+    .flatMap((session) => {
+      const run = runs.find((run) => run.taskId === session.taskId);
+      if (!run) return [];
+      return [
+        {
+          ...session,
+          startedAt:
+            session.startedAt ?? (run.uptimeMs === undefined ? undefined : now - run.uptimeMs),
+        },
+      ];
+    })
+    .reverse()
+    .sort((a, b) => (b.startedAt ?? now) - (a.startedAt ?? now));
   const runningIds = new Set(
     runs.filter((run) => run.status === "running").map((run) => run.taskId),
   );
   const isWaiting = (id: string) => runningIds.has(id) && waitingTaskIds.has(id);
-  const groups = [
-    {
-      label: labels.inProgress,
-      sessions: available.filter((session) => runningIds.has(session.taskId)),
-    },
-    {
-      label: labels.completed,
-      sessions: available.filter((session) => !runningIds.has(session.taskId)),
-    },
-  ];
   return (
     <aside className="stelis-chat-session-sidebar" aria-label={labels.sessions}>
       <ChatResizeHandle side="sessions" label={labels.resizeSessions} />
@@ -142,44 +162,41 @@ export function ChatActivity({
           {labels.sessionsUnavailable}
         </p>
       ) : null}
-      <div className="stelis-chat-session-groups">
-        {groups.map((group) => (
-          <section key={group.label} aria-label={group.label}>
-            <h3>
-              {group.label}
-              <span>{group.sessions.length}</span>
-            </h3>
-            {group.sessions.length === 0 ? (
-              <p className="stelis-chat-session-empty">{labels.noSessions}</p>
-            ) : (
-              <ul className="stelis-chat-sessions">
-                {group.sessions.map((session) => {
-                  const live = runningIds.has(session.taskId);
-                  const description = `${describeSession(session, labels)} · ${isWaiting(session.taskId) ? labels.waiting : live ? labels.running : labels.exited}`;
-                  return (
-                    <li key={session.taskId}>
-                      <button
-                        type="button"
-                        className={live ? "running" : undefined}
-                        aria-label={description}
-                        aria-haspopup="dialog"
-                        onClick={() => setWatching(session)}
-                      >
-                        <TerminalIcon />
-                        <span>
-                          <strong>{description}</strong>
-                          {session.command ? (
-                            <code title={session.command}>{session.command}</code>
-                          ) : null}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        ))}
+      <div className="stelis-chat-session-list">
+        {available.length === 0 ? (
+          <p className="stelis-chat-session-empty">{labels.noSessions}</p>
+        ) : (
+          <ul className="stelis-chat-sessions">
+            {available.map((session) => {
+              const live = runningIds.has(session.taskId);
+              const status = live ? labels.sessionStarted : labels.sessionCompleted;
+              const elapsed = timeAgo(live ? session.startedAt : session.completedAt, now);
+              const description = `${status}${elapsed}`;
+              return (
+                <li key={session.taskId}>
+                  <button
+                    type="button"
+                    className={live ? "running" : undefined}
+                    aria-label={description}
+                    aria-haspopup="dialog"
+                    onClick={() => setWatching(session)}
+                  >
+                    <TerminalIcon />
+                    <span>
+                      <span className="stelis-chat-session-label">
+                        <strong>{status}</strong>
+                        {elapsed}
+                      </span>
+                      {session.command ? (
+                        <code title={session.command}>{session.command}</code>
+                      ) : null}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
       {watching !== undefined
         ? createPortal(

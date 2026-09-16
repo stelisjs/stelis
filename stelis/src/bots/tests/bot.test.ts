@@ -25,7 +25,8 @@ describe("defineBot", () => {
     expect(bot).toEqual({
       name: "helper",
       state: undefined,
-      prompt: undefined,
+      newSessionPrompt: undefined,
+      reopenedSessionPrompt: undefined,
       cwd: undefined,
       newSession: "true",
       reopenSession: undefined,
@@ -40,6 +41,15 @@ describe("defineBot", () => {
       /needs a `newSession`/,
     );
   });
+
+  test.each(["newSessionPrompt", "reopenedSessionPrompt"] as const)(
+    "rejects an invalid %s",
+    (key) => {
+      expect(() =>
+        defineBot({ name: "helper", newSession: "true", [key]: 3 as unknown as string }),
+      ).toThrow(`needs a \`${key}\``);
+    },
+  );
 
   test("workflow tools require a command trigger", () => {
     expect(isToolWorkflow(rebaseFlow)).toBe(true);
@@ -82,7 +92,7 @@ describe("renderBotPrompt", () => {
   test("leads with the prompt, then chat instructions without session IDs", () => {
     const bot = defineBot({
       name: "helper",
-      prompt: "  You are terse.  ",
+      newSessionPrompt: "  You are terse.  ",
       newSession: "true",
       mcpTools: [rebaseFlow],
     });
@@ -97,6 +107,23 @@ describe("renderBotPrompt", () => {
     expect(extra).toEqual([]);
     expect(prompt).not.toContain("rebaseFlow");
     expect(prompt).not.toMatch(/stelis (say|run|wait|chat)|STELIS_TASK_ID|CLI/);
+  });
+
+  test("reopens with its own prompt, falling back only when omitted", () => {
+    const bot = defineBot({
+      name: "helper",
+      newSession: "true",
+      newSessionPrompt: "Start fresh.",
+      reopenedSessionPrompt: "Continue here.",
+    });
+    expect(renderBotPrompt(bot, "chat", "run", {}, false)).toMatch(/^Start fresh\./);
+    expect(renderBotPrompt(bot, "chat", "run", {}, true)).toMatch(/^Continue here\./);
+    expect(
+      renderBotPrompt({ ...bot, reopenedSessionPrompt: undefined }, "chat", "run", {}, true),
+    ).toMatch(/^Start fresh\./);
+    expect(renderBotPrompt({ ...bot, reopenedSessionPrompt: "" }, "chat", "run", {}, true)).toMatch(
+      /^You are the bot/,
+    );
   });
 
   test("leaves command and workflow discovery to MCP", () => {
@@ -161,7 +188,7 @@ describe("splitMessage", () => {
 });
 
 describe("recentBotMessages", () => {
-  test("filters by time and log order, excluding pending and queued messages", () => {
+  test("includes pending messages once regardless of age and excludes later queued messages", () => {
     const now = Date.parse("2026-09-15T12:00:00Z");
     const message = (messageId: string, age: number) => ({
       messageId,
@@ -180,12 +207,18 @@ describe("recentBotMessages", () => {
     expect(recentBotMessages(history, [pending, current], 10 * 60_000, now)).toEqual([
       boundary,
       recent,
+      pending,
+      current,
     ]);
     expect(recentBotMessages(history, [pending, current], 60 * 60_000, now)).toEqual([
       old,
       boundary,
       recent,
+      pending,
+      current,
     ]);
+    expect(recentBotMessages(history, [pending, current], 0, now)).toEqual([pending, current]);
+    expect(recentBotMessages([], [pending, current], 0, now)).toEqual([pending, current]);
     expect(() => recentBotMessages(history, [current], -1, now)).toThrow(
       /withinMs must be a finite, non-negative number/,
     );

@@ -1,4 +1,4 @@
-// `defineBot`: session state, a prompt, the shell commands that run its sessions,
+// `defineBot`: session state, prompts, the shell commands that run its sessions,
 // its tools, and the connections it listens on. Stelis hosts the session and
 // knows nothing about what runs inside it.
 
@@ -28,20 +28,20 @@ export interface BotSessionContext {
   botName: string;
   // This host's HTTP endpoint, available before the session process starts.
   stelisUrl: string;
-  // The newest of `messages`.
+  // The newest user message assigned to this session.
   message: ChatMessage;
-  // The user messages this session answers, oldest first: every one received
-  // since the previous session took its last.
-  messages: readonly ChatMessage[];
   // Successful run ids in the conversation being reopened, oldest first.
   // `sessions[0]` is its resume target; empty when starting a new conversation.
   sessions: readonly string[];
   // The chat so far, oldest first.
   history(): Promise<ChatMessage[]>;
-  // Earlier messages within this many milliseconds of session start, oldest first.
-  // Excludes this session's
-  // pending messages and anything queued for a later session.
-  getMessages(options: { withinMs: number }): Promise<ChatMessage[]>;
+  // All pending user messages assigned to this session, oldest first.
+  // Call .toString() for compact JSON containing messageId, from and content.
+  getPendingMessages(): ChatMessage[];
+  // Earlier messages within `withinMs` of session start, followed by all pending
+  // messages regardless of age. Excludes anything queued for later sessions.
+  // Call .toString() for the same compact JSON as getPendingMessages().
+  getMessages(options: { withinMs: number }): ChatMessage[];
 }
 
 export interface BotSession extends BotSessionContext {
@@ -64,7 +64,9 @@ export type BotTool = CommandDef | WorkflowDef;
 export interface BotSpec<State extends Record<string, unknown> = Record<string, unknown>> {
   name: string;
   state?: (session: BotSessionContext) => MaybePromise<State>;
-  prompt?: string | ((state: ResolvedBotState<State>) => string);
+  newSessionPrompt?: string | ((state: ResolvedBotState<State>) => string);
+  // Defaults to newSessionPrompt when omitted.
+  reopenedSessionPrompt?: string | ((state: ResolvedBotState<State>) => string);
   // Relative to the project root, or absolute.
   cwd?: string;
   // Runs when there is no successful conversation to reopen within the window.
@@ -94,7 +96,7 @@ export function defineBot<State extends Record<string, unknown> = Record<string,
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
   }
-  for (const key of ["newSession", "prompt"] as const) {
+  for (const key of ["newSession", "newSessionPrompt", "reopenedSessionPrompt"] as const) {
     if (key !== "newSession" && spec[key] === undefined) continue;
     if (typeof spec[key] !== "string" && typeof spec[key] !== "function") {
       throw new TypeError(`Bot "${spec.name}" needs a \`${key}\`: a string or a function.`);
@@ -124,7 +126,8 @@ export function defineBot<State extends Record<string, unknown> = Record<string,
   return {
     name: spec.name,
     state: spec.state,
-    prompt: spec.prompt,
+    newSessionPrompt: spec.newSessionPrompt,
+    reopenedSessionPrompt: spec.reopenedSessionPrompt,
     cwd: spec.cwd,
     newSession: spec.newSession,
     reopenSession: spec.reopenSession,
@@ -147,6 +150,16 @@ export async function resolveBotState<State extends Record<string, unknown>>(
   return Object.fromEntries(entries) as ResolvedBotState<State>;
 }
 
+export function botMessages(messages: readonly ChatMessage[]): ChatMessage[] {
+  return Object.defineProperty([...messages], "toString", {
+    value(this: ChatMessage[]) {
+      return JSON.stringify(
+        this.map(({ messageId, from, content }) => ({ messageId, from, content })),
+      );
+    },
+  });
+}
+
 // Uses a fixed session-start time so slow state loaders do not move the window.
 export function recentBotMessages(
   history: readonly ChatMessage[],
@@ -158,10 +171,11 @@ export function recentBotMessages(
     throw new TypeError("Chat history withinMs must be a finite, non-negative number.");
   }
   const first = history.findIndex((message) => message.messageId === messages[0]?.messageId);
-  return (first < 0 ? history : history.slice(0, first)).filter((message) => {
+  const earlier = (first < 0 ? history : history.slice(0, first)).filter((message) => {
     const at = Date.parse(message.at);
     return at >= now - withinMs && at <= now;
   });
+  return [...earlier, ...messages];
 }
 
 // The claim origin of a bot session, and the origin of everything the chat
@@ -194,9 +208,13 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
   _chatId: string,
   _taskId: string,
   state: ResolvedBotState<State>,
+  reopen = false,
 ): string {
   const parts: string[] = [];
-  const prompt = typeof bot.prompt === "function" ? bot.prompt(state) : bot.prompt;
+  const source = reopen
+    ? (bot.reopenedSessionPrompt ?? bot.newSessionPrompt)
+    : bot.newSessionPrompt;
+  const prompt = typeof source === "function" ? source(state) : source;
   if (prompt !== undefined && prompt.trim() !== "") parts.push(prompt.trim());
 
   parts.push(
