@@ -33,8 +33,8 @@ export interface BotSessionContext {
   // The user messages this session answers, oldest first: every one received
   // since the previous session took its last.
   messages: readonly ChatMessage[];
-  // Task ids of this chat's earlier sessions that succeeded, oldest first, so
-  // `sessions[0]` is a conversation that exists to resume; empty for the first.
+  // Successful run ids in the conversation being reopened, oldest first.
+  // `sessions[0]` is its resume target; empty when starting a new conversation.
   sessions: readonly string[];
   // The chat so far, oldest first.
   history(): Promise<ChatMessage[]>;
@@ -67,10 +67,14 @@ export interface BotSpec<State extends Record<string, unknown> = Record<string, 
   prompt?: string | ((state: ResolvedBotState<State>) => string);
   // Relative to the project root, or absolute.
   cwd?: string;
-  // Runs the first session, and every session without reopenSessionCli.
-  newSessionCli: BotCli<ResolvedBotState<State>>;
-  // Runs later sessions when an earlier session succeeded.
-  reopenSessionCli?: BotCli<ResolvedBotState<State>>;
+  // Runs when there is no successful conversation to reopen within the window.
+  newSession: BotCli<ResolvedBotState<State>>;
+  reopenSession?: {
+    // Reopen only when the incoming message is less than this many milliseconds
+    // after the preceding chat message. Zero always starts a new conversation.
+    withinMs: number;
+    command: BotCli<ResolvedBotState<State>>;
+  };
   mcpTools?: readonly BotTool[];
   connections?: readonly ConnectorTriggerDef[];
 }
@@ -90,10 +94,28 @@ export function defineBot<State extends Record<string, unknown> = Record<string,
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
   }
-  for (const key of ["newSessionCli", "reopenSessionCli", "prompt"] as const) {
-    if (key !== "newSessionCli" && spec[key] === undefined) continue;
+  for (const key of ["newSession", "prompt"] as const) {
+    if (key !== "newSession" && spec[key] === undefined) continue;
     if (typeof spec[key] !== "string" && typeof spec[key] !== "function") {
       throw new TypeError(`Bot "${spec.name}" needs a \`${key}\`: a string or a function.`);
+    }
+  }
+  if (spec.reopenSession !== undefined) {
+    const reopen = spec.reopenSession;
+    if (
+      reopen === null ||
+      typeof reopen !== "object" ||
+      !Number.isFinite(reopen.withinMs) ||
+      reopen.withinMs < 0
+    ) {
+      throw new TypeError(
+        `Bot "${spec.name}" reopenSession.withinMs must be a finite, non-negative number.`,
+      );
+    }
+    if (typeof reopen.command !== "string" && typeof reopen.command !== "function") {
+      throw new TypeError(
+        `Bot "${spec.name}" needs a \`reopenSession.command\`: a string or a function.`,
+      );
     }
   }
   if (spec.state !== undefined && typeof spec.state !== "function") {
@@ -104,8 +126,8 @@ export function defineBot<State extends Record<string, unknown> = Record<string,
     state: spec.state,
     prompt: spec.prompt,
     cwd: spec.cwd,
-    newSessionCli: spec.newSessionCli,
-    reopenSessionCli: spec.reopenSessionCli,
+    newSession: spec.newSession,
+    reopenSession: spec.reopenSession,
     mcpTools: spec.mcpTools ?? [],
     connections: spec.connections ?? [],
   };
@@ -154,7 +176,7 @@ export function isBotDef(value: unknown): value is BotDef {
   const def = value as BotDef | undefined;
   return (
     typeof def?.name === "string" &&
-    (typeof def.newSessionCli === "string" || typeof def.newSessionCli === "function") &&
+    (typeof def.newSession === "string" || typeof def.newSession === "function") &&
     Array.isArray(def.mcpTools) &&
     Array.isArray(def.connections)
   );

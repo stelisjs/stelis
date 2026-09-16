@@ -25,7 +25,7 @@ const saveBranch = defineHandler({
 });
 const directRunner = defineBot({
   name: "directRunner",
-  newSessionCli: ({ message }) =>
+  newSession: ({ message }) =>
     `out=$(stelis run SaveBranch --input ${shellQuote(message.content)}) && stelis say "tool: $out"`,
   mcpTools: [SaveBranch],
 });
@@ -39,10 +39,11 @@ const localized = defineBot({
       (await readLastEvent(LanguageChanged, { url: stelisUrl }))?.payload.language ?? "en",
   }),
   prompt: ({ language }) => language,
-  newSessionCli: ({ chatId }, { language }) =>
-    `stelis say --chat ${chatId} ${shellQuote(language)}`,
-  reopenSessionCli: ({ chatId }, { language }) =>
-    `stelis say --chat ${chatId} ${shellQuote(language)}`,
+  newSession: ({ chatId }, { language }) => `stelis say --chat ${chatId} ${shellQuote(language)}`,
+  reopenSession: {
+    withinMs: 5 * 60_000,
+    command: ({ chatId }, { language }) => `stelis say --chat ${chatId} ${shellQuote(language)}`,
+  },
 });
 
 const rebaseFlow = defineWorkflow({
@@ -61,7 +62,7 @@ const echo = defineBot({
   name: "echo",
   prompt: "You echo.",
   state: ({ history }) => ({ history: history() }),
-  newSessionCli: ({ chatId, message }, { history }) =>
+  newSession: ({ chatId, message }, { history }) =>
     `stelis say --chat ${chatId} ${shellQuote(`${history.length}: ${message.content}`)}`,
   mcpTools: [rebaseFlow],
 });
@@ -70,17 +71,20 @@ const echo = defineBot({
 // messages arrive through `reopen`, which names the first session.
 const resumer = defineBot({
   name: "resumer",
-  newSessionCli: ({ chatId, taskId }) =>
+  newSession: ({ chatId, taskId }) =>
     `stelis say --chat ${chatId} ${shellQuote(`first ${taskId}`)}`,
-  reopenSessionCli: ({ chatId, sessions, message }) =>
-    `stelis say --chat ${chatId} ${shellQuote(`resumed ${sessions[0]}: ${message.content}`)}`,
+  reopenSession: {
+    withinMs: 5 * 60_000,
+    command: ({ chatId, sessions, message }) =>
+      `stelis say --chat ${chatId} ${shellQuote(`resumed ${sessions[0]}: ${message.content}`)}`,
+  },
 });
 
 // Stays up: answers, then waits for the next message and answers that too,
 // twice, before exiting.
 const waiter = defineBot({
   name: "waiter",
-  newSessionCli: ({ chatId, message }) =>
+  newSession: ({ chatId, message }) =>
     `next=$(stelis say --chat ${chatId} --wait ${shellQuote(`got ${message.content}`)}) && ` +
     `stelis say --chat ${chatId} "then $next"`,
 });
@@ -88,7 +92,7 @@ const waiter = defineBot({
 // Runs a tool with the input it is told, then reports the tool's result.
 const runner = defineBot({
   name: "runner",
-  newSessionCli: ({ chatId, message }) =>
+  newSession: ({ chatId, message }) =>
     `id=$(stelis run rebaseFlow --input ${shellQuote(message.content)}) && ` +
     `out=$(${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/wait-workflow.mjs`)} "$id") && ` +
     `stelis say --chat ${chatId} "tool: $out"`,
@@ -97,7 +101,7 @@ const runner = defineBot({
 
 const sleeper = defineBot({
   name: "sleeper",
-  newSessionCli: "sleep 600",
+  newSession: "sleep 600",
   mcpTools: [rebaseFlow, SaveBranch],
 });
 
@@ -105,7 +109,7 @@ const sleeper = defineBot({
 // messages arriving while it is being ended pile up for the next session.
 const stubborn = defineBot({
   name: "stubborn",
-  newSessionCli: ({ chatId, messages }) =>
+  newSession: ({ chatId, messages }) =>
     `trap '' TERM; stelis say --chat ${chatId} ${shellQuote(`got ${messages.map((m) => m.content).join("+")}`)}; sleep 600`,
 });
 
@@ -113,7 +117,7 @@ const stubborn = defineBot({
 // the way an agent's end-of-turn hook does: chat and session from the environment.
 const finisher = defineBot({
   name: "finisher",
-  newSessionCli: ({ message }) =>
+  newSession: ({ message }) =>
     `stelis say --done ${shellQuote(`bye ${message.content}`)} && sleep 600`,
 });
 

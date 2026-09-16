@@ -9,5 +9,5 @@ export default {
   events: {},
   commands: { Rebase },
   handlers: [{ trigger: Rebase, async handler() {} }],
-  bots: [defineBot({ name: "helper", newSessionCli: "true", mcpTools: [rebaseFlow] })],
+  bots: [defineBot({ name: "helper", newSession: "true", mcpTools: [rebaseFlow] })],
 } satisfies StelisConfig;

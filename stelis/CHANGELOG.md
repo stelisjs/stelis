@@ -25,7 +25,9 @@
   Workflow tools. Clients discover each tool's name and input schema. Bot connections
   supply chat and run IDs through HTTP headers and discover only their `mcpTools`.
   `stelis_run_tool` remains available for existing clients.
-- Bot setup now uses `state`, `prompt`, `newSessionCli` and `reopenSessionCli`.
+- Bot setup now uses `state`, `prompt`, `newSession` and `reopenSession`.
+  `reopenSession` contains `withinMs` and `command`; follow-ups below that message gap
+  resume the current conversation, while messages at or beyond it start a new one.
   The bot tool list is named `mcpTools`, replacing `tools`.
   State fields resolve before prompt and CLI generation on every session. Move async reads
   out of `command`/`reopen` and into `state`; move `persona` into `prompt`. CLI callbacks are

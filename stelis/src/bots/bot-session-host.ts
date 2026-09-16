@@ -110,8 +110,8 @@ interface ChatRuntime {
   // Received while a session was running, in log order; the next session
   // starts with all of them.
   queue: ChatMessage[];
-  // Task ids of this chat's sessions that succeeded, oldest first. Seeded from
-  // the board on first use, then extended as sessions are recorded.
+  // Successful run ids since the latest new conversation, oldest first.
+  // Seeded from the board on first use, then extended as sessions are recorded.
   sessions?: string[];
 }
 
@@ -362,15 +362,16 @@ export class BotSessionHost {
   }
 
   #sessionsOf(chat: ChatRuntime): string[] {
-    chat.sessions ??= this.#options.taskBoard
-      .all()
-      .filter(
-        (task) =>
-          task.taskType === BOT_SESSION_TASK_TYPE &&
-          task.input["chatId"] === chat.chatId &&
-          task.status === "succeeded",
-      )
-      .map((task) => task.taskId);
+    if (chat.sessions === undefined) {
+      chat.sessions = [];
+      for (const task of this.#options.taskBoard.all()) {
+        if (task.taskType !== BOT_SESSION_TASK_TYPE || task.input["chatId"] !== chat.chatId) {
+          continue;
+        }
+        if (task.input["reopen"] !== true) chat.sessions = [];
+        if (task.status === "succeeded") chat.sessions.push(task.taskId);
+      }
+    }
     return chat.sessions;
   }
 
@@ -435,10 +436,20 @@ export class BotSessionHost {
     const message = messages[messages.length - 1]!;
     const { bot, taskId, chatId } = session;
     const sessions = this.#sessionsOf(chat);
-    const reopen = bot.reopenSessionCli !== undefined && sessions.length > 0;
-    const shape = reopen ? bot.reopenSessionCli! : bot.newSessionCli;
     const now = Date.now();
     const history = [...(this.#options.chats.get(chatId)?.messages ?? [])];
+    // Measure arrival times, so queued messages and slow preparation do not age
+    // a message out of the reopen window. The first pending message starts it.
+    const first = history.findIndex((entry) => entry.messageId === messages[0]!.messageId);
+    const previous = first > 0 ? history[first - 1] : undefined;
+    const gap = Date.parse(messages[0]!.at) - Date.parse(previous?.at ?? "");
+    const reopen =
+      bot.reopenSession !== undefined &&
+      sessions.length > 0 &&
+      gap >= 0 &&
+      gap < bot.reopenSession.withinMs;
+    const shape = reopen ? bot.reopenSession!.command : bot.newSession;
+    if (!reopen) chat.sessions = [];
     const context: BotSessionContext = {
       chatId,
       taskId,
@@ -446,7 +457,7 @@ export class BotSessionHost {
       stelisUrl: this.#stelisUrl,
       message,
       messages: [...messages],
-      sessions: [...sessions],
+      sessions: reopen ? [...sessions] : [],
       history: async () => [...(this.#options.chats.get(chatId)?.messages ?? [])],
       getMessages: async ({ withinMs }) => recentBotMessages(history, messages, withinMs, now),
     };

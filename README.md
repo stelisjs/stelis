@@ -610,10 +610,13 @@ const helper = defineBot({
 Earlier messages: ${state.recentMessages}
 New user messages: ${state.messages}`,
   cwd: "../the-repo",
-  newSessionCli: ({ taskId, prompt }, state) =>
+  newSession: ({ taskId, prompt }, state) =>
     `claude --model ${state.model} --session-id ${taskId} ${agentTools} ${shellQuote(prompt)}`,
-  reopenSessionCli: ({ sessions, prompt }, state) =>
-    `claude --model ${state.model} --resume ${sessions[0]} ${agentTools} ${shellQuote(prompt)}`,
+  reopenSession: {
+    withinMs: 5 * 60_000,
+    command: ({ sessions, prompt }, state) =>
+      `claude --model ${state.model} --resume ${sessions[0]} ${agentTools} ${shellQuote(prompt)}`,
+  },
   mcpTools: [issueFlow, rebaseFlow],
   connections: [
     discord.directMessages({ id: "helper-inbox" }),
@@ -651,15 +654,22 @@ The templates pass the session context through `.mcp.json`:
 Claude expands these environment variables in HTTP headers. See the
 [Claude MCP configuration docs](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcpjson).
 
-**The session is a shell command.** `newSessionCli` is a string or a synchronous
-`(session, state) => string` callback. `reopenSessionCli` has the same shape and runs when
-an earlier session succeeded; without it, each session uses `newSessionCli`. Model, allowed
-tools and other CLI options belong in that string. Load async data in `state`.
+**The session is a shell command.** `newSession` is a string or a synchronous
+`(session, state) => string` callback. Optional `reopenSession: { withinMs, command }`
+uses the same command shape. It runs when the current conversation has a successful
+session and the incoming message arrives less than `withinMs` milliseconds after the
+preceding chat message, whether from the user or bot. At the limit or beyond, Stelis
+uses `newSession`. Omitting `reopenSession` or setting `withinMs: 0` always starts fresh.
+`withinMs` must be finite and non-negative. Queued messages use the first pending
+message's arrival time, so waiting for a process or state loader does not change the choice.
+Model, allowed tools and other CLI options belong in the command string. Load async data in `state`.
 
 The session context carries `chatId`, `taskId`, `botName`, the host's `stelisUrl`, and the
 `messages` this session answers, oldest first, with `message` the newest. `sessions` holds
-successful earlier run ids, oldest first, so `sessions[0]` is a conversation that exists to
-resume. Failed launches are skipped. `history()` resolves the full live chat.
+successful run ids from the conversation being reopened, oldest first, so `sessions[0]`
+is its resume target. A new conversation receives an empty `sessions` list, including
+after the reopen window expires. Later reopens target that new conversation, even after
+a server restart. Failed launches are skipped. `history()` resolves the full live chat.
 `getMessages({ withinMs: 10 * 60_000 })` resolves earlier messages from a snapshot taken when preparation
 starts. It includes the time boundary and excludes this session's pending messages and messages
 queued for later sessions. `withinMs` is a non-negative duration in milliseconds, measured
@@ -678,10 +688,10 @@ prompt, or a wrapper that sends the signal when the process goes quiet. A sessio
 expects a quick follow-up may call `stelis_say` with `wait: true` instead; each call waits up
 to 25 seconds, and a pending result means no message arrived.
 
-**Three session shapes, chosen by the config.** A bot whose config defines `reopen` gets its
-later messages through that command, so `claude --resume` continues the earlier
-conversation; the first session's id is `sessions[0]`. A bot that defines only `command` gets a
-fresh process per message and reads history through `history()` or `stelis_chat_history`. A
+**Three session shapes, chosen by the config.** A bot with `reopenSession` uses its
+command for follow-ups within the configured window, so `claude --resume` continues
+the conversation at `sessions[0]`. A bot that defines only `newSession` gets a fresh
+process per message and reads history through `history()` or `stelis_chat_history`. A
 session that waits with `wait: true` takes the next message itself without exiting.
 
 **One session at a time per chat.** A message that arrives while a session is waiting for

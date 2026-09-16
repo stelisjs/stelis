@@ -21,23 +21,23 @@ const tickFlow = defineWorkflow({ name: "tickFlow", trigger: Ticked, async handl
 
 describe("defineBot", () => {
   test("fills in empty tools and connections and keeps the rest", () => {
-    const bot = defineBot({ name: "helper", newSessionCli: "true" });
+    const bot = defineBot({ name: "helper", newSession: "true" });
     expect(bot).toEqual({
       name: "helper",
       state: undefined,
       prompt: undefined,
       cwd: undefined,
-      newSessionCli: "true",
-      reopenSessionCli: undefined,
+      newSession: "true",
+      reopenSession: undefined,
       mcpTools: [],
       connections: [],
     });
   });
 
   test("refuses an empty name or a missing command", () => {
-    expect(() => defineBot({ name: " ", newSessionCli: "true" })).toThrow(/non-empty name/);
-    expect(() => defineBot({ name: "x", newSessionCli: 3 as unknown as string })).toThrow(
-      /needs a `newSessionCli`/,
+    expect(() => defineBot({ name: " ", newSession: "true" })).toThrow(/non-empty name/);
+    expect(() => defineBot({ name: "x", newSession: 3 as unknown as string })).toThrow(
+      /needs a `newSession`/,
     );
   });
 
@@ -46,6 +46,36 @@ describe("defineBot", () => {
     expect(isToolWorkflow(tickFlow)).toBe(false);
     expect(botOrigin("helper")).toBe("bot:helper");
   });
+
+  test.each([-1, NaN, Infinity, "300000", undefined])(
+    "rejects invalid reopen windows: %s",
+    (withinMs) => {
+      expect(() =>
+        defineBot({
+          name: "helper",
+          newSession: "true",
+          reopenSession: { withinMs: withinMs as number, command: "true" },
+        }),
+      ).toThrow(/reopenSession.withinMs must be a finite, non-negative number/);
+    },
+  );
+
+  test("requires a reopen command and accepts a literal command", () => {
+    expect(() =>
+      defineBot({
+        name: "helper",
+        newSession: "true",
+        reopenSession: { withinMs: 300_000, command: undefined as unknown as string },
+      }),
+    ).toThrow(/reopenSession.command/);
+    expect(
+      defineBot({
+        name: "helper",
+        newSession: "true",
+        reopenSession: { withinMs: 300_000, command: "resume" },
+      }).reopenSession,
+    ).toEqual({ withinMs: 300_000, command: "resume" });
+  });
 });
 
 describe("renderBotPrompt", () => {
@@ -53,7 +83,7 @@ describe("renderBotPrompt", () => {
     const bot = defineBot({
       name: "helper",
       prompt: "  You are terse.  ",
-      newSessionCli: "true",
+      newSession: "true",
       mcpTools: [rebaseFlow],
     });
     const prompt = renderBotPrompt(bot, "chat-1", "run-1", {});
@@ -72,7 +102,7 @@ describe("renderBotPrompt", () => {
   test("leaves command and workflow discovery to MCP", () => {
     const bot = defineBot({
       name: "helper",
-      newSessionCli: "true",
+      newSession: "true",
       mcpTools: [Rebase, rebaseFlow],
     });
     expect(renderBotPrompt(bot, "chat", "run", {})).toBe(
@@ -82,7 +112,7 @@ describe("renderBotPrompt", () => {
 
   test("a bot without prompt or tools gets the protocol alone", () => {
     const prompt = renderBotPrompt(
-      defineBot({ name: "helper", newSessionCli: "true" }),
+      defineBot({ name: "helper", newSession: "true" }),
       "chat-1",
       "run-1",
       {},
@@ -162,7 +192,7 @@ describe("recentBotMessages", () => {
   });
 
   test("recognizes the new definition and rejects the old command-only shape", () => {
-    expect(isBotDef(defineBot({ name: "helper", newSessionCli: "true" }))).toBe(true);
+    expect(isBotDef(defineBot({ name: "helper", newSession: "true" }))).toBe(true);
     expect(isBotDef({ name: "helper", command: "true", mcpTools: [], connections: [] })).toBe(
       false,
     );

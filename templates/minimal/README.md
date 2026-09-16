@@ -148,9 +148,9 @@ without it.
   calls. The handler returns the summary, which lands in `stelis.WorkflowSucceeded.result`
   for whoever waits on the instance: the bot, when this workflow runs as its tool.
 - `bots/notes.ts`: `state` collects the run id, whether the session is reopening, and formatted messages. `prompt`
-  formats them before `newSessionCli` inserts `session.prompt` into the CLI. `reopenSessionCli` names
-  `sessions[0]`, the first run's id, which is the `--session-id` that run gave `claude`;
-  each turn is a new run, so the message tells the model the task id its tool calls carry.
+  formats them before `newSession` inserts `session.prompt` into the CLI. `reopenSession.command` names
+  `sessions[0]`, the current conversation's first successful run. Follow-ups less than
+  five minutes after the preceding chat message resume it; later messages start fresh.
   Bash is not on the allowlist, which leaves the MCP tools as the session's only way to
   speak.
 - `scripts/tick.ts`: the tick number comes from the log's own history, because a script that

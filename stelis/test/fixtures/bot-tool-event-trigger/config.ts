@@ -8,5 +8,5 @@ export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Ticked },
   workflows: [onTick],
-  bots: [defineBot({ name: "helper", newSessionCli: "true", mcpTools: [onTick] })],
+  bots: [defineBot({ name: "helper", newSession: "true", mcpTools: [onTick] })],
 } satisfies StelisConfig;

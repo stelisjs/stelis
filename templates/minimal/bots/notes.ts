@@ -17,9 +17,12 @@ Its result appears in the chat widget when it finishes. Say what you are about t
 Be brief.
 
 ${state.messages}`,
-  newSessionCli: ({ taskId, prompt }) =>
+  newSession: ({ taskId, prompt }) =>
     `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${taskId} ${shellQuote(prompt)}`,
-  reopenSessionCli: ({ sessions, prompt }) =>
-    `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --resume ${sessions[0]} ${shellQuote(prompt)}`,
+  reopenSession: {
+    withinMs: 5 * 60_000,
+    command: ({ sessions, prompt }) =>
+      `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --resume ${sessions[0]} ${shellQuote(prompt)}`,
+  },
   mcpTools: [summarizeNotes],
 });

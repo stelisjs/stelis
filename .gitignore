@@ -26,3 +26,4 @@ dist/
 # Output written when the minimal template is exercised in this repository.
 /templates/minimal/NOTES.md
 .DS_Store
+.enjoy

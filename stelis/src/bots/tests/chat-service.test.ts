@@ -189,7 +189,7 @@ describe("ChatService", () => {
     });
     const helper = defineBot({
       name: "helper",
-      newSessionCli: "true",
+      newSession: "true",
       mcpTools: [rebaseFlow, Direct, Rebase],
       connections: [inbox],
     });

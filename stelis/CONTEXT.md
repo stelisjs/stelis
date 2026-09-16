@@ -218,6 +218,11 @@ and reopen its sessions, the Commands and Workflows it may use as Tools, and the
 Stelis resolves state before generating the Prompt and the session's CLI command, then hosts
 the process. The core knows nothing about what runs inside, the way it knows nothing about
 a Step's command.
+`newSession` starts a fresh conversation. Optional `reopenSession: { withinMs, command }`
+continues the current successful conversation when an incoming message arrives less than
+`withinMs` milliseconds after the preceding Chat message. Otherwise it starts fresh.
+The session context's `sessions` lists successful Runs in the conversation being reopened;
+it is empty for a fresh conversation, and its first id is the resume target.
 _Avoid_: agent, assistant
 
 **Chat**:

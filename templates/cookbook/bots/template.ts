@@ -43,7 +43,7 @@ For older context, call \`stelis_chat_history\` with ${state.historyQuery}.
 New user messages, oldest first:
 ${state.messages}`,
   // The Stop hook ends each interactive session when the turn is over.
-  newSessionCli: (session) =>
+  newSession: (session) =>
     `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,WebSearch,WebFetch,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${session.taskId} ${shellQuote(session.prompt)}`,
   mcpTools: [WorkflowStatus, changeTemplate],
 });

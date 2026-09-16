@@ -113,7 +113,7 @@ console.log(JSON.stringify(args));
         history: async () => [firstMessage, retry, reply, answer],
         getMessages: async () => [firstMessage, retry, reply],
       });
-      if (bot.reopenSessionCli) {
+      if (bot.reopenSession) {
         // Guesteau resumes the conversation that succeeded and sends only what is new.
         expect(third[third.indexOf("--resume") + 1]).toBe("second");
         expect(third.at(-1)).not.toContain("run third");
