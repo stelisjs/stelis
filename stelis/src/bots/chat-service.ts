@@ -31,6 +31,11 @@ import { botOrigin, parseToolInput, type BotDef, type BotTool, type ChatMessage 
 import type { ChatBoard, ChatState } from "./chat-board.js";
 import { readChatHistory, type ChatHistoryOptions, type ChatHistoryPage } from "./chat-history.js";
 import type { NextMessageOptions, RunningSession } from "./bot-session-host.js";
+import {
+  DynamicBotError,
+  type DynamicBotRegistry,
+  type DynamicBotInstance,
+} from "./dynamic-bot-registry.js";
 
 // What the service needs of the session host.
 export interface ChatSessions {
@@ -69,6 +74,7 @@ export interface ChatServiceOptions {
   log: EventLog;
   board: ChatBoard;
   bots: readonly BotDef[];
+  botRegistry?: DynamicBotRegistry;
   sessions: ChatSessions;
   taskBoard: { get(taskId: string): TaskState | undefined };
   workflows?: ChatWorkflows;
@@ -138,6 +144,7 @@ const connectionMessage = z.object({
 });
 
 export class ChatService {
+  readonly #botRegistry: DynamicBotRegistry | undefined;
   readonly #log: EventLog;
   readonly #board: ChatBoard;
   readonly #bots = new Map<string, BotDef>();
@@ -153,6 +160,7 @@ export class ChatService {
   #unsubscribe: (() => void) | undefined;
 
   constructor(options: ChatServiceOptions) {
+    this.#botRegistry = options.botRegistry;
     this.#log = options.log;
     this.#board = options.board;
     this.#sessions = options.sessions;
@@ -169,7 +177,26 @@ export class ChatService {
   }
 
   bots(): BotDef[] {
-    return [...this.#bots.values()];
+    return this.#botRegistry?.all() ?? [...this.#bots.values()];
+  }
+
+  dynamicBotTemplates(): { name: string; configurable: Record<string, unknown> }[] {
+    return this.#botRegistry?.templates() ?? [];
+  }
+
+  async createDynamicBot(input: unknown): Promise<DynamicBotInstance> {
+    if (!this.#botRegistry) {
+      throw new DynamicBotError(
+        404,
+        "unknown_bot_template",
+        "This server has no dynamic bot templates.",
+      );
+    }
+    return this.#botRegistry.create(input);
+  }
+
+  #bot(name: string): BotDef | undefined {
+    return this.#botRegistry?.get(name) ?? this.#bots.get(name);
   }
 
   /**
@@ -249,7 +276,7 @@ export class ChatService {
 
   // Mints the chat id and records the open; resolves once the board shows it.
   async open(botName: string, channel: ChatChannel = { kind: "api" }): Promise<{ chatId: string }> {
-    const bot = this.#bots.get(botName);
+    const bot = this.#bot(botName);
     if (bot === undefined) throw new UnknownBot(botName);
     const chat = await this.#openChat(bot, channel);
     return { chatId: chat.chatId };
@@ -418,7 +445,7 @@ export class ChatService {
   // the session and tool on every invocation.
   toolsForChat(chatId: string): readonly BotTool[] {
     const chat = this.#chat(chatId);
-    const bot = this.#bots.get(chat.bot);
+    const bot = this.#bot(chat.bot);
     if (bot === undefined) throw new UnknownBot(chat.bot);
     return bot.mcpTools;
   }
@@ -436,7 +463,7 @@ export class ChatService {
     signal: AbortSignal,
   ): Promise<BotToolResult> {
     const chat = this.#chat(chatId);
-    const bot = this.#bots.get(chat.bot);
+    const bot = this.#bot(chat.bot);
     if (bot === undefined) throw new UnknownBot(chat.bot);
     const tool = bot.mcpTools.find((candidate) => candidate.name === toolName);
     if (tool === undefined) throw new UnknownTool(bot.name, toolName);

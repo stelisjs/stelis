@@ -29,6 +29,7 @@ import {
   UnknownWorkflow,
 } from "../tasks/errors.js";
 import type { ChatService } from "../bots/chat-service.js";
+import { DynamicBotError } from "../bots/dynamic-bot-registry.js";
 import {
   isReservedEventName,
   type EventKind,
@@ -696,6 +697,14 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     });
   });
 
+  app.get("/api/dynamic-bot-templates", (_req, res) => {
+    res.json({ templates: chats?.dynamicBotTemplates() ?? [] });
+  });
+
+  app.post("/api/bots", async (req, res) => {
+    res.status(201).json(await chatService().createDynamicBot(req.body));
+  });
+
   app.post("/api/bots/:bot/chats", async (req, res) => {
     res.status(201).json(await chatService().open(req.params.bot));
   });
@@ -1222,6 +1231,9 @@ function sendError(res: Response, err: HttpError): void {
 // they are the client's fault, not a 500.
 function asHttpError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
+  if (err instanceof DynamicBotError) {
+    return new HttpError(err.status, err.code, err.message, err.details);
+  }
   // Nothing matched the claim. Its own code, because a CLI reports "no work" as
   // an exit status rather than as an error.
   if (err instanceof NoPendingTask) {

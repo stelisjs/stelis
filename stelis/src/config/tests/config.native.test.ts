@@ -8,6 +8,7 @@ import { execFileSync, execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { beforeAll, describe, expect, test } from "vitest";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -31,6 +32,35 @@ describe("loadConfig under native Node", () => {
       db: "postgres://stelis:stelis@localhost:5432/stelis",
       events: ["OrderPlaced", "OrderShipped"],
     });
+  });
+
+  test("loads dynamic bot templates under native Node", () => {
+    const output = execFileSync(
+      process.execPath,
+      [resolve(fixtures, "native-runner.mjs"), resolve(fixtures, "dynamic-bot-valid")],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(JSON.parse(output)).toMatchObject({ db: "postgres://localhost/stelis", events: [] });
+  });
+
+  test("infers template settings and resolved state in a typed project config", () => {
+    execFileSync(
+      process.execPath,
+      [
+        createRequire(import.meta.url).resolve("typescript/bin/tsc"),
+        "--noEmit",
+        "--strict",
+        "--skipLibCheck",
+        "--target",
+        "es2023",
+        "--module",
+        "nodenext",
+        "--types",
+        "node",
+        resolve(fixtures, "dynamic-bot-valid/config.ts"),
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
   });
 
   // Only native Node raises this: vite-node resolves the import graph itself, so

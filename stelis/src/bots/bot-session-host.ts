@@ -56,6 +56,7 @@ export interface BotSessionBoard {
 export interface BotSessionHostOptions {
   projectRoot: string;
   bots: readonly BotDef[];
+  botRegistry?: { get(name: string): BotDef | undefined };
   chats: BotSessionChats;
   taskBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
@@ -387,7 +388,10 @@ export class BotSessionHost {
       return;
     }
     const state = this.#options.chats.get(chat.chatId);
-    const bot = state === undefined ? undefined : this.#bots.get(state.bot);
+    const bot =
+      state === undefined
+        ? undefined
+        : (this.#options.botRegistry?.get(state.bot) ?? this.#bots.get(state.bot));
     if (state === undefined || bot === undefined) {
       this.#warn(
         `Chat "${chat.chatId}": no bot "${state?.bot ?? "?"}" is configured to answer message ${message.messageId}.`,

@@ -629,6 +629,77 @@ bots: [helper],
 mcp: { tools: [issueFlow, rebaseFlow] },
 ```
 
+#### Dynamic bots
+
+Register reusable bot definitions in `dynamicBotTemplates`. Each template declares its
+configurable settings as Zod schemas, along with its state, prompts, and session commands.
+`defineDynamicBotTemplate` infers the validated config type for callbacks. Inline template
+objects are also accepted in `config.ts`.
+
+```ts
+import { z } from "zod";
+import { defineDynamicBotTemplate, shellQuote } from "stelisjs";
+
+const claudeTemplate = defineDynamicBotTemplate({
+  name: "claude",
+  configurable: {
+    model: z.enum(["fable-5.1", "sonnet-5", "opus-5"]).default("sonnet-5"),
+    allowedTools: z.array(z.enum(["Read", "WebSearch"])).default(["Read"]),
+  },
+  state: (session) => ({
+    pendingMessages: session.getPendingMessages(),
+    recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),
+  }),
+  newSessionPrompt: (state) => `Help with these requests: ${state.recentMessages}`,
+  reopenedSessionPrompt: (state) => `New requests: ${state.pendingMessages}`,
+  newSession: (session, _state, config) =>
+    `claude --model ${shellQuote(config.model)} --session-id ${shellQuote(session.taskId)} ` +
+    `--allowedTools ${shellQuote(config.allowedTools.join(","))} ${shellQuote(session.prompt)}`,
+  reopenSession: {
+    withinMs: 5 * 60_000,
+    command: (session, _state, config) =>
+      `claude --model ${shellQuote(config.model)} --resume ${shellQuote(session.sessions[0]!)} ` +
+      `--allowedTools ${shellQuote(config.allowedTools.join(","))} ${shellQuote(session.prompt)}`,
+  },
+});
+
+// config.ts
+dynamicBotTemplates: [claudeTemplate],
+```
+
+`state(session, config)` receives validated settings before state resolution. Prompt callbacks
+receive `(state, config)`, and both session commands receive `(session, state, config)`.
+Zod defaults and transformations apply before any callback runs. Templates use the same
+MCP configuration and session completion hooks as static bots. Add the MCP flags from the
+bot example above when invoking an agent that needs them.
+
+Create a named instance with `POST /api/bots`:
+
+```json
+{
+  "name": "researcher",
+  "template": "claude",
+  "config": { "model": "opus-5", "allowedTools": ["Read", "WebSearch"] }
+}
+```
+
+The response is `201` with the saved name, template, and config. Open its chat with
+`POST /api/bots/researcher/chats`, then use the usual chat endpoints.
+`GET /api/bots` includes dynamic instances; `GET /api/dynamic-bot-templates` returns
+`{ templates: [{ name, configurable }] }`, where `configurable` is the input JSON Schema.
+Invalid settings or unknown config fields return `400` with validation issues. An unknown
+template returns `404`; a name already used by a bot, task type, or cron returns `409`.
+
+Creation records `stelis.DynamicBotCreated`. At startup, Stelis restores instances from
+the log and validates their saved JSON input against the current template. Changes to
+template defaults therefore apply to omitted settings on restart. An absent template or
+invalid saved config leaves that bot unavailable and produces a startup warning.
+Each instance keeps its own settings and uses the template's `mcpTools` and `cwd`.
+Templates do not declare Discord connections; dynamic instances receive messages through
+the Chat API. Static bots and templates can be registered together.
+
+#### Bot sessions
+
 **State resolves before the prompt and CLI.** `state(session)` returns an object or a
 promise of one. Each top-level field can be a value, a promise, or a zero-argument function
 that returns either. Stelis runs those functions, awaits the fields together, and passes

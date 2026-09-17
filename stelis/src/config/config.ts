@@ -24,6 +24,11 @@ import {
   type ConnectorTriggerDef,
 } from "../connectors/connector.js";
 import { isBotDef, isToolWorkflow, type BotDef } from "../bots/bot.js";
+import {
+  defineDynamicBotTemplate,
+  type DynamicBotTemplateSpec,
+  type DynamicBotTemplateDef,
+} from "../bots/dynamic-bot.js";
 import { validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 
 // The port `stelis start` serves the API on when a project omits `port`.
@@ -45,6 +50,7 @@ export interface StelisConfig {
   // The bots `stelis start` hosts: each with state, a prompt, CLI commands for its
   // session, the commands and workflows it may use and the connections it listens on.
   bots?: BotDef[];
+  dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
   // Named command and workflow tools added to the main MCP endpoint.
   mcp?: StelisMcpConfig;
   // The scripts `stelis start` runs on a schedule. Keyed by the task type each
@@ -60,7 +66,9 @@ export interface StelisConfig {
 }
 
 // An `StelisConfig` with every default filled in.
-export type ResolvedStelisConfig = Required<StelisConfig>;
+export type ResolvedStelisConfig = Omit<Required<StelisConfig>, "dynamicBotTemplates"> & {
+  dynamicBotTemplates: DynamicBotTemplateDef[];
+};
 
 const PORT_RANGE_ERROR = '"port" must be a whole number between 0 and 65535.';
 
@@ -87,6 +95,7 @@ const configSchema = z.object({
   handlers: z.array(z.custom<HandlerDef>()).default([]),
   connectors: z.array(z.custom<Connector>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
+  dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   mcp: z
     .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
     .default({ tools: [] }),
@@ -168,6 +177,16 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
 
   assertNoRemovedKeys(config, configPath);
   const resolved = parseConfig(config, configPath);
+  try {
+    resolved.dynamicBotTemplates = resolved.dynamicBotTemplates.map((template) =>
+      defineDynamicBotTemplate(template),
+    );
+  } catch (cause) {
+    throw new ConfigError(
+      `Invalid "dynamicBotTemplates" in config at "${configPath}": ${(cause as Error).message}`,
+      { cause },
+    );
+  }
 
   let events: EventRegistry;
   try {
@@ -263,6 +282,7 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
   }
 
   validateBots(resolved, configPath);
+  validateBots(resolved, configPath, "dynamicBotTemplates");
   try {
     validateMcpTools(resolved.mcp.tools);
     for (const tool of resolved.mcp.tools) {
@@ -276,7 +296,7 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
         );
       }
     }
-    for (const bot of resolved.bots) {
+    for (const bot of [...resolved.bots, ...resolved.dynamicBotTemplates]) {
       for (const tool of bot.mcpTools) {
         if (!resolved.mcp.tools.includes(tool)) {
           throw new TypeError(`Bot "${bot.name}" tool "${tool.name}" must be listed in mcp.tools.`);
@@ -330,20 +350,24 @@ function connectorOwners(
   return owners;
 }
 
-function validateBots(config: ResolvedStelisConfig, configPath: string): void {
+function validateBots(
+  config: ResolvedStelisConfig,
+  configPath: string,
+  collection: "bots" | "dynamicBotTemplates" = "bots",
+): void {
   const names = new Set<string>();
   const declared = new Set(config.workflows);
   const commands = new Set(Object.values(config.commands));
   const connections = new Map<string, string>();
-  for (const bot of config.bots) {
-    if (!isBotDef(bot)) {
+  for (const bot of config[collection]) {
+    if (collection === "bots" && !isBotDef(bot)) {
       throw new ConfigError(
         `Invalid bot in config at "${configPath}". Each entry in \`bots\` must come from defineBot().`,
       );
     }
     if (names.has(bot.name)) {
       throw new ConfigError(
-        `Bot "${bot.name}" in config at "${configPath}" is defined twice. Each entry in \`bots\` needs its own name.`,
+        `Bot "${bot.name}" in config at "${configPath}" is defined twice. Each entry in \`${collection}\` needs its own name.`,
       );
     }
     names.add(bot.name);
@@ -381,7 +405,7 @@ function validateBots(config: ResolvedStelisConfig, configPath: string): void {
         );
       }
     }
-    for (const trigger of bot.connections) {
+    for (const trigger of "connections" in bot ? bot.connections : []) {
       if (!isConnectorTrigger(trigger)) {
         throw new ConfigError(
           `Bot "${bot.name}" in config at "${configPath}" has a connection that is not a connector subscription.`,

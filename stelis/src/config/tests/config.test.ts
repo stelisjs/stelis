@@ -31,6 +31,7 @@ describe("loadConfig", () => {
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.workflows).toEqual([]);
     expect(loaded.config.connectors).toEqual([]);
+    expect(loaded.config.dynamicBotTemplates).toEqual([]);
     expect(loaded.config.mcp).toEqual({ tools: [] });
     expect(loaded.config.crons).toEqual({});
     expect(loaded.config.port).toBe(DEFAULT_PORT);
@@ -72,6 +73,24 @@ describe("loadConfig", () => {
     expect(subscriptionsForConnector(loaded.config, fixtureModule.discord)).toEqual([
       fixtureModule.inbox,
     ]);
+  });
+
+  test("loads dynamic bot helpers and inline templates with empty tool defaults", async () => {
+    const { config } = await loadConfig(fixture("dynamic-bot-valid"));
+    expect(config.dynamicBotTemplates.map((template) => template.name)).toEqual([
+      "claude",
+      "codex",
+    ]);
+    expect(config.dynamicBotTemplates[1]!.mcpTools).toEqual([]);
+    expect(config.bots).toEqual([]);
+  });
+
+  test.each([
+    ["dynamic-bot-duplicate", /claude.*defined twice/],
+    ["dynamic-bot-invalid-schema", /configurable must be a map of Zod schemas/],
+    ["dynamic-bot-tool-undeclared", /tool "Read", which is not in `commands`/],
+  ])("rejects invalid dynamic bot templates: %s", async (name, message) => {
+    await expect(loadConfig(fixture(name))).rejects.toThrow(message);
   });
 
   test("loads a bot with a registered command tool handled without a workflow", async () => {

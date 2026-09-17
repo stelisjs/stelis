@@ -169,6 +169,15 @@ export const BotSessionFailed = systemEvent(
 
 export const botSessionEvents = { BotSessionSucceeded, BotSessionFailed } as const;
 
+export const DynamicBotCreated = systemEvent(
+  "stelis.DynamicBotCreated",
+  z.object({
+    name: z.string().min(1),
+    template: z.string().min(1),
+    config: z.record(z.string(), z.json()),
+  }),
+);
+
 // How a workflow instance ended, durable so a caller can wait on it after the
 // instance itself is gone from memory. `result` is the handler's return value
 // when that is a JSON object.
@@ -192,6 +201,7 @@ export const workflowEvents = { WorkflowSucceeded, WorkflowFailed } as const;
 // resolves its type here and throws on a miss, so every system event belongs in
 // this aggregate, including each system task's outcome events.
 export const stelisEvents = {
+  DynamicBotCreated,
   ...taskLifecycleEvents,
   ...workflowStepEvents,
   ...commandEvents,

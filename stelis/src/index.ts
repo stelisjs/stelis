@@ -156,6 +156,15 @@ export type {
   BotTool,
   ChatMessage,
 } from "./bots/bot.js";
+export { defineDynamicBotTemplate, instantiateDynamicBot } from "./bots/dynamic-bot.js";
+export type {
+  DynamicBotConfig,
+  DynamicBotCli,
+  DynamicBotTemplateSpec,
+  DynamicBotTemplateDef,
+} from "./bots/dynamic-bot.js";
+export { DynamicBotRegistry, DynamicBotError } from "./bots/dynamic-bot-registry.js";
+export type { DynamicBotInstance } from "./bots/dynamic-bot-registry.js";
 export { foldChat, ChatBoard } from "./bots/chat-board.js";
 export type { ChatState, ChatMap, ChatBoardOptions } from "./bots/chat-board.js";
 export { BotSessionHost, BotSessionError } from "./bots/bot-session-host.js";

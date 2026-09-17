@@ -39,6 +39,7 @@ import type { BotDef } from "../bots/bot.js";
 import { BotSessionHost } from "../bots/bot-session-host.js";
 import { ChatBoard } from "../bots/chat-board.js";
 import { ChatService } from "../bots/chat-service.js";
+import { DynamicBotRegistry } from "../bots/dynamic-bot-registry.js";
 import { CliError } from "./shared.js";
 
 // A started system and the one call that takes it down.
@@ -207,6 +208,16 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
 
     // Chats are a fold like the task board, rebuilt at boot; the session host
     // and the service only react to what lands after that.
+    const botRegistry = new DynamicBotRegistry({
+      log,
+      bots: config.bots,
+      templates: config.dynamicBotTemplates,
+      reservedNames: [...Object.keys(config.tasks), ...Object.keys(config.crons)],
+      warn,
+    });
+    await botRegistry.start();
+    started.push(() => botRegistry.stop());
+    const hasBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
     const chatBoard = new ChatBoard({ log, warn });
     await chatBoard.start();
     started.push(() => chatBoard.stop());
@@ -216,6 +227,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     const botHost = new BotSessionHost({
       projectRoot: cwd,
       bots: config.bots,
+      botRegistry,
       chats: chatBoard,
       taskBoard,
       sessionLog: {
@@ -252,6 +264,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       log,
       board: chatBoard,
       bots: config.bots,
+      botRegistry,
       sessions: botHost,
       taskBoard,
       workflows: workflowRouter,
@@ -273,7 +286,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       crons: cronHost,
       taskLogs,
       taskTypes: [...Object.keys(config.tasks), ...Object.keys(config.crons)],
-      chats: config.bots.length > 0 ? chats : undefined,
+      chats: hasBots ? chats : undefined,
       warn,
     });
     const port = await listenOrExplain(server, config.port);
@@ -305,7 +318,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
 
     // The host before the service that hands it messages, and both before the
     // connectors whose messages open chats; unwound the other way round.
-    if (config.bots.length > 0) {
+    if (hasBots) {
       await ptyHostOrExplain(() => botHost.start(`http://localhost:${port}`));
       started.push(async () => await botHost.stop());
       chats.start();
@@ -448,6 +461,7 @@ function printSummary(
     handlers: readonly HandlerDef[];
     connectors: readonly { id: string; provider: string }[];
     bots: readonly BotDef[];
+    dynamicBotTemplates: readonly { name: string }[];
   },
 ): void {
   console.log(`stelis server    http://localhost:${port}        (api + sse firehose)`);
@@ -473,6 +487,11 @@ function printSummary(
   }
   if (config.bots.length > 0) {
     console.log(`bots             ${config.bots.map((bot) => bot.name).join(", ")}`);
+  }
+  if (config.dynamicBotTemplates.length > 0) {
+    console.log(
+      `bot templates    ${config.dynamicBotTemplates.map((template) => template.name).join(", ")}`,
+    );
   }
   console.log("");
 

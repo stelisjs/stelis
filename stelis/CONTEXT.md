@@ -230,6 +230,13 @@ The conversation between a sender and a Bot, identified by a server-minted id or
 Discord channel it happens in. A fold over `stelis.ChatOpened`,
 `stelis.ChatMessageReceived` and `stelis.ChatMessageSent`, so every message in both
 directions is on the Log and the timeline shows it unchanged.
+
+**Dynamic Bot template**:
+A config-declared definition in `dynamicBotTemplates`, with a Zod schema for each
+configurable setting, session state, Prompts, shell commands, and Tools. Creating a
+named Bot from a template validates its settings and records `stelis.DynamicBotCreated`.
+The host rebuilds these Bots from the Log at startup. Templates have no Connections;
+their instances receive messages through the Chat API.
 _Avoid_: conversation, thread
 
 **Bot session**:
