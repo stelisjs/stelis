@@ -4,6 +4,9 @@ import { useStelisClient } from "./provider.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { ChatActivity } from "./chat-activity.js";
 import { useChatStatus } from "./chat-status.js";
+import { useDynamicChatBots } from "./dynamic-chat-bots.js";
+import { ChatCreateBot } from "./chat-create-bot.js";
+import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
 
 export interface ChatEntry {
   id: string;
@@ -12,10 +15,56 @@ export interface ChatEntry {
 }
 
 export interface ChatLabels {
+  botAvatar: string;
+  editBot: string;
+  editBotHelp: string;
+  saveBot: string;
+  savingBot: string;
+  editBotFailed: string;
+  botNameFixed: string;
+  newSessionPrompt: string;
+  reopenedSessionPrompt: string;
+  advancedBotOptions: string;
+  reopenWithinMs: string;
+  reopenWithinMsHelp: string;
+  invalidWithinMs: string;
+  botPromptHelp: string;
+  botReference: string;
+  stateVariables: string;
+  stateVariablesHelp: string;
+  pendingMessagesPreview: string;
+  recentMessagesPreview: string;
+  historyPreview: string;
+  noStateVariables: string;
+  commandPreview: string;
+  commandPreviewHelp: string;
+  commandPreviewFailed: string;
+  updatingCommands: string;
+  newSessionCommand: string;
+  reopenedSessionCommand: string;
+  noReopenCommand: string;
+  commandDirectory: string;
+
+  newBot: string;
+  createBot: string;
+  creatingBot: string;
+  cancelCreateBot: string;
+  botName: string;
+  botTemplate: string;
+  botSettings: string;
+  createBotHelp: string;
+  optionalBotSetting: string;
+  botSettingJson: string;
+  invalidConfigJson: string;
+  checkBotSettings: string;
+  botNameRequired: string;
+  createBotFailed: string;
+  botTemplatesFailed: string;
+  retryBotTemplates: string;
+
   loading: string;
   thinking: string;
   idle: string;
-  newChat: string;
   terminal: string;
   closeTerminal: string;
   session: string;
@@ -60,10 +109,59 @@ export interface ChatLabels {
 }
 
 const defaultLabels: ChatLabels = {
+  botAvatar: "Avatar",
+  editBot: "Edit bot",
+  editBotHelp: "Update the avatar, prompts, and settings for this bot.",
+  saveBot: "Save changes",
+  savingBot: "Saving…",
+  editBotFailed: "Could not save the bot. Try again.",
+  botNameFixed: "The name identifies this bot and its chat history and cannot be changed.",
+  newSessionPrompt: "New session prompt",
+  reopenedSessionPrompt: "Reopened session prompt",
+  advancedBotOptions: "Advanced options",
+  reopenWithinMs: "Session reuse window (ms)",
+  reopenWithinMsHelp:
+    "Reopen an existing successful session when the next message arrives less than this many milliseconds after the previous chat message. Otherwise start a new session. 300000 = 5 minutes; 0 always starts a new session.",
+  invalidWithinMs: "Enter a non-negative duration in milliseconds.",
+
+  botPromptHelp: "Use {{fieldName}} to insert a state field, such as {{pendingMessages}}.",
+  botReference: "What this bot will run",
+  stateVariables: "Variables",
+  stateVariablesHelp:
+    "Use {{variableName}} in either prompt to insert one of the variables below. Values are resolved when a session starts.",
+  pendingMessagesPreview: "<user messages waiting for this session>",
+  recentMessagesPreview: "<chat messages from the last {window}>",
+  historyPreview: "<chat history>",
+  noStateVariables: "This template does not define state variables.",
+  commandPreview: "Commands",
+  commandPreviewHelp: "When you send a message, this command will run in an interactive terminal.",
+  commandPreviewFailed: "Could not generate commands.",
+  updatingCommands: "Updating commands…",
+  newSessionCommand: "New session",
+  reopenedSessionCommand: "Reopened session",
+  noReopenCommand: "This template starts a new session for each turn.",
+  commandDirectory: "Working directory",
+
+  newBot: "New bot",
+  createBot: "Create bot",
+  creatingBot: "Creating…",
+  cancelCreateBot: "Cancel",
+  botName: "Bot",
+  botTemplate: "Template",
+  botSettings: "Settings",
+  createBotHelp: "Choose a template and settings for your new bot.",
+  optionalBotSetting: "optional",
+  botSettingJson: "JSON value",
+  invalidConfigJson: "Enter a valid JSON value.",
+  checkBotSettings: "Check the highlighted settings.",
+  botNameRequired: "Enter a bot name.",
+  createBotFailed: "Could not create the bot. Try again.",
+  botTemplatesFailed: "Could not load bot templates.",
+  retryBotTemplates: "Retry",
+
   loading: "loading…",
   thinking: "thinking…",
   idle: "idle",
-  newChat: "new chat",
   terminal: "terminal",
   close: "close chat",
   open: "open chat",
@@ -120,7 +218,6 @@ export interface ChatBot {
   labels?: Partial<ChatLabels>;
   /** Override chat creation for apps that reuse a shared conversation. */
   openChat?(): Promise<string>;
-  allowNewChat?: boolean;
   onWatch?(): void;
   /** Task doing this bot's work. Listed beside the thinking dots once its run is available. */
   terminalTaskId?: string;
@@ -133,6 +230,8 @@ export interface ChatBot {
 }
 
 export interface ChatWidgetProps {
+  /** Discover saved dynamic bots and offer creation from the server's templates. */
+  dynamicBots?: boolean;
   open?: boolean;
   onOpenChange?(open: boolean): void;
   labels?: Partial<ChatLabels>;
@@ -143,13 +242,20 @@ export type ChatProps = ChatWidgetProps & (ChatBot | { bots: readonly ChatBot[] 
 
 /** Modal bot list, chat, and session UI. Import `stelisjs/react/chat.css` alongside it. */
 export function Chat(props: ChatProps) {
-  const bots = "bots" in props ? props.bots : [props];
+  const configuredBots = "bots" in props ? props.bots : [props];
   const labels = { ...defaultLabels, ...props.labels };
   const [localOpen, setLocalOpen] = useState(false);
   const open = props.open ?? localOpen;
+  const dynamic = useDynamicChatBots(props.dynamicBots === true, open);
+  const bots = [
+    ...configuredBots,
+    ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
+  ];
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<DynamicBotInstance>();
   const [selected, setSelected] = useState<string>();
   const [sessionsOpen, setSessionsOpen] = useState(true);
-  const active = bots.find((bot) => bot.bot === selected);
+  const active = creating || editing ? undefined : bots.find((bot) => bot.bot === selected);
   const panel = useRef<HTMLDialogElement>(null);
   const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -172,6 +278,8 @@ export function Chat(props: ChatProps) {
     if (!open) {
       setSelected(undefined);
       setSearch("");
+      setCreating(false);
+      setEditing(undefined);
     }
   }, [open]);
   // App actions such as "edit this recipe" open their prepared message directly.
@@ -187,15 +295,20 @@ export function Chat(props: ChatProps) {
     if (open) {
       if (!panel.current?.open) panel.current?.showModal();
       const target =
-        panel.current?.querySelector<HTMLElement>(active === undefined ? "input" : "textarea") ??
-        panel.current?.querySelector<HTMLElement>("button");
+        panel.current?.querySelector<HTMLElement>(
+          creating || editing
+            ? ".stelis-chat-create input"
+            : active === undefined
+              ? "input"
+              : "textarea",
+        ) ?? panel.current?.querySelector<HTMLElement>("button");
       target?.focus();
     } else if (wasOpen.current) {
       panel.current?.close();
       launcher.current?.focus();
     }
     wasOpen.current = open;
-  }, [open, active?.bot]);
+  }, [open, active?.bot, creating, editing]);
 
   const query = search.trim().toLocaleLowerCase();
   const matches = (bot: ChatBot) =>
@@ -224,7 +337,28 @@ export function Chat(props: ChatProps) {
           />
           <header className="stelis-chat-header stelis-chat-list-header">
             <strong>{labels.bots}</strong>
+            {props.dynamicBots && dynamic.templates.length > 0 ? (
+              <button
+                type="button"
+                className="stelis-chat-new-bot"
+                onClick={() => {
+                  setCreating(true);
+                  setEditing(undefined);
+                  setSelected(undefined);
+                }}
+              >
+                {labels.newBot}
+              </button>
+            ) : null}
           </header>
+          {props.dynamicBots && dynamic.error ? (
+            <div className="stelis-chat-discovery-error" role="alert">
+              <p>{labels.botTemplatesFailed}</p>
+              <button type="button" onClick={dynamic.retry}>
+                {labels.retryBotTemplates}
+              </button>
+            </div>
+          ) : null}
           {bots.length > 0 ? (
             <div className="stelis-chat-search">
               <input
@@ -247,7 +381,19 @@ export function Chat(props: ChatProps) {
                 workspace={workspace}
                 sessionsOpen={sessionsOpen}
                 onToggleSessions={() => setSessionsOpen((value) => !value)}
-                onSelect={() => setSelected(bot.bot)}
+                onSelect={() => {
+                  setCreating(false);
+                  setEditing(undefined);
+                  setSelected(bot.bot);
+                }}
+                onEdit={
+                  dynamic.instances[bot.bot] &&
+                  dynamic.templates.some(
+                    (template) => template.name === dynamic.instances[bot.bot]?.template,
+                  )
+                    ? () => setEditing(dynamic.instances[bot.bot])
+                    : undefined
+                }
                 onBack={() => setSelected(undefined)}
                 onClose={() => setOpen(false)}
                 onUnreadChange={reportUnread}
@@ -256,12 +402,34 @@ export function Chat(props: ChatProps) {
           </div>
           {!bots.some(matches) ? (
             <p className="stelis-chat-empty" role="status">
-              {bots.length === 0 ? labels.noBots : labels.noMatches}
+              {props.dynamicBots && dynamic.loading
+                ? labels.loading
+                : bots.length === 0
+                  ? labels.noBots
+                  : labels.noMatches}
             </p>
           ) : null}
         </aside>
         <div ref={setWorkspace} className="stelis-chat-workspace">
-          {active === undefined ? (
+          {creating || editing ? (
+            <ChatCreateBot
+              key={editing?.name ?? "create"}
+              instance={editing}
+              templates={dynamic.templates}
+              labels={labels}
+              onCancel={() => {
+                setCreating(false);
+                setEditing(undefined);
+              }}
+              onSaved={(instance) => {
+                dynamic.saved(instance);
+                setSearch("");
+                setCreating(false);
+                setEditing(undefined);
+                setSelected(instance.name);
+              }}
+            />
+          ) : active === undefined ? (
             <>
               <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
                 <button
@@ -316,6 +484,7 @@ interface BotChatProps extends ChatBot {
   workspace: HTMLDivElement | null;
   sessionsOpen: boolean;
   onToggleSessions(): void;
+  onEdit?(): void;
   onSelect(): void;
   onBack(): void;
   onClose(): void;
@@ -334,7 +503,6 @@ function BotChat({
   emptyMessage = "Message the bot to start a conversation.",
   labels: overrides,
   openChat: createChat,
-  allowNewChat = true,
   onWatch,
   terminalTaskId,
   draft: controlledDraft,
@@ -347,6 +515,7 @@ function BotChat({
   workspace,
   sessionsOpen,
   onToggleSessions,
+  onEdit,
   onSelect,
   onBack,
   onClose,
@@ -513,33 +682,17 @@ function BotChat({
                     ? labels.awaitingReply
                     : thinking
                       ? labels.thinking
-                      : chatId === undefined
-                        ? labels.newChat
-                        : labels.idle}
+                      : labels.idle}
               </small>
             </div>
+            {onEdit && (
+              <button type="button" onClick={onEdit}>
+                {labels.editBot}
+              </button>
+            )}
             {onWatch !== undefined ? (
               <button title={labels.terminal} onClick={onWatch}>
                 {labels.terminal}
-              </button>
-            ) : null}
-            {allowNewChat ? (
-              <button
-                title={labels.newChat}
-                disabled={chatId === undefined || sending || catchingUp}
-                onClick={() => {
-                  if (lock.current) return;
-                  lock.current = true;
-                  setSending(true);
-                  void openChat()
-                    .catch(failed)
-                    .finally(() => {
-                      lock.current = false;
-                      setSending(false);
-                    });
-                }}
-              >
-                {labels.newChat}
               </button>
             ) : null}
             <button

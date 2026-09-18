@@ -15,7 +15,7 @@ import { botConfig } from "./config.ts";
 export const cookbookBot = defineBot({
   name: botConfig.name,
   state: (session) => ({
-    model: "sonnet",
+    model: "claude-sonnet-5",
     allowedTools: ["Read", "WebSearch", "WebFetch", "mcp__stelis"],
     pendingMessages: session.getPendingMessages(),
     recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),

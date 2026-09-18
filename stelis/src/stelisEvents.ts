@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { systemEvent } from "./event-store/event.js";
+import { BOT_AVATAR_IDS } from "./bots/bot-avatars.js";
 
 // A task's arbitrary, already-validated input object.
 const inputObject = z.record(z.string(), z.unknown());
@@ -175,8 +176,14 @@ export const DynamicBotCreated = systemEvent(
     name: z.string().min(1),
     template: z.string().min(1),
     config: z.record(z.string(), z.json()),
+    newSessionPrompt: z.string().optional(),
+    reopenedSessionPrompt: z.string().optional(),
+    withinMs: z.number().nonnegative().optional(),
+    avatar: z.enum(BOT_AVATAR_IDS).optional(),
   }),
 );
+
+export const DynamicBotUpdated = systemEvent("stelis.DynamicBotUpdated", DynamicBotCreated.schema);
 
 // How a workflow instance ended, durable so a caller can wait on it after the
 // instance itself is gone from memory. `result` is the handler's return value
@@ -202,6 +209,7 @@ export const workflowEvents = { WorkflowSucceeded, WorkflowFailed } as const;
 // this aggregate, including each system task's outcome events.
 export const stelisEvents = {
   DynamicBotCreated,
+  DynamicBotUpdated,
   ...taskLifecycleEvents,
   ...workflowStepEvents,
   ...commandEvents,

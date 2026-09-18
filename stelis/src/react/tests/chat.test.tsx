@@ -146,10 +146,9 @@ test("preserves the draft on failure and retries against the app's shared conver
     .mockResolvedValueOnce(json({ error: { message: "Rejected" } }, 500))
     .mockResolvedValue(json({}));
   vi.stubGlobal("fetch", fetch);
-  const container = await render({ openChat, allowNewChat: false, sendError: "Try again" });
+  const container = await render({ openChat, sendError: "Try again" });
   await click(container.querySelector(".stelis-chat-launcher"));
   await click(container.querySelector(".stelis-chat-bot-row"));
-  expect(container.querySelector('[title="new chat"]')).toBeNull();
   await typeMessage(container, "Keep this");
   await submit(container.querySelector("form"));
   expect(container.querySelector('[role="alert"]')?.textContent).toBe("Try again");

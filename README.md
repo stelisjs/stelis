@@ -690,6 +690,16 @@ The response is `201` with the saved name, template, and config. Open its chat w
 Invalid settings or unknown config fields return `400` with validation issues. An unknown
 template returns `404`; a name already used by a bot, task type, or cron returns `409`.
 
+New bots receive one of 36 avatars at random unless an `avatar` ID is supplied.
+`GET /api/bots` includes each dynamic bot's saved settings, avatar ID, and `version`.
+Replace a dynamic bot's settings with `PUT /api/bots/:bot`, using the same body as
+creation plus the `version` returned when the editor loaded the bot. Creation and
+updates also return the saved version. A stale version returns `409`; a missing
+version returns `400`. The name must stay the same so existing chats keep their identity.
+Updates record `stelis.DynamicBotUpdated` and apply to subsequent sessions. Changing
+the template starts a fresh session on the next message, including after a restart;
+edits within the same template preserve session reuse.
+
 Creation records `stelis.DynamicBotCreated`. At startup, Stelis restores instances from
 the log and validates their saved JSON input against the current template. Changes to
 template defaults therefore apply to omitted settings on restart. An absent template or
@@ -697,6 +707,53 @@ invalid saved config leaves that bot unavailable and produces a startup warning.
 Each instance keeps its own settings and uses the template's `mcpTools` and `cwd`.
 Templates do not declare Discord connections; dynamic instances receive messages through
 the Chat API. Static bots and templates can be registered together.
+
+The shared React chat can discover and create these bots:
+
+```tsx
+<Chat bots={projectBots} dynamicBots />
+```
+
+`dynamicBots` adds a **New bot** action when templates are available. The form shows
+the randomly selected avatar and lets the user choose from all 36 portraits, including simple portraits with plain clothing.
+An **Edit bot** action in a dynamic bot's conversation opens the same form with saved
+values. Users can change the avatar, template, prompts, and settings, then save or cancel.
+The bot name remains fixed. The form reads
+schema defaults and renders model choices, tool checkboxes, text, numeric, and boolean
+fields. Complex settings use a JSON field. Server validation errors keep the entered
+settings so the user can correct them. Saved bots and their latest API conversations
+are restored from the shared event stream, including messages and session status.
+Projects only need to register their templates and enable this prop; the form and
+conversation handling live in `stelisjs/react`.
+
+Dynamic bots also save `newSessionPrompt` and `reopenedSessionPrompt` alongside their
+config. Both are editable text areas in the creation form. **Advanced options** contains
+the reopened-session prompt and `withinMs`, the session reopen window in milliseconds.
+The reopened command preview appears only while this section is expanded. Collapsing it
+keeps edited values. `withinMs` is saved with the bot; omitted values use the template's
+window, and `0` always starts a fresh session. It is separate from the history window in
+`session.getMessages({ withinMs })`. Template string prompts supply
+the initial text; templates without string prompts use short generic defaults in the form.
+API calls that omit these overrides retain the template's prompt callbacks.
+
+String prompts can insert resolved top-level state fields with `{{fieldName}}`, such as
+`{{recentMessages}}` or `{{pendingMessages}}`. Objects use JSON; the built-in message
+arrays use their compact JSON representation. Unknown placeholders remain literal text.
+An empty prompt is allowed. Stelis still appends its chat instructions.
+
+The creation screen has editable settings and prompts on the left, with available state
+variables and generated commands on the right. Commands refresh after edits and reference
+`{{newSessionPrompt}}` and `{{reopenedSessionPrompt}}` instead of repeating the full prompts.
+These display placeholders include Stelis chat instructions when a real session starts.
+`POST /api/bots/preview` accepts the same body as creation and returns
+`{ newSession, reopenSession, stateVariables, stateValues, cwd? }`; `reopenSession` is `null` when reopening
+is disabled. Preview resolves state using example messages and placeholder IDs, lists the
+state keys available across both session modes, and calls the real command builders with
+symbolic prompts. `stateValues` includes resolved display values and descriptions of
+session message sources. When a field exists in both modes, its displayed value comes
+from the fresh-session preview. Keep state loaders read-only: previews evaluate them
+before a bot exists. Preview never spawns a process or appends an event. Session-time state
+and IDs replace the examples when a real session starts.
 
 #### Bot sessions
 
@@ -891,8 +948,8 @@ Runs launched through a bot's `reopen` continue one conversation, and the dispat
 `reopen: true`, so the list shows them as a single session: the latest run.
 `terminalTaskId` can supply a task before its dispatch reaches the event stream;
 `onWatch` adds a shortcut to an app's own terminal viewer.
-`openChat` can override chat creation, and `allowNewChat={false}` hides the new
-chat action for an app that keeps one conversation. Controlled `open` and `draft`
+`openChat` can override how a bot's conversation is opened on its first message.
+Controlled `open` and `draft`
 props, with `onOpenChange` and `onDraftChange`, let app actions prepare a message.
 For a single bot, an app action that opens with a nonempty controlled draft goes
 directly to its conversation. The launcher always opens the bot list.

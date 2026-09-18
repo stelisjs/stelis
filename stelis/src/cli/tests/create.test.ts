@@ -160,6 +160,7 @@ describe("stelis create", () => {
       "handlers/ingredients.ts",
       "handlers/status.ts",
       "bots/bots.ts",
+      "bots/claude-template.ts",
       "ui/cookbook/App.tsx",
       "ui/cookbook/index.html",
       "ui/cookbook/i18n.ts",

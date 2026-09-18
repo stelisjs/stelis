@@ -5,6 +5,7 @@ import { addRecipe, editRecipe } from "./handlers/recipes.ts";
 import { pictureIngredients } from "./handlers/ingredients.ts";
 import { workflowStatus } from "./handlers/status.ts";
 import { cookbookBot } from "./bots/bots.ts";
+import { claudeTemplate } from "./bots/claude-template.ts";
 import { templateBot } from "./bots/template.ts";
 import { changeTemplate } from "./workflows/template.ts";
 import { changeLanguage, readCookbook, scanRecipe, updatePantry } from "./handlers/tools.ts";
@@ -26,6 +27,7 @@ export default {
   ],
   workflows: [changeTemplate],
   bots: [cookbookBot, templateBot],
+  dynamicBotTemplates: [claudeTemplate],
   mcp: {
     tools: [
       commands.WorkflowStatus,

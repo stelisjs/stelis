@@ -7,6 +7,52 @@ import "stelisjs/react/chat.css";
 
 const chatLabels = (copy: Copy) => ({
   bots: copy.bots,
+  newSessionPrompt: copy.newSessionPrompt,
+  reopenedSessionPrompt: copy.reopenedSessionPrompt,
+  advancedBotOptions: copy.advancedBotOptions,
+  reopenWithinMs: copy.reopenWithinMs,
+  reopenWithinMsHelp: copy.reopenWithinMsHelp,
+  invalidWithinMs: copy.invalidWithinMs,
+
+  botPromptHelp: copy.botPromptHelp,
+  botReference: copy.botReference,
+  stateVariables: copy.stateVariables,
+  stateVariablesHelp: copy.stateVariablesHelp,
+  pendingMessagesPreview: copy.pendingMessagesPreview,
+  recentMessagesPreview: copy.recentMessagesPreview,
+  historyPreview: copy.historyPreview,
+  noStateVariables: copy.noStateVariables,
+  commandPreview: copy.commandPreview,
+  commandPreviewHelp: copy.commandPreviewHelp,
+  commandPreviewFailed: copy.commandPreviewFailed,
+  updatingCommands: copy.updatingCommands,
+  newSessionCommand: copy.newSessionCommand,
+  reopenedSessionCommand: copy.reopenedSessionCommand,
+  noReopenCommand: copy.noReopenCommand,
+  commandDirectory: copy.commandDirectory,
+  botAvatar: copy.botAvatar,
+  editBot: copy.editBot,
+  editBotHelp: copy.editBotHelp,
+  saveBot: copy.saveBot,
+  savingBot: copy.savingBot,
+  editBotFailed: copy.editBotFailed,
+  botNameFixed: copy.botNameFixed,
+  newBot: copy.newBot,
+  createBot: copy.createBot,
+  creatingBot: copy.creatingBot,
+  cancelCreateBot: copy.cancelCreateBot,
+  botName: copy.botName,
+  botTemplate: copy.botTemplate,
+  botSettings: copy.botSettings,
+  createBotHelp: copy.createBotHelp,
+  optionalBotSetting: copy.optionalBotSetting,
+  botSettingJson: copy.botSettingJson,
+  invalidConfigJson: copy.invalidConfigJson,
+  checkBotSettings: copy.checkBotSettings,
+  botNameRequired: copy.botNameRequired,
+  createBotFailed: copy.createBotFailed,
+  botTemplatesFailed: copy.botTemplatesFailed,
+  retryBotTemplates: copy.retryBotTemplates,
   back: copy.backToBots,
   searchBots: copy.searchBots,
   noBots: copy.noBots,
@@ -14,7 +60,6 @@ const chatLabels = (copy: Copy) => ({
   loading: copy.loading,
   thinking: copy.thinking,
   idle: copy.ready,
-  newChat: copy.ready,
   close: copy.close,
   open: copy.bots,
   unread: copy.unread,
@@ -72,6 +117,7 @@ export function Chat({
     }));
   return (
     <ChatUI
+      dynamicBots
       bots={[
         {
           bot: BOT,
@@ -85,7 +131,6 @@ export function Chat({
           terminalTaskId: conversation.running.at(-1),
           sendError: copy.sendFailed,
           openChat: () => openBookChat(client.url),
-          allowNewChat: false,
           draft,
           onDraftChange,
           suggestions: recipeTitle
@@ -108,7 +153,6 @@ export function Chat({
           labels: chatLabels(dictionaries.en),
           sendError: dictionaries.en.sendFailed,
           openChat: () => openBookChat(client.url, templateBotConfig.name),
-          allowNewChat: false,
         },
       ]}
       labels={chatLabels(copy)}

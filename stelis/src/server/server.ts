@@ -693,6 +693,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
         name: bot.name,
         tools: bot.mcpTools.map((tool) => tool.name),
         connections: bot.connections.map((trigger) => trigger.name),
+        ...chats?.dynamicBotInstance(bot.name),
       })),
     });
   });
@@ -701,8 +702,18 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({ templates: chats?.dynamicBotTemplates() ?? [] });
   });
 
+  app.post("/api/bots/preview", async (req, res) => {
+    res.json(
+      await chatService().previewDynamicBot(req.body, `http://localhost:${req.socket.localPort}`),
+    );
+  });
+
   app.post("/api/bots", async (req, res) => {
     res.status(201).json(await chatService().createDynamicBot(req.body));
+  });
+
+  app.put("/api/bots/:bot", async (req, res) => {
+    res.json(await chatService().updateDynamicBot(req.params.bot, req.body));
   });
 
   app.post("/api/bots/:bot/chats", async (req, res) => {

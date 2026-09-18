@@ -156,9 +156,10 @@ buttons, then teach the assistant the new text field.
 - `handlers/tools.ts` handles cookbook reads, pantry updates and ingredient checks.
 - `bots/template.ts` includes ProgrammerBot's workflow recovery and question handling instructions.
 - `bots/config.ts` sets both bot names, Guesteau's chef avatar and ProgrammerBot's keyboard avatar. Names are shared with the UI and never translated.
-- `bots/bots.ts` declares Guesteau and the shared chat session command. Guesteau researches
+- `bots/bots.ts` declares Guesteau and its chat session commands. Guesteau researches
   and prepares recipes, asks questions, and calls commands to manage cookbook content.
 - `bots/template.ts` declares ProgrammerBot and coordinates source changes.
+- `bots/claude-template.ts` defines the dynamic Claude template independently, with its own state, prompts, commands and tools.
 - `ui/cookbook/` renders the book, pantry and chat from the same log.
 
 The template has no demo data, upload service, Discord connector, scheduled tasks,
@@ -186,3 +187,26 @@ the saved cookbook before retrying a change.
 `changeTemplate` remains a workflow because it runs a coding worker and verification
 steps. Its tool response returns a workflow ID. Use `WorkflowStatus` to read its recorded
 outcome and `stelis_get_task` to inspect its worker's status and completion contract.
+
+### Create another cookbook bot
+
+Open chat and choose **New bot** beside the bot list. Name the bot, select the Claude
+template, and choose its model and allowed tools. Edit the new-session prompt, which starts
+with short cookbook instructions. Expand **Advanced options** to edit the reopened-session
+prompt and `withinMs`. The default reopen window is 300000 milliseconds, or five minutes;
+set it to 0 to always start a new session. The reopened command is visible only while
+Advanced options is expanded. Keep `{{recentMessages}}` and
+`{{pendingMessages}}` in the prompts to include chat context, and `{{languageCode}}` for
+the saved language. The right pane lists available state variables and shows commands that
+update as settings change. Commands reference `{{newSessionPrompt}}` and
+`{{reopenedSessionPrompt}}` instead of repeating their contents. Session IDs are placeholders;
+no command runs during preview.
+
+**Create bot** saves the prompts and settings and opens its conversation. The bot uses
+the cookbook commands and session completion hook. Cookbook MCP commands remain available regardless of the
+optional tools selected in the form.
+
+`bots/claude-template.ts` exports `claudeTemplate`; `config.ts` registers it in
+`dynamicBotTemplates`. Creation records `stelis.DynamicBotCreated`, so bots and their
+chat history survive reloads and server restarts. The form and dynamic conversation
+handling belong to the shared `Chat` component, enabled with its `dynamicBots` prop.

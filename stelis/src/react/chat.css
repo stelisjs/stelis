@@ -52,6 +52,10 @@
   --stelis-chat-accent: #2563eb;
   --stelis-chat-focus: #93c5fd;
   --stelis-chat-unread: #e11d48;
+  --stelis-chat-command-background: var(--stelis-chat-surface);
+  --stelis-chat-command-border: var(--stelis-chat-border);
+  --stelis-chat-command-text: var(--stelis-chat-text);
+  --stelis-chat-command-prompt: #15803d;
   position: fixed;
   z-index: 10;
   inset: 0;
@@ -70,6 +74,10 @@
     14px/1.4 system-ui,
     sans-serif;
   box-shadow: 0 16px 64px rgb(0 0 0 / 18%);
+}
+.stelis-chat-panel :where(h1, h2, h3, h4, h5, h6, p, label, legend, small, strong, li) {
+  font-family: inherit;
+  letter-spacing: normal;
 }
 .stelis-chat-panel:not([open]) {
   display: none;
@@ -91,6 +99,7 @@
   border-right: 1px solid var(--stelis-chat-border);
 }
 .stelis-chat-workspace {
+  container: stelis-chat-workspace / inline-size;
   --stelis-chat-toolbar-height: 68px;
   min-width: 0;
   min-height: 0;
@@ -225,6 +234,93 @@
   height: 100%;
   border-radius: inherit;
   object-fit: cover;
+}
+.stelis-chat-bot-identity {
+  --stelis-chat-bot-control-height: 44px;
+  position: relative;
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.stelis-chat-bot-identity > input {
+  flex: 1;
+  min-width: 0;
+  height: var(--stelis-chat-bot-control-height);
+}
+.stelis-chat-avatar-picker {
+  flex: none;
+}
+.stelis-chat-avatar-trigger {
+  height: var(--stelis-chat-bot-control-height);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 12px;
+  background: var(--stelis-chat-surface);
+  color: var(--stelis-chat-muted);
+  cursor: pointer;
+}
+.stelis-chat-avatar-trigger img {
+  display: block;
+  width: calc(var(--stelis-chat-bot-control-height) - 10px);
+  height: calc(var(--stelis-chat-bot-control-height) - 10px);
+  border-radius: 50%;
+}
+.stelis-chat-avatar-trigger:hover,
+.stelis-chat-avatar-trigger[aria-expanded="true"] {
+  border-color: var(--stelis-chat-accent);
+}
+.stelis-chat-avatar-trigger:focus-visible {
+  outline: 2px solid var(--stelis-chat-accent);
+  outline-offset: 2px;
+}
+.stelis-chat-avatar-trigger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.stelis-chat-avatar-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  width: 328px;
+  max-width: 100%;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 12px;
+  background: var(--stelis-chat-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+}
+.stelis-chat-avatar-options button {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.stelis-chat-avatar-options img {
+  display: block;
+  width: 100%;
+  border-radius: 50%;
+}
+.stelis-chat-avatar-options [aria-selected="true"] {
+  outline: 2px solid var(--stelis-chat-accent);
+  outline-offset: 2px;
+}
+.stelis-chat-avatar-options [data-active="true"],
+.stelis-chat-avatar-options button:hover {
+  box-shadow: 0 0 0 4px var(--stelis-chat-focus);
 }
 .stelis-chat-header .stelis-chat-avatar {
   width: 36px;
@@ -799,4 +895,552 @@
   align-items: center;
   justify-content: center;
   padding: 4px 6px;
+}
+
+.stelis-chat-header .stelis-chat-new-bot {
+  padding: 6px 10px;
+  border-color: transparent;
+  color: var(--stelis-chat-accent);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.stelis-chat-discovery-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 16px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.stelis-chat-discovery-error p {
+  flex: 1;
+  margin: 0;
+}
+
+.stelis-chat-create-layout {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
+}
+.stelis-chat-create {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.stelis-chat-create-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 32px 32px;
+}
+.stelis-chat-create-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: min(100%, 560px);
+  margin: 0 auto;
+}
+.stelis-chat-create-fields:disabled {
+  opacity: 0.6;
+}
+.stelis-chat-create-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.stelis-chat-create-section + .stelis-chat-create-section {
+  padding-top: 24px;
+  border-top: 1px solid var(--stelis-chat-border);
+}
+.stelis-chat-create-section > h3 {
+  margin: 0;
+  color: var(--stelis-chat-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.stelis-chat-config-field > p,
+.stelis-chat-command-preview p {
+  margin: 0;
+  color: var(--stelis-chat-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.stelis-chat-config-field {
+  display: grid;
+  grid-template-columns: minmax(96px, 30%) minmax(0, 1fr);
+  align-items: start;
+  gap: 6px 16px;
+  min-width: 0;
+}
+.stelis-chat-config-field > label,
+.stelis-chat-config-label {
+  display: block;
+  padding-top: 10px;
+  color: var(--stelis-chat-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.stelis-chat-config-field small {
+  display: block;
+  margin: 0;
+  color: var(--stelis-chat-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.stelis-chat-bot-identity > input,
+.stelis-chat-config-field > input:not(.stelis-chat-config-toggle),
+.stelis-chat-config-field > textarea {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 8px;
+  background: var(--stelis-chat-surface);
+  color: var(--stelis-chat-text);
+  font: inherit;
+  line-height: 1.5;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.stelis-chat-config-field > textarea {
+  padding: 6px 8px;
+  font-size: 13px;
+  resize: vertical;
+  min-height: 72px;
+}
+.stelis-chat-config-field > .stelis-chat-config-json {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+.stelis-chat-bot-identity > input:hover,
+.stelis-chat-config-field > input:hover,
+.stelis-chat-config-field > textarea:hover {
+  border-color: #cbd5e1;
+}
+.stelis-chat-bot-identity > input:focus-visible,
+.stelis-chat-config-field > input:focus-visible,
+.stelis-chat-config-field > textarea:focus-visible {
+  outline: none;
+  border-color: var(--stelis-chat-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--stelis-chat-accent) 20%, transparent);
+}
+.stelis-chat-config-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stelis-chat-config-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 7px 10px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 999px;
+  background: var(--stelis-chat-surface);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+.stelis-chat-config-options label:hover {
+  border-color: #cbd5e1;
+}
+.stelis-chat-config-options label:has(input:checked) {
+  border-color: var(--stelis-chat-accent);
+  background: color-mix(in srgb, var(--stelis-chat-accent) 8%, var(--stelis-chat-surface));
+}
+.stelis-chat-config-options label:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--stelis-chat-accent) 20%, transparent);
+}
+.stelis-chat-config-options input,
+.stelis-chat-config-toggle input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--stelis-chat-accent);
+}
+.stelis-chat-config-field > .stelis-chat-config-toggle {
+  justify-self: start;
+  cursor: pointer;
+}
+.stelis-chat-config-error {
+  color: var(--stelis-chat-unread);
+  font-size: 12px;
+}
+
+.stelis-chat-create-compact {
+  gap: 12px;
+}
+.stelis-chat-create-compact > h3 {
+  margin-bottom: 2px;
+}
+.stelis-chat-config-field > .stelis-chat-config-toggle {
+  margin-top: 10px;
+}
+.stelis-chat-config-field > p,
+.stelis-chat-config-field > small {
+  grid-column: 2;
+}
+.stelis-chat-create-compact .stelis-chat-config-options {
+  gap: 6px;
+}
+.stelis-chat-create-compact .stelis-chat-config-options label {
+  padding: 4px 10px 4px 8px;
+  font-size: 12px;
+}
+.stelis-chat-create-compact .stelis-chat-config-options input {
+  width: 13px;
+  height: 13px;
+}
+.stelis-chat-config-field [aria-invalid="true"] {
+  border-color: var(--stelis-chat-unread);
+}
+
+.stelis-chat-create-actions {
+  grid-column: 1 / -1;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 32px;
+  border-top: 1px solid var(--stelis-chat-border);
+  background: var(--stelis-chat-surface);
+}
+.stelis-chat-create-actions > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.stelis-chat-create-actions button,
+.stelis-chat-discovery-error button {
+  padding: 8px 16px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 8px;
+  background: var(--stelis-chat-surface);
+  color: var(--stelis-chat-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.stelis-chat-create-actions button:hover:not(:disabled),
+.stelis-chat-discovery-error button:hover:not(:disabled) {
+  background: var(--stelis-chat-inset);
+}
+.stelis-chat-create-actions button[type="submit"] {
+  border-color: var(--stelis-chat-accent);
+  background: var(--stelis-chat-accent);
+  color: #fff;
+}
+.stelis-chat-create-actions button[type="submit"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--stelis-chat-accent) 88%, #000);
+}
+.stelis-chat-create-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stelis-chat-create-reference {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 28px 32px 32px;
+  border-left: 1px solid var(--stelis-chat-border);
+  background: var(--stelis-chat-inset);
+}
+.stelis-chat-command-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.stelis-chat-command-preview > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 18px;
+}
+.stelis-chat-preview-status {
+  color: var(--stelis-chat-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.stelis-chat-command-preview h3 {
+  margin: 0;
+  color: var(--stelis-chat-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.stelis-chat-command-preview h4 {
+  margin: 0 0 12px;
+  color: var(--stelis-chat-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.stelis-chat-command-preview p.stelis-chat-command-note {
+  margin-top: 16px;
+}
+.stelis-chat-command-preview pre {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--stelis-chat-command-border);
+  border-radius: 8px;
+  background: var(--stelis-chat-command-background);
+  color: var(--stelis-chat-command-text);
+  font:
+    12px/1.4 "SFMono-Regular",
+    Consolas,
+    "Liberation Mono",
+    Menlo,
+    monospace;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.stelis-chat-command-preview pre > code {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: inherit;
+}
+.stelis-chat-command-prompt {
+  flex: none;
+  color: var(--stelis-chat-command-prompt);
+  font-weight: 600;
+  user-select: none;
+}
+.stelis-chat-command-preview pre + h4 {
+  margin-top: 24px;
+}
+.stelis-chat-command-preview pre {
+  transition: opacity 160ms ease;
+}
+.stelis-chat-command-preview[aria-busy="true"] pre {
+  opacity: 0.55;
+}
+.stelis-chat-command-preview p code {
+  font: inherit;
+  font-family: ui-monospace, monospace;
+  color: var(--stelis-chat-text);
+}
+
+@media (max-width: 800px) {
+  .stelis-chat-sidebar:has(.stelis-chat-new-bot) {
+    grid-template-columns: minmax(160px, auto) minmax(0, 1fr);
+  }
+}
+@media (max-width: 580px) {
+  .stelis-chat-sidebar:has(.stelis-chat-new-bot) .stelis-chat-search {
+    padding-left: 0;
+  }
+}
+@container stelis-chat-workspace (max-width: 720px) {
+  .stelis-chat-create-layout {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .stelis-chat-create,
+  .stelis-chat-create-scroll,
+  .stelis-chat-create-reference {
+    flex: none;
+    overflow: visible;
+  }
+  .stelis-chat-create-scroll,
+  .stelis-chat-create-reference {
+    padding: 24px 20px;
+  }
+  .stelis-chat-create-actions {
+    padding: 12px 20px;
+  }
+  .stelis-chat-create-reference {
+    border-left: 0;
+    border-top: 1px solid var(--stelis-chat-border);
+  }
+}
+
+.stelis-chat-config-select {
+  position: relative;
+  min-width: 0;
+}
+.stelis-chat-config-select > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 8px;
+  background: var(--stelis-chat-surface);
+  color: var(--stelis-chat-text);
+  font: inherit;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+.stelis-chat-config-select > button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stelis-chat-config-select svg {
+  flex: none;
+}
+.stelis-chat-config-select > button:focus-visible {
+  outline: none;
+  border-color: var(--stelis-chat-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--stelis-chat-accent) 20%, transparent);
+}
+.stelis-chat-config-select > button:hover:not(:disabled) {
+  border-color: var(--stelis-chat-accent);
+}
+.stelis-chat-config-select > ul {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 8px;
+  background: var(--stelis-chat-surface);
+}
+.stelis-chat-config-select [role="option"] {
+  padding: 8px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.stelis-chat-config-select [data-active="true"] {
+  background: var(--stelis-chat-inset);
+}
+.stelis-chat-config-select [aria-selected="true"] {
+  color: var(--stelis-chat-accent);
+  font-weight: 600;
+}
+
+.stelis-chat-prompt-label {
+  padding-top: 6px;
+  color: var(--stelis-chat-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.stelis-chat-prompt-label > label {
+  display: block;
+}
+.stelis-chat-prompt-variables {
+  position: relative;
+}
+.stelis-chat-prompt-variables > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--stelis-chat-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: help;
+}
+.stelis-chat-prompt-variables > button:hover,
+.stelis-chat-prompt-variables > button:focus-visible {
+  color: var(--stelis-chat-text);
+}
+.stelis-chat-prompt-variables > button:focus-visible {
+  outline: 2px solid var(--stelis-chat-focus);
+  outline-offset: 2px;
+}
+.stelis-chat-prompt-variables-tooltip {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  left: 0;
+  width: min(300px, 75vw);
+  max-height: 280px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 8px;
+  background: var(--stelis-chat-surface);
+  color: var(--stelis-chat-text);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.stelis-chat-prompt-variables-tooltip p {
+  margin: 0 0 8px;
+  color: var(--stelis-chat-muted);
+}
+.stelis-chat-prompt-variables-tooltip ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.stelis-chat-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--stelis-chat-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.stelis-chat-advanced-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.stelis-chat-advanced-toggle:focus-visible {
+  outline: 2px solid var(--stelis-chat-focus);
+  outline-offset: 4px;
+}
+.stelis-chat-advanced-fields:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }

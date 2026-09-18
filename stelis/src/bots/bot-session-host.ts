@@ -33,7 +33,14 @@ export interface BotSessionLog {
   dispatched(
     session: {
       taskId: string;
-      input: { bot: string; chatId: string; command: string; cwd?: string; reopen?: true };
+      input: {
+        bot: string;
+        chatId: string;
+        command: string;
+        cwd?: string;
+        reopen?: true;
+        botSessionGeneration?: number;
+      };
     },
     lineage: DispatchMetadata,
   ): Promise<void>;
@@ -56,7 +63,10 @@ export interface BotSessionBoard {
 export interface BotSessionHostOptions {
   projectRoot: string;
   bots: readonly BotDef[];
-  botRegistry?: { get(name: string): BotDef | undefined };
+  botRegistry?: {
+    get(name: string): BotDef | undefined;
+    sessionGeneration?(name: string): number | undefined;
+  };
   chats: BotSessionChats;
   taskBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
@@ -95,6 +105,7 @@ interface Session {
   taskId: string;
   chatId: string;
   bot: BotDef;
+  botSessionGeneration?: number;
   terminal: PtyTerminal;
   health: SessionHealth;
   cwd: string;
@@ -115,6 +126,7 @@ interface ChatRuntime {
   // Successful run ids since the latest new conversation, oldest first.
   // Seeded from the board on first use, then extended as sessions are recorded.
   sessions?: string[];
+  botSessionGeneration?: number;
 }
 
 /**
@@ -363,7 +375,10 @@ export class BotSessionHost {
     return chat;
   }
 
-  #sessionsOf(chat: ChatRuntime): string[] {
+  #sessionsOf(chat: ChatRuntime, generation: number | undefined): string[] {
+    if (chat.sessions !== undefined && chat.botSessionGeneration !== generation) {
+      chat.sessions = [];
+    }
     if (chat.sessions === undefined) {
       chat.sessions = [];
       for (const task of this.#options.taskBoard.all()) {
@@ -371,9 +386,11 @@ export class BotSessionHost {
           continue;
         }
         if (task.input["reopen"] !== true) chat.sessions = [];
-        if (task.status === "succeeded") chat.sessions.push(task.taskId);
+        if (task.status === "succeeded" && task.input["botSessionGeneration"] === generation)
+          chat.sessions.push(task.taskId);
       }
     }
+    chat.botSessionGeneration = generation;
     return chat.sessions;
   }
 
@@ -404,6 +421,7 @@ export class BotSessionHost {
       taskId,
       chatId: chat.chatId,
       bot,
+      botSessionGeneration: this.#options.botRegistry?.sessionGeneration?.(bot.name),
       terminal: new PtyTerminal({ label: taskId, warn: this.#warn }),
       health: { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "running" },
       cwd:
@@ -440,7 +458,7 @@ export class BotSessionHost {
   async #execute(chat: ChatRuntime, session: Session, messages: ChatMessage[]): Promise<void> {
     const message = messages[messages.length - 1]!;
     const { bot, taskId, chatId } = session;
-    const sessions = this.#sessionsOf(chat);
+    const sessions = this.#sessionsOf(chat, session.botSessionGeneration);
     const now = Date.now();
     const history = [...(this.#options.chats.get(chatId)?.messages ?? [])];
     // Measure arrival times, so queued messages and slow preparation do not age
@@ -506,6 +524,9 @@ export class BotSessionHost {
           command,
           ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),
           ...(reopen ? { reopen: true as const } : {}),
+          ...(session.botSessionGeneration === undefined
+            ? {}
+            : { botSessionGeneration: session.botSessionGeneration }),
         },
       },
       lineage,

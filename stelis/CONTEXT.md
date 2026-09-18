@@ -235,6 +235,15 @@ directions is on the Log and the timeline shows it unchanged.
 A config-declared definition in `dynamicBotTemplates`, with a Zod schema for each
 configurable setting, session state, Prompts, shell commands, and Tools. Creating a
 named Bot from a template validates its settings and records `stelis.DynamicBotCreated`.
+Each instance stores an avatar ID, randomly assigned at creation when omitted. Editing
+an instance records `stelis.DynamicBotUpdated`; its name and existing Chats stay the same.
+The host replays creation and update Events to restore the latest settings.
+Updates require the version the editor loaded, so stale saves cannot overwrite later edits.
+Changing the template invalidates session reuse, including after a restart. Each Run
+records the template generation it started with; edits within one template keep that generation.
+Each instance can override the new-session and reopened-session Prompts with text that
+interpolates resolved state fields. Command previews use the session builders with example
+Chat data, without spawning a process or recording an Event.
 The host rebuilds these Bots from the Log at startup. Templates have no Connections;
 their instances receive messages through the Chat API.
 _Avoid_: conversation, thread

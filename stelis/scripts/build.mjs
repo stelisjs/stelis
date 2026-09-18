@@ -2,7 +2,7 @@
 // Prunes after emitting instead of clearing `dist` first: the integration suite
 // spawns the CLI from `dist` while a pack may be rebuilding it.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 
@@ -17,6 +17,15 @@ tsc(["-p", "stelis/tsconfig.dashboard.json"]);
 const chatCss = join(root, "stelis/dist/react/chat.css");
 copyFileSync(join(root, "stelis/src/react/chat.css"), chatCss);
 emitted.add(chatCss);
+const avatarSource = join(root, "stelis/src/react/avatars");
+const avatarOutput = join(root, "stelis/dist/react/avatars");
+mkdirSync(avatarOutput, { recursive: true });
+for (const file of readdirSync(avatarSource)) {
+  if (!file.endsWith(".svg")) continue;
+  const destination = join(avatarOutput, file);
+  copyFileSync(join(avatarSource, file), destination);
+  emitted.add(destination);
+}
 prune(join(root, "stelis/dist"));
 
 function tsc(args) {

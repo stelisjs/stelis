@@ -180,8 +180,22 @@ export class ChatService {
     return this.#botRegistry?.all() ?? [...this.#bots.values()];
   }
 
-  dynamicBotTemplates(): { name: string; configurable: Record<string, unknown> }[] {
+  dynamicBotTemplates() {
     return this.#botRegistry?.templates() ?? [];
+  }
+
+  dynamicBotInstance(name: string) {
+    return this.#botRegistry?.instance(name);
+  }
+
+  async updateDynamicBot(name: string, input: unknown): Promise<DynamicBotInstance> {
+    if (!this.#botRegistry)
+      throw new DynamicBotError(
+        404,
+        "unknown_dynamic_bot",
+        `Dynamic bot "${name}" does not exist.`,
+      );
+    return this.#botRegistry.update(name, input);
   }
 
   async createDynamicBot(input: unknown): Promise<DynamicBotInstance> {
@@ -193,6 +207,16 @@ export class ChatService {
       );
     }
     return this.#botRegistry.create(input);
+  }
+
+  async previewDynamicBot(input: unknown, stelisUrl: string) {
+    if (!this.#botRegistry)
+      throw new DynamicBotError(
+        404,
+        "unknown_bot_template",
+        "This server has no dynamic bot templates.",
+      );
+    return this.#botRegistry.preview(input, stelisUrl);
   }
 
   #bot(name: string): BotDef | undefined {

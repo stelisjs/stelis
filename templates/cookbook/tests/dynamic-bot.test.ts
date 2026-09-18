@@ -1,0 +1,61 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { instantiateDynamicBot, type BotSessionContext } from "stelisjs";
+import config from "../config.ts";
+import { claudeTemplate } from "../bots/claude-template.ts";
+import { botCommand, messageQuery } from "./bot-command.ts";
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("the registered template applies chosen settings to fresh and reopened cookbook sessions", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ event: null })),
+  );
+  expect(config.dynamicBotTemplates).toContain(claudeTemplate);
+  const bot = instantiateDynamicBot(claudeTemplate, "My chef", {
+    model: "claude-opus-5",
+    allowedTools: ["Read", "ReadCookbook"],
+  });
+  expect(bot.mcpTools.map((tool) => tool.name)).toEqual([
+    "WorkflowStatus",
+    "ReadCookbook",
+    "AddRecipe",
+    "EditRecipe",
+    "UpdatePantry",
+    "ScanRecipe",
+    "PictureIngredients",
+  ]);
+  const message = {
+    chatId: "chat",
+    messageId: "message",
+    from: "user" as const,
+    content: "Help with soup",
+    at: new Date().toISOString(),
+  };
+  const session: BotSessionContext = {
+    chatId: "chat",
+    taskId: "run",
+    botName: bot.name,
+    stelisUrl: "http://localhost:1234",
+    message,
+    sessions: [],
+    history: async () => [message],
+    getPendingMessages: vi.fn(messageQuery([message])),
+    getMessages: vi.fn(messageQuery([message])),
+  };
+  const fresh = await botCommand(bot, session);
+  expect(fresh).toContain("--model claude-opus-5");
+  expect(fresh).toContain(
+    "--allowedTools Read,mcp__stelis__ReadCookbook,mcp__stelis__stelis_get_task,mcp__stelis__stelis_say,mcp__stelis__stelis_chat_history",
+  );
+  expect(fresh).toContain("Manage recipes and pantry stock");
+  expect(fresh).toContain(".claude/bot-hooks.json");
+  expect(fresh).toContain("Reply in en.");
+  expect(fresh).toContain("Help with soup");
+  expect(session.getPendingMessages).toHaveBeenCalledOnce();
+  expect(session.getMessages).toHaveBeenCalledExactlyOnceWith({ withinMs: 5 * 60_000 });
+  const reopened = await botCommand(bot, { ...session, sessions: ["run"] });
+  expect(reopened).toContain("--resume run");
+  expect(reopened).toContain("--model claude-opus-5");
+  expect(reopened).toContain("Help with soup");
+});
