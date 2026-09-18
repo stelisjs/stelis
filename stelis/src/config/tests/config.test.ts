@@ -28,6 +28,7 @@ describe("loadConfig", () => {
   test("defaults missing tasks and workflows", async () => {
     const loaded = await loadConfig(fixture("defaults"));
 
+    expect(loaded.config.seedData).toEqual([]);
     expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.workflows).toEqual([]);
     expect(loaded.config.connectors).toEqual([]);
@@ -35,6 +36,12 @@ describe("loadConfig", () => {
     expect(loaded.config.mcp).toEqual({ tools: [] });
     expect(loaded.config.crons).toEqual({});
     expect(loaded.config.port).toBe(DEFAULT_PORT);
+  });
+
+  test("rejects initial events that are not a list", async () => {
+    await expect(loadConfig(fixture("invalid-seed-data"))).rejects.toThrow(
+      '"seedData" must be a list of events',
+    );
   });
 
   test("registers a connector trigger once without resolving credentials", async () => {

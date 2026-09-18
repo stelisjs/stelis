@@ -6,8 +6,7 @@ import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, test, vi } from "vitest";
 import type { BotSessionContext } from "stelisjs";
-import { cookbookBot } from "../bots/bots.ts";
-import { templateBot } from "../bots/template.ts";
+import { cookbookBot } from "./seeded-bot.ts";
 
 const run = promisify(execFile);
 const CHAT_HISTORY_WINDOW_MS = 5 * 60 * 1000;
@@ -16,7 +15,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test.each([cookbookBot, templateBot])(
+test.each([cookbookBot])(
   "$name recovers from a first launch without a Claude session and continues on later turns",
   async (bot) => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-09-13T00:01:00Z"));
@@ -88,14 +87,10 @@ console.log(JSON.stringify(args));
       expect(prompt).toContain(firstMessage.content);
       expect(prompt.split(retry.content)).toHaveLength(2);
       expect(prompt).not.toContain(queued.content);
-      if (bot === cookbookBot) {
-        expect(second[second.indexOf("--allowedTools") + 1]).toContain("WebSearch,WebFetch");
-        expect(prompt).toContain("expectedRevision");
-        expect(prompt).toContain("ask in chat, end the turn");
-        expect(prompt).not.toContain("Call WorkflowStatus at the start of each turn");
-      } else {
-        expect(prompt).toContain("Ask the human directly in chat");
-      }
+      expect(second[second.indexOf("--allowedTools") + 1]).toContain("WebSearch,WebFetch");
+      expect(prompt).toContain("expectedRevision");
+      expect(prompt).toContain("ask in chat, end the turn");
+      expect(prompt).not.toContain("Call WorkflowStatus at the start of each turn");
 
       const reply = {
         ...firstMessage,
@@ -113,23 +108,17 @@ console.log(JSON.stringify(args));
         getMessages: messageQuery([answer], [firstMessage, retry, reply]),
         getPendingMessages: messageQuery([answer]),
       });
-      if (bot.reopenSession) {
-        // Guesteau resumes the conversation that succeeded and sends only what is new.
-        expect(third[third.indexOf("--resume") + 1]).toBe("second");
-        expect(third.at(-1)).not.toContain("run third");
-        expect(third.at(-1)).toContain(answer.content);
-        expect(third.at(-1)).not.toContain(reply.content);
-      } else {
-        expect(third[third.indexOf("--session-id") + 1]).toBe("third");
-        expect(third.at(-1)).toContain(reply.content);
-      }
+      expect(third[third.indexOf("--resume") + 1]).toBe("second");
+      expect(third.at(-1)).not.toContain("run third");
+      expect(third.at(-1)).toContain(answer.content);
+      expect(third.at(-1)).not.toContain(reply.content);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
   },
 );
 
-test.each([cookbookBot, templateBot])(
+test.each([cookbookBot])(
   "$name inlines only recent history and explains how to read older messages",
   async (bot) => {
     const now = Date.parse("2026-09-15T12:00:00Z");
@@ -185,11 +174,7 @@ test.each([cookbookBot, templateBot])(
     expect(command).toContain('"messageId":"boundary context"');
 
     expect(session.getMessages).toHaveBeenCalledWith({ withinMs: CHAT_HISTORY_WINDOW_MS });
-    if (bot === cookbookBot) {
-      expect(session.getPendingMessages).toHaveBeenCalledWith();
-    } else {
-      expect(session.getPendingMessages).not.toHaveBeenCalled();
-    }
+    expect(session.getPendingMessages).toHaveBeenCalledWith();
     expect(session.getMessages).toHaveBeenCalledTimes(1);
     session.getMessages = messageQuery([delayedRequest, request]);
     const withoutRecent = await botCommand(bot, session);

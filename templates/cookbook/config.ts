@@ -4,16 +4,15 @@ import * as commands from "./commands/commands.ts";
 import { addRecipe, editRecipe } from "./handlers/recipes.ts";
 import { pictureIngredients } from "./handlers/ingredients.ts";
 import { workflowStatus } from "./handlers/status.ts";
-import { cookbookBot } from "./bots/bots.ts";
+import { seedData } from "./seedData.ts";
 import { claudeTemplate } from "./bots/claude-template.ts";
-import { templateBot } from "./bots/template.ts";
-import { changeTemplate } from "./workflows/template.ts";
 import { changeLanguage, readCookbook, scanRecipe, updatePantry } from "./handlers/tools.ts";
 
 export default {
   port: 1234,
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events,
+  seedData,
   commands,
   handlers: [
     changeLanguage,
@@ -25,8 +24,6 @@ export default {
     updatePantry,
     pictureIngredients,
   ],
-  workflows: [changeTemplate],
-  bots: [cookbookBot, templateBot],
   dynamicBotTemplates: [claudeTemplate],
   mcp: {
     tools: [
@@ -37,7 +34,6 @@ export default {
       commands.UpdatePantry,
       commands.ScanRecipe,
       commands.PictureIngredients,
-      changeTemplate,
     ],
   },
   emitFromUi: false,

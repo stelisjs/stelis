@@ -18,14 +18,7 @@ interface Activity {
   result?: Record<string, unknown>;
 }
 const isCookbookWorkflow = (name: string) =>
-  [
-    "addRecipe",
-    "editRecipe",
-    "scanRecipe",
-    "updatePantry",
-    "changeTemplate",
-    "pictureIngredients",
-  ].includes(name);
+  ["addRecipe", "editRecipe", "scanRecipe", "updatePantry", "pictureIngredients"].includes(name);
 
 // The log cannot distinguish a live instance from one abandoned by a restart,
 // so an instance without an outcome is "unfinished".

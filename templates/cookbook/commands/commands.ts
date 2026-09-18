@@ -13,10 +13,6 @@ export const EditRecipe = command(
   }),
 );
 export const WorkflowStatus = command("WorkflowStatus", z.object({}));
-export const ChangeTemplate = command(
-  "ChangeTemplate",
-  z.object({ request: z.string().trim().min(1) }),
-);
 export const UpdatePantry = command(
   "UpdatePantry",
   z.object({

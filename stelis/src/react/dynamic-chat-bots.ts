@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { requestJson } from "../client/http.js";
-import { foldChat, type ChatMap } from "../bots/chat-board.js";
 import {
+  ChatMessageReceived,
+  ChatMessageSent,
   ChatOpened,
   DynamicBotCreated,
   DynamicBotUpdated,
@@ -10,7 +11,7 @@ import {
   TaskSucceeded,
 } from "../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
-import type { ChatBot } from "./chat.js";
+import type { ChatBot, ChatEntry } from "./chat.js";
 import { useStelisClient } from "./provider.js";
 import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
 import { defaultBotAvatar } from "../bots/bot-avatars.js";
@@ -65,7 +66,8 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     setCatchingUp(true);
     if (!enabled) return;
     let folded = 0;
-    let chats: ChatMap = new Map();
+    // Keep system notices and messages together in log order, including on replay.
+    const chats = new Map<string, ChatEntry[]>();
     const ids = new Set<string>();
     const latest = new Map<string, string>();
     const running = new Map<string, string>();
@@ -89,14 +91,38 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
           );
           added = true;
         }
-        chats = foldChat(chats, event);
-        if (ChatOpened.is(event) && event.payload.channel.kind === "api") {
-          latest.set(event.payload.bot, event.payload.chatId);
+        if (ChatOpened.is(event)) {
+          const { chatId, bot, channel } = event.payload;
+          if (!chats.has(chatId)) chats.set(chatId, []);
+          if (channel.kind === "api") latest.set(bot, chatId);
+        }
+        if (ChatMessageReceived.is(event) || ChatMessageSent.is(event)) {
+          const { chatId, messageId, content } = event.payload;
+          const entries = chats.get(chatId);
+          if (entries)
+            chats.set(chatId, [
+              ...entries,
+              {
+                id: messageId,
+                from: ChatMessageReceived.is(event) ? "user" : "bot",
+                text: content,
+              },
+            ]);
         }
         if (TaskDispatched.is(event) && event.payload.taskType === BOT_SESSION_TASK_TYPE) {
           running.set(event.payload.taskId, String(event.payload.input.chatId));
         }
-        if (TaskSucceeded.is(event) || TaskFailed.is(event)) running.delete(event.payload.taskId);
+        if (TaskSucceeded.is(event) || TaskFailed.is(event)) {
+          const chatId = running.get(event.payload.taskId);
+          const entries = chatId === undefined ? undefined : chats.get(chatId);
+          if (TaskFailed.is(event) && chatId !== undefined && entries) {
+            chats.set(chatId, [
+              ...entries,
+              { id: event.id, from: "system", text: "", status: "failed" },
+            ]);
+          }
+          running.delete(event.payload.taskId);
+        }
       }
       setProjected(
         [...ids].map((id) => {
@@ -105,11 +131,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
           return {
             bot: id,
             chatId,
-            entries: (chatId ? (chats.get(chatId)?.messages ?? []) : []).map((message) => ({
-              id: message.messageId,
-              from: message.from,
-              text: message.content,
-            })),
+            entries: chatId ? (chats.get(chatId) ?? []) : [],
             catchingUp,
             thinking: active.length > 0,
             terminalTaskId: active.at(-1),

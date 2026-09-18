@@ -159,12 +159,14 @@ function pushRowParams(params: unknown[], row: NewEventRow): string {
 
 export class EventStore {
   readonly #pool: Pool;
+  #queryable: Pick<Pool, "query">;
   readonly #schema: string;
   readonly #batchSize: number;
   readonly #table: string;
 
   constructor(pool: Pool, options: EventStoreOptions = {}) {
     this.#pool = pool;
+    this.#queryable = pool;
     this.#schema = options.schema ?? "public";
     this.#batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
     assertSafeIdentifier(this.#schema);
@@ -173,8 +175,8 @@ export class EventStore {
   }
 
   async ensureSchema(): Promise<void> {
-    await this.#pool.query(`create schema if not exists "${this.#schema}"`);
-    await this.#pool.query(`
+    await this.#queryable.query(`create schema if not exists "${this.#schema}"`);
+    await this.#queryable.query(`
       create table if not exists ${this.#table} (
         global_position bigserial primary key,
         stream_id text not null default '$all',
@@ -187,19 +189,43 @@ export class EventStore {
         unique (stream_id, version)
       )
     `);
-    await this.#pool.query(
+    await this.#queryable.query(
       `alter table ${this.#table} add column if not exists kind text not null default 'event'`,
     );
-    await this.#pool.query(
+    await this.#queryable.query(
       `create index if not exists events_type_position_idx
        on ${this.#table} (type, global_position) where kind = 'event'`,
     );
   }
 
+  async seedIfEmpty(seed: (store: EventStore) => Promise<void>): Promise<void> {
+    const client = await this.#pool.connect();
+    try {
+      await client.query("begin");
+      // Block appends until the emptiness check and all initial writes commit together.
+      await client.query(`lock table ${this.#table} in share row exclusive mode`);
+      const existing = await client.query(`select 1 from ${this.#table} limit 1`);
+      if (existing.rows.length === 0) {
+        const store = new EventStore(this.#pool, {
+          schema: this.#schema,
+          batchSize: this.#batchSize,
+        });
+        store.#queryable = client;
+        await seed(store);
+      }
+      await client.query("commit");
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   // The event with the greatest log position for this type, across all streams.
   // Commands are excluded, even when they share the type's name.
   async readLast(type: string): Promise<StoredEventRow | undefined> {
-    const result = await this.#pool.query<DatabaseEventRow>(
+    const result = await this.#queryable.query<DatabaseEventRow>(
       `select global_position, stream_id, version, kind, type, payload, metadata, created_at
        from ${this.#table}
        where type = $1 and kind = 'event'
@@ -241,7 +267,7 @@ export class EventStore {
 
     // A single statement is its own transaction, so the whole batch lands or
     // none of it does without an explicit begin/commit.
-    const result = await this.#pool.query<{ global_position: string }>(
+    const result = await this.#queryable.query<{ global_position: string }>(
       `insert into ${this.#table} (kind, type, payload, metadata)
        values ${values.join(", ")}
        returning global_position`,
@@ -296,7 +322,7 @@ export class EventStore {
         returning global_position, version`;
 
       try {
-        const result = await this.#pool.query<{
+        const result = await this.#queryable.query<{
           global_position: string;
           version: string;
         }>(sql, params);
@@ -305,7 +331,7 @@ export class EventStore {
           throw new ConcurrencyError(
             streamId,
             expectedVersion,
-            await this.#streamVersion(this.#pool, streamId),
+            await this.#streamVersion(this.#queryable, streamId),
           );
         }
 
@@ -330,7 +356,7 @@ export class EventStore {
           throw new ConcurrencyError(
             streamId,
             expectedVersion,
-            await this.#streamVersion(this.#pool, streamId),
+            await this.#streamVersion(this.#queryable, streamId),
           );
         }
         throw err;
@@ -386,7 +412,7 @@ export class EventStore {
       }
       params.push(batchSize);
 
-      const result = await this.#pool.query<DatabaseEventRow>(
+      const result = await this.#queryable.query<DatabaseEventRow>(
         `select global_position, stream_id, version, kind, type, payload, metadata, created_at
          from ${this.#table}
          where global_position > $1${filter}

@@ -40,6 +40,7 @@ import { BotSessionHost } from "../bots/bot-session-host.js";
 import { ChatBoard } from "../bots/chat-board.js";
 import { ChatService } from "../bots/chat-service.js";
 import { DynamicBotRegistry } from "../bots/dynamic-bot-registry.js";
+import { seedProject } from "./seed.js";
 import { CliError } from "./shared.js";
 import { reason } from "../client/http.js";
 
@@ -94,6 +95,13 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     // key shadow a system definition, since those keys are arbitrary while the
     // `stelis.` prefix a system event's *name* carries is closed to projects.
     const events: EventRegistry = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
+    if (config.seedData.length > 0) {
+      await seedProject({
+        store,
+        events,
+        seedData: config.seedData,
+      });
+    }
     const log = new EventLog({ store, registry: events, commands });
 
     const taskBoard = new TaskBoard({ log, warn });

@@ -56,6 +56,49 @@ interface text, defaults to English, and saves language changes as events.
 Bot sessions require an installed, authenticated Claude CLI. See the
 [template README](templates/cookbook/README.md) for setup and examples.
 
+## Seed data
+
+Set `seedData` to a list of events to insert when `stelis start` finds an empty event store:
+
+```ts
+// seedData.ts
+import { DynamicBotCreated } from "stelisjs";
+import { LanguageChanged } from "./events/events.ts";
+
+export const seedData = [
+  LanguageChanged.create({ language: "en" }),
+  {
+    ...DynamicBotCreated.create({
+      id: "cookbook",
+      name: "Guesteau",
+      template: "claude",
+      config: { model: "claude-sonnet-5" },
+      avatar: "orbit",
+      newSessionPrompt: "Manage recipes and pantry stock. Reply in {{languageCode}}.",
+    }),
+    streamId: "dynamic-bot:cookbook",
+  },
+];
+
+// config.ts
+import { seedData } from "./seedData.ts";
+// Add `seedData` to the exported config, and register its events and bot templates.
+```
+
+Each entry is an ordinary `{ type, payload }` event, optionally with a `streamId`.
+Event definitions' `.create()` methods construct these entries, or you can write them
+as objects. Dynamic bot events use `dynamic-bot:<id>` so later edits use the same
+versioned stream.
+
+Stelis validates event payloads and inserts the list in order, in one transaction,
+before the API and participants start. A failure rolls back the entire list and stops
+startup. Concurrent starts cannot insert the list twice. Events have origin `seedData`
+and are replayed as history without triggering handlers or workflows.
+
+Any existing event or command skips the list. Restarts preserve saved bot edits;
+changing `seedData.ts` does not update an existing store. Omitting `seedData` or using `[]`
+adds no events.
+
 ## The two-verb contract
 
 Every participant does the same two things: fold the log into state, send commands. A
@@ -714,8 +757,11 @@ the Chat API. Static bots and templates can be registered together.
 The shared React chat can discover and create these bots:
 
 ```tsx
-<Chat bots={projectBots} dynamicBots />
+<Chat dynamicBots />
 ```
+
+Pass `suggestions` to offer app-specific draft messages for the saved bots.
+Use `bots` only when supplying chat props for statically configured bots.
 
 `dynamicBots` adds a **New bot** action when templates are available. The form shows
 the randomly selected avatar and lets the user choose from all 36 portraits, including simple portraits with plain clothing.

@@ -13,6 +13,8 @@ export interface ChatEntry {
   id: string;
   from: "user" | "bot" | "system";
   text: string;
+  /** Localized system notice, rendered using the corresponding chat label. */
+  status?: "failed";
 }
 
 export interface ChatLabels {
@@ -65,6 +67,7 @@ export interface ChatLabels {
   loading: string;
   thinking: string;
   idle: string;
+  failed: string;
   terminal: string;
   closeTerminal: string;
   session: string;
@@ -161,6 +164,7 @@ const defaultLabels: ChatLabels = {
   loading: "loading…",
   thinking: "thinking…",
   idle: "idle",
+  failed: "The bot could not finish. Send a message to try again.",
   terminal: "terminal",
   close: "close chat",
   open: "open chat",
@@ -231,17 +235,21 @@ export interface ChatBot {
 export interface ChatWidgetProps {
   /** Discover saved dynamic bots and offer creation from the server's templates. */
   dynamicBots?: boolean;
+  suggestions?: ChatBot["suggestions"];
+  emptyMessage?: string;
+  sendError?: string;
   open?: boolean;
   onOpenChange?(open: boolean): void;
   labels?: Partial<ChatLabels>;
 }
 
-/** Pass one bot's props directly, or supply a list with independent conversations. */
-export type ChatProps = ChatWidgetProps & (ChatBot | { bots: readonly ChatBot[] });
+/** Discover saved bots with dynamicBots, or supply props for one or more bots. */
+export type ChatProps = ChatWidgetProps &
+  (ChatBot | { bots: readonly ChatBot[] } | { dynamicBots: true });
 
 /** Modal bot list, chat, and session UI. Import `stelisjs/react/chat.css` alongside it. */
 export function Chat(props: ChatProps) {
-  const configuredBots = "bots" in props ? props.bots : [props];
+  const configuredBots = "bots" in props ? props.bots : "bot" in props ? [props] : [];
   const labels = { ...defaultLabels, ...props.labels };
   const [localOpen, setLocalOpen] = useState(false);
   const open = props.open ?? localOpen;
@@ -282,7 +290,7 @@ export function Chat(props: ChatProps) {
     }
   }, [open]);
   // App actions such as "edit this recipe" open their prepared message directly.
-  const preparedBot = "bots" in props || !props.draft?.trim() ? undefined : props;
+  const preparedBot = "bot" in props && props.draft?.trim() ? props : undefined;
   const preparedName = preparedBot?.bot;
   const preparedDraft = preparedBot?.draft;
   useEffect(() => {
@@ -374,6 +382,9 @@ export function Chat(props: ChatProps) {
               <BotChat
                 key={bot.bot}
                 {...bot}
+                suggestions={bot.suggestions ?? props.suggestions}
+                emptyMessage={bot.emptyMessage ?? props.emptyMessage}
+                sendError={bot.sendError ?? props.sendError}
                 labels={{ ...props.labels, ...bot.labels }}
                 visible={open && active?.bot === bot.bot}
                 showRow={matches(bot)}
@@ -522,6 +533,8 @@ function BotChat({
 }: BotChatProps) {
   const client = useStelisClient();
   const labels = { ...defaultLabels, ...overrides };
+  const entryText = (entry?: ChatEntry) =>
+    entry?.status === "failed" ? labels.failed : entry?.text;
   const [localDraft, setLocalDraft] = useState("");
   const draft = controlledDraft ?? localDraft;
   const setDraft = (value: string) => {
@@ -644,7 +657,7 @@ function BotChat({
       <span className="stelis-chat-bot-summary">
         <strong>{title}</strong>
         <span className={thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"}>
-          {activity ?? (entries.at(-1)?.text || emptyMessage)}
+          {activity ?? (entryText(entries.at(-1)) || emptyMessage)}
         </span>
       </span>
       {unread > 0 ? (
@@ -734,7 +747,9 @@ function BotChat({
               {entries.map((entry) =>
                 queued.has(entry.id) ? (
                   <div key={entry.id} className="stelis-chat-queued">
-                    <div className={`stelis-chat-bubble ${entry.from} queued`}>{entry.text}</div>
+                    <div className={`stelis-chat-bubble ${entry.from} queued`}>
+                      {entryText(entry)}
+                    </div>
                     <small>
                       {labels.queued}
                       {entry.id === firstQueued ? (
@@ -746,7 +761,7 @@ function BotChat({
                   </div>
                 ) : (
                   <div key={entry.id} className={`stelis-chat-bubble ${entry.from}`}>
-                    {entry.text}
+                    {entryText(entry)}
                   </div>
                 ),
               )}

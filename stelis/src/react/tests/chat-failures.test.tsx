@@ -1,0 +1,132 @@
+// @vitest-environment happy-dom
+import { Storage } from "happy-dom";
+import { act, useState } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
+import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
+import { BOT_SESSION_TASK_TYPE } from "../../stelisTasks.js";
+import { Chat, StelisProvider } from "../index.js";
+
+let mounted: Mounted | undefined;
+const bot = { id: "chef", name: "Chef", template: "claude", config: {}, version: 1 };
+const failureMessage = "The bot could not finish. Send a message to try again.";
+beforeEach(() => {
+  MockEventSource.install();
+  vi.stubGlobal("localStorage", new Storage());
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      Response.json(
+        url.endsWith("/api/bots")
+          ? { bots: [bot] }
+          : url.endsWith("/api/dynamic-bot-templates")
+            ? { templates: [] }
+            : url.endsWith("/api/runs")
+              ? { runs: [] }
+              : { status: "idle", queuedMessageIds: [] },
+      ),
+    ),
+  );
+});
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = undefined;
+  vi.unstubAllGlobals();
+});
+
+test.each([false, true])("keeps failed sessions in message order, replay: %s", async (replay) => {
+  const history = [
+    envelope(1, "stelis.DynamicBotCreated", bot),
+    envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id, channel: { kind: "api" } }),
+    envelope(3, "stelis.ChatMessageReceived", {
+      chatId: "book",
+      messageId: "request",
+      content: "Add soup",
+    }),
+    envelope(4, "stelis.TaskDispatched", {
+      taskId: "failed-run",
+      taskType: BOT_SESSION_TASK_TYPE,
+      input: { chatId: "book" },
+    }),
+  ];
+  const failure = envelope(5, "stelis.TaskFailed", {
+    taskId: "failed-run",
+    data: { reason: "Claude unavailable" },
+  });
+  const later = [
+    envelope(6, "stelis.ChatMessageReceived", {
+      chatId: "book",
+      messageId: "retry",
+      content: "Try again",
+    }),
+    envelope(7, "stelis.TaskDispatched", {
+      taskId: "success",
+      taskType: BOT_SESSION_TASK_TYPE,
+      input: { chatId: "book" },
+    }),
+    envelope(8, "stelis.ChatMessageSent", {
+      chatId: "book",
+      messageId: "reply",
+      content: "Soup saved",
+    }),
+    envelope(9, "stelis.TaskSucceeded", { taskId: "success", data: {} }),
+    envelope(10, "stelis.ChatOpened", {
+      chatId: "another-chat",
+      bot: "another-bot",
+      channel: { kind: "api" },
+    }),
+    envelope(11, "stelis.TaskDispatched", {
+      taskId: "other-chat",
+      taskType: BOT_SESSION_TASK_TYPE,
+      input: { chatId: "another-chat" },
+    }),
+    envelope(12, "stelis.TaskFailed", { taskId: "other-chat", data: {} }),
+    {
+      ...envelope(13, "stelis.TaskDispatched", {
+        taskId: "workflow-step",
+        taskType: "stelis.workflow.step",
+        input: { chatId: "book" },
+      }),
+      correlationId: "book",
+    },
+    {
+      ...envelope(14, "stelis.TaskFailed", { taskId: "workflow-step", data: {} }),
+      correlationId: "book",
+    },
+  ];
+  let translate!: (text: string) => void;
+  function App() {
+    const [failed, setFailed] = useState<string>();
+    translate = setFailed;
+    return (
+      <StelisProvider url="http://stelis.test">
+        <Chat dynamicBots open labels={failed ? { failed } : undefined} />
+      </StelisProvider>
+    );
+  }
+  mounted = await mount(<App />);
+  await act(async () => {
+    MockEventSource.last.deliver(...history, ...(replay ? [failure, ...later] : []));
+    MockEventSource.last.caughtUp();
+  });
+  await settle();
+  await click(document.querySelector(".stelis-chat-bot-row"));
+  if (!replay) {
+    expect(document.querySelector(".stelis-chat-typing")).not.toBeNull();
+    await act(async () => MockEventSource.last.deliver(failure));
+    await settle();
+    expect(document.querySelector(".stelis-chat-preview")?.textContent).toBe(failureMessage);
+    expect(document.querySelector(".stelis-chat-typing")).toBeNull();
+    await act(async () => MockEventSource.last.deliver(failure, ...later));
+    await settle();
+  }
+  const bubbles = () =>
+    [...document.querySelectorAll('[role="log"] .stelis-chat-bubble')].map(
+      (entry) => entry.textContent,
+    );
+  expect(bubbles()).toEqual(["Add soup", failureMessage, "Try again", "Soup saved"]);
+  expect(document.querySelectorAll('[role="log"] .system')).toHaveLength(1);
+  const translated = "Bot nije uspio dovršiti zadatak. Pošaljite poruku za ponovni pokušaj.";
+  await act(async () => translate(translated));
+  expect(bubbles()).toEqual(["Add soup", translated, "Try again", "Soup saved"]);
+});

@@ -5,7 +5,12 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
-import { buildEventRegistry, type EventDef, type EventRegistry } from "../event-store/event.js";
+import {
+  buildEventRegistry,
+  type EventDef,
+  type EventRegistry,
+  type PendingEvent,
+} from "../event-store/event.js";
 import {
   buildCommandRegistry,
   isCommandDef,
@@ -41,6 +46,7 @@ export interface StelisConfig {
   // Defaults to `DEFAULT_PORT`.
   port?: number;
   db: string;
+  seedData?: readonly (PendingEvent & { streamId?: string })[];
   events: Record<string, EventDef>;
   // Each command is handled by exactly one handler or workflow.
   commands?: Record<string, CommandDef>;
@@ -85,6 +91,17 @@ const portNumber = z
   .max(65535, { error: PORT_RANGE_ERROR });
 
 const configSchema = z.object({
+  seedData: z
+    .array(
+      z.object({
+        kind: z.literal("event").optional(),
+        type: z.string().min(1),
+        payload: z.unknown(),
+        streamId: z.string().min(1).optional(),
+      }),
+      { error: '"seedData" must be a list of events.' },
+    )
+    .default([]),
   port: portNumber.default(DEFAULT_PORT),
   db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
   events: z.record(z.string(), z.custom<EventDef>(), {

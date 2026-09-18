@@ -143,7 +143,7 @@ describe("stelis create", () => {
     );
   });
 
-  test("scaffolds the cookbook with a recipe assistant, ProgrammerBot and the book UI", async () => {
+  test("scaffolds the cookbook with an initial recipe assistant and the book UI", async () => {
     await create("my-cookbook", { template: "cookbook" }, cwd);
     expect(await templates()).toContain("cookbook");
     const pkg = JSON.parse(await read("my-cookbook", "package.json"));
@@ -159,7 +159,7 @@ describe("stelis create", () => {
       "handlers/recipes.ts",
       "handlers/ingredients.ts",
       "handlers/status.ts",
-      "bots/bots.ts",
+      "seedData.ts",
       "bots/claude-template.ts",
       "ui/cookbook/App.tsx",
       "ui/cookbook/index.html",
@@ -170,7 +170,11 @@ describe("stelis create", () => {
     ]) {
       await expect(read("my-cookbook", file)).resolves.toBeTypeOf("string");
     }
-    expect(await read("my-cookbook", "config.ts")).toContain("bots: [cookbookBot, templateBot]");
+    expect(await read("my-cookbook", "config.ts")).toContain(
+      "dynamicBotTemplates: [claudeTemplate]",
+    );
+    expect(await read("my-cookbook", "config.ts")).toContain("  seedData,");
+    expect(await read("my-cookbook", "seedData.ts")).toContain("DynamicBotCreated.create({");
     expect(await read("my-cookbook", "README.md")).toContain("# my-cookbook");
     await expect(read("my-cookbook", "workflows/recipeAgent.ts")).rejects.toThrow();
     await expect(read("my-cookbook", "workflows/ingredientAgent.ts")).rejects.toThrow();

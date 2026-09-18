@@ -72,7 +72,7 @@ const nameInput = () => inputFor("Bot");
 async function render() {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
-      <Chat bots={[]} dynamicBots open />
+      <Chat dynamicBots open />
     </StelisProvider>,
   );
 }
@@ -750,4 +750,86 @@ test("saves the editor's original version and preserves input on a stale-save co
     if (url.endsWith("/preview"))
       expect(JSON.parse(String(options?.body))).not.toHaveProperty("version");
   }
+});
+
+test("saved events supply the bot and conversation while app suggestions prepare drafts", async () => {
+  const fetch = mockApi();
+  const original = fetch.getMockImplementation()!;
+  let saved = {
+    id: "saved-chef-id",
+    name: "My chef",
+    template: "claude",
+    config: {},
+    avatar: "orbit",
+    version: 1,
+  };
+  let persisted = false;
+  fetch.mockImplementation(async (url, options) =>
+    url.endsWith("/api/bots") && options?.method === "GET"
+      ? json({ bots: persisted ? [saved] : [] })
+      : original(url, options),
+  );
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat
+        dynamicBots
+        open
+        suggestions={[{ label: "Check pantry", content: "Check my pantry" }]}
+      />
+    </StelisProvider>,
+  );
+  await settle();
+  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(0);
+  persisted = true;
+  await act(async () => {
+    MockEventSource.last.deliver(
+      { ...envelope(1, "stelis.DynamicBotCreated", saved), version: 1 },
+      envelope(2, "stelis.ChatOpened", {
+        chatId: "book",
+        bot: saved.id,
+        channel: { kind: "api" },
+      }),
+      envelope(3, "stelis.ChatMessageSent", {
+        chatId: "book",
+        messageId: "reply",
+        content: "Recipe saved",
+      }),
+    );
+    MockEventSource.last.caughtUp();
+  });
+  await settle();
+  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
+  await click(document.querySelector(".stelis-chat-bot-row"));
+  expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("My chef");
+  expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
+    botAvatarUrl("orbit"),
+  );
+  expect(document.querySelector('[role="log"]')?.textContent).toContain("Recipe saved");
+  await click(buttons("Check pantry"));
+  expect(
+    (document.querySelector(".stelis-chat-compose textarea") as HTMLTextAreaElement).value,
+  ).toBe("Check my pantry");
+  await submit(document.querySelector(".stelis-chat-compose"));
+  expect(
+    fetch.mock.calls.some(
+      ([url, options]) =>
+        url.endsWith("/api/chats/book/messages") &&
+        options?.method === "POST" &&
+        JSON.parse(String(options.body)).content === "Check my pantry",
+    ),
+  ).toBe(true);
+  expect(fetch.mock.calls.some(([url]) => url.endsWith(`/api/bots/${saved.id}/chats`))).toBe(false);
+  await click(buttons("Edit bot"));
+  expect((nameInput() as HTMLInputElement).value).toBe("My chef");
+  await click(buttons("Cancel"));
+  saved = { ...saved, name: "Renamed chef", avatar: "nova", version: 2 };
+  await act(async () => {
+    MockEventSource.last.deliver({ ...envelope(4, "stelis.DynamicBotUpdated", saved), version: 2 });
+  });
+  await settle();
+  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
+  expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("Renamed chef");
+  expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
+    botAvatarUrl("nova"),
+  );
 });

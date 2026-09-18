@@ -1,8 +1,5 @@
-import { Chat as ChatUI, useStelisClient } from "stelisjs/react";
-import { BOT, type Conversation } from "./chat.ts";
-import { openBookChat } from "./chat-client.ts";
-import { botConfig, templateBotConfig } from "../../bots/config.ts";
-import { dictionaries, type Copy } from "./i18n.ts";
+import { Chat as ChatUI } from "stelisjs/react";
+import type { Copy } from "./i18n.ts";
 import "stelisjs/react/chat.css";
 
 // The widget's labels are the interface copy, with the handful whose name
@@ -23,74 +20,29 @@ const chatLabels = (copy: Copy) => ({
 });
 
 export function Chat({
-  conversation,
-  templateConversation,
   copy,
-  catchingUp,
-  draft,
-  onDraftChange,
   open,
   onOpenChange,
   recipeTitle = "",
 }: {
-  conversation: Conversation;
-  templateConversation: Conversation;
   copy: Copy;
-  catchingUp: boolean;
   recipeTitle?: string;
-  draft: string;
-  onDraftChange(draft: string): void;
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
-  const client = useStelisClient();
-  const entries = (conversation: Conversation, languageCopy = copy) =>
-    conversation.entries.map((entry) => ({
-      ...entry,
-      text: entry.status
-        ? `${languageCopy[entry.status]}${entry.status === "toolFailed" && entry.text ? `\n${entry.text}` : ""}`
-        : entry.text,
-    }));
   return (
     <ChatUI
       dynamicBots
-      bots={[
-        {
-          bot: BOT,
-          title: botConfig.name,
-          avatar: botConfig.avatar,
-          chatId: conversation.chatId,
-          entries: entries(conversation),
-          catchingUp,
-          thinking: conversation.running.length > 0,
-          emptyMessage: copy.assistantHelp,
-          terminalTaskId: conversation.running.at(-1),
-          sendError: copy.sendFailed,
-          openChat: () => openBookChat(client.url),
-          draft,
-          onDraftChange,
-          suggestions: recipeTitle
-            ? [
-                { label: copy.edit, content: `${copy.editPrompt} ${recipeTitle}\n` },
-                { label: copy.check, content: `${copy.scanPrompt} ${recipeTitle}` },
-              ]
-            : [],
-        },
-        {
-          bot: templateBotConfig.id,
-          title: templateBotConfig.name,
-          avatar: templateBotConfig.avatar,
-          chatId: templateConversation.chatId,
-          entries: entries(templateConversation, dictionaries.en),
-          catchingUp,
-          thinking: templateConversation.running.length > 0,
-          emptyMessage: templateBotConfig.description,
-          terminalTaskId: templateConversation.running.at(-1),
-          labels: chatLabels(dictionaries.en),
-          sendError: dictionaries.en.sendFailed,
-          openChat: () => openBookChat(client.url, templateBotConfig.id),
-        },
-      ]}
+      emptyMessage={copy.assistantHelp}
+      sendError={copy.sendFailed}
+      suggestions={
+        recipeTitle
+          ? [
+              { label: copy.edit, content: `${copy.editPrompt} ${recipeTitle}\n` },
+              { label: copy.check, content: `${copy.scanPrompt} ${recipeTitle}` },
+            ]
+          : []
+      }
       labels={chatLabels(copy)}
       open={open}
       onOpenChange={onOpenChange}

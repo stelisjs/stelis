@@ -66,9 +66,14 @@ test("a project with only dynamic templates creates, runs and reopens a persiste
   await stopCli(server);
   server = undefined;
   server = await startServer({ DATABASE_URL: url, STELIS_PORT: "0" }, project);
-  expect(await request("/api/bots")).toMatchObject({
-    body: { bots: [{ id: botId, name: "Renamed helper" }, { name: "helper" }] },
-  });
+  const restoredBots = (await request("/api/bots")).body.bots;
+  expect(restoredBots).toHaveLength(2);
+  expect(restoredBots).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: botId, name: "Renamed helper" }),
+      expect.objectContaining({ id: competing[1].body.id, name: "helper" }),
+    ]),
+  );
   const second = await request(`/api/chats/${chatId}/messages`, { content: "second" });
   const resumed = await request(
     `/api/chats/${chatId}/wait?from=bot&after=${second.body.messageId}`,
@@ -77,4 +82,47 @@ test("a project with only dynamic templates creates, runs and reopens a persiste
   expect(
     await request("/api/bots", { name: "helper", template: "echo", config: { prefix: "Other" } }),
   ).toMatchObject({ status: 201 });
+});
+
+test("startup initializes an editable bot before serving the API and preserves it after restart", async () => {
+  if (server) await stopCli(server);
+  server = undefined;
+  const database = testDatabase("initialized_bots_test");
+  await withAdmin(`create database ${database.name}`);
+  try {
+    const initializedProject = fileURLToPath(
+      new URL("../../../test/fixtures/seeded-project", import.meta.url),
+    );
+    server = await startServer(
+      { DATABASE_URL: database.url, STELIS_PORT: "0" },
+      initializedProject,
+    );
+    const initial = (await request("/api/bots")).body.bots;
+    expect(initial).toHaveLength(1);
+    expect(initial[0]).toMatchObject({ id: "seeded", name: "Seeded helper", version: 1 });
+    const { tools: _tools, connections: _connections, ...settings } = initial[0];
+    expect(
+      await request("/api/bots/seeded", { ...settings, name: "Edited helper" }, "PUT"),
+    ).toMatchObject({ status: 200, body: { version: 2 } });
+    const opened = await request("/api/bots/seeded/chats", {});
+    expect(opened.status).toBe(201);
+    const chatId = opened.body.chatId;
+    const sent = await request(`/api/chats/${chatId}/messages`, { content: "ready" });
+    const reply = await request(`/api/chats/${chatId}/wait?from=bot&after=${sent.body.messageId}`);
+    expect(reply.body.message.content).toBe("Hi: ready!");
+    await expect.poll(async () => (await request(`/api/chats/${chatId}`)).body.status).toBe("idle");
+    await stopCli(server);
+    server = undefined;
+    server = await startServer(
+      { DATABASE_URL: database.url, STELIS_PORT: "0" },
+      initializedProject,
+    );
+    const restored = (await request("/api/bots")).body.bots;
+    expect(restored).toHaveLength(1);
+    expect(restored[0]).toMatchObject({ id: "seeded", name: "Edited helper", version: 2 });
+  } finally {
+    if (server) await stopCli(server);
+    server = undefined;
+    await withAdmin(`drop database if exists ${database.name} with (force)`);
+  }
 });

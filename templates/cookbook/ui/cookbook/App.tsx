@@ -5,7 +5,6 @@ import { cookbook, initial, scanRecipe } from "../../events/projection.ts";
 import type { Language } from "../../events/schema.ts";
 import { BookOpen } from "./BookOpen.tsx";
 import { Chat } from "./Chat.tsx";
-import { chat, templateChat, initialChat } from "./chat.ts";
 import { Drawer } from "./Drawer.tsx";
 import { Pantry } from "./Pantry.tsx";
 import { dictionaries, text } from "./i18n.ts";
@@ -14,18 +13,12 @@ import "./controls.css";
 
 export function App() {
   const { state, catchingUp } = useProjection(cookbook, initial);
-  const { state: conversation, catchingUp: chatLoading } = useProjection(chat, initialChat);
-  const { state: templateConversation, catchingUp: templateChatLoading } = useProjection(
-    templateChat,
-    initialChat,
-  );
   const client = useStelisClient();
   const copy = dictionaries[state.language];
   const readPage = () => Number(/^#\/(\d+)$/.exec(window.location.hash)?.[1] ?? 0);
   const [page, setPage] = useState(readPage);
   const [panel, setPanel] = useState<"chat" | "pantry">();
   const [pantryTab, setPantryTab] = useState<"pantry" | "index" | "recipe">("pantry");
-  const [draft, setDraft] = useState("");
   const [savingLanguage, setSavingLanguage] = useState(false);
   const [languageError, setLanguageError] = useState(false);
   const count = state.recipes.length + 2;
@@ -80,10 +73,6 @@ export function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [current, count, go, panel]);
-  const openChat = (context = "") => {
-    setDraft(context);
-    setPanel("chat");
-  };
   const openRecipe = (id: string) => {
     go(state.recipes.findIndex((item) => item.recipeId === id) + 2);
     setPanel(undefined);
@@ -178,7 +167,7 @@ export function App() {
             copy={copy}
             go={go}
             onOpen={openRecipe}
-            onAdd={() => openChat()}
+            onAdd={() => setPanel("chat")}
           />
           {recipe && (
             <button
@@ -212,14 +201,9 @@ export function App() {
       )}
       <Chat
         recipeTitle={context}
-        conversation={conversation}
-        templateConversation={templateConversation}
         copy={copy}
-        catchingUp={chatLoading || templateChatLoading || catchingUp}
         open={panel === "chat"}
         onOpenChange={(open) => setPanel(open ? "chat" : undefined)}
-        draft={draft}
-        onDraftChange={setDraft}
       />
     </div>
   );

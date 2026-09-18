@@ -202,6 +202,12 @@ either, never both.
 
 ### Periphery
 
+**Seed data**:
+An optional `seedData` list in config, inserted only when the Log is empty. Entries are
+Events with an optional Stream ID. Startup validates and appends the list in one
+transaction before Participants start. A failure rolls back the whole list. A nonempty
+Log skips it, preserving user edits. Initial Events are replayed without triggering work.
+
 **Cron script**:
 A config-declared schedule and script (`crons`), keyed by the task type its Runs appear
 under. Each matching minute dispatches one Run, stelis spawns the script as the outside
