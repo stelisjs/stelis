@@ -13,6 +13,7 @@ import {
 } from "./dynamic-bot.js";
 
 import { previewDynamicBot, type DynamicBotPreview } from "./dynamic-bot-preview.js";
+import { reason } from "../client/http.js";
 
 export class DynamicBotError extends Error {
   readonly status: number;
@@ -48,10 +49,16 @@ const updateDynamicBotInput = createDynamicBotInput.extend({
 export class DynamicBotRegistry {
   readonly #bots = new Map<string, BotDef>();
   readonly #templates = new Map<string, DynamicBotTemplateDef>();
-  readonly #instances = new Map<string, DynamicBotSettings & { id: string }>();
-  readonly #positions = new Map<string, number>();
-  readonly #versions = new Map<string, number>();
-  readonly #sessionGenerations = new Map<string, number>();
+  readonly #templateViews: readonly ReturnType<typeof templateView>[];
+  readonly #records = new Map<
+    string,
+    {
+      settings: DynamicBotSettings & { id: string };
+      position: number;
+      version: number;
+      sessionGeneration?: number;
+    }
+  >();
   readonly #reserved: ReadonlySet<string>;
   readonly #log: EventLog;
   readonly #warn: (message: string) => void;
@@ -68,6 +75,9 @@ export class DynamicBotRegistry {
     this.#reserved = new Set(options.bots.map((bot) => bot.id));
     for (const bot of options.bots) this.#bots.set(bot.id, bot);
     for (const template of options.templates) this.#templates.set(template.name, template);
+    // The templates are fixed at construction, so the JSON Schema each one
+    // presents is derived once rather than per request.
+    this.#templateViews = options.templates.map(templateView);
   }
 
   async start(): Promise<void> {
@@ -107,12 +117,12 @@ export class DynamicBotRegistry {
   }
 
   instance(id: string): DynamicBotInstance | undefined {
-    const instance = this.#instances.get(id);
+    const record = this.#records.get(id);
     return (
-      instance && {
-        ...instance,
-        avatar: instance.avatar ?? defaultBotAvatar(id),
-        version: this.#versions.get(id)!,
+      record && {
+        ...record.settings,
+        avatar: record.settings.avatar ?? defaultBotAvatar(id),
+        version: record.version,
       }
     );
   }
@@ -120,20 +130,11 @@ export class DynamicBotRegistry {
   // The last template change, reconstructed from the log. Undefined preserves
   // compatibility with sessions recorded before template editing existed.
   sessionGeneration(id: string): number | undefined {
-    return this.#sessionGenerations.get(id);
+    return this.#records.get(id)?.sessionGeneration;
   }
 
   templates() {
-    return [...this.#templates.values()].map((template) => ({
-      name: template.name,
-      ...dynamicBotPromptDefaults(template),
-      reopens: template.reopenSession !== undefined,
-      withinMs: template.reopenSession?.withinMs,
-      configurable: z.toJSONSchema(z.strictObject(template.configurable), {
-        io: "input",
-        unrepresentable: "any",
-      }),
-    }));
+    return this.#templateViews;
   }
 
   async create(input: unknown): Promise<DynamicBotInstance> {
@@ -193,7 +194,7 @@ export class DynamicBotRegistry {
       throw new DynamicBotError(
         400,
         "bot_preview_failed",
-        `Could not prepare command preview: ${error instanceof Error ? error.message : String(error)}`,
+        `Could not prepare command preview: ${reason(error)}`,
       );
     }
   }
@@ -246,13 +247,18 @@ export class DynamicBotRegistry {
     if (!DynamicBotCreated.is(event) && !DynamicBotUpdated.is(event)) return;
     const instance = event.payload;
     const { id } = instance;
-    if ((this.#positions.get(id) ?? -1) >= event.position) return;
-    const existing = this.#instances.has(id);
-    if (existing && this.#instances.get(id)!.template !== instance.template)
-      this.#sessionGenerations.set(id, event.position);
-    this.#positions.set(id, event.position);
-    this.#versions.set(id, event.version ?? (this.#versions.get(id) ?? 0) + 1);
-    this.#instances.set(id, instance);
+    const previous = this.#records.get(id);
+    if ((previous?.position ?? -1) >= event.position) return;
+    const existing = previous !== undefined;
+    this.#records.set(id, {
+      settings: instance,
+      position: event.position,
+      version: event.version ?? (previous?.version ?? 0) + 1,
+      sessionGeneration:
+        existing && previous.settings.template !== instance.template
+          ? event.position
+          : previous?.sessionGeneration,
+    });
     try {
       const template = this.#templates.get(instance.template);
       if (!template) throw new Error(`Template "${instance.template}" is not configured.`);
@@ -263,9 +269,20 @@ export class DynamicBotRegistry {
       );
     } catch (error) {
       if (existing && !this.#reserved.has(id)) this.#bots.delete(id);
-      this.#warn(
-        `Dynamic bot "${id}" is unavailable: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.#warn(`Dynamic bot "${id}" is unavailable: ${reason(error)}`);
     }
   }
+}
+
+function templateView(template: DynamicBotTemplateDef) {
+  return {
+    name: template.name,
+    ...dynamicBotPromptDefaults(template),
+    reopens: template.reopenSession !== undefined,
+    withinMs: template.reopenSession?.withinMs,
+    configurable: z.toJSONSchema(z.strictObject(template.configurable), {
+      io: "input",
+      unrepresentable: "any",
+    }),
+  };
 }

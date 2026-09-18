@@ -79,3 +79,8 @@ export function reviveOutcome(outcome: CommandOutcome): CommandOutcome {
 export function trimTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
 }
+
+// What a caught value says when it reaches a log line or an error field.
+export function reason(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

@@ -135,3 +135,20 @@ export function exitWithError(err: unknown): never {
   console.error(err);
   process.exit(EXIT_FAILURE);
 }
+
+// The zod issues behind a rejection, one field per line. `rootLabel` names the
+// whole value for an issue that carries no path.
+export function issueLines(details: unknown, rootLabel: string): string[] {
+  if (!Array.isArray(details)) return [];
+  return details.map((issue) => {
+    const { path, message } = issue as { path?: unknown[]; message?: string };
+    const field = Array.isArray(path) && path.length > 0 ? path.join(".") : rootLabel;
+    return `  ${field}: ${message ?? "invalid"}`;
+  });
+}
+
+// A flag, else the environment variable behind it; blank counts as unset.
+export function fromEnv(flag: string | undefined, name: string): string | undefined {
+  const value = flag ?? process.env[name];
+  return value === undefined || value.trim() === "" ? undefined : value.trim();
+}

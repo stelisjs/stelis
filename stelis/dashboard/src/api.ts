@@ -7,7 +7,9 @@
 // contract, and the modules that produce them are server-only.
 
 import { useEffect, useState } from "react";
-import { useStelisClient } from "stelisjs/react";
+import { reason, useStelisClient } from "stelisjs/react";
+
+export { reason };
 
 export interface SessionHealth {
   taskId: string;
@@ -97,33 +99,39 @@ export interface TaskPrompt {
   error?: string;
 }
 
-/**
- * What a claim of this task would tell its worker. Fetched once rather than
- * polled: a task's input is fixed at dispatch, so its prompt never changes.
- */
-export function useTaskPrompt(taskId: string): TaskPrompt {
+// Fetched once rather than polled, and re-read when the row is reopened.
+function useFetchOnce<T>(path: string, extract: (body: unknown) => T): T | { error: string } | {} {
   const client = useStelisClient();
-  const [state, setState] = useState<TaskPrompt>({});
+  const [state, setState] = useState<T | { error: string } | {}>({});
 
   useEffect(() => {
     const controller = new AbortController();
     setState({});
     void (async () => {
       try {
-        const path = `/api/tasks/${encodeURIComponent(taskId)}/prompt`;
         const response = await fetch(`${client.url}${path}`, { signal: controller.signal });
         const body: unknown = await response.json().catch(() => undefined);
         if (!response.ok) throw new Error(failure(response, body));
-        setState({ prompt: (body as { prompt: string | null }).prompt });
+        setState(extract(body));
       } catch (err) {
         if (controller.signal.aborted) return;
         setState({ error: reason(err) });
       }
     })();
     return () => controller.abort();
-  }, [client, taskId]);
+  }, [client, path]);
 
   return state;
+}
+
+/**
+ * What a claim of this task would tell its worker. A task's input is fixed at
+ * dispatch, so its prompt never changes.
+ */
+export function useTaskPrompt(taskId: string): TaskPrompt {
+  return useFetchOnce(`/api/tasks/${encodeURIComponent(taskId)}/prompt`, (body) => ({
+    prompt: (body as { prompt: string | null }).prompt,
+  })) as TaskPrompt;
 }
 
 export interface TaskLog {
@@ -134,36 +142,13 @@ export interface TaskLog {
 }
 
 /**
- * One task's recorded session output. Fetched once rather than polled: a session
- * still writing has a live terminal on the runs tab. Reopening the row re-reads it.
+ * One task's recorded session output. A session still writing has a live
+ * terminal on the runs tab.
  */
 export function useTaskLog(taskId: string): TaskLog {
-  const client = useStelisClient();
-  const [state, setState] = useState<TaskLog>({});
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setState({});
-    void (async () => {
-      try {
-        const path = `/api/tasks/${encodeURIComponent(taskId)}/logs`;
-        const response = await fetch(`${client.url}${path}`, { signal: controller.signal });
-        const body: unknown = await response.json().catch(() => undefined);
-        if (!response.ok) throw new Error(failure(response, body));
-        setState({ output: (body as { chunks: string[] }).chunks.join("") });
-      } catch (err) {
-        if (controller.signal.aborted) return;
-        setState({ error: reason(err) });
-      }
-    })();
-    return () => controller.abort();
-  }, [client, taskId]);
-
-  return state;
-}
-
-export function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+  return useFetchOnce(`/api/tasks/${encodeURIComponent(taskId)}/logs`, (body) => ({
+    output: (body as { chunks: string[] }).chunks.join(""),
+  })) as TaskLog;
 }
 
 // The server's own message where there is one: a broken task `prompt` names the

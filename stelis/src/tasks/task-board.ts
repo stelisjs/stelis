@@ -7,6 +7,7 @@ import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { TASK_LIFECYCLE_EVENT_TYPES } from "../stelisEvents.js";
 import { foldTask, type TaskMap, type TaskState, type WarningHook } from "./task-fold.js";
+import { reason } from "../client/http.js";
 
 // The fold every task view is built on, re-exported so a host that has a board
 // does not need both modules.
@@ -84,7 +85,7 @@ export class TaskBoard {
       } catch (err) {
         // A listener is a waiter's business, not the fold's: the live tail has to
         // keep folding whatever one of them does.
-        this.#warn(`TaskBoard listener threw: ${err instanceof Error ? err.message : String(err)}`);
+        this.#warn(`TaskBoard listener threw: ${reason(err)}`);
       }
     }
   }
@@ -121,9 +122,7 @@ export class TaskBoard {
     }
 
     void this.#follow(controller.signal).catch((err: unknown) => {
-      this.#warn(
-        `TaskBoard live tail stopped: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      this.#warn(`TaskBoard live tail stopped: ${reason(err)}`);
     });
   }
 

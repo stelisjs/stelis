@@ -8,6 +8,7 @@ import {
   type ConnectorTriggerDef,
 } from "./connector.js";
 import { ConnectorIngestion, type ConnectorBoundary } from "./ingestion.js";
+import { reason } from "../client/http.js";
 
 const DISCORD_TEXT_LIMIT = 2_000;
 const HISTORY_PAGE_SIZE = 100;
@@ -292,7 +293,7 @@ class DiscordConnection implements DiscordConnector {
       guildMessages,
       directMessages,
       onMessage: (message) => this.#receive(message),
-      onReconnect: () => this.#requestAllRecoveries(true),
+      onReconnect: () => this.#requestAllRecoveries(),
       onGatewayError: (error) =>
         this.#diagnostic("gateway-error", reason(error), undefined, undefined, "error"),
     });
@@ -598,9 +599,9 @@ class DiscordConnection implements DiscordConnector {
     );
   }
 
-  #requestAllRecoveries(reset: boolean): void {
+  #requestAllRecoveries(): void {
     for (const channel of this.#tracked.values()) {
-      if (channel.subscription.definition.catchUp) this.#requestRecovery(channel, reset, true);
+      if (channel.subscription.definition.catchUp) this.#requestRecovery(channel, true, true);
     }
   }
 
@@ -883,10 +884,6 @@ function isPermissionError(error: unknown): boolean {
   return (
     code === 50_001 || code === 50_013 || code === "MissingAccess" || code === "MissingPermissions"
   );
-}
-
-function reason(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function delay(milliseconds: number): Promise<void> {

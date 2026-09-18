@@ -36,6 +36,7 @@ import {
   type DynamicBotRegistry,
   type DynamicBotInstance,
 } from "./dynamic-bot-registry.js";
+import { reason } from "../client/http.js";
 
 // What the service needs of the session host.
 export interface ChatSessions {
@@ -62,12 +63,6 @@ export interface ChatSessions {
 export interface ChatWorkflows {
   awaitCommand(command: Envelope, signal: AbortSignal): Promise<CommandOutcome>;
   instanceFor(triggerEventId: string, signal: AbortSignal): Promise<WorkflowInstance | undefined>;
-}
-
-// A connector that can speak into a channel. The Discord connector has this
-// shape; another provider binds the same way once it does too.
-export interface ChannelSender {
-  send(message: { channelId: string; content: string }): Promise<string>;
 }
 
 export interface ChatServiceOptions {
@@ -585,19 +580,16 @@ export class ChatService {
     const chat = this.#board.get(chatId);
     if (chat === undefined || chat.channel.kind !== "discord") return;
     const connector = this.#connectors.get(chat.channel.connectionId);
-    if (
-      connector === undefined ||
-      typeof (connector as Partial<ChannelSender>).send !== "function"
-    ) {
+    if (connector?.send === undefined) {
       this.#warn(
         `Chat "${chatId}": connector "${chat.channel.connectionId}" cannot send; message not delivered.`,
       );
       return;
     }
-    const sender = connector as Connector & ChannelSender;
+    const send = connector.send.bind(connector);
     try {
       for (const piece of splitMessage(content, this.#deliveryLimit)) {
-        await sender.send({ channelId: chat.channel.channelId, content: piece });
+        await send({ channelId: chat.channel.channelId, content: piece });
       }
     } catch (err) {
       this.#warn(`Chat "${chatId}": delivery through "${connector.id}" failed: ${reason(err)}`);
@@ -644,8 +636,4 @@ export function splitMessage(content: string, limit: number): string[] {
   }
   if (rest.length > 0) pieces.push(rest);
   return pieces;
-}
-
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

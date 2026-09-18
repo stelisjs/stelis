@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import type { IPty } from "node-pty";
 import { killProcessGroup, spawnShellPty, type ShellPtyOptions } from "./shell-pty.js";
 import { shellQuote } from "./shell-quote.js";
+import { reason } from "../client/http.js";
 
 // Scrollback is a bounded buffer of raw chunks, not lines or bytes: trimming a
 // byte buffer can cut an escape sequence in half, so whole oldest chunks are
@@ -230,8 +231,4 @@ function restoreSpawnHelperBit(): void {
 
 function dimension(value: number): number {
   return Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1;
-}
-
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

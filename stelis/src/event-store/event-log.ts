@@ -13,6 +13,7 @@ import type {
   ReadOptions,
   StoredEventRow,
 } from "./event-store.js";
+import { reason } from "../client/http.js";
 
 // The subset of EventStore that EventLog depends on. Typing against this rather
 // than the concrete class lets callers (and tests) supply any conforming store.
@@ -162,9 +163,8 @@ export class EventLog {
       try {
         payload = def.schema.parse(pendingEvent.payload);
       } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
         throw new Error(
-          `Invalid payload for ${kind} "${pendingEvent.type}" at index ${i}: ${reason}`,
+          `Invalid payload for ${kind} "${pendingEvent.type}" at index ${i}: ${reason(err)}`,
         );
       }
 

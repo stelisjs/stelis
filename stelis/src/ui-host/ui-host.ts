@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ViteDevServer } from "vite";
+import { reason } from "../client/http.js";
 
 // One entry in `config.ui`: a port to serve on, and what to serve there.
 export interface UiEntry {
@@ -347,8 +348,4 @@ async function closeHttp(server: Server): Promise<void> {
   // the port has to take them with it or shutdown waits for the browser.
   server.closeAllConnections();
   await closed;
-}
-
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

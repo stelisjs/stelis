@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useStelisClient } from "stelisjs/react";
 import { UpdatePantry } from "../../commands/commands.ts";
 import {
@@ -35,10 +35,10 @@ export function Pantry({
     ) : (
       <span className="thumb">{name(item.name).slice(0, 1)}</span>
     );
-  const filtered = ingredientCatalog(state).filter((item) =>
-    name(item.name)
-      .toLocaleLowerCase(state.language)
-      .includes(search.toLocaleLowerCase(state.language)),
+  const catalog = useMemo(() => ingredientCatalog(state), [state]);
+  const query = search.toLocaleLowerCase(state.language);
+  const filtered = catalog.filter((item) =>
+    name(item.name).toLocaleLowerCase(state.language).includes(query),
   );
   const matches = recipe ? scanRecipe(state, recipe.recipe) : [];
   const toggleStock = async (

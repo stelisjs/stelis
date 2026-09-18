@@ -2,7 +2,7 @@
 // message from the user; with `--done`, the end of the session.
 
 import type { ChatMessage } from "../bots/bot.js";
-import { CliError, request, resolveBaseUrl } from "./shared.js";
+import { CliError, fromEnv, request, resolveBaseUrl } from "./shared.js";
 
 export interface SayOptions {
   // Defaults to `STELIS_CHAT_ID`, which the session host sets.
@@ -73,9 +73,4 @@ export async function nextUserMessage(
 export function formatIncoming(message: ChatMessage): string {
   const who = message.author?.name ?? message.author?.id;
   return who === undefined ? message.content : `${who}: ${message.content}`;
-}
-
-function fromEnv(flag: string | undefined, name: string): string | undefined {
-  const value = flag ?? process.env[name];
-  return value === undefined || value.trim() === "" ? undefined : value.trim();
 }

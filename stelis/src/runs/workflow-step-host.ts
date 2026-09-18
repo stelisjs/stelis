@@ -16,6 +16,7 @@ import { WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
 import { spawnEnv } from "./spawn-env.js";
 import type { ReopenRefusal, SessionHealth } from "./terminal.js";
+import { reason } from "../client/http.js";
 
 // The claim origin a step carries, so a dashboard can link the run to its
 // terminal and recorded log.
@@ -522,10 +523,6 @@ export class WorkflowStepHost implements StepExecutor {
 // Dim and bracketed so it does not read as something the step printed.
 function note(text: string): string {
   return `\x1b[2m[stelis] ${text}\x1b[0m\r\n`;
-}
-
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function preparationCancelled(taskId: string): Error {

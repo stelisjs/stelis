@@ -44,6 +44,8 @@ export interface Connector {
   readonly provider: string;
   start(context: ConnectorStartContext): Promise<void>;
   stop(): Promise<void>;
+  // Declared by a connector that can speak back into a channel it subscribes to.
+  send?(message: { channelId: string; content: string }): Promise<string>;
 }
 
 export function connectorEvent<Name extends string, Schema extends z.ZodType>(

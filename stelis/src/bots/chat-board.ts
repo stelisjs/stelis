@@ -13,6 +13,7 @@ import {
   type ChatChannel,
 } from "../stelisEvents.js";
 import type { ChatMessage } from "./bot.js";
+import { reason } from "../client/http.js";
 
 export interface ChatState {
   chatId: string;
@@ -236,8 +237,4 @@ export class ChatBoard {
     const later = chat.messages.slice(index + 1);
     return from === undefined ? later : later.filter((message) => message.from === from);
   }
-}
-
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

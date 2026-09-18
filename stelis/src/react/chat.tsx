@@ -7,6 +7,7 @@ import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
+import { reason } from "../client/http.js";
 
 export interface ChatEntry {
   id: string;
@@ -576,7 +577,7 @@ function BotChat({
     return json;
   };
 
-  const failed = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
+  const failed = (err: unknown) => setError(reason(err));
 
   const openChat = async () => {
     const id = createChat
@@ -621,6 +622,16 @@ function BotChat({
     }
   };
 
+  // One precedence for what the bot is doing, so the row preview and the header
+  // cannot disagree; they differ only in what they say when it is doing nothing.
+  const activity = catchingUp
+    ? labels.loading
+    : awaitingReply
+      ? labels.awaitingReply
+      : thinking
+        ? labels.thinking
+        : undefined;
+
   const row = showRow ? (
     <button
       className="stelis-chat-bot-row"
@@ -633,13 +644,7 @@ function BotChat({
       <span className="stelis-chat-bot-summary">
         <strong>{title}</strong>
         <span className={thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"}>
-          {catchingUp
-            ? labels.loading
-            : awaitingReply
-              ? labels.awaitingReply
-              : thinking
-                ? labels.thinking
-                : entries.at(-1)?.text || emptyMessage}
+          {activity ?? (entries.at(-1)?.text || emptyMessage)}
         </span>
       </span>
       {unread > 0 ? (
@@ -673,15 +678,7 @@ function BotChat({
             <span className={`stelis-chat-dot${thinking ? " thinking" : ""}`} />
             <div className="stelis-chat-title">
               <strong>{title}</strong>
-              <small role="status">
-                {catchingUp
-                  ? labels.loading
-                  : awaitingReply
-                    ? labels.awaitingReply
-                    : thinking
-                      ? labels.thinking
-                      : labels.idle}
-              </small>
+              <small role="status">{activity ?? labels.idle}</small>
             </div>
             {onEdit && (
               <button type="button" onClick={onEdit}>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStelisClient } from "./provider.js";
 
 interface Snapshot {
@@ -49,11 +49,16 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
     };
   }, [client, chatId, running]);
   const awaitingReply = running && waiting?.chatId === chatId && waiting?.value === true;
-  const waitingTaskIds = new Set<string>();
-  if (awaitingReply && waiting?.chatId === chatId && waiting?.taskId)
-    waitingTaskIds.add(waiting.taskId);
-  const queued: ReadonlySet<string> = new Set(
-    running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : [],
+  // Stable identities: both are props of a subtree that polls and virtualises.
+  const waitingTaskIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (awaitingReply && waiting?.taskId) ids.add(waiting.taskId);
+    return ids;
+  }, [awaitingReply, waiting?.taskId]);
+  const queued: ReadonlySet<string> = useMemo(
+    () =>
+      new Set(running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : []),
+    [running, waiting, chatId],
   );
   return { thinking: running && !awaitingReply, awaitingReply, waitingTaskIds, queued };
 }

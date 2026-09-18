@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reason } from "../client/http.js";
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -58,7 +59,7 @@ export function inspectInputSchema(schema: z.ZodType): SchemaInspection {
       schema: {},
       exact: false,
       limitations: [
-        `Zod could not convert this contract to JSON Schema. ${error instanceof Error ? error.message : String(error)}. Runtime validation remains authoritative.`,
+        `Zod could not convert this contract to JSON Schema. ${reason(error)}. Runtime validation remains authoritative.`,
       ],
     };
   }

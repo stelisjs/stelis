@@ -11,7 +11,7 @@ import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js"
 import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
 
-export { StelisError } from "../client/http.js";
+export { reason, StelisError } from "../client/http.js";
 
 export interface StelisSnapshot {
   // Every event seen so far, in log order. Append-only and mutated in place: a

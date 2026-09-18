@@ -9,7 +9,7 @@ import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import { useStelisClient } from "./provider.js";
 import type { SendOptions } from "./client.js";
 
-export { StelisClient, StelisError } from "./client.js";
+export { reason, StelisClient, StelisError } from "./client.js";
 export type { SendOptions, StelisClientOptions, StelisListener, StelisSnapshot } from "./client.js";
 export { DEFAULT_STELIS_URL, StelisProvider, useStelisClient } from "./provider.js";
 export type { StelisProviderProps } from "./provider.js";

@@ -26,6 +26,7 @@ import {
   type BotSessionContext,
   type ChatMessage,
 } from "./bot.js";
+import { reason } from "../client/http.js";
 
 // The lifecycle facts a session leaves behind. The host does not append them
 // itself: what they mean on the log belongs to whoever composed it.
@@ -267,16 +268,15 @@ export class BotSessionHost {
     return new Promise((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const settle = (message: ChatMessage | undefined) => {
-        if (session.waiter === waiter) session.waiter = undefined;
+        if (session.waiter === settle) session.waiter = undefined;
         if (timer !== undefined) clearTimeout(timer);
         options.signal?.removeEventListener("abort", onAbort);
         resolve(message);
       };
-      const waiter = settle;
       const onAbort = () => settle(undefined);
       // One waiter per session: a second wait supersedes the first.
       session.waiter?.(undefined);
-      session.waiter = waiter;
+      session.waiter = settle;
       options.signal?.addEventListener("abort", onAbort, { once: true });
       if (options.timeoutMs !== undefined) {
         timer = setTimeout(() => settle(undefined), options.timeoutMs);
@@ -637,8 +637,4 @@ export class BotSessionHost {
 
 function note(text: string): string {
   return `\x1b[2m[stelis] ${text}\x1b[0m\r\n`;
-}
-
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

@@ -46,6 +46,7 @@ import { reportCompletion } from "../tasks/completion-report.js";
 import { afterResponse } from "./after-response.js";
 import { createStelisMcpEndpoint } from "../mcp/server.js";
 import { runProjectTool, validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
+import { reason } from "../client/http.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
 // workflow instance and dispatch work.
@@ -217,6 +218,19 @@ const eventsQuery = z
   .catchall(z.unknown());
 
 const lastEventQuery = z.object({ type: z.string().min(1) }).strict();
+
+const logCursor = z
+  .string()
+  .regex(/^[0-9]+$/)
+  .refine((value) => BigInt(value) <= 9223372036854775807n);
+
+const logEntriesQuery = z
+  .object({
+    before: logCursor.optional(),
+    after: logCursor.optional(),
+    task: z.union([z.string(), z.array(z.string())]).optional(),
+  })
+  .refine((value) => value.before === undefined || value.after === undefined);
 
 const EVENT_KINDS: readonly EventKind[] = ["event", "command"];
 
@@ -404,25 +418,18 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     }
   }
 
-  async function emit(body: unknown) {
+  async function append(body: unknown, validate: typeof validateEmit | typeof validateSend) {
     const parsed = parseBody(emitBody, body, EMIT_SHAPE);
     validateOrigin(parsed.origin);
-    const [envelope] = await log.append(validateEmit(parsed), {
+    const [envelope] = await log.append(validate(parsed), {
       origin: parsed.origin ?? DEFAULT_ORIGIN,
       ...runOf(parsed),
     });
     return envelope;
   }
 
-  async function send(body: unknown) {
-    const parsed = parseBody(emitBody, body, EMIT_SHAPE);
-    validateOrigin(parsed.origin);
-    const [envelope] = await log.append(validateSend(parsed), {
-      origin: parsed.origin ?? DEFAULT_ORIGIN,
-      ...runOf(parsed),
-    });
-    return envelope;
-  }
+  const emit = (body: unknown) => append(body, validateEmit);
+  const send = (body: unknown) => append(body, validateSend);
 
   // A batch is one fact, so every event is validated before any of them is
   // appended: one the registry refuses leaves nothing of the batch in the log.
@@ -581,10 +588,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     }
     let outcome: CommandOutcome = { command, status: "pending", caused: [] };
     if (workflowRouter?.handles(command.type)) {
-      const timer = setTimeout(
-        () => controller.abort(),
-        Math.min(requested ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
-      );
+      const timer = setTimeout(() => controller.abort(), requested);
       try {
         outcome = await workflowRouter.awaitCommand(command, controller.signal);
       } finally {
@@ -663,13 +667,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     if (workflowRouter === undefined) throw new UnknownWorkflow(workflowId);
     const controller = new AbortController();
     res.on("close", () => controller.abort());
-    const timer = setTimeout(
-      () => controller.abort(),
-      Math.min(
-        waitTimeout(req.query.timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS,
-        DEFAULT_WAIT_TIMEOUT_MS,
-      ),
-    );
+    const timer = setTimeout(() => controller.abort(), waitTimeout(req.query.timeoutMs));
     let outcome;
     try {
       outcome = await workflowRouter.awaitInstance(workflowId, controller.signal);
@@ -751,10 +749,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       taskId: single(req.query.taskId),
       status: optionalEnum(chatStatus, req.query.status, "status"),
       signal: controller.signal,
-      timeoutMs: Math.min(
-        waitTimeout(req.query.timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS,
-        DEFAULT_WAIT_TIMEOUT_MS,
-      ),
+      timeoutMs: waitTimeout(req.query.timeoutMs),
     });
     if (res.closed) return;
     res.json(result);
@@ -812,7 +807,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       throw new HttpError(404, "unknown_cron", `No cron entry "${type}".`);
     }
     crons.trigger(type).catch((err) => {
-      warn(`Cron "${type}" trigger failed: ${err instanceof Error ? err.message : String(err)}`);
+      warn(`Cron "${type}" trigger failed: ${reason(err)}`);
     });
     res.status(202).json({});
   });
@@ -833,10 +828,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     try {
       task = await taskService.waitForPending(taskQuery(filters), {
         signal: controller.signal,
-        timeoutMs: Math.min(
-          waitTimeout(timeoutMs) ?? DEFAULT_WAIT_TIMEOUT_MS,
-          DEFAULT_WAIT_TIMEOUT_MS,
-        ),
+        timeoutMs: waitTimeout(timeoutMs),
       });
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -884,7 +876,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     try {
       result = await taskService.waitForOutcome(taskIdParam(req), {
         signal: controller.signal,
-        timeoutMs: Math.min(requested ?? DEFAULT_WAIT_TIMEOUT_MS, DEFAULT_WAIT_TIMEOUT_MS),
+        timeoutMs: requested,
       });
     } catch (err) {
       // The client hung up: the waiter is already released, and there is nobody
@@ -911,18 +903,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // Timestamped diagnostics for the dashboard timeline. Keep the existing
   // joined-output endpoint unchanged for CLI and terminal readers.
   app.get("/api/logs/entries", async (req, res) => {
-    const cursor = z
-      .string()
-      .regex(/^[0-9]+$/)
-      .refine((value) => /^[0-9]+$/.test(value) && BigInt(value) <= 9223372036854775807n);
-    const parsed = z
-      .object({
-        before: cursor.optional(),
-        after: cursor.optional(),
-        task: z.union([z.string(), z.array(z.string())]).optional(),
-      })
-      .refine((value) => value.before === undefined || value.after === undefined)
-      .safeParse(req.query);
+    const parsed = logEntriesQuery.safeParse(req.query);
     if (!parsed.success) {
       throw new HttpError(
         400,
@@ -975,7 +956,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     const httpError = asHttpError(err);
     if (httpError.status >= 500) {
-      warn(`${req.method} ${req.path} failed: ${err instanceof Error ? err.message : String(err)}`);
+      warn(`${req.method} ${req.path} failed: ${reason(err)}`);
     }
     sendError(res, httpError);
   });
@@ -1214,8 +1195,10 @@ function awaitFlag(value: unknown): boolean {
   throw new HttpError(400, "invalid_await", "Query parameter `await` is `1` or `true`.");
 }
 
-function waitTimeout(value: unknown): number | undefined {
-  if (value === undefined) return undefined;
+// Capped here rather than at each caller: no client may hold a connection for
+// longer than the default, whatever it asks for.
+function waitTimeout(value: unknown): number {
+  if (value === undefined) return DEFAULT_WAIT_TIMEOUT_MS;
   const parsed = position(single(value));
   if (parsed === undefined) {
     throw new HttpError(
@@ -1224,7 +1207,7 @@ function waitTimeout(value: unknown): number | undefined {
       "Query parameter `timeoutMs` must be a non-negative integer.",
     );
   }
-  return parsed;
+  return Math.min(parsed, DEFAULT_WAIT_TIMEOUT_MS);
 }
 
 function sendError(res: Response, err: HttpError): void {
@@ -1275,7 +1258,7 @@ function asHttpError(err: unknown): HttpError {
   if (err instanceof CompletionValidationError) {
     return new HttpError(400, "invalid_completion_data", err.message, err.issues);
   }
-  const message = err instanceof Error ? err.message : String(err);
+  const message = reason(err);
   const type = (err as { type?: string }).type;
   if (type === "entity.too.large") {
     return new HttpError(413, "body_too_large", `Request body exceeds ${MAX_BODY_SIZE}.`);

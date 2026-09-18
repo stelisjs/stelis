@@ -30,6 +30,7 @@ import {
   type DynamicBotTemplateDef,
 } from "../bots/dynamic-bot.js";
 import { validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
+import { reason } from "../client/http.js";
 
 // The port `stelis start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;
@@ -177,26 +178,13 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
 
   assertNoRemovedKeys(config, configPath);
   const resolved = parseConfig(config, configPath);
-  try {
-    resolved.dynamicBotTemplates = resolved.dynamicBotTemplates.map((template) =>
-      defineDynamicBotTemplate(template),
-    );
-  } catch (cause) {
-    throw new ConfigError(
-      `Invalid "dynamicBotTemplates" in config at "${configPath}": ${(cause as Error).message}`,
-      { cause },
-    );
-  }
+  resolved.dynamicBotTemplates = inSection("dynamicBotTemplates", configPath, () =>
+    resolved.dynamicBotTemplates.map((template) => defineDynamicBotTemplate(template)),
+  );
 
-  let events: EventRegistry;
-  try {
-    events = buildEventRegistry(resolved.events);
-  } catch (cause) {
-    throw new ConfigError(
-      `Invalid "events" in config at "${configPath}": ${(cause as Error).message}`,
-      { cause },
-    );
-  }
+  const events: EventRegistry = inSection("events", configPath, () =>
+    buildEventRegistry(resolved.events),
+  );
 
   const connectorSubscriptions = validateConnectors(resolved, configPath);
   for (const subscription of connectorSubscriptions) {
@@ -209,15 +197,9 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
     events.set(subscription.name, subscription);
   }
 
-  let commands: CommandRegistry;
-  try {
-    commands = buildCommandRegistry(resolved.commands);
-  } catch (cause) {
-    throw new ConfigError(
-      `Invalid "commands" in config at "${configPath}": ${(cause as Error).message}`,
-      { cause },
-    );
-  }
+  const commands: CommandRegistry = inSection("commands", configPath, () =>
+    buildCommandRegistry(resolved.commands),
+  );
   for (const name of commands.keys()) {
     if (events.has(name)) {
       throw new ConfigError(
@@ -283,7 +265,7 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
 
   validateBots(resolved, configPath);
   validateBots(resolved, configPath, "dynamicBotTemplates");
-  try {
+  inSection("mcp", configPath, () => {
     validateMcpTools(resolved.mcp.tools);
     for (const tool of resolved.mcp.tools) {
       if (
@@ -303,12 +285,7 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
         }
       }
     }
-  } catch (cause) {
-    throw new ConfigError(
-      `Invalid "mcp" in config at "${configPath}": ${(cause as Error).message}`,
-      { cause },
-    );
-  }
+  });
 
   return {
     config: resolved,
@@ -429,7 +406,7 @@ function validateConnectors(
   config: ResolvedStelisConfig,
   configPath: string,
 ): ConnectorTriggerDef[] {
-  const ids = new Map<string, Connector>();
+  const ids = new Set<string>();
   for (const connector of config.connectors) {
     if (
       connector === null ||
@@ -444,13 +421,12 @@ function validateConnectors(
         `Invalid connector in config at "${configPath}". Each entry in \`connectors\` must be a connector definition.`,
       );
     }
-    const first = ids.get(connector.id);
-    if (first !== undefined) {
+    if (ids.has(connector.id)) {
       throw new ConfigError(
         `Connector ID "${connector.id}" in config at "${configPath}" is defined twice.`,
       );
     }
-    ids.set(connector.id, connector);
+    ids.add(connector.id);
   }
 
   const registered = new Set(config.connectors);
@@ -606,7 +582,7 @@ const TYPE_STRIPPING_CODES = new Set([
 
 function configLoadErrorMessage(configPath: string, cause: unknown): string {
   const code = (cause as { code?: string } | undefined)?.code;
-  const message = cause instanceof Error ? cause.message : String(cause);
+  const message = reason(cause);
 
   if (configPath.endsWith(".ts") && code !== undefined && TYPE_STRIPPING_CODES.has(code)) {
     return (
@@ -652,4 +628,15 @@ function parseConfig(config: unknown, configPath: string): ResolvedStelisConfig 
     throw new ConfigError(`Config at "${configPath}" is invalid: ${details}.`);
   }
   return result.data;
+}
+
+function inSection<T>(section: string, configPath: string, build: () => T): T {
+  try {
+    return build();
+  } catch (cause) {
+    throw new ConfigError(
+      `Invalid "${section}" in config at "${configPath}": ${(cause as Error).message}`,
+      { cause },
+    );
+  }
 }

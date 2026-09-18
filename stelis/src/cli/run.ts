@@ -3,7 +3,7 @@
 
 import type { BotToolResult } from "../bots/chat-service.js";
 import { parseData } from "./complete.js";
-import { ApiError, CliError, request, resolveBaseUrl } from "./shared.js";
+import { ApiError, CliError, fromEnv, issueLines, request, resolveBaseUrl } from "./shared.js";
 
 export interface RunOptions {
   input?: string;
@@ -36,25 +36,11 @@ export async function run(toolName: string | undefined, options: RunOptions = {}
     });
   } catch (err) {
     if (err instanceof ApiError && err.code === "invalid_tool_input") {
-      throw new CliError([err.message, ...issueLines(err.details)].join("\n"));
+      throw new CliError([err.message, ...issueLines(err.details, "(whole input)")].join("\n"));
     }
     throw err;
   }
   if (started === undefined) throw new CliError("The server returned no tool result.");
 
   console.log("workflowId" in started ? started.workflowId : JSON.stringify(started));
-}
-
-function issueLines(details: unknown): string[] {
-  if (!Array.isArray(details)) return [];
-  return details.map((issue) => {
-    const { path, message } = issue as { path?: unknown[]; message?: string };
-    const field = Array.isArray(path) && path.length > 0 ? path.join(".") : "(whole input)";
-    return `  ${field}: ${message ?? "invalid"}`;
-  });
-}
-
-function fromEnv(flag: string | undefined, name: string): string | undefined {
-  const value = flag ?? process.env[name];
-  return value === undefined || value.trim() === "" ? undefined : value.trim();
 }

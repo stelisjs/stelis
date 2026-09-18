@@ -14,6 +14,7 @@ import { spawnEnv } from "./spawn-env.js";
 import type { SessionHealth } from "./terminal.js";
 import { isTerminal, type TaskState } from "../tasks/task-fold.js";
 import { parseCron, type CronSchedule } from "./cron-schedule.js";
+import { reason } from "../client/http.js";
 
 // One entry in `config.crons`, keyed there by the task type its runs appear
 // under.
@@ -468,8 +469,4 @@ export class CronHost {
 // as something the script printed.
 function note(text: string): string {
   return `\x1b[2m[stelis] ${text}\x1b[0m\r\n`;
-}
-
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

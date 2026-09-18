@@ -41,6 +41,7 @@ import { ChatBoard } from "../bots/chat-board.js";
 import { ChatService } from "../bots/chat-service.js";
 import { DynamicBotRegistry } from "../bots/dynamic-bot-registry.js";
 import { CliError } from "./shared.js";
+import { reason } from "../client/http.js";
 
 // A started system and the one call that takes it down.
 export interface RunningStelis {
@@ -366,10 +367,6 @@ function warn(message: string): void {
   console.warn(message);
 }
 
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 async function loadConfigOrExplain(cwd: string) {
   try {
     // Before the import below, which is where a mismatched copy would come in.
@@ -467,30 +464,16 @@ function printSummary(
   for (const ui of uis) {
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
   }
-  const cronEntries = Object.entries(config.crons);
-  if (cronEntries.length > 0) {
-    console.log(
-      `crons            ${cronEntries.map(([type, def]) => `${type} (${def.cron})`).join(", ")}`,
-    );
-  }
-  if (config.workflows.length > 0) {
-    console.log(`workflows        ${config.workflows.map((def) => def.name).join(", ")}`);
-  }
-  if (config.handlers.length > 0) {
-    console.log(`handlers         ${config.handlers.map((def) => def.trigger.name).join(", ")}`);
-  }
-  if (config.connectors.length > 0) {
-    console.log(
-      `connectors       ${config.connectors.map((connector) => `${connector.id} (${connector.provider})`).join(", ")}`,
-    );
-  }
-  if (config.bots.length > 0) {
-    console.log(`bots             ${config.bots.map((bot) => bot.name).join(", ")}`);
-  }
-  if (config.dynamicBotTemplates.length > 0) {
-    console.log(
-      `bot templates    ${config.dynamicBotTemplates.map((template) => template.name).join(", ")}`,
-    );
+  const sections: readonly (readonly [string, readonly string[]])[] = [
+    ["crons", Object.entries(config.crons).map(([type, def]) => `${type} (${def.cron})`)],
+    ["workflows", config.workflows.map((def) => def.name)],
+    ["handlers", config.handlers.map((def) => def.trigger.name)],
+    ["connectors", config.connectors.map((c) => `${c.id} (${c.provider})`)],
+    ["bots", config.bots.map((bot) => bot.name)],
+    ["bot templates", config.dynamicBotTemplates.map((template) => template.name)],
+  ];
+  for (const [label, values] of sections) {
+    if (values.length > 0) console.log(`${label.padEnd(16)} ${values.join(", ")}`);
   }
   console.log("");
 

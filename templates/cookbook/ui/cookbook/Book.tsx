@@ -32,11 +32,9 @@ export function Cover({
   onOpen(id: string): void;
   onAdd(): void;
 }) {
-  const latest = [...recipes].reverse();
+  const latest = recipes.toReversed();
   const lead = latest[0];
-  const date = new Intl.DateTimeFormat(language, { month: "long", year: "numeric" }).format(
-    lead ? new Date(lead.addedAt) : new Date(),
-  );
+  const date = coverDate(language).format(lead ? new Date(lead.addedAt) : new Date());
   return (
     <>
       <section className="page left blank" aria-hidden="true" />
@@ -239,4 +237,17 @@ export function RecipeSpread({
       </Page>
     </>
   );
+}
+
+// Constructing a formatter is expensive enough to be worth keeping one per
+// language rather than one per render.
+const coverDates = new Map<Language, Intl.DateTimeFormat>();
+
+function coverDate(language: Language): Intl.DateTimeFormat {
+  let format = coverDates.get(language);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat(language, { month: "long", year: "numeric" });
+    coverDates.set(language, format);
+  }
+  return format;
 }

@@ -3,6 +3,7 @@
 
 import type { z } from "zod";
 import type { TaskStatus } from "./task-board.js";
+import { reason } from "../client/http.js";
 
 // An error carrying the status the HTTP layer should report. Anything else a
 // handler throws is a 500.
@@ -70,11 +71,7 @@ export class PromptRenderError extends Error {
   readonly taskType: string;
 
   constructor(taskType: string, cause: unknown) {
-    super(
-      `The \`prompt\` of task type "${taskType}" threw: ` +
-        `${cause instanceof Error ? cause.message : String(cause)}`,
-      { cause },
-    );
+    super(`The \`prompt\` of task type "${taskType}" threw: ` + `${reason(cause)}`, { cause });
     this.name = "PromptRenderError";
     this.taskType = taskType;
   }

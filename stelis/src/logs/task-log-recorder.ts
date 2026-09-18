@@ -7,6 +7,8 @@
 // data path synchronous: recording is a push onto an array, so storing a log
 // cannot slow down or fail the terminal producing it.
 
+import { reason } from "../client/http.js";
+
 export interface TaskLogSink {
   append(taskId: string, chunks: readonly string[]): Promise<void>;
 }
@@ -111,14 +113,18 @@ export class TaskLogRecorder {
     this.#pending = new Map();
     this.#bufferedBytes = 0;
 
-    for (const [taskId, chunks] of batches) {
-      try {
-        await this.#store.append(taskId, chunks);
-        this.#dropping = false;
-      } catch (err) {
-        this.#warn(`Session output for task "${taskId}" could not be recorded: ${reason(err)}`);
-      }
-    }
+    // One round trip per task rather than one after another: ordering matters
+    // within a task, and each batch is a different one.
+    await Promise.all(
+      [...batches].map(async ([taskId, chunks]) => {
+        try {
+          await this.#store.append(taskId, chunks);
+          this.#dropping = false;
+        } catch (err) {
+          this.#warn(`Session output for task "${taskId}" could not be recorded: ${reason(err)}`);
+        }
+      }),
+    );
   }
 
   // Drops from the front: the oldest output, which is also the least likely to
@@ -142,8 +148,4 @@ export class TaskLogRecorder {
       );
     }
   }
-}
-
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

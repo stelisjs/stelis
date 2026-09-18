@@ -1,7 +1,7 @@
 // `stelis success` and `stelis fail`: the two ways a session finishes a task,
 // and the rejected data it is expected to correct and send again.
 
-import { ApiError, CliError, request, resolveBaseUrl } from "./shared.js";
+import { ApiError, CliError, issueLines, request, resolveBaseUrl } from "./shared.js";
 
 export interface CompleteOptions {
   task?: string;
@@ -33,7 +33,7 @@ export async function complete(kind: Completion, options: CompleteOptions = {}):
     });
   } catch (err) {
     if (err instanceof ApiError && err.code === REJECTED) {
-      throw new CliError([err.message, ...issueLines(err.details)].join("\n"));
+      throw new CliError([err.message, ...issueLines(err.details, "(whole payload)")].join("\n"));
     }
     throw err;
   }
@@ -68,14 +68,4 @@ export function parseData(json: string | undefined): Record<string, unknown> {
 function describe(value: unknown): string {
   if (value === null) return "null";
   return Array.isArray(value) ? "an array" : `a ${typeof value}`;
-}
-
-// The zod issues behind a rejected completion, one field per line.
-function issueLines(details: unknown): string[] {
-  if (!Array.isArray(details)) return [];
-  return details.map((issue) => {
-    const { path, message } = issue as { path?: unknown[]; message?: string };
-    const field = Array.isArray(path) && path.length > 0 ? path.join(".") : "(whole payload)";
-    return `  ${field}: ${message ?? "invalid"}`;
-  });
 }

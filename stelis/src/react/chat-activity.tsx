@@ -122,9 +122,10 @@ export function ChatActivity({
     taskId !== undefined && !sessions.some((session) => session.taskId === taskId)
       ? [...sessions, { taskId }]
       : sessions;
+  const runByTaskId = new Map(runs.map((run) => [run.taskId, run]));
   const available = candidates
     .flatMap((session) => {
-      const run = runs.find((run) => run.taskId === session.taskId);
+      const run = runByTaskId.get(session.taskId);
       if (!run) return [];
       return [
         {

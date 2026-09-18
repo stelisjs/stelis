@@ -30,6 +30,7 @@ import {
   sayInput,
   sayOutput,
 } from "./schemas.js";
+import { reason } from "../client/http.js";
 
 export const STELIS_MCP_PROTOCOL_VERSION = "2026-07-28";
 export const STELIS_MCP_TOOL_NAMES = [
@@ -298,7 +299,7 @@ async function runTool(
   } catch (error) {
     const failure = toolFailure(error);
     if (failure.code === "internal") {
-      warn(`MCP tool failed: ${error instanceof Error ? error.message : String(error)}`);
+      warn(`MCP tool failed: ${reason(error)}`);
     }
     return {
       isError: true,
@@ -343,7 +344,5 @@ function toolFailure(error: unknown): { code: string; message: string; details?:
 }
 
 function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException
-    ? error.name === "AbortError"
-    : error instanceof Error && error.name === "AbortError";
+  return (error instanceof DOMException || error instanceof Error) && error.name === "AbortError";
 }

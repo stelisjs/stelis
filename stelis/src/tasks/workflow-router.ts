@@ -29,6 +29,7 @@ import {
   type WorkflowDef,
   type WorkflowEmit,
 } from "./workflow.js";
+import { reason } from "../client/http.js";
 
 export type WorkflowStatus = "running" | "queued" | "done" | "failed" | "abandoned";
 
@@ -226,18 +227,12 @@ export class WorkflowRouter {
     for (const controller of this.#handling) {
       controller.abort();
     }
-    for (const waiters of this.#waiters.values()) {
-      for (const waiter of waiters) waiter(undefined);
+    for (const map of [this.#waiters, this.#spawnWaiters, this.#outcomeWaiters]) {
+      for (const waiters of map.values()) {
+        for (const waiter of waiters) waiter(undefined);
+      }
+      map.clear();
     }
-    this.#waiters.clear();
-    for (const waiters of this.#spawnWaiters.values()) {
-      for (const waiter of waiters) waiter(undefined);
-    }
-    this.#spawnWaiters.clear();
-    for (const waiters of this.#outcomeWaiters.values()) {
-      for (const waiter of waiters) waiter(undefined);
-    }
-    this.#outcomeWaiters.clear();
   }
 
   /**
@@ -288,7 +283,8 @@ export class WorkflowRouter {
    * in the log.
    */
   async awaitCommand(command: Envelope, signal: AbortSignal): Promise<CommandOutcome> {
-    const settled = this.#settled.get(command.id) ?? (await this.#settling(command.id, signal));
+    const settled =
+      this.#settled.get(command.id) ?? (await awaitKeyed(this.#waiters, command.id, signal));
     if (settled === undefined) return { command, status: "pending", caused: [] };
     return {
       command,
@@ -302,26 +298,6 @@ export class WorkflowRouter {
     return [...this.#instances.values()]
       .sort((a, b) => a.startedAtPosition - b.startedAtPosition)
       .map(copyOf);
-  }
-
-  #settling(commandId: string, signal: AbortSignal): Promise<Settled | undefined> {
-    return new Promise((resolve) => {
-      if (signal.aborted) {
-        resolve(undefined);
-        return;
-      }
-      const waiters = this.#waiters.get(commandId) ?? new Set();
-      this.#waiters.set(commandId, waiters);
-      const waiter = (settled: Settled | undefined) => {
-        waiters.delete(waiter);
-        if (waiters.size === 0) this.#waiters.delete(commandId);
-        signal.removeEventListener("abort", onAbort);
-        resolve(settled);
-      };
-      const onAbort = () => waiter(undefined);
-      waiters.add(waiter);
-      signal.addEventListener("abort", onAbort, { once: true });
-    });
   }
 
   async #causedBy(command: Envelope): Promise<Envelope[]> {
@@ -705,10 +681,6 @@ export class WorkflowRouter {
       taskId: event.taskId,
     });
   }
-}
-
-function reason(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
