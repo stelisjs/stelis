@@ -580,7 +580,8 @@ run continues.
 
 ### Bots
 
-A `bots` entry is a chat participant a project declares. A bot has session state, a prompt, shell commands
+A `bots` entry is a chat participant a project declares. Its required `id` stays fixed across
+renames and restarts; `name` is display text. A bot has session state, a prompt, shell commands
 that start and reopen sessions, a list of commands and workflows it may call as tools, and optionally Discord
 connections it listens on. A message sent to a bot, over the HTTP API or through Discord, runs
 a session; an agent replies with `stelis_say` through MCP, and the reply reaches the sender
@@ -599,6 +600,7 @@ const mcpConfig = shellQuote(`${import.meta.dirname}/.mcp.json`);
 const agentTools = `--mcp-config ${mcpConfig} --strict-mcp-config --allowedTools "Read,mcp__stelis"`;
 
 const helper = defineBot({
+  id: "helper",
   name: "helper",
   state: (session) => ({
     recentMessages: session.getMessages({ withinMs: 10 * 60_000 }),
@@ -683,19 +685,20 @@ Create a named instance with `POST /api/bots`:
 }
 ```
 
-The response is `201` with the saved name, template, and config. Open its chat with
-`POST /api/bots/researcher/chats`, then use the usual chat endpoints.
+The response is `201` with a generated `id` and the saved name, template, and config.
+Open its chat with `POST /api/bots/:id/chats`, using the returned ID, then use the usual chat endpoints.
 `GET /api/bots` includes dynamic instances; `GET /api/dynamic-bot-templates` returns
 `{ templates: [{ name, configurable }] }`, where `configurable` is the input JSON Schema.
 Invalid settings or unknown config fields return `400` with validation issues. An unknown
-template returns `404`; a name already used by a bot, task type, or cron returns `409`.
+template returns `404`. Display names do not need to be unique.
 
 New bots receive one of 36 avatars at random unless an `avatar` ID is supplied.
 `GET /api/bots` includes each dynamic bot's saved settings, avatar ID, and `version`.
-Replace a dynamic bot's settings with `PUT /api/bots/:bot`, using the same body as
+Replace a dynamic bot's settings with `PUT /api/bots/:id`, using the same body as
 creation plus the `version` returned when the editor loaded the bot. Creation and
 updates also return the saved version. A stale version returns `409`; a missing
-version returns `400`. The name must stay the same so existing chats keep their identity.
+version returns `400`. Names can be changed; the ID stays fixed so existing chats and
+session history remain attached to the bot.
 Updates record `stelis.DynamicBotUpdated` and apply to subsequent sessions. Changing
 the template starts a fresh session on the next message, including after a restart;
 edits within the same template preserve session reuse.
@@ -718,7 +721,7 @@ The shared React chat can discover and create these bots:
 the randomly selected avatar and lets the user choose from all 36 portraits, including simple portraits with plain clothing.
 An **Edit bot** action in a dynamic bot's conversation opens the same form with saved
 values. Users can change the avatar, template, prompts, and settings, then save or cancel.
-The bot name remains fixed. The form reads
+The bot name is editable without changing its chat history. The form reads
 schema defaults and renders model choices, tool checkboxes, text, numeric, and boolean
 fields. Complex settings use a JSON field. Server validation errors keep the entered
 settings so the user can correct them. Saved bots and their latest API conversations
@@ -884,7 +887,7 @@ the workflow status and the handler's result under `result`. A tool the bot does
 or invalid input, returns an error for the session to correct.
 
 **Every bot session is a run.** The reserved type `stelis.bot.session`, claimed under
-`bot:<name>`, with the chat id as correlation and the triggering message as causation. It appears
+`bot:<id>`, with the chat id as correlation and the triggering message as causation. It appears
 on the dashboard with its terminal and recorded log like a workflow step, spawned in a PTY with
 `STELIS_URL`, `STELIS_TASK_ID`, `STELIS_CHAT_ID` and `STELIS_CORRELATION_ID` in its environment
 and the `stelis` CLI on its PATH, which is what lets a hook inside the agent call `stelis say --done`.

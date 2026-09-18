@@ -12,7 +12,7 @@ import {
 } from "stelisjs/react";
 import { botConfig, templateBotConfig } from "../../bots/config.ts";
 
-export const BOT = botConfig.name;
+export const BOT = botConfig.id;
 export interface Entry {
   id: string;
   from: "user" | "bot" | "system";
@@ -31,7 +31,7 @@ export function chat(state: Conversation, event: Envelope): Conversation {
 }
 
 export function templateChat(state: Conversation, event: Envelope): Conversation {
-  return botChat(templateBotConfig.name, state, event);
+  return botChat(templateBotConfig.id, state, event);
 }
 
 function botChat(bot: string, state: Conversation, event: Envelope): Conversation {

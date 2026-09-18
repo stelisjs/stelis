@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uuidv7 } from "uuidv7";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { ConcurrencyError } from "../event-store/event-store.js";
@@ -37,16 +38,17 @@ export const createDynamicBotInput = z.strictObject({
 });
 
 type DynamicBotSettings = z.output<typeof createDynamicBotInput>;
-export type DynamicBotInstance = DynamicBotSettings & { version: number };
+export type DynamicBotInstance = DynamicBotSettings & { id: string; version: number };
 
 const updateDynamicBotInput = createDynamicBotInput.extend({
+  id: z.string().min(1).optional(),
   version: z.number().int().positive(),
 });
 
 export class DynamicBotRegistry {
   readonly #bots = new Map<string, BotDef>();
   readonly #templates = new Map<string, DynamicBotTemplateDef>();
-  readonly #instances = new Map<string, DynamicBotSettings>();
+  readonly #instances = new Map<string, DynamicBotSettings & { id: string }>();
   readonly #positions = new Map<string, number>();
   readonly #versions = new Map<string, number>();
   readonly #sessionGenerations = new Map<string, number>();
@@ -59,16 +61,12 @@ export class DynamicBotRegistry {
     log: EventLog;
     bots: readonly BotDef[];
     templates: readonly DynamicBotTemplateDef[];
-    reservedNames?: readonly string[];
     warn?: (message: string) => void;
   }) {
     this.#log = options.log;
     this.#warn = options.warn ?? (() => {});
-    this.#reserved = new Set([
-      ...(options.reservedNames ?? []),
-      ...options.bots.map((bot) => bot.name),
-    ]);
-    for (const bot of options.bots) this.#bots.set(bot.name, bot);
+    this.#reserved = new Set(options.bots.map((bot) => bot.id));
+    for (const bot of options.bots) this.#bots.set(bot.id, bot);
     for (const template of options.templates) this.#templates.set(template.name, template);
   }
 
@@ -100,29 +98,29 @@ export class DynamicBotRegistry {
     this.#unsubscribe = undefined;
   }
 
-  get(name: string): BotDef | undefined {
-    return this.#bots.get(name);
+  get(id: string): BotDef | undefined {
+    return this.#bots.get(id);
   }
 
   all(): BotDef[] {
     return [...this.#bots.values()];
   }
 
-  instance(name: string): DynamicBotInstance | undefined {
-    const instance = this.#instances.get(name);
+  instance(id: string): DynamicBotInstance | undefined {
+    const instance = this.#instances.get(id);
     return (
       instance && {
         ...instance,
-        avatar: instance.avatar ?? defaultBotAvatar(name),
-        version: this.#versions.get(name)!,
+        avatar: instance.avatar ?? defaultBotAvatar(id),
+        version: this.#versions.get(id)!,
       }
     );
   }
 
   // The last template change, reconstructed from the log. Undefined preserves
   // compatibility with sessions recorded before template editing existed.
-  sessionGeneration(name: string): number | undefined {
-    return this.#sessionGenerations.get(name);
+  sessionGeneration(id: string): number | undefined {
+    return this.#sessionGenerations.get(id);
   }
 
   templates() {
@@ -139,37 +137,21 @@ export class DynamicBotRegistry {
   }
 
   async create(input: unknown): Promise<DynamicBotInstance> {
-    const { instance } = this.#prepare(input);
-    instance.avatar ??= randomBotAvatar();
-    if (
-      this.#bots.has(instance.name) ||
-      this.#instances.has(instance.name) ||
-      this.#reserved.has(instance.name)
-    ) {
-      throw this.#duplicate(instance.name);
-    }
-    try {
-      const [event] = await this.#log.append(DynamicBotCreated.create(instance), {
-        origin: "api",
-        streamId: `dynamic-bot:${instance.name}`,
-        expectedVersion: 0,
-      });
-      this.#apply(event!);
-      return { ...instance, version: 1 };
-    } catch (error) {
-      if (error instanceof ConcurrencyError) throw this.#duplicate(instance.name);
-      throw error;
-    }
+    const { instance: settings } = this.#prepare(input);
+    const instance = { ...settings, id: uuidv7(), avatar: settings.avatar ?? randomBotAvatar() };
+    const [event] = await this.#log.append(DynamicBotCreated.create(instance), {
+      origin: "api",
+      streamId: `dynamic-bot:${instance.id}`,
+      expectedVersion: 0,
+    });
+    this.#apply(event!);
+    return { ...instance, version: 1 };
   }
 
-  async update(name: string, input: unknown): Promise<DynamicBotInstance> {
-    const previous = this.instance(name);
+  async update(id: string, input: unknown): Promise<DynamicBotInstance> {
+    const previous = this.instance(id);
     if (!previous)
-      throw new DynamicBotError(
-        404,
-        "unknown_dynamic_bot",
-        `Dynamic bot "${name}" does not exist.`,
-      );
+      throw new DynamicBotError(404, "unknown_dynamic_bot", `Dynamic bot "${id}" does not exist.`);
     const parsed = updateDynamicBotInput.safeParse(input);
     if (!parsed.success)
       throw new DynamicBotError(
@@ -178,15 +160,16 @@ export class DynamicBotRegistry {
         "Bot updates require the saved version and valid settings.",
         parsed.error.issues,
       );
-    const { version, ...settings } = parsed.data;
-    const { instance } = this.#prepare(settings);
-    if (instance.name !== name)
-      throw new DynamicBotError(400, "invalid_bot_config", "Bot names cannot be changed.");
+    const { version, id: suppliedId, ...settings } = parsed.data;
+    if (suppliedId !== undefined && suppliedId !== id)
+      throw new DynamicBotError(400, "invalid_bot_config", "Bot IDs cannot be changed.");
+    const { instance: prepared } = this.#prepare(settings);
+    const instance = { ...prepared, id };
     instance.avatar ??= previous.avatar;
     try {
       const [event] = await this.#log.append(DynamicBotUpdated.create(instance), {
         origin: "api",
-        streamId: `dynamic-bot:${name}`,
+        streamId: `dynamic-bot:${id}`,
         expectedVersion: version,
       });
       this.#apply(event!);
@@ -242,7 +225,7 @@ export class DynamicBotRegistry {
     try {
       return {
         instance,
-        bot: instantiateDynamicBot(template, instance.name, instance.config, instance),
+        bot: instantiateDynamicBot(template, "preview", instance.name, instance.config, instance),
       };
     } catch (error) {
       if (!(error instanceof z.ZodError)) throw error;
@@ -255,36 +238,33 @@ export class DynamicBotRegistry {
     }
   }
 
-  #duplicate(name: string): DynamicBotError {
-    return new DynamicBotError(409, "bot_name_conflict", `Bot name "${name}" is already in use.`);
+  #duplicate(id: string): DynamicBotError {
+    return new DynamicBotError(409, "bot_id_conflict", `Bot ID "${id}" is already in use.`);
   }
 
   #apply(event: Envelope): void {
     if (!DynamicBotCreated.is(event) && !DynamicBotUpdated.is(event)) return;
     const instance = event.payload;
-    if ((this.#positions.get(instance.name) ?? -1) >= event.position) return;
-    const existing = this.#instances.has(instance.name);
-    if (existing && this.#instances.get(instance.name)!.template !== instance.template)
-      this.#sessionGenerations.set(instance.name, event.position);
-    this.#positions.set(instance.name, event.position);
-    this.#versions.set(
-      instance.name,
-      event.version ?? (this.#versions.get(instance.name) ?? 0) + 1,
-    );
-    this.#instances.set(instance.name, instance);
+    const { id } = instance;
+    if ((this.#positions.get(id) ?? -1) >= event.position) return;
+    const existing = this.#instances.has(id);
+    if (existing && this.#instances.get(id)!.template !== instance.template)
+      this.#sessionGenerations.set(id, event.position);
+    this.#positions.set(id, event.position);
+    this.#versions.set(id, event.version ?? (this.#versions.get(id) ?? 0) + 1);
+    this.#instances.set(id, instance);
     try {
       const template = this.#templates.get(instance.template);
       if (!template) throw new Error(`Template "${instance.template}" is not configured.`);
-      if ((!existing && this.#bots.has(instance.name)) || this.#reserved.has(instance.name))
-        throw this.#duplicate(instance.name);
+      if ((!existing && this.#bots.has(id)) || this.#reserved.has(id)) throw this.#duplicate(id);
       this.#bots.set(
-        instance.name,
-        instantiateDynamicBot(template, instance.name, instance.config, instance),
+        id,
+        instantiateDynamicBot(template, id, instance.name, instance.config, instance),
       );
     } catch (error) {
-      if (existing && !this.#reserved.has(instance.name)) this.#bots.delete(instance.name);
+      if (existing && !this.#reserved.has(id)) this.#bots.delete(id);
       this.#warn(
-        `Dynamic bot "${instance.name}" is unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        `Dynamic bot "${id}" is unavailable: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

@@ -8,6 +8,7 @@ export default {
   events: {},
   bots: [
     defineBot({
+      id: "helper",
       name: "helper",
       newSession: "true",
       connections: [discord.directMessages({ id: "inbox" })],

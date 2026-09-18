@@ -21,8 +21,9 @@ const tickFlow = defineWorkflow({ name: "tickFlow", trigger: Ticked, async handl
 
 describe("defineBot", () => {
   test("fills in empty tools and connections and keeps the rest", () => {
-    const bot = defineBot({ name: "helper", newSession: "true" });
+    const bot = defineBot({ id: "helper", name: "helper", newSession: "true" });
     expect(bot).toEqual({
+      id: "helper",
       name: "helper",
       state: undefined,
       newSessionPrompt: undefined,
@@ -35,9 +36,26 @@ describe("defineBot", () => {
     });
   });
 
+  test.each([undefined, "", " "])("rejects a missing or empty ID: %s", (id) => {
+    expect(() => defineBot({ id: id as string, name: "Helper", newSession: "true" })).toThrow(
+      /non-empty ID/,
+    );
+  });
+
+  test("keeps identity independent of the display name", () => {
+    const first = defineBot({ id: "stable", name: "Original", newSession: "true" });
+    const renamed = defineBot({ ...first, name: "Renamed" });
+    expect(renamed.id).toBe(first.id);
+    expect(renamed.name).toBe("Renamed");
+    const { id, ...withoutId } = renamed;
+    expect(isBotDef(withoutId)).toBe(false);
+  });
+
   test("refuses an empty name or a missing command", () => {
-    expect(() => defineBot({ name: " ", newSession: "true" })).toThrow(/non-empty name/);
-    expect(() => defineBot({ name: "x", newSession: 3 as unknown as string })).toThrow(
+    expect(() => defineBot({ id: "helper", name: " ", newSession: "true" })).toThrow(
+      /non-empty name/,
+    );
+    expect(() => defineBot({ id: "x", name: "x", newSession: 3 as unknown as string })).toThrow(
       /needs a `newSession`/,
     );
   });
@@ -46,7 +64,12 @@ describe("defineBot", () => {
     "rejects an invalid %s",
     (key) => {
       expect(() =>
-        defineBot({ name: "helper", newSession: "true", [key]: 3 as unknown as string }),
+        defineBot({
+          id: "helper",
+          name: "helper",
+          newSession: "true",
+          [key]: 3 as unknown as string,
+        }),
       ).toThrow(`needs a \`${key}\``);
     },
   );
@@ -62,6 +85,7 @@ describe("defineBot", () => {
     (withinMs) => {
       expect(() =>
         defineBot({
+          id: "helper",
           name: "helper",
           newSession: "true",
           reopenSession: { withinMs: withinMs as number, command: "true" },
@@ -73,6 +97,7 @@ describe("defineBot", () => {
   test("requires a reopen command and accepts a literal command", () => {
     expect(() =>
       defineBot({
+        id: "helper",
         name: "helper",
         newSession: "true",
         reopenSession: { withinMs: 300_000, command: undefined as unknown as string },
@@ -80,6 +105,7 @@ describe("defineBot", () => {
     ).toThrow(/reopenSession.command/);
     expect(
       defineBot({
+        id: "helper",
         name: "helper",
         newSession: "true",
         reopenSession: { withinMs: 300_000, command: "resume" },
@@ -91,6 +117,7 @@ describe("defineBot", () => {
 describe("renderBotPrompt", () => {
   test("leads with the prompt, then chat instructions without session IDs", () => {
     const bot = defineBot({
+      id: "helper",
       name: "helper",
       newSessionPrompt: "  You are terse.  ",
       newSession: "true",
@@ -111,6 +138,7 @@ describe("renderBotPrompt", () => {
 
   test("reopens with its own prompt, falling back only when omitted", () => {
     const bot = defineBot({
+      id: "helper",
       name: "helper",
       newSession: "true",
       newSessionPrompt: "Start fresh.",
@@ -128,6 +156,7 @@ describe("renderBotPrompt", () => {
 
   test("leaves command and workflow discovery to MCP", () => {
     const bot = defineBot({
+      id: "helper",
       name: "helper",
       newSession: "true",
       mcpTools: [Rebase, rebaseFlow],
@@ -139,7 +168,7 @@ describe("renderBotPrompt", () => {
 
   test("a bot without prompt or tools gets the protocol alone", () => {
     const prompt = renderBotPrompt(
-      defineBot({ name: "helper", newSession: "true" }),
+      defineBot({ id: "helper", name: "helper", newSession: "true" }),
       "chat-1",
       "run-1",
       {},
@@ -225,7 +254,7 @@ describe("recentBotMessages", () => {
   });
 
   test("recognizes the new definition and rejects the old command-only shape", () => {
-    expect(isBotDef(defineBot({ name: "helper", newSession: "true" }))).toBe(true);
+    expect(isBotDef(defineBot({ id: "helper", name: "helper", newSession: "true" }))).toBe(true);
     expect(isBotDef({ name: "helper", command: "true", mcpTools: [], connections: [] })).toBe(
       false,
     );

@@ -120,7 +120,7 @@ describe("loadConfig", () => {
     );
   });
 
-  test("rejects two bots sharing a name", async () => {
+  test("rejects two bots sharing an ID", async () => {
     await expect(loadConfig(fixture("bot-duplicate"))).rejects.toThrow(
       /Bot "helper".*defined twice/,
     );
@@ -144,10 +144,10 @@ describe("loadConfig", () => {
     );
   });
 
-  test("rejects a bot named like a task type", async () => {
-    await expect(loadConfig(fixture("bot-name-collision"))).rejects.toThrow(
-      /Bot "helper".*shares its name with a task type or cron key/,
-    );
+  test("allows display names shared with other bots and task types", async () => {
+    const { config } = await loadConfig(fixture("bot-name-collision"));
+    expect(config.bots.map((bot) => bot.id)).toEqual(["first", "second"]);
+    expect(config.bots.map((bot) => bot.name)).toEqual(["helper", "helper"]);
   });
 
   test("rejects a config still declaring the removed `pipelines` key", async () => {

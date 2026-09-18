@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   defineBot,
+  validateBotSpec,
   type BotDef,
   type BotSession,
   type BotSessionContext,
@@ -61,6 +62,7 @@ export interface DynamicBotTemplateSpec<
   State extends Record<string, unknown> = Record<string, unknown>,
 > extends Omit<
   BotSpec<State>,
+  | "id"
   | "state"
   | "newSessionPrompt"
   | "reopenedSessionPrompt"
@@ -95,7 +97,7 @@ export function defineDynamicBotTemplate<
   Shape extends z.ZodRawShape,
   State extends Record<string, unknown> = Record<string, never>,
 >(spec: DynamicBotTemplateSpec<Shape, State>): DynamicBotTemplateDef<Shape, State> {
-  defineBot(spec as unknown as BotSpec);
+  validateBotSpec(spec as unknown as Omit<BotSpec, "id">);
   if (
     spec.configurable === null ||
     typeof spec.configurable !== "object" ||
@@ -122,6 +124,7 @@ export function instantiateDynamicBot<
   State extends Record<string, unknown>,
 >(
   template: DynamicBotTemplateDef<Shape, State>,
+  id: string,
   name: string,
   input: z.input<z.ZodObject<Shape>>,
   options: DynamicBotInstanceOptions = {},
@@ -140,6 +143,7 @@ export function instantiateDynamicBot<
         ? (state: ResolvedBotState<State>) => interpolatePrompt(prompt, state)
         : prompt;
   return defineBot<State>({
+    id,
     name,
     cwd: template.cwd,
     state: template.state ? (session) => template.state!(session, config) : undefined,

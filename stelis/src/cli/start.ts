@@ -212,7 +212,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       log,
       bots: config.bots,
       templates: config.dynamicBotTemplates,
-      reservedNames: [...Object.keys(config.tasks), ...Object.keys(config.crons)],
       warn,
     });
     await botRegistry.start();

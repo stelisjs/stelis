@@ -2,6 +2,7 @@ import { defineBot, shellQuote } from "stelisjs";
 import { summarizeNotes } from "../workflows/summarizeNotes.ts";
 
 export const notes = defineBot({
+  id: "notes",
   name: "notes",
   state: (session) => ({
     pendingMessages: session.getPendingMessages(),

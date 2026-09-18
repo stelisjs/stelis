@@ -33,7 +33,7 @@ export function ChatCreateBot({
   const nameInput = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(instance?.name ?? "");
   const [avatar, setAvatar] = useState(() =>
-    instance ? (instance.avatar ?? defaultBotAvatar(instance.name)) : randomBotAvatar(),
+    instance ? (instance.avatar ?? defaultBotAvatar(instance.id)) : randomBotAvatar(),
   );
   const [templateName, setTemplateName] = useState(instance?.template ?? templates[0]?.name ?? "");
   const template = templates.find((entry) => entry.name === templateName);
@@ -122,7 +122,7 @@ export function ChatCreateBot({
     try {
       const saved = await requestJson<DynamicBotInstance>(
         client.url,
-        instance ? `/api/bots/${encodeURIComponent(instance.name)}` : "/api/bots",
+        instance ? `/api/bots/${encodeURIComponent(instance.id)}` : "/api/bots",
         {
           method: instance ? "PUT" : "POST",
           body: JSON.stringify(instance ? { ...input, version: instance.version } : input),
@@ -194,13 +194,10 @@ export function ChatCreateBot({
                       id={id}
                       autoComplete="off"
                       value={name}
-                      readOnly={Boolean(instance)}
-                      aria-describedby={instance ? `${id}-name-help` : undefined}
                       required
                       onChange={(event) => setName(event.target.value)}
                     />
                   </div>
-                  {instance && <p id={`${id}-name-help`}>{labels.botNameFixed}</p>}
                 </div>
                 <div className="stelis-chat-config-field">
                   <ChatBotPromptLabel

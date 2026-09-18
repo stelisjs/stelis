@@ -4,6 +4,7 @@ import { WorkflowStatus } from "../commands/commands.ts";
 import { templateBotConfig } from "./config.ts";
 
 export const templateBot = defineBot({
+  id: templateBotConfig.id,
   name: templateBotConfig.name,
   state: (session) => ({
     recentMessages: session.getMessages({ withinMs: 5 * 60_000 }),

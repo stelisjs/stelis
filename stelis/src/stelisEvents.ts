@@ -173,6 +173,7 @@ export const botSessionEvents = { BotSessionSucceeded, BotSessionFailed } as con
 export const DynamicBotCreated = systemEvent(
   "stelis.DynamicBotCreated",
   z.object({
+    id: z.string().min(1),
     name: z.string().min(1),
     template: z.string().min(1),
     config: z.record(z.string(), z.json()),

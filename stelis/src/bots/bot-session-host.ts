@@ -150,7 +150,9 @@ export class BotSessionHost {
   constructor(options: BotSessionHostOptions) {
     this.#options = options;
     this.#warn = options.warn ?? (() => {});
-    for (const bot of options.bots) this.#bots.set(bot.name, bot);
+    for (const bot of options.bots) {
+      this.#bots.set(bot.id, bot);
+    }
   }
 
   // `stelisUrl` is injected as STELIS_URL, so a session's CLI or MCP client finds
@@ -330,7 +332,12 @@ export class BotSessionHost {
   session(taskId: string): RunningSession | undefined {
     const run = this.#runs.get(taskId);
     if (run === undefined || run.health.status !== "running") return undefined;
-    return { taskId, chatId: run.chatId, bot: run.bot.name, lastMessageId: run.lastMessageId };
+    return {
+      taskId,
+      chatId: run.chatId,
+      bot: run.bot.id,
+      lastMessageId: run.lastMessageId,
+    };
   }
 
   has(taskId: string): boolean {
@@ -421,7 +428,7 @@ export class BotSessionHost {
       taskId,
       chatId: chat.chatId,
       bot,
-      botSessionGeneration: this.#options.botRegistry?.sessionGeneration?.(bot.name),
+      botSessionGeneration: this.#options.botRegistry?.sessionGeneration?.(bot.id),
       terminal: new PtyTerminal({ label: taskId, warn: this.#warn }),
       health: { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "running" },
       cwd:
@@ -511,7 +518,7 @@ export class BotSessionHost {
     }
 
     const lineage: DispatchMetadata = {
-      origin: botOrigin(bot.name),
+      origin: botOrigin(bot.id),
       correlationId: chatId,
       causationId: this.#options.chats.eventIdOf(message.messageId),
     };
@@ -519,7 +526,7 @@ export class BotSessionHost {
       {
         taskId,
         input: {
-          bot: bot.name,
+          bot: bot.id,
           chatId,
           command,
           ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),

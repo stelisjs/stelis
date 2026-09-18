@@ -170,7 +170,7 @@ export class ChatService {
     this.#foldTimeoutMs = options.foldTimeoutMs ?? DEFAULT_FOLD_TIMEOUT_MS;
     this.#deliveryLimit = options.deliveryLimit ?? DEFAULT_DELIVERY_LIMIT;
     for (const bot of options.bots) {
-      this.#bots.set(bot.name, bot);
+      this.#bots.set(bot.id, bot);
       for (const trigger of bot.connections) this.#connections.set(trigger.name, { bot, trigger });
     }
     for (const connector of options.connectors ?? []) this.#connectors.set(connector.id, connector);
@@ -219,8 +219,8 @@ export class ChatService {
     return this.#botRegistry.preview(input, stelisUrl);
   }
 
-  #bot(name: string): BotDef | undefined {
-    return this.#botRegistry?.get(name) ?? this.#bots.get(name);
+  #bot(id: string): BotDef | undefined {
+    return this.#botRegistry?.get(id) ?? this.#bots.get(id);
   }
 
   /**
@@ -299,17 +299,17 @@ export class ChatService {
   }
 
   // Mints the chat id and records the open; resolves once the board shows it.
-  async open(botName: string, channel: ChatChannel = { kind: "api" }): Promise<{ chatId: string }> {
-    const bot = this.#bot(botName);
-    if (bot === undefined) throw new UnknownBot(botName);
+  async open(botId: string, channel: ChatChannel = { kind: "api" }): Promise<{ chatId: string }> {
+    const bot = this.#bot(botId);
+    if (bot === undefined) throw new UnknownBot(botId);
     const chat = await this.#openChat(bot, channel);
     return { chatId: chat.chatId };
   }
 
   async #openChat(bot: BotDef, channel: ChatChannel, causationId?: string): Promise<ChatState> {
     const chatId = uuidv7();
-    await this.#log.append(ChatOpened.create({ chatId, bot: bot.name, channel }), {
-      origin: botOrigin(bot.name),
+    await this.#log.append(ChatOpened.create({ chatId, bot: bot.id, channel }), {
+      origin: botOrigin(bot.id),
       correlationId: chatId,
       causationId,
     });
@@ -505,7 +505,7 @@ export class ChatService {
         payload: input,
       },
       {
-        origin: botOrigin(bot.name),
+        origin: botOrigin(bot.id),
         taskId,
         correlationId: chatId,
         causationId:

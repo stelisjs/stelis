@@ -62,6 +62,7 @@ export type BotCli<State = Record<string, unknown>> =
 export type BotTool = CommandDef | WorkflowDef;
 
 export interface BotSpec<State extends Record<string, unknown> = Record<string, unknown>> {
+  id: string;
   name: string;
   state?: (session: BotSessionContext) => MaybePromise<State>;
   newSessionPrompt?: string | ((state: ResolvedBotState<State>) => string);
@@ -93,6 +94,26 @@ export interface BotDef<State extends Record<string, unknown> = any> extends Rea
 export function defineBot<State extends Record<string, unknown> = Record<string, never>>(
   spec: BotSpec<State>,
 ): BotDef<State> {
+  if (typeof spec.id !== "string" || spec.id.trim().length === 0)
+    throw new TypeError("A bot needs a non-empty ID.");
+  validateBotSpec(spec);
+  return {
+    id: spec.id,
+    name: spec.name,
+    state: spec.state,
+    newSessionPrompt: spec.newSessionPrompt,
+    reopenedSessionPrompt: spec.reopenedSessionPrompt,
+    cwd: spec.cwd,
+    newSession: spec.newSession,
+    reopenSession: spec.reopenSession,
+    mcpTools: spec.mcpTools ?? [],
+    connections: spec.connections ?? [],
+  };
+}
+
+export function validateBotSpec<State extends Record<string, unknown>>(
+  spec: Omit<BotSpec<State>, "id">,
+): void {
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
   }
@@ -123,17 +144,6 @@ export function defineBot<State extends Record<string, unknown> = Record<string,
   if (spec.state !== undefined && typeof spec.state !== "function") {
     throw new TypeError(`Bot "${spec.name}" state must be a function.`);
   }
-  return {
-    name: spec.name,
-    state: spec.state,
-    newSessionPrompt: spec.newSessionPrompt,
-    reopenedSessionPrompt: spec.reopenedSessionPrompt,
-    cwd: spec.cwd,
-    newSession: spec.newSession,
-    reopenSession: spec.reopenSession,
-    mcpTools: spec.mcpTools ?? [],
-    connections: spec.connections ?? [],
-  };
 }
 
 export async function resolveBotState<State extends Record<string, unknown>>(
@@ -189,7 +199,9 @@ export function botOrigin(name: string): string {
 export function isBotDef(value: unknown): value is BotDef {
   const def = value as BotDef | undefined;
   return (
-    typeof def?.name === "string" &&
+    typeof def?.id === "string" &&
+    def.id.trim().length > 0 &&
+    typeof def.name === "string" &&
     (typeof def.newSession === "string" || typeof def.newSession === "function") &&
     Array.isArray(def.mcpTools) &&
     Array.isArray(def.connections)

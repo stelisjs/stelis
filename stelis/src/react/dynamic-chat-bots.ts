@@ -47,7 +47,7 @@ export interface ChatBotTemplate {
 export function useDynamicChatBots(enabled: boolean, open: boolean) {
   const client = useStelisClient();
   const [projected, setProjected] = useState<ChatBot[]>([]);
-  const [localNames, setLocalNames] = useState<string[]>([]);
+  const [localIds, setLocalIds] = useState<string[]>([]);
   const [available, setAvailable] = useState<string[]>([]);
   const [instances, setInstances] = useState<Record<string, DynamicBotInstance>>({});
   const [templates, setTemplates] = useState<ChatBotTemplate[]>([]);
@@ -58,7 +58,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
 
   useEffect(() => {
     setProjected([]);
-    setLocalNames([]);
+    setLocalIds([]);
     setAvailable([]);
     setInstances({});
     setTemplates([]);
@@ -66,7 +66,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     if (!enabled) return;
     let folded = 0;
     let chats: ChatMap = new Map();
-    const names = new Set<string>();
+    const ids = new Set<string>();
     const latest = new Map<string, string>();
     const running = new Map<string, string>();
     const versions = new Map<string, number>();
@@ -77,14 +77,15 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
         const event = events[folded]!;
         if (event.kind !== "event") continue;
         if (DynamicBotCreated.is(event) || DynamicBotUpdated.is(event)) {
-          names.add(event.payload.name);
-          const version = event.version ?? (versions.get(event.payload.name) ?? 0) + 1;
-          versions.set(event.payload.name, version);
-          const instance = { ...event.payload, version };
+          const id = event.payload.id;
+          ids.add(id);
+          const version = event.version ?? (versions.get(id) ?? 0) + 1;
+          versions.set(id, version);
+          const instance = { ...event.payload, id, version };
           setInstances((previous) =>
-            (previous[instance.name]?.version ?? 0) > version
+            (previous[instance.id]?.version ?? 0) > version
               ? previous
-              : { ...previous, [instance.name]: instance },
+              : { ...previous, [instance.id]: instance },
           );
           added = true;
         }
@@ -98,11 +99,11 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
         if (TaskSucceeded.is(event) || TaskFailed.is(event)) running.delete(event.payload.taskId);
       }
       setProjected(
-        [...names].map((name) => {
-          const chatId = latest.get(name);
+        [...ids].map((id) => {
+          const chatId = latest.get(id);
           const active = [...running].filter(([, id]) => id === chatId).map(([id]) => id);
           return {
-            bot: name,
+            bot: id,
             chatId,
             entries: (chatId ? (chats.get(chatId)?.messages ?? []) : []).map((message) => ({
               id: message.messageId,
@@ -126,7 +127,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     setError(false);
     void Promise.all([
       requestJson<{ templates: ChatBotTemplate[] }>(client.url, "/api/dynamic-bot-templates"),
-      requestJson<{ bots: ({ name: string } & Partial<DynamicBotInstance>)[] }>(
+      requestJson<{ bots: ({ id: string; name: string } & Partial<DynamicBotInstance>)[] }>(
         client.url,
         "/api/bots",
       ),
@@ -134,17 +135,18 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       .then(([definitions, instances]) => {
         if (!current) return;
         setTemplates(definitions.templates);
-        setAvailable(instances.bots.map((bot) => bot.name));
+        setAvailable(instances.bots.map((bot) => bot.id));
         setInstances((previous) => {
           const next = { ...previous };
           for (const bot of instances.bots) {
+            const id = bot.id;
             if (
               typeof bot.template === "string" &&
               bot.config !== undefined &&
               typeof bot.version === "number" &&
-              bot.version >= (previous[bot.name]?.version ?? 0)
+              bot.version >= (previous[id]?.version ?? 0)
             )
-              next[bot.name] = bot as DynamicBotInstance;
+              next[id] = { ...bot, id } as DynamicBotInstance;
           }
           return next;
         });
@@ -162,19 +164,20 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
 
   const bots = new Map(
     projected
-      .filter((bot) => available.includes(bot.bot) || localNames.includes(bot.bot))
+      .filter((bot) => available.includes(bot.bot) || localIds.includes(bot.bot))
       .map((bot) => [bot.bot, bot]),
   );
-  for (const name of localNames) {
-    if (!bots.has(name)) bots.set(name, { bot: name, entries: [], catchingUp });
+  for (const id of localIds) {
+    if (!bots.has(id)) bots.set(id, { bot: id, entries: [], catchingUp });
   }
-  for (const name of available) {
-    if (instances[name] && !bots.has(name)) bots.set(name, { bot: name, entries: [], catchingUp });
+  for (const id of available) {
+    if (instances[id] && !bots.has(id)) bots.set(id, { bot: id, entries: [], catchingUp });
   }
   return {
     bots: enabled
       ? [...bots.values()].map((bot) => ({
           ...bot,
+          title: instances[bot.bot]?.name ?? bot.bot,
           avatar: botAvatarUrl(instances[bot.bot]?.avatar ?? defaultBotAvatar(bot.bot)),
         }))
       : [],
@@ -184,8 +187,8 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     error,
     retry: () => setRevision((value) => value + 1),
     saved: (instance: DynamicBotInstance) => {
-      setInstances((previous) => ({ ...previous, [instance.name]: instance }));
-      setLocalNames((previous) => [...new Set([...previous, instance.name])]);
+      setInstances((previous) => ({ ...previous, [instance.id]: instance }));
+      setLocalIds((previous) => [...new Set([...previous, instance.id])]);
       setRevision((value) => value + 1);
     },
   };

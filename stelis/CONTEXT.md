@@ -213,7 +213,8 @@ mid-run is skipped, never queued.
 _Avoid_: cron job, scheduled task, feeder
 
 **Bot**:
-A config-declared chat participant (`bots`): session state, a Prompt, shell commands that start
+A config-declared chat participant (`bots`) with a fixed `id` and an editable display
+`name`: session state, a Prompt, shell commands that start
 and reopen its sessions, the Commands and Workflows it may use as Tools, and the Discord Connections it listens on.
 Stelis resolves state before generating the Prompt and the session's CLI command, then hosts
 the process. The core knows nothing about what runs inside, the way it knows nothing about
@@ -234,9 +235,10 @@ directions is on the Log and the timeline shows it unchanged.
 **Dynamic Bot template**:
 A config-declared definition in `dynamicBotTemplates`, with a Zod schema for each
 configurable setting, session state, Prompts, shell commands, and Tools. Creating a
-named Bot from a template validates its settings and records `stelis.DynamicBotCreated`.
+Bot from a template generates a stable ID, validates its settings, and records
+`stelis.DynamicBotCreated`. Names are editable display text and need not be unique.
 Each instance stores an avatar ID, randomly assigned at creation when omitted. Editing
-an instance records `stelis.DynamicBotUpdated`; its name and existing Chats stay the same.
+an instance records `stelis.DynamicBotUpdated`; its ID and existing Chats stay the same.
 The host replays creation and update Events to restore the latest settings.
 Updates require the version the editor loaded, so stale saves cannot overwrite later edits.
 Changing the template invalidates session reuse, including after a restart. Each Run
@@ -249,7 +251,7 @@ their instances receive messages through the Chat API.
 _Avoid_: conversation, thread
 
 **Bot session**:
-One Run of the reserved `stelis.bot.session` task, claimed under `bot:<name>` with the Chat
+One Run of the reserved `stelis.bot.session` task, claimed under `bot:<id>` with the Chat
 id as correlation and the triggering message as causation. One at a time per Chat: a message
 arriving while one runs is queued in memory in Log order, or handed to a session waiting on
 `stelis_say` with `wait: true`. Its exit code is its Outcome.

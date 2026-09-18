@@ -12,7 +12,7 @@ test("the registered template applies chosen settings to fresh and reopened cook
     vi.fn(async () => Response.json({ event: null })),
   );
   expect(config.dynamicBotTemplates).toContain(claudeTemplate);
-  const bot = instantiateDynamicBot(claudeTemplate, "My chef", {
+  const bot = instantiateDynamicBot(claudeTemplate, "My chef", "My chef", {
     model: "claude-opus-5",
     allowedTools: ["Read", "ReadCookbook"],
   });

@@ -21,7 +21,6 @@ export interface ChatLabels {
   saveBot: string;
   savingBot: string;
   editBotFailed: string;
-  botNameFixed: string;
   newSessionPrompt: string;
   reopenedSessionPrompt: string;
   advancedBotOptions: string;
@@ -115,7 +114,6 @@ const defaultLabels: ChatLabels = {
   saveBot: "Save changes",
   savingBot: "Saving…",
   editBotFailed: "Could not save the bot. Try again.",
-  botNameFixed: "The name identifies this bot and its chat history and cannot be changed.",
   newSessionPrompt: "New session prompt",
   reopenedSessionPrompt: "Reopened session prompt",
   advancedBotOptions: "Advanced options",
@@ -413,7 +411,7 @@ export function Chat(props: ChatProps) {
         <div ref={setWorkspace} className="stelis-chat-workspace">
           {creating || editing ? (
             <ChatCreateBot
-              key={editing?.name ?? "create"}
+              key={editing?.id ?? "create"}
               instance={editing}
               templates={dynamic.templates}
               labels={labels}
@@ -426,7 +424,7 @@ export function Chat(props: ChatProps) {
                 setSearch("");
                 setCreating(false);
                 setEditing(undefined);
-                setSelected(instance.name);
+                setSelected(instance.id);
               }}
             />
           ) : active === undefined ? (

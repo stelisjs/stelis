@@ -365,18 +365,13 @@ function validateBots(
         `Invalid bot in config at "${configPath}". Each entry in \`bots\` must come from defineBot().`,
       );
     }
-    if (names.has(bot.name)) {
+    const identity = collection === "bots" ? (bot as BotDef).id : bot.name;
+    if (names.has(identity)) {
       throw new ConfigError(
-        `Bot "${bot.name}" in config at "${configPath}" is defined twice. Each entry in \`${collection}\` needs its own name.`,
+        `Bot "${identity}" in config at "${configPath}" is defined twice. Each entry in \`${collection}\` needs its own ${collection === "bots" ? "ID" : "name"}.`,
       );
     }
-    names.add(bot.name);
-    if (bot.name in config.tasks || bot.name in config.crons) {
-      throw new ConfigError(
-        `Bot "${bot.name}" in config at "${configPath}" shares its name with a task type or cron key. ` +
-          `Rename one of the two.`,
-      );
-    }
+    names.add(identity);
     const toolNames = new Set<string>();
     for (const tool of bot.mcpTools) {
       if (toolNames.has(tool.name)) {
@@ -418,14 +413,14 @@ function validateBots(
         );
       }
       const owner = connections.get(trigger.name);
-      if (owner !== undefined && owner !== bot.name) {
+      if (owner !== undefined && owner !== identity) {
         throw new ConfigError(
           `Connection "${trigger.source.subscriptionId}" on connector "${trigger.source.connectionId}" ` +
             `in config at "${configPath}" is listened on by bots "${owner}" and "${bot.name}". ` +
             `A connection's messages belong to one bot.`,
         );
       }
-      connections.set(trigger.name, bot.name);
+      connections.set(trigger.name, identity);
     }
   }
 }

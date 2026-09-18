@@ -103,9 +103,10 @@ function mockApi(names: string[] = []) {
     if (url.endsWith("/api/bots") && options?.method === "POST") {
       const input = JSON.parse(String(options.body));
       names.push(input.name);
-      return json(input, 201);
+      return json({ ...input, id: `bot-${input.name}`, version: 1 }, 201);
     }
-    if (url.endsWith("/api/bots")) return json({ bots: names.map((name) => ({ name })) });
+    if (url.endsWith("/api/bots"))
+      return json({ bots: names.map((name) => ({ id: `bot-${name}`, name })) });
     if (url.endsWith("/chats") && options?.method === "POST") return json({ chatId: "chat" }, 201);
     if (url.endsWith("/api/runs")) return json({ runs: [] });
     return json({});
@@ -173,17 +174,20 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("Researcher");
   await typeTextarea(document.querySelector(".stelis-chat-compose textarea")!, "Hello");
   await submit(document.querySelector(".stelis-chat-compose"));
-  expect(fetch.mock.calls.some(([url]) => url.endsWith("/api/bots/Researcher/chats"))).toBe(true);
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/api/bots/bot-Researcher/chats"))).toBe(
+    true,
+  );
   await act(async () => {
     MockEventSource.last.deliver(
       envelope(1, "stelis.DynamicBotCreated", {
+        id: "bot-Researcher",
         name: "Researcher",
         template: "claude",
         config: {},
       }),
       envelope(2, "stelis.ChatOpened", {
         chatId: "chat",
-        bot: "Researcher",
+        bot: "bot-Researcher",
         channel: { kind: "api" },
       }),
       envelope(3, "stelis.ChatMessageReceived", {
@@ -209,15 +213,21 @@ test("restores existing bots and conversations from replay without showing unava
   await render();
   await act(async () => {
     MockEventSource.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", { name: "Saved", template: "claude", config: {} }),
+      envelope(1, "stelis.DynamicBotCreated", {
+        id: "bot-Saved",
+        name: "Saved",
+        template: "claude",
+        config: {},
+      }),
       envelope(2, "stelis.DynamicBotCreated", {
+        id: "bot-Unavailable",
         name: "Unavailable",
         template: "removed",
         config: {},
       }),
       envelope(3, "stelis.ChatOpened", {
         chatId: "saved-chat",
-        bot: "Saved",
+        bot: "bot-Saved",
         channel: { kind: "api" },
       }),
       envelope(4, "stelis.ChatMessageSent", {
@@ -526,6 +536,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   const fetch = mockApi(["Saved"]);
   const original = fetch.getMockImplementation()!;
   let saved = {
+    id: "bot-Saved",
     name: "Saved",
     template: "claude",
     version: 1,
@@ -543,11 +554,11 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   };
   let fail = true;
   fetch.mockImplementation(async (url, options) => {
-    if (url.endsWith("/api/bots/Saved") && options?.method === "PUT") {
+    if (url.endsWith("/api/bots/bot-Saved") && options?.method === "PUT") {
       if (fail) return json({ error: { message: "Save failed" } }, 500);
       const input = JSON.parse(String(options.body));
       expect(input.version).toBe(saved.version);
-      saved = { ...input, version: saved.version + 1 };
+      saved = { ...input, id: saved.id, version: saved.version + 1 };
       return json(saved);
     }
     if (url.endsWith("/api/bots") && options?.method === "GET") return json({ bots: [saved] });
@@ -559,7 +570,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
       envelope(1, "stelis.DynamicBotCreated", saved),
       envelope(2, "stelis.ChatOpened", {
         chatId: "existing",
-        bot: "Saved",
+        bot: "bot-Saved",
         channel: { kind: "api" },
       }),
       envelope(3, "stelis.ChatMessageSent", {
@@ -576,7 +587,8 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   await click(buttons("Edit bot"));
   const editForm = () => document.querySelector('form[aria-label="Edit bot"]');
   expect(editForm()).not.toBeNull();
-  expect((nameInput() as HTMLInputElement).readOnly).toBe(true);
+  expect((nameInput() as HTMLInputElement).readOnly).toBe(false);
+  await typeInput(nameInput(), "Renamed");
   expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe("Saved prompt");
   expect((inputFor("Extraoptional") as HTMLTextAreaElement).value).toContain('"detailed"');
   expect((document.querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement).value).toBe(
@@ -596,7 +608,11 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   fail = false;
   await submit(editForm());
   expect(editForm()).toBeNull();
+  expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("Renamed");
+  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
   expect(saved).toMatchObject({
+    id: "bot-Saved",
+    name: "Renamed",
     avatar: "nova",
     newSessionPrompt: "Edited prompt",
     withinMs: 12345,
@@ -613,11 +629,19 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   await typeTextarea(inputFor("New session prompt")!, "Discard this");
   await click(buttons("Cancel"));
   expect(saved.newSessionPrompt).toBe("Edited prompt");
-  saved = { ...saved, version: 3, avatar: "cloud", newSessionPrompt: "Remote edit" };
+  saved = {
+    ...saved,
+    name: "Remote name",
+    version: 3,
+    avatar: "cloud",
+    newSessionPrompt: "Remote edit",
+  };
   await act(async () => {
     MockEventSource.last.deliver({ ...envelope(4, "stelis.DynamicBotUpdated", saved), version: 3 });
   });
   await settle();
+  expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("Remote name");
+  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
   expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
     botAvatarUrl("cloud"),
   );
@@ -630,7 +654,9 @@ test("waits for history replay before sending to an API-discovered bot", async (
   const original = fetch.getMockImplementation()!;
   fetch.mockImplementation(async (url, options) =>
     url.endsWith("/api/bots") && options?.method === "GET"
-      ? json({ bots: [{ name: "Saved", template: "claude", config: {}, version: 1 }] })
+      ? json({
+          bots: [{ id: "bot-Saved", name: "Saved", template: "claude", config: {}, version: 1 }],
+        })
       : original(url, options),
   );
   await render();
@@ -639,15 +665,20 @@ test("waits for history replay before sending to an API-discovered bot", async (
   await submit(document.querySelector(".stelis-chat-compose"));
   expect(
     fetch.mock.calls.filter(
-      ([url, options]) => url.endsWith("/api/bots/Saved/chats") && options?.method === "POST",
+      ([url, options]) => url.endsWith("/api/bots/bot-Saved/chats") && options?.method === "POST",
     ),
   ).toHaveLength(0);
   await act(async () => {
     MockEventSource.last.deliver(
-      envelope(1, "stelis.DynamicBotCreated", { name: "Saved", template: "claude", config: {} }),
+      envelope(1, "stelis.DynamicBotCreated", {
+        id: "bot-Saved",
+        name: "Saved",
+        template: "claude",
+        config: {},
+      }),
       envelope(2, "stelis.ChatOpened", {
         chatId: "existing",
-        bot: "Saved",
+        bot: "bot-Saved",
         channel: { kind: "api" },
       }),
     );
@@ -661,16 +692,23 @@ test("waits for history replay before sending to an API-discovered bot", async (
         url.endsWith("/api/chats/existing/messages") && options?.method === "POST",
     ),
   ).toBe(true);
-  expect(fetch.mock.calls.some(([url]) => url.endsWith("/api/bots/Saved/chats"))).toBe(false);
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/api/bots/bot-Saved/chats"))).toBe(false);
 });
 
 test("saves the editor's original version and preserves input on a stale-save conflict", async () => {
   const fetch = mockApi();
   const original = fetch.getMockImplementation()!;
-  let saved = { name: "Saved", template: "claude", config: {}, avatar: "mint", version: 1 };
+  let saved = {
+    id: "bot-Saved",
+    name: "Saved",
+    template: "claude",
+    config: {},
+    avatar: "mint",
+    version: 1,
+  };
   fetch.mockImplementation(async (url, options) => {
     if (url.endsWith("/api/bots") && options?.method === "GET") return json({ bots: [saved] });
-    if (url.endsWith("/api/bots/Saved") && options?.method === "PUT") {
+    if (url.endsWith("/api/bots/bot-Saved") && options?.method === "PUT") {
       const input = JSON.parse(String(options.body));
       if (input.version !== saved.version)
         return json(
@@ -679,7 +717,7 @@ test("saves the editor's original version and preserves input on a stale-save co
           },
           409,
         );
-      saved = { ...input, version: saved.version + 1 };
+      saved = { ...input, id: saved.id, version: saved.version + 1 };
       return json(saved);
     }
     return original(url, options);

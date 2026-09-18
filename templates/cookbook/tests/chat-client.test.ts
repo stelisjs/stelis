@@ -12,11 +12,11 @@ test("opens ProgrammerBot's own conversation", async () => {
     .mockResolvedValueOnce(Response.json({ chatId: "template" }, { status: 201 }))
     .mockResolvedValueOnce(Response.json({ chats: [apiChat("template")] }));
   vi.stubGlobal("fetch", fetch);
-  expect(await openBookChat("http://localhost:1234", templateBotConfig.name)).toBe("template");
+  expect(await openBookChat("http://localhost:1234", templateBotConfig.id)).toBe("template");
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-    "http://localhost:1234/api/chats?bot=ProgrammerBot",
-    "http://localhost:1234/api/bots/ProgrammerBot/chats",
-    "http://localhost:1234/api/chats?bot=ProgrammerBot",
+    "http://localhost:1234/api/chats?bot=template",
+    "http://localhost:1234/api/bots/template/chats",
+    "http://localhost:1234/api/chats?bot=template",
   ]);
 });
 
@@ -48,9 +48,9 @@ test.each([false, true])(
       concurrent ? "other-browser" : "created",
     );
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      `http://localhost:1234/api/chats?bot=${botConfig.name}`,
-      `http://localhost:1234/api/bots/${botConfig.name}/chats`,
-      `http://localhost:1234/api/chats?bot=${botConfig.name}`,
+      `http://localhost:1234/api/chats?bot=${botConfig.id}`,
+      `http://localhost:1234/api/bots/${botConfig.id}/chats`,
+      `http://localhost:1234/api/chats?bot=${botConfig.id}`,
     ]);
     expect(fetch.mock.calls[1]?.[1]).toMatchObject({ method: "POST" });
   },

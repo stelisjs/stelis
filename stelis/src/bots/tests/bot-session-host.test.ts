@@ -37,7 +37,7 @@ async function start(bot: BotDef, history: ChatMessage[] = [], tasks: TaskState[
   const host = new BotSessionHost({
     projectRoot: process.cwd(),
     bots: [bot],
-    chats: { get: () => ({ bot: bot.name, messages: history }), eventIdOf: (id) => id },
+    chats: { get: () => ({ bot: bot.id, messages: history }), eventIdOf: (id) => id },
     taskBoard: { all: () => tasks },
     sessionLog,
   });
@@ -64,7 +64,8 @@ describe("bot session preparation", () => {
       release = resolve;
     });
     const bot = defineBot({
-      name: "helper",
+      id: "helper",
+      name: "Display name",
       state: async (session) => {
         contexts.push(session);
         await gate;
@@ -119,7 +120,8 @@ describe("bot session preparation", () => {
       enabled: () => true,
     }));
     const bot = defineBot({
-      name: "helper",
+      id: "helper",
+      name: "Display name",
       state: stateFactory,
       newSessionPrompt: (state) => {
         expectTypeOf(state.language).toEqualTypeOf<string>();
@@ -192,7 +194,8 @@ describe("bot session preparation", () => {
       };
     });
     const bot = defineBot({
-      name: "helper",
+      id: "helper",
+      name: "Display name",
       state: factory,
       newSessionPrompt: ({ recent, messages }) => {
         expect(JSON.parse(recent.toString())).toEqual(
@@ -228,7 +231,8 @@ describe("bot session preparation", () => {
         throw new Error("preparation failed");
       };
       const bot = defineBot({
-        name: "helper",
+        id: "helper",
+        name: "Display name",
         state: () => {
           attempts += 1;
           return { value: stage === "state" && attempts === 1 ? async () => fail() : "ready" };
@@ -255,7 +259,8 @@ describe("bot session reopen window", () => {
   const base = Date.parse("2026-09-15T12:00:00Z");
   const at = (id: string, offset: number) => message(id, new Date(base + offset).toISOString());
   const bot = defineBot({
-    name: "helper",
+    id: "helper",
+    name: "Display name",
     newSessionPrompt: "Start a new conversation.",
     reopenedSessionPrompt: "Continue the conversation.",
     newSession: ({ taskId, prompt }) => {
@@ -339,7 +344,7 @@ describe("bot session reopen window", () => {
     "always starts fresh when reopening is disabled: %j",
     async (reopenSession) => {
       const { host, receive, sessionLog } = await start(
-        defineBot({ name: "helper", newSession: "new", reopenSession }),
+        defineBot({ id: "helper", name: "Display name", newSession: "new", reopenSession }),
       );
       receive(at("first", 0));
       await idle(host);

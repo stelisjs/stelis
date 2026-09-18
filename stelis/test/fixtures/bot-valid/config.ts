@@ -18,6 +18,7 @@ export const rebaseFlow = defineWorkflow({
 });
 
 export const helper = defineBot({
+  id: "helper",
   name: "helper",
   newSessionPrompt: "You are the release helper.",
   newSession: ({ prompt, message }) => `echo ${JSON.stringify(`${prompt}\n${message.content}`)}`,

@@ -121,7 +121,7 @@ export function Chat({
       bots={[
         {
           bot: BOT,
-          title: BOT,
+          title: botConfig.name,
           avatar: botConfig.avatar,
           chatId: conversation.chatId,
           entries: entries(conversation),
@@ -141,7 +141,7 @@ export function Chat({
             : [],
         },
         {
-          bot: templateBotConfig.name,
+          bot: templateBotConfig.id,
           title: templateBotConfig.name,
           avatar: templateBotConfig.avatar,
           chatId: templateConversation.chatId,
@@ -152,7 +152,7 @@ export function Chat({
           terminalTaskId: templateConversation.running.at(-1),
           labels: chatLabels(dictionaries.en),
           sendError: dictionaries.en.sendFailed,
-          openChat: () => openBookChat(client.url, templateBotConfig.name),
+          openChat: () => openBookChat(client.url, templateBotConfig.id),
         },
       ]}
       labels={chatLabels(copy)}

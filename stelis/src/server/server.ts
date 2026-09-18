@@ -690,10 +690,11 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   app.get("/api/bots", (_req, res) => {
     res.json({
       bots: (chats?.bots() ?? []).map((bot) => ({
+        id: bot.id,
         name: bot.name,
         tools: bot.mcpTools.map((tool) => tool.name),
         connections: bot.connections.map((trigger) => trigger.name),
-        ...chats?.dynamicBotInstance(bot.name),
+        ...chats?.dynamicBotInstance(bot.id),
       })),
     });
   });

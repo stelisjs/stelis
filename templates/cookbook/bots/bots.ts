@@ -13,6 +13,7 @@ import { initial } from "../events/projection.ts";
 import { botConfig } from "./config.ts";
 
 export const cookbookBot = defineBot({
+  id: botConfig.id,
   name: botConfig.name,
   state: (session) => ({
     model: "claude-sonnet-5",
