@@ -4,13 +4,7 @@ import { act, useState } from "react";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
-import {
-  click,
-  mount,
-  submit,
-  type as typeInput,
-  type Mounted,
-} from "../../../test/helpers/react.js";
+import { click, mount, submit, type Mounted } from "../../../test/helpers/react.js";
 import { Chat, type ChatProps, StelisProvider } from "../index.js";
 
 let mounted: Mounted | undefined;
@@ -293,36 +287,6 @@ test("starts with bot previews and only marks the selected conversation as read"
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test("searches bots by display name or id and shows an empty result", async () => {
-  const container = await render({
-    open: true,
-    bots: [
-      { bot: "notes", title: "Notebook", catchingUp: false, entries: [] },
-      { bot: "cookbook", title: "Kitchen", catchingUp: false, thinking: true, entries: [] },
-    ],
-  });
-  const search = container.querySelector('input[type="search"]');
-  await typeInput(search, "  COOKBOOK  ");
-  expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
-  expect(container.querySelector(".stelis-chat-bot-row strong")?.textContent).toBe("Kitchen");
-  expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe("thinking…");
-  await typeInput(search, "");
-  expect(
-    [...container.querySelectorAll(".stelis-chat-bot-row strong")].map((row) => row.textContent),
-  ).toEqual(["Notebook", "Kitchen"]);
-  await typeInput(search, "Notebook");
-  expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
-  await typeInput(search, "");
-  expect(
-    [...container.querySelectorAll(".stelis-chat-bot-row strong")].map((row) => row.textContent),
-  ).toEqual(["Notebook", "Kitchen"]);
-  await typeInput(search, "missing");
-  expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(0);
-  expect(container.querySelector('[role="status"]')?.textContent).toBe("No bots found.");
-  await typeInput(search, "");
-  expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(2);
-});
-
 test("shows an empty bot list without a composer", async () => {
   const container = await render({ open: true, bots: [] });
   expect(container.querySelector('[role="status"]')?.textContent).toBe("No bots available.");
@@ -427,9 +391,6 @@ test("keeps the bot list visible while switching conversations directly", async 
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   expect(container.querySelector('[role="log"]')?.textContent).toBe("Cookbook reply");
   expect(container.querySelector("textarea")?.value).toBe("");
-  await typeInput(container.querySelector('input[type="search"]'), "missing");
-  expect(container.querySelector('[role="log"]')?.textContent).toBe("Cookbook reply");
-  await typeInput(container.querySelector('input[type="search"]'), "");
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("Keep notes draft");
 });
@@ -440,7 +401,7 @@ test("Escape dismisses the modal and restores focus to the launcher", async () =
   await click(launcher);
   const dialog = container.querySelector("dialog")!;
   expect(dialog.open).toBe(true);
-  expect(document.activeElement).toBe(container.querySelector("input"));
+  expect(document.activeElement).toBe(container.querySelector(".stelis-chat-bot-row"));
   await click(container.querySelector(".stelis-chat-bot-row"));
   expect(document.activeElement).toBe(container.querySelector("textarea"));
   await act(async () => {
@@ -495,7 +456,9 @@ test("keyboard resizing respects minimum widths and reserves space for messages"
   const bots = container.querySelector<HTMLElement>(".stelis-chat-sidebar")!;
   const workspace = container.querySelector<HTMLElement>(".stelis-chat-workspace")!;
   const sessions = container.querySelector<HTMLElement>(".stelis-chat-session-sidebar")!;
-  Object.defineProperty(panel, "clientWidth", { value: 1200 });
+  Object.defineProperty(container.querySelector(".stelis-chat-screen"), "clientWidth", {
+    value: 1200,
+  });
   Object.defineProperty(bots, "clientWidth", {
     get: () => parseInt(panel.style.getPropertyValue("--stelis-chat-bots-width")) || 248,
   });
@@ -523,4 +486,32 @@ test("keyboard resizing respects minimum widths and reserves space for messages"
   expect(sessions.clientWidth).toBe(200);
   await key("Resize bots panel", "End");
   expect(bots.clientWidth).toBe(720);
+});
+
+test("opens Chat first and preserves the selected bot and draft through Settings", async () => {
+  const container = await render();
+  await click(container.querySelector(".stelis-chat-launcher"));
+  const navigation = container.querySelector(".stelis-chat-navigation")!;
+  const [chat, settings] = navigation.querySelectorAll("button");
+  expect([chat.getAttribute("aria-label"), settings.getAttribute("aria-label")]).toEqual([
+    "Chat",
+    "Settings",
+  ]);
+  expect(chat.getAttribute("aria-current")).toBe("page");
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  await typeMessage(container, "Keep this draft");
+  await click(settings);
+  expect(settings.getAttribute("aria-current")).toBe("page");
+  expect(container.querySelector<HTMLElement>(".stelis-chat-screen")?.hidden).toBe(true);
+  expect(container.querySelector(".stelis-chat-settings strong")?.textContent).toBe("Settings");
+  await click(chat);
+  expect(container.querySelector<HTMLElement>(".stelis-chat-screen")?.hidden).toBe(false);
+  expect(container.querySelector("textarea")?.value).toBe("Keep this draft");
+  expect(container.querySelector(".stelis-chat-title strong")?.textContent).toBe("notes");
+  await click(settings);
+  await click(container.querySelector('.stelis-chat-settings [aria-label="close chat"]'));
+  expect(container.querySelector("dialog")?.open).toBe(false);
+  await click(container.querySelector(".stelis-chat-launcher"));
+  expect(chat.getAttribute("aria-current")).toBe("page");
+  expect(container.querySelector(".stelis-chat-settings")).toBeNull();
 });

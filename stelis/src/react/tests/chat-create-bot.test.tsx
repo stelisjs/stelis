@@ -62,7 +62,9 @@ const templates = [
 ];
 
 const buttons = (text: string) =>
-  [...document.querySelectorAll("button")].find((node) => node.textContent === text) ?? null;
+  [...document.querySelectorAll("button")].find(
+    (node) => (node.getAttribute("aria-label") ?? node.textContent) === text,
+  ) ?? null;
 const inputFor = (text: string) => {
   const label = [...document.querySelectorAll("label")].find((node) => node.textContent === text)!;
   return label.htmlFor ? document.getElementById(label.htmlFor) : label.querySelector("input");

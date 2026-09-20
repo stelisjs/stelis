@@ -30,7 +30,7 @@ export function ChatResizeHandle({
     const min = horizontal ? 100 : side === "bots" ? 180 : 200;
     const available =
       side === "bots"
-        ? panel.clientWidth -
+        ? pane.parentElement!.clientWidth -
           (panel.querySelector<HTMLElement>(".stelis-chat-session-sidebar")?.getBoundingClientRect()
             .width ?? 0)
         : horizontal
