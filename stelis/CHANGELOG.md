@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Dynamic bots take `triggers`: an event or command type and a message. When a matching
+  entry is appended, the bot receives the message on its latest API chat as if a user had
+  sent it, with `{{type}}`, `{{payload}}` and `{{payload.field}}` filled from the envelope.
+  History and the bot's own appends never fire one. The chat editor's right-hand column
+  is now a **Triggers** panel fed by `GET /api/registry`, which lists every declared
+  event and command with its input JSON Schema. The generated commands moved to the editor's
+  footer: hovering **this command** in its sentence shows them. The `botReference` chat
+  label is gone and `commandPreviewHelp` takes a `{command}` placeholder.
+
 - Send the complete `stelis_say` or CLI `say --done` HTTP response, then allow 250 ms
   for the client to process it before terminating the bot session. This fixes the
   observed shutdown-triggered Claude Code retry without a reply cache or content deduplication.

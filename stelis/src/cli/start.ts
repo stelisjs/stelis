@@ -39,6 +39,7 @@ import type { BotDef } from "../bots/bot.js";
 import { BotSessionHost } from "../bots/bot-session-host.js";
 import { ChatBoard } from "../bots/chat-board.js";
 import { ChatService } from "../bots/chat-service.js";
+import { BotTriggers } from "../bots/bot-triggers.js";
 import { DynamicBotRegistry } from "../bots/dynamic-bot-registry.js";
 import { seedProject } from "./seed.js";
 import { CliError } from "./shared.js";
@@ -331,6 +332,9 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       started.push(async () => await botHost.stop());
       chats.start();
       started.push(() => chats.stop());
+      const triggers = new BotTriggers({ log, bots: botRegistry, chats, warn });
+      triggers.start();
+      started.push(() => triggers.stop());
     } else {
       await botHost.sweep();
     }

@@ -31,6 +31,7 @@ import {
 import type { ChatService } from "../bots/chat-service.js";
 import { DynamicBotError } from "../bots/dynamic-bot-registry.js";
 import {
+  EVENT_KINDS,
   isReservedEventName,
   type EventKind,
   type EventRegistry,
@@ -43,6 +44,7 @@ import type { WarningHook } from "../tasks/task-board.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
 import type { TaskQuery, TaskService } from "../tasks/task-service.js";
 import { reportCompletion } from "../tasks/completion-report.js";
+import { inspectInputSchema, type JsonSchema } from "../tasks/schema-inspection.js";
 import { afterResponse } from "./after-response.js";
 import { createStelisMcpEndpoint } from "../mcp/server.js";
 import { runProjectTool, validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
@@ -232,8 +234,6 @@ const logEntriesQuery = z
   })
   .refine((value) => value.before === undefined || value.after === undefined);
 
-const EVENT_KINDS: readonly EventKind[] = ["event", "command"];
-
 // Absent means the log's default, events only.
 function kindsOf(raw: unknown): EventKind[] | undefined {
   const values = many(raw);
@@ -328,6 +328,14 @@ export interface StelisServerOptions {
   // Where a request that failed with a 500 reports its real cause, which the
   // response body deliberately withholds. Defaults to a no-op.
   warn?: WarningHook;
+}
+
+function registryView(
+  definitions: ReadonlyMap<string, { name: string; schema: z.ZodType }>,
+): { name: string; schema: JsonSchema }[] {
+  return [...definitions.values()]
+    .map((def) => ({ name: def.name, schema: inspectInputSchema(def.schema).schema }))
+    .sort((a, b) => Number(isReservedEventName(a.name)) - Number(isReservedEventName(b.name)));
 }
 
 export interface StelisServer {
@@ -699,6 +707,11 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   app.get("/api/dynamic-bot-templates", (_req, res) => {
     res.json({ templates: chats?.dynamicBotTemplates() ?? [] });
+  });
+
+  const registry = { events: registryView(events), commands: registryView(commands) };
+  app.get("/api/registry", (_req, res) => {
+    res.json(registry);
   });
 
   app.post("/api/bots/preview", async (req, res) => {

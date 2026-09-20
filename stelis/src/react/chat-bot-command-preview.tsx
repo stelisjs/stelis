@@ -3,6 +3,7 @@ import { requestJson } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
 import type { DynamicBotPreview } from "../bots/dynamic-bot-preview.js";
+import { useHoverPopover } from "./chat-hover-popover.js";
 
 export function useBotCommandPreview(input: Record<string, unknown> | null, labels: ChatLabels) {
   const client = useStelisClient();
@@ -47,42 +48,49 @@ export function useBotCommandPreview(input: Record<string, unknown> | null, labe
 export function ChatBotCommandPreview({
   preview,
   labels,
-  showReopenedSession,
 }: {
   preview: ReturnType<typeof useBotCommandPreview>;
   labels: ChatLabels;
-  showReopenedSession: boolean;
 }) {
+  const popover = useHoverPopover();
   const { pending, status, result, error, invalid } = preview;
+  const [before, after] = labels.commandPreviewHelp.split("{command}");
   return (
-    <div className="stelis-chat-command-preview" aria-busy={pending || invalid}>
-      <header>
-        <h3>{labels.botReference}</h3>
-        <span className="stelis-chat-preview-status" role="status">
-          {status}
-        </span>
-      </header>
-      {error ? (
-        <p className="stelis-chat-config-error" role="status">
-          {error}
-        </p>
-      ) : result === undefined ? (
-        <p>{labels.updatingCommands}</p>
-      ) : (
-        <>
-          <section aria-label={labels.commandPreview}>
-            <h4>{labels.newSessionCommand}</h4>
-            <pre aria-label={labels.newSessionCommand}>
-              <span className="stelis-chat-command-prompt" aria-hidden="true">
-                {">"}
-              </span>
-              <code>{result.newSession}</code>
-            </pre>
-            {showReopenedSession && (
+    <div className="stelis-chat-command-note">
+      {before}
+      <span className="stelis-chat-command-popover" {...popover.wrapper}>
+        <button
+          type="button"
+          className="stelis-chat-command-link"
+          aria-expanded={popover.open}
+          {...popover.trigger}
+        >
+          {labels.commandPreviewLink}
+        </button>
+        {popover.open && (
+          <span
+            id={popover.id}
+            role="tooltip"
+            className="stelis-chat-command-preview"
+            aria-label={labels.commandPreview}
+            aria-busy={pending || invalid}
+          >
+            {error ? (
+              <span className="stelis-chat-config-error">{error}</span>
+            ) : result === undefined ? (
+              <span>{labels.updatingCommands}</span>
+            ) : (
               <>
-                <h4>{labels.reopenedSessionCommand}</h4>
+                <strong>{labels.newSessionCommand}</strong>
+                <pre aria-label={labels.newSessionCommand}>
+                  <span className="stelis-chat-command-prompt" aria-hidden="true">
+                    {">"}
+                  </span>
+                  <code>{result.newSession}</code>
+                </pre>
+                <strong>{labels.reopenedSessionCommand}</strong>
                 {result.reopenSession === null ? (
-                  <p>{labels.noReopenCommand}</p>
+                  <span>{labels.noReopenCommand}</span>
                 ) : (
                   <pre aria-label={labels.reopenedSessionCommand}>
                     <span className="stelis-chat-command-prompt" aria-hidden="true">
@@ -91,17 +99,20 @@ export function ChatBotCommandPreview({
                     <code>{result.reopenSession}</code>
                   </pre>
                 )}
+                {result.cwd && (
+                  <span>
+                    {labels.commandDirectory}: <code>{result.cwd}</code>
+                  </span>
+                )}
               </>
             )}
-            <p className="stelis-chat-command-note">{labels.commandPreviewHelp}</p>
-            {result.cwd && (
-              <p>
-                {labels.commandDirectory}: <code>{result.cwd}</code>
-              </p>
-            )}
-          </section>
-        </>
-      )}
+          </span>
+        )}
+      </span>
+      {after}
+      <span className="stelis-chat-preview-status" role="status">
+        {status}
+      </span>
     </div>
   );
 }

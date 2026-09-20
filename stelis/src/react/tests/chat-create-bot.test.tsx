@@ -80,6 +80,27 @@ async function render() {
 function mockApi(names: string[] = []) {
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
     if (url.endsWith("/api/dynamic-bot-templates")) return json({ templates });
+    if (url.endsWith("/api/registry"))
+      return json({
+        events: [
+          {
+            name: "RecipeAdded",
+            schema: {
+              type: "object",
+              required: ["title", "tags", "source"],
+              properties: {
+                title: { type: "string", description: "Display title" },
+                tags: { type: "array", items: { type: "string" } },
+                servings: { type: "integer" },
+                mood: { enum: ["warm", "cold"] },
+                source: { type: "object", properties: { url: { type: "string" } } },
+              },
+            },
+          },
+          { name: "stelis.TaskFailed", schema: { type: "object" } },
+        ],
+        commands: [{ name: "AddRecipe", schema: { type: "object", properties: { title: {} } } }],
+      });
     if (url.endsWith("/api/bots/preview")) {
       const input = JSON.parse(String(options?.body));
       return json({
@@ -347,13 +368,28 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
-  expect(document.querySelector('pre[aria-label="New session"] code')?.textContent).toBe(
+  expect(document.querySelector("pre")).toBeNull();
+  const footer = document.querySelector("footer.stelis-chat-create-actions")!;
+  expect(footer.firstElementChild?.textContent).toContain(
+    "When you send a message, this command will be executed.",
+  );
+  const link = buttons("this command")!;
+  expect(footer.contains(link)).toBe(true);
+  expect(footer.querySelector('[role="tooltip"]')).toBeNull();
+  await click(link);
+  expect(footer.querySelector('[role="tooltip"]')).not.toBeNull();
+  expect(document.querySelector('pre[aria-label="On new session"] code')?.textContent).toBe(
     "claude --model opus {{newSessionPrompt}}",
   );
-  expect(document.querySelector('pre[aria-label="Reopened session"] code')?.textContent).toContain(
-    "{{reopenedSessionPrompt}}",
-  );
-  const reference = document.querySelector('aside[aria-label="What this bot will run"]')!;
+  expect(
+    document.querySelector('pre[aria-label="On reopening session"] code')?.textContent,
+  ).toContain("{{reopenedSessionPrompt}}");
+  await act(async () => {
+    link.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  expect(document.querySelector("pre")).toBeNull();
+  const reference = document.querySelector('aside[aria-label="Triggers"]')!;
+  expect(reference.textContent).not.toContain("this command");
   expect(reference.querySelector('[role="tooltip"]')).toBeNull();
   expect(reference.textContent).not.toContain("Variables");
   for (const prompt of ["New session prompt", "Reopened session prompt"]) {
@@ -370,9 +406,7 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
     });
     expect(form()!.querySelector('[role="tooltip"]')).toBeNull();
   }
-  expect(reference.querySelector("input, textarea")).toBeNull();
   expect(reference.textContent).not.toContain("Be concise.");
-  expect(form()?.querySelector("pre")).toBeNull();
   const request = fetch.mock.calls.filter(([url]) => url.endsWith("/preview")).at(-1)!;
   expect(JSON.parse(String(request[1]?.body))).toMatchObject({
     newSessionPrompt: "Be concise.",
@@ -381,9 +415,10 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   await act(async () => {
     first!(json({ newSession: "stale", reopenSession: "stale" }));
   });
-  expect(document.querySelector('pre[aria-label="New session"] code')?.textContent).not.toContain(
-    "stale",
-  );
+  await click(buttons("this command"));
+  expect(
+    document.querySelector('pre[aria-label="On new session"] code')?.textContent,
+  ).not.toContain("stale");
   await submit(form());
   const saved = fetch.mock.calls.find(
     ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
@@ -409,6 +444,7 @@ test("a preview validation failure clears old commands and recovers on valid inp
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
+  await click(buttons("this command"));
   expect(document.querySelector(".stelis-chat-command-preview")?.textContent).toContain(
     "Preview unavailable",
   );
@@ -417,7 +453,11 @@ test("a preview validation failure clears old commands and recovers on valid inp
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
-  expect(document.querySelector('pre[aria-label="Reopened session"]')).toBeNull();
+  expect(document.querySelector('pre[aria-label="On new session"]')).not.toBeNull();
+  expect(document.querySelector('pre[aria-label="On reopening session"]')).toBeNull();
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
+    "starts a new session for each turn",
+  );
   expect(buttons("Advanced options")).toBeNull();
   await click(form()!.querySelector('button[aria-label="Variables: New session prompt"]'));
   expect(form()!.querySelector('[role="tooltip"]')?.textContent).toContain(
@@ -433,7 +473,11 @@ test("advanced options toggle the reopened preview and preserve edited settings 
   const toggle = buttons("Advanced options")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(inputFor("Reopened session prompt")!.closest("[hidden]")).not.toBeNull();
-  expect(document.querySelector('pre[aria-label="Reopened session"]')).toBeNull();
+  await click(buttons("this command"));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  expect(document.querySelector('pre[aria-label="On reopening session"]')).not.toBeNull();
   await click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect((inputFor("Session reuse window (ms)") as HTMLInputElement).value).toBe("300000");
@@ -444,9 +488,9 @@ test("advanced options toggle the reopened preview and preserve edited settings 
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
-  expect(document.querySelector('pre[aria-label="Reopened session"]')).not.toBeNull();
+  expect(document.querySelector('pre[aria-label="On reopening session"]')).not.toBeNull();
   await click(toggle);
-  expect(document.querySelector('pre[aria-label="Reopened session"]')).toBeNull();
+  expect(document.querySelector('pre[aria-label="On reopening session"]')).not.toBeNull();
   await click(toggle);
   expect((inputFor("Session reuse window (ms)") as HTMLInputElement).value).toBe("0");
   expect((inputFor("Reopened session prompt") as HTMLTextAreaElement).value).toBe("Continue here.");
@@ -832,4 +876,60 @@ test("saved events supply the bot and conversation while app suggestions prepare
   expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
     botAvatarUrl("nova"),
   );
+});
+
+test("adds event and command messages and saves them with the bot", async () => {
+  const fetch = mockApi();
+  await render();
+  await act(async () => MockEventSource.last.caughtUp());
+  await settle();
+  await click(buttons("New bot"));
+  await typeInput(nameInput(), "Watcher");
+  const section = () => document.querySelector('section[aria-label="Triggers"]')!;
+  const rows = () => [...section().querySelectorAll(".stelis-chat-trigger")];
+  expect(section().textContent).toContain("No triggers yet");
+  expect(rows()).toHaveLength(0);
+  await click(buttons("Add trigger"));
+  await click(buttons("Add trigger"));
+  expect(rows()).toHaveLength(2);
+  expect(rows()[0]!.querySelector("select")!.value).toBe("event:RecipeAdded");
+  expect([...rows()[0]!.querySelectorAll("optgroup")].map((node) => node.label)).toEqual([
+    "Events",
+    "Commands",
+  ]);
+  expect(rows()[0]!.querySelector("textarea")!.value).toBe("");
+  expect(section().querySelector(".stelis-chat-payload")).toBeNull();
+  expect(section().querySelector(".stelis-chat-trigger-kind")).toBeNull();
+  expect(section().querySelector("header p")).toBeNull();
+  expect(rows()[0]!.querySelector(".stelis-chat-trigger-message p")).toBeNull();
+  const select = rows()[1]!.querySelector("select")!;
+  await act(async () => {
+    select.value = "command:AddRecipe";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(rows()[1]!.querySelector("select")!.value).toBe("command:AddRecipe");
+  await typeTextarea(rows()[0]!.querySelector("textarea")!, "");
+  await submit(form());
+  expect(section().querySelector('[role="alert"]')?.textContent).toBe(
+    "Each trigger needs a type and a message.",
+  );
+  expect(
+    fetch.mock.calls.some(
+      ([, options]) =>
+        options?.method === "POST" && String(options.body).includes('"name":"Watcher"'),
+    ),
+  ).toBe(false);
+
+  await typeTextarea(rows()[0]!.querySelector("textarea")!, "Recipe {{payload.title}} arrived");
+  expect(section().querySelector('[role="alert"]')).toBeNull();
+
+  await click(rows()[1]!.querySelector(".stelis-chat-trigger-remove"));
+  expect(rows()).toHaveLength(1);
+  await submit(form());
+  const post = fetch.mock.calls.find(
+    ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
+  );
+  expect(JSON.parse(String(post![1]!.body)).triggers).toEqual([
+    { kind: "event", type: "RecipeAdded", message: "Recipe {{payload.title}} arrived" },
+  ]);
 });

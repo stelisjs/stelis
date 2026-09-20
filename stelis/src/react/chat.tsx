@@ -31,7 +31,6 @@ export interface ChatLabels {
   reopenWithinMsHelp: string;
   invalidWithinMs: string;
   botPromptHelp: string;
-  botReference: string;
   stateVariables: string;
   stateVariablesHelp: string;
   pendingMessagesPreview: string;
@@ -40,12 +39,23 @@ export interface ChatLabels {
   noStateVariables: string;
   commandPreview: string;
   commandPreviewHelp: string;
+  commandPreviewLink: string;
   commandPreviewFailed: string;
   updatingCommands: string;
   newSessionCommand: string;
   reopenedSessionCommand: string;
   noReopenCommand: string;
   commandDirectory: string;
+  triggers: string;
+  addTrigger: string;
+  removeTrigger: string;
+  triggerOn: string;
+  triggerMessage: string;
+  triggerEvents: string;
+  triggerCommands: string;
+  noTriggers: string;
+  noTriggerTypes: string;
+  invalidTrigger: string;
 
   newBot: string;
   createBot: string;
@@ -127,7 +137,6 @@ const defaultLabels: ChatLabels = {
   invalidWithinMs: "Enter a non-negative duration in milliseconds.",
 
   botPromptHelp: "Use {{fieldName}} to insert a state field, such as {{pendingMessages}}.",
-  botReference: "What this bot will run",
   stateVariables: "Variables",
   stateVariablesHelp:
     "Use {{variableName}} in either prompt to insert one of the variables below. Values are resolved when a session starts.",
@@ -136,13 +145,24 @@ const defaultLabels: ChatLabels = {
   historyPreview: "<chat history>",
   noStateVariables: "This template does not define state variables.",
   commandPreview: "Commands",
-  commandPreviewHelp: "When you send a message, this command will run in an interactive terminal.",
+  commandPreviewHelp: "When you send a message, {command} will be executed.",
+  commandPreviewLink: "this command",
   commandPreviewFailed: "Could not generate commands.",
   updatingCommands: "Updating commands…",
-  newSessionCommand: "New session",
-  reopenedSessionCommand: "Reopened session",
+  newSessionCommand: "On new session",
+  reopenedSessionCommand: "On reopening session",
   noReopenCommand: "This template starts a new session for each turn.",
   commandDirectory: "Working directory",
+  triggers: "Triggers",
+  addTrigger: "Add trigger",
+  removeTrigger: "Remove trigger",
+  triggerOn: "On",
+  triggerMessage: "Message",
+  triggerEvents: "Events",
+  triggerCommands: "Commands",
+  noTriggers: "No triggers yet.",
+  noTriggerTypes: "This server declares no events or commands to react to.",
+  invalidTrigger: "Each trigger needs a type and a message.",
 
   newBot: "New bot",
   createBot: "Create bot",
@@ -426,6 +446,7 @@ export function Chat(props: ChatProps) {
               key={editing?.id ?? "create"}
               instance={editing}
               templates={dynamic.templates}
+              registry={dynamic.registry}
               labels={labels}
               onCancel={() => {
                 setCreating(false);

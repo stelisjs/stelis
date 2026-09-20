@@ -312,6 +312,20 @@ export class ChatService {
     return this.#board.get(chatId)!;
   }
 
+  async receiveForBot(
+    botId: string,
+    content: string,
+    causationId?: string,
+  ): Promise<{ chatId: string; messageId: string }> {
+    const bot = this.#bot(botId);
+    if (bot === undefined) throw new UnknownBot(botId);
+    const chat =
+      this.#board.forBot(botId).findLast((chat) => chat.channel.kind === "api") ??
+      (await this.#openChat(bot, { kind: "api" }, causationId));
+    const { messageId } = await this.receive(chat.chatId, content, undefined, causationId);
+    return { chatId: chat.chatId, messageId };
+  }
+
   list(bot?: string): ChatSummary[] {
     const chats = bot === undefined ? this.#board.all() : this.#board.forBot(bot);
     return chats.map((chat) => this.#summary(chat));

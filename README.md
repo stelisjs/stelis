@@ -778,20 +778,48 @@ conversation handling live in `stelisjs/react`.
 Dynamic bots also save `newSessionPrompt` and `reopenedSessionPrompt` alongside their
 config. Both are editable text areas in the creation form. **Advanced options** contains
 the reopened-session prompt and `withinMs`, the session reopen window in milliseconds.
-The reopened command preview appears only while this section is expanded. Collapsing it
-keeps edited values. `withinMs` is saved with the bot; omitted values use the template's
+Collapsing it keeps edited values. `withinMs` is saved with the bot; omitted values use the template's
 window, and `0` always starts a fresh session. It is separate from the history window in
 `session.getMessages({ withinMs })`. Template string prompts supply
 the initial text; templates without string prompts use short generic defaults in the form.
 API calls that omit these overrides retain the template's prompt callbacks.
+
+A dynamic bot can also react to the log. Each entry in its `triggers` names an event or
+command type and a message:
+
+```json
+{
+  "triggers": [
+    {
+      "kind": "event",
+      "type": "RecipeAdded",
+      "message": "Review the new recipe {{payload.title}}."
+    },
+    { "kind": "command", "type": "AddRecipe", "message": "{{type}}:\n{{payload}}" }
+  ]
+}
+```
+
+When an entry of that kind and type is appended while the server runs, the bot receives
+the message on its latest API chat, opening one if it has none, exactly as if a user had sent
+it: the message is a `stelis.ChatMessageReceived` caused by the matching envelope, and it
+runs or queues a session like any other. `{{type}}`, `{{origin}}`, `{{id}}`, `{{timestamp}}`
+and `{{payload}}` insert the envelope's fields, `{{payload}}` as indented JSON; a dotted path
+such as `{{payload.title}}` reaches into the payload. Unknown placeholders remain literal.
+History never fires a trigger, and a bot never reacts to entries it appended itself, so a bot
+that triggers on the command it calls as a tool does not loop. The editor's right-hand
+**Triggers** section lists the choices from `GET /api/registry` as an events group and a
+commands group, project types before `stelis.*` ones, each with the message to send.
 
 String prompts can insert resolved top-level state fields with `{{fieldName}}`, such as
 `{{recentMessages}}` or `{{pendingMessages}}`. Objects use JSON; the built-in message
 arrays use their compact JSON representation. Unknown placeholders remain literal text.
 An empty prompt is allowed. Stelis still appends its chat instructions.
 
-The creation screen has editable settings and prompts on the left, with available state
-variables and generated commands on the right. Commands refresh after edits and reference
+The creation screen has editable settings and prompts on the left and the bot's triggers on
+the right. Each prompt label offers the available state variables on hover. The footer says
+what sending a message will execute, and hovering **this command** there shows the
+generated commands. Commands refresh after edits and reference
 `{{newSessionPrompt}}` and `{{reopenedSessionPrompt}}` instead of repeating the full prompts.
 These display placeholders include Stelis chat instructions when a real session starts.
 `POST /api/bots/preview` accepts the same body as creation and returns
@@ -1435,6 +1463,7 @@ tool.
 | POST   | `/api/tasks/:id/fail`        | complete through `onFail`                                                                                                                                                                                                     |
 | GET    | `/api/workflows`             | workflow instances and their step progress (memory, not the log)                                                                                                                                                              |
 | GET    | `/api/workflows/:id/wait`    | long-poll how an instance ended, with the handler's result; `{ pending: true }` means "ask again"                                                                                                                             |
+| GET    | `/api/registry`              | `{ events, commands }`: every declared type with its input JSON Schema, project definitions before `stelis.*` ones                                                                                                            |
 | GET    | `/api/bots`                  | the declared bots, each with its tools and connections                                                                                                                                                                        |
 | POST   | `/api/bots/:bot/chats`       | mint a chat for a bot → `201 { chatId }`                                                                                                                                                                                      |
 | GET    | `/api/chats`                 | open chats and their status (`?bot=` narrows)                                                                                                                                                                                 |

@@ -4,7 +4,7 @@
 // resolve its type. Nothing outside this file changes.
 
 import { z } from "zod";
-import { systemEvent } from "./event-store/event.js";
+import { EVENT_KINDS, systemEvent } from "./event-store/event.js";
 import { BOT_AVATAR_IDS } from "./bots/bot-avatars.js";
 
 // A task's arbitrary, already-validated input object.
@@ -170,6 +170,15 @@ export const BotSessionFailed = systemEvent(
 
 export const botSessionEvents = { BotSessionSucceeded, BotSessionFailed } as const;
 
+// `message` may interpolate the envelope: `{{type}}`, `{{payload}}`, `{{payload.field}}`.
+export const botTrigger = z.object({
+  kind: z.enum(EVENT_KINDS),
+  type: z.string().min(1),
+  message: z.string().min(1),
+});
+
+export type BotTrigger = z.infer<typeof botTrigger>;
+
 export const DynamicBotCreated = systemEvent(
   "stelis.DynamicBotCreated",
   z.object({
@@ -181,6 +190,7 @@ export const DynamicBotCreated = systemEvent(
     reopenedSessionPrompt: z.string().optional(),
     withinMs: z.number().nonnegative().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
+    triggers: z.array(botTrigger).optional(),
   }),
 );
 

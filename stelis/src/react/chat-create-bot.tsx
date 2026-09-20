@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { requestJson, StelisError } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
-import type { ChatBotTemplate } from "./dynamic-chat-bots.js";
+import type { ChatBotTemplate, ChatRegistry } from "./dynamic-chat-bots.js";
+import type { BotTrigger } from "../stelisEvents.js";
+import { ChatBotTriggers } from "./chat-bot-triggers.js";
 import {
   ChatBotConfigField,
   configDefaults,
@@ -17,12 +19,14 @@ import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 
 export function ChatCreateBot({
   templates,
+  registry,
   labels,
   onCancel,
   onSaved,
   instance,
 }: {
   templates: readonly ChatBotTemplate[];
+  registry: ChatRegistry;
   labels: ChatLabels;
   onCancel(): void;
   onSaved(instance: DynamicBotInstance): void;
@@ -56,6 +60,10 @@ export function ChatCreateBot({
   const [reopenedSessionPrompt, setReopenedSessionPrompt] = useState(
     instance?.reopenedSessionPrompt ?? template?.reopenedSessionPrompt ?? "",
   );
+  const [triggers, setTriggers] = useState<BotTrigger[]>(instance?.triggers ?? []);
+  const invalidTriggers = triggers.some(
+    (trigger) => trigger.type.trim() === "" || trigger.message.trim() === "",
+  );
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [withinMs, setWithinMs] = useState(String(instance?.withinMs ?? template?.withinMs ?? 0));
   const parsedWithinMs = Number(withinMs);
@@ -63,7 +71,8 @@ export function ChatCreateBot({
     Boolean(template?.reopens) &&
     (!withinMs.trim() || !Number.isFinite(parsedWithinMs) || parsedWithinMs < 0);
   const parsedConfig = parseConfigFields(properties, required, values, labels.invalidConfigJson);
-  const input = {
+  // Triggers stay out of the preview body: they do not shape the command.
+  const settings = {
     name: name.trim() || "preview",
     avatar,
     template: templateName,
@@ -72,8 +81,9 @@ export function ChatCreateBot({
     reopenedSessionPrompt,
     ...(template?.reopens ? { withinMs: parsedWithinMs } : {}),
   };
+  const input = { ...settings, ...(triggers.length > 0 ? { triggers } : {}) };
   const preview = useBotCommandPreview(
-    Object.keys(parsedConfig.issues).length || invalidWithinMs || !template ? null : input,
+    Object.keys(parsedConfig.issues).length || invalidWithinMs || !template ? null : settings,
     labels,
   );
   const [saving, setSaving] = useState(false);
@@ -107,6 +117,7 @@ export function ChatCreateBot({
       invalid.withinMs = labels.invalidWithinMs;
       setAdvancedOpen(true);
     }
+    if (invalidTriggers) invalid.triggers = labels.invalidTrigger;
     if (!name.trim()) {
       setError(labels.botNameRequired);
       nameInput.current?.focus();
@@ -311,14 +322,21 @@ export function ChatCreateBot({
             </fieldset>
           </div>
         </form>
-        <aside className="stelis-chat-create-reference" aria-label={labels.botReference}>
-          <ChatBotCommandPreview
-            preview={preview}
+        <aside className="stelis-chat-create-reference" aria-label={labels.triggers}>
+          <ChatBotTriggers
+            triggers={triggers}
+            onChange={(next) => {
+              setTriggers(next);
+              setIssues(({ triggers: _, ...rest }) => rest);
+            }}
+            registry={registry}
             labels={labels}
-            showReopenedSession={advancedOpen && Boolean(template?.reopens)}
+            disabled={saving}
+            error={issues.triggers}
           />
         </aside>
         <footer className="stelis-chat-create-actions">
+          <ChatBotCommandPreview preview={preview} labels={labels} />
           {error && (
             <p className="stelis-chat-config-error" role="alert">
               {error}

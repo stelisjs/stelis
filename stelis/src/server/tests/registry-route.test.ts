@@ -1,0 +1,44 @@
+import { expect, test } from "vitest";
+import { z } from "zod";
+import { buildCommandRegistry, command } from "../../event-store/command.js";
+import { buildEventRegistry, event } from "../../event-store/event.js";
+import type { EventLog } from "../../event-store/event-log.js";
+import { stelisEvents } from "../../stelisEvents.js";
+import type { TaskService } from "../../tasks/task-service.js";
+import { createStelisServer } from "../server.js";
+
+test("GET /api/registry lists project definitions before system ones, with input JSON Schema", async () => {
+  const RecipeAdded = event("RecipeAdded", z.object({ title: z.string() }));
+  const AddRecipe = command("AddRecipe", z.object({ title: z.string(), servings: z.number() }));
+  const server = createStelisServer({
+    log: {} as EventLog,
+    events: new Map([...buildEventRegistry(stelisEvents), ...buildEventRegistry({ RecipeAdded })]),
+    commands: buildCommandRegistry({ AddRecipe }),
+    taskService: {} as TaskService,
+  });
+  const port = await server.listen(0);
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/registry`);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      events: { name: string; schema: { properties?: Record<string, unknown> } }[];
+      commands: { name: string; schema: { properties?: Record<string, unknown> } }[];
+    };
+    expect(body.events[0]).toMatchObject({
+      name: "RecipeAdded",
+      schema: { type: "object", properties: { title: { type: "string" } } },
+    });
+    expect(body.events.slice(1).every((entry) => entry.name.startsWith("stelis."))).toBe(true);
+    expect(body.events.map((entry) => entry.name)).toContain("stelis.TaskSucceeded");
+    expect(body.commands).toEqual([
+      {
+        name: "AddRecipe",
+        schema: expect.objectContaining({
+          properties: { title: { type: "string" }, servings: { type: "number" } },
+        }),
+      },
+    ]);
+  } finally {
+    await server.close();
+  }
+});

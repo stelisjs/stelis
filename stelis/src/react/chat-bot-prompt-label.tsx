@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
 import type { ChatLabels } from "./chat.js";
 import type { useBotCommandPreview } from "./chat-bot-command-preview.js";
+import { useHoverPopover } from "./chat-hover-popover.js";
 
 export function ChatBotPromptLabel({
   htmlFor,
@@ -13,34 +13,15 @@ export function ChatBotPromptLabel({
   labels: ChatLabels;
   preview: ReturnType<typeof useBotCommandPreview>;
 }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
+  const popover = useHoverPopover();
   return (
     <div className="stelis-chat-prompt-label">
       <label htmlFor={htmlFor}>{title}</label>
-      <div
-        className="stelis-chat-prompt-variables"
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={(event) => {
-          if (!event.currentTarget.contains(document.activeElement)) setOpen(false);
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-        }}
-      >
+      <div className="stelis-chat-prompt-variables" {...popover.wrapper}>
         <button
           type="button"
           aria-label={`${labels.stateVariables}: ${title}`}
-          aria-describedby={open ? id : undefined}
-          onFocus={() => setOpen(true)}
-          onClick={() => setOpen(true)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && open) {
-              event.preventDefault();
-              event.stopPropagation();
-              setOpen(false);
-            }
-          }}
+          {...popover.trigger}
         >
           {labels.stateVariables}
           <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
@@ -49,8 +30,8 @@ export function ChatBotPromptLabel({
             <circle cx="10" cy="6" r="1" fill="currentColor" />
           </svg>
         </button>
-        {open && (
-          <div id={id} role="tooltip" className="stelis-chat-prompt-variables-tooltip">
+        {popover.open && (
+          <div id={popover.id} role="tooltip" className="stelis-chat-prompt-variables-tooltip">
             <p>{labels.stateVariablesHelp}</p>
             {preview.status || preview.error ? (
               <p role="status">{preview.status || preview.error}</p>

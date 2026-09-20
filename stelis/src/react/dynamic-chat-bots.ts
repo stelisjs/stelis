@@ -36,6 +36,16 @@ export interface BotConfigSchema {
   $ref?: string;
 }
 
+export interface RegistryEntry {
+  name: string;
+  schema: BotConfigSchema;
+}
+
+export interface ChatRegistry {
+  events: RegistryEntry[];
+  commands: RegistryEntry[];
+}
+
 export interface ChatBotTemplate {
   newSessionPrompt: string;
   reopenedSessionPrompt: string;
@@ -52,6 +62,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   const [available, setAvailable] = useState<string[]>([]);
   const [instances, setInstances] = useState<Record<string, DynamicBotInstance>>({});
   const [templates, setTemplates] = useState<ChatBotTemplate[]>([]);
+  const [registry, setRegistry] = useState<ChatRegistry>({ events: [], commands: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -63,6 +74,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     setAvailable([]);
     setInstances({});
     setTemplates([]);
+    setRegistry({ events: [], commands: [] });
     setCatchingUp(true);
     if (!enabled) return;
     let folded = 0;
@@ -153,10 +165,12 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
         client.url,
         "/api/bots",
       ),
+      requestJson<ChatRegistry>(client.url, "/api/registry"),
     ])
-      .then(([definitions, instances]) => {
+      .then(([definitions, instances, declared]) => {
         if (!current) return;
         setTemplates(definitions.templates);
+        setRegistry(declared);
         setAvailable(instances.bots.map((bot) => bot.id));
         setInstances((previous) => {
           const next = { ...previous };
@@ -205,6 +219,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
       : [],
     instances,
     templates,
+    registry,
     loading,
     error,
     retry: () => setRevision((value) => value + 1),

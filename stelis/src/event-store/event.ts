@@ -5,7 +5,8 @@ import type { z } from "zod";
 
 // The framework-owned envelope wrapping every stored event. Users define name +
 // payload only (via `event()`); these fields are stamped at append time.
-export type EventKind = "event" | "command";
+export const EVENT_KINDS = ["event", "command"] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
 
 export interface Envelope<Payload = unknown> {
   id: string;

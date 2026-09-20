@@ -3,7 +3,12 @@ import { uuidv7 } from "uuidv7";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { ConcurrencyError } from "../event-store/event-store.js";
-import { DynamicBotCreated, DynamicBotUpdated } from "../stelisEvents.js";
+import {
+  botTrigger,
+  DynamicBotCreated,
+  DynamicBotUpdated,
+  type BotTrigger,
+} from "../stelisEvents.js";
 import { BOT_AVATAR_IDS, defaultBotAvatar, randomBotAvatar } from "./bot-avatars.js";
 import type { BotDef } from "./bot.js";
 import {
@@ -36,6 +41,7 @@ export const createDynamicBotInput = z.strictObject({
   reopenedSessionPrompt: z.string().optional(),
   withinMs: z.number().nonnegative().optional(),
   avatar: z.enum(BOT_AVATAR_IDS).optional(),
+  triggers: z.array(botTrigger).optional(),
 });
 
 type DynamicBotSettings = z.output<typeof createDynamicBotInput>;
@@ -62,6 +68,7 @@ export class DynamicBotRegistry {
   readonly #reserved: ReadonlySet<string>;
   readonly #log: EventLog;
   readonly #warn: (message: string) => void;
+  #triggerViews?: { botId: string; triggers: readonly BotTrigger[] }[];
   #unsubscribe?: () => void;
 
   constructor(options: {
@@ -135,6 +142,15 @@ export class DynamicBotRegistry {
 
   templates() {
     return this.#templateViews;
+  }
+
+  // Consulted for every appended entry, so it is derived once per bot change.
+  triggers(): { botId: string; triggers: readonly BotTrigger[] }[] {
+    return (this.#triggerViews ??= [...this.#records].flatMap(([botId, record]) =>
+      record.settings.triggers?.length && this.#bots.has(botId)
+        ? [{ botId, triggers: record.settings.triggers }]
+        : [],
+    ));
   }
 
   async create(input: unknown): Promise<DynamicBotInstance> {
@@ -249,6 +265,7 @@ export class DynamicBotRegistry {
     const { id } = instance;
     const previous = this.#records.get(id);
     if ((previous?.position ?? -1) >= event.position) return;
+    this.#triggerViews = undefined;
     const existing = previous !== undefined;
     this.#records.set(id, {
       settings: instance,

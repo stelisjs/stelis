@@ -143,6 +143,32 @@ test("generates distinct IDs for bots with the same name and restores them from 
   }
 });
 
+test("saves triggers with the bot, lists them, and refuses a malformed one", async () => {
+  const log = makeLog();
+  const bots = registry(log);
+  await bots.start();
+  try {
+    const triggers = [{ kind: "event" as const, type: "RecipeAdded", message: "{{payload}}" }];
+    const created = await bots.create({ name: "cook", template: "claude", triggers });
+    expect(created.triggers).toEqual(triggers);
+    expect(bots.triggers()).toEqual([{ botId: created.id, triggers }]);
+    const cleared = await bots.update(created.id, { ...created, triggers: undefined });
+    expect(cleared.triggers).toBeUndefined();
+    expect(bots.triggers()).toEqual([]);
+    for (const invalid of [
+      [{ kind: "task", type: "RecipeAdded", message: "x" }],
+      [{ kind: "event", type: "", message: "x" }],
+      [{ kind: "event", type: "RecipeAdded", message: "" }],
+    ]) {
+      await expect(
+        bots.update(created.id, { ...cleared, triggers: invalid }),
+      ).rejects.toMatchObject({ status: 400, code: "invalid_bot_config" });
+    }
+  } finally {
+    bots.stop();
+  }
+});
+
 test("warns and keeps the instance when a saved template is unavailable", async () => {
   const log = makeLog();
   const saved = await registry(log).create({ name: "saved", template: "claude" });
