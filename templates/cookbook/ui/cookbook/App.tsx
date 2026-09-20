@@ -7,7 +7,7 @@ import { BookOpen } from "./BookOpen.tsx";
 import { Chat } from "./Chat.tsx";
 import { Drawer } from "./Drawer.tsx";
 import { Pantry } from "./Pantry.tsx";
-import { dictionaries, text } from "./i18n.ts";
+import { dictionaries } from "./i18n.ts";
 import "./book.css";
 import "./controls.css";
 
@@ -77,7 +77,6 @@ export function App() {
     go(state.recipes.findIndex((item) => item.recipeId === id) + 2);
     setPanel(undefined);
   };
-  const context = recipe ? text(recipe.recipe.title, state.language) : "";
   const changeLanguage = async (language: Language) => {
     if (savingLanguage || catchingUp || language === state.language) return;
     setSavingLanguage(true);
@@ -200,7 +199,6 @@ export function App() {
         </Drawer>
       )}
       <Chat
-        recipeTitle={context}
         copy={copy}
         open={panel === "chat"}
         onOpenChange={(open) => setPanel(open ? "chat" : undefined)}

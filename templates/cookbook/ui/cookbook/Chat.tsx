@@ -23,10 +23,8 @@ export function Chat({
   copy,
   open,
   onOpenChange,
-  recipeTitle = "",
 }: {
   copy: Copy;
-  recipeTitle?: string;
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
@@ -35,14 +33,6 @@ export function Chat({
       dynamicBots
       emptyMessage={copy.assistantHelp}
       sendError={copy.sendFailed}
-      suggestions={
-        recipeTitle
-          ? [
-              { label: copy.edit, content: `${copy.editPrompt} ${recipeTitle}\n` },
-              { label: copy.check, content: `${copy.scanPrompt} ${recipeTitle}` },
-            ]
-          : []
-      }
       labels={chatLabels(copy)}
       open={open}
       onOpenChange={onOpenChange}

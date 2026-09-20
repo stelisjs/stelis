@@ -28,8 +28,8 @@ Use **Edit bot** to change its saved settings after the first start.
 ## Use the book
 
 Open Guesteau to paste a recipe or share a recipe URL. It can add recipes,
-translate them, and edit existing ones. Open the assistant while viewing a recipe,
-then choose **Edit this recipe** to include its title in the message. The message remains a draft until you send it.
+translate them, and edit existing ones. Name the recipe in your message when asking
+for an edit or a pantry check. Chat is independent of the open cookbook page.
 The assistant researches, translates and prepares the recipe in its own chat session.
 It can search the web and read source pages for timings, techniques, ingredient details
 and images. It verifies additions and cites their sources. It reads `ReadCookbook`, then
