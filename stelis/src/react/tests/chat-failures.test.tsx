@@ -37,7 +37,7 @@ afterEach(async () => {
 test.each([false, true])("keeps failed sessions in message order, replay: %s", async (replay) => {
   const history = [
     envelope(1, "stelis.DynamicBotCreated", bot),
-    envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id, channel: { kind: "api" } }),
+    envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
     envelope(3, "stelis.ChatMessageReceived", {
       chatId: "book",
       messageId: "request",
@@ -73,7 +73,6 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
     envelope(10, "stelis.ChatOpened", {
       chatId: "another-chat",
       bot: "another-bot",
-      channel: { kind: "api" },
     }),
     envelope(11, "stelis.TaskDispatched", {
       taskId: "other-chat",

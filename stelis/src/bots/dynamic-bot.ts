@@ -62,13 +62,7 @@ export interface DynamicBotTemplateSpec<
   State extends Record<string, unknown> = Record<string, unknown>,
 > extends Omit<
   BotSpec<State>,
-  | "id"
-  | "state"
-  | "newSessionPrompt"
-  | "reopenedSessionPrompt"
-  | "newSession"
-  | "reopenSession"
-  | "connections"
+  "id" | "state" | "newSessionPrompt" | "reopenedSessionPrompt" | "newSession" | "reopenSession"
 > {
   configurable: Shape;
   state?: (

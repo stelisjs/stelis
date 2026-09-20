@@ -209,7 +209,6 @@ test("creates a bot with schema defaults and edited typed settings, then receive
       envelope(2, "stelis.ChatOpened", {
         chatId: "chat",
         bot: "bot-Researcher",
-        channel: { kind: "api" },
       }),
       envelope(3, "stelis.ChatMessageReceived", {
         chatId: "chat",
@@ -249,7 +248,6 @@ test("restores existing bots and conversations from replay without showing unava
       envelope(3, "stelis.ChatOpened", {
         chatId: "saved-chat",
         bot: "bot-Saved",
-        channel: { kind: "api" },
       }),
       envelope(4, "stelis.ChatMessageSent", {
         chatId: "saved-chat",
@@ -615,7 +613,6 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
       envelope(2, "stelis.ChatOpened", {
         chatId: "existing",
         bot: "bot-Saved",
-        channel: { kind: "api" },
       }),
       envelope(3, "stelis.ChatMessageSent", {
         chatId: "existing",
@@ -723,7 +720,6 @@ test("waits for history replay before sending to an API-discovered bot", async (
       envelope(2, "stelis.ChatOpened", {
         chatId: "existing",
         bot: "bot-Saved",
-        channel: { kind: "api" },
       }),
     );
     MockEventSource.last.caughtUp();
@@ -831,7 +827,6 @@ test("saved events supply the bot and conversation while app suggestions prepare
       envelope(2, "stelis.ChatOpened", {
         chatId: "book",
         bot: saved.id,
-        channel: { kind: "api" },
       }),
       envelope(3, "stelis.ChatMessageSent", {
         chatId: "book",

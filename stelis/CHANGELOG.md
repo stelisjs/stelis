@@ -51,8 +51,7 @@
   `session.getPendingMessages()` selects all pending messages assigned to the session. Both return
   arrays with `.toString()` for compact JSON containing message IDs, senders and content.
 - Bots as a `bots` config key. `defineBot` declares session state, a prompt, CLI commands for a
-  chat session, the workflows it may trigger as tools, and the Discord connections it listens
-  on. A message over the HTTP API or Discord runs a session as a `stelis.bot.session` run; the
+  chat session, and the workflows it may trigger as tools. A message over the HTTP API runs a session as a `stelis.bot.session` run; the
   agent session replies with `stelis_say` and starts tools with `stelis_run_tool`, and every message in
   both directions is an event, so a chat is a fold on the timeline. One session at a time per
   chat, with later messages queued in memory; `stelis chat` drives a chat from the terminal.
@@ -95,15 +94,6 @@
 
 ## 0.1.3
 
-- Discord Connections under `connectors` in config. `messages` and `directMessages` return
-  typed Workflow or Handler triggers; `reply` and `send` write through the same bot. Durable
-  receipt Streams suppress duplicate imports, while separate history Checkpoints recover
-  accessible channel and DM messages after a restart. `discord.js` is an optional peer loaded
-  only from the Node-only `stelisjs/connectors/discord` entry point.
-- Discord ingestion uses inclusive first-DM boundaries, bounded live queues, coalesced
-  history recovery with backoff, and recovery signals for resumed and fresh Gateway sessions.
-  `recoveryConcurrency` bounds how many channels scan history at once, on start and after a
-  reconnect; Gateway errors and unrecoverable closes surface as error diagnostics.
 - `pnpm pack` and `pnpm publish` build first, and the build removes output left over from
   sources that no longer exist; a template's installed `node_modules` stays out of the
   tarball.

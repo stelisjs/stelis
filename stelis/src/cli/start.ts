@@ -4,12 +4,7 @@
 
 import { Pool } from "pg";
 import type { z } from "zod";
-import {
-  assertSingleStelisCopy,
-  loadConfig,
-  ConfigError,
-  subscriptionsForConnector,
-} from "../config/config.js";
+import { assertSingleStelisCopy, loadConfig, ConfigError } from "../config/config.js";
 import { CronHost, cronOrigin, CRON_DISPATCH_ORIGIN, type CronDef } from "../runs/cron-host.js";
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
@@ -277,7 +272,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       sessions: botHost,
       taskBoard,
       workflows: workflowRouter,
-      connectors: config.connectors,
       warn,
     });
 
@@ -325,8 +319,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       started.push(() => workflowRouter.stop());
     }
 
-    // The host before the service that hands it messages, and both before the
-    // connectors whose messages open chats; unwound the other way round.
+    // Start the host before the service can hand it messages.
     if (hasBots) {
       await ptyHostOrExplain(() => botHost.start(`http://localhost:${port}`));
       started.push(async () => await botHost.stop());
@@ -337,22 +330,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       started.push(() => triggers.stop());
     } else {
       await botHost.sweep();
-    }
-
-    for (const connector of config.connectors) {
-      started.push(async () => await connector.stop());
-      await connector.start({
-        log,
-        subscriptions: subscriptionsForConnector(config, connector),
-        diagnostic(diagnostic) {
-          const scope = [diagnostic.connectorId, diagnostic.subscriptionId, diagnostic.channelId]
-            .filter((value) => value !== undefined)
-            .join("/");
-          const line = `connector ${scope}: ${diagnostic.message}`;
-          if (diagnostic.level === "error") warn(line);
-          else console.log(line);
-        },
-      });
     }
 
     const uiHost = new UiHost({
@@ -467,7 +444,6 @@ function printSummary(
     crons: Readonly<Record<string, CronDef>>;
     workflows: readonly WorkflowDef[];
     handlers: readonly HandlerDef[];
-    connectors: readonly { id: string; provider: string }[];
     bots: readonly BotDef[];
     dynamicBotTemplates: readonly { name: string }[];
   },
@@ -480,7 +456,6 @@ function printSummary(
     ["crons", Object.entries(config.crons).map(([type, def]) => `${type} (${def.cron})`)],
     ["workflows", config.workflows.map((def) => def.name)],
     ["handlers", config.handlers.map((def) => def.trigger.name)],
-    ["connectors", config.connectors.map((c) => `${c.id} (${c.provider})`)],
     ["bots", config.bots.map((bot) => bot.name)],
     ["bot templates", config.dynamicBotTemplates.map((template) => template.name)],
   ];

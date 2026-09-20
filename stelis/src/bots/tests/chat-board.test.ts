@@ -19,16 +19,15 @@ function freshLog(): EventLog {
 describe("foldChat", () => {
   test("opens a chat and appends messages from both sides in log order", async () => {
     const log = freshLog();
-    const [opened] = await log.append(
-      ChatOpened.create({ chatId: "c1", bot: "helper", channel: { kind: "api" } }),
-      { origin: "bot:helper", correlationId: "c1" },
-    );
+    const [opened] = await log.append(ChatOpened.create({ chatId: "c1", bot: "helper" }), {
+      origin: "bot:helper",
+      correlationId: "c1",
+    });
     const [received] = await log.append(
       ChatMessageReceived.create({
         chatId: "c1",
         messageId: "m1",
         content: "hi",
-        author: { id: "u1", name: "Ann" },
       }),
       { origin: "bot:helper" },
     );
@@ -42,7 +41,6 @@ describe("foldChat", () => {
 
     const chat = state.get("c1")!;
     expect(chat.bot).toBe("helper");
-    expect(chat.channel).toEqual({ kind: "api" });
     expect(chat.openedPosition).toBe(opened!.position);
     expect(chat.messages).toEqual([
       {
@@ -50,7 +48,6 @@ describe("foldChat", () => {
         chatId: "c1",
         from: "user",
         content: "hi",
-        author: { id: "u1", name: "Ann" },
         at: received!.timestamp.toISOString(),
       },
       {
@@ -83,7 +80,6 @@ describe("ChatBoard", () => {
       ChatOpened.create({
         chatId: "c1",
         bot: "helper",
-        channel: { kind: "discord", connectionId: "team", channelId: "55" },
       }),
       { origin: "bot:helper" },
     );
@@ -97,9 +93,6 @@ describe("ChatBoard", () => {
     board.onEvent((event) => seen.push(event.type));
     await board.start();
     expect(seen).toEqual([]);
-    expect(board.forDiscordChannel("team", "55")?.chatId).toBe("c1");
-    expect(board.forDiscordChannel("team", "56")).toBeUndefined();
-    expect(board.position).toBe(2);
 
     const [live] = await log.append(
       ChatMessageSent.create({ chatId: "c1", messageId: "m2", content: "new" }),

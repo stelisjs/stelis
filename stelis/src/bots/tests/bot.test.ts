@@ -12,7 +12,6 @@ import {
   recentBotMessages,
   isBotDef,
 } from "../bot.js";
-import { splitMessage } from "../chat-service.js";
 
 const Rebase = command("Rebase", z.object({ branch: z.string(), force: z.boolean().optional() }));
 const Ticked = event("Ticked", z.object({}));
@@ -20,7 +19,7 @@ const rebaseFlow = defineWorkflow({ name: "rebaseFlow", trigger: Rebase, async h
 const tickFlow = defineWorkflow({ name: "tickFlow", trigger: Ticked, async handler() {} });
 
 describe("defineBot", () => {
-  test("fills in empty tools and connections and keeps the rest", () => {
+  test("fills in empty tools and keeps the rest", () => {
     const bot = defineBot({ id: "helper", name: "helper", newSession: "true" });
     expect(bot).toEqual({
       id: "helper",
@@ -32,7 +31,6 @@ describe("defineBot", () => {
       newSession: "true",
       reopenSession: undefined,
       mcpTools: [],
-      connections: [],
     });
   });
 
@@ -197,25 +195,6 @@ describe("parseToolInput", () => {
   });
 });
 
-describe("splitMessage", () => {
-  test("leaves a short message whole", () => {
-    expect(splitMessage("hello", 10)).toEqual(["hello"]);
-    expect(splitMessage("", 10)).toEqual([""]);
-  });
-
-  test("breaks at a newline in the window, then a space, then hard", () => {
-    expect(splitMessage("one two\nthree four five", 10)).toEqual(["one two", "three four", "five"]);
-    expect(splitMessage("abcdefghijklmnop", 5)).toEqual(["abcde", "fghij", "klmno", "p"]);
-  });
-
-  test("every piece fits the limit", () => {
-    const text = Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ");
-    const pieces = splitMessage(text, 50);
-    expect(pieces.every((piece) => piece.length <= 50)).toBe(true);
-    expect(pieces.join(" ")).toBe(text);
-  });
-});
-
 describe("recentBotMessages", () => {
   test("includes pending messages once regardless of age and excludes later queued messages", () => {
     const now = Date.parse("2026-09-15T12:00:00Z");
@@ -255,8 +234,6 @@ describe("recentBotMessages", () => {
 
   test("recognizes the new definition and rejects the old command-only shape", () => {
     expect(isBotDef(defineBot({ id: "helper", name: "helper", newSession: "true" }))).toBe(true);
-    expect(isBotDef({ name: "helper", command: "true", mcpTools: [], connections: [] })).toBe(
-      false,
-    );
+    expect(isBotDef({ name: "helper", command: "true", mcpTools: [] })).toBe(false);
   });
 });

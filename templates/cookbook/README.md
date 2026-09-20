@@ -133,7 +133,7 @@ buttons, then teach the assistant the new text field.
 - `bots/claude-template.ts` defines the session state, commands and tools shared by Guesteau and other dynamic Claude bots.
 - `ui/cookbook/` renders the book, pantry and chat from the same log.
 
-The template starts with Guesteau and no recipes or pantry stock. It has no upload service, Discord connector, scheduled tasks,
+The template starts with Guesteau and no recipes or pantry stock. It has no upload service, scheduled tasks,
 or publishing workflow. Images use supplied HTTP(S) URLs. Unknown nutrition values
 stay empty. User content is rendered as text, with no HTML execution.
 

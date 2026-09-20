@@ -156,11 +156,10 @@ export async function chats(options: ChatsOptions = {}): Promise<void> {
     return;
   }
   for (const line of formatRows([
-    ["CHAT", "BOT", "CHANNEL", "STATUS", "MESSAGES"],
+    ["CHAT", "BOT", "STATUS", "MESSAGES"],
     ...list.map((chat) => [
       chat.chatId,
       chat.bot,
-      chat.channel.kind === "api" ? "api" : `discord ${chat.channel.channelId}`,
       chat.queued > 0 ? `${chat.status} (${chat.queued} queued)` : chat.status,
       String(chat.messages),
     ]),
@@ -170,7 +169,6 @@ export async function chats(options: ChatsOptions = {}): Promise<void> {
 }
 
 export function formatMessage(message: ChatMessage): string {
-  const who =
-    message.from === "bot" ? "bot" : (message.author?.name ?? message.author?.id ?? "you");
+  const who = message.from === "bot" ? "bot" : "you";
   return `${who}: ${message.content}`;
 }

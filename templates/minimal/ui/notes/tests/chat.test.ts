@@ -16,7 +16,7 @@ import { BOT, chat, initial } from "../chat.ts";
 const fold = (events: Envelope[]) => events.reduce(chat, initial);
 
 const opened = (log: ReturnType<typeof testLog>, chatId: string, bot = BOT) =>
-  log(ChatOpened.create({ chatId, bot, channel: { kind: "api" } }));
+  log(ChatOpened.create({ chatId, bot }));
 
 test("messages in both directions land in the open chat, oldest first", () => {
   const log = testLog();
@@ -47,22 +47,6 @@ test("a newer chat replaces the older one; other bots' chats are ignored", () =>
 
   expect(state.chatId).toBe("c-2");
   expect(state.entries).toEqual([]);
-});
-
-test("a Discord chat of the same bot is not the widget's chat", () => {
-  const log = testLog();
-
-  const state = fold([
-    log(
-      ChatOpened.create({
-        chatId: "c-d",
-        bot: BOT,
-        channel: { kind: "discord", connectionId: "inbox", channelId: "123" },
-      }),
-    ),
-  ]);
-
-  expect(state.chatId).toBeUndefined();
 });
 
 test("a session dispatched under the chat runs until its task ends", () => {

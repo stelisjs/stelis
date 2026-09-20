@@ -4,8 +4,6 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import type { Connector, ConnectorStartContext } from "../../connectors/connector.js";
-import { connectorEvent, connectorEventName } from "../../connectors/connector.js";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
@@ -58,31 +56,6 @@ const rebaseFlow = defineWorkflow({
     await emit(Rebased.create({ branch: rebase.payload.branch }));
     return { branch: rebase.payload.branch };
   },
-});
-
-// A Discord connector's shape without Discord: one DM subscription, and a
-// `send` that records what it was asked to deliver.
-class FakeDiscord implements Connector {
-  readonly id = "team";
-  readonly provider = "discord";
-  readonly sent: { channelId: string; content: string }[] = [];
-  failSend = false;
-  async start(_context: ConnectorStartContext): Promise<void> {}
-  async stop(): Promise<void> {}
-  async send(message: { channelId: string; content: string }): Promise<string> {
-    if (this.failSend) throw new Error("gateway down");
-    this.sent.push(message);
-    return `sent-${this.sent.length}`;
-  }
-}
-
-const messageSchema = z.object({
-  connectionId: z.string(),
-  messageId: z.string(),
-  channelId: z.string(),
-  authorId: z.string(),
-  author: z.object({ id: z.string(), username: z.string(), displayName: z.string().optional() }),
-  content: z.string(),
 });
 
 class FakeSessions implements ChatSessions {
@@ -154,7 +127,6 @@ class FakeSessions implements ChatSessions {
 const never = new AbortController().signal;
 
 describe("ChatService", () => {
-  let discord: FakeDiscord;
   let log: EventLog;
   let board: ChatBoard;
   let taskBoard: TaskBoard;
@@ -162,7 +134,6 @@ describe("ChatService", () => {
   let sessions: FakeSessions;
   let service: ChatService;
   let warn: ReturnType<typeof vi.fn>;
-  let inbox: ReturnType<typeof connectorEvent>;
 
   async function logged(): Promise<Envelope[]> {
     const out: Envelope[] = [];
@@ -179,22 +150,13 @@ describe("ChatService", () => {
   }
 
   beforeEach(async () => {
-    discord = new FakeDiscord();
-    inbox = connectorEvent(connectorEventName("discord", "team", "inbox"), messageSchema, {
-      connector: discord,
-      connectionId: "team",
-      provider: "discord",
-      subscriptionId: "inbox",
-      definition: { kind: "dm", id: "inbox" },
-    });
     const helper = defineBot({
       id: "helper",
       name: "Display name",
       newSession: "true",
       mcpTools: [rebaseFlow, Direct, Rebase],
-      connections: [inbox],
     });
-    const registry = buildEventRegistry({ ...stelisEvents, Rebased, [inbox.name]: inbox });
+    const registry = buildEventRegistry({ ...stelisEvents, Rebased });
     log = new EventLog({
       store: new MemoryStore(),
       registry,
@@ -222,9 +184,7 @@ describe("ChatService", () => {
       sessions,
       taskBoard,
       workflows: router,
-      connectors: [discord],
       warn,
-      deliveryLimit: 12,
     });
     service.start();
   });
@@ -239,7 +199,7 @@ describe("ChatService", () => {
   test("opens a chat for a bot with the chat id as correlation, and refuses an unknown bot", async () => {
     const { chatId } = await service.open("helper");
     const opened = (await logged()).find((e) => ChatOpened.is(e))!;
-    expect(opened.payload).toEqual({ chatId, bot: "helper", channel: { kind: "api" } });
+    expect(opened.payload).toEqual({ chatId, bot: "helper" });
     expect(opened.correlationId).toBe(chatId);
     expect(opened.origin).toBe("bot:helper");
     expect(service.get(chatId)).toMatchObject({
@@ -529,80 +489,5 @@ describe("ChatService", () => {
       issues: [expect.objectContaining({ path: ["branch"] })],
     });
     expect((await logged()).filter((e) => e.kind === "command")).toEqual([]);
-  });
-
-  test("a connection message opens a chat for its channel, then continues it, with the author", async () => {
-    const receipt = async (messageId: string, content: string) =>
-      (
-        await log.append(
-          inbox.create({
-            connectionId: "team",
-            messageId,
-            channelId: "dm-1",
-            authorId: "u1",
-            author: { id: "u1", username: "ann", displayName: "Ann" },
-            content,
-          }),
-          { origin: "connector:team" },
-        )
-      )[0]!;
-
-    const first = await receipt("d1", "hello bot");
-    await until(() => sessions.handed.length === 1, "the first message");
-    const chat = board.forDiscordChannel("team", "dm-1")!;
-    expect(chat.bot).toBe("helper");
-    expect(sessions.handed[0]).toMatchObject({
-      chatId: chat.chatId,
-      content: "hello bot",
-      author: { id: "u1", name: "Ann" },
-    });
-    const opened = (await logged()).find((e) => ChatOpened.is(e))!;
-    expect(opened.causationId).toBe(first.id);
-    const received = (await logged()).find((e) => ChatMessageReceived.is(e))!;
-    expect(received.causationId).toBe(first.id);
-
-    await receipt("d2", "again");
-    await until(() => sessions.handed.length === 2, "the second message");
-    expect(sessions.handed[1]!.chatId).toBe(chat.chatId);
-    expect(board.all()).toHaveLength(1);
-  });
-
-  test("a bot message on a Discord chat is delivered in pieces, and a failed send is a warning", async () => {
-    await log.append(
-      inbox.create({
-        connectionId: "team",
-        messageId: "d1",
-        channelId: "dm-1",
-        authorId: "u1",
-        author: { id: "u1", username: "ann" },
-        content: "hi",
-      }),
-      { origin: "connector:team" },
-    );
-    await until(() => sessions.handed.length === 1, "the message");
-    const { chatId, messageId } = sessions.handed[0]!;
-    sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: messageId });
-
-    await service.say(chatId, "s1", "one two three four five");
-    await until(() => discord.sent.length === 3, "delivery in pieces");
-    expect(discord.sent).toEqual([
-      { channelId: "dm-1", content: "one two" },
-      { channelId: "dm-1", content: "three four" },
-      { channelId: "dm-1", content: "five" },
-    ]);
-
-    discord.failSend = true;
-    await service.say(chatId, "s1", "again");
-    await until(() => warn.mock.calls.some(([m]) => String(m).includes("delivery")), "the warning");
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("gateway down"));
-  });
-
-  test("an API chat's messages go nowhere but the log", async () => {
-    const { chatId } = await service.open("helper");
-    sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: "m0" });
-    await service.say(chatId, "s1", "quiet");
-    await tick();
-    await tick();
-    expect(discord.sent).toEqual([]);
   });
 });

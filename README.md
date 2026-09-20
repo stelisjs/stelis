@@ -131,14 +131,13 @@ privileged access.
 A project is Node code and browser code in one repository, and which entry point an import
 names decides whether it can be bundled:
 
-| Import                        | Runs      | Holds                                                                                                |
-| ----------------------------- | --------- | ---------------------------------------------------------------------------------------------------- |
-| `stelisjs`                    | Node only | the server, event store, config loader, `send` / `emit` / `readEvents`                               |
-| `stelisjs/events`             | anywhere  | `event()`, `command()`, `EventDef`, `CommandDef`, `Envelope`, the registries' own import             |
-| `stelisjs/react`              | browser   | `useProjection`, `useStelis`, `Chat`, `SessionTerminal`, and the system event definitions a UI folds |
-| `stelisjs/testing`            | anywhere  | `testLog()`, for folding a projection in a test                                                      |
-| `stelisjs/connectors/discord` | Node only | Discord connection, source triggers, sending, and replies                                            |
-| `stelisjs/dashboard`          | browser   | the built-in UI, named as a `ui` entrypoint                                                          |
+| Import               | Runs      | Holds                                                                                                |
+| -------------------- | --------- | ---------------------------------------------------------------------------------------------------- |
+| `stelisjs`           | Node only | the server, event store, config loader, `send` / `emit` / `readEvents`                               |
+| `stelisjs/events`    | anywhere  | `event()`, `command()`, `EventDef`, `CommandDef`, `Envelope`, the registries' own import             |
+| `stelisjs/react`     | browser   | `useProjection`, `useStelis`, `Chat`, `SessionTerminal`, and the system event definitions a UI folds |
+| `stelisjs/testing`   | anywhere  | `testLog()`, for folding a projection in a test                                                      |
+| `stelisjs/dashboard` | browser   | the built-in UI, named as a `ui` entrypoint                                                          |
 
 `stelisjs` is the one to keep out of a UI: it reaches express, `ws` and `node:*`, and a
 bundler asked for it pulls the whole server in behind the one name you wanted. Everything a
@@ -170,7 +169,6 @@ export default {
   tasks, // record of task() definitions: what may be dispatched
   handlers: [hideRecipe], // one decision and its emit per command
   workflows: [issueFlow], // imperative handlers whose awaited steps are runs; maxConcurrent caps instances
-  connectors: [discord], // named external connections used by connector-backed triggers
   emitFromUi: false, // a browser writes through send() alone
   crons: {
     // key is the task type the runs appear under; the script is the whole worker
@@ -192,113 +190,6 @@ key accepts.
 `stelis start` is one Node process: event store, live bus, the workflow and handler
 router, task fold, HTTP API, and a Vite dev server per UI entry. The schema is created on
 first start.
-
-### Discord connector
-
-Install the provider SDK beside Stelis, then declare one Connection and use its source
-subscriptions as Workflow or Handler triggers:
-
-```bash
-pnpm add discord.js
-```
-
-```ts
-import { defineWorkflow, type StelisConfig } from "stelisjs";
-import { discordConnector } from "stelisjs/connectors/discord";
-
-const discord = discordConnector({
-  id: "team-bot",
-  token: () => process.env.DISCORD_BOT_TOKEN!,
-});
-
-const requests = defineWorkflow({
-  name: "channel-requests",
-  trigger: discord.messages({
-    id: "requests",
-    channels: [process.env.DISCORD_CHANNEL_ID!],
-    from: process.env.DISCORD_USER_ID ? [process.env.DISCORD_USER_ID] : undefined,
-    catchUp: true,
-    startFrom: "now",
-  }),
-  async handler(event) {
-    await discord.reply(event.payload, `Received: ${event.payload.content}`);
-  },
-});
-
-const inbox = defineWorkflow({
-  name: "direct-requests",
-  trigger: discord.directMessages({ id: "personal-inbox" }),
-  async handler(event) {
-    await discord.reply(event.payload, "Received your request.");
-  },
-});
-
-export default {
-  db: process.env.DATABASE_URL!,
-  events: {},
-  connectors: [discord],
-  workflows: [requests, inbox],
-} satisfies StelisConfig;
-```
-
-Create an application in the Discord developer portal, add a bot, and copy its token into
-`DISCORD_BOT_TOKEN`. Keep the token out of the config and logs. Under the bot settings,
-enable Message Content Intent for server-channel subscriptions. Direct messages sent to the
-bot do not require that privileged intent. Install the bot in the server with View Channel,
-Read Message History, and Send Messages permissions for each configured text channel. Add
-Read Message History if catch-up is enabled. Turn on Developer Mode in Discord, then use
-Copy ID for channel and user IDs. Names are not accepted as filters.
-
-`discord.send({ channelId, content })` sends to a text channel. `discord.reply(message,
-content)` replies in the source conversation without pinging the original author. Both
-disable automatic mentions and return the sent message ID. Text outside Discord's 1 to
-2,000 character range fails instead of being truncated. A send can still be ambiguous if
-the network drops after Discord accepts it, so outbound delivery is not exactly once.
-
-`catchUp` defaults to `true`. On a subscription's first start, `startFrom: "now"` records a
-boundary and skips older messages. An ISO date imports accessible messages after that date.
-Later starts scan from the last completed history checkpoint and recover messages sent while
-Stelis was stopped. A scan fixes its upper boundary before paging; an empty channel's boundary is its creation
-time as Discord records it, never the host clock. If a scan fails, its checkpoint does not
-move; bounded retries use backoff while durable Receipts suppress duplicate Events. A Gateway
-error or a close Discord will not reconnect from is reported as an error diagnostic.
-The live ingestion queue holds at most 10,000 pending messages by default. Set
-`ingestionBufferLimit` on the connection to change that bound. Overflow schedules one
-coalesced history scan per affected catch-up subscription and channel, and is reported once
-per episode: the diagnostic repeats if the queue drains and then overflows again. History
-scans run for at most 4 channels at a time across the connection, on start as well as after
-a Gateway reconnect; set `recoveryConcurrency` to change that. `catchUp: false` accepts live
-Gateway delivery only, reports overflow or persistence loss, and cannot recover a dropped or
-offline message. If catch-up is enabled later, that start creates the initial
-boundary. Its default is then-current history, or the `startFrom` ISO date supplied at that
-time.
-
-Connection IDs and subscription IDs are persistent state. Renaming either creates new
-Receipts and Checkpoints. Keep them stable across token rotation. Changing filters under the
-same subscription ID takes effect from the next scan and does not re-import older messages.
-A newly added channel starts at its own initial boundary. Two Workflows using the same source
-subscription share one imported Event. Two subscription IDs have independent Receipts, even
-when their filters overlap.
-
-One Discord Connection uses one bot and one Gateway client for all its source subscriptions.
-Declare another `discordConnector` with another ID and token for a second bot. The config
-loader rejects duplicate connection IDs, conflicting definitions under one subscription ID,
-unregistered connections, and connector Event-name collisions.
-
-For DMs with a `from` filter, startup resolves those users' one-to-one conversation channels
-without sending a message. Stelis also records conversations discovered through live DMs and
-recovers their later offline messages. Discord has no bot endpoint that lists every inbox
-conversation, so an unrestricted subscription cannot discover a first message from a new
-sender if that message arrives while Stelis is offline. Every conversation recorded in the
-Log is tracked again on the next start, however many there are; their history scans share
-the `recoveryConcurrency` bound. `dmDiscoveryLimit` caps only the conversations first seen
-during the current process, at 10,000 by default; reaching it emits a diagnostic when an
-overflowed first message cannot be recovered. Group DMs are not supported.
-
-An imported message and the Workflow it triggers have different durability. The Receipt
-means Stelis will not append that message again after restart. It does not retry a Workflow
-that was queued, running, interrupted, or failed when the process stopped. Inspect and
-re-trigger that work manually. See the complete [Discord example](stelis/examples/discord).
 
 ### The event registry
 
@@ -625,18 +516,15 @@ run continues.
 
 A `bots` entry is a chat participant a project declares. Its required `id` stays fixed across
 renames and restarts; `name` is display text. A bot has session state, a prompt, shell commands
-that start and reopen sessions, a list of commands and workflows it may call as tools, and optionally Discord
-connections it listens on. A message sent to a bot, over the HTTP API or through Discord, runs
-a session; an agent replies with `stelis_say` through MCP, and the reply reaches the sender
-the way the message came in. Every message in both directions is an event in the log,
-so a chat is a fold and the timeline shows it like anything else. The core knows nothing about AI: a bot session is
-a process the project defines, the way a workflow step is, and Stelis only hosts it.
+that start and reopen sessions, and a list of commands and workflows it may call as tools.
+A message sent to a bot over the HTTP API runs a session; an agent replies with
+`stelis_say` through MCP, and the sender reads the reply through the Chat API.
+Every message in both directions is an event in the log, so a chat is a fold and
+the timeline shows it like anything else. A bot session is a process the project
+defines, the way a workflow step is, and Stelis only hosts it.
 
 ```ts
 import { defineBot, shellQuote, type StelisConfig } from "stelisjs";
-import { discordConnector } from "stelisjs/connectors/discord";
-
-const discord = discordConnector({ id: "team-bot", token: () => process.env.DISCORD_BOT_TOKEN! });
 
 // Absolute path because the session runs in ../the-repo. See MCP agent tools below.
 const mcpConfig = shellQuote(`${import.meta.dirname}/.mcp.json`);
@@ -663,10 +551,6 @@ Recent chat messages and pending requests: ${state.recentMessages.toString()}`,
       `claude --model ${state.model} --resume ${sessions[0]} ${agentTools} ${shellQuote(prompt)}`,
   },
   mcpTools: [issueFlow, rebaseFlow],
-  connections: [
-    discord.directMessages({ id: "helper-inbox" }),
-    discord.messages({ id: "helper-channel", channels: [process.env.RELEASE_CHANNEL!] }),
-  ],
 });
 
 // config.ts
@@ -751,8 +635,7 @@ the log and validates their saved JSON input against the current template. Chang
 template defaults therefore apply to omitted settings on restart. An absent template or
 invalid saved config leaves that bot unavailable and produces a startup warning.
 Each instance keeps its own settings and uses the template's `mcpTools` and `cwd`.
-Templates do not declare Discord connections; dynamic instances receive messages through
-the Chat API. Static bots and templates can be registered together.
+Dynamic instances receive messages through the Chat API. Static bots and templates can be registered together.
 
 The shared React chat can discover and create these bots:
 
@@ -971,12 +854,7 @@ Its exit code is its outcome: 0 succeeds, anything else fails; a session ended b
 message is not re-run. Like the other PTY hosts, `bots` needs the optional `node-pty`.
 
 **The server mints chat ids.** `POST /api/bots/:bot/chats` returns one; a client keeps it to
-continue the chat. A Discord chat's identity is the channel it happens in, DM or server channel,
-and it is created on the first message seen there. A bot's Discord connections default their
-`startFrom` to `"now"`. A `ChatMessageSent` on a Discord-backed chat is delivered to Discord after
-it is appended, split to meet Discord's 2,000-character limit; the connector's own outbound
-messages never come back as received. Because `POST /api/chats/:id/say` is what delivers there,
-anything that can reach the port can speak in that channel under the bot's identity.
+continue the chat.
 
 The rendered prompt tells the agent to use MCP: who it is, which ids to pass, one whole
 message per `stelis_say`, and `stelis_chat_history` to read the chat. The tool descriptions
@@ -991,10 +869,7 @@ means the interval is exhausted.
 Workflow outcomes are available through project status tools and the dashboard. The port is
 unauthenticated, so the tool list guides the model but does not enforce access control.
 
-Out of scope for now: no dashboard chat tab and no chat hooks in `stelisjs/react`, so the HTTP
-API and `stelis chat` are the surfaces; one whole message per `say`, with no streaming; and
-Discord as the only connector, though another binds the same way once it exists. The `minimal`
-and `cookbook` templates use `Chat` from `stelisjs/react` with
+The `minimal` and `cookbook` templates use `Chat` from `stelisjs/react` with
 `import "stelisjs/react/chat.css"`. Pass the bot name, projected `chatId` and
 `entries`, and `catchingUp` and `thinking` flags. The component renders the
 floating launcher and opens a large modal with a searchable bot list on the left,
@@ -1464,10 +1339,10 @@ tool.
 | GET    | `/api/workflows`             | workflow instances and their step progress (memory, not the log)                                                                                                                                                              |
 | GET    | `/api/workflows/:id/wait`    | long-poll how an instance ended, with the handler's result; `{ pending: true }` means "ask again"                                                                                                                             |
 | GET    | `/api/registry`              | `{ events, commands }`: every declared type with its input JSON Schema, project definitions before `stelis.*` ones                                                                                                            |
-| GET    | `/api/bots`                  | the declared bots, each with its tools and connections                                                                                                                                                                        |
+| GET    | `/api/bots`                  | the declared bots, each with its tools                                                                                                                                                                                        |
 | POST   | `/api/bots/:bot/chats`       | mint a chat for a bot → `201 { chatId }`                                                                                                                                                                                      |
 | GET    | `/api/chats`                 | open chats and their status (`?bot=` narrows)                                                                                                                                                                                 |
-| GET    | `/api/chats/:id`             | one chat: bot, channel, status, running session, queued count and message ids                                                                                                                                                 |
+| GET    | `/api/chats/:id`             | one chat: bot, status, running session, queued count and message ids                                                                                                                                                          |
 | GET    | `/api/chats/:id/messages`    | the chat's messages (`?after=` and `?from=user\|bot` narrow)                                                                                                                                                                  |
 | POST   | `/api/chats/:id/messages`    | a message to the bot → `202 { messageId }`; runs or queues a session                                                                                                                                                          |
 | GET    | `/api/chats/:id/wait`        | long-poll the next message from a side or a status change; `?taskId=` hands the running session its next message                                                                                                              |

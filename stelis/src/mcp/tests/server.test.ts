@@ -148,10 +148,7 @@ describe("the MCP HTTP endpoint", () => {
     const log = new EventLog({ store: new MemoryStore(), registry: events });
     const metadata = { origin: "test" };
     for (const chatId of ["chat", "other"]) {
-      await log.append(
-        ChatOpened.create({ chatId, bot: "helper", channel: { kind: "api" } }),
-        metadata,
-      );
+      await log.append(ChatOpened.create({ chatId, bot: "helper" }), metadata);
       for (let index = 1; index <= 12; index++) {
         const event = index % 2 ? ChatMessageReceived : ChatMessageSent;
         await log.append(

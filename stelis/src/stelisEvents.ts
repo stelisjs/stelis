@@ -79,58 +79,9 @@ export const CommandRejected = systemEvent(
 
 export const commandEvents = { CommandRejected } as const;
 
-const connectorBoundary = z.object({
-  messageId: z.string().optional(),
-  timestamp: z.string().datetime({ offset: true }),
-  includeMessage: z.boolean().optional(),
-});
-
-const connectorChannel = z.object({
-  connectionId: z.string(),
-  subscriptionId: z.string(),
-  channelId: z.string(),
-  boundary: connectorBoundary,
-});
-
-export const ConnectorChannelInitialized = systemEvent(
-  "stelis.ConnectorChannelInitialized",
-  connectorChannel,
-);
-
-export const ConnectorCheckpointAdvanced = systemEvent(
-  "stelis.ConnectorCheckpointAdvanced",
-  connectorChannel,
-);
-
-export const ConnectorConversationDiscovered = systemEvent(
-  "stelis.ConnectorConversationDiscovered",
-  z.object({
-    connectionId: z.string(),
-    subscriptionId: z.string(),
-    channelId: z.string(),
-    userId: z.string(),
-  }),
-);
-
-export const connectorEvents = {
-  ConnectorChannelInitialized,
-  ConnectorCheckpointAdvanced,
-  ConnectorConversationDiscovered,
-} as const;
-
-// A chat's transport: the API alone, or the Discord channel the chat happens in.
-const chatChannel = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("api") }),
-  z.object({ kind: z.literal("discord"), connectionId: z.string(), channelId: z.string() }),
-]);
-
-export type ChatChannel = z.infer<typeof chatChannel>;
-
-const chatAuthor = z.object({ id: z.string(), name: z.string().optional() });
-
 export const ChatOpened = systemEvent(
   "stelis.ChatOpened",
-  z.object({ chatId: z.string(), bot: z.string(), channel: chatChannel }),
+  z.object({ chatId: z.string(), bot: z.string() }),
 );
 
 export const ChatMessageReceived = systemEvent(
@@ -139,7 +90,6 @@ export const ChatMessageReceived = systemEvent(
     chatId: z.string(),
     messageId: z.string(),
     content: z.string(),
-    author: chatAuthor.optional(),
   }),
 );
 
@@ -224,7 +174,6 @@ export const stelisEvents = {
   ...taskLifecycleEvents,
   ...workflowStepEvents,
   ...commandEvents,
-  ...connectorEvents,
   ...chatEvents,
   ...botSessionEvents,
   ...workflowEvents,

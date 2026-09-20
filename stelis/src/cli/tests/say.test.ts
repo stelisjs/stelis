@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { startStubServer, type StubServer } from "../../../test/helpers/stub-server.js";
-import { formatIncoming, nextUserMessage, say } from "../say.js";
+import { nextUserMessage, say } from "../say.js";
 import { run } from "../run.js";
 
 let stub!: StubServer;
@@ -59,11 +59,11 @@ describe("stelis say", () => {
   test("--wait alone only waits", async () => {
     stub.reply({
       status: 200,
-      body: { message: { ...message, author: { id: "u1", name: "Ann" } } },
+      body: { message },
     });
     await say(undefined, { chat: "c1", task: "s1", wait: true, server: stub.url });
     expect(stub.requests).toEqual(["GET /api/chats/c1/wait?from=user&taskId=s1"]);
-    expect(logged).toEqual(["Ann: next?"]);
+    expect(logged).toEqual(["next?"]);
   });
 
   test("refuses to run without a chat, a session, or anything to do", async () => {
@@ -77,9 +77,7 @@ describe("stelis say", () => {
     expect(stub.requests).toEqual([]);
   });
 
-  test("formats an incoming message with its author when there is one", async () => {
-    expect(formatIncoming(message)).toBe("next?");
-    expect(formatIncoming({ ...message, author: { id: "u1" } })).toBe("u1: next?");
+  test("returns the next user message", async () => {
     stub.reply({ status: 200, body: { message } });
     expect(await nextUserMessage(stub.url, "c1", "s1")).toEqual(message);
   });

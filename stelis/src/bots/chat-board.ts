@@ -10,7 +10,6 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
-  type ChatChannel,
 } from "../stelisEvents.js";
 import type { ChatMessage } from "./bot.js";
 import { reason } from "../client/http.js";
@@ -18,7 +17,6 @@ import { reason } from "../client/http.js";
 export interface ChatState {
   chatId: string;
   bot: string;
-  channel: ChatChannel;
   openedAt: Date;
   // Global log position of the open, the listing order.
   openedPosition: number;
@@ -33,7 +31,7 @@ const noop: WarningHook = () => {};
 // an unknown chat is ignored with a warning, and anything else passes through.
 export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = noop): ChatMap {
   if (ChatOpened.is(event)) {
-    const { chatId, bot, channel } = event.payload;
+    const { chatId, bot } = event.payload;
     if (state.has(chatId)) {
       warn(`Ignoring ${event.type} for already-open chat "${chatId}".`);
       return state;
@@ -41,7 +39,6 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
     return replace(state, {
       chatId,
       bot,
-      channel,
       openedAt: event.timestamp,
       openedPosition: event.position,
       messages: [],
@@ -49,7 +46,7 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
   }
 
   if (ChatMessageReceived.is(event)) {
-    const { chatId, messageId, content, author } = event.payload;
+    const { chatId, messageId, content } = event.payload;
     return appendMessage(
       state,
       event,
@@ -58,7 +55,6 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
         chatId,
         from: "user",
         content,
-        ...(author === undefined ? {} : { author }),
         at: event.timestamp.toISOString(),
       },
       warn,
@@ -109,8 +105,7 @@ export interface ChatBoardOptions {
   warn?: WarningHook;
 }
 
-// A live chat event, once history is folded: what the session host and the
-// Discord delivery react to. Nothing in history is re-run.
+// Listeners receive live events after replay finishes.
 export type ChatEventListener = (event: Envelope) => void;
 
 /**
@@ -133,12 +128,6 @@ export class ChatBoard {
   constructor(options: ChatBoardOptions) {
     this.#log = options.log;
     this.#warn = options.warn ?? noop;
-  }
-
-  // The highest position folded: where a follower of other event types starts
-  // so it sees exactly the events this board has not yet seen either.
-  get position(): number {
-    return this.#position;
   }
 
   async start(signal?: AbortSignal): Promise<void> {
@@ -210,16 +199,6 @@ export class ChatBoard {
 
   forBot(bot: string): ChatState[] {
     return this.all().filter((chat) => chat.bot === bot);
-  }
-
-  // The chat a Discord channel's messages belong to, if one is open there.
-  forDiscordChannel(connectionId: string, channelId: string): ChatState | undefined {
-    return this.all().find(
-      (chat) =>
-        chat.channel.kind === "discord" &&
-        chat.channel.connectionId === connectionId &&
-        chat.channel.channelId === channelId,
-    );
   }
 
   // The envelope id a message was appended under, for causation.

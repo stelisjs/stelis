@@ -63,7 +63,6 @@ const chatMessage = z.strictObject({
   chatId: z.string(),
   from: z.enum(["user", "bot"]),
   content: z.string(),
-  author: z.strictObject({ id: z.string(), name: z.string().optional() }).optional(),
   at: z.string(),
 });
 

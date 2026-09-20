@@ -40,8 +40,8 @@ export const initial: ChatState = { entries: [], sessions: [] };
 // tool's outcome find their way in.
 export function chat(state: ChatState, e: Envelope): ChatState {
   if (ChatOpened.is(e)) {
-    const { chatId, bot, channel } = e.payload;
-    if (bot !== BOT || channel.kind !== "api") return state;
+    const { chatId, bot } = e.payload;
+    if (bot !== BOT) return state;
     return { chatId, entries: [], sessions: [] };
   }
   if (state.chatId === undefined) return state;

@@ -22,12 +22,6 @@ import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks
 import type { CronDef } from "../runs/cron-host.js";
 import { parseCron } from "../runs/cron-schedule.js";
 import type { UiEntry } from "../ui-host/ui-host.js";
-import {
-  connectorEventName,
-  isConnectorTrigger,
-  type Connector,
-  type ConnectorTriggerDef,
-} from "../connectors/connector.js";
 import { isBotDef, isToolWorkflow, type BotDef } from "../bots/bot.js";
 import {
   defineDynamicBotTemplate,
@@ -53,9 +47,8 @@ export interface StelisConfig {
   tasks?: Record<string, TaskDef>;
   workflows?: WorkflowDef[];
   handlers?: HandlerDef[];
-  connectors?: Connector[];
   // The bots `stelis start` hosts: each with state, a prompt, CLI commands for its
-  // session, the commands and workflows it may use and the connections it listens on.
+  // session, and the commands and workflows it may use.
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
   // Named command and workflow tools added to the main MCP endpoint.
@@ -111,7 +104,6 @@ const configSchema = z.object({
   tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   workflows: z.array(z.custom<WorkflowDef>()).default([]),
   handlers: z.array(z.custom<HandlerDef>()).default([]),
-  connectors: z.array(z.custom<Connector>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   mcp: z
@@ -202,17 +194,6 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
   const events: EventRegistry = inSection("events", configPath, () =>
     buildEventRegistry(resolved.events),
   );
-
-  const connectorSubscriptions = validateConnectors(resolved, configPath);
-  for (const subscription of connectorSubscriptions) {
-    const existing = events.get(subscription.name);
-    if (existing !== undefined && existing !== subscription) {
-      throw new ConfigError(
-        `Connector event "${subscription.name}" in config at "${configPath}" collides with another event.`,
-      );
-    }
-    events.set(subscription.name, subscription);
-  }
 
   const commands: CommandRegistry = inSection("commands", configPath, () =>
     buildCommandRegistry(resolved.commands),
@@ -312,38 +293,6 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
   };
 }
 
-export function subscriptionsForConnector(
-  config: Pick<ResolvedStelisConfig, "workflows" | "handlers" | "bots">,
-  connector: Connector,
-): ConnectorTriggerDef[] {
-  const found = new Map<string, ConnectorTriggerDef>();
-  for (const { trigger } of connectorOwners(config)) {
-    if (trigger.source.connector !== connector) continue;
-    found.set(trigger.source.subscriptionId, trigger);
-  }
-  return [...found.values()];
-}
-
-// Every connector subscription in the config with who declared it: a workflow or
-// handler through its trigger, a bot through its connections.
-function connectorOwners(
-  config: Pick<ResolvedStelisConfig, "workflows" | "handlers" | "bots">,
-): { label: string; trigger: ConnectorTriggerDef }[] {
-  const owners: { label: string; trigger: ConnectorTriggerDef }[] = [];
-  for (const owner of [...config.workflows, ...config.handlers]) {
-    if (!isConnectorTrigger(owner.trigger)) continue;
-    const label =
-      "name" in owner ? `Workflow "${owner.name}"` : `Handler for "${owner.trigger.name}"`;
-    owners.push({ label, trigger: owner.trigger });
-  }
-  for (const bot of config.bots) {
-    for (const trigger of bot.connections) {
-      owners.push({ label: `Bot "${bot.name}"`, trigger });
-    }
-  }
-  return owners;
-}
-
 function validateBots(
   config: ResolvedStelisConfig,
   configPath: string,
@@ -352,7 +301,6 @@ function validateBots(
   const names = new Set<string>();
   const declared = new Set(config.workflows);
   const commands = new Set(Object.values(config.commands));
-  const connections = new Map<string, string>();
   for (const bot of config[collection]) {
     if (collection === "bots" && !isBotDef(bot)) {
       throw new ConfigError(
@@ -394,107 +342,7 @@ function validateBots(
         );
       }
     }
-    for (const trigger of "connections" in bot ? bot.connections : []) {
-      if (!isConnectorTrigger(trigger)) {
-        throw new ConfigError(
-          `Bot "${bot.name}" in config at "${configPath}" has a connection that is not a connector subscription.`,
-        );
-      }
-      if (trigger.source.provider !== "discord") {
-        throw new ConfigError(
-          `Bot "${bot.name}" in config at "${configPath}" listens on a "${trigger.source.provider}" connection; ` +
-            `bots bind to Discord connections only.`,
-        );
-      }
-      const owner = connections.get(trigger.name);
-      if (owner !== undefined && owner !== identity) {
-        throw new ConfigError(
-          `Connection "${trigger.source.subscriptionId}" on connector "${trigger.source.connectionId}" ` +
-            `in config at "${configPath}" is listened on by bots "${owner}" and "${bot.name}". ` +
-            `A connection's messages belong to one bot.`,
-        );
-      }
-      connections.set(trigger.name, identity);
-    }
   }
-}
-
-function validateConnectors(
-  config: ResolvedStelisConfig,
-  configPath: string,
-): ConnectorTriggerDef[] {
-  const ids = new Set<string>();
-  for (const connector of config.connectors) {
-    if (
-      connector === null ||
-      typeof connector !== "object" ||
-      typeof connector.id !== "string" ||
-      connector.id.length === 0 ||
-      typeof connector.provider !== "string" ||
-      typeof connector.start !== "function" ||
-      typeof connector.stop !== "function"
-    ) {
-      throw new ConfigError(
-        `Invalid connector in config at "${configPath}". Each entry in \`connectors\` must be a connector definition.`,
-      );
-    }
-    if (ids.has(connector.id)) {
-      throw new ConfigError(
-        `Connector ID "${connector.id}" in config at "${configPath}" is defined twice.`,
-      );
-    }
-    ids.add(connector.id);
-  }
-
-  const registered = new Set(config.connectors);
-  const definitions = new Map<string, string>();
-  const subscriptions = new Map<string, ConnectorTriggerDef>();
-  for (const { label, trigger } of connectorOwners(config)) {
-    const source = trigger.source;
-    if (!registered.has(source.connector)) {
-      throw new ConfigError(
-        `${label} in config at "${configPath}" uses connector "${source.connectionId}", but that connector is not in \`connectors\`.`,
-      );
-    }
-    if (
-      source.connectionId !== source.connector.id ||
-      source.provider !== source.connector.provider
-    ) {
-      throw new ConfigError(`${label} has inconsistent connector source metadata.`);
-    }
-    const expectedName = connectorEventName(
-      source.provider,
-      source.connectionId,
-      source.subscriptionId,
-    );
-    if (trigger.name !== expectedName) {
-      throw new ConfigError(
-        `${label} uses connector event "${trigger.name}", but its source identifies "${expectedName}".`,
-      );
-    }
-    const key = `${source.connectionId}\0${source.subscriptionId}`;
-    const serialized = stableJson(source.definition);
-    const first = definitions.get(key);
-    if (first !== undefined && first !== serialized) {
-      throw new ConfigError(
-        `Subscription "${source.subscriptionId}" on connector "${source.connectionId}" has conflicting definitions in config at "${configPath}".`,
-      );
-    }
-    definitions.set(key, serialized);
-    subscriptions.set(key, subscriptions.get(key) ?? trigger);
-  }
-  return [...subscriptions.values()];
-}
-
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    return `{${Object.entries(value)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "undefined";
 }
 
 // A command is a request to one handler, so a second one is refused, and a

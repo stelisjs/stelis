@@ -1,12 +1,4 @@
-// The operations behind the chat endpoints, and the binding between the chat
-// events and everything around them: a received message reaches the session
-// host, a connection's message opens or continues a chat, and a bot's message on
-// a Discord-backed chat is delivered there. Every message in both directions is
-// an event in the log first; this file reacts to the log, never in front of it.
-
 import { uuidv7 } from "uuidv7";
-import { z } from "zod";
-import type { Connector, ConnectorTriggerDef } from "../connectors/connector.js";
 import { isCommandDef, type CommandOutcome } from "../event-store/command.js";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
@@ -20,12 +12,7 @@ import {
 } from "../tasks/errors.js";
 import type { TaskState } from "../tasks/task-fold.js";
 import type { WorkflowInstance } from "../tasks/workflow-router.js";
-import {
-  ChatMessageReceived,
-  ChatMessageSent,
-  ChatOpened,
-  type ChatChannel,
-} from "../stelisEvents.js";
+import { ChatMessageReceived, ChatMessageSent, ChatOpened } from "../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
 import { botOrigin, parseToolInput, type BotDef, type BotTool, type ChatMessage } from "./bot.js";
 import type { ChatBoard, ChatState } from "./chat-board.js";
@@ -36,7 +23,6 @@ import {
   type DynamicBotRegistry,
   type DynamicBotInstance,
 } from "./dynamic-bot-registry.js";
-import { reason } from "../client/http.js";
 
 // What the service needs of the session host.
 export interface ChatSessions {
@@ -73,13 +59,10 @@ export interface ChatServiceOptions {
   sessions: ChatSessions;
   taskBoard: { get(taskId: string): TaskState | undefined };
   workflows?: ChatWorkflows;
-  connectors?: readonly Connector[];
   warn?(message: string): void;
   // How long an append gets to fold into the board before the call reports
   // it anyway.
   foldTimeoutMs?: number;
-  // Discord's message length ceiling; a longer message is sent in pieces.
-  deliveryLimit?: number;
 }
 
 export type BotToolResult =
@@ -91,7 +74,6 @@ export type ChatStatus = "idle" | "running";
 export interface ChatSummary {
   chatId: string;
   bot: string;
-  channel: ChatChannel;
   openedAt: string;
   status: ChatStatus;
   // The running session's task id, while one runs.
@@ -122,22 +104,6 @@ export type ChatWaitResult =
   { message: ChatMessage } | { status: ChatStatus; running?: string } | { pending: true };
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
-const DEFAULT_DELIVERY_LIMIT = 2_000;
-
-// The fields a connection's message must carry to open or continue a chat.
-const connectionMessage = z.object({
-  channelId: z.string(),
-  authorId: z.string(),
-  content: z.string(),
-  author: z
-    .object({
-      username: z.string().optional(),
-      globalName: z.string().optional(),
-      displayName: z.string().optional(),
-    })
-    .optional(),
-});
-
 export class ChatService {
   readonly #botRegistry: DynamicBotRegistry | undefined;
   readonly #log: EventLog;
@@ -146,12 +112,8 @@ export class ChatService {
   readonly #sessions: ChatSessions;
   readonly #taskBoard: ChatServiceOptions["taskBoard"];
   readonly #workflows: ChatWorkflows | undefined;
-  readonly #connectors = new Map<string, Connector>();
-  readonly #connections = new Map<string, { bot: BotDef; trigger: ConnectorTriggerDef }>();
   readonly #warn: (message: string) => void;
   readonly #foldTimeoutMs: number;
-  readonly #deliveryLimit: number;
-  #controller: AbortController | undefined;
   #unsubscribe: (() => void) | undefined;
 
   constructor(options: ChatServiceOptions) {
@@ -163,12 +125,9 @@ export class ChatService {
     this.#workflows = options.workflows;
     this.#warn = options.warn ?? (() => {});
     this.#foldTimeoutMs = options.foldTimeoutMs ?? DEFAULT_FOLD_TIMEOUT_MS;
-    this.#deliveryLimit = options.deliveryLimit ?? DEFAULT_DELIVERY_LIMIT;
     for (const bot of options.bots) {
       this.#bots.set(bot.id, bot);
-      for (const trigger of bot.connections) this.#connections.set(trigger.name, { bot, trigger });
     }
-    for (const connector of options.connectors ?? []) this.#connectors.set(connector.id, connector);
   }
 
   bots(): BotDef[] {
@@ -218,92 +177,34 @@ export class ChatService {
     return this.#botRegistry?.get(id) ?? this.#bots.get(id);
   }
 
-  /**
-   * Reacts to the log from here on: chat events through the board, connection
-   * messages through a live tail starting where the board's replay ended, so
-   * nothing in history opens a session.
-   */
   start(): void {
-    if (this.#controller) throw new Error("ChatService is already started.");
-    const controller = new AbortController();
-    this.#controller = controller;
+    if (this.#unsubscribe) throw new Error("ChatService is already started.");
 
     this.#unsubscribe = this.#board.onEvent((event) => {
       if (ChatMessageReceived.is(event)) {
         const messages = this.#board.get(event.payload.chatId)?.messages ?? [];
         const message = messages[messages.length - 1];
         if (message?.messageId === event.payload.messageId) this.#sessions.received(message);
-      } else if (ChatMessageSent.is(event)) {
-        void this.#deliver(event.payload.chatId, event.payload.content);
       }
     });
-
-    if (this.#connections.size > 0) {
-      void this.#followConnections(controller.signal).catch((err: unknown) => {
-        this.#warn(`Chat connections tail stopped: ${reason(err)}`);
-      });
-    }
   }
 
   stop(): void {
-    this.#controller?.abort();
-    this.#controller = undefined;
     this.#unsubscribe?.();
     this.#unsubscribe = undefined;
   }
 
-  async #followConnections(signal: AbortSignal): Promise<void> {
-    const events = this.#log.readThenLive({
-      types: [...this.#connections.keys()],
-      fromPosition: this.#board.position,
-      signal,
-    });
-    for await (const event of events) {
-      try {
-        await this.#receiveFromConnection(event);
-      } catch (err) {
-        this.#warn(`Chat message from "${event.origin}" was not taken: ${reason(err)}`);
-      }
-    }
-  }
-
-  async #receiveFromConnection(event: Envelope): Promise<void> {
-    const connection = this.#connections.get(event.type);
-    if (connection === undefined) return;
-    const parsed = connectionMessage.safeParse(event.payload);
-    if (!parsed.success) {
-      this.#warn(`Connection event "${event.type}" does not carry a chat message; ignored.`);
-      return;
-    }
-    const { channelId, authorId, author, content } = parsed.data;
-    const { connectionId } = connection.trigger.source;
-    const chat =
-      this.#board.forDiscordChannel(connectionId, channelId) ??
-      (await this.#openChat(
-        connection.bot,
-        { kind: "discord", connectionId, channelId },
-        event.id,
-      ));
-    const name = author?.displayName ?? author?.globalName ?? author?.username;
-    await this.receive(
-      chat.chatId,
-      content,
-      { id: authorId, ...(name === undefined ? {} : { name }) },
-      event.id,
-    );
-  }
-
   // Mints the chat id and records the open; resolves once the board shows it.
-  async open(botId: string, channel: ChatChannel = { kind: "api" }): Promise<{ chatId: string }> {
+  async open(botId: string): Promise<{ chatId: string }> {
     const bot = this.#bot(botId);
     if (bot === undefined) throw new UnknownBot(botId);
-    const chat = await this.#openChat(bot, channel);
+    const chat = await this.#openChat(bot);
     return { chatId: chat.chatId };
   }
 
-  async #openChat(bot: BotDef, channel: ChatChannel, causationId?: string): Promise<ChatState> {
+  async #openChat(bot: BotDef, causationId?: string): Promise<ChatState> {
     const chatId = uuidv7();
-    await this.#log.append(ChatOpened.create({ chatId, bot: bot.id, channel }), {
+    await this.#log.append(ChatOpened.create({ chatId, bot: bot.id }), {
       origin: botOrigin(bot.id),
       correlationId: chatId,
       causationId,
@@ -319,10 +220,8 @@ export class ChatService {
   ): Promise<{ chatId: string; messageId: string }> {
     const bot = this.#bot(botId);
     if (bot === undefined) throw new UnknownBot(botId);
-    const chat =
-      this.#board.forBot(botId).findLast((chat) => chat.channel.kind === "api") ??
-      (await this.#openChat(bot, { kind: "api" }, causationId));
-    const { messageId } = await this.receive(chat.chatId, content, undefined, causationId);
+    const chat = this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, causationId));
+    const { messageId } = await this.receive(chat.chatId, content, causationId);
     return { chatId: chat.chatId, messageId };
   }
 
@@ -344,17 +243,15 @@ export class ChatService {
     return readChatHistory(this.#chat(chatId).messages, options);
   }
 
-  // A message to the bot. `causationId` is the envelope the message came from,
-  // a connection's receipt; an API message has none.
+  // `causationId` links a message to the event or command that prompted it.
   async receive(
     chatId: string,
     content: string,
-    author?: { id: string; name?: string },
     causationId?: string,
   ): Promise<{ messageId: string }> {
     // A message appended before the listener exists would be in the log with
     // nobody to run it.
-    if (this.#controller === undefined) throw new ChatNotReady();
+    if (this.#unsubscribe === undefined) throw new ChatNotReady();
     const chat = this.#chat(chatId);
     const messageId = uuidv7();
     await this.#log.append(
@@ -362,7 +259,6 @@ export class ChatService {
         chatId,
         messageId,
         content,
-        ...(author === undefined ? {} : { author }),
       }),
       { origin: botOrigin(chat.bot), correlationId: chatId, causationId },
     );
@@ -573,7 +469,6 @@ export class ChatService {
     return {
       chatId: chat.chatId,
       bot: chat.bot,
-      channel: chat.channel,
       openedAt: chat.openedAt.toISOString(),
       status: running === undefined ? "idle" : "running",
       ...(running === undefined ? {} : { running }),
@@ -585,29 +480,6 @@ export class ChatService {
         ? {}
         : { lastMessageId: chat.messages[chat.messages.length - 1]!.messageId }),
     };
-  }
-
-  // A bot's message on a connection-backed chat goes back out through the
-  // connection. The message is in the log already, so a failed send is warned
-  // about, never retried into a duplicate.
-  async #deliver(chatId: string, content: string): Promise<void> {
-    const chat = this.#board.get(chatId);
-    if (chat === undefined || chat.channel.kind !== "discord") return;
-    const connector = this.#connectors.get(chat.channel.connectionId);
-    if (connector?.send === undefined) {
-      this.#warn(
-        `Chat "${chatId}": connector "${chat.channel.connectionId}" cannot send; message not delivered.`,
-      );
-      return;
-    }
-    const send = connector.send.bind(connector);
-    try {
-      for (const piece of splitMessage(content, this.#deliveryLimit)) {
-        await send({ channelId: chat.channel.channelId, content: piece });
-      }
-    } catch (err) {
-      this.#warn(`Chat "${chatId}": delivery through "${connector.id}" failed: ${reason(err)}`);
-    }
   }
 
   // Resolves once the board reflects an append this service just made, so the
@@ -629,25 +501,4 @@ export class ChatService {
       });
     });
   }
-}
-
-/**
- * Pieces of at most `limit` characters, breaking at a newline where one falls
- * in the window and at a space otherwise; a single word longer than the limit is
- * cut. An empty message is one empty piece, which a sender may then refuse.
- */
-export function splitMessage(content: string, limit: number): string[] {
-  if (content.length <= limit) return [content];
-  const pieces: string[] = [];
-  let rest = content;
-  while (rest.length > limit) {
-    const window = rest.slice(0, limit + 1);
-    let cut = window.lastIndexOf("\n");
-    if (cut <= 0) cut = window.lastIndexOf(" ");
-    if (cut <= 0) cut = limit;
-    pieces.push(rest.slice(0, cut));
-    rest = rest.slice(cut).replace(/^[\n ]/, "");
-  }
-  if (rest.length > 0) pieces.push(rest);
-  return pieces;
 }

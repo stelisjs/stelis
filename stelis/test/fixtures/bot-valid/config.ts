@@ -1,9 +1,5 @@
 import { z } from "zod";
 import { command, defineBot, defineWorkflow, event, type StelisConfig } from "stelisjs";
-import { discordConnector } from "stelisjs/connectors/discord";
-
-export const discord = discordConnector({ id: "team", token: () => "secret" });
-export const inbox = discord.directMessages({ id: "helper-inbox" });
 
 const Rebase = command("Rebase", z.object({ branch: z.string() }));
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
@@ -23,7 +19,6 @@ export const helper = defineBot({
   newSessionPrompt: "You are the release helper.",
   newSession: ({ prompt, message }) => `echo ${JSON.stringify(`${prompt}\n${message.content}`)}`,
   mcpTools: [rebaseFlow],
-  connections: [inbox],
 });
 
 export default {
@@ -32,6 +27,5 @@ export default {
   events: { Rebased },
   commands: { Rebase },
   workflows: [rebaseFlow],
-  connectors: [discord],
   bots: [helper],
 } satisfies StelisConfig;

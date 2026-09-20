@@ -699,7 +699,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
         id: bot.id,
         name: bot.name,
         tools: bot.mcpTools.map((tool) => tool.name),
-        connections: bot.connections.map((trigger) => trigger.name),
         ...chats?.dynamicBotInstance(bot.id),
       })),
     });

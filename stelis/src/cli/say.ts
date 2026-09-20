@@ -52,7 +52,7 @@ export async function say(text: string | undefined, options: SayOptions = {}): P
   if (options.wait !== true) return;
 
   const message = await nextUserMessage(baseUrl, chatId, taskId);
-  console.log(formatIncoming(message));
+  console.log(message.content);
 }
 
 // Re-enters on `{ pending }` until a user message arrives for this session.
@@ -66,11 +66,4 @@ export async function nextUserMessage(
     const body = await request<{ message: ChatMessage } | { pending: true }>(baseUrl, path);
     if (body !== undefined && "message" in body) return body.message;
   }
-}
-
-// The author's name when a connection supplied one, so the session knows who
-// is speaking in a channel.
-export function formatIncoming(message: ChatMessage): string {
-  const who = message.author?.name ?? message.author?.id;
-  return who === undefined ? message.content : `${who}: ${message.content}`;
 }

@@ -129,7 +129,7 @@ test("a matching event opens the bot's chat and delivers the rendered message un
   const events = await logged();
   const opened = events.find((e) => ChatOpened.is(e))!;
   const message = events.find((e) => ChatMessageReceived.is(e))!;
-  expect(opened.payload).toMatchObject({ bot: bot.id, channel: { kind: "api" } });
+  expect(opened.payload).toMatchObject({ bot: bot.id });
   expect(opened.causationId).toBe(added!.id);
   expect(message.payload).toMatchObject({ content: "New recipe: Soup" });
   expect(message.causationId).toBe(added!.id);

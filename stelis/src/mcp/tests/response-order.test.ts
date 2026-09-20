@@ -22,10 +22,7 @@ test.each([
   async (content, disconnect) => {
     const store = new MemoryStore();
     const log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
-    await log.append(
-      ChatOpened.create({ chatId: "chat", bot: "helper", channel: { kind: "api" } }),
-      { origin: "test" },
-    );
+    await log.append(ChatOpened.create({ chatId: "chat", bot: "helper" }), { origin: "test" });
     const board = new ChatBoard({ log });
     await board.start();
     const order: string[] = [];

@@ -104,9 +104,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
           added = true;
         }
         if (ChatOpened.is(event)) {
-          const { chatId, bot, channel } = event.payload;
+          const { chatId, bot } = event.payload;
           if (!chats.has(chatId)) chats.set(chatId, []);
-          if (channel.kind === "api") latest.set(bot, chatId);
+          latest.set(bot, chatId);
         }
         if (ChatMessageReceived.is(event) || ChatMessageSent.is(event)) {
           const { chatId, messageId, content } = event.payload;

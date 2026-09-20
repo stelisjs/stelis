@@ -61,31 +61,6 @@ An Event emitted by the framework itself, under the reserved `stelis.*` namespac
 recording lifecycle facts such as task transitions.
 _Avoid_: internal event, meta event
 
-**Connector**:
-A provider adapter hosted by `stelis start`. It owns one named Connection, imports external
-activity as typed Events, and sends provider-specific responses.
-_Avoid_: listener, bot process
-
-**Connection**:
-One configured external identity and its credentials. A Discord Connection is one bot and
-one shared Gateway client, regardless of how many source subscriptions use it.
-
-**Source subscription**:
-A stable, named filter on one Connector. Its trigger is an Event definition used by Handlers
-and Workflows. Connection ID plus subscription ID identifies its durable Receipts and
-Checkpoints.
-_Avoid_: Trigger, when referring to the external import boundary
-
-**Receipt**:
-The imported source Event on a message-specific versioned Stream. A second append with
-`expectedVersion: 0` fails, so live delivery and history recovery cannot import the same item
-twice for one source subscription.
-
-**History checkpoint**:
-The upper boundary of an external history interval that the Connector scanned completely.
-It records import progress, not Workflow completion, and live delivery never moves it.
-_Avoid_: last message, read position
-
 ### Lineage
 
 **Causation**:
@@ -221,7 +196,7 @@ _Avoid_: cron job, scheduled task, feeder
 **Bot**:
 A config-declared chat participant (`bots`) with a fixed `id` and an editable display
 `name`: session state, a Prompt, shell commands that start
-and reopen its sessions, the Commands and Workflows it may use as Tools, and the Discord Connections it listens on.
+and reopen its sessions, the Commands and Workflows it may use as Tools.
 Stelis resolves state before generating the Prompt and the session's CLI command, then hosts
 the process. The core knows nothing about what runs inside, the way it knows nothing about
 a Step's command.
@@ -233,8 +208,8 @@ it is empty for a fresh conversation, and its first id is the resume target.
 _Avoid_: agent, assistant
 
 **Chat**:
-The conversation between a sender and a Bot, identified by a server-minted id or by the
-Discord channel it happens in. A fold over `stelis.ChatOpened`,
+The conversation between a sender and a Bot, identified by a server-minted id.
+A fold over `stelis.ChatOpened`,
 `stelis.ChatMessageReceived` and `stelis.ChatMessageSent`, so every message in both
 directions is on the Log and the timeline shows it unchanged.
 

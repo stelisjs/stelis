@@ -1,22 +1,12 @@
-// `defineBot`: session state, prompts, the shell commands that run its sessions,
-// its tools, and the connections it listens on. Stelis hosts the session and
-// knows nothing about what runs inside it.
-
 import { z } from "zod";
-import type { ConnectorTriggerDef } from "../connectors/connector.js";
 import { isCommandDef, type CommandDef } from "../event-store/command.js";
 import type { WorkflowDef } from "../tasks/workflow.js";
-import type { ChatChannel } from "../stelisEvents.js";
-
-export type { ChatChannel };
 
 export interface ChatMessage {
   messageId: string;
   chatId: string;
   from: "user" | "bot";
   content: string;
-  // Present for a Discord sender.
-  author?: { id: string; name?: string };
   at: string;
 }
 
@@ -79,7 +69,6 @@ export interface BotSpec<State extends Record<string, unknown> = Record<string, 
     command: BotCli<ResolvedBotState<State>>;
   };
   mcpTools?: readonly BotTool[];
-  connections?: readonly ConnectorTriggerDef[];
 }
 
 // Configs hold bots with different state shapes. defineBot infers and checks
@@ -88,7 +77,6 @@ export interface BotDef<State extends Record<string, unknown> = any> extends Rea
   BotSpec<State>
 > {
   readonly mcpTools: readonly BotTool[];
-  readonly connections: readonly ConnectorTriggerDef[];
 }
 
 export function defineBot<State extends Record<string, unknown> = Record<string, never>>(
@@ -107,7 +95,6 @@ export function defineBot<State extends Record<string, unknown> = Record<string,
     newSession: spec.newSession,
     reopenSession: spec.reopenSession,
     mcpTools: spec.mcpTools ?? [],
-    connections: spec.connections ?? [],
   };
 }
 
@@ -203,8 +190,7 @@ export function isBotDef(value: unknown): value is BotDef {
     def.id.trim().length > 0 &&
     typeof def.name === "string" &&
     (typeof def.newSession === "string" || typeof def.newSession === "function") &&
-    Array.isArray(def.mcpTools) &&
-    Array.isArray(def.connections)
+    Array.isArray(def.mcpTools)
   );
 }
 

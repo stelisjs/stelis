@@ -60,7 +60,6 @@ test("the tarball holds the build of the current sources and nothing installed u
   const entries = listed.output.trim().split("\n");
 
   expect(entries).toContain("package/stelis/dist/cli/index.js");
-  expect(entries).toContain("package/stelis/dist/connectors/discord.js");
   expect(entries).toContain("package/templates/minimal/package.json");
   expect(entries).not.toContain("package/stelis/dist/removed-long-ago.js");
   expect(entries.filter((entry) => entry.includes("/node_modules/"))).toEqual([]);
