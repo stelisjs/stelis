@@ -1,5 +1,5 @@
 // The read model a hosted terminal's run reports, shared by every host that
-// spawns one: a cron script, a workflow step. Not a log entry; folded state a
+// spawns one: a workflow step, a bot session. Not a log entry; folded state a
 // process keeps in memory, so `GET /api/runs` reads it here rather than off
 // the log.
 

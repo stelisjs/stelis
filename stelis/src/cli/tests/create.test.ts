@@ -33,6 +33,7 @@ const LAYOUT = [
   "commands/commands.ts",
   "handlers/tickOnRequest.ts",
   "workflows/noteOnTick.ts",
+  "workflows/tick.ts",
   join("ui", "notes", "index.html"),
 ];
 

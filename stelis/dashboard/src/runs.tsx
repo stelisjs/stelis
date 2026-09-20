@@ -3,8 +3,7 @@
 // order a claim would take them in. A row opens into a card carrying what
 // someone would need to pick the work up: the prompt an agent is given, the
 // command that starts it, and once it is done what it reported. Plus where
-// the work went: the terminal stelis spawned for it, a cron script's or a
-// workflow step's. The events column counts what the run appended and opens
+// the work went: the terminal stelis spawned for a workflow step or bot session. The events column counts what the run appended and opens
 // the event log on it.
 
 import { useMemo, useState } from "react";
@@ -23,25 +22,14 @@ import { ReopenButton } from "./session-reopen.tsx";
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
-// The origins a hosted terminal claims under: a cron script's `cron:<task id>`,
-// a workflow step's `step:<task id>`, a bot session's `bot:<name>`. Either way
-// stelis recorded what the process wrote.
-const CRON_ORIGIN = "cron:";
 const STEP_ORIGIN = "step:";
 const BOT_ORIGIN = "bot:";
 
 const hostedTerminal = (claimedBy?: string) =>
-  claimedBy?.startsWith(CRON_ORIGIN) ||
-  claimedBy?.startsWith(STEP_ORIGIN) ||
-  claimedBy?.startsWith(BOT_ORIGIN);
+  claimedBy?.startsWith(STEP_ORIGIN) || claimedBy?.startsWith(BOT_ORIGIN);
 
-// What kind of process wrote the terminal, for the labels beside it.
 const terminalLabel = (claimedBy?: string) =>
-  claimedBy?.startsWith(CRON_ORIGIN)
-    ? "cron script"
-    : claimedBy?.startsWith(BOT_ORIGIN)
-      ? "bot session"
-      : "workflow step";
+  claimedBy?.startsWith(BOT_ORIGIN) ? "bot session" : "workflow step";
 
 export interface RunListProps {
   state: DashboardState;
@@ -254,7 +242,7 @@ function Copyable({
 // restart even though its claim is still in the log.
 function Session({ task, session }: { task: TaskState; session?: SessionHealth }) {
   // Hosted runs only: a human's claim has no terminal to reattach to. A step
-  // is reopenable when the runtime snapshot says so; a cron run never is.
+  // is reopenable when the runtime snapshot says so.
   const reopen =
     isTerminal(task.status) && session?.status !== "running" && session?.reopenable === true;
 

@@ -165,7 +165,12 @@ export const WorkflowFailed = systemEvent(
   z.object({ workflowId: z.string(), name: z.string(), reason: z.string() }),
 );
 
-export const workflowEvents = { WorkflowSucceeded, WorkflowFailed } as const;
+export const CronTriggered = systemEvent(
+  "stelis.CronTriggered",
+  z.object({ workflow: z.string(), expression: z.string(), scheduledAt: z.string().datetime() }),
+);
+
+export const workflowEvents = { WorkflowSucceeded, WorkflowFailed, CronTriggered } as const;
 
 // Every `stelis.*` event definition, keyed for the append registry. An append
 // resolves its type here and throws on a miss, so every system event belongs in

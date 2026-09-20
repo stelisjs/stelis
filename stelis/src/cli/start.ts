@@ -5,7 +5,6 @@
 import { Pool } from "pg";
 import type { z } from "zod";
 import { assertSingleStelisCopy, loadConfig, ConfigError } from "../config/config.js";
-import { CronHost, cronOrigin, CRON_DISPATCH_ORIGIN, type CronDef } from "../runs/cron-host.js";
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
@@ -76,8 +75,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     const store = new EventStore(pool);
     await ensureSchemaOrExplain(store, config.db);
 
-    // Composed whatever the config declares: a project that ran crons yesterday
-    // and declares none today still has logs to read.
     const taskLogs = new TaskLogStore(pool);
     await ensureSchemaOrExplain(taskLogs, config.db);
     const taskLogRecorder = new TaskLogRecorder({ store: taskLogs, warn });
@@ -172,46 +169,6 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       warn,
     });
 
-    // Each tick of a `crons` entry is a whole run recorded from here: the tick
-    // dispatches, the spawn claims, and the script's exit code is the outcome.
-    const cronHost = new CronHost({
-      entries: config.crons,
-      projectRoot: cwd,
-      taskBoard,
-      runLog: {
-        dispatched: async ({ taskId, taskType }) => {
-          const [dispatched] = await log.append(
-            TaskDispatched.create({ taskId, taskType, input: {} }),
-            { origin: CRON_DISPATCH_ORIGIN, taskId },
-          );
-          return dispatched!.correlationId;
-        },
-        claimed: async ({ taskId }, correlationId) => {
-          await log.append(TaskClaimed.create({ taskId }), {
-            origin: cronOrigin(taskId),
-            taskId,
-            correlationId,
-          });
-        },
-        succeeded: async ({ taskId }, correlationId, data) => {
-          await log.append(TaskSucceeded.create({ taskId, data }), {
-            origin: cronOrigin(taskId),
-            taskId,
-            correlationId,
-          });
-        },
-        failed: async ({ taskId }, correlationId, data) => {
-          await log.append(TaskFailed.create({ taskId, data }), {
-            origin: cronOrigin(taskId),
-            taskId,
-            correlationId,
-          });
-        },
-      },
-      recordOutput: (taskId, chunk) => taskLogRecorder.record(taskId, chunk),
-      warn,
-    });
-
     // Chats are a fold like the task board, rebuilt at boot; the session host
     // and the service only react to what lands after that.
     const botRegistry = new DynamicBotRegistry({
@@ -284,23 +241,15 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       emitFromUi: config.emitFromUi,
       mcp: config.mcp,
       taskService,
-      sessions: combineTerminals([cronHost, stepHost, botHost]),
-      // A cron run has no reopen command, so this addresses the step host directly.
+      sessions: combineTerminals([stepHost, botHost]),
       reopens: { reopen: (taskId) => stepHost.reopen(taskId) },
-      crons: cronHost,
       taskLogs,
-      taskTypes: [...Object.keys(config.tasks), ...Object.keys(config.crons)],
+      taskTypes: Object.keys(config.tasks),
       chats: hasBots ? chats : undefined,
       warn,
     });
     const port = await listenOrExplain(server, config.port);
     started.push(async () => await server.close());
-
-    // The config-declared UIs start here, after the API is up and before the
-    // summary that lists their URLs. Pushed last, so the unwind takes them down
-    // before the log and server they talk to.
-    await ptyHostOrExplain(() => cronHost.start(`http://localhost:${port}`));
-    started.push(async () => await cronHost.stop());
 
     // The host before the router that hands it steps, so a live trigger never
     // races an unstarted host; unwound the other way round.
@@ -333,6 +282,9 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       await botHost.sweep();
     }
 
+    // The config-declared UIs start here, after the API is up and before the
+    // summary that lists their URLs. Pushed last, so the unwind takes them down
+    // before the log and server they talk to.
     const uiHost = new UiHost({
       uis: config.ui,
       projectRoot: cwd,
@@ -444,7 +396,6 @@ function printSummary(
   uis: readonly ServedUi[],
   taskBoard: TaskBoard,
   config: {
-    crons: Readonly<Record<string, CronDef>>;
     workflows: readonly WorkflowDef[];
     handlers: readonly HandlerDef[];
     bots: readonly BotDef[];
@@ -456,7 +407,6 @@ function printSummary(
     console.log(`${ui.appName.padEnd(16)} http://localhost:${ui.port}`);
   }
   const sections: readonly (readonly [string, readonly string[]])[] = [
-    ["crons", Object.entries(config.crons).map(([type, def]) => `${type} (${def.cron})`)],
     ["workflows", config.workflows.map((def) => def.name)],
     ["handlers", config.handlers.map((def) => def.trigger.name)],
     ["bots", config.bots.map((bot) => bot.name)],

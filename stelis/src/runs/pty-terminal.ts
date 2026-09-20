@@ -2,7 +2,7 @@
 // the scrollback a late reader catches up from, the listeners a live one
 // streams through, and input, resize and kill going the other way.
 //
-// The unit a PTY-owning host composes. Policy is not here: a cron or workflow
+// The unit a PTY-owning host composes. Policy is not here: a bot session or workflow
 // step host is what fails the task a stranded run leaves behind.
 
 import { chmodSync, statSync } from "node:fs";

@@ -173,6 +173,7 @@ Projection folds with, so a Handler decides on the state the UI shows.
 
 **Trigger**:
 The Event or Command type whose arrival spawns a new Workflow instance, or runs a Handler.
+A Workflow may also use a Cron trigger, whose timer Stelis owns.
 An Event may trigger any number of Workflows and Handlers; a Command exactly one of
 either, never both.
 
@@ -197,15 +198,12 @@ Events with an optional Stream ID. Startup validates and appends the list in one
 transaction before Participants start. A failure rolls back the whole list. A nonempty
 Log skips it, preserving user edits. Initial Events are replayed without triggering work.
 
-**Cron script**:
-A config-declared schedule and script (`crons`), keyed by the task type its Runs appear
-under. Each matching minute dispatches one Run, stelis spawns the script as the outside
-process that works it, and the exit code reports the Outcome, 0 for success and anything
-else for failure.
-Declares no contract of its own: empty input, no Prompt, no Outcome events beyond the
-lifecycle System events. The one place stelis dispatches on its own clock. A tick landing
-mid-run is skipped, never queued.
-_Avoid_: cron job, scheduled task, feeder
+**Cron trigger**:
+A Workflow's `trigger: cron(expression)`, supplied by Stelis. Each matching local minute
+records `stelis.CronTriggered` for that Workflow and starts or queues an instance under
+its `maxConcurrent` limit. The handler receives the tick's Workflow name, expression,
+and scheduled timestamp. Historical ticks and missed minutes during downtime do not
+start instances. Shutdown cancels the timers.
 
 **Bot**:
 A config-declared chat participant (`bots`) with a fixed `id` and an editable display

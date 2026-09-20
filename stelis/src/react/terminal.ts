@@ -29,7 +29,7 @@ export interface SessionTerminalProps extends TerminalProps {
 
 /**
  * The terminal of the run working a task, what `claimedBy` names as
- * `cron:<taskId>` or `step:<taskId>`. Renders nothing until xterm has loaded,
+ * `step:<taskId>`. Renders nothing until xterm has loaded,
  * and stays readable after the run exits.
  */
 export function SessionTerminal({ taskId, ...props }: SessionTerminalProps) {

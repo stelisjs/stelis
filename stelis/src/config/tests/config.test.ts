@@ -32,7 +32,6 @@ describe("loadConfig", () => {
     expect(loaded.config.workflows).toEqual([]);
     expect(loaded.config.dynamicBotTemplates).toEqual([]);
     expect(loaded.config.mcp).toEqual({ tools: [] });
-    expect(loaded.config.crons).toEqual({});
     expect(loaded.config.port).toBe(DEFAULT_PORT);
   });
 
@@ -103,7 +102,7 @@ describe("loadConfig", () => {
 
   test("rejects a bot tool whose workflow is triggered by an event", async () => {
     await expect(loadConfig(fixture("bot-tool-event-trigger"))).rejects.toThrow(
-      /tool "onTick", whose trigger "Ticked" is an event/,
+      /tool "onTick", whose trigger "Ticked" is not a command/,
     );
   });
 
@@ -137,36 +136,22 @@ describe("loadConfig", () => {
     );
   });
 
-  test("keeps cron entries as declared", async () => {
+  test("loads workflows with cron triggers", async () => {
     const loaded = await loadConfig(fixture("cron-project"));
-
-    expect(loaded.config.crons).toEqual({
-      refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
-      nightlyReport: { cron: "30 2 * * *", script: "scripts/report.ts", cwd: "../reports" },
-    });
+    expect(loaded.config.workflows.map(({ name, trigger }) => [name, trigger.kind])).toEqual([
+      ["refreshFeed", "cron"],
+      ["nightlyReport", "cron"],
+    ]);
   });
 
-  test("rejects a cron expression that does not parse", async () => {
-    await expect(loadConfig(fixture("bad-cron"))).rejects.toThrow(ConfigError);
-    await expect(loadConfig(fixture("bad-cron"))).rejects.toThrow(
-      /crons\.tick\.cron: not a valid cron expression/,
-    );
-  });
-
-  test("rejects a cron expression that never matches a date", async () => {
+  test("rejects invalid and impossible cron triggers", async () => {
+    await expect(loadConfig(fixture("bad-cron"))).rejects.toThrow(/five fields/);
     await expect(loadConfig(fixture("dead-cron"))).rejects.toThrow(/never matches a date/);
   });
 
-  test("rejects a cron entry in the reserved namespace", async () => {
-    await expect(loadConfig(fixture("reserved-cron"))).rejects.toThrow(ConfigError);
-    await expect(loadConfig(fixture("reserved-cron"))).rejects.toThrow(
-      /Cron "stelis.tick" .* reserved/,
-    );
-  });
-
-  test("rejects a cron entry reusing a task type from `tasks`", async () => {
-    await expect(loadConfig(fixture("cron-task-collision"))).rejects.toThrow(
-      /Cron "review" .* reuses a task type declared in `tasks`/,
+  test("rejects the removed crons config with migration guidance", async () => {
+    await expect(loadConfig(fixture("removed-crons-key"))).rejects.toThrow(
+      /declares "crons".*trigger: cron/,
     );
   });
 

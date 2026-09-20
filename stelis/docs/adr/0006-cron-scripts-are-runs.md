@@ -1,5 +1,7 @@
 # Cron scripts are runs of a scheduled task type, not a parallel concept
 
+Superseded by [Cron triggers start workflows](0013-cron-triggers-start-workflows.md).
+
 A `crons` config entry is `{ cron, script, cwd? }`, keyed by a task type, and it makes
 stelis dispatch on its own clock: each matching minute appends `stelis.TaskDispatched` with a
 fresh task id, claims it under `cron:<taskId>`, spawns `node <script>` in a PTY, and

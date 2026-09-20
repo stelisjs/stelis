@@ -9,7 +9,7 @@ import { WorkflowRouter, type WorkflowInstance } from "../../tasks/workflow-rout
 import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
 import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskLogStore } from "../../logs/task-log-store.js";
-import { createStelisServer, type CronSchedules, type StelisServer } from "../server.js";
+import { createStelisServer, type StelisServer } from "../server.js";
 import { stelisEvents, TaskClaimed, TaskDispatched, TaskSucceeded } from "../../stelisEvents.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
@@ -1081,73 +1081,9 @@ describe("unknown route", () => {
   });
 });
 
-describe("/api/crons", () => {
-  // A server of its own, composed with a cron host; the server above has none,
-  // which is what the last case covers.
-  let scheduled: StelisServer;
-  let scheduledBase: string;
-  let triggered: string[];
-
-  beforeEach(async () => {
-    triggered = [];
-    const crons: CronSchedules = {
-      schedules: () => [
-        {
-          taskType: "tick",
-          cron: "*/5 * * * *",
-          script: "scripts/tick.ts",
-          nextAt: 1_754_000_000_000,
-        },
-      ],
-      trigger: async (taskType) => {
-        triggered.push(taskType);
-      },
-    };
-    scheduled = createStelisServer({
-      log,
-      events: registry,
-      taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
-      crons,
-    });
-    scheduledBase = `http://127.0.0.1:${await scheduled.listen(0)}`;
-  });
-
-  afterEach(async () => {
-    await scheduled.close();
-  });
-
-  test("lists the declared schedules", async () => {
-    const res = await fetch(`${scheduledBase}/api/crons`);
-    expect(await res.json()).toEqual({
-      crons: [
-        {
-          taskType: "tick",
-          cron: "*/5 * * * *",
-          script: "scripts/tick.ts",
-          nextAt: 1_754_000_000_000,
-        },
-      ],
-    });
-  });
-
-  test("runs a schedule now, answering 202 before the run is done", async () => {
-    const res = await fetch(`${scheduledBase}/api/crons/tick/run`, { method: "POST" });
-    expect(res.status).toBe(202);
-    expect(triggered).toEqual(["tick"]);
-  });
-
-  test("refuses to run a schedule nobody declared", async () => {
-    const res = await fetch(`${scheduledBase}/api/crons/nope/run`, { method: "POST" });
-    expect(res.status).toBe(404);
-    expect(triggered).toEqual([]);
-  });
-
-  test("a server composed without a cron host lists nothing and runs nothing", async () => {
-    const listed = await fetch(`${base}/api/crons`);
-    expect(await listed.json()).toEqual({ crons: [] });
-    const run = await fetch(`${base}/api/crons/tick/run`, { method: "POST" });
-    expect(run.status).toBe(404);
-  });
+test("the removed cron endpoints return 404", async () => {
+  expect((await fetch(`${base}/api/crons`)).status).toBe(404);
+  expect((await fetch(`${base}/api/crons/tick/run`, { method: "POST" })).status).toBe(404);
 });
 
 describe("emitFromUi: false", () => {

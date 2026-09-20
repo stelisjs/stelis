@@ -11,7 +11,6 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { EventLog } from "../event-store/event-log.js";
 import type { TaskLogSummary, TaskLogQuery, TaskLogPage } from "../logs/task-log-store.js";
-import type { CronHealth } from "../runs/cron-host.js";
 import type { ReopenRefusal, SessionHealth } from "../runs/terminal.js";
 import {
   CompletionValidationError,
@@ -272,16 +271,9 @@ export interface SessionTerminals extends TerminalHost {
 
 // What the reopen endpoint needs: starting a step's recorded `reopen` command.
 // Its own seam rather than part of `SessionTerminals`: the
-// terminal mux speaks for cron scripts too, and a cron run has no reopen.
+// terminal mux also serves bot sessions, which have no reopen command.
 export interface SessionReopens {
   reopen(taskId: string): ReopenRefusal | undefined;
-}
-
-// What the schedules endpoints need of the cron host: the declared entries, and
-// the seam that runs one off its schedule.
-export interface CronSchedules {
-  schedules(): CronHealth[];
-  trigger(taskType: string): Promise<void>;
 }
 
 // What the log endpoints need of the store: the index a reader finds a log in,
@@ -304,15 +296,13 @@ export interface StelisServerOptions {
   // `false` refuses `POST /api/events` from a browser. Defaults to `true`.
   emitFromUi?: boolean;
   taskService: TaskService;
-  // The muxed cron and step hosts, when this server has them; only `stelis
+  // The muxed bot session and step hosts, when this server has them; only `stelis
   // start` composes one. The wire contract the terminal endpoint needs, not the
   // class, so a test can stand in for it.
   sessions?: SessionTerminals;
   // The reopen seam over the workflow-step host, apart from the mux above
   // because that mux cannot reopen.
   reopens?: SessionReopens;
-  // The cron host, likewise only composed by `stelis start`.
-  crons?: CronSchedules;
   // Where a run's output was recorded, likewise. Without one the log
   // endpoints answer with nothing recorded rather than 404: a UI asks the same
   // question either way.
@@ -350,8 +340,7 @@ export interface StelisServer {
  * auth: v0 is a localhost tool.
  */
 export function createStelisServer(options: StelisServerOptions): StelisServer {
-  const { log, events, workflowRouter, taskService, sessions, reopens, crons, taskLogs, chats } =
-    options;
+  const { log, events, workflowRouter, taskService, sessions, reopens, taskLogs, chats } = options;
   const commands = options.commands ?? new Map();
   const emitFromUi = options.emitFromUi ?? true;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
@@ -665,7 +654,10 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // Held only in the router's memory, never in the log, so the dashboard reads
   // it here rather than folding it.
   app.get("/api/workflows", (_req, res) => {
-    res.json({ workflows: workflowRouter?.snapshot() ?? [] });
+    res.json({
+      workflows: workflowRouter?.snapshot() ?? [],
+      definitions: workflowRouter?.definitions() ?? [],
+    });
   });
 
   // Long poll for how an instance ended. `{ pending: true }` means "ask again":
@@ -805,23 +797,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // is invisible there. A dashboard listing the available tasks reads this.
   app.get("/api/task-types", (_req, res) => {
     res.json({ taskTypes });
-  });
-
-  app.get("/api/crons", (_req, res) => {
-    res.json({ crons: crons?.schedules() ?? [] });
-  });
-
-  // Runs a cron entry now, without waiting out its schedule. 202 and done: the
-  // run lands on the board like a tick's, which is where the caller watches it.
-  app.post("/api/crons/:type/run", (req, res) => {
-    const type = req.params.type;
-    if (crons === undefined || !crons.schedules().some((entry) => entry.taskType === type)) {
-      throw new HttpError(404, "unknown_cron", `No cron entry "${type}".`);
-    }
-    crons.trigger(type).catch((err) => {
-      warn(`Cron "${type}" trigger failed: ${reason(err)}`);
-    });
-    res.status(202).json({});
   });
 
   app.get("/api/tasks", (req, res) => {
@@ -975,7 +950,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   const server = createServer(app);
 
-  // The cron and step hosts' terminals. A real PTY reachable over HTTP is arbitrary
+  // The bot session and step hosts' terminals. A real PTY reachable over HTTP is arbitrary
   // command execution as whoever ran `stelis start`, and a WebSocket upgrade is
   // not subject to CORS, since `allowLoopbackOrigins` is express middleware and never
   // runs for one, so the origin is checked here, before the socket is accepted.

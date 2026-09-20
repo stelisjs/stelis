@@ -143,16 +143,15 @@ function timelineSource(
   if (!origin || origin === "server") return undefined;
   if (origin.startsWith("workflow:"))
     return { label: `Workflow ${origin.slice("workflow:".length)}` };
-  if (origin === "cron") return { label: "Cron" };
   if (origin.startsWith("bot:")) return { label: `Bot ${origin.slice("bot:".length)}` };
-  const hosted = origin.startsWith("step:") || origin.startsWith("cron:");
+  const hosted = origin.startsWith("step:");
   if (hosted) {
     const runId = origin.slice(origin.indexOf(":") + 1);
     const task = state.tasks.get(runId);
     const name = task?.taskType === WORKFLOW_STEP_TASK_TYPE ? task.input.command : task?.taskType;
     const label = typeof name === "string" && name.length > 0 ? `Run "${name}"` : `Run ${runId}`;
     return {
-      label: origin.startsWith("cron:") ? `Cron · ${label}` : label,
+      label,
       runId: task || runs.has(runId) ? runId : undefined,
     };
   }

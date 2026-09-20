@@ -170,10 +170,6 @@ export default {
   handlers: [hideRecipe], // one decision and its emit per command
   workflows: [issueFlow], // imperative handlers whose awaited steps are runs; maxConcurrent caps instances
   emitFromUi: false, // a browser writes through send() alone
-  crons: {
-    // key is the task type the runs appear under; the script is the whole worker
-    refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
-  },
   ui: [
     { port: 1235, entrypoint: "stelisjs/dashboard" },
     { port: 1236, entrypoint: "./ui/issues" },
@@ -183,7 +179,7 @@ export default {
 
 `port`, `db` and `events` are the whole requirement; a project declaring nothing else is a
 log with an HTTP API in front of it. Every other key adds a participant and can be deleted
-on its own, in any combination: no scheduled scripts, no workflows, no UI.
+on its own, in any combination: no workflows, no bots, no UI.
 `StelisConfig` marks which is which, and is the thing to read when the question is what a
 key accepts.
 
@@ -195,7 +191,7 @@ first start.
 
 A plugin is a Stelis config with a `name`. Import its `config.ts` and add it to
 `plugins`. The host merges its events, commands, handlers, workflows, tasks, bots,
-dynamic bot templates, MCP tools, crons, UIs, and seed data into the same runtime.
+dynamic bot templates, MCP tools, UIs, and seed data into the same runtime.
 The host owns `db`, `port`, and `emitFromUi`; these fields do not belong in plugin configs.
 
 ```ts
@@ -251,7 +247,7 @@ No plugin overrides another plugin or the host. Names are checked across the mer
 registries, including the rule that each command has exactly one handler or workflow.
 Hosts can use plugin commands as bot tools and react to plugin events with their own handlers.
 
-Task and cron keys, workflow names, bot IDs, and dynamic bot template names are
+Task keys, workflow names, bot IDs, and dynamic bot template names are
 not rewritten. Give them a plugin prefix too when they need to be unique.
 Relative paths still resolve from the host project. For plugin-local files, build
 absolute paths with `fileURLToPath(new URL("./file.ts", import.meta.url))`.
@@ -374,52 +370,45 @@ opts in, which is what the dashboard does.
 `emitFromUi: false` in config makes `POST /api/events` refuse a browser with a message
 naming `send`, so a UI's one write path is a command; scripts and workers are unaffected.
 
-### Cron scripts
+### Scheduled workflows
 
-A `crons` entry runs a script on a schedule, and makes every execution a run on the board:
+Import `cron` from Stelis and use it as a workflow trigger. Stelis owns the timer and
+starts the handler at each matching minute:
 
 ```ts
-crons: {
-  // the key is the task type the runs appear under, same namespace as `tasks`
-  refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
-  nightlyReport: { cron: "30 2 * * *", script: "scripts/report.ts", cwd: "../reports" },
-},
+import { cron, defineWorkflow } from "stelisjs";
+
+export const refreshFeed = defineWorkflow({
+  name: "refreshFeed",
+  trigger: cron("*/5 * * * *"),
+  handler: async (tick, { execute }) => {
+    await execute({ command: "node scripts/refresh-feed.ts" });
+  },
+});
+
+// config.ts
+workflows: [refreshFeed],
 ```
 
-Each matching minute dispatches a fresh run of the entry's type, claims it under
-`cron:<taskId>`, and spawns `node <script>` in a PTY. A `.ts` script runs the way the
-config itself does, through Node's native type stripping. The exit code is the outcome:
-0 records `stelis.TaskSucceeded`, anything else `stelis.TaskFailed`, either way with
-`{ exitCode }` in its data. The script needs no stelis awareness at all, no claim and no
-CLI, though `STELIS_URL`, `STELIS_TASK_ID` and `STELIS_CORRELATION_ID` are in its
-environment and the `stelis` CLI is on its PATH however the server was started, and a
-script that does want to reach the log has
-[`emit` and `readEvents`](#emitting-from-a-script) for it. What it appends belongs to the
-run: `{ exitCode: 0 }` is the host's word on the process, and the events beside it are the
-script's own account of what it did. A script watching an outside system for changes is the
-common case, and [syncing an outside system](#syncing-an-outside-system) is the shape it
-takes.
+The handler can call functions, fold the log, emit events, send commands, or run
+processes with `execute`. A scheduled workflow uses the same concurrency rules and
+instance history as any other workflow. The default `maxConcurrent: 1` queues ticks
+while a previous instance is running.
 
-On the dashboard the schedules tab lists each entry with its expression, script, next
-fire and run count. A cron type is also a row on the tasks tab, where opening it shows
-the schedule beside the type's latest run and a run now button that dispatches
-off-schedule through `POST /api/crons/:type/run`, subject to the same skip-while-running
-rule as a tick. Each execution is a row on the runs tab, with an events count that opens the
-event log on what the run appended, the script's terminal in it while the host remembers
-it, and its recorded log after that, exactly as a workflow step does. The last 20 finished
-runs keep their terminal. `script` and a relative `cwd` resolve against the project root.
+`cron(expression)` validates five numeric fields: minute, hour, day of month, month,
+and day of week. It accepts `*`, ranges, steps, and lists, in the server's local time.
+Invalid expressions and expressions that never match a date fail during config loading.
 
-The expression is the classic five fields, minute, hour, day of month, month and day of
-week, with `*`, ranges, steps and lists, matched in local time. It is validated at config
-load, including that it ever names a real date. There is no catch-up and no queue: a tick
-that lands while the entry's previous run is still going is skipped with a warning, and
-minutes that pass while `stelis start` is down are gone. A run interrupted by a restart is
-failed, at shutdown with the signal's exit code where possible and otherwise by the next
-boot's sweep, because nothing ever claims a cron run but the tick that dispatched it.
+Each tick records `stelis.CronTriggered` with `workflow`, `expression`, and `scheduledAt`,
+an ISO timestamp. The handler receives that event, and its appends and steps carry the
+tick's lineage. Stelis starts timers after the workflow router has replayed history.
+Historical ticks and missed minutes while the server was down do not start instances.
+Shutdown cancels timers and aborts active workflows.
 
-A cron entry's key must not collide with `tasks`: a cron run is worked by its script
-alone. Like a workflow's steps, `crons` needs the optional `node-pty`; a project that
-declares neither never loads it.
+The dashboard's workflows tab lists each workflow's trigger, next scheduled time,
+concurrency limit, and instance counts. Expand a workflow to inspect its instances and
+open their events. Processes started with `execute` have terminals and recorded logs on
+the runs tab.
 
 ### Workflows
 
@@ -429,7 +418,7 @@ for its handler's outcome. It uses the local router and preserves causation and
 correlation. Waiting returns `pending` on shutdown or if no local handler or workflow
 handles the command; sending after cancellation throws.
 
-A `workflows` entry reacts to an event or a command, written as plain code rather than a
+A `workflows` entry reacts to an event, a command, or a cron schedule, written as plain code rather than a
 state machine: an async handler per trigger, each `await execute(...)` in it spawning a
 shell command as a full run on the board.
 
@@ -466,7 +455,7 @@ instance's lineage, claimed under `step:<taskId>`, spawned in a PTY with `STELIS
 `STELIS_TASK_ID` and `STELIS_CORRELATION_ID` in its environment and `stelis` on its PATH,
 and on the dashboard
 with its terminal and recorded log. Without a `result` schema the exit code is the
-outcome, like a cron run: 0 succeeds with `{ exitCode }`, anything else fails and the
+outcome: 0 succeeds with `{ exitCode }`, anything else fails and the
 await rejects with a `WorkflowStepFailure` carrying the fail data, to catch and branch on
 or to let fail the instance. With a `result` schema, the process explicitly reports its
 outcome. An agent calls `stelis_success` through MCP with its `taskId` and `data`, such
@@ -526,7 +515,7 @@ a fact anyone replays, so it is stored as diagnostics.
 A PTY gives the program one tty, so stdout and stderr arrive interleaved exactly as the
 terminal showed them; there is no separate stderr to read. Recorded around that output are
 the echo of the command line the host built, prefixed `$ `, and at the end
-`[stelis] workflow step exited with code N` (a cron script says `cron script`). Without
+`[stelis] workflow step exited with code N`. Without
 that last line a log that stops mid-output cannot say whether the work stopped or the
 recording did.
 
@@ -1033,8 +1022,8 @@ carries its own instructions needs none either. Leave it out and the absence tra
 ## The `minimal` template
 
 What `stelis create` scaffolds, and the one worked example of every piece above fitting
-together: a cron script for a clock, a command handler behind the UI's one button, two
-workflows, a bot with one of them as its tool, a React UI folding the log with a chat
+together: a scheduled workflow for a clock, a command handler behind the UI's one button, two
+other workflows, a bot with one of them as its tool, a React UI folding the log with a chat
 widget for that bot, and tests over both folds. Nothing external beyond Postgres.
 
 Its own `README.md` is the walkthrough. It covers the loop end to end, then reads through
@@ -1043,8 +1032,8 @@ project, beside the code it describes, so it stays true to the version you scaff
 
 ## Emitting from a script
 
-Anything outside the server reaches the log through client functions. That covers a cron
-entry's script, a git hook, a one-off:
+Anything outside the server reaches the log through client functions. That covers a workflow
+step's script, a git hook, a one-off:
 
 ```ts
 import { emit, readLastEvent } from "stelisjs";
@@ -1055,7 +1044,7 @@ await emit(Tick.create({ n: (tick?.payload.n ?? 0) + 1 }));
 ```
 
 None of them requires a url. All resolve one the way the CLI does: `STELIS_URL` first, which is
-injected into every cron script and workflow step, then the project's own `port`, then the
+injected into every workflow step, then the project's own `port`, then the
 default. Pass
 `{ url }` to override it. An emit carries `origin: "script:<filename>"` unless `{ origin }`
 says otherwise, so the log records which script wrote an event, and `create` validates the
@@ -1085,7 +1074,7 @@ outcome as [described above](#the-command-registry). `readEvents` reads events u
 
 ### The run a script's events belong to
 
-A script stelis spawned, whether from a cron entry or a workflow step, runs for a run, and
+A script Stelis spawns in a workflow step has a run, and
 what it appends is the account of what that run did. It says nothing to become part of it:
 the host puts the lineage in the environment, `emit` and `emitAll` read it there beside
 `STELIS_URL`, and the events land carrying the run's task id and the correlation id its
@@ -1136,15 +1125,14 @@ for (const issue of await fetchOpenIssues()) {
 ```
 
 The set is rebuilt from history on every run, so nothing has to survive the process: a
-restart, a crash mid-loop or a `run now` between ticks re-derives exactly what was already
+restart, a crash mid-loop or a manually started workflow re-derives exactly what was already
 emitted and re-emits none of it. Reporting each issue as one atomic append is what keeps
 that true partway through: the issue and its comments land together or not at all, so a
 fold never meets comments for an issue it has not seen, and a loop that dies at the fifth
 of twenty leaves four whole issues on the log and nothing half-told.
 
-This is why the work is a [cron script](#cron-scripts) rather than a process that stays up.
-A run that exits has an outcome, a terminal and a row on the board; a long-lived poller has
-none of those, and its progress lives in memory nothing else can read.
+Use a [scheduled workflow](#scheduled-workflows) to run this script with `execute`.
+Each step has an outcome, a terminal, and a row on the runs tab.
 
 ## Testing a projection
 
@@ -1220,7 +1208,7 @@ nothing more. Give it a height in your own CSS: the terminal fits itself to the 
 in, and a box with no height fits to nothing.
 
 Which tasks have a run to show is already in the folded task state: `claimedBy` reads
-`cron:<taskId>` or `step:<taskId>`. Whether that run is still alive is `GET /api/runs`; a
+`step:<taskId>`. Whether that run is still alive is `GET /api/runs`; a
 task whose claim names a run the snapshot no longer lists has a log rather than a terminal.
 There is no discovery API beyond those. The `minimal` template's `notes` UI is this in
 full: it polls the runs, puts a terminal button on every note whose task has one, and opens
@@ -1302,7 +1290,7 @@ kills its running session. `stelis chats` lists open chats and their status, and
 `stelis chat history <id>` prints the chat oldest first. See [Bots](#bots).
 
 **Script completion.** `stelis success` and `stelis fail` report structured outcomes for
-scripts and humans. Cron scripts and workflow steps without a `result` schema complete
+scripts and humans. Workflow steps without a `result` schema complete
 through their exit codes and need no completion call.
 
 **Scripted bots.** `stelis say` sends a message; `--wait` keeps the script waiting for the
@@ -1421,7 +1409,7 @@ tool.
 | GET    | `/api/tasks/:id/wait`        | long-poll a task's outcome; `204` means "ask again"                                                                                                                                                                           |
 | POST   | `/api/tasks/:id/success`     | complete through the task's `onSuccess` event                                                                                                                                                                                 |
 | POST   | `/api/tasks/:id/fail`        | complete through `onFail`                                                                                                                                                                                                     |
-| GET    | `/api/workflows`             | workflow instances and their step progress (memory, not the log)                                                                                                                                                              |
+| GET    | `/api/workflows`             | workflow definitions, triggers, next scheduled times, and instance progress                                                                                                                                                   |
 | GET    | `/api/workflows/:id/wait`    | long-poll how an instance ended, with the handler's result; `{ pending: true }` means "ask again"                                                                                                                             |
 | GET    | `/api/registry`              | `{ events, commands }`: every declared type with its input JSON Schema, project definitions before `stelis.*` ones                                                                                                            |
 | GET    | `/api/bots`                  | the declared bots, each with its tools                                                                                                                                                                                        |
@@ -1434,9 +1422,7 @@ tool.
 | POST   | `/api/chats/:id/stop`        | kill the running session; the queue is untouched                                                                                                                                                                              |
 | POST   | `/api/chats/:id/say`         | from a session (`{ taskId, content?, done? }`): a bot message → `{ messageId }`; `done` ends the session                                                                                                                      |
 | POST   | `/api/chats/:id/tools`       | from a session (`{ taskId, tool, input }`): call a tool → `200 { commandId, status, caused, result?, reason? }` for commands, `202` if pending or starting a workflow, or `400` with input issues                             |
-| GET    | `/api/runs`                  | health of every run with a terminal: cron scripts and workflow steps (memory, not the log)                                                                                                                                    |
-| GET    | `/api/crons`                 | the declared schedules, each with its next fire and any run in flight                                                                                                                                                         |
-| POST   | `/api/crons/:type/run`       | run a schedule now, without waiting it out → `202`; skipped if a run is already going                                                                                                                                         |
+| GET    | `/api/runs`                  | health of every run with a terminal: workflow steps and bot sessions (memory, not the log)                                                                                                                                    |
 | WS     | `/api/runs/:taskId/terminal` | the run's terminal: scrollback, then live output; input and resize back                                                                                                                                                       |
 | GET    | `/api/tasks/:id/logs`        | `{ chunks }`, what the task's run wrote, recorded in Postgres and outliving the run                                                                                                                                           |
 | GET    | `/api/logs`                  | `{ logs }`, which tasks have a recorded log, newest first, narrowed by `?task=` substring                                                                                                                                     |

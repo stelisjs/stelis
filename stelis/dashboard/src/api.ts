@@ -23,14 +23,25 @@ export interface SessionHealth {
   reopenable?: boolean;
 }
 
-// One `crons` entry as `GET /api/crons` lists it.
-export interface CronHealth {
-  taskType: string;
-  cron: string;
-  script: string;
-  cwd?: string;
-  nextAt?: number;
-  activeTaskId?: string;
+export interface WorkflowDefinition {
+  name: string;
+  trigger:
+    | { kind: "cron"; expression: string; nextAt?: number }
+    | { kind: "event" | "command"; name: string };
+  maxConcurrent: number | null;
+}
+
+export interface WorkflowInstance {
+  workflowId: string;
+  name: string;
+  status: "running" | "queued" | "done" | "failed" | "abandoned";
+  stepsCompleted: number;
+  error?: string;
+}
+
+export interface WorkflowSnapshot {
+  definitions: WorkflowDefinition[];
+  workflows: WorkflowInstance[];
 }
 
 // One task's recorded session output as `GET /api/logs` lists it. `lastAt` is a

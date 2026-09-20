@@ -1,7 +1,7 @@
 # {{name}}
 
-A [stelis](https://www.npmjs.com/package/stelisjs) project: a cron script for a
-clock, a command handler, two workflows, a bot you chat with about the notes, and a small
+A [stelis](https://www.npmjs.com/package/stelisjs) project: a scheduled workflow for a
+clock, a command handler, two other workflows, a bot you chat with about the notes, and a small
 UI that can also drive the loop by hand. Nothing external is needed beyond Postgres and
 Node >= 24.
 
@@ -17,20 +17,17 @@ pnpm stelis start
 stelis server    http://localhost:1234    (api + sse firehose + mcp)
 dashboard        http://localhost:1235
 notes            http://localhost:1236
-crons            tick (* * * * *)
-workflows        noteOnTick, summarizeNotes
+workflows        tick, noteOnTick, summarizeNotes
 handlers         RequestTick
 bots             notes
 ```
 
 ## The loop
 
-1. Once a minute the `tick` cron entry runs `scripts/tick.ts`, which emits a `Tick`
-   numbered from the log's own history. Each execution is itself a run on the dashboard,
-   with the script's terminal in its row and its exit code as its outcome. The `notes`
-   UI's Tick button sends a `RequestTick` command instead, and the handler in
-   `handlers/tickOnRequest.ts` numbers and emits the tick; delete the `crons` entry in
-   `config.ts` to drive the loop from the button alone.
+1. Once a minute, Stelis starts `workflows/tick.ts` through its `cron("* * * * *")`
+   trigger. The handler sends `RequestTick`, and `handlers/tickOnRequest.ts` numbers
+   and emits a `Tick` from the log's history. The UI's Tick button sends the same
+   command. Remove `tick` from `config.workflows` to drive the loop from the button alone.
 2. Each `Tick` spawns a `noteOnTick` workflow instance, `maxConcurrent: 1` so a second
    tick never spawns a second agent while the last one is still writing. Its one
    `execute` step runs `claude --model sonnet --session-id <task-id> '<the step's prompt>'
@@ -84,7 +81,7 @@ happens to hold. `send(cmd, { await: true })` resolves with what the handler did
 refusal.
 
 `emit` appends an event, and is for a participant that is itself the source of the fact:
-`scripts/tick.ts` is the clock, so it emits the tick. Set `emitFromUi: false` in
+`handlers/tickOnRequest.ts` determines the tick number and emits `Tick`. Set `emitFromUi: false` in
 `config.ts` and the server refuses emits from a browser altogether.
 
 ## Workflows
@@ -125,7 +122,7 @@ commands/commands.ts  the command registry: each one a request for exactly one h
 handlers/             one decision and its emit per command or event
 workflows/            imperative handlers whose awaited steps are runs
 bots/notes.ts         the bot: state, prompt, CLI commands and tools
-scripts/tick.ts       the clock: a cron script emitting one Tick per run
+workflows/tick.ts     the clock: a scheduled workflow sending RequestTick
 ui/notes/             a React app: fold the log, send commands, chat with the bot
 .mcp.json             Claude's HTTP connection to this server's `/mcp` endpoint
 .claude/              Stelis MCP tools and `pnpm test` pre-approved; the bot's Stop hook
@@ -154,12 +151,11 @@ without it.
   five minutes after the preceding chat message resume it; later messages start fresh.
   Bash is not on the allowlist, which leaves the MCP tools as the session's only way to
   speak.
-- `scripts/tick.ts`: the tick number comes from the log's own history, because a script that
-  exits after every run keeps no count of its own. `readLastEvent` and `emit` find the server
-  themselves (`STELIS_URL`, else this project's `port`) and type both sides against the
-  `Tick` definition, so the script names no url and parses no JSON.
+- `workflows/tick.ts`: `cron("* * * * *")` asks Stelis to start the handler each minute.
+  It sends `RequestTick` through the same handler the UI uses, so numbering stays in
+  one place. The workflow's trigger, commands, and resulting events share a correlation.
 - `ui/notes/projection.ts`: the fold ties a task to its tick through the dispatch's
-  `correlationId`. A `Tick` starts the story and everything descending from it carries it.
+  `correlationId`. A scheduled tick inherits the schedule event's correlation; a UI tick inherits its command's.
   Completion updates only the note whose worker task ID matches the event.
   It is a pure function of the log, which is
   what lets `ui/notes/tests/projection.test.ts` hand it events and assert on the state.

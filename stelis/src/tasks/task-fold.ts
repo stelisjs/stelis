@@ -21,7 +21,7 @@ export interface TaskState {
   dispatchPosition: number;
   status: TaskStatus;
   // Origin of the claim event, present once the task has been claimed. A claim
-  // from a workflow step carries `step:<taskId>`, a cron run `cron:<taskId>`,
+  // from a workflow step carries `step:<taskId>`,
   // which is what lets a dashboard link the task to the terminal working it.
   claimedBy?: string;
   // Payload of the terminal event, present once the task is succeeded/failed.

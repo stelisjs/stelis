@@ -2,11 +2,14 @@
 // `execute` in the handler is a Run of the reserved `stelis.workflow.step` task.
 
 import type { z } from "zod";
+import type { CronTrigger } from "./cron.js";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
 import type { CommandOutcome, PendingCommand, TriggerDef } from "../event-store/command.js";
 import type { BoundTasks } from "./runtime.js";
 import type { DispatchMetadata, TaskDef } from "./task.js";
 import type { TaskOutcome } from "./task-service.js";
+
+export type WorkflowTrigger = TriggerDef | CronTrigger;
 
 // The origin stamped on everything a workflow instance dispatches or emits.
 export const WORKFLOW_ORIGIN_PREFIX = "workflow:";
@@ -104,11 +107,11 @@ export interface WorkflowContext<
 }
 
 export interface WorkflowSpec<
-  Trigger extends TriggerDef,
+  Trigger extends WorkflowTrigger,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 > {
   name: string;
-  // The event or command whose arrival spawns an instance.
+  // The event, command, or schedule that starts an instance.
   trigger: Trigger;
   // At most this many instances in flight; further triggers queue in memory,
   // in log order, and show as `queued`. Defaults to 1.
@@ -121,7 +124,7 @@ export interface WorkflowSpec<
 
 export interface WorkflowDef {
   readonly name: string;
-  readonly trigger: TriggerDef;
+  readonly trigger: WorkflowTrigger;
   readonly maxConcurrent?: number;
   readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void | WorkflowResult>;
 }
@@ -131,7 +134,7 @@ export interface WorkflowDef {
  * human re-triggers.
  */
 export function defineWorkflow<
-  Trigger extends TriggerDef,
+  Trigger extends WorkflowTrigger,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 >(spec: WorkflowSpec<Trigger, Tasks>): WorkflowDef {
   return {

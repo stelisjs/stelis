@@ -90,6 +90,7 @@ export {
 } from "./tasks/workflow.js";
 export type {
   WorkflowDef,
+  WorkflowTrigger,
   WorkflowSpec,
   WorkflowContext,
   WorkflowEmit,
@@ -176,22 +177,8 @@ export type {
 } from "./bots/chat-service.js";
 export { UiHost, resolveUiEntrypoint } from "./ui-host/ui-host.js";
 export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui-host/ui-host.js";
-export {
-  CronHost,
-  CronError,
-  cronOrigin,
-  CRON_ORIGIN_PREFIX,
-  CRON_DISPATCH_ORIGIN,
-} from "./runs/cron-host.js";
-export type {
-  CronDef,
-  CronHealth,
-  CronHostOptions,
-  CronRun,
-  CronRunLog,
-  CronTaskBoard,
-  CronTimers,
-} from "./runs/cron-host.js";
+export { cron } from "./tasks/cron.js";
+export type { CronTrigger } from "./tasks/cron.js";
 export { parseCron, CronSchedule, CronParseError } from "./runs/cron-schedule.js";
 export { combineTerminals } from "./server/terminal-mux.js";
 export type { SessionHealth, SessionStatus, ReopenRefusal } from "./runs/terminal.js";

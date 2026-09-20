@@ -4,6 +4,7 @@ import * as commands from "./commands/commands.ts";
 import { tickOnRequest } from "./handlers/tickOnRequest.ts";
 import { noteOnTick } from "./workflows/noteOnTick.ts";
 import { summarizeNotes } from "./workflows/summarizeNotes.ts";
+import { tick } from "./workflows/tick.ts";
 import { notes } from "./bots/notes.ts";
 
 export default {
@@ -12,12 +13,9 @@ export default {
   events,
   commands,
   handlers: [tickOnRequest],
-  workflows: [noteOnTick, summarizeNotes],
+  workflows: [tick, noteOnTick, summarizeNotes],
   bots: [notes],
   mcp: { tools: [summarizeNotes] },
-  crons: {
-    tick: { cron: "* * * * *", script: "scripts/tick.ts" },
-  },
   ui: [
     { port: 1235, entrypoint: "stelisjs/dashboard" },
     { port: 1236, entrypoint: "./ui/notes" },

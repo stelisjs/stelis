@@ -40,7 +40,6 @@ export function mergePlugins(
     events: { ...host.events },
     commands: { ...host.commands },
     tasks: { ...host.tasks },
-    crons: { ...host.crons },
     seedData: [...host.seedData],
     workflows: [...host.workflows],
     handlers: [...host.handlers],
@@ -63,7 +62,7 @@ export function mergePlugins(
     }
     names.add(plugin.name);
     for (const child of plugin.plugins) visit(child);
-    for (const section of ["events", "commands", "tasks", "crons"] as const) {
+    for (const section of ["events", "commands", "tasks"] as const) {
       for (const [key, value] of Object.entries(plugin[section])) {
         const targetKey =
           section === "events" || section === "commands" ? `${plugin.name}.${key}` : key;

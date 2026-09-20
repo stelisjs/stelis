@@ -1,13 +1,6 @@
-import { z } from "zod";
-import { event, type StelisConfig } from "stelisjs";
-
-const Ping = event("Ping", z.object({ at: z.number() }));
-
+import { cron, defineWorkflow, type StelisConfig } from "stelisjs";
 export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",
-  events: { Ping },
-  crons: {
-    // Parses, but February 30th never comes.
-    tick: { cron: "0 0 30 2 *", script: "scripts/tick.ts" },
-  },
+  events: {},
+  workflows: [defineWorkflow({ name: "tick", trigger: cron("0 0 30 2 *"), async handler() {} })],
 } satisfies StelisConfig;

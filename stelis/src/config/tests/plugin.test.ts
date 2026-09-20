@@ -1,3 +1,4 @@
+import { cron } from "../../tasks/cron.js";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { resolveConfig, ConfigError } from "../config.js";
@@ -71,12 +72,16 @@ describe("plugins", () => {
       newSession: "true",
       mcpTools: [workflow],
     });
+    const scheduled = defineWorkflow({
+      name: "demo.tick",
+      trigger: cron("* * * * *"),
+      async handler() {},
+    });
     const spec: StelisPlugin = {
       ...base,
       commands: { ...base.commands, Work },
       tasks: { "demo.worker": worker },
-      crons: { "demo.tick": { cron: "* * * * *", script: "/plugin/tick.ts" } },
-      workflows: [workflow],
+      workflows: [workflow, scheduled],
       bots: [bot],
       dynamicBotTemplates: [
         {
@@ -98,12 +103,11 @@ describe("plugins", () => {
     });
     const loaded = resolve([spec], { bots: [hostBot], port: 4321, emitFromUi: false });
     expect(loaded.taskTypeOf(worker)).toBe("demo.worker");
-    expect(loaded.config.workflows).toEqual([workflow]);
+    expect(loaded.config.workflows).toEqual([workflow, scheduled]);
     expect(loaded.config.bots).toEqual([hostBot, bot]);
     expect(loaded.config.dynamicBotTemplates[0].name).toBe("demo.template");
     expect(loaded.config.mcp.tools).toEqual([workflow, base.commands.Act]);
     expect(loaded.config.ui).toEqual(spec.ui);
-    expect(loaded.config.crons).toEqual(spec.crons);
     expect(loaded.config.seedData).toEqual(spec.seedData);
     expect(loaded.config.port).toBe(4321);
     expect(loaded.config.emitFromUi).toBe(false);
@@ -199,10 +203,5 @@ describe("plugins", () => {
     expect(() => resolve([{ ...spec, bots: [bot] }], { bots: [bot] })).toThrow(
       /Bot "bot".*defined twice/,
     );
-    expect(() =>
-      resolve([{ ...spec, crons: { worker: { cron: "* * * * *", script: "tick.ts" } } }], {
-        tasks: { worker },
-      }),
-    ).toThrow(/reuses a task type/);
   });
 });

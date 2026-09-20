@@ -24,7 +24,7 @@ export async function packStelis(destination: string): Promise<string> {
  * A directory with the package installed and nothing else, the way a global-style
  * install looks to the CLI it provides. Returns that `stelis` binary.
  */
-// node-pty (an optional dependency, for `config.crons` and `config.workflows`) and
+// node-pty (an optional dependency, for workflow steps and bot sessions) and
 // esbuild (vitest's transform) have postinstall scripts, and an unapproved build script
 // fails the whole install. Approved via pnpm-workspace.yaml, which every pnpm
 // this may run under understands; the equivalent CLI flag does not exist on all

@@ -10,7 +10,7 @@ import { z } from "zod";
 import { buildEventRegistry, event } from "../../src/event-store/event.js";
 import { EventLog } from "../../src/event-store/event-log.js";
 import { EventStore } from "../../src/event-store/event-store.js";
-import { stelisEvents } from "../../src/stelisEvents.js";
+import { CronTriggered, stelisEvents } from "../../src/stelisEvents.js";
 import {
   bindTasks,
   buildTaskRegistry,
@@ -22,12 +22,13 @@ import {
 import { StelisProvider } from "stelisjs/react";
 import {
   createStelisServer,
-  type CronSchedules,
   type StelisServer,
   type SessionReopens,
   type SessionTerminals,
 } from "../../src/server/server.js";
-import type { CronHealth } from "../../src/runs/cron-host.js";
+import { WorkflowRouter } from "../../src/tasks/workflow-router.js";
+import { defineWorkflow, type WorkflowDef } from "../../src/tasks/workflow.js";
+import { cron } from "../../src/tasks/cron.js";
 import { TaskLogStore } from "../../src/logs/task-log-store.js";
 import type { SessionHealth } from "../../src/runs/terminal.js";
 import { TaskBoard } from "../../src/tasks/task-board.js";
@@ -71,7 +72,7 @@ let taskBoard: TaskBoard;
 let taskService: TaskService;
 let sessions: StubSessions;
 let reopens: StubReopens;
-let crons: StubCrons;
+let workflowRouter: WorkflowRouter;
 let taskLogs: TaskLogStore;
 let server: StelisServer;
 let base: string;
@@ -142,25 +143,21 @@ class StubReopens implements SessionReopens {
   }
 }
 
-// A cron host with whatever schedules a test declares, recording what is run.
-class StubCrons implements CronSchedules {
-  entries: CronHealth[] = [];
-  triggered: string[] = [];
-
-  schedules() {
-    return this.entries;
-  }
-  async trigger(taskType: string) {
-    this.triggered.push(taskType);
-  }
-}
-
-async function startStelis(): Promise<void> {
+async function startStelis(workflows: WorkflowDef[] = []): Promise<void> {
   await taskBoard.start();
   taskService = new TaskService({ log, taskBoard, taskRegistry });
   sessions = new StubSessions();
   reopens = new StubReopens();
-  crons = new StubCrons();
+  workflowRouter = new WorkflowRouter({
+    log,
+    workflows,
+    executor: {
+      async run() {
+        throw new Error("Unexpected step");
+      },
+    },
+  });
+  await workflowRouter.start();
   taskLogs = new TaskLogStore(pool, { schema });
   await taskLogs.ensureSchema();
   server = createStelisServer({
@@ -169,7 +166,7 @@ async function startStelis(): Promise<void> {
     taskService,
     sessions,
     reopens,
-    crons,
+    workflowRouter,
     taskLogs,
     taskTypes: ["rebase", "groom"],
     heartbeatMs: 50,
@@ -181,6 +178,7 @@ afterEach(async () => {
   await mounted?.unmount();
   mounted = undefined;
   uninstallRuntime();
+  await workflowRouter.stop();
   taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
@@ -358,62 +356,44 @@ test("the tasks tab counts each declared task's runs and links into them", async
   expect(find(node, `run-row-${claimed}`)).not.toBeNull();
 });
 
-test("the schedules tab lists cron entries and links into their runs", async () => {
-  await startStelis();
-  crons.entries = [
-    {
-      taskType: "groom",
-      cron: "*/5 * * * *",
-      script: "scripts/groom.ts",
-      nextAt: Date.now() + 90_000,
-    },
-  ];
+test("the workflows tab lists scheduled workflows before their first tick", async () => {
+  await startStelis([
+    defineWorkflow({ name: "groom", trigger: cron("*/5 * * * *"), async handler() {} }),
+  ]);
   const node = await openDashboard();
-
-  await show(node, "schedules");
-  await waitFor(() => find(node, "cron-groom") !== null);
-  expect(text(node, "cron-groom")).toContain("*/5 * * * *");
-  expect(text(node, "cron-groom")).toContain("scripts/groom.ts");
-  expect(text(node, "cron-next-groom")).toMatch(/^in \d/);
-  expect(text(node, "cron-runs-groom")).toBe("0");
-
-  // The count is the way into the runs tab, narrowed to the schedule's type.
-  await click(find(node, "cron-runs-groom"));
-  await waitFor(() => find(node, "runs") !== null);
-  expect((find(node, "run-filter") as HTMLInputElement).value).toBe("groom");
+  expect(find(node, "tab-schedules")).toBeNull();
+  await show(node, "workflows");
+  await waitFor(() => find(node, "workflow-groom") !== null);
+  expect(text(node, "workflow-groom")).toContain("cron(*/5 * * * *)");
+  await log.append(
+    CronTriggered.create({
+      workflow: "groom",
+      expression: "*/5 * * * *",
+      scheduledAt: new Date().toISOString(),
+    }),
+    { origin: "stelis" },
+  );
+  await waitFor(() => workflowRouter.snapshot().some((instance) => instance.status === "done"));
+  const instance = workflowRouter.snapshot()[0];
+  await click(find(node, "workflow-groom"));
+  await waitFor(() => node.container.textContent?.includes(instance.workflowId) === true);
+  const button = Array.from(node.container.querySelectorAll("button")).find(
+    (button) => button.textContent === instance.workflowId,
+  )!;
+  await click(button);
+  await waitFor(() => find(node, "event-log") !== null);
+  expect((find(node, "event-filter") as HTMLInputElement).value).toBe(instance.workflowId);
 });
 
-test("a task row opens into its details, and a scheduled type runs from there", async () => {
+test("a task row opens into its latest run", async () => {
   await startStelis();
-  crons.entries = [
-    {
-      taskType: "groom",
-      cron: "*/5 * * * *",
-      script: "scripts/groom.ts",
-      nextAt: Date.now() + 90_000,
-    },
-  ];
   await dispatchRebase();
   const node = await openDashboard();
-
   await show(node, "tasks");
-  // A plain type's details: its latest run.
-  await waitFor(() => text(node, "task-runs-rebase") === "1");
   await click(find(node, "task-type-rebase"));
   await waitFor(() => find(node, "task-details-rebase") !== null);
   expect(text(node, "task-details-rebase")).toContain("latest run");
   expect(text(node, "task-details-rebase")).toContain("pending");
-  expect(find(node, "task-cron-rebase")).toBeNull();
-
-  // A scheduled type's details carry the schedule and run it on demand.
-  await click(find(node, "task-type-groom"));
-  await waitFor(() => find(node, "task-cron-groom") !== null);
-  expect(text(node, "task-details-groom")).toContain("Never dispatched");
-  expect(text(node, "task-cron-groom")).toContain("*/5 * * * *");
-  expect(text(node, "task-cron-groom")).toMatch(/next in \d/);
-  await click(find(node, "cron-run-groom"));
-  await waitFor(() => crons.triggered.length > 0);
-  expect(crons.triggered).toEqual(["groom"]);
 });
 
 test("an expanded task row carries the terminal of the run working it", async () => {

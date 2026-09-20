@@ -31,8 +31,8 @@ function stubHost(
 
 describe("combineTerminals", () => {
   const sessions = stubHost(["s-1"], "implement");
-  const crons = stubHost(["c-1"], "tick");
-  const mux = combineTerminals([sessions, crons]);
+  const bots = stubHost(["c-1"], "tick");
+  const mux = combineTerminals([sessions, bots]);
 
   test("owns what either host owns, and nothing else", () => {
     expect(mux.has("s-1")).toBe(true);
@@ -54,7 +54,7 @@ describe("combineTerminals", () => {
     expect(chunks).toEqual(["live from implement"]);
 
     mux.input("c-1", "x");
-    expect(crons.inputs).toEqual(["x"]);
+    expect(bots.inputs).toEqual(["x"]);
     expect(sessions.inputs).toEqual([]);
   });
 

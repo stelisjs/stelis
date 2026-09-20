@@ -1,7 +1,4 @@
-// Where a workflow step lives: one PTY per `execute` call, streamed to the
-// dashboard the way a cron run is.
-//
-// Host-driven like a cron run: the step dispatches and claims before it spawns.
+// Each `execute` call dispatches and claims a run before spawning its PTY.
 // Without a `result` schema the exit code is the outcome; with one, the process
 // reports it, and exiting without reporting fails the step after a grace.
 

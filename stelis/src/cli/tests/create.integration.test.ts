@@ -120,7 +120,6 @@ test(
       "handlers",
       "package.json",
       "pnpm-workspace.yaml",
-      "scripts",
       "tsconfig.json",
       "ui",
       "workflows",
@@ -251,15 +250,11 @@ test(
     });
     expect(finished.status).toBe("done");
 
-    // The template's `tick` script is the packaged `emit`/`readLastEvent`: run out of
-    // band it finds this server on its own and stamps the file it came from.
-    const ran = await fetch(`${api}/api/crons/tick/run`, { method: "POST" });
-    expect(ran.status, await ran.text()).toBe(202);
-    await until("the tick script's own Tick", async () => {
-      const { events } = (await (await get(`${api}/api/events?types=Tick`)).json()) as {
-        events: { origin: string }[];
-      };
-      return events.find((event) => event.origin === "script:tick.ts");
+    const scheduled = await (await get(`${api}/api/workflows`)).json();
+    expect(scheduled.definitions).toContainEqual({
+      name: "tick",
+      trigger: { kind: "cron", expression: "* * * * *", nextAt: expect.any(Number) },
+      maxConcurrent: 1,
     });
 
     // Scaffolding again, over a project that is now anything but empty.

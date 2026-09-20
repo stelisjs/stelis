@@ -19,8 +19,6 @@ import {
 } from "../event-store/command.js";
 import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
-import type { CronDef } from "../runs/cron-host.js";
-import { parseCron } from "../runs/cron-schedule.js";
 import type { UiEntry } from "../ui-host/ui-host.js";
 import { isBotDef, isToolWorkflow, type BotDef } from "../bots/bot.js";
 import {
@@ -55,10 +53,6 @@ export interface StelisConfig {
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
   // Named command and workflow tools added to the main MCP endpoint.
   mcp?: StelisMcpConfig;
-  // The scripts `stelis start` runs on a schedule. Keyed by the task type each
-  // entry's runs appear under, so a key shares the namespace of `tasks` without
-  // reusing any of its names.
-  crons?: Record<string, CronDef>;
   // The UIs `stelis start` serves, each on its own port. The dashboard is one of
   // these and nothing more: `{ port: 1235, entrypoint: "stelisjs/dashboard" }`.
   ui?: UiEntry[];
@@ -112,32 +106,6 @@ const configSchema = z.object({
   mcp: z
     .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
     .default({ tools: [] }),
-  crons: z
-    .record(
-      z.string().min(1),
-      z.object({
-        // Parsed here, and asked for a fire once: an expression that parses but
-        // never matches a date (a February 30th) is as dead as a bad one.
-        cron: z
-          .string({ error: 'each entry in "crons" needs a "cron" expression string.' })
-          .check((ctx) => {
-            try {
-              parseCron(ctx.value).next(new Date());
-            } catch (err) {
-              ctx.issues.push({
-                code: "custom",
-                message: `not a valid cron expression: ${(err as Error).message}`,
-                input: ctx.value,
-              });
-            }
-          }),
-        script: z.string({ error: 'each entry in "crons" needs a "script" path.' }).min(1, {
-          error: 'each entry in "crons" needs a "script" path.',
-        }),
-        cwd: z.string().optional(),
-      }),
-    )
-    .default({}),
   // Entrypoints are resolved when they are served, not here: an entry that points
   // nowhere costs that UI its port, not the boot.
   ui: z
@@ -239,25 +207,6 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     taskTypes.set(def, type);
   }
 
-  // A cron entry's key is the task type its runs appear under, so it lives in
-  // the same namespace as `tasks`.
-  for (const type of Object.keys(resolved.crons)) {
-    if (isReservedTaskType(type)) {
-      throw new ConfigError(
-        `Cron "${type}" in config at "${configPath}" uses the reserved ` +
-          `"${RESERVED_TASK_PREFIX}" namespace, which belongs to the tasks Stelis ships. ` +
-          `Rename the entry in \`crons\`.`,
-      );
-    }
-    if (type in resolved.tasks) {
-      throw new ConfigError(
-        `Cron "${type}" in config at "${configPath}" reuses a task type declared in ` +
-          `\`tasks\`. A cron entry's key is the task type its runs appear under; ` +
-          `rename one of the two.`,
-      );
-    }
-  }
-
   const workflowNames = new Set<string>();
   for (const def of resolved.workflows) {
     if (workflowNames.has(def.name)) {
@@ -352,7 +301,7 @@ function validateBots(
       if (!isToolWorkflow(tool)) {
         throw new ConfigError(
           `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", whose trigger ` +
-            `"${tool.trigger.name}" is an event. Workflow tools need a command trigger.`,
+            `"${tool.trigger.name}" is not a command. Workflow tools need a command trigger.`,
         );
       }
     }
@@ -479,6 +428,7 @@ function configLoadErrorMessage(configPath: string, cause: unknown): string {
 // Keys a project may still declare from an older Stelis: refused by name with
 // what replaces them, rather than silently dropped by the schema.
 const REMOVED_CONFIG_KEYS: Record<string, string> = {
+  crons: "Use `workflows` with `trigger: cron(expression)` and a handler.",
   pipelines:
     "Pipelines are removed. Use `workflows` for steps as plain code, or `handlers` " +
     "for a command with no instance.",

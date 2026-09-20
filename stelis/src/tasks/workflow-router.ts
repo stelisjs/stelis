@@ -8,7 +8,12 @@ import { z } from "zod";
 import type { Envelope, PendingEvent } from "../event-store/event.js";
 import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import type { EventLog } from "../event-store/event-log.js";
-import { CommandRejected, WorkflowFailed, WorkflowSucceeded } from "../stelisEvents.js";
+import {
+  CronTriggered,
+  CommandRejected,
+  WorkflowFailed,
+  WorkflowSucceeded,
+} from "../stelisEvents.js";
 import { UnknownWorkflow } from "./errors.js";
 import { stelisTasks } from "../stelisTasks.js";
 import { bindTasks } from "./runtime.js";
@@ -31,6 +36,7 @@ import {
   type WorkflowSend,
 } from "./workflow.js";
 import { reason } from "../client/http.js";
+import { WorkflowScheduler } from "./workflow-scheduler.js";
 
 export type WorkflowStatus = "running" | "queued" | "done" | "failed" | "abandoned";
 
@@ -108,6 +114,9 @@ export interface WorkflowRouterOptions {
  */
 export class WorkflowRouter {
   readonly #log: EventLog;
+  readonly #workflows: readonly WorkflowDef[];
+  readonly #scheduler: WorkflowScheduler;
+  readonly #scheduled = new Map<string, WorkflowDef>();
   readonly #executor: StepExecutor;
   readonly #tasks: Record<string, TaskDef>;
   readonly #warn: WarningHook;
@@ -148,12 +157,18 @@ export class WorkflowRouter {
     this.#tasks = options.tasks ?? {};
     this.#warn = options.warn ?? noop;
 
+    this.#workflows = options.workflows;
+    this.#scheduler = new WorkflowScheduler(this.#log, options.workflows, this.#warn);
     const names = new Set<string>();
     for (const def of options.workflows) {
       if (names.has(def.name)) {
         throw new Error(`Duplicate workflow name: "${def.name}".`);
       }
       names.add(def.name);
+      if (def.trigger.kind === "cron") {
+        this.#scheduled.set(def.name, def);
+        continue;
+      }
       const forTrigger = this.#byTrigger.get(def.trigger.name);
       if (forTrigger === undefined) {
         this.#byTrigger.set(def.trigger.name, [def]);
@@ -207,6 +222,7 @@ export class WorkflowRouter {
     this.#following = this.#follow(controller.signal).catch((err: unknown) => {
       this.#warn(`WorkflowRouter live tail stopped: ${reason(err)}`);
     });
+    this.#scheduler.start(controller.signal);
   }
 
   async #follow(signal: AbortSignal): Promise<void> {
@@ -241,6 +257,7 @@ export class WorkflowRouter {
       map.clear();
     }
     this.#stopping = (async () => {
+      await this.#scheduler.drain();
       await this.#following;
       await Promise.allSettled([...this.#running]);
     })();
@@ -303,6 +320,21 @@ export class WorkflowRouter {
       ...settled,
       caused: settled.status === "rejected" ? [] : await this.#causedBy(command),
     };
+  }
+
+  definitions() {
+    return this.#workflows.map((def) => ({
+      name: def.name,
+      trigger:
+        def.trigger.kind === "cron"
+          ? {
+              kind: "cron" as const,
+              expression: def.trigger.expression,
+              nextAt: this.#scheduler.nextAt(def.name),
+            }
+          : { kind: def.trigger.kind, name: def.trigger.name },
+      maxConcurrent: Number.isFinite(def.maxConcurrent ?? 1) ? (def.maxConcurrent ?? 1) : null,
+    }));
   }
 
   // In spawn order, as copies: a reader cannot mutate the registry.
@@ -375,6 +407,12 @@ export class WorkflowRouter {
       const workflowId = event.workflowId;
       if (workflowId !== undefined && !this.#live.has(workflowId)) {
         this.#recordOrphaned(workflowId, event);
+      }
+      if (CronTriggered.is(event)) {
+        const def = this.#scheduled.get(event.payload.workflow);
+        if (def?.trigger.kind === "cron" && def.trigger.expression === event.payload.expression) {
+          this.#trigger(def, event);
+        }
       }
       for (const def of this.#byTrigger.get(event.type) ?? []) {
         this.#trigger(def, event);

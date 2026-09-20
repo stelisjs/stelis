@@ -1,13 +1,21 @@
-import { z } from "zod";
-import { event, type StelisConfig } from "stelisjs";
-
-const Ping = event("Ping", z.object({ at: z.number() }));
-
+import { cron, defineWorkflow, type StelisConfig } from "stelisjs";
 export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",
-  events: { Ping },
-  crons: {
-    refreshFeed: { cron: "*/5 * * * *", script: "scripts/refresh-feed.ts" },
-    nightlyReport: { cron: "30 2 * * *", script: "scripts/report.ts", cwd: "../reports" },
-  },
+  events: {},
+  workflows: [
+    defineWorkflow({
+      name: "refreshFeed",
+      trigger: cron("*/5 * * * *"),
+      async handler(_, { execute }) {
+        await execute({ command: "node scripts/refresh-feed.ts" });
+      },
+    }),
+    defineWorkflow({
+      name: "nightlyReport",
+      trigger: cron("30 2 * * *"),
+      async handler(_, { execute }) {
+        await execute({ command: "node scripts/report.ts", cwd: "../reports" });
+      },
+    }),
+  ],
 } satisfies StelisConfig;

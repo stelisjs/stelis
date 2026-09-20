@@ -4,9 +4,6 @@
 // only it has the config and a task with no run yet is invisible to the fold;
 // the counts are folded here. A type the fold has runs for but the config no
 // longer declares is still listed, flagged.
-//
-// A row opens into the type's details: its latest run, and, for a type a
-// `crons` entry schedules, the schedule and the button that runs it now.
 
 import { useMemo, useState } from "react";
 import {
@@ -17,8 +14,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { useStelisClient, type TaskState } from "stelisjs/react";
-import { reason, type CronHealth } from "./api.ts";
+import type { TaskState } from "stelisjs/react";
 import {
   listedTasks,
   runCountsByType,
@@ -26,15 +22,12 @@ import {
   type DashboardState,
   type RunCounts,
 } from "./fold.ts";
-import { eta } from "./schedules.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
 export interface TasksProps {
   state: DashboardState;
   // The task types the config declares, in declaration order.
   taskTypes: readonly string[];
-  // The declared schedules, for the types a `crons` entry backs.
-  crons: readonly CronHealth[];
   // Opens the runs tab narrowed to this task.
   onShowRuns(taskType: string): void;
 }
@@ -44,14 +37,10 @@ interface ListedTaskType {
   type: string;
   declared: boolean;
   counts: RunCounts;
-  cron?: CronHealth;
   latest?: TaskState;
 }
 
-export function Tasks({ state, taskTypes, crons, onShowRuns }: TasksProps) {
-  const client = useStelisClient();
-  const [runError, setRunError] = useState<string>();
-
+export function Tasks({ state, taskTypes, onShowRuns }: TasksProps) {
   const rows = useMemo<ListedTaskType[]>(() => {
     const counts = runCountsByType(state);
     const latest = new Map<string, TaskState>();
@@ -61,26 +50,13 @@ export function Tasks({ state, taskTypes, crons, onShowRuns }: TasksProps) {
       type,
       declared,
       counts: counts.get(type) ?? zeroRunCounts,
-      cron: crons.find((cron) => cron.taskType === type),
       latest: latest.get(type),
     });
     return [
       ...taskTypes.map((type) => listed(type, true)),
       ...undeclared.map((type) => listed(type, false)),
     ];
-  }, [state, taskTypes, crons]);
-
-  const runNow = async (taskType: string) => {
-    try {
-      const response = await fetch(`${client.url}/api/crons/${encodeURIComponent(taskType)}/run`, {
-        method: "POST",
-      });
-      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-      setRunError(undefined);
-    } catch (err) {
-      setRunError(reason(err));
-    }
-  };
+  }, [state, taskTypes]);
 
   const columns = useMemo<ColumnDef<ListedTaskType>[]>(
     () => [
@@ -158,14 +134,7 @@ export function Tasks({ state, taskTypes, crons, onShowRuns }: TasksProps) {
       <DataTable
         table={table}
         testId={(row) => `task-type-${row.original.type}`}
-        expanded={(row) => (
-          <TaskTypeDetails
-            listed={row.original}
-            runError={runError}
-            onRunNow={runNow}
-            onShowRuns={onShowRuns}
-          />
-        )}
+        expanded={(row) => <TaskTypeDetails listed={row.original} onShowRuns={onShowRuns} />}
       />
     </section>
   );
@@ -173,16 +142,12 @@ export function Tasks({ state, taskTypes, crons, onShowRuns }: TasksProps) {
 
 function TaskTypeDetails({
   listed,
-  runError,
-  onRunNow,
   onShowRuns,
 }: {
   listed: ListedTaskType;
-  runError?: string;
-  onRunNow(taskType: string): Promise<void>;
   onShowRuns(taskType: string): void;
 }) {
-  const { type, cron, latest } = listed;
+  const { type, latest } = listed;
   return (
     <div data-testid={`task-details-${type}`}>
       {latest === undefined ? (
@@ -194,24 +159,6 @@ function TaskTypeDetails({
           <button data-testid={`task-latest-${type}`} onClick={() => onShowRuns(type)}>
             open runs
           </button>
-        </p>
-      )}
-      {cron !== undefined && (
-        <p data-testid={`task-cron-${type}`}>
-          schedule <code>{cron.cron}</code> running <code>{cron.script}</code>
-          {cron.activeTaskId !== undefined ? (
-            <span className="flag running"> running</span>
-          ) : (
-            <>, next {eta(cron.nextAt)}</>
-          )}{" "}
-          <button data-testid={`cron-run-${type}`} onClick={() => void onRunNow(type)}>
-            run now
-          </button>
-        </p>
-      )}
-      {runError !== undefined && (
-        <p className="flag failed" data-testid="task-run-error">
-          run now failed: {runError}
         </p>
       )}
     </div>

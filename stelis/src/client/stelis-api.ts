@@ -1,5 +1,5 @@
 // What a script outside the server needs of it: append events, read the ones
-// already there. No url, no JSON, no envelope shape: a cron script or a hook
+// already there. No url, no JSON, no envelope shape: a workflow step or a hook
 // defines the event and Stelis's own definitions type it.
 
 import { basename } from "node:path";
@@ -18,7 +18,7 @@ import {
 
 /**
  * Where a script sends its requests: `STELIS_URL` first, which is injected into
- * every cron script and workflow step, then the port the project's own config serves on,
+ * every workflow step, then the port the project's own config serves on,
  * then the default. The same order `stelis` itself resolves in, minus the flag.
  */
 export async function resolveStelisUrl(cwd = process.cwd()): Promise<string> {
