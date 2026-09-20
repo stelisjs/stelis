@@ -1,0 +1,331 @@
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import { Routes } from "@discordjs/core";
+import { REST } from "@discordjs/rest";
+import { WebSocketServer, type WebSocket } from "ws";
+import { afterEach, expect, test, vi } from "vitest";
+import {
+  buildCommandRegistry,
+  buildEventRegistry,
+  EventLog,
+  Started,
+  stelisEvents,
+  WorkflowRouter,
+  type WorkflowContext,
+  type PendingCommand,
+} from "stelisjs";
+import { testLog } from "stelisjs/testing";
+import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
+import { createDiscordPlugin, FetchMessages, MessageReceived } from "../config.js";
+
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  while (cleanups.length) await cleanups.pop()!();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+function message(id = "100", author = "8", bot = false) {
+  return {
+    id,
+    channel_id: "42",
+    author: { id: author, bot },
+    content: "hello",
+    timestamp: "2026-09-20T10:00:00Z",
+  };
+}
+
+async function messageServer(closeCode?: number, sendReady = true) {
+  const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+  await once(server, "listening");
+  const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const sockets: WebSocket[] = [];
+  const packets: { op: number; d: any }[] = [];
+  let sequence = 0;
+  const dispatch = (type: string, data: unknown) =>
+    sockets.at(-1)!.send(JSON.stringify({ op: 0, t: type, s: ++sequence, d: data }));
+  server.on("connection", (socket) => {
+    sockets.push(socket);
+    socket.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 1000 } }));
+    socket.on("message", (data) => {
+      const packet = JSON.parse(data.toString());
+      packets.push(packet);
+      if (packet.op === 1) socket.send(JSON.stringify({ op: 11, d: null }));
+      if (packet.op === 2) {
+        if (closeCode) {
+          socket.close(closeCode);
+          return;
+        }
+        if (sendReady)
+          dispatch("READY", { user: { id: "7" }, session_id: "session", resume_gateway_url: url });
+      }
+      if (packet.op === 6) dispatch("RESUMED", {});
+    });
+  });
+  const get = REST.prototype.get;
+  vi.spyOn(REST.prototype, "get").mockImplementation(function (route, options) {
+    if (route === Routes.gatewayBot())
+      return Promise.resolve({
+        url,
+        shards: 1,
+        session_start_limit: {
+          total: 1000,
+          remaining: 1000,
+          reset_after: 60_000,
+          max_concurrency: 1,
+        },
+      });
+    return get.call(this, route, options);
+  });
+  cleanups.push(async () => {
+    for (const socket of sockets) socket.terminate();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  return {
+    sockets,
+    packets,
+    dispatch,
+    ready: () => vi.waitFor(() => expect(packets.some((packet) => packet.op === 2)).toBe(true)),
+  };
+}
+
+async function system(
+  plugin = createDiscordPlugin({ token: "test-token" }),
+  store = new MemoryStore(),
+) {
+  const log = new EventLog({
+    store,
+    registry: buildEventRegistry({ ...stelisEvents, ...plugin.events }),
+    commands: buildCommandRegistry(plugin.commands),
+  });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const router = new WorkflowRouter({
+    log,
+    workflows: plugin.workflows,
+    handlers: plugin.handlers,
+    executor: { run: vi.fn() },
+    warn,
+  });
+  cleanups.push(() => router.stop());
+  await router.start();
+  await log.append(Started.create({}), { origin: "stelis" });
+  const received = () => Array.fromAsync(log.read({ types: [MessageReceived.name] }));
+  const context: WorkflowContext = {
+    fold: async (reducer, initial) => {
+      let state = initial;
+      for await (const event of log.read()) state = reducer(state, event);
+      return state;
+    },
+    emit: async (pending) => (await log.append(pending, { origin: "test" }))[0]!,
+    send: (async (pending: PendingCommand, options?: { await?: boolean }) => {
+      const [command] = await log.append(pending, { origin: "test" });
+      return options?.await ? router.awaitCommand(command!, context.signal) : command!;
+    }) as WorkflowContext["send"],
+    tasks: {},
+    signal: new AbortController().signal,
+    workflowId: "test",
+    execute: vi.fn(),
+  };
+  return { plugin, log, warn, router, received, context };
+}
+
+test("receives DMs and guild messages automatically, including other bots and itself", async () => {
+  const connection = await messageServer();
+  const { received } = await system();
+  await connection.ready();
+  expect(connection.packets.find((packet) => packet.op === 2)?.d).toMatchObject({
+    token: "test-token",
+    intents: (1 << 9) | (1 << 12) | (1 << 15),
+  });
+  connection.dispatch("MESSAGE_CREATE", message("100"));
+  connection.dispatch("MESSAGE_CREATE", { ...message("101", "9", true), guild_id: "88" });
+  connection.dispatch("MESSAGE_CREATE", message("102", "7", true));
+  await vi.waitFor(async () => expect(await received()).toHaveLength(3));
+  expect((await received()).map((event) => event.payload)).toMatchObject([
+    { messageId: "100", content: "hello", authorIsBot: false },
+    { messageId: "101", content: "hello", authorIsBot: true },
+    { messageId: "102", content: "hello", authorIsBot: true },
+  ]);
+  expect((await received())[0].origin).toBe("handler:discord.ImportMessage");
+  await vi.waitFor(() => expect(connection.packets.some((packet) => packet.op === 1)).toBe(true), {
+    timeout: 2000,
+  });
+});
+
+test("resumes after disconnects and deduplicates replayed messages against the log", async () => {
+  const connection = await messageServer();
+  const { received } = await system();
+  await connection.ready();
+  connection.dispatch("MESSAGE_CREATE", message());
+  await vi.waitFor(async () => expect(await received()).toHaveLength(1));
+  connection.sockets[0].terminate();
+  await vi.waitFor(() => expect(connection.packets.some((packet) => packet.op === 6)).toBe(true), {
+    timeout: 4000,
+  });
+  const resume = connection.packets.find((packet) => packet.op === 6)!;
+  expect(resume.d).toMatchObject({ session_id: "session", seq: 2 });
+  connection.dispatch("MESSAGE_CREATE", message());
+  connection.dispatch("MESSAGE_CREATE", message("101"));
+  await vi.waitFor(async () => expect(await received()).toHaveLength(2));
+  expect((await received()).map((event) => (event.payload as any).messageId)).toEqual([
+    "100",
+    "101",
+  ]);
+});
+
+test("shutdown during reconnect does not leave a new connection behind", async () => {
+  const connection = await messageServer();
+  const { router, warn } = await system();
+  await connection.ready();
+  connection.sockets[0].terminate();
+  await vi.waitFor(() =>
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("reconnecting")),
+  );
+  await router.stop();
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(connection.sockets.every((socket) => socket.readyState === 3)).toBe(true);
+});
+
+test("concurrent live delivery and history import record a message only once", async () => {
+  const connection = await messageServer();
+  const { received, plugin, context } = await system();
+  await connection.ready();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json([message()])),
+  );
+  connection.dispatch("MESSAGE_CREATE", message());
+  await plugin.workflows[0].handler(testLog()(FetchMessages.create({ channelId: "42" })), context);
+  connection.dispatch("MESSAGE_CREATE", message("101"));
+  await vi.waitFor(async () => expect(await received()).toHaveLength(2));
+  expect(
+    (await received()).filter((event) => (event.payload as any).messageId === "100"),
+  ).toHaveLength(1);
+});
+
+test("retries a failed log append before processing later messages", async () => {
+  const connection = await messageServer();
+  const { received, log, warn } = await system();
+  await connection.ready();
+  vi.spyOn(log, "append").mockRejectedValueOnce(new Error("database unavailable"));
+  connection.dispatch("MESSAGE_CREATE", message("100"));
+  connection.dispatch("MESSAGE_CREATE", message("101"));
+  await vi.waitFor(async () => expect(await received()).toHaveLength(2), { timeout: 2500 });
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("retrying: database unavailable"));
+  expect((await received()).map((event) => (event.payload as any).messageId)).toEqual([
+    "100",
+    "101",
+  ]);
+});
+
+test("a rejected import command is retried without losing later messages", async () => {
+  const connection = await messageServer();
+  const { received, log, warn } = await system();
+  await connection.ready();
+  const append = log.append.bind(log);
+  let failed = false;
+  vi.spyOn(log, "append").mockImplementation(async (pending, metadata) => {
+    if (!Array.isArray(pending) && pending.type === MessageReceived.name && !failed) {
+      failed = true;
+      throw new Error("receipt append unavailable");
+    }
+    return append(pending, metadata);
+  });
+  connection.dispatch("MESSAGE_CREATE", message("100"));
+  connection.dispatch("MESSAGE_CREATE", message("101"));
+  await vi.waitFor(async () => expect(await received()).toHaveLength(2), { timeout: 2500 });
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining("retrying: receipt append unavailable"),
+  );
+  const commands = await Array.fromAsync(
+    log.read({ kinds: ["command"], types: ["discord.ImportMessage"] }),
+  );
+  expect(commands.map((command) => (command.payload as { messageId: string }).messageId)).toEqual([
+    "100",
+    "100",
+    "101",
+  ]);
+  expect((await received()).map((event) => event.causationId)).toEqual([
+    commands[1].id,
+    commands[2].id,
+  ]);
+});
+
+test("shutdown closes the connection and prevents reconnects or further appends", async () => {
+  const connection = await messageServer();
+  const { router, received } = await system();
+  await connection.ready();
+  await router.stop();
+  await vi.waitFor(() => expect(connection.sockets[0].readyState).toBe(3));
+  expect(connection.sockets).toHaveLength(1);
+  expect(await received()).toEqual([]);
+});
+
+test("shutdown does not wait for Discord to finish identifying the connection", async () => {
+  const connection = await messageServer(undefined, false);
+  const { router } = await system();
+  await connection.ready();
+  await router.stop();
+  await vi.waitFor(() => expect(connection.sockets[0].readyState).toBe(3));
+  expect(router.snapshot()[0]?.status).toBe("abandoned");
+});
+
+test("shutdown during connection discovery prevents a late connection", async () => {
+  const connection = await messageServer();
+  const discovery = Promise.withResolvers<any>();
+  const originalGet = vi.mocked(REST.prototype.get).getMockImplementation()!;
+  vi.mocked(REST.prototype.get).mockImplementation(() => discovery.promise);
+  const { router } = await system();
+  await vi.waitFor(() => expect(REST.prototype.get).toHaveBeenCalled());
+  const stopping = router.stop();
+  discovery.resolve(await originalGet.call(new REST(), "/gateway/bot"));
+  await stopping;
+  expect(connection.sockets).toHaveLength(0);
+  expect(router.snapshot()[0]?.status).toBe("abandoned");
+});
+
+test("shutdown cancels a pending import retry", async () => {
+  const connection = await messageServer();
+  const { router, log, warn } = await system();
+  await connection.ready();
+  const append = vi.spyOn(log, "append").mockRejectedValue(new Error("database unavailable"));
+  connection.dispatch("MESSAGE_CREATE", message());
+  await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining("retrying")));
+  await router.stop();
+  expect(append).toHaveBeenCalledTimes(1);
+});
+
+test("malformed message payloads are reported without stopping delivery", async () => {
+  const connection = await messageServer();
+  const { received, warn } = await system();
+  await connection.ready();
+  connection.dispatch("MESSAGE_CREATE", { id: "invalid" });
+  connection.dispatch("MESSAGE_CREATE", message());
+  await vi.waitFor(async () => expect(await received()).toHaveLength(1));
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("invalid MESSAGE_CREATE"));
+});
+
+test("invalid intents fail the listener workflow and clean up the connection", async () => {
+  const connection = await messageServer(4014);
+  const { router } = await system();
+  await vi.waitFor(() =>
+    expect(router.snapshot()[0]).toMatchObject({
+      name: "discord.listenForMessages",
+      status: "failed",
+      error: expect.stringContaining("Discord message listener failed"),
+    }),
+  );
+  await vi.waitFor(() => expect(connection.sockets[0].readyState).toBe(3));
+});
+
+test("missing credentials warns without connecting and leaves commands available", async () => {
+  vi.stubEnv("DISCORD_BOT_TOKEN", "");
+  const request = vi.spyOn(REST.prototype, "get");
+  const { router, warn, plugin } = await system(createDiscordPlugin());
+  await vi.waitFor(() => expect(router.snapshot()[0]?.status).toBe("done"));
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("DISCORD_BOT_TOKEN"));
+  await router.stop();
+  expect(plugin.commands.SendMessage).toBeDefined();
+  expect(request).not.toHaveBeenCalled();
+});

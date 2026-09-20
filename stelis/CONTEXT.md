@@ -148,8 +148,9 @@ _Avoid_: script, saga
 **Workflow instance**:
 One running occurrence of a Workflow, addressed by a workflow id that travels in the
 Envelope's `workflowId` field under a `workflow:<name>` origin. Memory-only: a restart
-abandons it and a human re-triggers. A `maxConcurrent` on the Workflow caps how many run
-at once; further Triggers queue in memory and show as `queued`.
+abandons it and a human re-triggers. Each Workflow defaults to `maxConcurrent: 1`;
+further Triggers queue in memory and show as `queued`. An explicit higher limit
+allows parallel instances; `Infinity` removes the limit.
 
 **Step**:
 One `execute` call in a Workflow handler: a Run of the reserved `stelis.workflow.step`
@@ -176,6 +177,19 @@ An Event may trigger any number of Workflows and Handlers; a Command exactly one
 either, never both.
 
 ### Periphery
+
+**Plugin**:
+A named Stelis config composed into a host's `plugins` array. It contributes Events,
+Commands and Participants to the host's Log and runtime. Every Event and Command it
+declares uses its `pluginName.Type` namespace. The host owns the database and server
+settings. Definitions retain their identity when merged; conflicting registrations
+are refused. A Plugin may depend on other Plugins through its own `plugins` array.
+
+**Startup**:
+Stelis appends `stelis.Started` on every boot after Participants are ready. A
+long-running listener is a Workflow triggered by that Event. Historical startup
+Events do not trigger work. Shutdown aborts active Workflows and Handlers and awaits
+their cleanup before closing the Log; handlers must respond to their abort signal.
 
 **Seed data**:
 An optional `seedData` list in config, inserted only when the Log is empty. Entries are

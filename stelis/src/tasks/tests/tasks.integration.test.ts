@@ -60,7 +60,10 @@ const taskRegistry = buildTaskRegistry({ rebase, groom, brittle, sweep });
 const watched = defineWorkflow({
   name: "watched",
   trigger: Started,
-  handler: () => new Promise<void>(() => {}),
+  handler: (_, { signal }) =>
+    new Promise<void>((resolve) => {
+      signal.addEventListener("abort", () => resolve(), { once: true });
+    }),
 });
 
 let schema: string;
@@ -104,8 +107,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await workflowRouter.stop();
   uninstallRuntime();
-  workflowRouter.stop();
   taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);

@@ -52,6 +52,8 @@ export { StelisError } from "./client/http.js";
 export { loadConfig, ConfigError, DEFAULT_PORT } from "./config/config.js";
 export type { StelisMcpConfig, McpTool } from "./mcp/project-tools.js";
 export type { StelisConfig, ResolvedStelisConfig, LoadedConfig } from "./config/config.js";
+export { definePlugin } from "./config/plugin.js";
+export type { StelisPlugin } from "./config/plugin.js";
 export { task, isReservedTaskType, RESERVED_TASK_PREFIX } from "./tasks/task.js";
 export type { TaskDef, TaskSpec, TaskSnapshot, PromptRenderer } from "./tasks/task.js";
 // The system events and tasks, plus the `stelisEvents`/`stelisTasks` aggregates
@@ -91,6 +93,7 @@ export type {
   WorkflowSpec,
   WorkflowContext,
   WorkflowEmit,
+  WorkflowSend,
   Fold,
   FoldOptions,
   HandlerDef,

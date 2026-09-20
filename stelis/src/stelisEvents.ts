@@ -10,6 +10,8 @@ import { BOT_AVATAR_IDS } from "./bots/bot-avatars.js";
 // A task's arbitrary, already-validated input object.
 const inputObject = z.record(z.string(), z.unknown());
 
+export const Started = systemEvent("stelis.Started", z.object({}));
+
 export const TaskDispatched = systemEvent(
   "stelis.TaskDispatched",
   z.object({
@@ -169,6 +171,7 @@ export const workflowEvents = { WorkflowSucceeded, WorkflowFailed } as const;
 // resolves its type here and throws on a miss, so every system event belongs in
 // this aggregate, including each system task's outcome events.
 export const stelisEvents = {
+  Started,
   DynamicBotCreated,
   DynamicBotUpdated,
   ...taskLifecycleEvents,

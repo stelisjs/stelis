@@ -11,7 +11,10 @@ export default defineConfig({
       {
         test: {
           name: "unit",
-          include: ["{src,dashboard}/**/tests/**/*.test.{ts,tsx}"],
+          include: [
+            "{src,dashboard}/**/tests/**/*.test.{ts,tsx}",
+            "../plugins/**/tests/**/*.test.ts",
+          ],
           exclude: ["{src,dashboard}/**/tests/**/*.integration.test.{ts,tsx}"],
         },
       },

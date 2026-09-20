@@ -1,0 +1,109 @@
+# Discord plugin
+
+`config.ts` contributes two events, three commands, send and import handlers, a fetch workflow,
+and a message-listener workflow to the host app. Definitions live in `handlers/`
+and `workflows/`; `config.ts` assembles them.
+
+```ts
+import discord from "stelisjs/plugins/discord";
+
+export default {
+  db: process.env.DATABASE_URL!,
+  events: {},
+  plugins: [discord],
+};
+```
+
+Set `DISCORD_BOT_TOKEN` in the Stelis server's environment and enable **Message Content
+Intent** in the bot settings in the Discord developer portal.
+When `stelis start` runs, `stelis.Started` triggers `discord.listenForMessages`.
+The workflow records incoming DMs and server messages as `discord.MessageReceived`.
+Messages from bots, including the connected bot itself, are included. The bot must be installed in the server and have access to
+the channel. See Discord's [intents documentation](https://docs.discord.com/developers/events/gateway#gateway-intents).
+
+Loading `config.ts` alone never connects. Without a token, startup warns and leaves
+the listener disabled. With invalid credentials or disallowed intents, connection
+failure marks the listener workflow as failed and releases its resources; Stelis stays
+running. The token is never part of a command payload or event. For another token source, use
+`createDiscordPlugin({ token: () => process.env.MY_DISCORD_TOKEN })` instead of the default export.
+
+The bot needs access to the channel, `SEND_MESSAGES` to send, and `READ_MESSAGE_HISTORY`
+to fetch history. Discord may return empty message content without the application's
+`MESSAGE_CONTENT` privileged intent. See the [Discord message API](https://docs.discord.com/developers/resources/message).
+
+## Send and receive
+
+```ts
+import { send } from "stelisjs";
+import { SendMessage, FetchMessages } from "stelisjs/plugins/discord/commands";
+
+await send(
+  SendMessage.create({
+    channelId: "123456789012345678",
+    content: "Dinner is ready.",
+  }),
+  { await: true },
+);
+
+await send(
+  FetchMessages.create({
+    channelId: "123456789012345678",
+    limit: 100,
+  }),
+  { await: true },
+);
+```
+
+`discord.SendMessage` accepts `channelId`, `content` of 1–2000 characters, and an
+optional `replyTo` message ID. It records `discord.MessageSent` after Discord
+accepts the message. Mentions do not ping users, roles, or everyone.
+
+`discord.FetchMessages` accepts `channelId`, optional `after` message ID, and
+`limit` of 1–100, default 100. It reads one page and records unseen messages as
+`discord.MessageReceived`, oldest first. Bot messages are included. Messages already
+recorded as received are skipped. Fetch workflows run one at a time, and
+duplicate checks fold the log, so they survive a server restart. The workflow result
+contains `received`, `fetched`, and `lastMessageId` for the next request's `after`.
+Without `after`, Discord returns the latest page, not the channel's full history.
+
+Both events contain `messageId`, `channelId`, `authorId`, `authorIsBot`, `content`,
+and `timestamp`. Browser projections can import their definitions from
+`stelisjs/plugins/discord/events`.
+
+Sending and receiving are separate facts. `MessageSent` is recorded after a successful
+send even if `MessageReceived` already exists for that ID, and a sent event does not
+prevent a receipt. Neither operation waits for the other's append.
+
+Both receiving workflows send `discord.ImportMessage`, whose payload has the same
+fields as `MessageReceived`. Its handler checks received IDs and returns
+`{ received: true }` after appending a new receipt, or `{ received: false }` for a
+duplicate. The router runs these commands one at a time, so live delivery and history
+share the same duplicate check. Import commands remain in the log even when the
+handler skips a duplicate. Each receipt is caused by its import command, which is
+caused by the listener's startup event or the fetch command.
+
+A message UI should key rows by `messageId` across both event types. Keep the first
+message for each ID, whichever event arrives first. The event log retains both facts
+while the projection displays one message.
+
+`FetchMessages` reads history on demand; it is not needed for live delivery. The
+`discord.listenForMessages` workflow uses `@discordjs/ws` for heartbeats, reconnection, and session resume.
+Replayed messages and concurrent history fetches share message-ID checks against the
+log. Failed incoming appends retry while the workflow is running. Shutdown closes the
+connection and cancels retries before Stelis closes the log.
+
+Connection sessions and in-flight work are not resumed after a restart. To recover messages sent
+while Stelis was stopped, use `FetchMessages` with `after` set to the last recorded
+message ID for that channel. The plugin handles `MESSAGE_CREATE`; it does not import
+edits or deletions, expose an interactions endpoint, or automatically create Stelis chats.
+Configure a handler, workflow, or bot trigger for `discord.MessageReceived` to react.
+For bot tools, add commands to the host's `mcp.tools` and the bot's `mcpTools`.
+
+Sending and history fetching use `@discordjs/core`'s channel helpers with a shared
+`@discordjs/rest` instance. The SDK handles authentication, URLs, JSON, Discord errors,
+and rate-limit queues. HTTP 429 responses wait and retry according to Discord's limits.
+Other HTTP failures reject the send command or fail the fetch workflow. Network requests
+receive the shutdown signal and have a 30-second timeout. Automatic retries for network
+errors, timeouts, and HTTP 5xx responses are disabled. If Discord accepts a send but the
+connection or local append fails, inspect the channel before retrying because a second
+send can create another message.

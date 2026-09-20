@@ -3,7 +3,7 @@
 
 import type { z } from "zod";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
-import type { TriggerDef } from "../event-store/command.js";
+import type { CommandOutcome, PendingCommand, TriggerDef } from "../event-store/command.js";
 import type { BoundTasks } from "./runtime.js";
 import type { DispatchMetadata, TaskDef } from "./task.js";
 import type { TaskOutcome } from "./task-service.js";
@@ -69,6 +69,14 @@ function describeFailure(data: Record<string, unknown>): string {
 // Appends an event carrying the instance's lineage, as the injected `tasks` do.
 export type WorkflowEmit = (pending: PendingEvent) => Promise<Envelope>;
 
+export interface WorkflowSend {
+  <Payload>(
+    command: PendingCommand<Payload>,
+    options?: { await?: false },
+  ): Promise<Envelope<Payload>>;
+  (command: PendingCommand, options: { await: true }): Promise<CommandOutcome>;
+}
+
 export interface FoldOptions {
   // Defaults to every type.
   types?: readonly (TriggerDef | string)[];
@@ -103,7 +111,7 @@ export interface WorkflowSpec<
   // The event or command whose arrival spawns an instance.
   trigger: Trigger;
   // At most this many instances in flight; further triggers queue in memory,
-  // in log order, and show as `queued`. Defaults to unbounded.
+  // in log order, and show as `queued`. Defaults to 1.
   maxConcurrent?: number;
   handler: (
     event: Envelope<z.infer<Trigger["schema"]>>,
@@ -129,7 +137,7 @@ export function defineWorkflow<
   return {
     name: spec.name,
     trigger: spec.trigger,
-    maxConcurrent: spec.maxConcurrent,
+    maxConcurrent: spec.maxConcurrent ?? 1,
     handler: spec.handler as WorkflowDef["handler"],
   };
 }
@@ -144,6 +152,8 @@ export function handlerOrigin(trigger: string): string {
 export interface HandlerContext<Tasks extends Record<string, TaskDef> = Record<string, TaskDef>> {
   fold: Fold;
   emit: WorkflowEmit;
+  // Sends through the local router with the caller's lineage and shutdown signal.
+  send: WorkflowSend;
   // `config.tasks`, bound to the trigger's lineage.
   tasks: BoundTasks<Tasks>;
   // Aborts when the router stops; a workflow's `execute` refuses new steps once it fires.

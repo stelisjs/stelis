@@ -189,9 +189,9 @@ describe("ChatService", () => {
     service.start();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     service.stop();
-    router.stop();
+    await router.stop();
     taskBoard.stop();
     board.stop();
   });

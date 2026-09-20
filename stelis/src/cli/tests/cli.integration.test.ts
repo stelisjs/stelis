@@ -3,6 +3,7 @@
 // sequence, the printout and the signal handling are the thing under test.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { TaskLogStore } from "../../logs/task-log-store.js";
 import {
@@ -96,6 +97,25 @@ describe("integration: stelis start", () => {
     expect(await stopCli(cli)).toBe(0);
   });
 
+  test("emits Started on every boot and keeps the log open for listener cleanup", async () => {
+    const cwd = fileURLToPath(new URL("../../../test/fixtures/startup-project", import.meta.url));
+    for (let boot = 1; boot <= 2; boot++) {
+      const cli = await startServer(serverEnv(), cwd);
+      await waitForOutput(cli, /listener ready/);
+      expect(await stopCli(cli)).toBe(0);
+      const { rows } = await pool.query<{ type: string }>(
+        `select type from events order by global_position`,
+      );
+      expect(rows.map((row) => row.type)).toEqual(
+        Array.from({ length: boot }, () => [
+          "stelis.Started",
+          "ListenerReady",
+          "ListenerClosed",
+        ]).flat(),
+      );
+    }
+  });
+
   test("counts a pre-seeded pending task and points at the command that lists it", async () => {
     await seedPendingTask(pool, "rebase", { repo: "overleaf/web", branch: "feat-x" });
 
@@ -150,7 +170,9 @@ describe("integration: stelis start", () => {
     expect(second.output()).toContain("pending tasks: 1");
     // The fold, not the table, is what survived: a second `ensureSchema` on an
     // existing table would have dropped the event if it were not idempotent.
-    const events = await pool.query(`select count(*) from "public"."events"`);
+    const events = await pool.query(
+      `select count(*) from "public"."events" where type != 'stelis.Started'`,
+    );
     expect(Number(events.rows[0].count)).toBe(1);
 
     await stopCli(second);

@@ -43,6 +43,18 @@ describe("loadConfig under native Node", () => {
     expect(JSON.parse(output)).toMatchObject({ db: "postgres://localhost/stelis", events: [] });
   });
 
+  test("loads a packaged plugin from config.ts under native Node", () => {
+    const output = execFileSync(
+      process.execPath,
+      [resolve(fixtures, "native-runner.mjs"), resolve(fixtures, "plugin-project")],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(JSON.parse(output)).toEqual({
+      db: "postgres://localhost/stelis",
+      events: ["MessageReceived", "discord.MessageReceived", "discord.MessageSent"],
+    });
+  });
+
   test("infers template settings and resolved state in a typed project config", () => {
     execFileSync(
       process.execPath,

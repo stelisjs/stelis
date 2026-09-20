@@ -20,6 +20,7 @@ import { createStelisServer } from "../server/server.js";
 import { combineTerminals } from "../server/terminal-mux.js";
 import {
   stelisEvents,
+  Started,
   TaskClaimed,
   TaskDispatched,
   TaskFailed,
@@ -340,6 +341,8 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     });
     const uis = await uiHost.start();
     started.push(async () => await uiHost.stop());
+
+    await log.append(Started.create({}), { origin: "stelis" });
 
     printSummary(port, uis, taskBoard, config);
 

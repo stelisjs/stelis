@@ -27,6 +27,16 @@ Use **Edit bot** to change its saved settings after the first start.
 
 ## Use the book
 
+The config includes the Discord plugin through `plugins: [discord]`. To use its
+`discord.SendMessage` and `discord.FetchMessages` commands, set `DISCORD_BOT_TOKEN`
+before starting the server, and enable Message Content Intent in Discord's developer
+portal. The plugin automatically records incoming DMs and server messages as
+`discord.MessageReceived`. The cookbook starts without a token, with the listener
+disabled. Receiving an event does not automatically open a Guesteau chat; configure
+a bot trigger or handler to react to it. To let a cookbook bot call
+these commands, import them from `stelisjs/plugins/discord/commands` and add them to
+the host's `mcp.tools`, its template's `mcpTools`, and allowed tool choices.
+
 Open Guesteau to paste a recipe or share a recipe URL. It can add recipes,
 translate them, and edit existing ones. Name the recipe in your message when asking
 for an edit or a pantry check. Chat is independent of the open cookbook page.

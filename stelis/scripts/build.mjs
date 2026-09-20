@@ -10,7 +10,7 @@ const root = resolve(import.meta.dirname, "../..");
 const tscBin = createRequire(import.meta.url).resolve("typescript/bin/tsc");
 const emitted = new Set();
 
-for (const project of ["stelis", "stelis/tsconfig.react.json"]) {
+for (const project of ["stelis", "stelis/tsconfig.react.json", "plugins"]) {
   for (const file of tsc(["-p", project, "--listEmittedFiles"])) emitted.add(file);
 }
 tsc(["-p", "stelis/tsconfig.dashboard.json"]);

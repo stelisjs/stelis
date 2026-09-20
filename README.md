@@ -191,6 +191,83 @@ key accepts.
 router, task fold, HTTP API, and a Vite dev server per UI entry. The schema is created on
 first start.
 
+### Plugins
+
+A plugin is a Stelis config with a `name`. Import its `config.ts` and add it to
+`plugins`. The host merges its events, commands, handlers, workflows, tasks, bots,
+dynamic bot templates, MCP tools, crons, UIs, and seed data into the same runtime.
+The host owns `db`, `port`, and `emitFromUi`; these fields do not belong in plugin configs.
+
+```ts
+import type { StelisConfig } from "stelisjs";
+import discord from "stelisjs/plugins/discord";
+import * as events from "./events/events.ts";
+
+export default {
+  db: process.env.DATABASE_URL!,
+  events,
+  plugins: [discord],
+} satisfies StelisConfig;
+```
+
+For a local plugin, default-export a `StelisPlugin` or use `definePlugin`:
+
+```ts
+// plugins/notifications/config.ts
+import { defineHandler, definePlugin } from "stelisjs";
+import { command, event } from "stelisjs/events";
+import { z } from "zod";
+
+export const Published = event("notifications.Published", z.object({ text: z.string() }));
+export const Publish = command("notifications.Publish", z.object({ text: z.string() }));
+
+export default definePlugin({
+  name: "notifications",
+  events: { Published },
+  commands: { Publish },
+  handlers: [
+    defineHandler({
+      trigger: Publish,
+      async handler({ payload }, { emit }) {
+        await emit(Published.create(payload));
+      },
+    }),
+  ],
+});
+```
+
+Import that default with `import notifications from "./plugins/notifications/config.ts"`
+and set `plugins: [notifications]` in the host. Every event and command a plugin
+declares must use `pluginName.Type`, including names passed to `event()` and
+`command()`. The loader checks names without changing definitions, so `create()`,
+`is()`, triggers, task outcomes, and bot tool references keep their meaning.
+Host event and command names remain as declared.
+
+Plugins may contain their own `plugins` arrays. The host's entries come first,
+followed by plugins in array order, with nested plugins before their parent.
+Seed data follows the same order and is inserted only when the shared log is empty.
+Duplicate plugin names, dependency cycles, and conflicting registrations fail loading.
+No plugin overrides another plugin or the host. Names are checked across the merged
+registries, including the rule that each command has exactly one handler or workflow.
+Hosts can use plugin commands as bot tools and react to plugin events with their own handlers.
+
+Task and cron keys, workflow names, bot IDs, and dynamic bot template names are
+not rewritten. Give them a plugin prefix too when they need to be unique.
+Relative paths still resolve from the host project. For plugin-local files, build
+absolute paths with `fileURLToPath(new URL("./file.ts", import.meta.url))`.
+
+Long-running listeners are workflows triggered by `Started` (imported from `stelisjs`).
+Stelis appends `stelis.Started` on every boot after Participants are ready; replaying
+previous startup events does not trigger workflows. A listener waits on `context.signal`
+and releases its resources in `finally`. Shutdown aborts active workflows and handlers,
+then awaits their completion before closing the log. Workflows must respond to cancellation;
+shutdown waits for them. Interrupted instances are abandoned, without success or failure events.
+
+The bundled [Discord plugin](plugins/discord/README.md) sends channel messages and
+receives DMs and server messages through the `discord.listenForMessages` workflow. The cookbook includes it
+in its `plugins` array. Set `DISCORD_BOT_TOKEN` and enable Message Content Intent in
+Discord's developer portal to start receiving messages.
+
 ### The event registry
 
 A project's `events/events.ts` declares its payload shapes once, and everything that reads
@@ -261,7 +338,7 @@ handlers: [hideRecipe],
 `fold(reducer, initial, { types?, kinds? })` folds the server's own log through the reducer
 a UI's `useProjection` folds with, so the handler decides on the state the UI shows and the
 projection has one definition. Runs of one handler are serialised in log order, so the fold
-in one sees the emit of the one before. `emit` and `tasks` carry the command's lineage. A
+in one sees the emit of the one before. `emit`, `send`, and `tasks` carry the command's lineage. A
 handler has no name and no instance: nothing lists it, and a throw before its first append answers the
 command with `stelis.CommandRejected { commandId, command, reason }`, so a refused request
 is never silent. A [workflow](#workflows) names a command as its `trigger` too, for a
@@ -346,6 +423,12 @@ declares neither never loads it.
 
 ### Workflows
 
+Handlers and workflows can send commands through `context.send(command)`, which
+returns the appended command. Use `context.send(command, { await: true })` to wait
+for its handler's outcome. It uses the local router and preserves causation and
+correlation. Waiting returns `pending` on shutdown or if no local handler or workflow
+handles the command; sending after cancellation throws.
+
 A `workflows` entry reacts to an event or a command, written as plain code rather than a
 state machine: an async handler per trigger, each `await execute(...)` in it spawning a
 shell command as a full run on the board.
@@ -372,9 +455,11 @@ const issueFlow = defineWorkflow({
 workflows: [issueFlow],
 ```
 
-A `maxConcurrent` on the entry caps how many instances run at once; further triggers
-queue in memory, in log order, and show as `queued` until a slot frees up, and a restart
-drops the queue the way it abandons a running instance.
+Each workflow defaults to `maxConcurrent: 1`. Further triggers queue in memory, in
+log order, and show as `queued` until the running instance finishes. Set a larger
+`maxConcurrent` to allow parallel instances, or `Infinity` for no limit. The limit
+applies separately to each workflow. A restart drops queued triggers and abandons
+running instances.
 
 Every step is a run of the reserved `stelis.workflow.step` type: dispatched with the
 instance's lineage, claimed under `step:<taskId>`, spawned in a PTY with `STELIS_URL`,

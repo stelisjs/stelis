@@ -1,4 +1,5 @@
 import type { StelisConfig } from "stelisjs";
+import discord from "stelisjs/plugins/discord";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import { addRecipe, editRecipe } from "./handlers/recipes.ts";
@@ -9,6 +10,7 @@ import { claudeTemplate } from "./bots/claude-template.ts";
 import { changeLanguage, readCookbook, scanRecipe, updatePantry } from "./handlers/tools.ts";
 
 export default {
+  plugins: [discord],
   port: 1234,
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events,

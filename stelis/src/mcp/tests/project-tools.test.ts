@@ -123,7 +123,7 @@ test("discovers and invokes project commands and workflows without a bot or rout
   } finally {
     await client.close();
     await server.close();
-    router.stop();
+    await router.stop();
   }
 });
 

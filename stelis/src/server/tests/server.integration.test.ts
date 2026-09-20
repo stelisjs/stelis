@@ -47,7 +47,10 @@ const counting = defineHandler({
 
 const staller = defineHandler({
   trigger: Stall,
-  handler: () => new Promise<void>(() => {}),
+  handler: (_, { signal }) =>
+    new Promise<void>((resolve) => {
+      signal.addEventListener("abort", () => resolve(), { once: true });
+    }),
 });
 
 // Stays running until the process stops it, so an instance shows up in
@@ -55,7 +58,10 @@ const staller = defineHandler({
 const watched = defineWorkflow({
   name: "watched",
   trigger: Started,
-  handler: () => new Promise<void>(() => {}),
+  handler: (_, { signal }) =>
+    new Promise<void>((resolve) => {
+      signal.addEventListener("abort", () => resolve(), { once: true });
+    }),
 });
 
 // Handles `Summarize` by announcing a count, so the chain from command to event
@@ -107,7 +113,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const controller of openStreams) controller.abort();
   openStreams.length = 0;
-  workflowRouter.stop();
+  await workflowRouter.stop();
   taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);

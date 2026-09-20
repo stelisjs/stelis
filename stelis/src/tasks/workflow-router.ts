@@ -6,7 +6,7 @@
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Envelope, PendingEvent } from "../event-store/event.js";
-import type { CommandOutcome } from "../event-store/command.js";
+import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { CommandRejected, WorkflowFailed, WorkflowSucceeded } from "../stelisEvents.js";
 import { UnknownWorkflow } from "./errors.js";
@@ -28,6 +28,7 @@ import {
   type WorkflowContext,
   type WorkflowDef,
   type WorkflowEmit,
+  type WorkflowSend,
 } from "./workflow.js";
 import { reason } from "../client/http.js";
 
@@ -138,6 +139,8 @@ export class WorkflowRouter {
   readonly #outcomeWaiters = new Map<string, Set<(outcome: WorkflowOutcome | undefined) => void>>();
   #position = 0;
   #controller: AbortController | undefined;
+  #following: Promise<void> | undefined;
+  #stopping: Promise<void> | undefined;
 
   constructor(options: WorkflowRouterOptions) {
     this.#log = options.log;
@@ -185,10 +188,12 @@ export class WorkflowRouter {
    * every workflow id in history is recorded `abandoned` and a human re-triggers.
    */
   async start(signal?: AbortSignal): Promise<void> {
+    if (this.#stopping) await this.#stopping;
     if (this.#controller) {
       throw new Error("WorkflowRouter is already started.");
     }
     const controller = new AbortController();
+    this.#stopping = undefined;
     this.#controller = controller;
     if (signal) {
       if (signal.aborted) controller.abort();
@@ -199,7 +204,7 @@ export class WorkflowRouter {
       this.#abandon(event);
     }
 
-    void this.#follow(controller.signal).catch((err: unknown) => {
+    this.#following = this.#follow(controller.signal).catch((err: unknown) => {
       this.#warn(`WorkflowRouter live tail stopped: ${reason(err)}`);
     });
   }
@@ -211,13 +216,15 @@ export class WorkflowRouter {
       kinds: ["event", "command"],
     });
     for await (const event of events) {
+      if (signal.aborted) break;
       this.#route(event);
     }
   }
 
-  // Aborts every live handler, killing the step each one awaits. Records stay,
-  // but a queued trigger is dropped rather than spawned once something frees up.
-  stop(): void {
+  // Stops routing, aborts active workflows and handlers, and awaits their cleanup.
+  // Queued triggers are dropped.
+  stop(): Promise<void> {
+    if (this.#stopping) return this.#stopping;
     this.#controller?.abort();
     this.#controller = undefined;
     this.#pending.clear();
@@ -233,6 +240,11 @@ export class WorkflowRouter {
       }
       map.clear();
     }
+    this.#stopping = (async () => {
+      await this.#following;
+      await Promise.allSettled([...this.#running]);
+    })();
+    return this.#stopping;
   }
 
   /**
@@ -355,6 +367,7 @@ export class WorkflowRouter {
   // A live instance gets its outcomes through the executor's wait, not the bus,
   // so routing only orphans what no handler is left to receive, then spawns.
   #route(event: Envelope): void {
+    if (!this.#controller || this.#controller.signal.aborted) return;
     if (event.position <= this.#position) return;
     this.#position = event.position;
 
@@ -376,10 +389,7 @@ export class WorkflowRouter {
 
   // Spawns now if the workflow is under its cap, otherwise queues the trigger.
   #trigger(def: WorkflowDef, trigger: Envelope): void {
-    if (
-      def.maxConcurrent !== undefined &&
-      (this.#liveCount.get(def.name) ?? 0) >= def.maxConcurrent
-    ) {
+    if ((this.#liveCount.get(def.name) ?? 0) >= (def.maxConcurrent ?? 1)) {
       this.#enqueue(def, trigger);
       return;
     }
@@ -429,9 +439,17 @@ export class WorkflowRouter {
     const lineage = this.#lineage(workflowOrigin(def.name), trigger, record.workflowId);
 
     const run = Promise.resolve()
-      .then(() => def.handler(trigger, ctx))
+      .then(() => {
+        live.controller.signal.throwIfAborted();
+        return def.handler(trigger, ctx);
+      })
       .then(
         async (returned) => {
+          if (live.controller.signal.aborted) {
+            record.status = "abandoned";
+            this.#ended(record);
+            return;
+          }
           const result = isJsonObject(returned) ? returned : undefined;
           this.#finish(record, result);
           await this.#recordEnd(
@@ -446,16 +464,17 @@ export class WorkflowRouter {
           this.#ended(record);
         },
         async (err: unknown) => {
+          if (live.controller.signal.aborted) {
+            record.status = "abandoned";
+            this.#ended(record);
+            return;
+          }
           const why = reason(err);
           this.#fail(record, why);
-          // A shutdown-aborted instance is abandoned, not failed: its durable end
-          // stays unwritten so a restart marks it abandoned rather than failed.
-          if (!live.controller.signal.aborted) {
-            await this.#recordEnd(
-              WorkflowFailed.create({ workflowId: record.workflowId, name: def.name, reason: why }),
-              lineage,
-            );
-          }
+          await this.#recordEnd(
+            WorkflowFailed.create({ workflowId: record.workflowId, name: def.name, reason: why }),
+            lineage,
+          );
           await this.#conclude(workflowOrigin(def.name), trigger, live, why);
           this.#ended(record);
         },
@@ -473,10 +492,7 @@ export class WorkflowRouter {
   // the router has not been stopped in the meantime.
   #dequeue(def: WorkflowDef): void {
     if (this.#controller === undefined) return;
-    if (
-      def.maxConcurrent !== undefined &&
-      (this.#liveCount.get(def.name) ?? 0) >= def.maxConcurrent
-    ) {
+    if ((this.#liveCount.get(def.name) ?? 0) >= (def.maxConcurrent ?? 1)) {
       return;
     }
     const queue = this.#pending.get(def.name);
@@ -493,14 +509,20 @@ export class WorkflowRouter {
     const metadata = this.#lineage(handlerOrigin(def.trigger.name), command);
 
     const run = (this.#queues.get(command.type) ?? Promise.resolve())
-      .then(() => def.handler(command, this.#base(metadata, live)))
+      .then(() => {
+        live.controller.signal.throwIfAborted();
+        return def.handler(command, this.#base(metadata, live));
+      })
       .then(
-        (returned) =>
+        (returned) => {
+          if (live.controller.signal.aborted) return;
           this.#settle(command, {
             status: "done",
             ...(isJsonObject(returned) ? { result: returned } : {}),
-          }),
+          });
+        },
         async (err: unknown) => {
+          if (live.controller.signal.aborted) return;
           const why = reason(err);
           this.#warn(`Handler for "${def.trigger.name}" failed: ${why}`);
           await this.#conclude(metadata.origin, command, live, why);
@@ -531,6 +553,15 @@ export class WorkflowRouter {
     return {
       fold: this.#fold,
       emit: this.#emitter(metadata, live),
+      send: (async (command: PendingCommand, options?: { await?: boolean }) => {
+        live.controller.signal.throwIfAborted();
+        const [envelope] = await this.#log.append(command, metadata);
+        live.appended = true;
+        if (!options?.await) return envelope!;
+        return this.handles(command.type)
+          ? this.awaitCommand(envelope!, live.controller.signal)
+          : { command: envelope!, status: "pending", caused: [] };
+      }) as WorkflowSend,
       tasks: bindTasks(this.#tasks, metadata, () => {
         live.appended = true;
       }),

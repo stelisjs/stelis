@@ -1,0 +1,9 @@
+{
+  "extends": "../stelis/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../stelis/dist/plugins"
+  },
+  "include": ["discord"],
+  "exclude": ["**/tests/**"]
+}

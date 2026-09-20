@@ -52,6 +52,9 @@ function kitchen() {
       events.push(event);
       return event;
     },
+    send: async () => {
+      throw new Error("Unexpected command");
+    },
     execute: worker as Execute,
     tasks: {},
     signal: new AbortController().signal,

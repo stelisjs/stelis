@@ -30,6 +30,7 @@ import {
 } from "../bots/dynamic-bot.js";
 import { validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 import { reason } from "../client/http.js";
+import { mergePlugins, type StelisPlugin } from "./plugin.js";
 
 // The port `stelis start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;
@@ -37,6 +38,7 @@ export const DEFAULT_PORT = 1234;
 // The contract a project's config default-exports. Only `events` and `db` are
 // required; `loadConfig` defaults the rest.
 export interface StelisConfig {
+  plugins?: StelisPlugin[];
   // Defaults to `DEFAULT_PORT`.
   port?: number;
   db: string;
@@ -84,6 +86,7 @@ const portNumber = z
   .max(65535, { error: PORT_RANGE_ERROR });
 
 const configSchema = z.object({
+  plugins: z.array(z.custom<StelisPlugin>()).default([]),
   seedData: z
     .array(
       z.object({
@@ -148,6 +151,11 @@ const configSchema = z.object({
   emitFromUi: z.boolean().default(true),
 });
 
+const pluginSchema = configSchema
+  .omit({ db: true, port: true, emitFromUi: true })
+  .extend({ name: z.string() })
+  .strict();
+
 export interface LoadedConfig {
   config: ResolvedStelisConfig;
   events: EventRegistry;
@@ -177,7 +185,10 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
     throw new ConfigError(configLoadErrorMessage(configPath, cause), { cause });
   }
 
-  const config = module.default;
+  return resolveConfig(module.default, configPath);
+}
+
+export function resolveConfig(config: unknown, configPath: string): LoadedConfig {
   if (config === null || typeof config !== "object") {
     throw new ConfigError(
       `Config at "${configPath}" must have a default export that is a config object ` +
@@ -186,7 +197,10 @@ export async function loadConfig(dir: string): Promise<LoadedConfig> {
   }
 
   assertNoRemovedKeys(config, configPath);
-  const resolved = parseConfig(config, configPath);
+  const parsed = parseConfig(config, configPath);
+  const resolved = inSection("plugins", configPath, () =>
+    mergePlugins(parsed, (plugin) => pluginSchema.parse(plugin)),
+  );
   resolved.dynamicBotTemplates = inSection("dynamicBotTemplates", configPath, () =>
     resolved.dynamicBotTemplates.map((template) => defineDynamicBotTemplate(template)),
   );
