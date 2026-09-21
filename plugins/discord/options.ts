@@ -1,17 +1,35 @@
 import type { REST } from "@discordjs/rest";
+import type { HandlerContext } from "stelisjs";
+import { SettingsChanged } from "./events.js";
 
 export interface DiscordOptions {
   token?: string | (() => string | undefined);
 }
 
-export function discordToken(options: DiscordOptions): string | undefined {
+export async function discordToken(
+  options: DiscordOptions,
+  fold: HandlerContext["fold"],
+): Promise<string | undefined> {
+  const saved = await fold<string | undefined>(
+    (token, event) => (SettingsChanged.is(event) ? event.payload.token : token),
+    undefined,
+    { types: [SettingsChanged] },
+  );
+  if (saved !== undefined) return saved;
   return typeof options.token === "function"
     ? options.token()
     : (options.token ?? process.env.DISCORD_BOT_TOKEN);
 }
 
-export function authenticate(rest: REST, options: DiscordOptions): void {
-  const token = discordToken(options);
-  if (!token?.trim()) throw new Error("Set DISCORD_BOT_TOKEN before using the Discord plugin.");
+export async function authenticate(
+  rest: REST,
+  options: DiscordOptions,
+  fold: HandlerContext["fold"],
+): Promise<void> {
+  const token = await discordToken(options, fold);
+  if (!token?.trim())
+    throw new Error(
+      "Set the bot token in Settings > Plugins > discord or set DISCORD_BOT_TOKEN before using the Discord plugin.",
+    );
   rest.setToken(token);
 }

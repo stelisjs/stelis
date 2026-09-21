@@ -15,6 +15,7 @@ import {
   type PendingCommand,
 } from "stelisjs";
 import { testLog } from "stelisjs/testing";
+import { PluginSettings } from "../../../stelis/src/config/plugin-settings.js";
 import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
 import { createDiscordPlugin, FetchMessages, MessageReceived } from "../config.js";
 
@@ -129,6 +130,19 @@ async function system(
   };
   return { plugin, log, warn, router, received, context };
 }
+
+test("starts the message listener using the latest stored settings event", async () => {
+  const connection = await messageServer();
+  const plugin = createDiscordPlugin({ token: "option-token" });
+  const store = new MemoryStore();
+  const log = new EventLog({ store, registry: buildEventRegistry(plugin.events) });
+  const settings = new PluginSettings([plugin], log);
+  await settings.save("discord", { values: { token: "old-token" } });
+  await settings.save("discord", { values: { token: "stored-token" } });
+  await system(createDiscordPlugin({ token: "option-token" }), store);
+  await connection.ready();
+  expect(connection.packets.find((packet) => packet.op === 2)?.d.token).toBe("stored-token");
+});
 
 test("receives DMs and guild messages automatically, including other bots and itself", async () => {
   const connection = await messageServer();

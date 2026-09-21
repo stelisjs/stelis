@@ -1,9 +1,13 @@
 import type { ResolvedStelisConfig, StelisConfig } from "./config.js";
-import { buildEventRegistry } from "../event-store/event.js";
+import { buildEventRegistry, isEventDef, type EventDef } from "../event-store/event.js";
 import { buildCommandRegistry } from "../event-store/command.js";
+import { z } from "zod";
 
 export type StelisPlugin = Omit<StelisConfig, "db" | "port" | "emitFromUi"> & {
   name: string;
+  description?: string;
+  icon?: string;
+  userSettings?: EventDef<string, z.ZodObject>;
 };
 
 export function definePlugin<const Config extends StelisPlugin>(config: Config): Config {
@@ -11,6 +15,18 @@ export function definePlugin<const Config extends StelisPlugin>(config: Config):
     throw new TypeError(
       `Plugin name "${config.name}" must start with a letter, contain only letters, digits, underscores or hyphens, and cannot be "stelis".`,
     );
+  }
+  if (config.userSettings !== undefined) {
+    if (!isEventDef(config.userSettings) || !(config.userSettings.schema instanceof z.ZodObject)) {
+      throw new TypeError(
+        `Plugin "${config.name}" userSettings must be an event with a Zod object schema.`,
+      );
+    }
+    if (!Object.values(config.events).includes(config.userSettings)) {
+      throw new TypeError(
+        `Plugin "${config.name}" userSettings event must be registered in its events.`,
+      );
+    }
   }
   for (const definitions of [
     buildEventRegistry(config.events),
@@ -29,6 +45,9 @@ export function definePlugin<const Config extends StelisPlugin>(config: Config):
 
 type ResolvedPlugin = Omit<ResolvedStelisConfig, "db" | "port" | "emitFromUi"> & {
   name: string;
+  description?: string;
+  icon?: string;
+  userSettings?: EventDef<string, z.ZodObject>;
 };
 
 export function mergePlugins(

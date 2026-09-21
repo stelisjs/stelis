@@ -155,7 +155,16 @@ export function ChatBotConfigField({
         ) : (
           <input
             id={id}
-            type={kind === "number" ? "number" : "text"}
+            type={
+              kind === "number"
+                ? "number"
+                : schema.writeOnly || schema.format === "password"
+                  ? "password"
+                  : "text"
+            }
+            autoComplete={
+              schema.writeOnly || schema.format === "password" ? "new-password" : undefined
+            }
             value={typeof value === "string" || typeof value === "number" ? value : ""}
             required={required}
             minLength={schema.minLength}

@@ -489,6 +489,10 @@ test("keyboard resizing respects minimum widths and reserves space for messages"
 });
 
 test("opens Chat first and preserves the selected bot and draft through Settings", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ plugins: [] })),
+  );
   const container = await render();
   await click(container.querySelector(".stelis-chat-launcher"));
   const navigation = container.querySelector(".stelis-chat-navigation")!;

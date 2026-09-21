@@ -10,7 +10,7 @@ export function createFetchMessagesWorkflow(api: API, options: DiscordOptions) {
     trigger: FetchMessages,
     async handler({ payload }, context) {
       const { signal } = context;
-      authenticate(api.rest, options);
+      await authenticate(api.rest, options, context.fold);
       const response = await api.channels.getMessages(
         payload.channelId,
         {

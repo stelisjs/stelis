@@ -48,6 +48,7 @@ import { afterResponse } from "./after-response.js";
 import { createStelisMcpEndpoint } from "../mcp/server.js";
 import { runProjectTool, validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 import { reason } from "../client/http.js";
+import type { PluginSettings } from "../config/plugin-settings.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
 // workflow instance and dispatch work.
@@ -285,6 +286,7 @@ export interface TaskLogReads {
 }
 
 export interface StelisServerOptions {
+  pluginSettings?: PluginSettings;
   log: EventLog;
   // The append registry: `config.events` plus Stelis's own system events.
   events: EventRegistry;
@@ -684,6 +686,16 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     if (chats === undefined) throw new HttpError(404, "no_bots", "This server hosts no bots.");
     return chats;
   }
+
+  app.get("/api/plugins", async (_req, res) => {
+    res.json({ plugins: (await options.pluginSettings?.list()) ?? [] });
+  });
+
+  app.post("/api/plugins/:name/settings", async (req, res) => {
+    if (!options.pluginSettings)
+      throw new HttpError(404, "unknown_plugin", "No plugins are configured.");
+    res.json(await options.pluginSettings.save(String(req.params.name), req.body));
+  });
 
   app.get("/api/bots", (_req, res) => {
     res.json({

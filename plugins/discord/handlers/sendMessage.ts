@@ -8,8 +8,8 @@ import { MessageSent } from "../events.js";
 export function createSendMessageHandler(api: API, options: DiscordOptions) {
   return defineHandler({
     trigger: SendMessage,
-    async handler({ payload }, { emit, signal }) {
-      authenticate(api.rest, options);
+    async handler({ payload }, { emit, signal, fold }) {
+      await authenticate(api.rest, options, fold);
       const response = await api.channels.createMessage(
         payload.channelId,
         {

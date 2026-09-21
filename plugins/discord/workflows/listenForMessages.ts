@@ -9,10 +9,10 @@ export function createMessageListenerWorkflow(api: API, options: DiscordOptions)
     name: "discord.listenForMessages",
     trigger: Started,
     async handler(_, context) {
-      const token = discordToken(options);
+      const token = await discordToken(options, context.fold);
       if (!token?.trim()) {
         console.warn(
-          "Discord message listener is disabled. Set DISCORD_BOT_TOKEN to receive messages automatically.",
+          "Discord message listener is disabled. Set the bot token in Settings > Plugins > discord and restart Stelis, or set DISCORD_BOT_TOKEN.",
         );
         return;
       }

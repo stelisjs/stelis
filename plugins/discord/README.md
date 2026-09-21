@@ -1,6 +1,6 @@
 # Discord plugin
 
-`config.ts` contributes two events, three commands, send and import handlers, a fetch workflow,
+`config.ts` contributes three events, three commands, send and import handlers, a fetch workflow,
 and a message-listener workflow to the host app. Definitions live in `handlers/`
 and `workflows/`; `config.ts` assembles them.
 
@@ -14,8 +14,19 @@ export default {
 };
 ```
 
-Set `DISCORD_BOT_TOKEN` in the Stelis server's environment and enable **Message Content
-Intent** in the bot settings in the Discord developer portal.
+Click the Stelis icon, open **Settings > Plugins > discord**, enter the **Bot token**,
+and save. Saving appends `discord.SettingsChanged`, whose Zod schema defines the form.
+Sending and fetching messages read the latest settings event for each operation. The
+message listener reads it when starting; restart Stelis to connect or reconnect the
+listener after changing the token. Enable **Message Content Intent** in the bot settings
+in the Discord developer portal.
+
+The token is masked in the form and omitted from settings API responses. Leave the field
+blank when editing to retain the saved token in the next settings event. The token is part
+of the stored `discord.SettingsChanged` payload and is accessible through the event log.
+A saved token takes precedence over `createDiscordPlugin({ token })` and the
+`DISCORD_BOT_TOKEN` environment variable. Without a settings event, those sources remain
+available.
 When `stelis start` runs, `stelis.Started` triggers `discord.listenForMessages`.
 The workflow records incoming DMs and server messages as `discord.MessageReceived`.
 Messages from bots, including the connected bot itself, are included. The bot must be installed in the server and have access to
@@ -24,7 +35,7 @@ the channel. See Discord's [intents documentation](https://docs.discord.com/deve
 Loading `config.ts` alone never connects. Without a token, startup warns and leaves
 the listener disabled. With invalid credentials or disallowed intents, connection
 failure marks the listener workflow as failed and releases its resources; Stelis stays
-running. The token is never part of a command payload or event. For another token source, use
+running. Message commands and message events do not include the token. For another token source, use
 `createDiscordPlugin({ token: () => process.env.MY_DISCORD_TOKEN })` instead of the default export.
 
 The bot needs access to the channel, `SEND_MESSAGES` to send, and `READ_MESSAGE_HISTORY`

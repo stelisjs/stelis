@@ -39,6 +39,7 @@ import { DynamicBotRegistry } from "../bots/dynamic-bot-registry.js";
 import { seedProject } from "./seed.js";
 import { CliError } from "./shared.js";
 import { reason } from "../client/http.js";
+import { PluginSettings } from "../config/plugin-settings.js";
 
 // A started system and the one call that takes it down.
 export interface RunningStelis {
@@ -97,6 +98,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       });
     }
     const log = new EventLog({ store, registry: events, commands });
+    const pluginSettings = new PluginSettings(config.plugins, log);
 
     const taskBoard = new TaskBoard({ log, warn });
     await taskBoard.start();
@@ -234,6 +236,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     });
 
     const server = createStelisServer({
+      pluginSettings,
       log,
       events,
       commands,

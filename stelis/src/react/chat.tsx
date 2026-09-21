@@ -6,6 +6,11 @@ import { ChatActivity } from "./chat-activity.js";
 import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
+import {
+  ChatPluginSettings,
+  pluginSettingsLabels,
+  type PluginSettingsLabels,
+} from "./chat-plugin-settings.js";
 import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
 import { reason } from "../client/http.js";
 
@@ -17,7 +22,7 @@ export interface ChatEntry {
   status?: "failed";
 }
 
-export interface ChatLabels {
+export interface ChatLabels extends PluginSettingsLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -127,6 +132,7 @@ export interface ChatLabels {
 const defaultLabels: ChatLabels = {
   chat: "Chat",
   settings: "Settings",
+  ...pluginSettingsLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
   editBot: "Edit bot",
@@ -535,6 +541,7 @@ export function Chat(props: ChatProps) {
                 ×
               </button>
             </header>
+            <ChatPluginSettings labels={labels} />
           </section>
         ) : null}
       </dialog>

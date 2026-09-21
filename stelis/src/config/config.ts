@@ -121,7 +121,12 @@ const configSchema = z.object({
 
 const pluginSchema = configSchema
   .omit({ db: true, port: true, emitFromUi: true })
-  .extend({ name: z.string() })
+  .extend({
+    name: z.string(),
+    description: z.string().optional(),
+    icon: z.string().min(1).optional(),
+    userSettings: z.custom<NonNullable<StelisPlugin["userSettings"]>>().optional(),
+  })
   .strict();
 
 export interface LoadedConfig {

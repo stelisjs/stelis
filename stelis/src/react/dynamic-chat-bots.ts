@@ -18,6 +18,8 @@ import { defaultBotAvatar } from "../bots/bot-avatars.js";
 import { botAvatarUrl } from "./chat-bot-avatars.js";
 
 export interface BotConfigSchema {
+  writeOnly?: boolean;
+  format?: string;
   type?: string | string[];
   title?: string;
   description?: string;

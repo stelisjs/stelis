@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { PluginSettings } from "../../../stelis/src/config/plugin-settings.js";
 import { testLog } from "stelisjs/testing";
 import type { Envelope, PendingCommand, WorkflowContext } from "stelisjs";
 import {
@@ -69,6 +70,39 @@ afterEach(async () => {
 });
 
 describe("Discord plugin", () => {
+  test("reads the latest settings event for each send and after reconstructing the plugin", async () => {
+    const { fetch, log: envelope, events, context } = setup();
+    vi.stubEnv("DISCORD_BOT_TOKEN", "environment-token");
+    const plugin = createDiscordPlugin({ token: "option-token" });
+    const log = new EventLog({
+      store: new MemoryStore(),
+      registry: buildEventRegistry(plugin.events),
+    });
+    const settings = new PluginSettings([plugin], log);
+    context.fold = async (reducer, initial) => {
+      let state = initial;
+      for await (const event of log.read()) state = reducer(state, event);
+      return state;
+    };
+    fetch.mockImplementation(async () => Response.json(message("100", true)));
+    const send = (current = plugin) =>
+      current.handlers[0].handler(
+        envelope(SendMessage.create({ channelId: "42", content: "hello" })),
+        context,
+      );
+    await settings.save("discord", { values: { token: " saved-token " } });
+    await send();
+    await settings.save("discord", { values: { token: "replacement" } });
+    await send();
+    await send(createDiscordPlugin({ token: "option-token" }));
+    expect(fetch.mock.calls.map((call) => call[1]?.headers)).toMatchObject([
+      { Authorization: "Bot saved-token" },
+      { Authorization: "Bot replacement" },
+      { Authorization: "Bot replacement" },
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/saved-token|replacement/);
+  });
+
   test("routes merged commands and host reactions through the live log without duplicate imports", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json([message()]));
     vi.stubGlobal("fetch", fetch);

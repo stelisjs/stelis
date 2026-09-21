@@ -252,6 +252,54 @@ not rewritten. Give them a plugin prefix too when they need to be unique.
 Relative paths still resolve from the host project. For plugin-local files, build
 absolute paths with `fileURLToPath(new URL("./file.ts", import.meta.url))`.
 
+A plugin declares its settings event with `userSettings`. The event's Zod object schema
+defines the settings form, and each save appends that event to the event store.
+Register the same event in the plugin's `events`:
+
+```ts
+const SettingsChanged = event(
+  "notifications.SettingsChanged",
+  z.object({
+    token: z.string().trim().min(1).meta({ title: "Bot token", writeOnly: true }),
+    enabled: z.boolean().default(true),
+  }),
+);
+
+export default definePlugin({
+  name: "notifications",
+  description: "Send notifications to your team",
+  icon: "https://example.com/notifications.svg",
+  events: { SettingsChanged },
+  userSettings: SettingsChanged,
+});
+```
+
+Handlers and workflows read settings through their context's `fold`:
+
+```ts
+const settings = await context.fold<z.infer<typeof SettingsChanged.schema> | undefined>(
+  (current, event) => (SettingsChanged.is(event) ? event.payload : current),
+  undefined,
+  { types: [SettingsChanged] },
+);
+```
+
+The latest settings event supplies the saved values, including after a restart. Events
+appended by other participants are read the same way. Each save records a full settings
+payload; plugin code can also react to that event with a handler or workflow.
+
+Optional `description` and `icon` fields appear in the Plugins list. `icon` is an image
+URL or data URL; a missing or unavailable icon falls back to the plugin's initial.
+
+Click the Stelis icon and open **Settings**, then select a plugin from the **Plugins** list. The form
+uses schema titles, descriptions, defaults, required fields, enums, and number constraints.
+Objects and other complex fields use JSON inputs. The server validates each save with the
+original Zod schema, including refinements. Mark secret fields with `.meta({ writeOnly: true })`
+or `.meta({ format: "password" })` to mask string inputs and omit stored values from settings
+API responses. Leave a saved secret blank to retain it in the next settings event.
+Secret metadata does not redact the stored event or generic event-log access.
+Nested plugins appear in the same settings list.
+
 Long-running listeners are workflows triggered by `Started` (imported from `stelisjs`).
 Stelis appends `stelis.Started` on every boot after Participants are ready; replaying
 previous startup events does not trigger workflows. A listener waits on `context.signal`
@@ -261,8 +309,9 @@ shutdown waits for them. Interrupted instances are abandoned, without success or
 
 The bundled [Discord plugin](plugins/discord/README.md) sends channel messages and
 receives DMs and server messages through the `discord.listenForMessages` workflow. The cookbook includes it
-in its `plugins` array. Set `DISCORD_BOT_TOKEN` and enable Message Content Intent in
-Discord's developer portal to start receiving messages.
+in its `plugins` array. Save the bot token in **Settings > Plugins > discord** and restart
+Stelis, or set `DISCORD_BOT_TOKEN`. Enable Message Content Intent in Discord's developer portal
+to receive message content.
 
 ### The event registry
 

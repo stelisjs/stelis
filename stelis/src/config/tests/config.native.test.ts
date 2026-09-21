@@ -51,7 +51,12 @@ describe("loadConfig under native Node", () => {
     );
     expect(JSON.parse(output)).toEqual({
       db: "postgres://localhost/stelis",
-      events: ["MessageReceived", "discord.MessageReceived", "discord.MessageSent"],
+      events: [
+        "MessageReceived",
+        "discord.MessageReceived",
+        "discord.MessageSent",
+        "discord.SettingsChanged",
+      ],
     });
   });
 
