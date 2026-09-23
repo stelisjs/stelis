@@ -98,7 +98,6 @@ export interface ChatLabels extends PluginSettingsLabels {
   running: string;
   waiting: string;
   awaitingReply: string;
-  replyPrompt: string;
   queued: string;
   interrupt: string;
   exited: string;
@@ -212,7 +211,6 @@ const defaultLabels: ChatLabels = {
   attachSession: "Attach to session",
   reopenSession: "Reopen session",
   awaitingReply: "Waiting for your reply",
-  replyPrompt: "Reply below to continue.",
   queued: "queued until the bot finishes",
   interrupt: "interrupt",
   sessionRunning: "session running",
@@ -618,6 +616,10 @@ function BotChat({
   );
   const workingTaskId = terminalTaskId ?? runningTaskId;
   const sessions = useChatSessions(chatId);
+  const workingCommand =
+    workingTaskId === undefined
+      ? undefined
+      : sessions.get(workingTaskId)?.command?.replace(/\s+/g, " ").trim() || undefined;
   const [watching, setWatching] = useState<string>();
   const runs = useRuns(
     visible &&
@@ -854,14 +856,15 @@ function BotChat({
                   {workingTaskId !== undefined ? (
                     <button
                       type="button"
-                      className="stelis-chat-session-button"
+                      className={`stelis-chat-session-button${workingCommand ? " with-command" : ""}`}
                       aria-label={labels.watchSession}
-                      title={labels.watchSession}
+                      title={workingCommand ?? labels.watchSession}
                       aria-haspopup="dialog"
                       disabled={!live(workingTaskId)}
                       onClick={() => setWatching(workingTaskId)}
                     >
                       <TerminalIcon />
+                      {workingCommand ? <code>{workingCommand}</code> : null}
                     </button>
                   ) : null}
                 </div>
@@ -872,10 +875,6 @@ function BotChat({
               <p className="stelis-chat-error" role="alert">
                 {sendError ?? error}
               </p>
-            ) : null}
-
-            {awaitingReply ? (
-              <p className="stelis-chat-reply-prompt">{labels.replyPrompt}</p>
             ) : null}
 
             <form
