@@ -44,7 +44,14 @@ const demo = {
     type: "object",
     required: ["token"],
     properties: {
-      token: { type: "string", title: "Bot token", minLength: 1, writeOnly: true },
+      token: {
+        type: "string",
+        title: "Bot token",
+        minLength: 1,
+        writeOnly: true,
+        description:
+          "Token from the Bot page in the [Discord developer portal](https://discord.com/developers/applications)",
+      },
       count: { type: "integer", default: 3, minimum: 1 },
       enabled: { type: "boolean", default: true },
       mode: { type: "string", enum: ["one", "two"], default: "one" },
@@ -85,6 +92,11 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
   await openPlugins();
   await click(document.querySelector(".stelis-chat-plugin-row"));
   expect(input("Bot token")?.getAttribute("type")).toBe("password");
+  const help = document.getElementById(input("Bot token")!.getAttribute("aria-describedby")!);
+  expect(help?.textContent).toBe("Token from the Bot page in the Discord developer portal");
+  expect(help?.querySelector("a")?.getAttribute("href")).toBe(
+    "https://discord.com/developers/applications",
+  );
   expect((input("Count") as HTMLInputElement).value).toBe("3");
   expect((input("Enabled") as HTMLInputElement).checked).toBe(true);
   expect(document.querySelector("textarea")?.value).toContain('"suffix"');

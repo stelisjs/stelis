@@ -242,7 +242,7 @@ function PluginForm({
                     ...schema,
                     description: [schema.description, labels.pluginSecretSaved]
                       .filter(Boolean)
-                      .join(" "),
+                      .join("\n\n"),
                   }
                 : schema
             }

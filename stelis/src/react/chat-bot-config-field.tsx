@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { ChatBotSelect } from "./chat-bot-select.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
 
@@ -190,7 +190,11 @@ export function ChatBotConfigField({
   return (
     <div className="stelis-chat-config-field">
       {control}
-      {schema.description && <p id={`${id}-help`}>{schema.description}</p>}
+      {schema.description && (
+        <p id={`${id}-help`} className="stelis-chat-config-help">
+          {descriptionLinks(schema.description)}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} className="stelis-chat-config-error">
           {error}
@@ -198,6 +202,23 @@ export function ChatBotConfigField({
       )}
     </div>
   );
+}
+
+// Support inline HTTP(S) links without interpreting HTML or other URL schemes.
+function descriptionLinks(description: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let offset = 0;
+  for (const match of description.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
+    parts.push(description.slice(offset, match.index));
+    parts.push(
+      <a key={match.index} href={match[2]} target="_blank" rel="noopener noreferrer">
+        {match[1]}
+      </a>,
+    );
+    offset = match.index + match[0].length;
+  }
+  parts.push(description.slice(offset));
+  return parts;
 }
 
 export function parseConfigFields(

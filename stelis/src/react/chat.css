@@ -946,6 +946,13 @@
   font-size: 12px;
   font-weight: 400;
 }
+.stelis-chat-config-help {
+  white-space: pre-line;
+}
+.stelis-chat-config-field > p a {
+  color: var(--stelis-chat-accent);
+}
+
 .stelis-chat-bot-identity > input,
 .stelis-chat-config-field > input:not(.stelis-chat-config-toggle),
 .stelis-chat-config-field > textarea {
