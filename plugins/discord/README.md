@@ -17,8 +17,9 @@ export default {
 Click the Stelis icon, open **Settings > Plugins > discord**, enter the **Bot token**,
 and save. Saving appends `discord.SettingsChanged`, whose Zod schema defines the form.
 Sending and fetching messages read the latest settings event for each operation. The
-message listener reads it when starting; restart Stelis to connect or reconnect the
-listener after changing the token. Enable **Message Content Intent** in the bot settings
+message listener starts on `stelis.Started` and `discord.SettingsChanged`. Saving
+settings closes the previous connection and reconnects with the latest token, without
+restarting Stelis. Changes during cleanup use only the latest settings. Enable **Message Content Intent** in the bot settings
 in the Discord developer portal.
 
 The token is masked in the form and omitted from settings API responses. Leave the field
@@ -33,7 +34,7 @@ Messages from bots, including the connected bot itself, are included. The bot mu
 the channel. See Discord's [intents documentation](https://docs.discord.com/developers/events/gateway#gateway-intents).
 
 Loading `config.ts` alone never connects. Without a token, startup warns and leaves
-the listener disabled. With invalid credentials or disallowed intents, connection
+the listener disabled until a token is saved in Settings. With invalid credentials or disallowed intents, connection
 failure marks the listener workflow as failed and releases its resources; Stelis stays
 running. Message commands and message events do not include the token. For another token source, use
 `createDiscordPlugin({ token: () => process.env.MY_DISCORD_TOKEN })` instead of the default export.

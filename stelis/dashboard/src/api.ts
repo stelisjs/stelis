@@ -25,16 +25,17 @@ export interface SessionHealth {
 
 export interface WorkflowDefinition {
   name: string;
-  trigger:
+  triggers: (
     | { kind: "cron"; expression: string; nextAt?: number }
-    | { kind: "event" | "command"; name: string };
-  maxConcurrent: number | null;
+    | { kind: "event" | "command"; name: string }
+  )[];
+  concurrency: { limit: number | null; onOverlap: "queue" | "restart" | "ignore" };
 }
 
 export interface WorkflowInstance {
   workflowId: string;
   name: string;
-  status: "running" | "queued" | "done" | "failed" | "abandoned";
+  status: "running" | "queued" | "done" | "failed" | "cancelled" | "abandoned";
   stepsCompleted: number;
   error?: string;
 }

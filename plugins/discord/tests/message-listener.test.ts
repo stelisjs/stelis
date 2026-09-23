@@ -144,6 +144,47 @@ test("starts the message listener using the latest stored settings event", async
   expect(connection.packets.find((packet) => packet.op === 2)?.d.token).toBe("stored-token");
 });
 
+test("saving settings closes the old connection and listens with the new token", async () => {
+  const connection = await messageServer();
+  const sweepers = [
+    vi.spyOn(REST.prototype, "clearHashSweeper"),
+    vi.spyOn(REST.prototype, "clearHandlerSweeper"),
+  ];
+  const { plugin, log, router, received } = await system();
+  await connection.ready();
+  const oldSocket = connection.sockets[0];
+  const closedBeforeReplacement: boolean[] = [];
+  oldSocket.on("close", () => closedBeforeReplacement.push(connection.sockets.length === 1));
+  await new PluginSettings([plugin], log).save("discord", {
+    values: { token: "replacement-token" },
+  });
+  await vi.waitFor(() => expect(connection.packets.filter((p) => p.op === 2)).toHaveLength(2));
+  expect(connection.packets.filter((p) => p.op === 2).map((p) => p.d.token)).toEqual([
+    "test-token",
+    "replacement-token",
+  ]);
+  expect(oldSocket.readyState).toBe(3);
+  expect(closedBeforeReplacement).toEqual([true]);
+  expect(router.snapshot().filter((i) => i.status === "running")).toHaveLength(1);
+  expect(router.snapshot().filter((i) => i.status === "cancelled")).toHaveLength(1);
+  for (const sweeper of sweepers) expect(sweeper).not.toHaveBeenCalled();
+  connection.dispatch("MESSAGE_CREATE", message("103"));
+  await vi.waitFor(async () => expect(await received()).toHaveLength(1));
+});
+
+test("saving the first token enables a listener that started without credentials", async () => {
+  vi.stubEnv("DISCORD_BOT_TOKEN", "");
+  const connection = await messageServer();
+  const { plugin, log, router, received } = await system(createDiscordPlugin());
+  await vi.waitFor(() => expect(router.snapshot()[0]?.status).toBe("done"));
+  expect(connection.sockets).toHaveLength(0);
+  await new PluginSettings([plugin], log).save("discord", { values: { token: "first-token" } });
+  await connection.ready();
+  expect(connection.packets.find((p) => p.op === 2)?.d.token).toBe("first-token");
+  connection.dispatch("MESSAGE_CREATE", message());
+  await vi.waitFor(async () => expect(await received()).toHaveLength(1));
+});
+
 test("receives DMs and guild messages automatically, including other bots and itself", async () => {
   const connection = await messageServer();
   const { received } = await system();

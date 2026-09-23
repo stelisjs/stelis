@@ -132,8 +132,6 @@ export async function listenForMessages(
       await Promise.all(shards.map((shard) => shard.destroy()));
     } finally {
       await pending;
-      rest.clearHashSweeper();
-      rest.clearHandlerSweeper();
       signal.removeEventListener("abort", onAbort);
     }
   }

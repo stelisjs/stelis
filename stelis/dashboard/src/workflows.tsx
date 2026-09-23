@@ -29,8 +29,8 @@ export function Workflows({
   );
   type Row = {
     name: string;
-    trigger?: WorkflowDefinition["trigger"];
-    maxConcurrent?: number | null;
+    triggers?: WorkflowDefinition["triggers"];
+    concurrency?: WorkflowDefinition["concurrency"];
   };
   const columns = useMemo<ColumnDef<Row>[]>(
     () => [
@@ -38,35 +38,43 @@ export function Workflows({
       {
         id: "trigger",
         header: "trigger",
-        accessorFn: ({ trigger }) =>
-          !trigger
-            ? "not in config"
-            : trigger.kind === "cron"
-              ? `cron(${trigger.expression})`
-              : trigger.name,
+        accessorFn: ({ triggers }) =>
+          triggers
+            ? triggers
+                .map((trigger) =>
+                  trigger.kind === "cron" ? `cron(${trigger.expression})` : trigger.name,
+                )
+                .join(", ")
+            : "not in config",
       },
       {
         id: "next",
         header: "next",
-        accessorFn: ({ trigger }) =>
-          trigger?.kind === "cron" && trigger.nextAt !== undefined
-            ? new Date(trigger.nextAt).toLocaleString()
-            : "—",
+        accessorFn: ({ triggers }) => {
+          const times = (triggers ?? []).flatMap((trigger) =>
+            trigger.kind === "cron" && trigger.nextAt !== undefined ? [trigger.nextAt] : [],
+          );
+          return times.length ? new Date(Math.min(...times)).toLocaleString() : "—";
+        },
       },
       {
         id: "concurrency",
         header: "concurrency",
-        accessorFn: ({ maxConcurrent }) =>
-          maxConcurrent === null ? "unlimited" : (maxConcurrent ?? "—"),
+        accessorFn: ({ concurrency }) =>
+          concurrency
+            ? `${concurrency.limit === null ? "unlimited" : concurrency.limit} · ${concurrency.onOverlap}`
+            : "—",
       },
-      ...(["running", "queued", "done", "failed", "abandoned"] as const).map((status) => ({
-        id: status,
-        header: status,
-        accessorFn: ({ name }: Row) =>
-          workflows.filter((instance) => instance.name === name && instance.status === status)
-            .length,
-        meta: { className: "count" },
-      })),
+      ...(["running", "queued", "done", "failed", "cancelled", "abandoned"] as const).map(
+        (status) => ({
+          id: status,
+          header: status,
+          accessorFn: ({ name }: Row) =>
+            workflows.filter((instance) => instance.name === name && instance.status === status)
+              .length,
+          meta: { className: "count" },
+        }),
+      ),
     ],
     [workflows],
   );

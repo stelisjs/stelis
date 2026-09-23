@@ -254,7 +254,7 @@ test(
     expect(scheduled.definitions).toContainEqual({
       name: "tick",
       trigger: { kind: "cron", expression: "* * * * *", nextAt: expect.any(Number) },
-      maxConcurrent: 1,
+      concurrency: { limit: 1 },
     });
 
     // Scaffolding again, over a project that is now anything but empty.

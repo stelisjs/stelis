@@ -91,7 +91,8 @@ nav {
   background: color-mix(in srgb, red 25%, transparent);
 }
 
-.flag.abandoned {
+.flag.abandoned,
+.flag.cancelled {
   background: color-mix(in srgb, orange 30%, transparent);
 }
 

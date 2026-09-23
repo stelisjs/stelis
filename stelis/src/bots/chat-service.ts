@@ -14,7 +14,14 @@ import type { TaskState } from "../tasks/task-fold.js";
 import type { WorkflowInstance } from "../tasks/workflow-router.js";
 import { ChatMessageReceived, ChatMessageSent, ChatOpened } from "../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
-import { botOrigin, parseToolInput, type BotDef, type BotTool, type ChatMessage } from "./bot.js";
+import {
+  botOrigin,
+  parseToolInput,
+  toolCommand,
+  type BotDef,
+  type BotTool,
+  type ChatMessage,
+} from "./bot.js";
 import type { ChatBoard, ChatState } from "./chat-board.js";
 import { readChatHistory, type ChatHistoryOptions, type ChatHistoryPage } from "./chat-history.js";
 import type { NextMessageOptions, RunningSession } from "./bot-session-host.js";
@@ -406,7 +413,7 @@ export class ChatService {
     const [command] = await this.#log.append(
       {
         kind: "command",
-        type: (isCommandDef(tool) ? tool : tool.trigger).name,
+        type: toolCommand(tool).name,
         payload: input,
       },
       {

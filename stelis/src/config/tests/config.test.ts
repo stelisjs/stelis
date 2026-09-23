@@ -3,6 +3,9 @@ import { dirname, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { event } from "../../event-store/event.js";
+import { assertOneHandlerPerCommand } from "../config.js";
+import { buildCommandRegistry, command } from "../../event-store/command.js";
+import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
 import { task } from "../../tasks/task.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../index.js";
 
@@ -102,7 +105,7 @@ describe("loadConfig", () => {
 
   test("rejects a bot tool whose workflow is triggered by an event", async () => {
     await expect(loadConfig(fixture("bot-tool-event-trigger"))).rejects.toThrow(
-      /tool "onTick", whose trigger "Ticked" is not a command/,
+      /tool "onTick".*exactly one command trigger/,
     );
   });
 
@@ -133,6 +136,14 @@ describe("loadConfig", () => {
   test("rejects two workflows sharing a name", async () => {
     await expect(loadConfig(fixture("duplicate-workflow"))).rejects.toThrow(
       /Workflow "issueFlow" .* is defined twice/,
+    );
+  });
+
+  test("reports an invalid workflow as a config error", async () => {
+    const loading = loadConfig(fixture("invalid-workflow"));
+    await expect(loading).rejects.toThrow(ConfigError);
+    await expect(loading).rejects.toThrow(
+      /Invalid "workflows" in config at ".*config\.ts": Workflow "unscheduled" needs at least one trigger/,
     );
   });
 
@@ -268,4 +279,31 @@ describe("loadConfig", () => {
       /stelis\.workflow\.step.*reserved|reserved.*stelis\.workflow\.step/,
     );
   });
+});
+
+test("command ownership checks every trigger in a workflow", () => {
+  const First = command("First", z.object({}));
+  const Second = command("Second", z.object({}));
+  const Changed = event("Changed", z.object({}));
+  const workflow = defineWorkflow({
+    name: "both",
+    trigger: [Changed, First, Second],
+    async handler() {},
+  });
+  const commands = buildCommandRegistry({ First, Second });
+  expect(() =>
+    assertOneHandlerPerCommand({ workflows: [workflow], handlers: [] }, commands),
+  ).not.toThrow();
+  expect(() =>
+    assertOneHandlerPerCommand(
+      { workflows: [workflow], handlers: [defineHandler({ trigger: Second, async handler() {} })] },
+      commands,
+    ),
+  ).toThrow(/Second.*two handlers/);
+  expect(() =>
+    assertOneHandlerPerCommand(
+      { workflows: [workflow], handlers: [] },
+      buildCommandRegistry({ First }),
+    ),
+  ).toThrow(/Second.*not in/);
 });

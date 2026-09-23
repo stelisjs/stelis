@@ -28,7 +28,7 @@ bots             notes
    trigger. The handler sends `RequestTick`, and `handlers/tickOnRequest.ts` numbers
    and emits a `Tick` from the log's history. The UI's Tick button sends the same
    command. Remove `tick` from `config.workflows` to drive the loop from the button alone.
-2. Each `Tick` spawns a `noteOnTick` workflow instance, `maxConcurrent: 1` so a second
+2. Each `Tick` spawns a `noteOnTick` workflow instance, `concurrency: { limit: 1 }` so a second
    tick never spawns a second agent while the last one is still writing. Its one
    `execute` step runs `claude --model sonnet --session-id <task-id> '<the step's prompt>'
 --mcp-config .mcp.json --strict-mcp-config --allowedTools
@@ -136,7 +136,7 @@ without it.
 - `handlers/tickOnRequest.ts`: `fold` reads the server's own log, narrowed to `Tick`, so
   the next number is decided where the log is rather than in a browser. A throw before
   the `emit` would answer the command with `stelis.CommandRejected`.
-- `workflows/noteOnTick.ts`: `maxConcurrent: 1` caps the instances in flight, so a tick
+- `workflows/noteOnTick.ts`: `concurrency: { limit: 1 }` caps the instances in flight, so a tick
   landing mid-note queues instead of spawning a second agent. `execute`'s `result` shape
   types the await, so `noted.line` is a string the completion gate already validated.
 - `workflows/summarizeNotes.ts`: `execute`'s `result` shape types the await, so

@@ -137,3 +137,17 @@ test("rejects duplicate, reserved, invalid and non-object project tool contracts
   );
   expect(() => validateMcpTools([command("Scalar", z.string())])).toThrow(/object input/);
 });
+
+test("workflow tools accept a single command array and reject ambiguous triggers", () => {
+  expect(() =>
+    validateMcpTools([defineWorkflow({ name: "single", trigger: [Work], async handler() {} })]),
+  ).not.toThrow();
+  for (const trigger of [
+    [Work, Save],
+    [Work, Saved],
+  ]) {
+    expect(() =>
+      validateMcpTools([defineWorkflow({ name: "multiple", trigger, async handler() {} })]),
+    ).toThrow(/command triggers/);
+  }
+});

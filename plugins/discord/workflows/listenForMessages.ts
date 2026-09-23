@@ -1,18 +1,20 @@
 import { defineWorkflow, Started } from "stelisjs";
 import type { API } from "@discordjs/core";
 import { discordToken, type DiscordOptions } from "../options.js";
+import { SettingsChanged } from "../events.js";
 import { ImportMessage } from "../commands.js";
 import { listenForMessages } from "../message-listener.js";
 
 export function createMessageListenerWorkflow(api: API, options: DiscordOptions) {
   return defineWorkflow({
     name: "discord.listenForMessages",
-    trigger: Started,
+    trigger: [Started, SettingsChanged],
+    concurrency: { limit: 1, onOverlap: "restart" },
     async handler(_, context) {
       const token = await discordToken(options, context.fold);
       if (!token?.trim()) {
         console.warn(
-          "Discord message listener is disabled. Set the bot token in Settings > Plugins > discord and restart Stelis, or set DISCORD_BOT_TOKEN.",
+          "Discord message listener is disabled. Set the bot token in Settings > Plugins > discord, or set DISCORD_BOT_TOKEN.",
         );
         return;
       }

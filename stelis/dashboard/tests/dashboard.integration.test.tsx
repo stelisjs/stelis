@@ -356,15 +356,21 @@ test("the tasks tab counts each declared task's runs and links into them", async
   expect(find(node, `run-row-${claimed}`)).not.toBeNull();
 });
 
-test("the workflows tab lists scheduled workflows before their first tick", async () => {
+test("the workflows tab lists multiple triggers and the overlap policy before their first tick", async () => {
   await startStelis([
-    defineWorkflow({ name: "groom", trigger: cron("*/5 * * * *"), async handler() {} }),
+    defineWorkflow({
+      name: "groom",
+      trigger: [Rebased, cron("*/5 * * * *")],
+      concurrency: { limit: 1, onOverlap: "restart" },
+      async handler() {},
+    }),
   ]);
   const node = await openDashboard();
   expect(find(node, "tab-schedules")).toBeNull();
   await show(node, "workflows");
   await waitFor(() => find(node, "workflow-groom") !== null);
-  expect(text(node, "workflow-groom")).toContain("cron(*/5 * * * *)");
+  expect(text(node, "workflow-groom")).toContain("Rebased, cron(*/5 * * * *)");
+  expect(text(node, "workflow-groom")).toContain("1 · restart");
   await log.append(
     CronTriggered.create({
       workflow: "groom",

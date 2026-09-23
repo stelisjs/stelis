@@ -1,6 +1,6 @@
 import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import type { BotTool as McpTool } from "../bots/bot.js";
-import { parseToolInput } from "../bots/bot.js";
+import { isToolWorkflow, parseToolInput, toolCommand } from "../bots/bot.js";
 import type { BotToolResult, ChatWorkflows } from "../bots/chat-service.js";
 import { isCommandDef } from "../event-store/command.js";
 import type { AppendOptions, EventLog } from "../event-store/event-log.js";
@@ -17,7 +17,7 @@ export interface StelisMcpConfig {
 export function validateMcpTools(tools: readonly McpTool[]): void {
   const names = new Set<string>();
   for (const tool of tools) {
-    if (!tool || (!isCommandDef(tool) && !isCommandDef(tool.trigger))) {
+    if (!tool || (!isCommandDef(tool) && !isToolWorkflow(tool))) {
       throw new TypeError("MCP tools must be commands or workflows with command triggers.");
     }
     if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(tool.name) || tool.name.startsWith("stelis_")) {
@@ -28,7 +28,7 @@ export function validateMcpTools(tools: readonly McpTool[]): void {
     if (names.has(tool.name))
       throw new TypeError(`MCP tool name "${tool.name}" is declared twice.`);
     names.add(tool.name);
-    const { schema } = inspectInputSchema((isCommandDef(tool) ? tool : tool.trigger).schema);
+    const { schema } = inspectInputSchema(toolCommand(tool).schema);
     if (schema.type !== undefined && schema.type !== "object") {
       throw new TypeError(`MCP tool "${tool.name}" must accept an object input.`);
     }
@@ -36,7 +36,7 @@ export function validateMcpTools(tools: readonly McpTool[]): void {
 }
 
 export function mcpToolInput(tool: McpTool): StandardSchemaWithJSON {
-  const command = isCommandDef(tool) ? tool : tool.trigger;
+  const command = toolCommand(tool);
   const { schema } = inspectInputSchema(command.schema);
   return {
     "~standard": {
@@ -61,7 +61,7 @@ export async function runProjectTool(
   const parsed = parseToolInput(tool, input);
   if (!parsed.success) throw new ToolInputError(tool.name, parsed.issues);
   const [command] = await log.append(
-    { kind: "command", type: (isCommandDef(tool) ? tool : tool.trigger).name, payload: input },
+    { kind: "command", type: toolCommand(tool).name, payload: input },
     metadata,
   );
   const controller = new AbortController();

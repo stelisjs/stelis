@@ -12,6 +12,7 @@ import {
   UnknownTool,
   UnknownWorkflow,
 } from "../tasks/errors.js";
+import { toolCommand } from "../bots/bot.js";
 import type { ChatService, BotToolResult } from "../bots/chat-service.js";
 import { isCommandDef } from "../event-store/command.js";
 import { mcpToolInput, type McpTool, type StelisMcpConfig } from "./project-tools.js";
@@ -213,7 +214,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       : requireChats(options.chats).toolsForChat(options.session.chatId);
   for (const tool of options.mcp?.tools ?? []) {
     if (allowed !== undefined && !allowed.includes(tool)) continue;
-    const command = isCommandDef(tool) ? tool : tool.trigger;
+    const command = toolCommand(tool);
     server.registerTool(
       tool.name,
       {

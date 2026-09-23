@@ -107,7 +107,7 @@ test("two workflows sharing a schedule each run exactly once", async () => {
   expect(b).toHaveBeenCalledTimes(1);
 });
 
-test("scheduled instances queue behind maxConcurrent and stop aborts active handlers", async () => {
+test("scheduled instances queue behind concurrency.limit and stop aborts active handlers", async () => {
   const releases: (() => void)[] = [];
   const handler = vi.fn(async (_: Envelope, { signal }: Parameters<WorkflowDef["handler"]>[1]) => {
     await new Promise<void>((resolve) => {
@@ -182,4 +182,30 @@ test("shutdown waits for an in-flight tick append and never starts its handler",
   await stopping;
   expect(handler).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a workflow can mix events and multiple schedules without duplicate routing", async () => {
+  const handler = vi.fn(async () => {});
+  await start([
+    defineWorkflow({
+      name: "mixed",
+      trigger: [Noted, cron("* * * * *"), cron("*/2 * * * *")],
+      handler,
+    }),
+  ]);
+  expect(router.definitions()[0].triggers).toEqual([
+    { kind: "event", name: "Noted" },
+    { kind: "cron", expression: "* * * * *", nextAt: new Date(2026, 0, 1, 12, 1).getTime() },
+    { kind: "cron", expression: "*/2 * * * *", nextAt: new Date(2026, 0, 1, 12, 2).getTime() },
+  ]);
+  await log.append(Noted.create({ value: "manual" }), { origin: "test" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(handler).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(handler).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(handler).toHaveBeenCalledTimes(4);
+  await router.stop();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(handler).toHaveBeenCalledTimes(4);
 });

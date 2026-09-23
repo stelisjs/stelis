@@ -214,7 +214,7 @@ describe("Discord plugin", () => {
       lastMessageId: "102",
     });
     expect(events).toHaveLength(4);
-    expect(plugin.workflows[0].maxConcurrent).toBe(1);
+    expect(plugin.workflows[0].concurrency?.limit).toBe(1);
   });
 
   test("keeps large snowflake IDs ordered without floating point rounding", async () => {

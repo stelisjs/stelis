@@ -10,6 +10,53 @@ import type { DispatchMetadata, TaskDef } from "./task.js";
 import type { TaskOutcome } from "./task-service.js";
 
 export type WorkflowTrigger = TriggerDef | CronTrigger;
+export type WorkflowTriggers = WorkflowTrigger | readonly WorkflowTrigger[];
+export interface WorkflowConcurrency {
+  limit?: number;
+  onOverlap?: "queue" | "restart" | "ignore";
+}
+
+type TriggerPayload<T extends WorkflowTriggers> = T extends readonly WorkflowTrigger[]
+  ? z.infer<T[number]["schema"]>
+  : T extends WorkflowTrigger
+    ? z.infer<T["schema"]>
+    : never;
+
+export function workflowTriggers(def: { trigger: WorkflowTriggers }): readonly WorkflowTrigger[] {
+  return Array.isArray(def.trigger) ? def.trigger : [def.trigger as WorkflowTrigger];
+}
+
+export function validateWorkflow(def: Pick<WorkflowDef, "name" | "trigger" | "concurrency">): void {
+  if ("maxConcurrent" in def)
+    throw new TypeError(
+      `Workflow "${def.name}" does not accept maxConcurrent; set concurrency.limit.`,
+    );
+  const triggers = workflowTriggers(def);
+  if (triggers.length === 0)
+    throw new TypeError(`Workflow "${def.name}" needs at least one trigger.`);
+  // An import cycle leaves a trigger undefined at definition time.
+  const missing = triggers.findIndex((trigger) => typeof trigger?.kind !== "string");
+  if (missing !== -1)
+    throw new TypeError(
+      `Workflow "${def.name}" trigger ${missing} is not an event, command, or cron trigger.`,
+    );
+  const keys = triggers.map((trigger) =>
+    trigger.kind === "cron" ? `cron:${trigger.expression}` : `${trigger.kind}:${trigger.name}`,
+  );
+  if (new Set(keys).size !== keys.length)
+    throw new TypeError(`Workflow "${def.name}" has duplicate triggers.`);
+  const { limit = 1, onOverlap = "queue" } = def.concurrency ?? {};
+  if (limit !== Infinity && (!Number.isInteger(limit) || limit < 1))
+    throw new TypeError(
+      `Workflow "${def.name}" concurrency.limit must be a positive integer or Infinity.`,
+    );
+  if (!["queue", "restart", "ignore"].includes(onOverlap))
+    throw new TypeError(
+      `Workflow "${def.name}" concurrency.onOverlap must be queue, restart, or ignore.`,
+    );
+  if (onOverlap === "restart" && limit !== 1)
+    throw new TypeError(`Workflow "${def.name}" restart requires concurrency.limit: 1.`);
+}
 
 // The origin stamped on everything a workflow instance dispatches or emits.
 export const WORKFLOW_ORIGIN_PREFIX = "workflow:";
@@ -107,25 +154,24 @@ export interface WorkflowContext<
 }
 
 export interface WorkflowSpec<
-  Trigger extends WorkflowTrigger,
+  Trigger extends WorkflowTriggers,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 > {
   name: string;
-  // The event, command, or schedule that starts an instance.
+  // One or more events, commands, or schedules that start an instance.
   trigger: Trigger;
-  // At most this many instances in flight; further triggers queue in memory,
-  // in log order, and show as `queued`. Defaults to 1.
-  maxConcurrent?: number;
+  // Defaults to one running instance and queued overlapping triggers.
+  concurrency?: WorkflowConcurrency;
   handler: (
-    event: Envelope<z.infer<Trigger["schema"]>>,
+    event: Envelope<TriggerPayload<Trigger>>,
     ctx: WorkflowContext<Tasks>,
   ) => Promise<void | WorkflowResult>;
 }
 
 export interface WorkflowDef {
   readonly name: string;
-  readonly trigger: WorkflowTrigger;
-  readonly maxConcurrent?: number;
+  readonly trigger: WorkflowTriggers;
+  readonly concurrency?: WorkflowConcurrency;
   readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void | WorkflowResult>;
 }
 
@@ -134,13 +180,17 @@ export interface WorkflowDef {
  * human re-triggers.
  */
 export function defineWorkflow<
-  Trigger extends WorkflowTrigger,
+  Trigger extends WorkflowTriggers,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 >(spec: WorkflowSpec<Trigger, Tasks>): WorkflowDef {
+  validateWorkflow(spec);
   return {
     name: spec.name,
     trigger: spec.trigger,
-    maxConcurrent: spec.maxConcurrent ?? 1,
+    concurrency: {
+      limit: spec.concurrency?.limit ?? 1,
+      onOverlap: spec.concurrency?.onOverlap ?? "queue",
+    },
     handler: spec.handler as WorkflowDef["handler"],
   };
 }
@@ -159,7 +209,7 @@ export interface HandlerContext<Tasks extends Record<string, TaskDef> = Record<s
   send: WorkflowSend;
   // `config.tasks`, bound to the trigger's lineage.
   tasks: BoundTasks<Tasks>;
-  // Aborts when the router stops; a workflow's `execute` refuses new steps once it fires.
+  // Aborts on shutdown or workflow replacement; handlers must await cleanup before returning.
   signal: AbortSignal;
 }
 

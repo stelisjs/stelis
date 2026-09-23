@@ -92,6 +92,8 @@ export type {
   WorkflowDef,
   WorkflowTrigger,
   WorkflowSpec,
+  WorkflowConcurrency,
+  WorkflowTriggers,
   WorkflowContext,
   WorkflowEmit,
   WorkflowSend,

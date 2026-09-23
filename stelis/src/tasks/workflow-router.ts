@@ -12,6 +12,7 @@ import {
   CronTriggered,
   CommandRejected,
   WorkflowFailed,
+  WorkflowCancelled,
   WorkflowSucceeded,
 } from "../stelisEvents.js";
 import { UnknownWorkflow } from "./errors.js";
@@ -21,6 +22,7 @@ import type { WarningHook } from "./task-board.js";
 import type { DispatchMetadata, TaskDef } from "./task.js";
 import {
   handlerOrigin,
+  workflowTriggers,
   workflowNameFromOrigin,
   workflowOrigin,
   WorkflowStepFailure,
@@ -38,7 +40,7 @@ import {
 import { reason } from "../client/http.js";
 import { WorkflowScheduler } from "./workflow-scheduler.js";
 
-export type WorkflowStatus = "running" | "queued" | "done" | "failed" | "abandoned";
+export type WorkflowStatus = "running" | "queued" | "done" | "failed" | "cancelled" | "abandoned";
 
 // An outcome that landed with no live instance to receive it. The work is
 // kept; a human re-triggers.
@@ -74,7 +76,7 @@ export interface WorkflowInstance {
 export interface WorkflowOutcome {
   workflowId: string;
   name: string;
-  status: "succeeded" | "failed" | "abandoned";
+  status: "succeeded" | "failed" | "cancelled" | "abandoned";
   result?: Record<string, unknown>;
   reason?: string;
 }
@@ -91,6 +93,7 @@ const noop: WarningHook = () => {};
 interface Live {
   controller: AbortController;
   appended: boolean;
+  cancellationReason?: string;
 }
 
 type Settled = Pick<CommandOutcome, "status" | "reason" | "result">;
@@ -132,9 +135,9 @@ export class WorkflowRouter {
   readonly #handling = new Set<AbortController>();
   // Handler runs for one command are chained, so a fold sees the emit before it.
   readonly #queues = new Map<string, Promise<void>>();
-  // Instances running per workflow name, to weigh against its `maxConcurrent`.
-  readonly #liveCount = new Map<string, number>();
-  // Triggers held past `maxConcurrent`, in arrival order, per workflow name.
+  // Instances running per workflow name, to weigh against its `concurrency.limit`.
+  readonly #liveByName = new Map<string, Set<Live>>();
+  // Triggers held past `concurrency.limit`, in arrival order, per workflow name.
   readonly #pending = new Map<
     string,
     { def: WorkflowDef; trigger: Envelope; record: WorkflowInstance }[]
@@ -165,15 +168,14 @@ export class WorkflowRouter {
         throw new Error(`Duplicate workflow name: "${def.name}".`);
       }
       names.add(def.name);
-      if (def.trigger.kind === "cron") {
-        this.#scheduled.set(def.name, def);
-        continue;
-      }
-      const forTrigger = this.#byTrigger.get(def.trigger.name);
-      if (forTrigger === undefined) {
-        this.#byTrigger.set(def.trigger.name, [def]);
-      } else {
-        forTrigger.push(def);
+      for (const trigger of workflowTriggers(def)) {
+        if (trigger.kind === "cron") {
+          this.#scheduled.set(def.name, def);
+          continue;
+        }
+        const forTrigger = this.#byTrigger.get(trigger.name);
+        if (forTrigger === undefined) this.#byTrigger.set(trigger.name, [def]);
+        else forTrigger.push(def);
       }
     }
     for (const def of options.handlers ?? []) {
@@ -266,7 +268,7 @@ export class WorkflowRouter {
 
   /**
    * The instance a trigger event spawned or queued, once the router has seen the
-   * event; `undefined` when `signal` fires first. The event must already be in
+   * event; `undefined` when the trigger was turned away or `signal` fires first. The event must already be in
    * the log.
    */
   instanceFor(triggerEventId: string, signal: AbortSignal): Promise<WorkflowInstance | undefined> {
@@ -274,6 +276,7 @@ export class WorkflowRouter {
       (instance) => instance.triggerEventId === triggerEventId,
     );
     if (known !== undefined) return Promise.resolve(copyOf(known));
+    if (this.#settled.has(triggerEventId)) return Promise.resolve(undefined);
     return awaitKeyed(this.#spawnWaiters, triggerEventId, signal);
   }
 
@@ -325,15 +328,19 @@ export class WorkflowRouter {
   definitions() {
     return this.#workflows.map((def) => ({
       name: def.name,
-      trigger:
-        def.trigger.kind === "cron"
+      triggers: workflowTriggers(def).map((trigger) =>
+        trigger.kind === "cron"
           ? {
               kind: "cron" as const,
-              expression: def.trigger.expression,
-              nextAt: this.#scheduler.nextAt(def.name),
+              expression: trigger.expression,
+              nextAt: this.#scheduler.nextAt(def.name, trigger.expression),
             }
-          : { kind: def.trigger.kind, name: def.trigger.name },
-      maxConcurrent: Number.isFinite(def.maxConcurrent ?? 1) ? (def.maxConcurrent ?? 1) : null,
+          : { kind: trigger.kind, name: trigger.name },
+      ),
+      concurrency: {
+        limit: Number.isFinite(def.concurrency?.limit ?? 1) ? (def.concurrency?.limit ?? 1) : null,
+        onOverlap: def.concurrency?.onOverlap ?? "queue",
+      },
     }));
   }
 
@@ -389,8 +396,8 @@ export class WorkflowRouter {
       known.status = "done";
       known.endedAtPosition = event.position;
       known.result = event.payload.result;
-    } else if (WorkflowFailed.is(event)) {
-      known.status = "failed";
+    } else if (WorkflowFailed.is(event) || WorkflowCancelled.is(event)) {
+      known.status = WorkflowCancelled.is(event) ? "cancelled" : "failed";
       known.endedAtPosition = event.position;
       known.error = event.payload.reason;
     }
@@ -408,14 +415,21 @@ export class WorkflowRouter {
       if (workflowId !== undefined && !this.#live.has(workflowId)) {
         this.#recordOrphaned(workflowId, event);
       }
+      const triggered = this.#byTrigger.get(event.type) ?? [];
+      for (const def of triggered) {
+        this.#trigger(def, event);
+      }
       if (CronTriggered.is(event)) {
         const def = this.#scheduled.get(event.payload.workflow);
-        if (def?.trigger.kind === "cron" && def.trigger.expression === event.payload.expression) {
+        if (
+          def &&
+          !triggered.includes(def) &&
+          workflowTriggers(def).some(
+            (trigger) => trigger.kind === "cron" && trigger.expression === event.payload.expression,
+          )
+        ) {
           this.#trigger(def, event);
         }
-      }
-      for (const def of this.#byTrigger.get(event.type) ?? []) {
-        this.#trigger(def, event);
       }
       for (const handler of this.#handlers.get(event.type) ?? []) {
         this.#handle(handler, event);
@@ -425,9 +439,28 @@ export class WorkflowRouter {
     }
   }
 
-  // Spawns now if the workflow is under its cap, otherwise queues the trigger.
+  // At capacity, apply the workflow's overlap policy before admitting another instance.
   #trigger(def: WorkflowDef, trigger: Envelope): void {
-    if ((this.#liveCount.get(def.name) ?? 0) >= (def.maxConcurrent ?? 1)) {
+    if (this.#atCapacity(def)) {
+      const policy = def.concurrency?.onOverlap ?? "queue";
+      if (policy === "ignore") {
+        this.#drop(def, trigger, "Ignored because the concurrency limit was reached.");
+        return;
+      }
+      if (policy === "restart") {
+        for (const pending of this.#pending.get(def.name) ?? []) {
+          pending.record.status = "cancelled";
+          pending.record.error = "Superseded by a newer trigger.";
+          pending.record.endedAtPosition = this.#position;
+          this.#ended(pending.record);
+          this.#drop(def, pending.trigger, pending.record.error);
+        }
+        this.#pending.delete(def.name);
+        for (const live of this.#liveByName.get(def.name) ?? []) {
+          live.cancellationReason = "Restarted by a newer trigger.";
+          live.controller.abort();
+        }
+      }
       this.#enqueue(def, trigger);
       return;
     }
@@ -437,42 +470,21 @@ export class WorkflowRouter {
   // Recorded from the trigger, not the spawn: a queued instance has an id and a
   // position before its handler ever runs.
   #enqueue(def: WorkflowDef, trigger: Envelope): void {
-    const record: WorkflowInstance = {
-      workflowId: uuidv7(),
-      name: def.name,
-      status: "queued",
-      stepsCompleted: 0,
-      startedAtPosition: trigger.position,
-      triggerEventId: trigger.id,
-      orphanedOutcomes: [],
-    };
-    this.#instances.set(record.workflowId, record);
+    const record = this.#newRecord(def, trigger, "queued");
     const queue = this.#pending.get(def.name) ?? [];
     queue.push({ def, trigger, record });
     this.#pending.set(def.name, queue);
-    this.#spawned(record);
   }
 
   #spawn(def: WorkflowDef, trigger: Envelope, record?: WorkflowInstance): void {
-    const fresh = record === undefined;
-    record ??= {
-      // A uuid rather than a per-process counter: ids restart-collide otherwise,
-      // and a late outcome would be routed into an unrelated fresh instance.
-      workflowId: uuidv7(),
-      name: def.name,
-      status: "running",
-      stepsCompleted: 0,
-      startedAtPosition: trigger.position,
-      triggerEventId: trigger.id,
-      orphanedOutcomes: [],
-    };
+    record ??= this.#newRecord(def, trigger, "running");
     record.status = "running";
-    this.#instances.set(record.workflowId, record);
-    this.#liveCount.set(def.name, (this.#liveCount.get(def.name) ?? 0) + 1);
-    if (fresh) this.#spawned(record);
 
     const live: Live = { controller: new AbortController(), appended: false };
     this.#live.set(record.workflowId, live);
+    const running = this.#liveByName.get(def.name) ?? new Set();
+    running.add(live);
+    this.#liveByName.set(def.name, running);
     const ctx = this.#context(def, record, trigger, live);
     const lineage = this.#lineage(workflowOrigin(def.name), trigger, record.workflowId);
 
@@ -483,11 +495,7 @@ export class WorkflowRouter {
       })
       .then(
         async (returned) => {
-          if (live.controller.signal.aborted) {
-            record.status = "abandoned";
-            this.#ended(record);
-            return;
-          }
+          if (live.controller.signal.aborted) return this.#stopped(record, trigger, live);
           const result = isJsonObject(returned) ? returned : undefined;
           this.#finish(record, result);
           await this.#recordEnd(
@@ -502,11 +510,7 @@ export class WorkflowRouter {
           this.#ended(record);
         },
         async (err: unknown) => {
-          if (live.controller.signal.aborted) {
-            record.status = "abandoned";
-            this.#ended(record);
-            return;
-          }
+          if (live.controller.signal.aborted) return this.#stopped(record, trigger, live);
           const why = reason(err);
           this.#fail(record, why);
           await this.#recordEnd(
@@ -520,19 +524,79 @@ export class WorkflowRouter {
       .finally(() => {
         this.#live.delete(record.workflowId);
         this.#running.delete(run);
-        this.#liveCount.set(def.name, (this.#liveCount.get(def.name) ?? 1) - 1);
+        running.delete(live);
         this.#dequeue(def);
       });
     this.#running.add(run);
+  }
+
+  // Aborted without a restart reason means the router itself stopped.
+  async #stopped(record: WorkflowInstance, trigger: Envelope, live: Live): Promise<void> {
+    if (live.cancellationReason !== undefined) {
+      await this.#cancel(record, trigger, live.cancellationReason, live);
+      return;
+    }
+    record.status = "abandoned";
+    this.#ended(record);
+  }
+
+  #atCapacity(def: WorkflowDef): boolean {
+    return (this.#liveByName.get(def.name)?.size ?? 0) >= (def.concurrency?.limit ?? 1);
+  }
+
+  #newRecord(def: WorkflowDef, trigger: Envelope, status: WorkflowStatus): WorkflowInstance {
+    const record: WorkflowInstance = {
+      workflowId: uuidv7(),
+      name: def.name,
+      status,
+      stepsCompleted: 0,
+      startedAtPosition: trigger.position,
+      triggerEventId: trigger.id,
+      orphanedOutcomes: [],
+    };
+    this.#instances.set(record.workflowId, record);
+    this.#spawned(record);
+    return record;
+  }
+
+  // A trigger that never ran leaves nothing durable but a command's refusal, so
+  // the log grows with work done rather than with triggers turned away.
+  #drop(def: WorkflowDef, trigger: Envelope, why: string): void {
+    for (const waiter of this.#spawnWaiters.get(trigger.id) ?? []) waiter(undefined);
+    if (trigger.kind !== "command") return;
+    const refusal = this.#reject(workflowOrigin(def.name), trigger, why)
+      .then(() => this.#settle(trigger, { status: "rejected", reason: why }))
+      .finally(() => this.#running.delete(refusal));
+    this.#running.add(refusal);
+  }
+
+  async #cancel(
+    record: WorkflowInstance,
+    trigger: Envelope,
+    why: string,
+    live: Live,
+  ): Promise<void> {
+    record.status = "cancelled";
+    record.currentStepTaskId = undefined;
+    record.error = why;
+    record.endedAtPosition = this.#position;
+    await this.#recordEnd(
+      WorkflowCancelled.create({
+        workflowId: record.workflowId,
+        name: record.name,
+        reason: why,
+      }),
+      this.#lineage(workflowOrigin(record.name), trigger, record.workflowId),
+    );
+    await this.#conclude(workflowOrigin(record.name), trigger, live, why);
+    this.#ended(record);
   }
 
   // Spawns the next queued trigger for this workflow, if the cap allows it and
   // the router has not been stopped in the meantime.
   #dequeue(def: WorkflowDef): void {
     if (this.#controller === undefined) return;
-    if ((this.#liveCount.get(def.name) ?? 0) >= (def.maxConcurrent ?? 1)) {
-      return;
-    }
+    if (this.#atCapacity(def)) return;
     const queue = this.#pending.get(def.name);
     const next = queue?.shift();
     if (next === undefined) return;
@@ -775,6 +839,8 @@ function outcomeOf(record: WorkflowInstance): WorkflowOutcome | undefined {
         status: "failed",
         ...(record.error === undefined ? {} : { reason: record.error }),
       };
+    case "cancelled":
+      return { ...base, status: "cancelled", reason: record.error };
     case "abandoned":
       return { ...base, status: "abandoned", reason: "The instance did not survive a restart." };
     default:

@@ -60,25 +60,28 @@ describe("loadConfig under native Node", () => {
     });
   });
 
-  test("infers template settings and resolved state in a typed project config", () => {
-    execFileSync(
-      process.execPath,
-      [
-        createRequire(import.meta.url).resolve("typescript/bin/tsc"),
-        "--noEmit",
-        "--strict",
-        "--skipLibCheck",
-        "--target",
-        "es2023",
-        "--module",
-        "nodenext",
-        "--types",
-        "node",
-        resolve(fixtures, "dynamic-bot-valid/config.ts"),
-      ],
-      { cwd: root, encoding: "utf8" },
-    );
-  });
+  test.each(["dynamic-bot-valid", "multiple-triggers"])(
+    "typechecks the %s project config",
+    (fixture) => {
+      execFileSync(
+        process.execPath,
+        [
+          createRequire(import.meta.url).resolve("typescript/bin/tsc"),
+          "--noEmit",
+          "--strict",
+          "--skipLibCheck",
+          "--target",
+          "es2023",
+          "--module",
+          "nodenext",
+          "--types",
+          "node",
+          resolve(fixtures, fixture, "config.ts"),
+        ],
+        { cwd: root, encoding: "utf8" },
+      );
+    },
+  );
 
   // Only native Node raises this: vite-node resolves the import graph itself, so
   // under vitest the missing export never reaches the loader as a `SyntaxError`.

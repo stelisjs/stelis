@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isCommandDef, type CommandDef } from "../event-store/command.js";
-import type { WorkflowDef } from "../tasks/workflow.js";
+import { workflowTriggers, type WorkflowDef } from "../tasks/workflow.js";
 
 export interface ChatMessage {
   messageId: string;
@@ -206,7 +206,17 @@ export function isBotDef(value: unknown): value is BotDef {
 // A workflow qualifies as a tool when a command starts it: the bot sends that
 // command and waits on the instance.
 export function isToolWorkflow(def: WorkflowDef): boolean {
-  return def.trigger.kind === "command";
+  const triggers = workflowTriggers(def);
+  return triggers.length === 1 && isCommandDef(triggers[0]);
+}
+
+// Tools need one unambiguous command and input schema.
+export function toolCommand(tool: BotTool): CommandDef {
+  if (isCommandDef(tool)) return tool;
+  const triggers = workflowTriggers(tool);
+  if (triggers.length !== 1 || !isCommandDef(triggers[0]))
+    throw new TypeError(`Workflow tool "${tool.name}" needs exactly one command trigger.`);
+  return triggers[0];
 }
 
 /** Appends chat instructions. MCP supplies session context, descriptions and schemas. */
@@ -241,7 +251,7 @@ export function parseToolInput(
   tool: BotTool,
   input: unknown,
 ): { success: true; data: unknown } | { success: false; issues: z.core.$ZodIssue[] } {
-  const parsed = (isCommandDef(tool) ? tool : tool.trigger).schema.safeParse(input);
+  const parsed = toolCommand(tool).schema.safeParse(input);
   return parsed.success
     ? { success: true, data: parsed.data }
     : { success: false, issues: parsed.error.issues };

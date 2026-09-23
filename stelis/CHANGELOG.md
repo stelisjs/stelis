@@ -9,6 +9,13 @@
   `hideSessions` and `resizeSessions` are gone. Bots and dynamic bot templates accept
   `reopenTerminal`, recorded with each session and run by `POST /api/runs/:taskId/reopen`.
 
+- Workflows accept multiple triggers and `concurrency: { limit, onOverlap }`, replacing
+  `maxConcurrent`. Overlap policies are `queue` by default, `ignore`, and `restart`.
+  Restart requires a limit of one, awaits cleanup, and keeps the latest pending trigger.
+  Instances aborted by `restart` record `stelis.WorkflowCancelled` and appear in the
+  dashboard; ignored and superseded command triggers are rejected.
+  Discord settings changes now reconnect the listener automatically.
+
 - Handlers and workflows can send local commands with `context.send`, optionally
   awaiting their outcomes. Discord receiving workflows use `discord.ImportMessage`
   to share duplicate checks through a command handler.
@@ -18,7 +25,7 @@
   The Discord plugin uses the `discord.listenForMessages` workflow for DMs and server messages,
   records `discord.MessageReceived`, and deduplicates live delivery and history imports.
 
-- Workflows default to `maxConcurrent: 1`, queuing further triggers in log order.
+- Workflows default to `concurrency: { limit: 1, onOverlap: "queue" }`, queuing further triggers in log order.
   Set a higher limit for parallel instances or `Infinity` for unlimited concurrency.
 
 - Dynamic bots take `triggers`: an event or command type and a message. When a matching

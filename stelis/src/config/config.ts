@@ -17,7 +17,12 @@ import {
   type CommandDef,
   type CommandRegistry,
 } from "../event-store/command.js";
-import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
+import {
+  validateWorkflow,
+  workflowTriggers,
+  type HandlerDef,
+  type WorkflowDef,
+} from "../tasks/workflow.js";
 import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
 import type { UiEntry } from "../ui-host/ui-host.js";
 import { isBotDef, isToolWorkflow, type BotDef } from "../bots/bot.js";
@@ -220,6 +225,7 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
           `Each entry in \`workflows\` needs its own name.`,
       );
     }
+    inSection("workflows", configPath, () => validateWorkflow(def));
     workflowNames.add(def.name);
   }
 
@@ -305,8 +311,7 @@ function validateBots(
       }
       if (!isToolWorkflow(tool)) {
         throw new ConfigError(
-          `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", whose trigger ` +
-            `"${tool.trigger.name}" is not a command. Workflow tools need a command trigger.`,
+          `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}". Workflow tools need exactly one command trigger.`,
         );
       }
     }
@@ -324,9 +329,11 @@ export function assertOneHandlerPerCommand(
     ...declared.workflows.map((def) => ({ def, label: `workflow "${def.name}"` })),
     ...declared.handlers.map((def) => ({ def, label: `handler for "${def.trigger.name}"` })),
   ];
-  for (const { def, label } of handledBy) {
-    if (def.trigger.kind !== "command") continue;
-    const name = def.trigger.name;
+  for (const { trigger, label } of handledBy.flatMap(({ def, label }) =>
+    workflowTriggers(def).map((trigger) => ({ trigger, label })),
+  )) {
+    if (trigger.kind !== "command") continue;
+    const name = trigger.name;
     if (!commands.has(name)) {
       throw new Error(`${label} triggers on command "${name}", which is not in \`commands\`.`);
     }

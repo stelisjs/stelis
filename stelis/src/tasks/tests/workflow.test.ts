@@ -9,6 +9,7 @@ import {
   Started,
   TaskDispatched,
   WorkflowFailed,
+  WorkflowCancelled,
   WorkflowSucceeded,
 } from "../../stelisEvents.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
@@ -77,6 +78,33 @@ test("execute infers the result type from the shape, or the exit code without on
   >();
   expectTypeOf<ReturnType<typeof calls>["exit"]>().toEqualTypeOf<Promise<{ exitCode: number }>>();
   expectTypeOf<ReturnType<typeof calls>["async"]>().toEqualTypeOf<Promise<{ exitCode: number }>>();
+});
+
+test("multiple triggers infer a union of payloads", () => {
+  defineWorkflow({
+    name: "typed",
+    trigger: [IssueAssigned, NoteAdded],
+    async handler(event) {
+      expectTypeOf(event.payload).toEqualTypeOf<{ url: string } | { note: string }>();
+    },
+  });
+});
+
+test("workflow definitions reject invalid concurrency and ambiguous triggers", () => {
+  const spec = { name: "invalid", trigger: IssueAssigned, async handler() {} };
+  for (const limit of [0, -1, 1.5, NaN, -Infinity]) {
+    expect(() => defineWorkflow({ ...spec, concurrency: { limit } })).toThrow(/positive integer/);
+  }
+  expect(() =>
+    defineWorkflow({ ...spec, concurrency: { limit: 2, onOverlap: "restart" } }),
+  ).toThrow(/restart requires/);
+  expect(() => defineWorkflow({ ...spec, trigger: [] })).toThrow(/at least one trigger/);
+  expect(() => defineWorkflow({ ...spec, trigger: [IssueAssigned, undefined!] })).toThrow(
+    'Workflow "invalid" trigger 1 is not an event, command, or cron trigger.',
+  );
+  expect(() => defineWorkflow({ ...spec, trigger: [IssueAssigned, IssueAssigned] })).toThrow(
+    /duplicate triggers/,
+  );
 });
 
 test("the step task type resolves without config and is skipped by unfiltered claims", () => {
@@ -1152,7 +1180,7 @@ describe("WorkflowRouter", () => {
       const flow = defineWorkflow({
         name: "summarizeFlow",
         trigger: Summarize,
-        maxConcurrent: 1,
+        concurrency: { limit: 1 },
         handler: async (_sent, { execute }) => {
           await execute({ command: "plan" });
         },
@@ -1246,14 +1274,187 @@ describe("WorkflowRouter", () => {
     );
   });
 
-  describe("maxConcurrent", () => {
+  describe("overlapping triggers", () => {
+    test("different triggers share a queue and retain their own lineage", async () => {
+      const seen: Envelope[] = [];
+      const gate = Promise.withResolvers<void>();
+      await startRouter([
+        defineWorkflow({
+          name: "combined",
+          trigger: [IssueAssigned, NoteAdded],
+          async handler(event) {
+            seen.push(event);
+            await gate.promise;
+          },
+        }),
+      ]);
+      try {
+        const first = await triggerIssue();
+        const [note] = await log.append(NoteAdded.create({ note: "next" }), { origin: "test" });
+        const next = await router.instanceFor(note.id, new AbortController().signal);
+        expect(next?.status).toBe("queued");
+        gate.resolve();
+        await until(() => instances().every((i) => i.status === "done"), "both triggers to finish");
+        expect(seen.map((e) => e.type)).toEqual([IssueAssigned.name, NoteAdded.name]);
+        const ends = (await loggedEvents()).filter(WorkflowSucceeded.is);
+        expect(ends.map((e) => e.causationId)).toEqual([first.triggerEventId, note.id]);
+        expect(router.definitions()[0]).toMatchObject({
+          triggers: [{ name: IssueAssigned.name }, { name: NoteAdded.name }],
+          concurrency: { limit: 1, onOverlap: "queue" },
+        });
+      } finally {
+        gate.resolve();
+      }
+    });
+
+    test("restart waits for cleanup and keeps only the latest pending trigger", async () => {
+      const cleanup = Promise.withResolvers<void>();
+      const starts: string[] = [];
+      const signals: AbortSignal[] = [];
+      const flow = defineWorkflow({
+        name: "listener",
+        trigger: [IssueAssigned, PlanReady],
+        concurrency: { limit: 1, onOverlap: "restart" },
+        async handler(event, { signal }) {
+          starts.push(event.payload.url);
+          signals.push(signal);
+          await new Promise<void>((resolve) =>
+            signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          if (event.payload.url === "first") await cleanup.promise;
+        },
+      });
+      await startRouter([flow]);
+      try {
+        const first = await triggerIssue("first");
+        const [secondEvent] = await log.append(PlanReady.create({ url: "second" }), {
+          origin: "test",
+        });
+        const second = (await router.instanceFor(secondEvent.id, new AbortController().signal))!;
+        await until(() => signals[0].aborted, "the first listener to abort");
+        const third = await triggerIssue("third");
+        expect(starts).toEqual(["first"]);
+        expect(recorded(second.workflowId).status).toBe("cancelled");
+        expect(recorded(third.workflowId).status).toBe("queued");
+        cleanup.resolve();
+        await until(() => starts.length === 2, "replacement after cleanup");
+        expect(starts).toEqual(["first", "third"]);
+        expect(
+          await router.awaitInstance(first.workflowId, new AbortController().signal),
+        ).toMatchObject({ status: "cancelled", reason: "Restarted by a newer trigger." });
+        await router.stop();
+        const cancellations = (await loggedEvents()).filter(WorkflowCancelled.is);
+        expect(cancellations.map((e) => e.workflowId)).toEqual([first.workflowId]);
+        const replay = new WorkflowRouter({ log, workflows: [flow], executor, warn });
+        await replay.start();
+        expect(replay.snapshot().filter((i) => i.status === "cancelled")).toHaveLength(1);
+        expect(replay.has(second.workflowId)).toBe(false);
+        expect(starts).toEqual(["first", "third"]);
+        await replay.stop();
+      } finally {
+        cleanup.resolve();
+      }
+    });
+
+    test("shutdown during restart cleanup does not start the replacement", async () => {
+      const cleanup = Promise.withResolvers<void>();
+      const starts: string[] = [];
+      await startRouter([
+        defineWorkflow({
+          name: "listener",
+          trigger: IssueAssigned,
+          concurrency: { onOverlap: "restart" },
+          async handler(event, { signal }) {
+            starts.push(event.payload.url);
+            await new Promise<void>((resolve) =>
+              signal.addEventListener("abort", () => resolve(), { once: true }),
+            );
+            await cleanup.promise;
+          },
+        }),
+      ]);
+      try {
+        await triggerIssue("first");
+        await triggerIssue("replacement");
+        const stopping = router.stop();
+        cleanup.resolve();
+        await stopping;
+        expect(starts).toEqual(["first"]);
+      } finally {
+        cleanup.resolve();
+      }
+    });
+
+    test("ignore rejects an overlapping command and leaves no instance behind", async () => {
+      const gate = Promise.withResolvers<void>();
+      const handler = vi.fn(async () => {
+        await gate.promise;
+      });
+      await startRouter([
+        defineWorkflow({
+          name: "busy",
+          trigger: [IssueAssigned, Summarize],
+          concurrency: { onOverlap: "ignore" },
+          handler,
+        }),
+      ]);
+      try {
+        await triggerIssue();
+        await log.append(IssueAssigned.create({ url: "ignored" }), { origin: "test" });
+        const [command] = await log.append(Summarize.create({ url: "ignored" }), {
+          origin: "test",
+        });
+        const result = await router.awaitCommand(command, new AbortController().signal);
+        expect(result).toMatchObject({
+          status: "rejected",
+          reason: expect.stringContaining("concurrency limit"),
+        });
+        expect(await router.instanceFor(command.id, new AbortController().signal)).toBeUndefined();
+        expect(instances()).toHaveLength(1);
+        gate.resolve();
+        await until(
+          () => instances().every((i) => i.status !== "running"),
+          "active instance to finish",
+        );
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect((await loggedEvents()).filter(WorkflowCancelled.is)).toEqual([]);
+      } finally {
+        gate.resolve();
+      }
+    });
+
+    test("restart settles the interrupted command and cancels its active step", async () => {
+      await startRouter([
+        defineWorkflow({
+          name: "replace",
+          trigger: [Summarize, IssueAssigned],
+          concurrency: { onOverlap: "restart" },
+          async handler(_, { execute }) {
+            await execute({ command: "step" });
+          },
+        }),
+      ]);
+      const [command] = await log.append(Summarize.create({ url: "first" }), { origin: "test" });
+      await until(() => executor.steps.length === 1, "first step");
+      const next = await triggerIssue("replacement");
+      expect(await router.awaitCommand(command, new AbortController().signal)).toMatchObject({
+        status: "failed",
+        reason: "Restarted by a newer trigger.",
+      });
+      await until(() => executor.steps.length === 2, "replacement step");
+      await completeStep("step-2", { exitCode: 0 });
+      await until(() => recorded(next.workflowId).status === "done", "replacement completion");
+    });
+  });
+
+  describe("concurrency.limit", () => {
     test.each(["default", "explicit", "plain"])(
       "further triggers queue and run in order: %s limit",
       async (mode) => {
         const spec: WorkflowDef = {
           name: "issueFlow",
           trigger: IssueAssigned,
-          maxConcurrent: mode === "explicit" ? 1 : undefined,
+          concurrency: mode === "explicit" ? { limit: 1 } : undefined,
           handler: async (_issue, { execute }) => {
             await execute({ command: "step" });
           },
@@ -1284,43 +1485,40 @@ describe("WorkflowRouter", () => {
       },
     );
 
-    test.each([2, Infinity])(
-      "honors an explicit concurrency limit of %s",
-      async (maxConcurrent) => {
-        const flow = defineWorkflow({
-          name: "issueFlow",
-          trigger: IssueAssigned,
-          maxConcurrent,
-          handler: async (_issue, { execute }) => {
-            await execute({ command: "step" });
-          },
-        });
-        await startRouter([flow]);
-        const first = await triggerIssue("https://issues/1");
-        const second = await triggerIssue("https://issues/2");
-        const third = await triggerIssue("https://issues/3");
-        expect(recorded(first.workflowId).status).toBe("running");
-        expect(recorded(second.workflowId).status).toBe("running");
-        expect(recorded(third.workflowId).status).toBe(maxConcurrent === 2 ? "queued" : "running");
+    test.each([2, Infinity])("honors an explicit concurrency limit of %s", async (limit) => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        concurrency: { limit },
+        handler: async (_issue, { execute }) => {
+          await execute({ command: "step" });
+        },
+      });
+      await startRouter([flow]);
+      const first = await triggerIssue("https://issues/1");
+      const second = await triggerIssue("https://issues/2");
+      const third = await triggerIssue("https://issues/3");
+      expect(recorded(first.workflowId).status).toBe("running");
+      expect(recorded(second.workflowId).status).toBe("running");
+      expect(recorded(third.workflowId).status).toBe(limit === 2 ? "queued" : "running");
 
-        await completeStep("step-1", { exitCode: 0 });
-        await until(() => recorded(third.workflowId).status === "running", "the third to start");
-        expect(recorded(second.workflowId).status).toBe("running");
-        await completeStep("step-2", { exitCode: 0 });
-        await completeStep("step-3", { exitCode: 0 });
-        await until(
-          () => instances().every((instance) => instance.status === "done"),
-          "all instances to finish",
-        );
-        expect(executor.steps).toHaveLength(3);
-      },
-    );
+      await completeStep("step-1", { exitCode: 0 });
+      await until(() => recorded(third.workflowId).status === "running", "the third to start");
+      expect(recorded(second.workflowId).status).toBe("running");
+      await completeStep("step-2", { exitCode: 0 });
+      await completeStep("step-3", { exitCode: 0 });
+      await until(
+        () => instances().every((instance) => instance.status === "done"),
+        "all instances to finish",
+      );
+      expect(executor.steps).toHaveLength(3);
+    });
 
     test("a queued trigger is dropped by stop() and not recorded as abandoned on the next boot", async () => {
       const flow = defineWorkflow({
         name: "issueFlow",
         trigger: IssueAssigned,
-        maxConcurrent: 1,
+        concurrency: { limit: 1 },
         handler: async (_issue, { execute }) => {
           await execute({ command: "forever" });
         },

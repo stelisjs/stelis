@@ -1,7 +1,7 @@
 import type { EventLog } from "../event-store/event-log.js";
 import { parseCron, type CronSchedule } from "../runs/cron-schedule.js";
 import { CronTriggered } from "../stelisEvents.js";
-import type { WorkflowDef } from "./workflow.js";
+import { workflowTriggers, type WorkflowDef } from "./workflow.js";
 import { reason } from "../client/http.js";
 
 interface ScheduledWorkflow {
@@ -21,10 +21,18 @@ export class WorkflowScheduler {
   constructor(log: EventLog, workflows: readonly WorkflowDef[], warn: (message: string) => void) {
     this.#log = log;
     this.#warn = warn;
-    this.#entries = workflows.flatMap(({ name, trigger }) =>
-      trigger.kind === "cron"
-        ? [{ name, expression: trigger.expression, schedule: parseCron(trigger.expression) }]
-        : [],
+    this.#entries = workflows.flatMap((def) =>
+      workflowTriggers(def).flatMap((trigger) =>
+        trigger.kind === "cron"
+          ? [
+              {
+                name: def.name,
+                expression: trigger.expression,
+                schedule: parseCron(trigger.expression),
+              },
+            ]
+          : [],
+      ),
     );
   }
 
@@ -50,8 +58,9 @@ export class WorkflowScheduler {
     await Promise.allSettled([...this.#pending]);
   }
 
-  nextAt(name: string): number | undefined {
-    return this.#entries.find((entry) => entry.name === name)?.nextAt;
+  nextAt(name: string, expression: string): number | undefined {
+    return this.#entries.find((entry) => entry.name === name && entry.expression === expression)
+      ?.nextAt;
   }
 
   #arm(entry: ScheduledWorkflow, signal: AbortSignal): void {

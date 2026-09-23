@@ -148,9 +148,13 @@ _Avoid_: script, saga
 **Workflow instance**:
 One running occurrence of a Workflow, addressed by a workflow id that travels in the
 Envelope's `workflowId` field under a `workflow:<name>` origin. Memory-only: a restart
-abandons it and a human re-triggers. Each Workflow defaults to `maxConcurrent: 1`;
-further Triggers queue in memory and show as `queued`. An explicit higher limit
-allows parallel instances; `Infinity` removes the limit.
+abandons it and a human re-triggers. Each Workflow defaults to
+`concurrency: { limit: 1, onOverlap: "queue" }`; further Triggers queue in memory and
+show as `queued`. A higher limit allows parallel instances; `Infinity` removes the
+limit. At capacity, `onOverlap: "ignore"` drops new Triggers without creating instances.
+`onOverlap: "restart"` requires a limit of one, aborts the current instance, awaits
+its cleanup, then starts the latest pending Trigger. An aborted instance records
+`stelis.WorkflowCancelled`; a Trigger that never ran leaves no durable record.
 
 **Step**:
 One `execute` call in a Workflow handler: a Run of the reserved `stelis.workflow.step`
@@ -173,7 +177,8 @@ Projection folds with, so a Handler decides on the state the UI shows.
 
 **Trigger**:
 The Event or Command type whose arrival spawns a new Workflow instance, or runs a Handler.
-A Workflow may also use a Cron trigger, whose timer Stelis owns.
+A Workflow accepts one Trigger or an array, including Cron triggers whose timers Stelis owns.
+All of its Triggers share one concurrency policy.
 An Event may trigger any number of Workflows and Handlers; a Command exactly one of
 either, never both.
 
@@ -188,7 +193,8 @@ are refused. A Plugin may depend on other Plugins through its own `plugins` arra
 
 **Startup**:
 Stelis appends `stelis.Started` on every boot after Participants are ready. A
-long-running listener is a Workflow triggered by that Event. Historical startup
+long-running listener is a Workflow triggered by that Event. It can also use a settings
+Event and the restart overlap policy to reconnect when settings change. Historical startup
 Events do not trigger work. Shutdown aborts active Workflows and Handlers and awaits
 their cleanup before closing the Log; handlers must respond to their abort signal.
 
@@ -201,7 +207,7 @@ Log skips it, preserving user edits. Initial Events are replayed without trigger
 **Cron trigger**:
 A Workflow's `trigger: cron(expression)`, supplied by Stelis. Each matching local minute
 records `stelis.CronTriggered` for that Workflow and starts or queues an instance under
-its `maxConcurrent` limit. The handler receives the tick's Workflow name, expression,
+its `concurrency.limit`. The handler receives the tick's Workflow name, expression,
 and scheduled timestamp. Historical ticks and missed minutes during downtime do not
 start instances. Shutdown cancels the timers.
 

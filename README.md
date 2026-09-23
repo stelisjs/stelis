@@ -168,7 +168,7 @@ export default {
   commands, // record of command() definitions: each the trigger of exactly one handler
   tasks, // record of task() definitions: what may be dispatched
   handlers: [hideRecipe], // one decision and its emit per command
-  workflows: [issueFlow], // imperative handlers whose awaited steps are runs; maxConcurrent caps instances
+  workflows: [issueFlow], // imperative handlers whose awaited steps are runs; concurrency.limit caps instances
   emitFromUi: false, // a browser writes through send() alone
   ui: [
     { port: 1235, entrypoint: "stelisjs/dashboard" },
@@ -441,7 +441,7 @@ workflows: [refreshFeed],
 
 The handler can call functions, fold the log, emit events, send commands, or run
 processes with `execute`. A scheduled workflow uses the same concurrency rules and
-instance history as any other workflow. The default `maxConcurrent: 1` queues ticks
+instance history as any other workflow. The default `concurrency: { limit: 1 }` queues ticks
 while a previous instance is running.
 
 `cron(expression)` validates five numeric fields: minute, hour, day of month, month,
@@ -493,11 +493,38 @@ const issueFlow = defineWorkflow({
 workflows: [issueFlow],
 ```
 
-Each workflow defaults to `maxConcurrent: 1`. Further triggers queue in memory, in
-log order, and show as `queued` until the running instance finishes. Set a larger
-`maxConcurrent` to allow parallel instances, or `Infinity` for no limit. The limit
-applies separately to each workflow. A restart drops queued triggers and abandons
-running instances.
+A workflow accepts one trigger or an array of events, commands, and cron schedules.
+All triggers share the workflow's concurrency policy:
+
+```ts
+defineWorkflow({
+  name: "discord.listenForMessages",
+  trigger: [Started, SettingsChanged],
+  concurrency: { limit: 1, onOverlap: "restart" },
+  async handler(event, context) {
+    // Read the latest settings. Listen until context.signal aborts,
+    // then close the connection before returning.
+  },
+});
+```
+
+The default is `concurrency: { limit: 1, onOverlap: "queue" }`. Once all slots are
+occupied, `onOverlap` determines what happens to the next trigger:
+
+- `"queue"` holds it in memory, in log order, until a slot is free.
+- `"ignore"` drops the new trigger without creating an instance.
+- `"restart"` aborts the current instance, awaits its handler's cleanup, and starts
+  a replacement. Only the latest pending trigger survives events arriving during
+  cleanup. This policy requires `limit: 1`.
+
+Set a larger `concurrency.limit` to allow parallel instances, or `Infinity` for no
+limit. Cancellation is cooperative: handlers must respond to `context.signal` and
+await resource cleanup before returning. An instance aborted by `restart` records
+`stelis.WorkflowCancelled`. Ignored and superseded triggers leave nothing in the log
+except a `stelis.CommandRejected` for a command trigger. Command callers receive a
+rejected or failed outcome instead of waiting indefinitely.
+A process restart drops queued triggers and abandons running instances. Historical
+triggers do not start new work. Workflow tools must have exactly one command trigger.
 
 Every step is a run of the reserved `stelis.workflow.step` type: dispatched with the
 instance's lineage, claimed under `step:<taskId>`, spawned in a PTY with `STELIS_URL`,
@@ -1501,7 +1528,7 @@ Deliberate v0 exclusions:
   and never in the log, so every in-flight instance is marked `abandoned` at boot. Tasks
   survive, being folded from the log, and a late completion still records the work.
   The outcome is flagged orphaned so a human can re-trigger.
-- **No global `maxWorkers`.** A workflow's `maxConcurrent` caps its own instances, not the
+- **No global `maxWorkers`.** A workflow's `concurrency.limit` caps its own instances, not the
   process as a whole, and a task type nothing dispatches automatically is still the
   human's to pick up.
 - **No generic MCP emit.** The agent tools stay narrow: UIs and scripts
