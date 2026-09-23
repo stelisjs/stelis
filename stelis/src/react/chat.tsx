@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { createPortal } from "react-dom";
 import { useStelisClient } from "./provider.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
-import { ChatActivity } from "./chat-activity.js";
+import { SessionMenu, TerminalIcon, useRuns } from "./chat-session.js";
+import { useChatSessions } from "./chat-sessions.js";
+import { ChatTerminalModal } from "./chat-terminal-modal.js";
 import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
@@ -20,6 +22,8 @@ export interface ChatEntry {
   text: string;
   /** Localized system notice, rendered using the corresponding chat label. */
   status?: "failed";
+  /** The bot session that sent this message, offered for attaching or reopening. */
+  taskId?: string;
 }
 
 export interface ChatLabels extends PluginSettingsLabels {
@@ -89,8 +93,6 @@ export interface ChatLabels extends PluginSettingsLabels {
   terminal: string;
   closeTerminal: string;
   session: string;
-  sessionStarted: string;
-  sessionCompleted: string;
   botSession: string;
   step: string;
   running: string;
@@ -107,6 +109,10 @@ export interface ChatLabels extends PluginSettingsLabels {
   sessionFinished: string;
   sessionsFinished: string;
   sessionDetails: string;
+  sessionOptions: string;
+  watchSession: string;
+  attachSession: string;
+  reopenSession: string;
   close: string;
   open: string;
   unread: string;
@@ -117,15 +123,7 @@ export interface ChatLabels extends PluginSettingsLabels {
   searchBots: string;
   noBots: string;
   noMatches: string;
-  sessions: string;
-  inProgress: string;
-  completed: string;
-  noSessions: string;
-  sessionsUnavailable: string;
   resizeBots: string;
-  resizeSessions: string;
-  showSessions: string;
-  hideSessions: string;
   chooseBot: string;
 }
 
@@ -203,14 +201,16 @@ const defaultLabels: ChatLabels = {
   unread: "unread",
   closeTerminal: "close terminal",
   session: "Session",
-  sessionStarted: "Started",
-  sessionCompleted: "Completed",
   botSession: "Bot session",
   step: "step",
   running: "running",
   waiting: "waiting",
   exited: "exited",
   sessionDetails: "Session details",
+  sessionOptions: "Session options",
+  watchSession: "Watch session",
+  attachSession: "Attach to session",
+  reopenSession: "Reopen session",
   awaitingReply: "Waiting for your reply",
   replyPrompt: "Reply below to continue.",
   queued: "queued until the bot finishes",
@@ -228,15 +228,7 @@ const defaultLabels: ChatLabels = {
   searchBots: "Search bots",
   noBots: "No bots available.",
   noMatches: "No bots found.",
-  showSessions: "Show sessions panel",
-  hideSessions: "Hide sessions panel",
   resizeBots: "Resize bots panel",
-  resizeSessions: "Resize sessions panel",
-  sessions: "Sessions",
-  inProgress: "In progress",
-  completed: "Completed",
-  sessionsUnavailable: "Could not load sessions. Retrying…",
-  noSessions: "No sessions yet.",
   chooseBot: "Choose a bot to start chatting.",
 };
 
@@ -254,7 +246,7 @@ export interface ChatBot {
   /** Override chat creation for apps that reuse a shared conversation. */
   openChat?(): Promise<string>;
   onWatch?(): void;
-  /** Task doing this bot's work. Listed beside the thinking dots once its run is available. */
+  /** Task doing this bot's work. Offered beside the thinking dots once its run is available. */
   terminalTaskId?: string;
   /** A controlled draft lets app actions prepare a message. */
   draft?: string;
@@ -294,7 +286,6 @@ export function Chat(props: ChatProps) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<DynamicBotInstance>();
   const [selected, setSelected] = useState<string>();
-  const [sessionsOpen, setSessionsOpen] = useState(true);
   const active = creating || editing ? undefined : bots.find((bot) => bot.bot === selected);
   const panel = useRef<HTMLDialogElement>(null);
   const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
@@ -358,7 +349,6 @@ export function Chat(props: ChatProps) {
       <dialog
         ref={panel}
         className="stelis-chat-panel"
-        data-sessions-visible={active !== undefined && sessionsOpen}
         aria-label={
           screen === "settings" ? labels.settings : (active?.title ?? active?.bot ?? labels.bots)
         }
@@ -408,11 +398,7 @@ export function Chat(props: ChatProps) {
         </nav>
         <div className="stelis-chat-screen" hidden={screen !== "chat"}>
           <aside className="stelis-chat-sidebar" aria-label={labels.bots}>
-            <ChatResizeHandle
-              side="bots"
-              label={labels.resizeBots}
-              sessionsVisible={active !== undefined && sessionsOpen}
-            />
+            <ChatResizeHandle label={labels.resizeBots} />
             <header className="stelis-chat-header stelis-chat-list-header">
               <strong>{labels.bots}</strong>
               {props.dynamicBots && dynamic.templates.length > 0 ? (
@@ -461,8 +447,6 @@ export function Chat(props: ChatProps) {
                   labels={{ ...props.labels, ...bot.labels }}
                   visible={open && screen === "chat" && active?.bot === bot.bot}
                   workspace={workspace}
-                  sessionsOpen={sessionsOpen}
-                  onToggleSessions={() => setSessionsOpen((value) => !value)}
                   onSelect={() => {
                     setCreating(false);
                     setEditing(undefined);
@@ -576,8 +560,6 @@ export function Chat(props: ChatProps) {
 interface BotChatProps extends ChatBot {
   visible: boolean;
   workspace: HTMLDivElement | null;
-  sessionsOpen: boolean;
-  onToggleSessions(): void;
   onEdit?(): void;
   onSelect(): void;
   onBack(): void;
@@ -606,8 +588,6 @@ function BotChat({
   readStoragePrefix = `stelis.chat.${bot}.read`,
   visible,
   workspace,
-  sessionsOpen,
-  onToggleSessions,
   onEdit,
   onSelect,
   onBack,
@@ -632,7 +612,18 @@ function BotChat({
   const [opened, setOpened] = useState<string>();
 
   const chatId = opened ?? projectedChatId;
-  const { thinking, awaitingReply, waitingTaskIds, queued } = useChatStatus(chatId, running);
+  const { thinking, awaitingReply, waitingTaskIds, queued, runningTaskId } = useChatStatus(
+    chatId,
+    running,
+  );
+  const workingTaskId = terminalTaskId ?? runningTaskId;
+  const sessions = useChatSessions(chatId);
+  const [watching, setWatching] = useState<string>();
+  const runs = useRuns(
+    visible &&
+      (thinking || watching !== undefined || entries.some((entry) => entry.taskId !== undefined)),
+  );
+  const live = (taskId: string) => runs.get(taskId)?.status === "running";
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
   useEffect(() => {
     if (opened !== undefined && projectedChatId === opened) setOpened(undefined);
@@ -706,6 +697,16 @@ function BotChat({
     try {
       await request(`/api/chats/${encodeURIComponent(chatId)}/stop`);
       setError(undefined);
+    } catch (err) {
+      failed(err);
+    }
+  };
+
+  const reopen = async (taskId: string) => {
+    try {
+      await request(`/api/runs/${encodeURIComponent(taskId)}/reopen`);
+      setError(undefined);
+      setWatching(taskId);
     } catch (err) {
       failed(err);
     }
@@ -789,31 +790,6 @@ function BotChat({
                 {labels.terminal}
               </button>
             ) : null}
-            <button
-              type="button"
-              className="stelis-chat-sessions-toggle"
-              title={sessionsOpen ? labels.hideSessions : labels.showSessions}
-              aria-label={sessionsOpen ? labels.hideSessions : labels.showSessions}
-              aria-expanded={sessionsOpen}
-              onClick={onToggleSessions}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="18"
-                height="18"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M15 4v16" />
-                <path d={sessionsOpen ? "m8 9 3 3-3 3" : "m11 9-3 3 3 3"} />
-              </svg>
-            </button>
             <button title={labels.close} aria-label={labels.close} onClick={onClose}>
               ×
             </button>
@@ -845,6 +821,20 @@ function BotChat({
                       ) : null}
                     </small>
                   </div>
+                ) : entry.from === "bot" && entry.taskId !== undefined ? (
+                  <div key={entry.id} className="stelis-chat-bot-message">
+                    <div className="stelis-chat-bubble bot">{entryText(entry)}</div>
+                    <SessionMenu
+                      live={live(entry.taskId)}
+                      reopenable={
+                        sessions.get(entry.taskId)?.reopenable === true ||
+                        runs.get(entry.taskId)?.reopenable === true
+                      }
+                      labels={labels}
+                      onAttach={() => setWatching(entry.taskId)}
+                      onReopen={() => void reopen(entry.taskId!)}
+                    />
+                  </div>
                 ) : (
                   <div key={entry.id} className={`stelis-chat-bubble ${entry.from}`}>
                     {entryText(entry)}
@@ -852,13 +842,28 @@ function BotChat({
                 ),
               )}
               {thinking ? (
-                <div
-                  className="stelis-chat-bubble bot stelis-chat-typing"
-                  aria-label={labels.thinking}
-                >
-                  <span />
-                  <span />
-                  <span />
+                <div className="stelis-chat-bot-message">
+                  <div
+                    className="stelis-chat-bubble bot stelis-chat-typing"
+                    aria-label={labels.thinking}
+                  >
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                  {workingTaskId !== undefined ? (
+                    <button
+                      type="button"
+                      className="stelis-chat-session-button"
+                      aria-label={labels.watchSession}
+                      title={labels.watchSession}
+                      aria-haspopup="dialog"
+                      disabled={!live(workingTaskId)}
+                      onClick={() => setWatching(workingTaskId)}
+                    >
+                      <TerminalIcon />
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -894,16 +899,18 @@ function BotChat({
               </button>
             </form>
           </div>
-          {sessionsOpen ? (
-            <ChatActivity
-              key={chatId ?? "new"}
-              chatId={chatId}
-              waitingTaskIds={waitingTaskIds}
-              taskId={terminalTaskId}
-              onWatch={onWatch}
-              labels={labels}
-            />
-          ) : null}
+          {watching !== undefined
+            ? createPortal(
+                <ChatTerminalModal
+                  session={sessions.get(watching) ?? { taskId: watching }}
+                  running={live(watching)}
+                  waiting={live(watching) && waitingTaskIds.has(watching)}
+                  labels={labels}
+                  onClose={() => setWatching(undefined)}
+                />,
+                document.body,
+              )
+            : null}
         </>,
         workspace,
       )}

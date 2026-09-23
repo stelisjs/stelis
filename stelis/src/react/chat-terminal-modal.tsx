@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ChatLabels } from "./chat.js";
-import { describeSession } from "./chat-activity.js";
+import { describeSession } from "./chat-session.js";
 import type { ChatSession } from "./chat-sessions.js";
 import { SessionTerminal } from "./terminal.js";
 

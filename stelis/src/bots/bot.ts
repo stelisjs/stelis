@@ -68,6 +68,9 @@ export interface BotSpec<State extends Record<string, unknown> = Record<string, 
     withinMs: number;
     command: BotCli<ResolvedBotState<State>>;
   };
+  // Resolved with the session's command, and run by a human reopening the finished
+  // session's terminal. That process works nothing and reports nothing.
+  reopenTerminal?: BotCli<ResolvedBotState<State>>;
   mcpTools?: readonly BotTool[];
 }
 
@@ -94,6 +97,7 @@ export function defineBot<State extends Record<string, unknown> = Record<string,
     cwd: spec.cwd,
     newSession: spec.newSession,
     reopenSession: spec.reopenSession,
+    reopenTerminal: spec.reopenTerminal,
     mcpTools: spec.mcpTools ?? [],
   };
 }
@@ -104,7 +108,12 @@ export function validateBotSpec<State extends Record<string, unknown>>(
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
   }
-  for (const key of ["newSession", "newSessionPrompt", "reopenedSessionPrompt"] as const) {
+  for (const key of [
+    "newSession",
+    "newSessionPrompt",
+    "reopenedSessionPrompt",
+    "reopenTerminal",
+  ] as const) {
     if (key !== "newSession" && spec[key] === undefined) continue;
     if (typeof spec[key] !== "string" && typeof spec[key] !== "function") {
       throw new TypeError(`Bot "${spec.name}" needs a \`${key}\`: a string or a function.`);

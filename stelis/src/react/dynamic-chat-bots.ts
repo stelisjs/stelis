@@ -120,6 +120,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
                 id: messageId,
                 from: ChatMessageReceived.is(event) ? "user" : "bot",
                 text: content,
+                ...(ChatMessageSent.is(event) && event.taskId !== undefined
+                  ? { taskId: event.taskId }
+                  : {}),
               },
             ]);
         }

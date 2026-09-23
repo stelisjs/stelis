@@ -24,5 +24,7 @@ ${state.pendingMessages.toString()}`,
     command: ({ sessions, prompt }) =>
       `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --resume ${sessions[0]} ${shellQuote(prompt)}`,
   },
+  reopenTerminal: ({ taskId, sessions }) =>
+    `claude --model sonnet --resume ${sessions[0] ?? taskId}`,
   mcpTools: [summarizeNotes],
 });

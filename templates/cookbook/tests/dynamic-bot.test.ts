@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { instantiateDynamicBot, type BotSessionContext } from "stelisjs";
+import { instantiateDynamicBot, resolveBotState, type BotSessionContext } from "stelisjs";
 import config from "../config.ts";
 import { claudeTemplate } from "../bots/claude-template.ts";
 import { botCommand, messageQuery } from "./bot-command.ts";
@@ -58,4 +58,13 @@ test("the registered template applies chosen settings to fresh and reopened cook
   expect(reopened).toContain("--resume run");
   expect(reopened).toContain("--model claude-opus-5");
   expect(reopened).toContain("Help with soup");
+  const terminal = bot.reopenTerminal;
+  if (typeof terminal !== "function") throw new Error("The template reopens no terminal.");
+  const state = await resolveBotState(bot, session);
+  expect(terminal({ ...session, prompt: "" }, state)).toBe(
+    "claude --model claude-opus-5 --resume run",
+  );
+  expect(terminal({ ...session, sessions: ["first"], prompt: "" }, state)).toBe(
+    "claude --model claude-opus-5 --resume first",
+  );
 });

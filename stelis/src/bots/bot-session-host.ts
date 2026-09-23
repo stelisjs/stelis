@@ -15,7 +15,7 @@ import type { DispatchMetadata } from "../tasks/task.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
 import { loadNodePty, PtyError, PtyTerminal } from "../runs/pty-terminal.js";
 import { spawnEnv } from "../runs/spawn-env.js";
-import type { SessionHealth } from "../runs/terminal.js";
+import type { ReopenRefusal, SessionHealth } from "../runs/terminal.js";
 import {
   botOrigin,
   botMessages,
@@ -40,6 +40,7 @@ export interface BotSessionLog {
         command: string;
         cwd?: string;
         reopen?: true;
+        reopenTerminal?: string;
         botSessionGeneration?: number;
       };
     },
@@ -58,6 +59,7 @@ export interface BotSessionChats {
 }
 
 export interface BotSessionBoard {
+  get(taskId: string): TaskState | undefined;
   all(): TaskState[];
 }
 
@@ -111,6 +113,9 @@ interface Session {
   health: SessionHealth;
   cwd: string;
   lastMessageId: string;
+  reopenTerminal?: string;
+  // A human's terminal on the finished session, not the chat's session.
+  reopened?: true;
   waiter?: (message: ChatMessage | undefined) => void;
   // Why the host ended the process, once it has; how the run is then recorded.
   end?: "done" | "stopped";
@@ -331,7 +336,7 @@ export class BotSessionHost {
   // The running session with this task id, if any.
   session(taskId: string): RunningSession | undefined {
     const run = this.#runs.get(taskId);
-    if (run === undefined || run.health.status !== "running") return undefined;
+    if (run === undefined || run.health.status !== "running" || run.reopened) return undefined;
     return {
       taskId,
       chatId: run.chatId,
@@ -345,14 +350,95 @@ export class BotSessionHost {
   }
 
   snapshot(): SessionHealth[] {
-    return [...this.#runs.values()].map(({ health, terminal }) => ({
+    return [...this.#runs.values()].map(({ health, terminal, reopenTerminal }) => ({
       ...health,
+      ...(reopenTerminal === undefined ? {} : { reopenable: true }),
       uptimeMs: terminal.startedAt === undefined ? undefined : Date.now() - terminal.startedAt,
     }));
   }
 
   scrollback(taskId: string): readonly string[] {
     return this.#existing(taskId).terminal.scrollback();
+  }
+
+  /**
+   * Spawns the finished session's `reopenTerminal` command in its kept terminal.
+   * Returns why nothing was spawned, or undefined once it was. The process works
+   * nothing and reports nothing: it closes when the human closes it.
+   */
+  reopen(taskId: string): ReopenRefusal | undefined {
+    const task = this.#options.taskBoard.get(taskId);
+    if (task === undefined || task.taskType !== BOT_SESSION_TASK_TYPE) return "unknown-task";
+    let run = this.#runs.get(taskId);
+    const recorded = task.input["reopenTerminal"];
+    const command = run?.reopenTerminal ?? (typeof recorded === "string" ? recorded : undefined);
+    if (command === undefined) return "not-declared";
+    if (!isTerminal(task.status)) return "not-finished";
+    if (run?.health.status === "running") return "already-open";
+    if (!this.#started || this.#stopping || this.#pty === undefined) return "unavailable";
+
+    if (run === undefined) {
+      const botId = String(task.input["bot"]);
+      const bot = this.#options.botRegistry?.get(botId) ?? this.#bots.get(botId);
+      if (bot === undefined) return "unavailable";
+      const recordedCwd = task.input["cwd"];
+      run = {
+        taskId,
+        chatId: String(task.input["chatId"]),
+        bot,
+        terminal: new PtyTerminal({ label: taskId, warn: this.#warn }),
+        health: { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "exited" },
+        cwd:
+          typeof recordedCwd === "string"
+            ? resolve(this.#options.projectRoot, recordedCwd)
+            : this.#options.projectRoot,
+        lastMessageId: "",
+        reopenTerminal: command,
+      };
+      const { recordOutput } = this.#options;
+      if (recordOutput !== undefined) {
+        run.terminal.subscribe((chunk) => recordOutput(taskId, chunk));
+      }
+      this.#runs.set(taskId, run);
+    }
+
+    const session = run;
+    session.reopened = true;
+    session.health = { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "running" };
+    session.finishedAt = undefined;
+    this.#notify();
+
+    let exited: Promise<number>;
+    try {
+      exited = session.terminal.spawn(this.#pty, {
+        command,
+        cwd: session.cwd,
+        // Blanked rather than left out: the inherited environment may hold another run's.
+        env: spawnEnv({
+          STELIS_URL: this.#stelisUrl,
+          STELIS_TASK_ID: "",
+          STELIS_CHAT_ID: "",
+          STELIS_CORRELATION_ID: "",
+        }),
+      });
+    } catch (err) {
+      this.#warn(`Reopen for bot session "${taskId}" could not start: ${reason(err)}`);
+      this.#options.recordOutput?.(taskId, note(`reopen could not start: ${reason(err)}`));
+      this.#finish(session, 1);
+      this.#prune();
+      this.#notify();
+      return undefined;
+    }
+
+    const settle = exited
+      .then((exitCode) => {
+        this.#finish(session, exitCode);
+        this.#prune();
+        this.#notify();
+      })
+      .finally(() => this.#inFlight.delete(settle));
+    this.#inFlight.add(settle);
+    return undefined;
   }
 
   subscribe(taskId: string, listener: (chunk: string) => void): () => void {
@@ -509,6 +595,14 @@ export class BotSessionHost {
         command = "";
         throw new TypeError(`Bot "${bot.name}" CLI must return a shell string.`);
       }
+      const reopenTerminal =
+        typeof bot.reopenTerminal === "function"
+          ? bot.reopenTerminal(botSession, state)
+          : bot.reopenTerminal;
+      if (reopenTerminal !== undefined && typeof reopenTerminal !== "string") {
+        throw new TypeError(`Bot "${bot.name}" reopenTerminal must return a shell string.`);
+      }
+      session.reopenTerminal = reopenTerminal;
     } catch (err) {
       preparationFailure = `The session could not be prepared: ${reason(err)}`;
     }
@@ -531,6 +625,9 @@ export class BotSessionHost {
           command,
           ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),
           ...(reopen ? { reopen: true as const } : {}),
+          ...(session.reopenTerminal === undefined
+            ? {}
+            : { reopenTerminal: session.reopenTerminal }),
           ...(session.botSessionGeneration === undefined
             ? {}
             : { botSessionGeneration: session.botSessionGeneration }),

@@ -62,5 +62,7 @@ export const claudeTemplate = defineDynamicBotTemplate({
     command: (session, state, config) =>
       `claude --model ${shellQuote(config.model)} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json --resume ${session.sessions[0]} ${shellQuote(session.prompt)}`,
   },
+  reopenTerminal: (session, _state, config) =>
+    `claude --model ${shellQuote(config.model)} --resume ${session.sessions[0] ?? session.taskId}`,
   mcpTools,
 });

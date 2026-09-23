@@ -263,7 +263,7 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
     bots: [],
     botRegistry: bots,
     chats: board,
-    taskBoard: { all: () => [] },
+    taskBoard: { get: () => undefined, all: () => [] },
     sessionLog: {
       dispatched: vi.fn(async () => {}),
       claimed: vi.fn(async () => {}),

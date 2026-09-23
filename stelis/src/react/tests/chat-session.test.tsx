@@ -1,0 +1,263 @@
+// @vitest-environment happy-dom
+
+import { act } from "react";
+import { Storage } from "happy-dom";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { click, mount, type Mounted } from "../../../test/helpers/react.js";
+import { BOT_SESSION_TASK_TYPE, Chat, StelisProvider, type ChatEntry } from "../index.js";
+
+vi.mock("../terminal.js", () => ({
+  SessionTerminal: ({ taskId, running }: { taskId: string; running: boolean }) => (
+    <div data-terminal={taskId} data-running={running} />
+  ),
+}));
+
+let mounted: Mounted | undefined;
+beforeEach(() => {
+  MockEventSource.install();
+  vi.stubGlobal("localStorage", new Storage());
+  vi.useFakeTimers();
+});
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = undefined;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+interface Run {
+  taskId: string;
+  status: "running" | "exited";
+  reopenable?: boolean;
+}
+
+function server(runs: Run[], chat: { running?: string; waitingForMessage?: boolean } = {}) {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/api/runs")) return Response.json({ runs });
+    if (url.endsWith("/reopen") && init?.method === "POST") {
+      const run = runs.find((entry) => url.includes(`/api/runs/${entry.taskId}/`));
+      if (run === undefined) {
+        return Response.json({ error: { message: "No run with this task id." } }, { status: 404 });
+      }
+      run.status = "running";
+      return Response.json({}, { status: 201 });
+    }
+    return Response.json({ queuedMessageIds: [], ...chat });
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+const poll = (ms = 1_000) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+const modal = () => document.querySelector<HTMLDialogElement>(".stelis-chat-terminal-modal");
+const terminal = (attribute: "data-terminal" | "data-running") =>
+  modal()?.querySelector("[data-terminal]")?.getAttribute(attribute);
+const menuItems = (message: Element) =>
+  [...message.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].map((item) => [
+    item.textContent,
+    item.disabled,
+  ]);
+const botMessages = () => [...document.querySelectorAll(".stelis-chat-bot-message")];
+
+async function render(props: { entries?: ChatEntry[]; thinking?: boolean; taskId?: string }) {
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat
+        bot="notes"
+        chatId="chat"
+        entries={props.entries ?? []}
+        catchingUp={false}
+        thinking={props.thinking}
+        terminalTaskId={props.taskId}
+        open
+      />
+    </StelisProvider>,
+  );
+  await click(mounted.container.querySelector(".stelis-chat-bot-row"));
+}
+
+test("puts the running session beside the thinking dots and opens its terminal", async () => {
+  const runs: Run[] = [];
+  server(runs);
+  await render({ thinking: true, taskId: "task" });
+  expect(document.querySelector(".stelis-chat-workspace > aside")).toBeNull();
+  const watch = () =>
+    document.querySelector<HTMLButtonElement>(".stelis-chat-typing + .stelis-chat-session-button");
+  expect(watch()?.getAttribute("aria-label")).toBe("Watch session");
+  expect(watch()?.disabled).toBe(true);
+  runs.push({ taskId: "task", status: "running" });
+  await poll();
+  expect(watch()?.disabled).toBe(false);
+  await click(watch());
+  expect(modal()?.open).toBe(true);
+  expect(modal()?.querySelector("header")?.textContent).toContain("Bot session · running");
+  expect(terminal("data-terminal")).toBe("task");
+  expect(terminal("data-running")).toBe("true");
+  runs[0]!.status = "exited";
+  await poll();
+  expect(terminal("data-running")).toBe("false");
+  await click(modal()!.querySelector('[aria-label="close terminal"]'));
+  expect(modal()).toBeNull();
+  expect(document.querySelector<HTMLDialogElement>(".stelis-chat-panel")?.open).toBe(true);
+});
+
+test("finds the running session from the chat's status when the app names none", async () => {
+  server([{ taskId: "from-status", status: "running" }], { running: "from-status" });
+  await render({ thinking: true });
+  await poll();
+  await click(document.querySelector(".stelis-chat-session-button"));
+  expect(terminal("data-terminal")).toBe("from-status");
+});
+
+test("a live session's reply can be attached to, not reopened", async () => {
+  server([{ taskId: "live", status: "running" }]);
+  await render({ entries: [{ id: "reply", from: "bot", text: "On it", taskId: "live" }] });
+  await poll();
+  const [message] = botMessages();
+  const options = message!.querySelector('[aria-label="Session options"]')!;
+  expect(options.getAttribute("aria-haspopup")).toBe("menu");
+  await click(options);
+  expect(options.getAttribute("aria-expanded")).toBe("true");
+  expect(menuItems(message!)).toEqual([["Attach to session", false]]);
+  await click(message!.querySelector('[role="menuitem"]'));
+  expect(message!.querySelector('[role="menu"]')).toBeNull();
+  expect(terminal("data-terminal")).toBe("live");
+  expect(terminal("data-running")).toBe("true");
+});
+
+test("a finished session's reply reopens its terminal when the run declared how", async () => {
+  const fetch = server([{ taskId: "done", status: "exited" }]);
+  await render({
+    entries: [
+      { id: "question", from: "user", text: "Summarize" },
+      { id: "reply", from: "bot", text: "Done", taskId: "done" },
+      { id: "old", from: "bot", text: "Earlier", taskId: "pruned" },
+    ],
+  });
+  await act(async () => {
+    MockEventSource.last.deliver(
+      {
+        ...envelope(1, "stelis.TaskDispatched", {
+          taskId: "done",
+          taskType: BOT_SESSION_TASK_TYPE,
+          input: { chatId: "chat", command: "claude", reopenTerminal: "claude --resume done" },
+        }),
+        correlationId: "chat",
+      },
+      {
+        ...envelope(2, "stelis.TaskDispatched", {
+          taskId: "pruned",
+          taskType: BOT_SESSION_TASK_TYPE,
+          input: { chatId: "chat", command: "claude" },
+        }),
+        correlationId: "chat",
+      },
+    );
+    MockEventSource.last.caughtUp();
+  });
+  await poll();
+  const [done, pruned] = botMessages();
+  await click(pruned!.querySelector('[aria-label="Session options"]'));
+  expect(menuItems(pruned!)).toEqual([["Attach to session", true]]);
+  await click(done!.querySelector('[aria-label="Session options"]'));
+  expect(menuItems(done!)).toEqual([
+    ["Attach to session", true],
+    ["Reopen session", false],
+  ]);
+  await click(done!.querySelectorAll('[role="menuitem"]')[1]!);
+  await poll(20);
+  expect(fetch).toHaveBeenCalledWith(
+    "http://stelis.test/api/runs/done/reopen",
+    expect.objectContaining({ method: "POST" }),
+  );
+  expect(terminal("data-terminal")).toBe("done");
+  expect(modal()?.querySelector("pre")?.textContent).toBe("claude");
+  await poll();
+  expect(terminal("data-running")).toBe("true");
+});
+
+test("a refused reopen is reported in the chat", async () => {
+  const fetch = server([{ taskId: "gone", status: "exited", reopenable: true }]);
+  await render({ entries: [{ id: "reply", from: "bot", text: "Done", taskId: "gone" }] });
+  await poll();
+  const [message] = botMessages();
+  await click(message!.querySelector('[aria-label="Session options"]'));
+  fetch.mockResolvedValueOnce(
+    Response.json({ error: { message: "No run with this task id." } }, { status: 404 }),
+  );
+  await click(message!.querySelectorAll('[role="menuitem"]')[1]!);
+  await poll(20);
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe("No run with this task id.");
+  expect(modal()).toBeNull();
+});
+
+test("Escape closes the session menu without closing the chat", async () => {
+  server([{ taskId: "live", status: "running" }]);
+  await render({ entries: [{ id: "reply", from: "bot", text: "On it", taskId: "live" }] });
+  const [message] = botMessages();
+  const options = message!.querySelector<HTMLElement>('[aria-label="Session options"]')!;
+  await click(options);
+  await act(async () => {
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+  });
+  expect(message!.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(options);
+  expect(document.querySelector<HTMLDialogElement>(".stelis-chat-panel")?.open).toBe(true);
+});
+
+test("does not poll runs for a chat with no sessions", async () => {
+  const fetch = server([]);
+  await render({ entries: [{ id: "greeting", from: "bot", text: "Hi" }] });
+  await poll();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(document.querySelector('[aria-label="Session options"]')).toBeNull();
+});
+
+test("dynamic bots tag each reply with the session that sent it", async () => {
+  const bot = { id: "chef", name: "Chef", template: "claude", config: {}, version: 1 };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      Response.json(
+        url.endsWith("/api/bots")
+          ? { bots: [bot] }
+          : url.endsWith("/api/dynamic-bot-templates")
+            ? { templates: [] }
+            : url.endsWith("/api/runs")
+              ? { runs: [{ taskId: "session", status: "running" }] }
+              : { queuedMessageIds: [] },
+      ),
+    ),
+  );
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Chat dynamicBots open />
+    </StelisProvider>,
+  );
+  await act(async () => {
+    MockEventSource.last.deliver(
+      envelope(1, "stelis.DynamicBotCreated", bot),
+      envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
+      envelope(3, "stelis.ChatMessageReceived", { chatId: "book", messageId: "q", content: "Hi" }),
+      {
+        ...envelope(4, "stelis.ChatMessageSent", { chatId: "book", messageId: "a", content: "Yo" }),
+        taskId: "session",
+      },
+    );
+    MockEventSource.last.caughtUp();
+  });
+  await poll(20);
+  await click(document.querySelector(".stelis-chat-bot-row"));
+  await poll();
+  const [message] = botMessages();
+  expect(message?.querySelector(".stelis-chat-bubble")?.textContent).toBe("Yo");
+  await click(message!.querySelector('[aria-label="Session options"]'));
+  await click(message!.querySelector('[role="menuitem"]'));
+  expect(terminal("data-terminal")).toBe("session");
+});

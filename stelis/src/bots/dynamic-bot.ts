@@ -62,7 +62,13 @@ export interface DynamicBotTemplateSpec<
   State extends Record<string, unknown> = Record<string, unknown>,
 > extends Omit<
   BotSpec<State>,
-  "id" | "state" | "newSessionPrompt" | "reopenedSessionPrompt" | "newSession" | "reopenSession"
+  | "id"
+  | "state"
+  | "newSessionPrompt"
+  | "reopenedSessionPrompt"
+  | "newSession"
+  | "reopenSession"
+  | "reopenTerminal"
 > {
   configurable: Shape;
   state?: (
@@ -78,6 +84,7 @@ export interface DynamicBotTemplateSpec<
     withinMs: number;
     command: DynamicBotCli<ResolvedBotState<State>, DynamicBotConfig<Shape>>;
   };
+  reopenTerminal?: DynamicBotCli<ResolvedBotState<State>, DynamicBotConfig<Shape>>;
 }
 
 export interface DynamicBotTemplateDef<
@@ -150,6 +157,7 @@ export function instantiateDynamicBot<
       withinMs: options.withinMs ?? template.reopenSession.withinMs,
       command: bindCli(template.reopenSession.command),
     },
+    reopenTerminal: template.reopenTerminal && bindCli(template.reopenTerminal),
     mcpTools: template.mcpTools,
   });
 }

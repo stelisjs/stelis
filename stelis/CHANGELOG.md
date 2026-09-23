@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The chat widget shows sessions in the conversation instead of a sessions sidebar. A
+  terminal icon beside the thinking dots opens the running session, and each bot reply
+  offers "Attach to session" while its session is live and "Reopen session" once it has
+  finished. `ChatEntry` gains `taskId`; the sessions panel labels, `showSessions`,
+  `hideSessions` and `resizeSessions` are gone. Bots and dynamic bot templates accept
+  `reopenTerminal`, recorded with each session and run by `POST /api/runs/:taskId/reopen`.
+
 - Handlers and workflows can send local commands with `context.send`, optionally
   awaiting their outcomes. Discord receiving workflows use `discord.ImportMessage`
   to share duplicate checks through a command handler.

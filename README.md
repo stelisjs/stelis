@@ -877,6 +877,13 @@ uses `newSession`. Omitting `reopenSession` or setting `withinMs: 0` always star
 `withinMs` must be finite and non-negative. Queued messages use the first pending
 message's arrival time, so waiting for a process or state loader does not change the choice.
 Model, allowed tools and other CLI options belong in the command string. Load async data in `state`.
+Optional `reopenTerminal` takes the same shape and is resolved with the session's command.
+The chat's "Reopen session" runs it in the finished session's terminal, with `STELIS_TASK_ID`
+and `STELIS_CHAT_ID` blanked: a process for a human to inspect the conversation, which
+answers nothing in the chat. Stelis records the string with the run, so it still works
+after pruning or a server restart. For Claude,
+`` ({ taskId, sessions }) => `claude --resume ${sessions[0] ?? taskId}` `` resumes the
+conversation the session belonged to.
 
 The session context carries `chatId`, `taskId`, `botName`, the host's `stelisUrl`, and the
 newest user `message` assigned to this session. `sessions` holds
@@ -995,12 +1002,10 @@ unauthenticated, so the tool list guides the model but does not enforce access c
 The `minimal` and `cookbook` templates use `Chat` from `stelisjs/react` with
 `import "stelisjs/react/chat.css"`. Pass the bot name, projected `chatId` and
 `entries`, and `catchingUp` and `thinking` flags. The component renders the
-floating launcher and opens a large modal with a searchable bot list on the left,
-the selected chat in the middle, and its sessions on the right. Before a bot is
-selected, the chat area shows a prompt without a sessions panel. Drag the dividers
-to resize the bot list and the sessions panel, or focus a divider and use the arrow
-keys. Home and End set its minimum and maximum size. The panel icon in the chat
-header hides or reopens sessions, preserving their width. Select a bot to read
+floating launcher and opens a large modal with a searchable bot list on the left and
+the selected chat beside it. Before a bot is selected, the chat area shows a prompt.
+Drag the divider to resize the bot list, or focus it and use the arrow keys. Home and
+End set its minimum and maximum width. Select a bot to read
 or send messages; the bot list stays visible when switching chats. Escape or the
 close button dismisses the modal and returns focus to the launcher. Each row shows the
 latest message or thinking status and its unread count; opening the list does not
@@ -1012,16 +1017,17 @@ For multiple bots, pass `bots={[{ bot, chatId, entries, catchingUp, thinking }, 
 instead of the single bot props. Each bot keeps its own draft and chat id while
 navigating. Bot names must be unique within the list.
 Templates keep their own event reducers and conversation selection rules.
-The sessions sidebar discovers bot sessions and workflow tasks whose events share
-the selected `chatId`. It groups running and waiting sessions under "In progress"
-and exited sessions under "Completed", updating as work finishes. Each session shows
-its workflow name, step number and run status, and the command beneath when the
-dispatch carried one. Choosing a session opens its terminal in a second modal with
-expandable command details. Only terminals returned by `/api/runs` are listed. On
-small screens, bots appear across the top and sessions below the chat.
-Runs launched through a bot's `reopen` continue one conversation, and the dispatch records
-`reopen: true`, so the list shows them as a single session: the latest run.
-`terminalTaskId` can supply a task before its dispatch reaches the event stream;
+Sessions appear in the conversation. While the bot works, a terminal icon beside the
+thinking dots opens the running session's terminal in a second modal with expandable
+command details; it is enabled once `/api/runs` lists the run. An entry with a `taskId`,
+the session that sent it, gets a session options menu on hover. "Attach to session"
+opens the terminal while the run is live and is disabled once it has exited. A finished
+session offers "Reopen session" instead, shown only when its dispatch recorded a
+`reopenTerminal` command. It calls `POST /api/runs/:taskId/reopen` and opens the terminal.
+With `dynamicBots`, replies carry their session's `taskId`; a template's own reducer sets
+it from the `stelis.ChatMessageSent` envelope. On small screens, bots appear across the
+top of the chat.
+`terminalTaskId` can supply the running task before the chat status reports it;
 `onWatch` adds a shortcut to an app's own terminal viewer.
 `openChat` can override how a bot's conversation is opened on its first message.
 Controlled `open` and `draft`
@@ -1472,6 +1478,7 @@ tool.
 | POST   | `/api/chats/:id/say`         | from a session (`{ taskId, content?, done? }`): a bot message → `{ messageId }`; `done` ends the session                                                                                                                      |
 | POST   | `/api/chats/:id/tools`       | from a session (`{ taskId, tool, input }`): call a tool → `200 { commandId, status, caused, result?, reason? }` for commands, `202` if pending or starting a workflow, or `400` with input issues                             |
 | GET    | `/api/runs`                  | health of every run with a terminal: workflow steps and bot sessions (memory, not the log)                                                                                                                                    |
+| POST   | `/api/runs/:taskId/reopen`   | spawn a finished run's recorded `reopen` or `reopenTerminal` command in its terminal → `201`                                                                  |
 | WS     | `/api/runs/:taskId/terminal` | the run's terminal: scrollback, then live output; input and resize back                                                                                                                                                       |
 | GET    | `/api/tasks/:id/logs`        | `{ chunks }`, what the task's run wrote, recorded in Postgres and outliving the run                                                                                                                                           |
 | GET    | `/api/logs`                  | `{ logs }`, which tasks have a recorded log, newest first, narrowed by `?task=` substring                                                                                                                                     |

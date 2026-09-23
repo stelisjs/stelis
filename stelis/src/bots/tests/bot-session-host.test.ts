@@ -38,7 +38,7 @@ async function start(bot: BotDef, history: ChatMessage[] = [], tasks: TaskState[
     projectRoot: process.cwd(),
     bots: [bot],
     chats: { get: () => ({ bot: bot.id, messages: history }), eventIdOf: (id) => id },
-    taskBoard: { all: () => tasks },
+    taskBoard: { get: (id) => tasks.find((task) => task.taskId === id), all: () => tasks },
     sessionLog,
   });
   hosts.push(host);
@@ -397,4 +397,74 @@ describe("bot session reopen window", () => {
       expect(run.input.command).toBe(status === "succeeded" ? "resume new" : `new ${run.taskId}`);
     },
   );
+});
+
+describe("reopening a finished session's terminal", () => {
+  const task = (taskId: string, status: TaskState["status"], input = {}): TaskState => ({
+    taskId,
+    taskType: BOT_SESSION_TASK_TYPE,
+    status,
+    input: { bot: "helper", chatId: "chat", ...input },
+    correlationId: "chat",
+    dispatchedAt: new Date(),
+    dispatchPosition: 0,
+  });
+
+  test("records the command at dispatch and spawns it once the run is finished", async () => {
+    const bot = defineBot({
+      id: "helper",
+      name: "helper",
+      newSession: ({ taskId }) => `new ${taskId}`,
+      reopenTerminal: ({ taskId }, state) => `attach ${taskId} ${JSON.stringify(state)}`,
+    });
+    const tasks: TaskState[] = [];
+    const { host, receive, sessionLog } = await start(bot, [], tasks);
+    receive(message("first"));
+    await idle(host);
+    const { taskId, input } = sessionLog.dispatched.mock.calls[0]![0];
+    expect(input.reopenTerminal).toBe(`attach ${taskId} {}`);
+    expect(host.snapshot()).toEqual([expect.objectContaining({ taskId, reopenable: true })]);
+
+    tasks.push(task(taskId, "running", input));
+    expect(host.reopen(taskId)).toBe("not-finished");
+    tasks[0] = task(taskId, "succeeded", input);
+    let exit!: (code: number) => void;
+    vi.mocked(PtyTerminal.prototype.spawn).mockReturnValueOnce(
+      new Promise((resolve) => (exit = resolve)),
+    );
+    expect(host.reopen(taskId)).toBeUndefined();
+    expect(PtyTerminal.prototype.spawn).toHaveBeenLastCalledWith(
+      {},
+      expect.objectContaining({
+        command: `attach ${taskId} {}`,
+        env: expect.objectContaining({ STELIS_TASK_ID: "", STELIS_CHAT_ID: "" }),
+      }),
+    );
+    expect(host.snapshot()[0]!.status).toBe("running");
+    expect(host.session(taskId)).toBeUndefined();
+    expect(host.status("chat").running).toBeUndefined();
+    expect(host.reopen(taskId)).toBe("already-open");
+    exit(0);
+    await idle(host);
+  });
+
+  test("rebuilds a run this process no longer holds from its recorded input", async () => {
+    const bot = defineBot({ id: "helper", name: "helper", newSession: "true" });
+    const tasks = [
+      task("kept", "failed", { reopenTerminal: "attach kept", cwd: "sub" }),
+      task("plain", "succeeded"),
+    ];
+    const { host } = await start(bot, [], tasks);
+    expect(host.reopen("missing")).toBe("unknown-task");
+    expect(host.reopen("plain")).toBe("not-declared");
+    expect(host.reopen("kept")).toBeUndefined();
+    expect(PtyTerminal.prototype.spawn).toHaveBeenLastCalledWith(
+      {},
+      expect.objectContaining({ command: "attach kept", cwd: `${process.cwd()}/sub` }),
+    );
+    await idle(host);
+    expect(host.snapshot()).toEqual([
+      expect.objectContaining({ taskId: "kept", status: "exited", reopenable: true }),
+    ]);
+  });
 });

@@ -412,80 +412,43 @@ test("Escape dismisses the modal and restores focus to the launcher", async () =
   expect(launcher.getAttribute("aria-expanded")).toBe("false");
 });
 
-test("shows the sessions split only while a bot is selected", async () => {
+test("puts the toolbar over the conversation, with no sessions panel", async () => {
   const container = await render({ open: true });
-  expect(container.querySelector(".stelis-chat-session-sidebar")).toBeNull();
-  expect(container.querySelectorAll('[role="separator"]')).toHaveLength(1);
   await click(container.querySelector(".stelis-chat-bot-row"));
-  expect(
-    container.querySelector(".stelis-chat-workspace .stelis-chat-session-sidebar"),
-  ).not.toBeNull();
   const toolbar = container.querySelector(".stelis-chat-workspace > .stelis-chat-toolbar");
-  expect(toolbar?.querySelector('[aria-label="Hide sessions panel"]')).not.toBeNull();
   expect(toolbar?.querySelector('[aria-label="close chat"]')).not.toBeNull();
   expect(container.querySelectorAll('.stelis-chat-panel [aria-label="close chat"]')).toHaveLength(
     1,
   );
   expect(container.querySelector(".stelis-chat-conversation > header")).toBeNull();
-  expect(container.querySelectorAll('[role="separator"]')).toHaveLength(2);
-  expect(container.querySelector(".stelis-chat-session-count")).toBeNull();
-  await typeMessage(container, "Keep my draft");
-  const toggle = container.querySelector('[aria-label="Hide sessions panel"]');
-  await click(toggle);
-  expect(container.querySelector(".stelis-chat-session-sidebar")).toBeNull();
-  expect(container.querySelector(".stelis-chat-panel")?.getAttribute("data-sessions-visible")).toBe(
-    "false",
-  );
-  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+  expect(container.querySelector(".stelis-chat-workspace > aside")).toBeNull();
   expect(container.querySelectorAll('[role="separator"]')).toHaveLength(1);
-  expect(container.querySelector("textarea")?.value).toBe("Keep my draft");
-  await click(container.querySelector('[aria-label="Show sessions panel"]'));
-  expect(container.querySelector(".stelis-chat-session-sidebar")).not.toBeNull();
-  expect(container.querySelector(".stelis-chat-panel")?.getAttribute("data-sessions-visible")).toBe(
-    "true",
-  );
-  expect(container.querySelector("textarea")?.value).toBe("Keep my draft");
-  await click(container.querySelector('[aria-label="Back to bots"]'));
-  expect(container.querySelector(".stelis-chat-session-sidebar")).toBeNull();
 });
 
-test("keyboard resizing respects minimum widths and reserves space for messages", async () => {
+test("keyboard resizing respects the minimum width and reserves space for messages", async () => {
   const container = await render({ open: true });
   await click(container.querySelector(".stelis-chat-bot-row"));
   const panel = container.querySelector<HTMLElement>(".stelis-chat-panel")!;
   const bots = container.querySelector<HTMLElement>(".stelis-chat-sidebar")!;
-  const workspace = container.querySelector<HTMLElement>(".stelis-chat-workspace")!;
-  const sessions = container.querySelector<HTMLElement>(".stelis-chat-session-sidebar")!;
   Object.defineProperty(container.querySelector(".stelis-chat-screen"), "clientWidth", {
     value: 1200,
   });
   Object.defineProperty(bots, "clientWidth", {
     get: () => parseInt(panel.style.getPropertyValue("--stelis-chat-bots-width")) || 248,
   });
-  Object.defineProperty(workspace, "clientWidth", { get: () => 1200 - bots.clientWidth });
-  Object.defineProperty(sessions, "clientWidth", {
-    get: () => parseInt(panel.style.getPropertyValue("--stelis-chat-sessions-width")) || 272,
-  });
-  for (const pane of [bots, sessions]) {
-    pane.getBoundingClientRect = () => ({ width: pane.clientWidth }) as DOMRect;
-  }
-  const key = async (label: string, key: string) =>
+  bots.getBoundingClientRect = () => ({ width: bots.clientWidth }) as DOMRect;
+  const key = async (key: string) =>
     act(async () => {
       container
-        .querySelector(`[aria-label="${label}"]`)!
+        .querySelector('[aria-label="Resize bots panel"]')!
         .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     });
-  await key("Resize bots panel", "ArrowRight");
+  await key("ArrowRight");
   expect(panel.style.getPropertyValue("--stelis-chat-bots-width")).toBe("258px");
-  await key("Resize bots panel", "Home");
+  await key("Home");
   expect(bots.clientWidth).toBe(180);
-  await key("Resize sessions panel", "End");
-  expect(sessions.clientWidth).toBe(740);
-  expect(workspace.clientWidth - sessions.clientWidth).toBe(280);
-  await key("Resize sessions panel", "Home");
-  expect(sessions.clientWidth).toBe(200);
-  await key("Resize bots panel", "End");
-  expect(bots.clientWidth).toBe(720);
+  await key("End");
+  expect(bots.clientWidth).toBe(920);
 });
 
 test("opens Chat first and preserves the selected bot and draft through Settings", async () => {

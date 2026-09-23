@@ -217,6 +217,8 @@ continues the current successful conversation when an incoming message arrives l
 `withinMs` milliseconds after the preceding Chat message. Otherwise it starts fresh.
 The session context's `sessions` lists successful Runs in the conversation being reopened;
 it is empty for a fresh conversation, and its first id is the resume target.
+Optional `reopenTerminal` is the command a human runs to reopen a finished session's
+terminal from the Chat; that process works nothing and reports nothing.
 _Avoid_: agent, assistant
 
 **Chat**:

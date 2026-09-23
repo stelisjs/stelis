@@ -60,5 +60,13 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
       new Set(running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : []),
     [running, waiting, chatId],
   );
-  return { thinking: running && !awaitingReply, awaitingReply, waitingTaskIds, queued };
+  const runningTaskId =
+    running && waiting !== undefined && waiting.chatId === chatId ? waiting.taskId : undefined;
+  return {
+    thinking: running && !awaitingReply,
+    awaitingReply,
+    waitingTaskIds,
+    queued,
+    runningTaskId,
+  };
 }

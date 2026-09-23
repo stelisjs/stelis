@@ -245,7 +245,12 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       mcp: config.mcp,
       taskService,
       sessions: combineTerminals([stepHost, botHost]),
-      reopens: { reopen: (taskId) => stepHost.reopen(taskId) },
+      reopens: {
+        reopen: (taskId) =>
+          taskBoard.get(taskId)?.taskType === BOT_SESSION_TASK_TYPE
+            ? botHost.reopen(taskId)
+            : stepHost.reopen(taskId),
+      },
       taskLogs,
       taskTypes: Object.keys(config.tasks),
       chats: hasBots ? chats : undefined,
