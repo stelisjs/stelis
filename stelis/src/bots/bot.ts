@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Attachment, BotAttachment } from "./attachment.js";
 import { isCommandDef, type CommandDef } from "../event-store/command.js";
 import { workflowTriggers, type WorkflowDef } from "../tasks/workflow.js";
 
@@ -8,7 +9,10 @@ export interface ChatMessage {
   from: "user" | "bot";
   content: string;
   at: string;
+  attachments?: Attachment[];
 }
+
+export type BotChatMessage = Omit<ChatMessage, "attachments"> & { attachments?: BotAttachment[] };
 
 // Available while resolving state, before a prompt exists.
 export interface BotSessionContext {
@@ -19,19 +23,19 @@ export interface BotSessionContext {
   // This host's HTTP endpoint, available before the session process starts.
   stelisUrl: string;
   // The newest user message assigned to this session.
-  message: ChatMessage;
+  message: BotChatMessage;
   // Successful run ids in the conversation being reopened, oldest first.
   // `sessions[0]` is its resume target; empty when starting a new conversation.
   sessions: readonly string[];
   // The chat so far, oldest first.
-  history(): Promise<ChatMessage[]>;
+  history(): Promise<BotChatMessage[]>;
   // All pending user messages assigned to this session, oldest first.
-  // Call .toString() for compact JSON containing messageId, from and content.
-  getPendingMessages(): ChatMessage[];
+  // Call .toString() for compact JSON with messageId, from, content and attachments.
+  getPendingMessages(): BotChatMessage[];
   // Earlier messages within `withinMs` of session start, followed by all pending
   // messages regardless of age. Excludes anything queued for later sessions.
   // Call .toString() for the same compact JSON as getPendingMessages().
-  getMessages(options: { withinMs: number }): ChatMessage[];
+  getMessages(options: { withinMs: number }): BotChatMessage[];
 }
 
 export interface BotSession extends BotSessionContext {
@@ -156,11 +160,16 @@ export async function resolveBotState<State extends Record<string, unknown>>(
   return Object.fromEntries(entries) as ResolvedBotState<State>;
 }
 
-export function botMessages(messages: readonly ChatMessage[]): ChatMessage[] {
+export function botMessages<T extends ChatMessage>(messages: readonly T[]): T[] {
   return Object.defineProperty([...messages], "toString", {
     value(this: ChatMessage[]) {
       return JSON.stringify(
-        this.map(({ messageId, from, content }) => ({ messageId, from, content })),
+        this.map(({ messageId, from, content, attachments }) => ({
+          messageId,
+          from,
+          content,
+          attachments,
+        })),
       );
     },
   });
@@ -239,6 +248,7 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
       `You are the bot "${bot.name}" in Stelis.`,
       "Send all user-facing replies with `stelis_say`.",
       "Use `stelis_chat_history` when you need more context.",
+      "Attachments include a local path; read their bytes with your own file tools.",
     ].join("\n"),
   );
 

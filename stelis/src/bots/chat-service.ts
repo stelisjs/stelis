@@ -1,4 +1,7 @@
+import type { IncomingMessage } from "node:http";
 import { uuidv7 } from "uuidv7";
+import type { AttachmentStore } from "./attachment-store.js";
+import type { Attachment } from "./attachment.js";
 import { isCommandDef, type CommandOutcome } from "../event-store/command.js";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
@@ -59,6 +62,7 @@ export interface ChatWorkflows {
 }
 
 export interface ChatServiceOptions {
+  attachments: AttachmentStore;
   log: EventLog;
   board: ChatBoard;
   bots: readonly BotDef[];
@@ -112,6 +116,7 @@ export type ChatWaitResult =
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
 export class ChatService {
+  readonly attachments: AttachmentStore;
   readonly #botRegistry: DynamicBotRegistry | undefined;
   readonly #log: EventLog;
   readonly #board: ChatBoard;
@@ -124,6 +129,7 @@ export class ChatService {
   #unsubscribe: (() => void) | undefined;
 
   constructor(options: ChatServiceOptions) {
+    this.attachments = options.attachments;
     this.#botRegistry = options.botRegistry;
     this.#log = options.log;
     this.#board = options.board;
@@ -250,11 +256,23 @@ export class ChatService {
     return readChatHistory(this.#chat(chatId).messages, options);
   }
 
+  async receiveUpload(chatId: string, request: IncomingMessage): Promise<{ messageId: string }> {
+    this.get(chatId);
+    const { content, attachments } = await this.attachments.receive(request);
+    try {
+      return await this.receive(chatId, content, undefined, attachments);
+    } catch (error) {
+      await this.attachments.remove(attachments);
+      throw error;
+    }
+  }
+
   // `causationId` links a message to the event or command that prompted it.
   async receive(
     chatId: string,
     content: string,
     causationId?: string,
+    attachments?: Attachment[],
   ): Promise<{ messageId: string }> {
     // A message appended before the listener exists would be in the log with
     // nobody to run it.
@@ -266,6 +284,7 @@ export class ChatService {
         chatId,
         messageId,
         content,
+        ...(attachments?.length ? { attachments } : {}),
       }),
       { origin: botOrigin(chat.bot), correlationId: chatId, causationId },
     );

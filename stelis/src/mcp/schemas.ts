@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { botAttachmentSchema } from "../bots/attachment.js";
 import { chatHistoryOptions } from "../bots/chat-history.js";
 
 const nonempty = z.string().trim().min(1);
@@ -64,6 +65,7 @@ const chatMessage = z.strictObject({
   from: z.enum(["user", "bot"]),
   content: z.string(),
   at: z.string(),
+  attachments: z.array(botAttachmentSchema).optional(),
 });
 
 export const sayOutput = z.strictObject({

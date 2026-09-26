@@ -132,3 +132,6 @@ export function useStelis(): StelisWrites {
     [client],
   );
 }
+
+export type { Attachment, BotAttachment } from "../bots/attachment.js";
+export type { BotChatMessage } from "../bots/bot.js";

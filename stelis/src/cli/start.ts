@@ -4,6 +4,7 @@
 
 import { Pool } from "pg";
 import type { z } from "zod";
+import { AttachmentStore } from "../bots/attachment-store.js";
 import { assertSingleStelisCopy, loadConfig, ConfigError } from "../config/config.js";
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
@@ -186,9 +187,13 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     await chatBoard.start();
     started.push(() => chatBoard.stop());
 
+    const attachments = new AttachmentStore(cwd, config.uploads);
+    await attachments.sweep(chatBoard.all());
+
     // Each message to an idle chat is a whole run recorded from here: the
     // message dispatches, the spawn claims, and the exit code is the outcome.
     const botHost = new BotSessionHost({
+      attachments,
       projectRoot: cwd,
       bots: config.bots,
       botRegistry,
@@ -225,6 +230,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     });
 
     const chats = new ChatService({
+      attachments,
       log,
       board: chatBoard,
       bots: config.bots,

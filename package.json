@@ -74,6 +74,7 @@
     "@discordjs/core": "^2.6.0",
     "@discordjs/rest": "^2.6.3",
     "@discordjs/ws": "^2.0.4",
+    "@fastify/busboy": "^3.2.2",
     "@modelcontextprotocol/node": "2.0.0",
     "@modelcontextprotocol/server": "2.0.0",
     "@tanstack/react-table": "^8.21.3",

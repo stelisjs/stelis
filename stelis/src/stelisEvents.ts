@@ -4,6 +4,7 @@
 // resolve its type. Nothing outside this file changes.
 
 import { z } from "zod";
+import { attachmentSchema } from "./bots/attachment.js";
 import { EVENT_KINDS, systemEvent } from "./event-store/event.js";
 import { BOT_AVATAR_IDS } from "./bots/bot-avatars.js";
 
@@ -92,6 +93,7 @@ export const ChatMessageReceived = systemEvent(
     chatId: z.string(),
     messageId: z.string(),
     content: z.string(),
+    attachments: z.array(attachmentSchema).optional(),
   }),
 );
 

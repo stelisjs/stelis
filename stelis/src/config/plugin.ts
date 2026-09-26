@@ -3,7 +3,7 @@ import { buildEventRegistry, isEventDef, type EventDef } from "../event-store/ev
 import { buildCommandRegistry } from "../event-store/command.js";
 import { z } from "zod";
 
-export type StelisPlugin = Omit<StelisConfig, "db" | "port" | "emitFromUi"> & {
+export type StelisPlugin = Omit<StelisConfig, "db" | "port" | "emitFromUi" | "uploads"> & {
   name: string;
   description?: string;
   icon?: string;
@@ -43,7 +43,7 @@ export function definePlugin<const Config extends StelisPlugin>(config: Config):
   return config;
 }
 
-type ResolvedPlugin = Omit<ResolvedStelisConfig, "db" | "port" | "emitFromUi"> & {
+type ResolvedPlugin = Omit<ResolvedStelisConfig, "db" | "port" | "emitFromUi" | "uploads"> & {
   name: string;
   description?: string;
   icon?: string;

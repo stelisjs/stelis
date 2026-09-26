@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { AttachmentStore } from "../../bots/attachment-store.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { ChatBoard } from "../../bots/chat-board.js";
@@ -160,6 +161,7 @@ describe("the MCP HTTP endpoint", () => {
     const board = new ChatBoard({ log });
     await board.start();
     const chats = new ChatService({
+      attachments: new AttachmentStore(process.cwd()),
       log,
       board,
       bots: [],

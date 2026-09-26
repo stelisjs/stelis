@@ -176,3 +176,18 @@ without it.
   log's.
 - `ui/notes/main.tsx`: under `stelis start` the server URL is injected; standalone
   `vite` reads `VITE_STELIS_URL` (default http://localhost:1234).
+
+## Chat attachments
+
+Open the **+** menu and choose **Attach file**, or drop files onto the composer. Messages can contain only files.
+The notes bot receives each attachment's local `path` in its pending-message JSON and can
+read it with its Read tool. History and `stelis_say` waits also include paths.
+
+Uploads default to `.stelis/uploads`, with a limit of 25 MiB per file and five files per
+message. Set `uploads: { dir, maxFileSize, maxFiles }` in `config.ts` to change these defaults;
+`maxFileSize` is in bytes and a relative `dir` is resolved from the project root. Back up both
+Postgres and the upload directory. Startup removes files absent from recorded chat messages.
+
+The bot uses `--permission-mode dontAsk`. If you change its `cwd` or put uploads outside the
+project, configure the bot runtime to allow reads from the upload directory. The prompt
+already passes through `shellQuote`, which also protects filenames in the attachment JSON.

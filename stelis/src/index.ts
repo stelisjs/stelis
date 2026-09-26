@@ -230,3 +230,9 @@ export {
   NotAChatSession,
   ToolInputError,
 } from "./tasks/errors.js";
+
+export type { Attachment, BotAttachment } from "./bots/attachment.js";
+export type { BotChatMessage } from "./bots/bot.js";
+
+export { AttachmentStore } from "./bots/attachment-store.js";
+export type { UploadOptions } from "./bots/attachment-store.js";

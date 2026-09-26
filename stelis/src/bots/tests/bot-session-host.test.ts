@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vitest";
+import { AttachmentStore } from "../attachment-store.js";
 import { BotSessionHost, type BotSessionLog } from "../bot-session-host.js";
 import { defineBot, type BotDef, type BotSessionContext, type ChatMessage } from "../bot.js";
 import { PtyTerminal } from "../../runs/pty-terminal.js";
@@ -35,6 +36,7 @@ async function start(bot: BotDef, history: ChatMessage[] = [], tasks: TaskState[
     failed: vi.fn(async () => {}),
   };
   const host = new BotSessionHost({
+    attachments: new AttachmentStore(process.cwd()),
     projectRoot: process.cwd(),
     bots: [bot],
     chats: { get: () => ({ bot: bot.id, messages: history }), eventIdOf: (id) => id },

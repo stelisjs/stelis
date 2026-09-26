@@ -458,3 +458,91 @@ test("opens Chat first and preserves the selected bot and draft through Settings
   ).toBe("page");
   expect(container.querySelector(".stelis-chat-settings")).toBeNull();
 });
+
+test("attachment-only sends retain files after failure and clear them after success", async () => {
+  let fail = true;
+  const bodies: FormData[] = [];
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/messages")) {
+      bodies.push(init!.body as FormData);
+      expect(init!.headers).toBeUndefined();
+      return fail
+        ? json({ error: { message: "Upload failed" } }, 413)
+        : json({ messageId: "sent" }, 202);
+    }
+    if (url.endsWith("/chats")) return json({ chatId: "new" }, 201);
+    return json({ waitingForMessage: false });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const container = await render({ open: true });
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const picker = vi.spyOn(input, "click");
+  const add = container.querySelector('[aria-label="Add to message"]')!;
+  expect(add.getAttribute("aria-haspopup")).toBe("menu");
+  await click(add);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  const attach = container.querySelector('[role="menuitem"]');
+  expect(attach?.textContent).toBe("Attach file");
+  await click(attach);
+  expect(picker).toHaveBeenCalledOnce();
+  picker.mockRestore();
+  const file = new File(["hello"], "notes.txt", { type: "text/plain" });
+  await act(async () => {
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  await submit(container.querySelector("form"));
+  await settle();
+  expect(container.querySelector(".stelis-chat-pending-files")?.textContent).toContain("notes.txt");
+  expect(bodies[0].get("content")).toBe("");
+  expect((bodies[0].get("files") as File).name).toBe("notes.txt");
+  fail = false;
+  await submit(container.querySelector("form"));
+  await settle();
+  expect(container.querySelector(".stelis-chat-pending-files")).toBeNull();
+  expect(fetch.mock.calls.filter(([url]) => url.endsWith("/chats"))).toHaveLength(1);
+});
+
+test("dropped files can be removed and queued attachment cards link to downloads", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      json({ waitingForMessage: false, running: "s1", queuedMessageIds: ["queued"] }),
+    ),
+  );
+  const attachment = {
+    attachmentId: "file",
+    filename: "draft.svg",
+    mediaType: "image/svg+xml",
+    size: 42,
+  };
+  const container = await render({
+    open: true,
+    chatId: "one",
+    thinking: true,
+    entries: [
+      { id: "normal", from: "user", text: "", attachments: [attachment] },
+      { id: "queued", from: "user", text: "", attachments: [attachment] },
+    ],
+  });
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  await settle();
+  const links = container.querySelectorAll<HTMLAnchorElement>(".stelis-chat-attachment");
+  expect(links).toHaveLength(2);
+  expect(links[0].href).toBe("http://stelis.test/api/chats/one/attachments/file");
+  expect(container.querySelector(".stelis-chat-queued .stelis-chat-attachment")).not.toBeNull();
+  await act(async () => {
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", {
+      value: { files: [new File(["x"], "drop.txt")] },
+    });
+    container.querySelector("form")!.dispatchEvent(drop);
+  });
+  expect(container.querySelector(".stelis-chat-pending-files")?.textContent).toContain("drop.txt");
+  await click(container.querySelector('[aria-label="Remove file: drop.txt"]'));
+  expect(container.querySelector(".stelis-chat-pending-files")).toBeNull();
+});

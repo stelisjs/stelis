@@ -1,7 +1,7 @@
 // `stelis say`: a bot session's message into its chat; with `--wait`, the next
 // message from the user; with `--done`, the end of the session.
 
-import type { ChatMessage } from "../bots/bot.js";
+import type { BotChatMessage } from "../bots/bot.js";
 import { CliError, fromEnv, request, resolveBaseUrl } from "./shared.js";
 
 export interface SayOptions {
@@ -52,7 +52,7 @@ export async function say(text: string | undefined, options: SayOptions = {}): P
   if (options.wait !== true) return;
 
   const message = await nextUserMessage(baseUrl, chatId, taskId);
-  console.log(message.content);
+  console.log(message.attachments?.length ? JSON.stringify(message) : message.content);
 }
 
 // Re-enters on `{ pending }` until a user message arrives for this session.
@@ -60,10 +60,10 @@ export async function nextUserMessage(
   baseUrl: string,
   chatId: string,
   taskId: string,
-): Promise<ChatMessage> {
+): Promise<BotChatMessage> {
   const path = `/api/chats/${encodeURIComponent(chatId)}/wait?from=user&taskId=${encodeURIComponent(taskId)}`;
   for (;;) {
-    const body = await request<{ message: ChatMessage } | { pending: true }>(baseUrl, path);
+    const body = await request<{ message: BotChatMessage } | { pending: true }>(baseUrl, path);
     if (body !== undefined && "message" in body) return body.message;
   }
 }

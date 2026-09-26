@@ -134,13 +134,43 @@ const finisher = defineBot({
     `stelis say --done ${shellQuote(`bye ${message.content}`)} && sleep 600`,
 });
 
+const attachmentReader = defineBot({
+  id: "attachmentReader",
+  name: "Attachment reader",
+  state: (session) => ({
+    pending: session.getPendingMessages().toString(),
+    history: session.history(),
+  }),
+  newSessionPrompt: (state) => state.pending,
+  newSession: (session, state) => attachmentCommand(session.prompt, state.history, false),
+  reopenSession: {
+    withinMs: 60_000,
+    command: (session, state) => attachmentCommand(session.prompt, state.history, true),
+  },
+});
+function attachmentCommand(prompt: string, history: unknown, reopened: boolean) {
+  return `${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/read-attachments.mjs`)} ${shellQuote(prompt)} ${shellQuote(JSON.stringify(history))} ${reopened}`;
+}
+
 export default {
   mcp: { tools: [SaveBranch, rebaseFlow] },
+  uploads: { dir: process.env.STELIS_UPLOADS_DIR },
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Rebased, LanguageChanged },
   commands: { Rebase, SaveBranch },
   handlers: [saveBranch],
   workflows: [rebaseFlow],
-  bots: [directRunner, echo, resumer, waiter, runner, sleeper, localized, finisher, stubborn],
+  bots: [
+    attachmentReader,
+    directRunner,
+    echo,
+    resumer,
+    waiter,
+    runner,
+    sleeper,
+    localized,
+    finisher,
+    stubborn,
+  ],
 } satisfies StelisConfig;

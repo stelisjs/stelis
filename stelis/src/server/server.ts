@@ -760,8 +760,36 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   // 202: the reply comes later, through `wait`.
   app.post("/api/chats/:id/messages", async (req, res) => {
-    const { content } = parseBody(chatMessageBody, req.body ?? {}, "{ content }");
-    res.status(202).json(await chatService().receive(req.params.id, content));
+    const service = chatService();
+    if (!req.is("multipart/form-data")) {
+      const { content } = parseBody(chatMessageBody, req.body ?? {}, "{ content }");
+      res.status(202).json(await service.receive(req.params.id, content));
+      return;
+    }
+    res.status(202).json(await service.receiveUpload(req.params.id, req));
+  });
+
+  app.get("/api/chats/:id/attachments/:attachmentId", (req, res, next) => {
+    const service = chatService();
+    const attachment = service
+      .messages(req.params.id)
+      .flatMap((message) => message.attachments ?? [])
+      .find((file) => file.attachmentId === req.params.attachmentId);
+    if (!attachment) throw new HttpError(404, "unknown_attachment", "Unknown attachment.");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Type", attachment.mediaType);
+    res.download(
+      service.attachments.path(attachment.attachmentId),
+      attachment.filename,
+      (error) => {
+        if (error)
+          next(
+            (error as NodeJS.ErrnoException).code === "ENOENT"
+              ? new HttpError(404, "unknown_attachment", "Attachment file is missing.")
+              : error,
+          );
+      },
+    );
   });
 
   // Long poll for the next message from one side, or a status change. Naming
@@ -769,16 +797,22 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   app.get("/api/chats/:id/wait", async (req, res) => {
     const controller = new AbortController();
     res.on("close", () => controller.abort());
-    const result = await chatService().wait(req.params.id, {
+    const service = chatService();
+    const taskId = single(req.query.taskId);
+    const result = await service.wait(req.params.id, {
       after: single(req.query.after),
       from: optionalEnum(messageSide, req.query.from, "from"),
-      taskId: single(req.query.taskId),
+      taskId,
       status: optionalEnum(chatStatus, req.query.status, "status"),
       signal: controller.signal,
       timeoutMs: waitTimeout(req.query.timeoutMs),
     });
     if (res.closed) return;
-    res.json(result);
+    res.json(
+      taskId !== undefined && "message" in result
+        ? { ...result, message: service.attachments.forBot(result.message) }
+        : result,
+    );
   });
 
   app.post("/api/chats/:id/stop", (req, res) => {

@@ -56,6 +56,25 @@ describe("stelis say", () => {
     expect(logged).toEqual(["next?"]);
   });
 
+  test("--wait prints attachment messages as JSON including local paths", async () => {
+    const withFile = {
+      ...message,
+      content: "",
+      attachments: [
+        {
+          attachmentId: "0195f973-1e61-7abc-9def-0123456789ab",
+          filename: "notes.txt",
+          mediaType: "text/plain",
+          size: 5,
+          path: "/project/.stelis/uploads/0195f973-1e61-7abc-9def-0123456789ab",
+        },
+      ],
+    };
+    stub.reply({ status: 200, body: { message: withFile } });
+    await say(undefined, { chat: "c1", task: "s1", wait: true, server: stub.url });
+    expect(JSON.parse(logged[0])).toEqual(withFile);
+  });
+
   test("--wait alone only waits", async () => {
     stub.reply({
       status: 200,

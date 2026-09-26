@@ -5,6 +5,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
+import { DEFAULT_UPLOADS, type UploadOptions } from "../bots/attachment-store.js";
 import {
   buildEventRegistry,
   type EventDef,
@@ -47,6 +48,7 @@ export interface StelisConfig {
   // Defaults to `DEFAULT_PORT`.
   port?: number;
   db: string;
+  uploads?: UploadOptions;
   seedData?: readonly (PendingEvent & { streamId?: string })[];
   events: Record<string, EventDef>;
   // Each command is handled by exactly one handler or workflow.
@@ -71,7 +73,11 @@ export interface StelisConfig {
 }
 
 // An `StelisConfig` with every default filled in.
-export type ResolvedStelisConfig = Omit<Required<StelisConfig>, "dynamicBotTemplates"> & {
+export type ResolvedStelisConfig = Omit<
+  Required<StelisConfig>,
+  "dynamicBotTemplates" | "uploads"
+> & {
+  uploads: Required<UploadOptions>;
   dynamicBotTemplates: DynamicBotTemplateDef[];
 };
 
@@ -101,6 +107,13 @@ const configSchema = z.object({
       { error: '"seedData" must be a list of events.' },
     )
     .default([]),
+  uploads: z
+    .object({
+      dir: z.string().min(1).default(DEFAULT_UPLOADS.dir),
+      maxFileSize: z.number().int().positive().default(DEFAULT_UPLOADS.maxFileSize),
+      maxFiles: z.number().int().positive().default(DEFAULT_UPLOADS.maxFiles),
+    })
+    .prefault({}),
   port: portNumber.default(DEFAULT_PORT),
   db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
   events: z.record(z.string(), z.custom<EventDef>(), {
@@ -130,7 +143,7 @@ const configSchema = z.object({
 });
 
 const pluginSchema = configSchema
-  .omit({ db: true, port: true, emitFromUi: true })
+  .omit({ db: true, port: true, emitFromUi: true, uploads: true })
   .extend({
     name: z.string(),
     description: z.string().optional(),

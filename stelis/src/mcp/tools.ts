@@ -166,7 +166,11 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         });
         return result(
           "message" in waited
-            ? { messageId: said?.messageId, status: "received" as const, message: waited.message }
+            ? {
+                messageId: said?.messageId,
+                status: "received" as const,
+                message: chats.attachments.forBot(waited.message),
+              }
             : { messageId: said?.messageId, status: "pending" as const },
         );
       }),
@@ -182,7 +186,14 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     ({ chatId, ...historyOptions }) =>
-      runTool(warn, () => result(requireChats(options.chats).history(chatId, historyOptions))),
+      runTool(warn, () => {
+        const chats = requireChats(options.chats);
+        const page = chats.history(chatId, historyOptions);
+        return result({
+          ...page,
+          messages: page.messages.map((message) => chats.attachments.forBot(message)),
+        });
+      }),
   );
 
   server.registerTool(

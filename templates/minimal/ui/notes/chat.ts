@@ -9,6 +9,7 @@ import {
   WorkflowFailed,
   WorkflowSucceeded,
   type Envelope,
+  type Attachment,
 } from "stelisjs/react";
 
 export const BOT = "notes";
@@ -17,6 +18,7 @@ export interface ChatEntry {
   id: string;
   from: "user" | "bot" | "system";
   text: string;
+  attachments?: Attachment[];
   at: string;
   // The session that sent a bot message.
   taskId?: string;
@@ -54,6 +56,7 @@ export function chat(state: ChatState, e: Envelope): ChatState {
       id: messageId,
       from: "user",
       text: content,
+      ...(e.payload.attachments ? { attachments: e.payload.attachments } : {}),
       at: e.timestamp.toISOString(),
     });
   }

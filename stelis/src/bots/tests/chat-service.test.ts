@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
+import { AttachmentStore } from "../attachment-store.js";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
@@ -178,6 +179,7 @@ describe("ChatService", () => {
     await router.start();
     sessions = new FakeSessions();
     service = new ChatService({
+      attachments: new AttachmentStore(process.cwd()),
       log,
       board,
       bots: [helper],

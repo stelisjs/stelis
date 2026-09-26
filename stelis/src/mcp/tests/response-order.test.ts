@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { Request, Response } from "express";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { expect, test, vi } from "vitest";
+import { AttachmentStore } from "../../bots/attachment-store.js";
 import { ChatBoard } from "../../bots/chat-board.js";
 import { ChatService, type ChatSessions } from "../../bots/chat-service.js";
 import { buildEventRegistry } from "../../event-store/event.js";
@@ -33,6 +34,7 @@ test.each([
       return true;
     });
     const chats = new ChatService({
+      attachments: new AttachmentStore(process.cwd()),
       log,
       board,
       bots: [],

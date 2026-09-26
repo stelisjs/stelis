@@ -233,6 +233,13 @@ A fold over `stelis.ChatOpened`,
 `stelis.ChatMessageReceived` and `stelis.ChatMessageSent`, so every message in both
 directions is on the Log and the timeline shows it unchanged.
 
+**Attachment**:
+A file a user sends with a Chat message. The Log records its generated attachment ID,
+sanitized filename, media type, and byte size; the bytes live under the ID in `config.uploads.dir`.
+No filesystem path belongs in an Event. Bot-facing messages add an absolute local path, and the
+bot reads the bytes with its own tools.
+_Avoid_: blob event, inline preview
+
 **Dynamic Bot template**:
 A config-declared definition in `dynamicBotTemplates`, with a Zod schema for each
 configurable setting, session state, Prompts, shell commands, and Tools. Creating a

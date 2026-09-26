@@ -1,5 +1,6 @@
 import { afterEach, expect, expectTypeOf, test, vi } from "vitest";
 import { z } from "zod";
+import { AttachmentStore } from "../attachment-store.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
@@ -285,6 +286,7 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
   const board = new ChatBoard({ log });
   await board.start();
   const host = new BotSessionHost({
+    attachments: new AttachmentStore(process.cwd()),
     projectRoot: process.cwd(),
     bots: [],
     botRegistry: bots,
@@ -298,6 +300,7 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
     },
   });
   const chats = new ChatService({
+    attachments: new AttachmentStore(process.cwd()),
     log,
     board,
     bots: [],
@@ -610,6 +613,7 @@ test.each([false, true])(
     const spawn = vi.spyOn(PtyTerminal.prototype, "spawn").mockResolvedValue(0);
     const makeHost = () =>
       new BotSessionHost({
+        attachments: new AttachmentStore(process.cwd()),
         projectRoot: process.cwd(),
         bots: [],
         botRegistry: bots,
@@ -700,6 +704,7 @@ test("renames a bot by stable ID and replays its existing chat history", async (
   const board = new ChatBoard({ log });
   await board.start();
   const chats = new ChatService({
+    attachments: new AttachmentStore(process.cwd()),
     log,
     board,
     bots: [],

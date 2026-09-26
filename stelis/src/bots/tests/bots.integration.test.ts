@@ -2,6 +2,9 @@
 // the `stelis` CLI the host puts on their PATH, the queue, a stop, a tool, and
 // what a restart rebuilds.
 
+import { mkdtemp, rm, writeFile, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../../mcp/tools.js";
 import { fileURLToPath } from "node:url";
@@ -21,6 +24,7 @@ import type { ChatSummary } from "../chat-service.js";
 const { name: testDb, url: testUrl } = testDatabase("bots_test");
 const projectDir = fileURLToPath(new URL("../../../test/fixtures/bot-project", import.meta.url));
 
+let uploadsDir: string;
 let pool!: Pool;
 let server: StartedCli | undefined;
 
@@ -35,6 +39,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  uploadsDir = await mkdtemp(join(tmpdir(), "stelis-bot-uploads-"));
   await pool.query("drop schema public cascade; create schema public");
 });
 
@@ -42,10 +47,14 @@ afterEach(async () => {
   if (server !== undefined) await stopCli(server).catch(() => {});
   server = undefined;
   killSpawned();
+  await rm(uploadsDir, { recursive: true, force: true });
 });
 
 async function startBots(): Promise<StartedCli> {
-  server = await startServer({ DATABASE_URL: testUrl, STELIS_PORT: "0" }, projectDir);
+  server = await startServer(
+    { DATABASE_URL: testUrl, STELIS_PORT: "0", STELIS_UPLOADS_DIR: uploadsDir },
+    projectDir,
+  );
   return server;
 }
 
@@ -393,3 +402,65 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
     await client.close();
   }
 });
+
+async function sendFile(
+  chatId: string,
+  bytes: string,
+  content = "",
+  filename = "č$(touch nope);'&.txt",
+) {
+  const body = new FormData();
+  body.append("content", content);
+  body.append("files", new Blob([bytes], { type: "text/plain" }), filename);
+  return (
+    await api<{ messageId: string }>(`/api/chats/${chatId}/messages`, { method: "POST", body })
+  ).messageId;
+}
+
+test("a real bot reads uploaded bytes from prompts, context and MCP, including queued and reopened sessions", async () => {
+  await startBots();
+  const chatId = await openChat("attachmentReader");
+  const first = await sendFile(chatId, "first bytes", "queue");
+  const reply = await nextBotMessage(chatId, first);
+  const file = { filename: "č$(touch nope);'&.txt", bytes: "first bytes" };
+  expect(JSON.parse(reply.content)).toEqual({
+    pending: [file],
+    context: [file],
+    history: [file],
+    reopened: false,
+  });
+  const queued = await sendFile(chatId, "queued bytes");
+  await expect.poll(async () => (await chat(chatId)).queuedMessageIds).toContain(queued);
+  const next = JSON.parse((await nextBotMessage(chatId, reply.messageId)).content);
+  expect(next.pending[0].bytes).toBe("queued bytes");
+  expect(next.history.map((f: { bytes: string }) => f.bytes)).toEqual([
+    "first bytes",
+    "queued bytes",
+  ]);
+  expect(next.reopened).toBe(true);
+  await expect.poll(async () => (await chat(chatId)).status).toBe("idle");
+  const original = (await messages(chatId))[0].attachments![0];
+  await writeFile(join(uploadsDir, "orphan.tmp"), "orphan");
+  await stopCli(server!);
+  server = undefined;
+  await startBots();
+  expect((await messages(chatId))[0].attachments![0]).toEqual(original);
+  const download = await fetch(url(`/api/chats/${chatId}/attachments/${original.attachmentId}`));
+  expect(await download.text()).toBe("first bytes");
+  expect(await readdir(uploadsDir)).not.toContain("orphan.tmp");
+});
+
+test.each(["wait", "cli-wait"])(
+  "%s delivers a readable attachment to the running process",
+  async (mode) => {
+    await startBots();
+    const chatId = await openChat("attachmentReader");
+    const first = await send(chatId, mode);
+    const reply = await nextBotMessage(chatId, first);
+    await expect.poll(async () => (await chat(chatId)).waitingForMessage).toBe(true);
+    await sendFile(chatId, "waited bytes");
+    expect(
+      JSON.parse((await nextBotMessage(chatId, reply.messageId)).content).waited[0].bytes,
+    ).toBe("waited bytes");
+  },
+);

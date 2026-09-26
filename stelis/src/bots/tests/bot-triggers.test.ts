@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
+import { AttachmentStore } from "../attachment-store.js";
 import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
@@ -79,6 +80,7 @@ beforeEach(async () => {
   board = new ChatBoard({ log, warn });
   await board.start();
   service = new ChatService({
+    attachments: new AttachmentStore(process.cwd()),
     log,
     board,
     bots: [],

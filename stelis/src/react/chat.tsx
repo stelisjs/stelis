@@ -1,10 +1,18 @@
+import { PlusIcon, PaperclipIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu.js";
+import type { Attachment } from "../bots/attachment.js";
 import { ChatShadow } from "./chat-shadow.js";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog.js";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.js";
 import { Button } from "./ui/button.js";
 import { Textarea } from "./ui/textarea.js";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { createPortal } from "react-dom";
 import { useStelisClient } from "./provider.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { SessionMenu, TerminalIcon, useRuns } from "./chat-session.js";
@@ -25,6 +33,7 @@ export interface ChatEntry {
   id: string;
   from: "user" | "bot" | "system";
   text: string;
+  attachments?: Attachment[];
   /** Localized system notice, rendered using the corresponding chat label. */
   status?: "failed";
   /** The bot session that sent this message, offered for attaching or reopening. */
@@ -135,6 +144,9 @@ export interface ChatLabels extends PluginSettingsLabels {
   unread: string;
   message: string;
   send: string;
+  addToMessage: string;
+  attachFiles: string;
+  removeFile: string;
   bots: string;
   searchBots: string;
   noBots: string;
@@ -251,6 +263,9 @@ const defaultLabels: ChatLabels = {
   sessionsFinished: "sessions finished",
   message: "Message the bot…",
   send: "send",
+  addToMessage: "Add to message",
+  attachFiles: "Attach file",
+  removeFile: "Remove file",
   bots: "Bots",
   searchBots: "Search bots",
   noBots: "No bots available.",
@@ -642,6 +657,8 @@ function BotChat({
   };
   const lock = useRef(false);
   const [sending, setSending] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   const messages = useRef<HTMLDivElement>(null);
   // The chat this widget opened itself, until the log's fold catches up to it.
@@ -669,6 +686,17 @@ function BotChat({
       (thinking || watching !== undefined || entries.some((entry) => entry.taskId !== undefined)),
   );
   const live = (taskId: string) => runs.get(taskId)?.status === "running";
+  const attachmentCards = (entry: ChatEntry) =>
+    entry.attachments?.map((file) => (
+      <a
+        className="stelis-chat-attachment"
+        key={file.attachmentId}
+        href={`${client.url}/api/chats/${encodeURIComponent(chatId ?? "")}/attachments/${encodeURIComponent(file.attachmentId)}`}
+      >
+        <span>{file.filename}</span>
+        <small>{fileSize(file.size)}</small>
+      </a>
+    ));
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
   useEffect(() => {
     if (opened !== undefined && projectedChatId === opened) setOpened(undefined);
@@ -699,10 +727,11 @@ function BotChat({
   }, [visible, entries.length, thinking]);
 
   const request = async <T,>(path: string, body?: unknown): Promise<T> => {
+    const form = body instanceof FormData;
     const response = await fetch(`${client.url}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body ?? {}),
+      headers: form ? undefined : { "content-type": "application/json" },
+      body: form ? body : JSON.stringify(body ?? {}),
     });
     const json = (await response.json()) as T & { error?: { message: string } };
     if (!response.ok) throw new Error(json.error?.message ?? `${response.status}`);
@@ -721,13 +750,15 @@ function BotChat({
 
   const send = async () => {
     const content = draft.trim();
-    if (content === "" || lock.current || catchingUp) return;
+    if ((content === "" && files.length === 0) || lock.current || catchingUp) return;
     lock.current = true;
     setSending(true);
     try {
       const id = chatId ?? (await openChat());
-      await request(`/api/chats/${encodeURIComponent(id)}/messages`, { content });
+      const body = files.length > 0 ? messageForm(content, files) : { content };
+      await request(`/api/chats/${encodeURIComponent(id)}/messages`, body);
       setDraft("");
+      setFiles([]);
       setError(undefined);
     } catch (err) {
       failed(err);
@@ -861,6 +892,7 @@ function BotChat({
                   <div key={entry.id} className="stelis-chat-queued">
                     <div className={`stelis-chat-bubble ${entry.from} queued`}>
                       {entryText(entry)}
+                      {attachmentCards(entry)}
                     </div>
                     <small>
                       {labels.queued}
@@ -873,7 +905,10 @@ function BotChat({
                   </div>
                 ) : entry.from === "bot" && entry.taskId !== undefined ? (
                   <div key={entry.id} className="stelis-chat-bot-message">
-                    <div className="stelis-chat-bubble bot">{entryText(entry)}</div>
+                    <div className="stelis-chat-bubble bot">
+                      {entryText(entry)}
+                      {attachmentCards(entry)}
+                    </div>
                     <SessionMenu
                       live={live(entry.taskId)}
                       reopenable={
@@ -888,6 +923,7 @@ function BotChat({
                 ) : (
                   <div key={entry.id} className={`stelis-chat-bubble ${entry.from}`}>
                     {entryText(entry)}
+                    {attachmentCards(entry)}
                   </div>
                 ),
               )}
@@ -928,11 +964,77 @@ function BotChat({
 
             <form
               className="stelis-chat-compose"
+              onDragOver={(event) => {
+                event.preventDefault();
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                if (!lock.current)
+                  setFiles((previous) => [...previous, ...Array.from(event.dataTransfer.files)]);
+              }}
               onSubmit={(event) => {
                 event.preventDefault();
                 void send();
               }}
             >
+              {files.length > 0 && (
+                <ul className="stelis-chat-pending-files" aria-label={labels.attachFiles}>
+                  {files.map((file, index) => (
+                    <li key={index}>
+                      <span>
+                        {file.name} <small>{fileSize(file.size)}</small>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        disabled={sending}
+                        aria-label={`${labels.removeFile}: ${file.name}`}
+                        onClick={() =>
+                          setFiles((previous) => previous.filter((_, i) => i !== index))
+                        }
+                      >
+                        ×
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <input
+                type="file"
+                multiple
+                hidden
+                ref={fileInput}
+                aria-label={labels.attachFiles}
+                disabled={sending}
+                onChange={(event) => {
+                  const selected = Array.from(event.target.files ?? []);
+                  setFiles((previous) => [...previous, ...selected]);
+                  event.target.value = "";
+                }}
+              />
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  disabled={sending}
+                  render={
+                    <Button
+                      className="stelis-chat-add"
+                      variant="ghost"
+                      size="icon"
+                      type="button"
+                      aria-label={labels.addToMessage}
+                      title={labels.addToMessage}
+                    />
+                  }
+                >
+                  <PlusIcon className="st:size-5" aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" aria-label={labels.addToMessage}>
+                  <DropdownMenuItem onClick={() => fileInput.current?.click()}>
+                    <PaperclipIcon aria-hidden="true" />
+                    {labels.attachFiles}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Textarea
                 rows={1}
                 aria-label={labels.message}
@@ -942,7 +1044,10 @@ function BotChat({
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={onKeyDown}
               />
-              <Button type="submit" disabled={sending || catchingUp || draft.trim() === ""}>
+              <Button
+                type="submit"
+                disabled={sending || catchingUp || (draft.trim() === "" && files.length === 0)}
+              >
                 {labels.send}
               </Button>
             </form>
@@ -962,4 +1067,17 @@ function BotChat({
       )}
     </>
   );
+}
+
+function fileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+function messageForm(content: string, files: readonly File[]): FormData {
+  const form = new FormData();
+  form.append("content", content);
+  for (const file of files) form.append("files", file);
+  return form;
 }

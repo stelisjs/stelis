@@ -10,6 +10,7 @@
 
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
+import type { AttachmentStore } from "./attachment-store.js";
 import { isTerminal, type TaskState } from "../tasks/task-fold.js";
 import type { DispatchMetadata } from "../tasks/task.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
@@ -64,6 +65,7 @@ export interface BotSessionBoard {
 }
 
 export interface BotSessionHostOptions {
+  attachments: AttachmentStore;
   projectRoot: string;
   bots: readonly BotDef[];
   botRegistry?: {
@@ -142,6 +144,7 @@ interface ChatRuntime {
  */
 export class BotSessionHost {
   readonly #options: BotSessionHostOptions;
+  readonly #attachments: AttachmentStore;
   readonly #warn: (message: string) => void;
   readonly #bots = new Map<string, BotDef>();
   readonly #chats = new Map<string, ChatRuntime>();
@@ -155,6 +158,7 @@ export class BotSessionHost {
 
   constructor(options: BotSessionHostOptions) {
     this.#options = options;
+    this.#attachments = options.attachments;
     this.#warn = options.warn ?? (() => {});
     for (const bot of options.bots) {
       this.#bots.set(bot.id, bot);
@@ -549,7 +553,8 @@ export class BotSessionHost {
   }
 
   async #execute(chat: ChatRuntime, session: Session, messages: ChatMessage[]): Promise<void> {
-    const message = messages[messages.length - 1]!;
+    const forBot = (message: ChatMessage) => this.#attachments.forBot(message);
+    const message = forBot(messages[messages.length - 1]!);
     const { bot, taskId, chatId } = session;
     const sessions = this.#sessionsOf(chat, session.botSessionGeneration);
     const now = Date.now();
@@ -573,10 +578,10 @@ export class BotSessionHost {
       stelisUrl: this.#stelisUrl,
       message,
       sessions: reopen ? [...sessions] : [],
-      history: async () => [...(this.#options.chats.get(chatId)?.messages ?? [])],
-      getPendingMessages: () => botMessages(messages),
+      history: async () => (this.#options.chats.get(chatId)?.messages ?? []).map(forBot),
+      getPendingMessages: () => botMessages(messages.map(forBot)),
       getMessages: ({ withinMs }) =>
-        botMessages(recentBotMessages(history, messages, withinMs, now)),
+        botMessages(recentBotMessages(history, messages, withinMs, now).map(forBot)),
     };
     let command = "";
     let preparationFailure: string | undefined;

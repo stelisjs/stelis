@@ -46,7 +46,7 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
   }
 
   if (ChatMessageReceived.is(event)) {
-    const { chatId, messageId, content } = event.payload;
+    const { chatId, messageId, content, attachments } = event.payload;
     return appendMessage(
       state,
       event,
@@ -55,6 +55,7 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
         chatId,
         from: "user",
         content,
+        ...(attachments ? { attachments } : {}),
         at: event.timestamp.toISOString(),
       },
       warn,
