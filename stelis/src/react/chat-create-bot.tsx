@@ -1,3 +1,8 @@
+import { Button } from "./ui/button.js";
+import { Checkbox } from "./ui/checkbox.js";
+import { Input } from "./ui/input.js";
+import { Textarea } from "./ui/textarea.js";
+import { Label } from "./ui/label.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { requestJson, StelisError } from "../client/http.js";
@@ -16,7 +21,7 @@ import {
   configFieldKind,
   parseConfigFields,
 } from "./chat-bot-config-field.js";
-import { ChatBotPromptLabel } from "./chat-bot-prompt-label.js";
+import { ChatBotPromptHelp } from "./chat-bot-prompt-help.js";
 import { ChatBotSelect } from "./chat-bot-select.js";
 import { ChatBotCommandPreview, useBotCommandPreview } from "./chat-bot-command-preview.js";
 import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
@@ -190,14 +195,15 @@ export function ChatCreateBot({
           <strong>{instance ? labels.editBot : labels.newBot}</strong>
           <small>{instance ? labels.editBotHelp : labels.createBotHelp}</small>
         </div>
-        <button
+        <Button
+          variant="ghost"
           type="button"
           aria-label={labels.cancelCreateBot}
           disabled={saving}
           onClick={onCancel}
         >
           ×
-        </button>
+        </Button>
       </header>
       <div className="stelis-chat-create-layout">
         <nav
@@ -211,7 +217,8 @@ export function ChatCreateBot({
               ["triggers", labels.triggers],
             ] as const
           ).map(([value, label]) => (
-            <button
+            <Button
+              variant="ghost"
               key={value}
               type="button"
               aria-current={tab === value ? "true" : undefined}
@@ -219,7 +226,7 @@ export function ChatCreateBot({
               onClick={() => setTab(value)}
             >
               {label}
-            </button>
+            </Button>
           ))}
         </nav>
         <form
@@ -240,7 +247,7 @@ export function ChatCreateBot({
                 hidden={tab !== "profile"}
               >
                 <div className="stelis-chat-config-field">
-                  <label htmlFor={id}>{labels.botName}</label>
+                  <Label htmlFor={id}>{labels.botName}</Label>
                   <div className="stelis-chat-bot-identity">
                     <ChatBotAvatarPicker
                       value={avatar}
@@ -248,7 +255,7 @@ export function ChatCreateBot({
                       label={labels.botAvatar}
                       disabled={saving}
                     />
-                    <input
+                    <Input
                       ref={nameInput}
                       id={id}
                       autoComplete="off"
@@ -259,17 +266,17 @@ export function ChatCreateBot({
                   </div>
                 </div>
                 <div className="stelis-chat-config-field">
-                  <ChatBotPromptLabel
-                    htmlFor={`${id}-new-prompt`}
-                    title={labels.newSessionPrompt}
-                    labels={labels}
-                    preview={preview}
-                  />
-                  <textarea
+                  <Label htmlFor={`${id}-new-prompt`}>{labels.newSessionPrompt}</Label>
+                  <Textarea
                     id={`${id}-new-prompt`}
                     rows={14}
                     value={newSessionPrompt}
                     onChange={(event) => setNewSessionPrompt(event.target.value)}
+                  />
+                  <ChatBotPromptHelp
+                    title={labels.newSessionPrompt}
+                    labels={labels}
+                    preview={preview}
                   />
                 </div>
               </section>
@@ -282,7 +289,7 @@ export function ChatCreateBot({
               >
                 <section className="stelis-chat-create-section stelis-chat-create-compact">
                   <div className="stelis-chat-config-field">
-                    <label htmlFor={`${id}-template`}>{labels.botTemplate}</label>
+                    <Label htmlFor={`${id}-template`}>{labels.botTemplate}</Label>
                     <ChatBotSelect
                       id={`${id}-template`}
                       choices={templates.map((entry) => entry.name)}
@@ -307,25 +314,24 @@ export function ChatCreateBot({
                   ))}
                   {template?.reopens && (
                     <>
-                      <label className="stelis-chat-config-check">
-                        <input
-                          type="checkbox"
+                      <Label className="stelis-chat-config-check">
+                        <Checkbox
                           checked={perMessage}
-                          onChange={(event) => {
-                            setPerMessage(event.target.checked);
-                            if (!event.target.checked && !reuseMinutes.trim())
+                          onCheckedChange={(checked) => {
+                            setPerMessage(checked === true);
+                            if (!checked && !reuseMinutes.trim())
                               setReuseMinutes(minutesLabel(template.withinMs ?? 0));
                             setIssues(({ withinMs: _, ...rest }) => rest);
                           }}
                         />
                         <span>{labels.newSessionPerMessage}</span>
-                      </label>
+                      </Label>
                       {!perMessage && (
                         <div className="stelis-chat-config-field">
-                          <label htmlFor={`${id}-reuse-minutes`}>
+                          <Label htmlFor={`${id}-reuse-minutes`}>
                             {labels.reuseSessionMinutes}
-                          </label>
-                          <input
+                          </Label>
+                          <Input
                             id={`${id}-reuse-minutes`}
                             type="number"
                             min={0}
@@ -374,10 +380,10 @@ export function ChatCreateBot({
               {error}
             </p>
           )}
-          <button type="button" disabled={saving} onClick={onCancel}>
+          <Button variant="ghost" type="button" disabled={saving} onClick={onCancel}>
             {labels.cancelCreateBot}
-          </button>
-          <button type="submit" form={`${id}-form`} disabled={saving || !template || !name.trim()}>
+          </Button>
+          <Button type="submit" form={`${id}-form`} disabled={saving || !template || !name.trim()}>
             {saving
               ? instance
                 ? labels.savingBot
@@ -385,7 +391,7 @@ export function ChatCreateBot({
               : instance
                 ? labels.saveBot
                 : labels.createBot}
-          </button>
+          </Button>
         </footer>
       </div>
     </>

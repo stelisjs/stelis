@@ -1,3 +1,8 @@
+import { Button } from "./ui/button.js";
+import { Input } from "./ui/input.js";
+import { Textarea } from "./ui/textarea.js";
+import { Label } from "./ui/label.js";
+import { NativeSelect, NativeSelectOption, NativeSelectOptGroup } from "./ui/native-select.js";
 import { useId, useState } from "react";
 import type { BotTrigger } from "../stelisEvents.js";
 import type { ChatLabels } from "./chat.js";
@@ -100,7 +105,7 @@ function FilterValue({
       kind === "boolean" ? [true, false] : (schema!.enum as WhereValue[]);
     const at = choices.findIndex((choice) => choice === value);
     return (
-      <select
+      <NativeSelect
         id={id}
         aria-label={label}
         aria-invalid={at === -1 || undefined}
@@ -108,17 +113,17 @@ function FilterValue({
         disabled={disabled}
         onChange={(event) => onChange(choices[Number(event.target.value)]!)}
       >
-        {at === -1 && <option value="">—</option>}
+        {at === -1 && <NativeSelectOption value="">—</NativeSelectOption>}
         {choices.map((choice, index) => (
-          <option key={index} value={String(index)}>
+          <NativeSelectOption key={index} value={String(index)}>
             {String(choice)}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
     );
   }
   return (
-    <input
+    <Input
       id={id}
       type={kind === "number" && !Array.isArray(value) ? "number" : "text"}
       aria-label={label}
@@ -152,20 +157,20 @@ function SendFields({
   const required = command?.schema.required ?? [];
   return (
     <div className="stelis-chat-trigger-send">
-      <label htmlFor={`${id}-command`}>{labels.triggerCommand}</label>
-      <select
+      <Label htmlFor={`${id}-command`}>{labels.triggerCommand}</Label>
+      <NativeSelect
         id={`${id}-command`}
         value={send.type}
         disabled={disabled}
         onChange={(event) => onChange({ type: event.target.value, payload: {} })}
       >
-        {!command && <option value={send.type}>{send.type || "—"}</option>}
+        {!command && <NativeSelectOption value={send.type}>{send.type || "—"}</NativeSelectOption>}
         {registry.commands.map((choice) => (
-          <option key={choice.name} value={choice.name}>
+          <NativeSelectOption key={choice.name} value={choice.name}>
             {choice.name}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
       {fields.length === 0 ? (
         <p>{labels.triggerNoCommandFields}</p>
       ) : (
@@ -173,11 +178,11 @@ function SendFields({
           const value = send.payload[name];
           return (
             <div key={name} className="stelis-chat-trigger-field">
-              <label htmlFor={`${id}-send-${name}`}>
+              <Label htmlFor={`${id}-send-${name}`}>
                 {name}
                 {required.includes(name) ? "" : ` (${labels.optionalBotSetting})`}
-              </label>
-              <input
+              </Label>
+              <Input
                 id={`${id}-send-${name}`}
                 type="text"
                 aria-invalid={(required.includes(name) && blank(value)) || undefined}
@@ -265,7 +270,8 @@ export function ChatBotTriggers({
   const addButton =
     first === undefined ? null : (
       <div className="stelis-chat-trigger-add">
-        <button
+        <Button
+          variant="ghost"
           type="button"
           className="stelis-chat-add-trigger"
           disabled={disabled}
@@ -285,24 +291,28 @@ export function ChatBotTriggers({
             />
           </svg>
           {labels.addTrigger}
-        </button>
+        </Button>
         {templates.length > 0 && (
-          <select
+          <NativeSelect
             className="stelis-chat-trigger-template"
             aria-label={labels.addTriggerFromTemplate}
             value=""
             disabled={disabled}
             onChange={(event) => addFromTemplate(event.target.value)}
           >
-            <option value="" disabled>
+            <NativeSelectOption value="" disabled>
               {labels.addTriggerFromTemplate}
-            </option>
+            </NativeSelectOption>
             {templates.map((template) => (
-              <option key={template.name} value={template.name} title={template.description}>
+              <NativeSelectOption
+                key={template.name}
+                value={template.name}
+                title={template.description}
+              >
                 {template.title}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         )}
       </div>
     );
@@ -331,10 +341,10 @@ export function ChatBotTriggers({
             return (
               <li key={index} className="stelis-chat-trigger">
                 <div className="stelis-chat-trigger-head">
-                  <label className="stelis-chat-visually-hidden" htmlFor={`${id}-${index}-type`}>
+                  <Label className="st:sr-only" htmlFor={`${id}-${index}-type`}>
                     {labels.triggerOn}
-                  </label>
-                  <select
+                  </Label>
+                  <NativeSelect
                     id={`${id}-${index}-type`}
                     value={choiceValue(trigger)}
                     disabled={disabled}
@@ -342,29 +352,37 @@ export function ChatBotTriggers({
                       const [kind, ...rest] = event.target.value.split(":");
                       const next = { kind: kind as BotTrigger["kind"], type: rest.join(":") };
                       const patch: Partial<BotTrigger> = { ...next, where: undefined };
-                      if (trigger.message === "" || trigger.message === defaultTriggerMessage(entry))
+                      if (
+                        trigger.message === "" ||
+                        trigger.message === defaultTriggerMessage(entry)
+                      )
                         patch.message = defaultTriggerMessage(entryFor(registry, next));
                       setNote(index, undefined);
                       update(index, patch);
                     }}
                   >
-                    {!entry && <option value={choiceValue(trigger)}>{trigger.type || "—"}</option>}
+                    {!entry && (
+                      <NativeSelectOption value={choiceValue(trigger)}>
+                        {trigger.type || "—"}
+                      </NativeSelectOption>
+                    )}
                     {groups.map((candidate) =>
                       candidate.entries.length === 0 ? null : (
-                        <optgroup key={candidate.kind} label={candidate.label}>
+                        <NativeSelectOptGroup key={candidate.kind} label={candidate.label}>
                           {candidate.entries.map((choice) => (
-                            <option
+                            <NativeSelectOption
                               key={choice.name}
                               value={choiceValue({ kind: candidate.kind, type: choice.name })}
                             >
                               {choice.name}
-                            </option>
+                            </NativeSelectOption>
                           ))}
-                        </optgroup>
+                        </NativeSelectOptGroup>
                       ),
                     )}
-                  </select>
-                  <button
+                  </NativeSelect>
+                  <Button
+                    variant="ghost"
                     type="button"
                     className="stelis-chat-trigger-remove"
                     aria-label={`${labels.removeTrigger}: ${trigger.type}`}
@@ -372,20 +390,21 @@ export function ChatBotTriggers({
                     onClick={() => remove(index)}
                   >
                     ×
-                  </button>
+                  </Button>
                 </div>
                 {notes[index] && <p className="stelis-chat-trigger-note">{notes[index]}</p>}
                 <div className="stelis-chat-trigger-filters">
                   <div className="stelis-chat-trigger-filters-head">
                     <span>{labels.triggerFilters}</span>
-                    <button
+                    <Button
+                      variant="ghost"
                       type="button"
                       className="stelis-chat-add-trigger"
                       disabled={disabled}
                       onClick={() => setWhere({ ...(trigger.where ?? {}), [unused[0] ?? ""]: "" })}
                     >
                       {labels.addTriggerFilter}
-                    </button>
+                    </Button>
                   </div>
                   {where.map(([field, value], at) => {
                     const schema = properties[field];
@@ -402,20 +421,22 @@ export function ChatBotTriggers({
                     return (
                       <div key={at} className="stelis-chat-trigger-filter">
                         {Object.keys(properties).length > 0 ? (
-                          <select {...fieldProps}>
-                            {!schema && <option value={field}>{field || "—"}</option>}
+                          <NativeSelect {...fieldProps}>
+                            {!schema && (
+                              <NativeSelectOption value={field}>{field || "—"}</NativeSelectOption>
+                            )}
                             {Object.keys(properties).map((name) => (
-                              <option
+                              <NativeSelectOption
                                 key={name}
                                 value={name}
                                 disabled={name !== field && where.some(([key]) => key === name)}
                               >
                                 {name}
-                              </option>
+                              </NativeSelectOption>
                             ))}
-                          </select>
+                          </NativeSelect>
                         ) : (
-                          <input type="text" {...fieldProps} />
+                          <Input type="text" {...fieldProps} />
                         )}
                         <span aria-hidden="true">=</span>
                         <FilterValue
@@ -426,7 +447,8 @@ export function ChatBotTriggers({
                           label={labels.triggerFilterValue}
                           onChange={(next) => setWhere({ ...trigger.where, [field]: next })}
                         />
-                        <button
+                        <Button
+                          variant="ghost"
                           type="button"
                           className="stelis-chat-trigger-remove"
                           aria-label={`${labels.removeTriggerFilter}: ${field}`}
@@ -437,14 +459,14 @@ export function ChatBotTriggers({
                           }}
                         >
                           ×
-                        </button>
+                        </Button>
                       </div>
                     );
                   })}
                 </div>
                 <div className="stelis-chat-trigger-action">
-                  <label htmlFor={`${id}-${index}-action`}>{labels.triggerAction}</label>
-                  <select
+                  <Label htmlFor={`${id}-${index}-action`}>{labels.triggerAction}</Label>
+                  <NativeSelect
                     id={`${id}-${index}-action`}
                     value={trigger.send ? "send" : "message"}
                     disabled={disabled || (firstCommand === undefined && !trigger.send)}
@@ -457,9 +479,11 @@ export function ChatBotTriggers({
                       )
                     }
                   >
-                    <option value="message">{labels.triggerActionMessage}</option>
-                    <option value="send">{labels.triggerActionSend}</option>
-                  </select>
+                    <NativeSelectOption value="message">
+                      {labels.triggerActionMessage}
+                    </NativeSelectOption>
+                    <NativeSelectOption value="send">{labels.triggerActionSend}</NativeSelectOption>
+                  </NativeSelect>
                 </div>
                 {trigger.send ? (
                   <SendFields
@@ -472,8 +496,8 @@ export function ChatBotTriggers({
                   />
                 ) : (
                   <div className="stelis-chat-trigger-message">
-                    <label htmlFor={`${id}-${index}-message`}>{labels.triggerMessage}</label>
-                    <textarea
+                    <Label htmlFor={`${id}-${index}-message`}>{labels.triggerMessage}</Label>
+                    <Textarea
                       id={`${id}-${index}-message`}
                       rows={4}
                       value={trigger.message ?? ""}

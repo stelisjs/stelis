@@ -27,3 +27,5 @@ dist/
 /templates/minimal/NOTES.md
 .DS_Store
 .enjoy
+# Chat styles embedded by the package build.
+/stelis/src/react/generated/

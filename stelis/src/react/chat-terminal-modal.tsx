@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { Button } from "./ui/button.js";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog.js";
 import type { ChatLabels } from "./chat.js";
 import { describeSession } from "./chat-session.js";
 import type { ChatSession } from "./chat-sessions.js";
@@ -10,65 +11,62 @@ export function ChatTerminalModal({
   waiting,
   labels,
   onClose,
+  returnFocus,
 }: {
   session: ChatSession;
   running: boolean;
   waiting: boolean;
   labels: ChatLabels;
   onClose(): void;
+  returnFocus: HTMLElement | null;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current!;
-    const trigger = document.activeElement;
-    element.showModal();
-    return () => {
-      element.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
-    };
-  }, []);
-
   return (
-    <dialog
-      ref={dialog}
-      className="stelis-chat-terminal-modal"
-      aria-label={labels.terminal}
-      onCancel={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
       }}
-      onKeyDown={(event) => event.stopPropagation()}
     >
-      <header>
-        <strong>{labels.terminal}</strong>
-        <span className="stelis-chat-terminal-session">
-          {describeSession(session, labels)} ·{" "}
-          {waiting ? labels.waiting : running ? labels.running : labels.exited}
-        </span>
-        <button
-          type="button"
-          aria-label={labels.closeTerminal}
-          title={labels.closeTerminal}
-          onClick={onClose}
-        >
-          ×
-        </button>
-      </header>
-      <details className="stelis-chat-session-details">
-        <summary>{labels.sessionDetails}</summary>
-        <div>
-          {session.workflow ? `${session.workflow} · ${session.workflowId}` : labels.botSession}
-        </div>
-        <code>{session.taskId}</code>
-        {session.cwd ? (
+      <DialogContent
+        className="stelis-chat-terminal-modal"
+        finalFocus={() => {
+          if (!returnFocus?.isConnected) return;
+          return returnFocus.matches(":disabled")
+            ? returnFocus.closest(".stelis-chat-panel")?.querySelector<HTMLElement>("textarea")
+            : returnFocus;
+        }}
+      >
+        <header>
+          <DialogTitle>{labels.terminal}</DialogTitle>
+          <span className="stelis-chat-terminal-session">
+            {describeSession(session, labels)} ·{" "}
+            {waiting ? labels.waiting : running ? labels.running : labels.exited}
+          </span>
+          <Button
+            variant="ghost"
+            type="button"
+            aria-label={labels.closeTerminal}
+            title={labels.closeTerminal}
+            onClick={onClose}
+          >
+            ×
+          </Button>
+        </header>
+        <details className="stelis-chat-session-details">
+          <summary>{labels.sessionDetails}</summary>
           <div>
-            <code>{session.cwd}</code>
+            {session.workflow ? `${session.workflow} · ${session.workflowId}` : labels.botSession}
           </div>
-        ) : null}
-        {session.command ? <pre>{session.command}</pre> : null}
-      </details>
-      <SessionTerminal taskId={session.taskId} running={running} />
-    </dialog>
+          <code>{session.taskId}</code>
+          {session.cwd ? (
+            <div>
+              <code>{session.cwd}</code>
+            </div>
+          ) : null}
+          {session.command ? <pre>{session.command}</pre> : null}
+        </details>
+        <SessionTerminal taskId={session.taskId} running={running} />
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1093,8 +1093,9 @@ means the interval is exhausted.
 Workflow outcomes are available through project status tools and the dashboard. The port is
 unauthenticated, so the tool list guides the model but does not enforce access control.
 
-The `minimal` and `cookbook` templates use `Chat` from `stelisjs/react` with
-`import "stelisjs/react/chat.css"`. Pass the bot name, projected `chatId` and
+The `minimal` and `cookbook` templates use `Chat` from `stelisjs/react`. Chat includes
+its styles and renders in a shadow root, including dialogs, menus, and tooltips,
+so host styles cannot reach its controls. No CSS import is needed. Pass the bot name, projected `chatId` and
 `entries`, and `catchingUp` and `thinking` flags. The component renders the
 floating launcher and opens a large modal with a searchable bot list on the left and
 the selected chat beside it. Before a bot is selected, the chat area shows a prompt.
@@ -1556,7 +1557,7 @@ Correlation reads use a database index. With no `limit`,
 | GET    | `/api/health`                | `{ ok, version }`                                                                                                                                                                                                             |
 | POST   | `/mcp`                       | Streamable HTTP MCP endpoint with built-in tools and configured project tools                                                                                                                                                 |
 | GET    | `/api/events/stream`         | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command`                                                                                                                             |
-| GET    | `/api/events`                | history as one JSON body, filtered by position, type, kind, envelope or payload; see query parameters above                                                                                 |
+| GET    | `/api/events`                | history as one JSON body, filtered by position, type, kind, envelope or payload; see query parameters above                                                                                                                   |
 | POST   | `/api/events`                | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |
 | POST   | `/api/commands`              | send one command; validated against the command registry with the same origin rules, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
 | GET    | `/api/tasks`                 | the task board, with the filters the CLI takes                                                                                                                                                                                |

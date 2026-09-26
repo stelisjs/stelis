@@ -1,3 +1,4 @@
+import { Button } from "./ui/button.js";
 import { useEffect, useState } from "react";
 import { requestJson } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
@@ -88,7 +89,8 @@ function Command({ caption, text }: { caption: string; text: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="stelis-chat-command">
-      <button
+      <Button
+        variant="secondary"
         type="button"
         className="stelis-chat-command-box"
         aria-expanded={open}
@@ -98,7 +100,7 @@ function Command({ caption, text }: { caption: string; text: string }) {
           {">"}
         </span>
         <code>{text}</code>
-      </button>
+      </Button>
       <span>{caption}</span>
     </div>
   );

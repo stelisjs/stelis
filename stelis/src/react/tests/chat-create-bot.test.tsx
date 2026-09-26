@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -6,6 +8,7 @@ import { MockEventSource, envelope } from "../../../test/helpers/mock-event-sour
 import {
   click,
   mount,
+  press,
   settle,
   submit,
   type as typeInput,
@@ -62,33 +65,35 @@ const templates = [
 ];
 
 const buttons = (text: string) =>
-  [...document.querySelectorAll("button")].find(
+  [...chatRoot().querySelectorAll("button")].find(
     (node) => (node.getAttribute("aria-label") ?? node.textContent) === text,
   ) ?? null;
 const inputFor = (text: string) => {
-  const label = [...document.querySelectorAll("label")].find((node) => node.textContent === text)!;
-  return label.htmlFor ? document.getElementById(label.htmlFor) : label.querySelector("input");
+  const label = [...chatRoot().querySelectorAll("label")].find(
+    (node) => node.textContent === text,
+  )!;
+  return label.htmlFor ? chatRoot().getElementById(label.htmlFor) : label.querySelector("input");
 };
-const form = () => document.querySelector('form[aria-label="New bot"]');
+const form = () => chatRoot().querySelector('form[aria-label="New bot"]');
 const botSettings = () =>
-  [...document.querySelectorAll(".stelis-chat-toolbar button")].find(
+  [...chatRoot().querySelectorAll(".stelis-chat-toolbar button")].find(
     (node) => node.textContent === "Settings",
   ) ?? null;
 const menu = (text: string) =>
-  [...document.querySelectorAll(".stelis-chat-create-nav button")].find(
+  [...chatRoot().querySelectorAll(".stelis-chat-create-nav button")].find(
     (node) => node.textContent === text,
   ) ?? null;
 const nameInput = () => inputFor("Bot");
 const command = (caption: string) =>
-  [...document.querySelectorAll(".stelis-chat-command")]
+  [...chatRoot().querySelectorAll(".stelis-chat-command")]
     .find((node) => node.querySelector(":scope > span")?.textContent === caption)
     ?.querySelector("code") ?? null;
 const hasLabel = (text: string) =>
-  [...document.querySelectorAll("label")].some((node) => node.textContent === text);
+  [...chatRoot().querySelectorAll("label")].some((node) => node.textContent === text);
 async function chooseTemplate(name: string) {
   await click(inputFor("Template"));
   await click(
-    [...document.querySelectorAll('[role="option"]')].find((node) => node.textContent === name)!,
+    [...chatRoot().querySelectorAll('[role="option"]')].find((node) => node.textContent === name)!,
   );
 }
 async function render() {
@@ -176,58 +181,52 @@ function mockApi(names: string[] = []) {
   return fetch;
 }
 
-async function typeTextarea(element: Element, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-  await act(async () => {
-    setter.call(element, value);
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
-
 test("creates a bot with schema defaults and edited typed settings, then receives live replies", async () => {
   const fetch = mockApi();
   await render();
   await act(async () => MockEventSource.last.caughtUp());
   await settle();
   await click(buttons("New bot"));
-  expect(document.activeElement).toBe(nameInput());
-  expect(document.querySelector(".stelis-chat-avatar-options")).toBeNull();
-  expect(document.querySelectorAll(".stelis-chat-avatar-picker img")).toHaveLength(1);
-  await click(document.querySelector(".stelis-chat-avatar-trigger"));
-  const avatars = document.querySelectorAll(".stelis-chat-avatar-options button");
+  expect(chatRoot().activeElement).toBe(nameInput());
+  expect(chatRoot().querySelector(".stelis-chat-avatar-options")).toBeNull();
+  expect(chatRoot().querySelectorAll(".stelis-chat-avatar-trigger img")).toHaveLength(1);
+  await click(chatRoot().querySelector(".stelis-chat-avatar-trigger"));
+  const avatars = chatRoot().querySelectorAll(".stelis-chat-avatar-options button");
   expect(avatars).toHaveLength(CHAT_BOT_AVATARS.length);
   expect(
-    document.querySelectorAll('.stelis-chat-avatar-options [aria-selected="true"]'),
+    chatRoot().querySelectorAll('.stelis-chat-avatar-options [aria-pressed="true"]'),
   ).toHaveLength(1);
   expect(new Set(CHAT_BOT_AVATARS.map((entry) => entry.src)).size).toBe(CHAT_BOT_AVATARS.length);
   await click(avatars[19]!);
-  expect(document.querySelector(".stelis-chat-avatar-options")).toBeNull();
-  expect(document.querySelector(".stelis-chat-avatar-trigger img")?.getAttribute("src")).toBe(
+  expect(chatRoot().querySelector(".stelis-chat-avatar-options")).toBeNull();
+  expect(chatRoot().querySelector(".stelis-chat-avatar-trigger img")?.getAttribute("src")).toBe(
     botAvatarUrl("cobalt"),
   );
   await typeInput(nameInput(), "Researcher");
   await click(inputFor("Model"));
   await click(
-    [...document.querySelectorAll('[role="option"]')].find((node) => node.textContent === "opus")!,
+    [...chatRoot().querySelectorAll('[role="option"]')].find(
+      (node) => node.textContent === "opus",
+    )!,
   );
   const tools = inputFor("Allowed tools") as HTMLButtonElement;
-  expect(tools.getAttribute("role")).toBe("combobox");
+  expect(tools.getAttribute("aria-haspopup")).toBe("menu");
   expect(tools.textContent).toBe("Read");
   await click(tools);
   const option = (text: string) =>
-    [...document.querySelectorAll('[role="option"]')].find((node) => node.textContent === text)!;
-  expect(option("Read").getAttribute("aria-selected")).toBe("true");
-  expect(option("WebSearch").getAttribute("aria-selected")).toBe("false");
+    [...chatRoot().querySelectorAll('[role="menuitemcheckbox"]')].find(
+      (node) => node.textContent === text,
+    )!;
+  expect(option("Read").getAttribute("aria-checked")).toBe("true");
+  expect(option("WebSearch").getAttribute("aria-checked")).toBe("false");
   await click(option("WebSearch"));
   expect(tools.getAttribute("aria-expanded")).toBe("true");
-  expect(option("WebSearch").getAttribute("aria-selected")).toBe("true");
+  expect(option("WebSearch").getAttribute("aria-checked")).toBe("true");
   await click(option("Bash"));
   expect(tools.textContent).toBe("Read, WebSearch and 1 more");
   await click(option("Bash"));
   expect(tools.textContent).toBe("Read, WebSearch");
-  await act(async () => {
-    tools.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  });
+  await press(tools, "Escape");
   expect(tools.getAttribute("aria-expanded")).toBe("false");
   await click(inputFor("Enabled"));
   await submit(form());
@@ -249,9 +248,9 @@ test("creates a bot with schema defaults and edited typed settings, then receive
     },
   });
   expect(form()).toBeNull();
-  expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("Researcher");
-  await typeTextarea(document.querySelector(".stelis-chat-compose textarea")!, "Hello");
-  await submit(document.querySelector(".stelis-chat-compose"));
+  expect(chatRoot().querySelector(".stelis-chat-title strong")?.textContent).toBe("Researcher");
+  await typeInput(chatRoot().querySelector(".stelis-chat-compose textarea")!, "Hello");
+  await submit(chatRoot().querySelector(".stelis-chat-compose"));
   expect(fetch.mock.calls.some(([url]) => url.endsWith("/api/bots/bot-Researcher/chats"))).toBe(
     true,
   );
@@ -281,8 +280,8 @@ test("creates a bot with schema defaults and edited typed settings, then receive
     MockEventSource.last.caughtUp();
   });
   await settle();
-  expect(document.querySelector('[role="log"]')?.textContent).toContain("Ready to help");
-  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
+  expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain("Ready to help");
+  expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
 });
 
 test("restores existing bots and conversations from replay without showing unavailable bots", async () => {
@@ -315,9 +314,9 @@ test("restores existing bots and conversations from replay without showing unava
     MockEventSource.last.caughtUp();
   });
   await settle();
-  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
-  await click(document.querySelector(".stelis-chat-bot-row"));
-  expect(document.querySelector('[role="log"]')?.textContent).toContain("Saved reply");
+  expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+  expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain("Saved reply");
 });
 
 test("switching templates resets settings; cancel makes no write", async () => {
@@ -363,19 +362,19 @@ test("keeps values on server validation errors and blocks malformed JSON locally
   await render();
   await click(buttons("New bot"));
   await typeInput(nameInput(), "Kept");
-  await typeTextarea(form()!.querySelector(".stelis-chat-config-json")!, "bad json");
+  await typeInput(form()!.querySelector(".stelis-chat-config-json")!, "bad json");
   await submit(form());
   expect(
     fetch.mock.calls.some(
       ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
     ),
   ).toBe(false);
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe(
     "Check the highlighted settings.",
   );
-  await typeTextarea(form()!.querySelector(".stelis-chat-config-json")!, "{}");
+  await typeInput(form()!.querySelector(".stelis-chat-config-json")!, "{}");
   await submit(form());
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe("Invalid model.");
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe("Invalid model.");
   expect((nameInput() as HTMLInputElement).value).toBe("Kept");
   expect(form()!.textContent).toContain("Choose an available model.");
 });
@@ -384,14 +383,14 @@ test("discovery errors offer retry, while an empty template list has no create b
   const fetch = mockApi();
   fetch.mockResolvedValue(json({ error: { message: "Offline" } }, 503));
   await render();
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toContain(
     "Could not load bot templates.",
   );
   fetch.mockImplementation(async (url) =>
     json(url.endsWith("/api/bots") ? { bots: [] } : { templates: [] }),
   );
   await click(buttons("Retry"));
-  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(chatRoot().querySelector('[role="alert"]')).toBeNull();
   expect(buttons("New bot")).toBeNull();
 });
 
@@ -413,13 +412,15 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   await typeInput(nameInput(), "Editor");
   await click(inputFor("Model"));
   await click(
-    [...document.querySelectorAll('[role="option"]')].find((node) => node.textContent === "opus")!,
+    [...chatRoot().querySelectorAll('[role="option"]')].find(
+      (node) => node.textContent === "opus",
+    )!,
   );
-  await typeTextarea(inputFor("New session prompt")!, "Be concise.");
+  await typeInput(inputFor("New session prompt")!, "Be concise.");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
-  const commands = document.querySelector('section[aria-label="Commands"]')!;
+  const commands = chatRoot().querySelector('section[aria-label="Commands"]')!;
   expect(commands.closest('[aria-label="CLI commands"]')).not.toBeNull();
   expect(commands.contains(command("CLI command executed on new session"))).toBe(true);
   expect(command("CLI command executed on new session")?.textContent).toBe(
@@ -432,22 +433,20 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   await click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  const reference = document.querySelector('section[aria-label="Triggers"]')!;
+  const reference = chatRoot().querySelector('section[aria-label="Triggers"]')!;
   expect(reference.querySelector("pre")).toBeNull();
   expect(reference.textContent).not.toContain("Variables");
   for (const prompt of ["New session prompt"]) {
     const trigger = form()!.querySelector(`button[aria-label="Variables: ${prompt}"]`)!;
-    await click(trigger);
-    const tooltip = form()!.querySelector('[role="tooltip"]')!;
+    await act(async () => (trigger as HTMLElement).focus());
+    const tooltip = chatRoot().querySelector('[role="tooltip"]')!;
     expect([...tooltip.querySelectorAll("li")].map((node) => node.textContent)).toEqual([
       "{{model}}",
       "{{pendingMessages}}",
       "{{recentMessages}}",
     ]);
-    await act(async () => {
-      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    });
-    expect(form()!.querySelector('[role="tooltip"]')).toBeNull();
+    await press(trigger, "Escape");
+    expect(chatRoot().querySelector('[role="tooltip"]')).toBeNull();
   }
   expect(reference.textContent).not.toContain("Be concise.");
   const request = fetch.mock.calls.filter(([url]) => url.endsWith("/preview")).at(-1)!;
@@ -474,14 +473,14 @@ test("a preview validation failure clears old commands and recovers on valid inp
   });
   await render();
   await click(buttons("New bot"));
-  await typeTextarea(inputFor("New session prompt")!, "fail");
+  await typeInput(inputFor("New session prompt")!, "fail");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
-  expect(document.querySelector(".stelis-chat-command-preview")?.textContent).toContain(
+  expect(chatRoot().querySelector(".stelis-chat-command-preview")?.textContent).toContain(
     "Preview unavailable",
   );
-  expect(document.querySelector(".stelis-chat-command")).toBeNull();
+  expect(chatRoot().querySelector(".stelis-chat-command")).toBeNull();
   await chooseTemplate("plain");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -489,11 +488,17 @@ test("a preview validation failure clears old commands and recovers on valid inp
   expect(command("CLI command executed on new session")).not.toBeNull();
   expect(command("CLI command executed on reused session")).toBeNull();
   expect(hasLabel("New session per message")).toBe(false);
-  await click(form()!.querySelector('button[aria-label="Variables: New session prompt"]'));
-  expect(form()!.querySelector('[role="tooltip"]')?.textContent).toContain(
+  await act(async () =>
+    form()!
+      .querySelector<HTMLElement>('button[aria-label="Variables: New session prompt"]')!
+      .focus(),
+  );
+  expect(chatRoot().querySelector('[role="tooltip"]')?.textContent).toContain(
     "This template does not define state variables.",
   );
-  expect(form()!.querySelector('[role="tooltip"]')?.textContent).not.toContain("pendingMessages");
+  expect(chatRoot().querySelector('[role="tooltip"]')?.textContent).not.toContain(
+    "pendingMessages",
+  );
 });
 
 test("new session per message hides the window in minutes and saves zero when checked", async () => {
@@ -565,11 +570,11 @@ test("the side menu shows one panel at a time and opens the panel with the first
   mockApi();
   await render();
   await click(buttons("New bot"));
-  const panel = (label: string) => document.querySelector(`[aria-label="${label}"]:not(form)`)!;
+  const panel = (label: string) => chatRoot().querySelector(`[aria-label="${label}"]:not(form)`)!;
   const current = () =>
-    document.querySelector('.stelis-chat-create-nav button[aria-current="true"]')?.textContent;
+    chatRoot().querySelector('.stelis-chat-create-nav button[aria-current="true"]')?.textContent;
   expect(
-    [...document.querySelectorAll(".stelis-chat-create-nav button")].map(
+    [...chatRoot().querySelectorAll(".stelis-chat-create-nav button")].map(
       (node) => node.textContent,
     ),
   ).toEqual(["Bot profile", "CLI commands", "Triggers"]);
@@ -596,36 +601,26 @@ test("assigns a random avatar once per new form and preserves it while changing 
   await render();
   await click(buttons("New bot"));
   const selected = () =>
-    (document.querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement).value;
+    (chatRoot().querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement).value;
   expect(selected()).toBe(CHAT_BOT_AVATARS.at(-1)!.id);
-  const trigger = document.querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement;
+  const trigger = chatRoot().querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement;
   await click(trigger);
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
-  await act(async () => {
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  });
+  await press(trigger, "Escape");
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
-  expect(document.querySelector("dialog")?.open).toBe(true);
+  expect(chatRoot().querySelector(".stelis-chat-panel")?.hasAttribute("data-open")).toBe(true);
   await click(trigger);
-  await act(async () => {
-    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-  });
+  await settle(1);
+  await click(nameInput());
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
-  await act(async () => {
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-  });
-  await act(async () => {
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
-  });
-  await act(async () => {
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  });
+  await click(trigger);
+  await click(chatRoot().querySelector('.stelis-chat-avatar-options button[value="orbit"]'));
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
   expect(selected()).toBe("orbit");
   // Restore the last portrait before checking that subsequent edits preserve it.
   await click(trigger);
   await click(
-    document.querySelector(
+    chatRoot().querySelector(
       `.stelis-chat-avatar-options button[value="${CHAT_BOT_AVATARS.at(-1)!.id}"]`,
     ),
   );
@@ -687,32 +682,34 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     MockEventSource.last.caughtUp();
   });
   await settle();
-  await click(document.querySelector(".stelis-chat-bot-row"));
-  await typeTextarea(document.querySelector(".stelis-chat-compose textarea")!, "Unsent draft");
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+  await typeInput(chatRoot().querySelector(".stelis-chat-compose textarea")!, "Unsent draft");
   await click(botSettings());
-  const editForm = () => document.querySelector('form[aria-label="Settings"]');
+  const editForm = () => chatRoot().querySelector('form[aria-label="Settings"]');
   expect(editForm()).not.toBeNull();
-  expect(document.querySelector(".stelis-chat-bot-row")!.getAttribute("aria-current")).toBe("true");
+  expect(chatRoot().querySelector(".stelis-chat-bot-row")!.getAttribute("aria-current")).toBe(
+    "true",
+  );
   expect((nameInput() as HTMLInputElement).readOnly).toBe(false);
   await typeInput(nameInput(), "Renamed");
   expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe("Saved prompt");
   expect((inputFor("Extra") as HTMLTextAreaElement).value).toContain('"detailed"');
-  expect((document.querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement).value).toBe(
+  expect((chatRoot().querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement).value).toBe(
     "mint",
   );
   expect((inputFor("New session per message") as HTMLInputElement).checked).toBe(false);
   expect((inputFor("Minutes") as HTMLInputElement).value).toBe("0.20575");
-  await click(document.querySelector(".stelis-chat-avatar-trigger"));
-  await click(document.querySelector('.stelis-chat-avatar-options button[value="nova"]'));
-  await typeTextarea(inputFor("New session prompt")!, "Edited prompt");
+  await click(chatRoot().querySelector(".stelis-chat-avatar-trigger"));
+  await click(chatRoot().querySelector('.stelis-chat-avatar-options button[value="nova"]'));
+  await typeInput(inputFor("New session prompt")!, "Edited prompt");
   await submit(editForm());
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe("Save failed");
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe("Save failed");
   expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe("Edited prompt");
   fail = false;
   await submit(editForm());
   expect(editForm()).toBeNull();
-  expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("Renamed");
-  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
+  expect(chatRoot().querySelector(".stelis-chat-title strong")?.textContent).toBe("Renamed");
+  expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
   expect(saved).toMatchObject({
     id: "bot-Saved",
     name: "Renamed",
@@ -721,15 +718,15 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     withinMs: 12345,
   });
   expect(saved.config.extra).toEqual({ tone: "detailed" });
-  expect(document.querySelector('[role="log"]')?.textContent).toContain("Existing reply");
+  expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain("Existing reply");
   expect(
-    (document.querySelector(".stelis-chat-compose textarea") as HTMLTextAreaElement).value,
+    (chatRoot().querySelector(".stelis-chat-compose textarea") as HTMLTextAreaElement).value,
   ).toBe("Unsent draft");
-  expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
+  expect(chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
     botAvatarUrl("nova"),
   );
   await click(botSettings());
-  await typeTextarea(inputFor("New session prompt")!, "Discard this");
+  await typeInput(inputFor("New session prompt")!, "Discard this");
   await click(buttons("Cancel"));
   expect(saved.newSessionPrompt).toBe("Edited prompt");
   saved = {
@@ -743,9 +740,9 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
     MockEventSource.last.deliver({ ...envelope(4, "stelis.DynamicBotUpdated", saved), version: 3 });
   });
   await settle();
-  expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("Remote name");
-  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
-  expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
+  expect(chatRoot().querySelector(".stelis-chat-title strong")?.textContent).toBe("Remote name");
+  expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
+  expect(chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
     botAvatarUrl("cloud"),
   );
   await click(botSettings());
@@ -763,9 +760,9 @@ test("waits for history replay before sending to an API-discovered bot", async (
       : original(url, options),
   );
   await render();
-  await click(document.querySelector(".stelis-chat-bot-row"));
-  await typeTextarea(document.querySelector(".stelis-chat-compose textarea")!, "Hello");
-  await submit(document.querySelector(".stelis-chat-compose"));
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+  await typeInput(chatRoot().querySelector(".stelis-chat-compose textarea")!, "Hello");
+  await submit(chatRoot().querySelector(".stelis-chat-compose"));
   expect(
     fetch.mock.calls.filter(
       ([url, options]) => url.endsWith("/api/bots/bot-Saved/chats") && options?.method === "POST",
@@ -787,7 +784,7 @@ test("waits for history replay before sending to an API-discovered bot", async (
     MockEventSource.last.caughtUp();
   });
   await settle();
-  await submit(document.querySelector(".stelis-chat-compose"));
+  await submit(chatRoot().querySelector(".stelis-chat-compose"));
   expect(
     fetch.mock.calls.some(
       ([url, options]) =>
@@ -830,21 +827,21 @@ test("saves the editor's original version and preserves input on a stale-save co
     MockEventSource.last.caughtUp();
   });
   await settle();
-  await click(document.querySelector(".stelis-chat-bot-row"));
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
   await click(botSettings());
-  await typeTextarea(inputFor("New session prompt")!, "My unsaved prompt");
+  await typeInput(inputFor("New session prompt")!, "My unsaved prompt");
   saved = { ...saved, avatar: "cloud", version: 2 };
   await act(async () => {
     MockEventSource.last.deliver({ ...envelope(2, "stelis.DynamicBotUpdated", saved), version: 2 });
   });
   await settle();
-  await submit(document.querySelector('form[aria-label="Settings"]'));
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain("Settings changed");
+  await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toContain("Settings changed");
   expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe("My unsaved prompt");
   expect(saved).toMatchObject({ avatar: "cloud", version: 2 });
   await click(buttons("Cancel"));
   await click(botSettings());
-  await submit(document.querySelector('form[aria-label="Settings"]'));
+  await submit(chatRoot().querySelector('form[aria-label="Settings"]'));
   const saves = fetch.mock.calls.filter(([, options]) => options?.method === "PUT");
   expect(saves.map(([, options]) => JSON.parse(String(options!.body)).version)).toEqual([1, 2]);
   expect(saved).toMatchObject({ avatar: "cloud", version: 3 });
@@ -881,7 +878,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
     </StelisProvider>,
   );
   await settle();
-  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(0);
+  expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(0);
   persisted = true;
   await act(async () => {
     MockEventSource.last.deliver(
@@ -899,18 +896,18 @@ test("saved events supply the bot and conversation while app suggestions prepare
     MockEventSource.last.caughtUp();
   });
   await settle();
-  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
-  await click(document.querySelector(".stelis-chat-bot-row"));
-  expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("My chef");
-  expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
+  expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+  expect(chatRoot().querySelector(".stelis-chat-title strong")?.textContent).toBe("My chef");
+  expect(chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
     botAvatarUrl("orbit"),
   );
-  expect(document.querySelector('[role="log"]')?.textContent).toContain("Recipe saved");
+  expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain("Recipe saved");
   await click(buttons("Check pantry"));
   expect(
-    (document.querySelector(".stelis-chat-compose textarea") as HTMLTextAreaElement).value,
+    (chatRoot().querySelector(".stelis-chat-compose textarea") as HTMLTextAreaElement).value,
   ).toBe("Check my pantry");
-  await submit(document.querySelector(".stelis-chat-compose"));
+  await submit(chatRoot().querySelector(".stelis-chat-compose"));
   expect(
     fetch.mock.calls.some(
       ([url, options]) =>
@@ -928,9 +925,9 @@ test("saved events supply the bot and conversation while app suggestions prepare
     MockEventSource.last.deliver({ ...envelope(4, "stelis.DynamicBotUpdated", saved), version: 2 });
   });
   await settle();
-  expect(document.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
-  expect(document.querySelector(".stelis-chat-title strong")?.textContent).toBe("Renamed chef");
-  expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
+  expect(chatRoot().querySelectorAll(".stelis-chat-bot-row")).toHaveLength(1);
+  expect(chatRoot().querySelector(".stelis-chat-title strong")?.textContent).toBe("Renamed chef");
+  expect(chatRoot().querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
     botAvatarUrl("nova"),
   );
 });
@@ -942,7 +939,7 @@ test("adds event and command messages and saves them with the bot", async () => 
   await settle();
   await click(buttons("New bot"));
   await typeInput(nameInput(), "Watcher");
-  const section = () => document.querySelector('section[aria-label="Triggers"]')!;
+  const section = () => chatRoot().querySelector('section[aria-label="Triggers"]')!;
   const rows = () => [...section().querySelectorAll(".stelis-chat-trigger")];
   expect(section().textContent).toContain("No triggers yet");
   expect(rows()).toHaveLength(0);
@@ -968,7 +965,7 @@ test("adds event and command messages and saves them with the bot", async () => 
   });
   expect(rows()[1]!.querySelector("select")!.value).toBe("command:AddRecipe");
   expect(rows()[1]!.querySelector("textarea")!.value).toBe("{{type}}\ntitle: {{payload.title}}");
-  await typeTextarea(rows()[0]!.querySelector("textarea")!, "");
+  await typeInput(rows()[0]!.querySelector("textarea")!, "");
   await submit(form());
   expect(section().querySelector('[role="alert"]')?.textContent).toBe(
     "Each trigger needs a type and a message.",
@@ -980,7 +977,7 @@ test("adds event and command messages and saves them with the bot", async () => 
     ),
   ).toBe(false);
 
-  await typeTextarea(rows()[0]!.querySelector("textarea")!, "Recipe {{payload.title}} arrived");
+  await typeInput(rows()[0]!.querySelector("textarea")!, "Recipe {{payload.title}} arrived");
   expect(section().querySelector('[role="alert"]')).toBeNull();
 
   await click(rows()[1]!.querySelector(".stelis-chat-trigger-remove"));
@@ -1007,7 +1004,7 @@ test("adds a trigger from a template and edits its payload filters before saving
   await settle();
   await click(buttons("New bot"));
   await typeInput(nameInput(), "Watcher");
-  const section = () => document.querySelector('section[aria-label="Triggers"]')!;
+  const section = () => chatRoot().querySelector('section[aria-label="Triggers"]')!;
   const rows = () => [...section().querySelectorAll(".stelis-chat-trigger")];
   const filters = (row: Element) => [...row.querySelectorAll(".stelis-chat-trigger-filter")];
   const field = (filter: Element) => filter.querySelector('[aria-label="Field"]')!;
@@ -1087,7 +1084,7 @@ test("changing a trigger's type drops its filters and regenerates an untouched m
   await act(async () => MockEventSource.last.caughtUp());
   await settle();
   await click(buttons("New bot"));
-  const section = () => document.querySelector('section[aria-label="Triggers"]')!;
+  const section = () => chatRoot().querySelector('section[aria-label="Triggers"]')!;
   const row = () => section().querySelector(".stelis-chat-trigger")!;
   await changeSelect(section().querySelector('select[aria-label="Add from template…"]')!, "warm");
   expect(row().querySelectorAll(".stelis-chat-trigger-filter")).toHaveLength(2);
@@ -1095,7 +1092,7 @@ test("changing a trigger's type drops its filters and regenerates an untouched m
   expect(row().querySelectorAll(".stelis-chat-trigger-filter")).toHaveLength(0);
   expect(row().querySelector(".stelis-chat-trigger-note")).toBeNull();
   expect(row().querySelector("textarea")!.value).toBe("Warm {{payload.title}}");
-  await typeTextarea(row().querySelector("textarea")!, "{{type}}\ntitle: {{payload.title}}");
+  await typeInput(row().querySelector("textarea")!, "{{type}}\ntitle: {{payload.title}}");
   await changeSelect(row().querySelector(".stelis-chat-trigger-head select")!, "event:RecipeAdded");
   expect(row().querySelector("textarea")!.value).toContain("mood: {{payload.mood}}");
 });
@@ -1107,7 +1104,7 @@ test("a trigger can dispatch a command instead, with fields from the command's s
   await settle();
   await click(buttons("New bot"));
   await typeInput(nameInput(), "Relay");
-  const section = () => document.querySelector('section[aria-label="Triggers"]')!;
+  const section = () => chatRoot().querySelector('section[aria-label="Triggers"]')!;
   const row = () => section().querySelector(".stelis-chat-trigger")!;
   await click(buttons("Add trigger"));
   await changeSelect(

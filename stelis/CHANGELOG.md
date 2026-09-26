@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Chat uses shadcn/ui controls, dialogs, menus, and tooltips while retaining its layout.
+  Styles are included inside Shadow DOM, including all popup and terminal styles, with no
+  Tailwind setup needed in consuming apps. Replaced custom controls and styles are removed.
+
 - The chat widget shows sessions in the conversation instead of a sessions sidebar. A
   terminal icon beside the thinking dots opens the running session, and each bot reply
   offers "Attach to session" while its session is live and "Reopen session" once it has

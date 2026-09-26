@@ -1,3 +1,4 @@
+import { Button } from "./ui/button.js";
 import { useEffect, useState } from "react";
 import { requestJson, reason, StelisError } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
@@ -68,13 +69,14 @@ export function ChatPluginSettings({ labels }: { labels: Labels }) {
   return (
     <div className="stelis-chat-plugin-settings">
       {plugin && (
-        <button
+        <Button
+          variant="ghost"
           type="button"
           className="stelis-chat-plugin-back"
           onClick={() => setSelected(undefined)}
         >
           {labels.pluginBack}
-        </button>
+        </Button>
       )}
       <div
         className={`stelis-chat-plugin-heading${plugin ? "" : " stelis-chat-plugin-catalog-heading"}`}
@@ -84,9 +86,9 @@ export function ChatPluginSettings({ labels }: { labels: Labels }) {
       {error ? (
         <div role="alert">
           {error}{" "}
-          <button type="button" onClick={() => setRevision((value) => value + 1)}>
+          <Button variant="ghost" type="button" onClick={() => setRevision((value) => value + 1)}>
             {labels.retryBotTemplates}
-          </button>
+          </Button>
         </div>
       ) : !plugins ? (
         <p role="status">{labels.loading}</p>
@@ -107,7 +109,8 @@ export function ChatPluginSettings({ labels }: { labels: Labels }) {
         <ul className="stelis-chat-plugin-grid" aria-label={labels.plugins}>
           {plugins.map((entry) => (
             <li key={entry.name}>
-              <button
+              <Button
+                variant="ghost"
                 type="button"
                 className="stelis-chat-plugin-row stelis-chat-plugin-card"
                 aria-label={entry.name}
@@ -125,7 +128,7 @@ export function ChatPluginSettings({ labels }: { labels: Labels }) {
                           : labels.pluginNeedsSettings)}
                   </span>
                 </span>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -259,7 +262,7 @@ function PluginForm({
             }}
           />
         ))}
-        <button type="submit">{saving ? labels.pluginSaving : labels.pluginSave}</button>
+        <Button type="submit">{saving ? labels.pluginSaving : labels.pluginSave}</Button>
       </fieldset>
       {error && (
         <p role="alert" className="stelis-chat-config-error">

@@ -7,7 +7,6 @@ import { BookOpen } from "./BookOpen.tsx";
 import { Drawer } from "./Drawer.tsx";
 import { Pantry } from "./Pantry.tsx";
 import { dictionaries } from "./i18n.ts";
-import "stelisjs/react/chat.css";
 import "./book.css";
 import "./controls.css";
 

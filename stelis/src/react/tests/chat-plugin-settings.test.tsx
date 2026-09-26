@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -25,15 +27,15 @@ afterEach(async () => {
 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const button = (text: string) =>
-  [...document.querySelectorAll("button")].find(
+  [...chatRoot().querySelectorAll("button")].find(
     (node) => (node.getAttribute("aria-label") ?? node.textContent)?.trim() === text,
   ) ?? null;
-const form = () => document.querySelector('form[aria-label="Plugin settings"]');
+const form = () => chatRoot().querySelector('form[aria-label="Plugin settings"]');
 const input = (name: string) => {
-  const label = [...document.querySelectorAll("label")].find((node) =>
+  const label = [...chatRoot().querySelectorAll("label")].find((node) =>
     node.textContent?.startsWith(name),
   );
-  return label ? document.getElementById(label.htmlFor) : null;
+  return label ? chatRoot().getElementById(label.htmlFor) : null;
 };
 const demo = {
   name: "demo",
@@ -65,7 +67,7 @@ async function openPlugins() {
       <Chat bots={[]} />
     </StelisProvider>,
   );
-  await click(document.querySelector(".stelis-chat-launcher"));
+  await click(chatRoot().querySelector(".stelis-chat-launcher"));
   await click(button("Settings"));
 }
 
@@ -90,16 +92,16 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
   });
   vi.stubGlobal("fetch", fetch);
   await openPlugins();
-  await click(document.querySelector(".stelis-chat-plugin-row"));
+  await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
   expect(input("Bot token")?.getAttribute("type")).toBe("password");
-  const help = document.getElementById(input("Bot token")!.getAttribute("aria-describedby")!);
+  const help = chatRoot().getElementById(input("Bot token")!.getAttribute("aria-describedby")!);
   expect(help?.textContent).toBe("Token from the Bot page in the Discord developer portal");
   expect(help?.querySelector("a")?.getAttribute("href")).toBe(
     "https://discord.com/developers/applications",
   );
   expect((input("Count") as HTMLInputElement).value).toBe("3");
   expect((input("Enabled") as HTMLInputElement).checked).toBe(true);
-  expect(document.querySelector("textarea")?.value).toContain('"suffix"');
+  expect(chatRoot().querySelector("textarea")?.value).toContain('"suffix"');
   await typeInput(input("Bot token"), "secret-token");
   await typeInput(input("Count"), "5");
   await click(input("Enabled"));
@@ -109,14 +111,14 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
   ]);
   expect((input("Bot token") as HTMLInputElement).value).toBe("");
   expect((input("Bot token") as HTMLInputElement).required).toBe(false);
-  expect(document.body.textContent).toContain("A value is saved. Leave blank to keep it.");
-  expect(document.body.textContent).toContain("Settings saved.");
+  expect(chatRoot().textContent).toContain("A value is saved. Leave blank to keep it.");
+  expect(chatRoot().textContent).toContain("Settings saved.");
   await typeInput(input("Count"), "6");
   await submit(form());
   expect(writes[1]).toEqual({ count: 6, enabled: false, mode: "one", nested: { suffix: "!" } });
   await click(button("Back"));
   expect(form()).toBeNull();
-  await click(document.querySelector(".stelis-chat-plugin-row"));
+  await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
   expect((input("Count") as HTMLInputElement).value).toBe("6");
 });
 
@@ -142,18 +144,18 @@ test("shows field validation without discarding the draft and recovers on retry"
     }),
   );
   await openPlugins();
-  await click(document.querySelector(".stelis-chat-plugin-row"));
+  await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
   await typeInput(input("Bot token"), "draft-token");
   await submit(form());
   expect(input("Bot token")?.getAttribute("aria-invalid")).toBe("true");
   expect((input("Bot token") as HTMLInputElement).value).toBe("draft-token");
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toContain(
     "Check the highlighted settings.",
   );
   fail = false;
   await submit(form());
-  expect(document.querySelector('[role="alert"]')).toBeNull();
-  expect(document.body.textContent).toContain("Settings saved.");
+  expect(chatRoot().querySelector('[role="alert"]')).toBeNull();
+  expect(chatRoot().textContent).toContain("Settings saved.");
 });
 
 test("offers retry after a load failure, and handles plugins without settings and an empty list", async () => {
@@ -178,16 +180,16 @@ test("offers retry after a load failure, and handles plugins without settings an
     }),
   );
   await openPlugins();
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain("Connection failed");
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toContain("Connection failed");
   fail = false;
   await click(button("Retry"));
-  await click(document.querySelector(".stelis-chat-plugin-row"));
-  expect(document.body.textContent).toContain("This plugin has no settings.");
+  await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
+  expect(chatRoot().textContent).toContain("This plugin has no settings.");
   await click(button("Back"));
   await click(button("Chat"));
   plugins = [];
   await click(button("Settings"));
-  expect(document.body.textContent).toContain("No plugins are installed.");
+  expect(chatRoot().textContent).toContain("No plugins are installed.");
 });
 
 test("lists plugins directly in settings without search and opens the selected plugin", async () => {
@@ -205,7 +207,7 @@ test("lists plugins directly in settings without search and opens the selected p
     vi.fn(async () => json({ plugins, bots: [], sessions: [] })),
   );
   await openPlugins();
-  const rows = () => [...document.querySelectorAll(".stelis-chat-plugin-card")];
+  const rows = () => [...chatRoot().querySelectorAll(".stelis-chat-plugin-card")];
   expect(rows().map((row) => row.getAttribute("aria-label"))).toEqual(["discord", "calendar"]);
   expect(rows()[0].textContent).toContain("Send and receive Discord messages");
   expect(rows()[0].querySelector("img")?.getAttribute("src")).toBe(
@@ -215,12 +217,12 @@ test("lists plugins directly in settings without search and opens the selected p
   await act(async () => rows()[0].querySelector("img")!.dispatchEvent(new Event("error")));
   expect(rows()[0].querySelector("img")).toBeNull();
   expect(rows()[0].querySelector(".stelis-chat-plugin-icon")?.textContent).toBe("D");
-  expect(document.querySelector("h2")?.textContent).toBe("Plugins");
-  expect(document.querySelector('input[type="search"]')).toBeNull();
+  expect(chatRoot().querySelector("h2")?.textContent).toBe("Plugins");
+  expect(chatRoot().querySelector('input[type="search"]')).toBeNull();
   expect(button("Plugins")).toBeNull();
   expect(button("Back")).toBeNull();
   await click(button("discord"));
-  expect(document.querySelector("h2")?.textContent).toBe("Plugin settings: discord");
+  expect(chatRoot().querySelector("h2")?.textContent).toBe("Plugin settings: discord");
   expect(form()).not.toBeNull();
   await click(button("Back"));
   expect(rows().map((row) => row.getAttribute("aria-label"))).toEqual(["discord", "calendar"]);

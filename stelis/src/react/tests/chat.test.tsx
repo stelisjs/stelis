@@ -1,10 +1,19 @@
 // @vitest-environment happy-dom
 
+import { chatRoot } from "./chat-test-root.js";
 import { act, useState } from "react";
 import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
-import { click, mount, submit, type Mounted } from "../../../test/helpers/react.js";
+import {
+  click,
+  mount,
+  press,
+  settle,
+  submit,
+  type,
+  type Mounted,
+} from "../../../test/helpers/react.js";
 import { Chat, type ChatProps, StelisProvider } from "../index.js";
 
 let mounted: Mounted | undefined;
@@ -25,17 +34,11 @@ async function render(props: Partial<ChatProps> = {}) {
       <Chat bot="notes" entries={[]} catchingUp={false} {...props} />
     </StelisProvider>,
   );
-  return mounted.container;
+  return chatRoot();
 }
 
-async function typeMessage(container: HTMLElement, value: string) {
-  const textarea = container.querySelector("textarea")!;
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-  await act(async () => {
-    setter.call(textarea, value);
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
+const typeMessage = (container: ParentNode, value: string) =>
+  type(container.querySelector("textarea"), value);
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
@@ -64,7 +67,7 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
     thinking: true,
   };
   const container = await render(props);
-  expect(container.querySelector("dialog")?.open).toBe(false);
+  expect(container.querySelector('[role="dialog"]')).toBeNull();
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("1");
   await click(container.querySelector(".stelis-chat-launcher"));
   expect(container.querySelector(".stelis-chat-avatar")?.textContent).toBe("NO");
@@ -209,14 +212,14 @@ test("app actions and recipe suggestions update the controlled composer", async 
     );
   }
   mounted = await mount(<App />);
-  await click(mounted.container.querySelector("#recipe"));
-  expect(mounted.container.querySelector("textarea")?.value).toBe("Check soup");
-  await click(mounted.container.querySelector(".stelis-chat-actions button"));
-  expect(mounted.container.querySelector("textarea")?.value).toBe("Edit soup");
-  await click(mounted.container.querySelector(".stelis-chat-launcher"));
-  expect(mounted.container.querySelector("dialog")?.open).toBe(false);
-  await click(mounted.container.querySelector(".stelis-chat-launcher"));
-  expect(mounted.container.querySelector("textarea")?.value).toBe("Edit soup");
+  await click(document.querySelector("#recipe"));
+  expect(chatRoot().querySelector("textarea")?.value).toBe("Check soup");
+  await click(chatRoot().querySelector(".stelis-chat-actions button"));
+  expect(chatRoot().querySelector("textarea")?.value).toBe("Edit soup");
+  await click(chatRoot().querySelector(".stelis-chat-launcher"));
+  expect(chatRoot().querySelector('[role="dialog"]')).toBeNull();
+  await click(chatRoot().querySelector(".stelis-chat-launcher"));
+  expect(chatRoot().querySelector("textarea")?.value).toBe("Edit soup");
 });
 
 test("Enter sends, while Shift+Enter and IME composition keep editing", async () => {
@@ -227,16 +230,10 @@ test("Enter sends, while Shift+Enter and IME composition keep editing", async ()
   await typeMessage(container, "Hello");
   const textarea = container.querySelector("textarea")!;
   for (const options of [{ shiftKey: true }, { isComposing: true }]) {
-    await act(async () => {
-      textarea.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...options }),
-      );
-    });
+    await press(textarea, "Enter", options);
   }
   expect(fetch).not.toHaveBeenCalled();
-  await act(async () => {
-    textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  });
+  await press(textarea, "Enter");
   expect(fetch).toHaveBeenCalledOnce();
 });
 
@@ -263,7 +260,7 @@ test("opens the first bot and only marks its conversation as read", async () => 
   });
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("2");
   await click(container.querySelector(".stelis-chat-launcher"));
-  expect(container.querySelector("dialog")?.getAttribute("aria-label")).toBe("Notes");
+  expect(container.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("Notes");
   expect(container.querySelector('[role="log"]')?.textContent).toBe("Your summary is ready.");
   expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(2);
   expect(container.querySelectorAll(".stelis-chat-row-unread")).toHaveLength(1);
@@ -381,14 +378,13 @@ test("Escape dismisses the modal and restores focus to the launcher", async () =
   const container = await render();
   const launcher = container.querySelector<HTMLButtonElement>(".stelis-chat-launcher")!;
   await click(launcher);
-  const dialog = container.querySelector("dialog")!;
-  expect(dialog.open).toBe(true);
-  expect(document.activeElement).toBe(container.querySelector("textarea"));
-  await act(async () => {
-    dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
-  });
-  expect(dialog.open).toBe(false);
-  expect(document.activeElement).toBe(launcher);
+  const dialog = container.querySelector('[role="dialog"]')!;
+  expect(dialog.hasAttribute("data-open")).toBe(true);
+  expect(chatRoot().activeElement).toBe(container.querySelector("textarea"));
+  await press(dialog, "Escape");
+  expect(chatRoot().querySelector('[role="dialog"]')).toBeNull();
+  await settle(1);
+  expect(chatRoot().activeElement).toBe(launcher);
   expect(launcher.getAttribute("aria-expanded")).toBe("false");
 });
 
@@ -417,12 +413,8 @@ test("keyboard resizing respects the minimum width and reserves space for messag
     get: () => parseInt(panel.style.getPropertyValue("--stelis-chat-bots-width")) || 248,
   });
   bots.getBoundingClientRect = () => ({ width: bots.clientWidth }) as DOMRect;
-  const key = async (key: string) =>
-    act(async () => {
-      container
-        .querySelector('[aria-label="Resize bots panel"]')!
-        .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-    });
+  const key = (key: string) =>
+    press(container.querySelector('[aria-label="Resize bots panel"]'), key);
   await key("ArrowRight");
   expect(panel.style.getPropertyValue("--stelis-chat-bots-width")).toBe("258px");
   await key("Home");
@@ -457,8 +449,12 @@ test("opens Chat first and preserves the selected bot and draft through Settings
   expect(container.querySelector(".stelis-chat-title strong")?.textContent).toBe("notes");
   await click(settings);
   await click(container.querySelector('.stelis-chat-settings [aria-label="close chat"]'));
-  expect(container.querySelector("dialog")?.open).toBe(false);
+  expect(container.querySelector('[role="dialog"]')).toBeNull();
   await click(container.querySelector(".stelis-chat-launcher"));
-  expect(chat.getAttribute("aria-current")).toBe("page");
+  expect(
+    container
+      .querySelector('.stelis-chat-navigation [aria-label="Chat"]')
+      ?.getAttribute("aria-current"),
+  ).toBe("page");
   expect(container.querySelector(".stelis-chat-settings")).toBeNull();
 });

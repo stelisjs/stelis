@@ -1,0 +1,76 @@
+/* Build only this library's utilities. Never install a reset in the host app. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(st);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(st) source(none);
+@source "./**/*.tsx";
+@source not "./tests";
+@source not "./generated";
+@import "tw-animate-css";
+@import "./chat.css";
+
+@custom-variant dark (&:where([data-stelis-chat-root][data-theme="dark"], [data-stelis-chat-root][data-theme="dark"] *));
+@theme inline {
+  --color-background: var(--stelis-chat-surface);
+  --color-foreground: var(--stelis-chat-text);
+  --color-popover: var(--stelis-chat-surface);
+  --color-popover-foreground: var(--stelis-chat-text);
+  --color-primary: var(--stelis-chat-accent);
+  --color-primary-foreground: #fff;
+  --color-secondary: var(--stelis-chat-inset);
+  --color-secondary-foreground: var(--stelis-chat-text);
+  --color-muted: var(--stelis-chat-inset);
+  --color-muted-foreground: var(--stelis-chat-muted);
+  --color-accent: var(--stelis-chat-inset);
+  --color-accent-foreground: var(--stelis-chat-text);
+  --color-destructive: #dc2626;
+  --color-border: var(--stelis-chat-border);
+  --color-input: var(--stelis-chat-border);
+  --color-ring: var(--stelis-chat-focus);
+}
+
+@layer base {
+  [data-stelis-chat-root] {
+    --stelis-chat-text: #111827;
+    --stelis-chat-muted: #6b7280;
+    --stelis-chat-surface: #fff;
+    --stelis-chat-inset: #f3f4f6;
+    --stelis-chat-border: #e5e7eb;
+    --stelis-chat-accent: #2563eb;
+    --stelis-chat-focus: #93c5fd;
+    --stelis-chat-unread: #e11d48;
+    font:
+      14px/1.4 system-ui,
+      sans-serif;
+    color: var(--stelis-chat-text);
+  }
+  [data-stelis-chat-root],
+  [data-stelis-chat-root] * {
+    box-sizing: border-box;
+    border: 0 solid var(--stelis-chat-border);
+  }
+  [data-stelis-chat-root] :where(button, input, textarea, select) {
+    font: inherit;
+    color: inherit;
+    background-color: transparent;
+  }
+  [data-stelis-chat-root] :where(button) {
+    cursor: pointer;
+  }
+  [data-stelis-chat-root] :where(button:disabled) {
+    cursor: default;
+  }
+  [data-stelis-chat-root] :where(svg) {
+    display: block;
+  }
+}
+
+:host {
+  all: initial;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  color: #111827;
+  direction: ltr;
+  text-align: left;
+  color-scheme: light;
+}

@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu.js";
+import { Button } from "./ui/button.js";
+import { useEffect, useRef, useState } from "react";
 import type { ChatLabels } from "./chat.js";
 import type { ChatSession } from "./chat-sessions.js";
 import { useStelisClient } from "./provider.js";
@@ -77,62 +84,40 @@ export function SessionMenu({
   live: boolean;
   reopenable: boolean;
   labels: ChatLabels;
-  onAttach(): void;
-  onReopen(): void;
+  onAttach(trigger: HTMLButtonElement): void;
+  onReopen(trigger: HTMLButtonElement): void;
 }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open) menu.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
-  }, [open]);
-  const choose = (action: () => void) => () => {
-    setOpen(false);
-    action();
-  };
   return (
-    <div
-      className="stelis-chat-session-menu"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || !open) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false);
-        trigger.current?.focus();
-      }}
-    >
-      <button
-        ref={trigger}
-        type="button"
-        aria-label={labels.sessionOptions}
-        title={labels.sessionOptions}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen((value) => !value)}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            ref={trigger}
+            variant="ghost"
+            size="icon-sm"
+            type="button"
+            aria-label={labels.sessionOptions}
+            title={labels.sessionOptions}
+          />
+        }
       >
         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
           <circle cx="5" cy="12" r="1.6" />
           <circle cx="12" cy="12" r="1.6" />
           <circle cx="19" cy="12" r="1.6" />
         </svg>
-      </button>
-      {open ? (
-        <div ref={menu} id={id} role="menu" aria-label={labels.sessionOptions}>
-          <button type="button" role="menuitem" disabled={!live} onClick={choose(onAttach)}>
-            {labels.attachSession}
-          </button>
-          {!live && reopenable ? (
-            <button type="button" role="menuitem" onClick={choose(onReopen)}>
-              {labels.reopenSession}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" aria-label={labels.sessionOptions}>
+        <DropdownMenuItem disabled={!live} onClick={() => onAttach(trigger.current!)}>
+          {labels.attachSession}
+        </DropdownMenuItem>
+        {!live && reopenable && (
+          <DropdownMenuItem onClick={() => onReopen(trigger.current!)}>
+            {labels.reopenSession}
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

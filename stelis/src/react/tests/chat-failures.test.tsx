@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+
+import { chatRoot } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -109,22 +111,22 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
     MockEventSource.last.caughtUp();
   });
   await settle();
-  await click(document.querySelector(".stelis-chat-bot-row"));
+  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
   if (!replay) {
-    expect(document.querySelector(".stelis-chat-typing")).not.toBeNull();
+    expect(chatRoot().querySelector(".stelis-chat-typing")).not.toBeNull();
     await act(async () => MockEventSource.last.deliver(failure));
     await settle();
-    expect(document.querySelector(".stelis-chat-preview")?.textContent).toBe(failureMessage);
-    expect(document.querySelector(".stelis-chat-typing")).toBeNull();
+    expect(chatRoot().querySelector(".stelis-chat-preview")?.textContent).toBe(failureMessage);
+    expect(chatRoot().querySelector(".stelis-chat-typing")).toBeNull();
     await act(async () => MockEventSource.last.deliver(failure, ...later));
     await settle();
   }
   const bubbles = () =>
-    [...document.querySelectorAll('[role="log"] .stelis-chat-bubble')].map(
+    [...chatRoot().querySelectorAll('[role="log"] .stelis-chat-bubble')].map(
       (entry) => entry.textContent,
     );
   expect(bubbles()).toEqual(["Add soup", failureMessage, "Try again", "Soup saved"]);
-  expect(document.querySelectorAll('[role="log"] .system')).toHaveLength(1);
+  expect(chatRoot().querySelectorAll('[role="log"] .system')).toHaveLength(1);
   const translated = "Bot nije uspio dovršiti zadatak. Pošaljite poruku za ponovni pokušaj.";
   await act(async () => translate(translated));
   expect(bubbles()).toEqual(["Add soup", translated, "Try again", "Soup saved"]);

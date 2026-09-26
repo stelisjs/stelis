@@ -13,6 +13,16 @@ const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../../../dist");
 // the event definitions a UI folds and emits against; the xterm three are the
 // terminal component's, and are reached only through its lazy imports.
 const ALLOWED_PACKAGES = new Set([
+  "@base-ui/react/dialog",
+  "@base-ui/react/checkbox",
+  "@base-ui/react/menu",
+  "@base-ui/react/popover",
+  "@base-ui/react/select",
+  "@base-ui/react/tooltip",
+  "lucide-react",
+  "clsx",
+  "tailwind-merge",
+  "class-variance-authority",
   "react",
   "react-dom",
   "react/jsx-runtime",

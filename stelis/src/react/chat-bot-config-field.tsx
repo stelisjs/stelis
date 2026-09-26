@@ -1,3 +1,7 @@
+import { Checkbox } from "./ui/checkbox.js";
+import { Input } from "./ui/input.js";
+import { Textarea } from "./ui/textarea.js";
+import { Label } from "./ui/label.js";
 import { useId, type ReactNode } from "react";
 import { ChatBotSelect } from "./chat-bot-select.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
@@ -80,7 +84,7 @@ export function ChatBotConfigField({
   if (kind === "enum") {
     control = (
       <>
-        <label htmlFor={id}>{heading}</label>
+        <Label htmlFor={id}>{heading}</Label>
         <ChatBotSelect
           id={id}
           choices={schema.enum!}
@@ -94,7 +98,7 @@ export function ChatBotConfigField({
   } else if (kind === "multi") {
     control = (
       <>
-        <label htmlFor={id}>{heading}</label>
+        <Label htmlFor={id}>{heading}</Label>
         <ChatBotSelect
           id={id}
           choices={schema.items!.enum!}
@@ -110,13 +114,12 @@ export function ChatBotConfigField({
   } else if (kind === "boolean") {
     control = (
       <>
-        <label htmlFor={id}>{heading}</label>
-        <input
+        <Label htmlFor={id}>{heading}</Label>
+        <Checkbox
           id={id}
           className="stelis-chat-config-toggle"
-          type="checkbox"
           checked={value === true}
-          onChange={(event) => onChange(event.target.checked)}
+          onCheckedChange={(checked) => onChange(checked === true)}
           {...common}
         />
       </>
@@ -124,10 +127,10 @@ export function ChatBotConfigField({
   } else {
     control = (
       <>
-        <label htmlFor={id}>{heading}</label>
+        <Label htmlFor={id}>{heading}</Label>
         {kind === "json" ? (
           <>
-            <textarea
+            <Textarea
               id={id}
               className="stelis-chat-config-json"
               value={typeof value === "string" ? value : ""}
@@ -140,7 +143,7 @@ export function ChatBotConfigField({
             <small>{jsonLabel}</small>
           </>
         ) : (
-          <input
+          <Input
             id={id}
             type={
               kind === "number"

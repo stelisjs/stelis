@@ -1,6 +1,5 @@
 import { Chat as ChatUI, useProjection } from "stelisjs/react";
 import { BOT, chat, initial } from "./chat.ts";
-import "stelisjs/react/chat.css";
 
 interface ChatProps {
   hasTerminal(taskId: string): boolean;

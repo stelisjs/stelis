@@ -32,8 +32,16 @@ export async function mount(element: ReactNode): Promise<Mounted> {
 // A click React sees as one update rather than as a stray state change.
 export async function click(target: Element | null): Promise<void> {
   if (target === null) throw new Error("Nothing to click: no such element.");
+  const options = { bubbles: true, composed: true, cancelable: true, button: 0, detail: 1 };
   await act(async () => {
-    (target as HTMLElement).click();
+    target.dispatchEvent(new PointerEvent("pointerdown", { ...options, pointerType: "mouse" }));
+    const focus = target.dispatchEvent(new MouseEvent("mousedown", options));
+    if (focus) (target as HTMLElement).focus();
+  });
+  await act(async () => {
+    target.dispatchEvent(new PointerEvent("pointerup", { ...options, pointerType: "mouse" }));
+    target.dispatchEvent(new MouseEvent("mouseup", options));
+    target.dispatchEvent(new MouseEvent("click", options));
   });
 }
 
@@ -41,14 +49,29 @@ export async function click(target: Element | null): Promise<void> {
 // value itself, so setting the property directly is a change it would not see.
 export async function type(target: Element | null, value: string): Promise<void> {
   if (target === null) throw new Error("Nothing to type into: no such element.");
-  const setter = Object.getOwnPropertyDescriptor(
-    (target.ownerDocument.defaultView as unknown as { HTMLInputElement: { prototype: object } })
-      .HTMLInputElement.prototype,
-    "value",
-  )!.set!;
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), "value")!.set!;
   await act(async () => {
     setter.call(target, value);
-    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  });
+}
+
+export async function press(
+  target: EventTarget | null,
+  key: string,
+  init: KeyboardEventInit = {},
+): Promise<void> {
+  if (target === null) throw new Error("Nothing to press a key on: no such element.");
+  await act(async () => {
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        ...init,
+      }),
+    );
   });
 }
 
@@ -57,7 +80,7 @@ export async function type(target: Element | null, value: string): Promise<void>
 export async function submit(form: Element | null): Promise<void> {
   if (form === null) throw new Error("Nothing to submit: no such form.");
   await act(async () => {
-    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, composed: true, cancelable: true }));
   });
 }
 

@@ -9,6 +9,7 @@ import { createElement, useEffect, useRef } from "react";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import { useStelisClient } from "./provider.js";
+import { useInChatShadow } from "./chat-portal.js";
 
 export interface TerminalProps {
   // A live PTY takes keystrokes; a dead one's scrollback stays readable.
@@ -49,6 +50,7 @@ interface TerminalPaneProps extends TerminalProps {
 
 function TerminalPane({ path, name, running = true, visible = true, testId }: TerminalPaneProps) {
   const client = useStelisClient();
+  const inChatShadow = useInChatShadow();
   const holder = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | undefined>(undefined);
   const fit = useRef<FitAddon | undefined>(undefined);
@@ -69,9 +71,8 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
       const [{ Terminal }, { FitAddon }] = await Promise.all([
         import("@xterm/xterm"),
         import("@xterm/addon-fit"),
-        // Not optional: without the stylesheet xterm's rows have no layout. The
-        // bundler serving the UI turns this into the side effect of injecting it.
-        import("@xterm/xterm/css/xterm.css"),
+        // Chat embeds xterm's CSS in its shadow root.
+        inChatShadow ? Promise.resolve() : import("@xterm/xterm/css/xterm.css"),
       ]);
       if (cancelled || holder.current === null) return;
 
@@ -109,7 +110,7 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
       term.current = undefined;
       fit.current = undefined;
     };
-  }, [client, path]);
+  }, [client, path, inChatShadow]);
 
   useEffect(() => {
     if (visible) fit.current?.fit();
