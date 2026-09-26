@@ -240,6 +240,7 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       log,
       events,
       commands,
+      triggerTemplates: config.triggerTemplates,
       workflowRouter,
       emitFromUi: config.emitFromUi,
       mcp: config.mcp,

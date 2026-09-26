@@ -103,6 +103,36 @@ describe("Discord plugin", () => {
     expect(JSON.stringify(events)).not.toMatch(/saved-token|replacement/);
   });
 
+  test("offers channel message and reply trigger templates that load against its own definitions", () => {
+    const plugin = createDiscordPlugin({ token: "test-token" });
+    const loaded = resolveConfig(
+      { db: "postgres://localhost/test", events: {}, plugins: [plugin] },
+      "test/config.ts",
+    );
+    expect(loaded.config.triggerTemplates).toEqual([
+      expect.objectContaining({
+        name: "discord.channelMessage",
+        trigger: expect.objectContaining({
+          kind: "event",
+          type: "discord.MessageReceived",
+          where: { channelId: "", authorIsBot: false },
+        }),
+      }),
+      expect.objectContaining({
+        name: "discord.replyToChannel",
+        trigger: {
+          kind: "event",
+          type: "stelis.ChatMessageSent",
+          from: "self",
+          send: {
+            type: "discord.SendMessage",
+            payload: { channelId: "", content: "{{payload.content}}" },
+          },
+        },
+      }),
+    ]);
+  });
+
   test("routes merged commands and host reactions through the live log without duplicate imports", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json([message()]));
     vi.stubGlobal("fetch", fetch);

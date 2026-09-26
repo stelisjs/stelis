@@ -1350,8 +1350,107 @@ button.stelis-chat-command-box:focus-visible {
   line-height: 1.5;
   resize: vertical;
 }
+.stelis-chat-trigger-note {
+  color: var(--stelis-chat-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.stelis-chat-trigger-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.stelis-chat-trigger-template,
+.stelis-chat-trigger-filter > select,
+.stelis-chat-trigger-filter > input,
+.stelis-chat-trigger-from > select,
+.stelis-chat-trigger-action > select,
+.stelis-chat-trigger-send > select,
+.stelis-chat-trigger-field > input {
+  padding: 8px 10px;
+  border: 1px solid var(--stelis-chat-border);
+  border-radius: 8px;
+  background: var(--stelis-chat-surface);
+  color: var(--stelis-chat-text);
+  font: inherit;
+  font-size: 13px;
+}
+.stelis-chat-trigger-template {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.stelis-chat-trigger-filter > [aria-invalid="true"],
+.stelis-chat-trigger-field > [aria-invalid="true"] {
+  border-color: var(--stelis-chat-danger);
+}
+.stelis-chat-trigger-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stelis-chat-trigger-filters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--stelis-chat-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.stelis-chat-trigger-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--stelis-chat-muted);
+}
+.stelis-chat-trigger-filter > select,
+.stelis-chat-trigger-filter > input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.stelis-chat-trigger-from,
+.stelis-chat-trigger-action,
+.stelis-chat-trigger-send,
+.stelis-chat-trigger-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stelis-chat-trigger-send {
+  gap: 10px;
+}
+.stelis-chat-trigger-from > label,
+.stelis-chat-trigger-action > label,
+.stelis-chat-trigger-send > label,
+.stelis-chat-trigger-field > label {
+  color: var(--stelis-chat-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.stelis-chat-trigger-from > select,
+.stelis-chat-trigger-action > select,
+.stelis-chat-trigger-send > select,
+.stelis-chat-trigger-field > input {
+  width: 100%;
+}
+.stelis-chat-trigger-filter > select,
+.stelis-chat-trigger-filter > input,
+.stelis-chat-trigger-send > select,
+.stelis-chat-trigger-field > input {
+  font-family: ui-monospace, monospace;
+}
 .stelis-chat-trigger-message > textarea:focus-visible,
-.stelis-chat-trigger-head > select:focus-visible {
+.stelis-chat-trigger-from > select:focus-visible,
+.stelis-chat-trigger-action > select:focus-visible,
+.stelis-chat-trigger-send > select:focus-visible,
+.stelis-chat-trigger-field > input:focus-visible,
+.stelis-chat-trigger-head > select:focus-visible,
+.stelis-chat-trigger-filter > select:focus-visible,
+.stelis-chat-trigger-filter > input:focus-visible,
+.stelis-chat-trigger-template:focus-visible {
   outline: none;
   border-color: var(--stelis-chat-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--stelis-chat-accent) 20%, transparent);

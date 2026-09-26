@@ -25,7 +25,7 @@ const ALLOWED_PACKAGES = new Set([
 // Every specifier the emitted code can name: a `from` clause, a bare
 // side-effect import, and a dynamic one. Missing a form would mean walking less
 // of the graph than the test claims to.
-const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|(?:^|[\s;}])import\s*)["']([^"']+)["']/gm;
+const SPECIFIER = /(?:(?<=[\s}*])from\s*|\bimport\s*\(\s*|(?:^|[\s;}])import\s*)["']([^"']+)["']/gm;
 
 async function importGraph(entry: string): Promise<{ files: string[]; packages: Set<string> }> {
   const files: string[] = [];

@@ -8,9 +8,15 @@ import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { ChatMessageReceived, ChatOpened, stelisEvents } from "../../stelisEvents.js";
+import {
+  ChatMessageReceived,
+  ChatMessageSent,
+  ChatOpened,
+  stelisEvents,
+  type BotTrigger,
+} from "../../stelisEvents.js";
 import { botOrigin, type ChatMessage } from "../bot.js";
-import { BotTriggers, renderTriggerMessage } from "../bot-triggers.js";
+import { BotTriggers, matchesTrigger, renderTriggerMessage } from "../bot-triggers.js";
 import { ChatBoard } from "../chat-board.js";
 import { ChatService, type ChatSessions } from "../chat-service.js";
 import { defineDynamicBotTemplate } from "../dynamic-bot.js";
@@ -55,6 +61,8 @@ async function until(predicate: () => boolean): Promise<void> {
 }
 
 const received = () => (sessions.received as ReturnType<typeof vi.fn>).mock.calls.map(([m]) => m);
+const commands = () => appended.filter((e) => e.kind === "command");
+let appended: Envelope[] = [];
 
 beforeEach(async () => {
   vi.mocked(sessions.received).mockReset();
@@ -64,6 +72,8 @@ beforeEach(async () => {
     registry: buildEventRegistry({ ...stelisEvents, RecipeAdded }),
     commands: buildCommandRegistry({ AddRecipe }),
   });
+  appended = [];
+  log.subscribe((e) => appended.push(e));
   registry = new DynamicBotRegistry({ log, bots: [], templates: [template], warn });
   await registry.start();
   board = new ChatBoard({ log, warn });
@@ -111,6 +121,121 @@ test("renders envelope fields and dotted payload paths, leaving unknown placehol
   );
 });
 
+test("`where` compares payload paths for equality, with a list matching any entry", () => {
+  const envelope = (payload: unknown) =>
+    ({ kind: "event", type: "RecipeAdded", payload }) as Envelope;
+  const trigger = (where: BotTrigger["where"]): BotTrigger => ({
+    kind: "event",
+    type: "RecipeAdded",
+    where,
+    message: "m",
+  });
+  const soup = envelope({ title: "Soup", servings: 4, vegan: false, source: { site: "blog" } });
+  expect(matchesTrigger(trigger(undefined), soup)).toBe(true);
+  expect(matchesTrigger(trigger({ title: "Soup", vegan: false }), soup)).toBe(true);
+  expect(matchesTrigger(trigger({ title: "Bread" }), soup)).toBe(false);
+  expect(matchesTrigger(trigger({ servings: "4" }), soup)).toBe(false);
+  expect(matchesTrigger(trigger({ "source.site": "blog" }), soup)).toBe(true);
+  expect(matchesTrigger(trigger({ "source.site": ["news", "blog"] }), soup)).toBe(true);
+  expect(matchesTrigger(trigger({ "source.site": ["news"] }), soup)).toBe(false);
+  expect(matchesTrigger(trigger({ missing: "x" }), soup)).toBe(false);
+  expect(matchesTrigger(trigger({ "title.length": 4 }), soup)).toBe(false);
+  expect(matchesTrigger(trigger({ title: "Soup" }), { ...soup, type: "Other" } as Envelope)).toBe(
+    false,
+  );
+  expect(matchesTrigger(trigger(undefined), { ...soup, kind: "command" } as Envelope)).toBe(false);
+});
+
+test("a filtered trigger delivers only for payloads that match its `where`", async () => {
+  await registry.create({
+    name: "cook",
+    template: "plain",
+    triggers: [
+      {
+        kind: "event",
+        type: "RecipeAdded",
+        where: { title: ["Soup", "Stew"] },
+        message: "Warm: {{payload.title}}",
+      },
+    ],
+  });
+  await log.append(RecipeAdded.create({ title: "Salad", tags: [] }), { origin: "api" });
+  await log.append(RecipeAdded.create({ title: "Stew", tags: [] }), { origin: "api" });
+  await until(() => received().length === 1);
+  await tick();
+  expect(received().map((message) => message.content)).toEqual(["Warm: Stew"]);
+});
+
+test("a `from: self` trigger fires for the bot's own entries only, dispatching its command with the payload rendered", async () => {
+  const bot = await registry.create({
+    name: "cook",
+    template: "plain",
+    triggers: [
+      {
+        kind: "event",
+        type: "stelis.ChatMessageSent",
+        from: "self",
+        send: { type: "AddRecipe", payload: { title: "Said: {{payload.content}}" } },
+      },
+      { kind: "event", type: "RecipeAdded", message: "New: {{payload.title}}" },
+    ],
+  });
+  const other = await registry.create({ name: "other", template: "plain" });
+  const { chatId } = await service.receiveForBot(bot.id, "open");
+  await until(() => received().length === 1);
+  const said = (content: string) => ChatMessageSent.create({ chatId, messageId: content, content });
+  await log.append(said("from user"), { origin: "api" });
+  await log.append(said("from other"), { origin: botOrigin(other.id) });
+  const [own] = await log.append(said("hello"), {
+    origin: botOrigin(bot.id),
+    correlationId: chatId,
+  });
+  await log.append(RecipeAdded.create({ title: "Own", tags: [] }), { origin: botOrigin(bot.id) });
+  await until(() => commands().length === 1);
+  await tick();
+  const [command] = commands();
+  expect(command).toMatchObject({
+    type: "AddRecipe",
+    payload: { title: "Said: hello" },
+    origin: botOrigin(bot.id),
+    causationId: own!.id,
+    correlationId: chatId,
+  });
+  expect(received()).toHaveLength(1);
+  expect(warn.mock.calls.filter(([message]) => String(message).includes("trigger"))).toEqual([]);
+
+  await log.append(
+    { kind: "command", type: "AddRecipe", payload: { title: "x" } },
+    { origin: botOrigin(bot.id) },
+  );
+  await tick();
+  await tick();
+  expect(commands()).toHaveLength(2);
+});
+
+test("a `send` trigger whose rendered payload the command refuses is warned about", async () => {
+  const bot = await registry.create({
+    name: "cook",
+    template: "plain",
+    triggers: [
+      {
+        kind: "event",
+        type: "stelis.ChatMessageSent",
+        from: "self",
+        send: { type: "AddRecipe", payload: { title: 5 } },
+      },
+    ],
+  });
+  const { chatId } = await service.receiveForBot(bot.id, "open");
+  await log.append(ChatMessageSent.create({ chatId, messageId: "m", content: "hi" }), {
+    origin: botOrigin(bot.id),
+  });
+  const warned = () => warn.mock.calls.find(([message]) => String(message).includes("trigger"));
+  await until(() => warned() !== undefined);
+  expect(warned()![0]).toMatch(/trigger on event "stelis.ChatMessageSent" was not delivered/);
+  expect(commands()).toEqual([]);
+});
+
 test("a matching event opens the bot's chat and delivers the rendered message under the event's causation", async () => {
   const bot = await registry.create({
     name: "cook",
@@ -148,13 +273,12 @@ test("a matching event opens the bot's chat and delivers the rendered message un
   expect((await logged()).filter((e) => ChatOpened.is(e))).toHaveLength(1);
 });
 
-test("ignores other types, an event of the wrong kind, and what the bot appended itself", async () => {
+test("ignores other types and, by default, what the bot appended itself", async () => {
   const bot = await registry.create({
     name: "cook",
     template: "plain",
-    triggers: [{ kind: "command", type: "RecipeAdded", message: "never" }],
+    triggers: [{ kind: "event", type: "RecipeAdded", message: "never" }],
   });
-  await log.append(RecipeAdded.create({ title: "Soup", tags: [] }), { origin: "api" });
   await log.append(RecipeAdded.create({ title: "Own", tags: [] }), { origin: botOrigin(bot.id) });
   await log.append(
     { kind: "command", type: "AddRecipe", payload: { title: "Bread" } },

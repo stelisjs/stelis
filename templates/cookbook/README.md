@@ -33,7 +33,10 @@ before starting the server, and enable Message Content Intent in Discord's devel
 portal. The plugin automatically records incoming DMs and server messages as
 `discord.MessageReceived`. The cookbook starts without a token, with the listener
 disabled. Receiving an event does not automatically open a Guesteau chat; configure
-a bot trigger or handler to react to it. To let a cookbook bot call
+a bot trigger or handler to react to it. In a bot's **Triggers** panel, **Add from
+template…** offers the plugin's channel message trigger; fill in the channel ID and the
+bot receives each human message posted there. Its companion template posts the bot's
+replies back to a channel. To let a cookbook bot call
 these commands, import them from `stelisjs/plugins/discord/commands` and add them to
 the host's `mcp.tools`, its template's `mcpTools`, and allowed tool choices.
 

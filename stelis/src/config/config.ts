@@ -34,6 +34,8 @@ import {
 import { validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 import { reason } from "../client/http.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
+import { unknownTriggerType } from "../bots/bot-triggers.js";
+import { botTriggerTemplate, stelisEvents, type BotTriggerTemplate } from "../stelisEvents.js";
 
 // The port `stelis start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;
@@ -56,6 +58,8 @@ export interface StelisConfig {
   // session, and the commands and workflows it may use.
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
+  // Presets the bot editor offers when adding a trigger.
+  triggerTemplates?: BotTriggerTemplate[];
   // Named command and workflow tools added to the main MCP endpoint.
   mcp?: StelisMcpConfig;
   // The UIs `stelis start` serves, each on its own port. The dashboard is one of
@@ -108,6 +112,7 @@ const configSchema = z.object({
   handlers: z.array(z.custom<HandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
+  triggerTemplates: z.array(botTriggerTemplate).default([]),
   mcp: z
     .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
     .default({ tools: [] }),
@@ -198,6 +203,7 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
       );
     }
   }
+  validateTriggerTemplates(resolved.triggerTemplates, events, commands, configPath);
 
   const taskTypes = new Map<TaskDef, string>();
   for (const [type, def] of Object.entries(resolved.tasks)) {
@@ -448,6 +454,30 @@ const REMOVED_CONFIG_KEYS: Record<string, string> = {
     "`sessionConfig` is removed. Give the task its own workflow step instead: an " +
     "`execute` whose `command` claims and works it.",
 };
+
+function validateTriggerTemplates(
+  templates: readonly BotTriggerTemplate[],
+  events: EventRegistry,
+  commands: CommandRegistry,
+  configPath: string,
+): void {
+  const systemEvents = buildEventRegistry(stelisEvents);
+  const names = new Set<string>();
+  for (const { name, trigger } of templates) {
+    if (names.has(name)) {
+      throw new ConfigError(
+        `Trigger template "${name}" in config at "${configPath}" is defined twice. ` +
+          `Each entry in \`triggerTemplates\` needs its own name.`,
+      );
+    }
+    names.add(name);
+    const issue = unknownTriggerType(trigger, (kind, type) =>
+      kind === "event" ? events.has(type) || systemEvents.has(type) : commands.has(type),
+    );
+    if (issue)
+      throw new ConfigError(`Trigger template "${name}" in config at "${configPath}" ${issue}.`);
+  }
+}
 
 function assertNoRemovedKeys(config: object, configPath: string): void {
   for (const [key, message] of Object.entries(REMOVED_CONFIG_KEYS)) {

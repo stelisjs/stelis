@@ -64,6 +64,7 @@ export function mergePlugins(
     handlers: [...host.handlers],
     bots: [...host.bots],
     dynamicBotTemplates: [...host.dynamicBotTemplates],
+    triggerTemplates: [...host.triggerTemplates],
     ui: [...host.ui],
     mcp: { tools: [...host.mcp.tools] },
   };
@@ -104,6 +105,7 @@ export function mergePlugins(
       "handlers",
       "bots",
       "dynamicBotTemplates",
+      "triggerTemplates",
       "ui",
     ] as const) {
       // Each section keeps its own element type; the loop never mixes sections.

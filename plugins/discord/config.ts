@@ -1,6 +1,6 @@
 import { API } from "@discordjs/core";
 import { REST } from "@discordjs/rest";
-import { definePlugin } from "stelisjs";
+import { ChatMessageSent, definePlugin } from "stelisjs";
 import * as events from "./events.js";
 import * as commands from "./commands.js";
 import type { DiscordOptions } from "./options.js";
@@ -30,6 +30,35 @@ export function createDiscordPlugin(options: DiscordOptions = {}) {
     userSettings: events.SettingsChanged,
     events,
     commands,
+    triggerTemplates: [
+      {
+        name: "discord.channelMessage",
+        title: "Discord message in a channel",
+        description:
+          "Fires for messages people post in one channel. Turn on Developer Mode in Discord's advanced settings, then right-click the channel and choose Copy Channel ID.",
+        trigger: {
+          kind: "event",
+          type: events.MessageReceived.name,
+          where: { channelId: "", authorIsBot: false },
+          message: "{{payload.content}}",
+        },
+      },
+      {
+        name: "discord.replyToChannel",
+        title: "Send bot replies to a Discord channel",
+        description:
+          "Posts every message this bot sends in its chat to one channel. Discord refuses messages over 2000 characters, so those are not posted.",
+        trigger: {
+          kind: "event",
+          type: ChatMessageSent.name,
+          from: "self",
+          send: {
+            type: commands.SendMessage.name,
+            payload: { channelId: "", content: "{{payload.content}}" },
+          },
+        },
+      },
+    ],
     handlers: [createSendMessageHandler(api, options), importMessage],
     workflows: [
       createFetchMessagesWorkflow(api, options),

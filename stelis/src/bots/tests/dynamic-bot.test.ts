@@ -148,7 +148,9 @@ test("saves triggers with the bot, lists them, and refuses a malformed one", asy
   const bots = registry(log);
   await bots.start();
   try {
-    const triggers = [{ kind: "event" as const, type: "RecipeAdded", message: "{{payload}}" }];
+    const triggers = [
+      { kind: "event" as const, type: "stelis.ChatMessageSent", message: "{{payload}}" },
+    ];
     const created = await bots.create({ name: "cook", template: "claude", triggers });
     expect(created.triggers).toEqual(triggers);
     expect(bots.triggers()).toEqual([{ botId: created.id, triggers }]);
@@ -159,11 +161,35 @@ test("saves triggers with the bot, lists them, and refuses a malformed one", asy
       [{ kind: "task", type: "RecipeAdded", message: "x" }],
       [{ kind: "event", type: "", message: "x" }],
       [{ kind: "event", type: "RecipeAdded", message: "" }],
+      [{ kind: "event", type: "stelis.ChatMessageSent", from: "anyone", message: "x" }],
     ]) {
       await expect(
         bots.update(created.id, { ...cleared, triggers: invalid }),
       ).rejects.toMatchObject({ status: 400, code: "invalid_bot_config" });
     }
+    await expect(
+      bots.create({
+        name: "cook",
+        template: "claude",
+        triggers: [{ kind: "event", type: "RecipeAdded", message: "x" }],
+      }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'A trigger names unknown event "RecipeAdded".',
+    });
+    await expect(
+      bots.create({
+        name: "cook",
+        template: "claude",
+        triggers: [
+          {
+            kind: "event",
+            type: "stelis.ChatMessageSent",
+            send: { type: "AddRecipe", payload: {} },
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({ message: 'A trigger sends unknown command "AddRecipe".' });
   } finally {
     bots.stop();
   }

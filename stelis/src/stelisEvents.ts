@@ -122,14 +122,34 @@ export const BotSessionFailed = systemEvent(
 
 export const botSessionEvents = { BotSessionSucceeded, BotSessionFailed } as const;
 
-// `message` may interpolate the envelope: `{{type}}`, `{{payload}}`, `{{payload.field}}`.
-export const botTrigger = z.object({
-  kind: z.enum(EVENT_KINDS),
-  type: z.string().min(1),
-  message: z.string().min(1),
-});
+const triggerScalar = z.union([z.string(), z.number(), z.boolean()]);
+
+// `where` keys are dotted payload paths; strings may interpolate the envelope, e.g. `{{payload.field}}`.
+export const botTrigger = z
+  .object({
+    kind: z.enum(EVENT_KINDS),
+    type: z.string().min(1),
+    where: z.record(z.string().min(1), z.union([triggerScalar, z.array(triggerScalar)])).optional(),
+    // Whose entries fire the trigger; omitted means everyone's but the bot's own.
+    from: z.enum(["others", "self"]).optional(),
+    message: z.string().min(1).optional(),
+    send: z.object({ type: z.string().min(1), payload: z.record(z.string(), z.json()) }).optional(),
+  })
+  .refine((trigger) => (trigger.message === undefined) !== (trigger.send === undefined), {
+    message: "A trigger needs either a message or a command to send.",
+  });
 
 export type BotTrigger = z.infer<typeof botTrigger>;
+
+// Empty `where` values are blanks the user fills in before saving.
+export const botTriggerTemplate = z.object({
+  name: z.string().min(1),
+  title: z.string().min(1),
+  description: z.string().optional(),
+  trigger: botTrigger,
+});
+
+export type BotTriggerTemplate = z.infer<typeof botTriggerTemplate>;
 
 export const DynamicBotCreated = systemEvent(
   "stelis.DynamicBotCreated",

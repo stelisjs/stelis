@@ -133,6 +133,14 @@ export class EventLog {
     return result;
   }
 
+  has(kind: EventKind, type: string): boolean {
+    return this.#def(kind, type) !== undefined;
+  }
+
+  #def(kind: EventKind, type: string) {
+    return kind === "command" ? this.#commands.get(type) : this.#registry.get(type);
+  }
+
   // Queues the append behind any in-flight one so that stamping, commit and
   // fan-out for concurrent calls never interleave.
   async append(pending: Pending | Pending[], opts: AppendOptions): Promise<Envelope[]> {
@@ -151,10 +159,7 @@ export class EventLog {
     for (let i = 0; i < events.length; i++) {
       const pendingEvent = events[i]!;
       const kind: EventKind = pendingEvent.kind ?? "event";
-      const def =
-        kind === "command"
-          ? this.#commands.get(pendingEvent.type)
-          : this.#registry.get(pendingEvent.type);
+      const def = this.#def(kind, pendingEvent.type);
       if (!def) {
         throw new Error(`Unknown ${kind} type: "${pendingEvent.type}".`);
       }

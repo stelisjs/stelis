@@ -247,8 +247,8 @@ No plugin overrides another plugin or the host. Names are checked across the mer
 registries, including the rule that each command has exactly one handler or workflow.
 Hosts can use plugin commands as bot tools and react to plugin events with their own handlers.
 
-Task keys, workflow names, bot IDs, and dynamic bot template names are
-not rewritten. Give them a plugin prefix too when they need to be unique.
+Task keys, workflow names, bot IDs, dynamic bot template names, and trigger template
+names are not rewritten. Give them a plugin prefix too when they need to be unique.
 Relative paths still resolve from the host project. For plugin-local files, build
 absolute paths with `fileURLToPath(new URL("./file.ts", import.meta.url))`.
 
@@ -821,7 +821,8 @@ defaults in the form. API calls that omit these overrides retain the template's 
 callbacks, and the API still accepts `reopenedSessionPrompt` per bot.
 
 A dynamic bot can also react to the log. Each entry in its `triggers` names an event or
-command type and a message:
+command type, may narrow the match with `where`, chooses whose entries fire it with
+`from`, and carries one of two actions: a `message` for the bot, or a command to `send`:
 
 ```json
 {
@@ -829,23 +830,86 @@ command type and a message:
     {
       "kind": "event",
       "type": "RecipeAdded",
+      "where": { "mood": "warm", "source.site": ["blog", "news"] },
       "message": "Review the new recipe {{payload.title}}."
     },
-    { "kind": "command", "type": "AddRecipe", "message": "{{type}}:\n{{payload}}" }
+    { "kind": "command", "type": "AddRecipe", "message": "{{type}}:\n{{payload}}" },
+    {
+      "kind": "event",
+      "type": "stelis.ChatMessageSent",
+      "from": "self",
+      "send": {
+        "type": "discord.SendMessage",
+        "payload": { "channelId": "123456789012345678", "content": "{{payload.content}}" }
+      }
+    }
   ]
 }
 ```
 
-When an entry of that kind and type is appended while the server runs, the bot receives
-the message on its latest API chat, opening one if it has none, exactly as if a user had sent
-it: the message is a `stelis.ChatMessageReceived` caused by the matching envelope, and it
-runs or queues a session like any other. `{{type}}`, `{{origin}}`, `{{id}}`, `{{timestamp}}`
-and `{{payload}}` insert the envelope's fields, `{{payload}}` as indented JSON; a dotted path
-such as `{{payload.title}}` reaches into the payload. Unknown placeholders remain literal.
-History never fires a trigger, and a bot never reacts to entries it appended itself, so a bot
-that triggers on the command it calls as a tool does not loop. The editor's right-hand
-**Triggers** section lists the choices from `GET /api/registry` as an events group and a
-commands group, project types before `stelis.*` ones, each with the message to send.
+`from` is `"others"` by default: the trigger fires for entries anyone but the bot
+appends. `"self"` fires only for what the bot itself appends, such as its
+`stelis.ChatMessageSent` replies and the commands it calls as tools. Either action works
+with either value.
+
+When a matching entry lands while the server runs, a `message` trigger delivers the
+message on the bot's latest API chat, opening one if it has none, exactly as if a user had
+sent it: the message is a `stelis.ChatMessageReceived` caused by the matching envelope,
+and it runs or queues a session like any other. A `send` trigger dispatches the named
+command with the bot as origin, the matching envelope as causation, and its correlation
+carried over. A command the registry refuses, for instance one whose rendered content
+exceeds a length limit, is logged as a warning and dropped. Creating or updating a bot
+fails with `400` when a trigger names an event or command type, or a `send` command,
+that the server does not know.
+
+`{{type}}`, `{{origin}}`, `{{id}}`, `{{timestamp}}` and `{{payload}}` insert the
+envelope's fields into a message and into every string of a `send` payload, at any
+depth, `{{payload}}` as indented JSON; a dotted path such as `{{payload.title}}` reaches
+into the payload. Unknown placeholders remain literal, and a placeholder always renders
+as a string. History never fires a trigger. A `"self"` trigger that messages the bot
+about its own replies makes it answer itself indefinitely.
+
+`where` maps dotted payload paths to a string, number, or boolean, or to a list of them.
+Every entry must hold for the trigger to fire: a scalar must equal the payload value at
+that path with the same type, and a list matches when it contains the value. A path
+that resolves to nothing never matches. The editor's **Triggers** section lists the
+choices from `GET /api/registry` as an events group and a commands group, project types
+before `stelis.*` ones. Picking a type fills the message with `{{type}}` and one
+`{{payload.field}}` line per top-level field of its schema, and that generated text is
+replaced when the type changes; an edited message stays. Under **Only when**, each filter
+picks a field from the same schema and takes a value typed for it: a dropdown for enums
+and booleans, a number input for numbers, text otherwise. A trigger with an empty filter
+does not save. **Fired by** picks `from`: **Anyone but this bot** or **This bot**.
+**Action** switches between **Message the bot** and **Dispatch a
+command**; the latter picks a command from the registry and shows one text input per
+top-level field of its schema, each accepting placeholders. Required fields must be
+filled in, blank optional fields are omitted from the payload, and a command whose
+schema lists no fields is dispatched with an empty payload.
+
+**Add from template…** adds a preset declared in `triggerTemplates` by the project or a
+plugin. Each template has a unique `name`, a `title` for the menu, an optional
+`description` shown under the added trigger, and a full `trigger`. Empty `where`
+values are blanks the user fills in before saving:
+
+```ts
+triggerTemplates: [
+  {
+    name: "discord.channelMessage",
+    title: "Discord message in a channel",
+    description: "Turn on Developer Mode, right-click the channel, and choose Copy Channel ID.",
+    trigger: {
+      kind: "event",
+      type: "discord.MessageReceived",
+      where: { channelId: "", authorIsBot: false },
+      message: "Discord message from {{payload.authorId}}:\n\n{{payload.content}}",
+    },
+  },
+],
+```
+
+Loading fails when two templates share a name, a template names a type that is not a
+declared event or command of its kind, or a `send` names an undeclared command.
+`GET /api/registry` returns the templates as `triggerTemplates`.
 
 String prompts can insert resolved top-level state fields with `{{fieldName}}`, such as
 `{{recentMessages}}` or `{{pendingMessages}}`. Objects use JSON; the built-in message
@@ -1496,7 +1560,7 @@ tool.
 | POST   | `/api/tasks/:id/fail`        | complete through `onFail`                                                                                                                                                                                                     |
 | GET    | `/api/workflows`             | workflow definitions, triggers, next scheduled times, and instance progress                                                                                                                                                   |
 | GET    | `/api/workflows/:id/wait`    | long-poll how an instance ended, with the handler's result; `{ pending: true }` means "ask again"                                                                                                                             |
-| GET    | `/api/registry`              | `{ events, commands }`: every declared type with its input JSON Schema, project definitions before `stelis.*` ones                                                                                                            |
+| GET    | `/api/registry`              | `{ events, commands, triggerTemplates }`: every declared type with its input JSON Schema, project definitions before `stelis.*` ones, plus bot trigger presets                                                                |
 | GET    | `/api/bots`                  | the declared bots, each with its tools                                                                                                                                                                                        |
 | POST   | `/api/bots/:bot/chats`       | mint a chat for a bot → `201 { chatId }`                                                                                                                                                                                      |
 | GET    | `/api/chats`                 | open chats and their status (`?bot=` narrows)                                                                                                                                                                                 |

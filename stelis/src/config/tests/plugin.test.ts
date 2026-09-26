@@ -91,6 +91,18 @@ describe("plugins", () => {
           mcpTools: [base.commands.Act],
         },
       ],
+      triggerTemplates: [
+        {
+          name: "demo.happened",
+          title: "Something happened",
+          trigger: {
+            kind: "event",
+            type: "demo.Happened",
+            where: { value: "" },
+            message: "{{payload.value}}",
+          },
+        },
+      ],
       mcp: { tools: [workflow, base.commands.Act] },
       ui: [{ port: 5000, entrypoint: "/plugin/ui.html" }],
       seedData: [base.events.Happened.create({ value: "seed" })],
@@ -106,11 +118,70 @@ describe("plugins", () => {
     expect(loaded.config.workflows).toEqual([workflow, scheduled]);
     expect(loaded.config.bots).toEqual([hostBot, bot]);
     expect(loaded.config.dynamicBotTemplates[0].name).toBe("demo.template");
+    expect(loaded.config.triggerTemplates).toEqual(spec.triggerTemplates);
     expect(loaded.config.mcp.tools).toEqual([workflow, base.commands.Act]);
     expect(loaded.config.ui).toEqual(spec.ui);
     expect(loaded.config.seedData).toEqual(spec.seedData);
     expect(loaded.config.port).toBe(4321);
     expect(loaded.config.emitFromUi).toBe(false);
+  });
+
+  test("trigger templates need unique names and a registered type of their kind", () => {
+    const template = (name: string, kind: "event" | "command", type: string) => ({
+      name,
+      title: name,
+      trigger: { kind, type, message: "{{payload}}" },
+    });
+    const ok = resolve([plugin()], {
+      triggerTemplates: [
+        template("act", "command", "demo.Act"),
+        template("failed", "event", "stelis.TaskFailed"),
+      ],
+    });
+    expect(ok.config.triggerTemplates.map((entry) => entry.name)).toEqual(["act", "failed"]);
+    expect(() =>
+      resolve([plugin()], {
+        triggerTemplates: [
+          template("a", "event", "demo.Happened"),
+          template("a", "event", "demo.Happened"),
+        ],
+      }),
+    ).toThrow(ConfigError);
+    expect(() =>
+      resolve([plugin()], { triggerTemplates: [template("a", "event", "demo.Act")] }),
+    ).toThrow(/names unknown event "demo.Act"/);
+    expect(() =>
+      resolve([plugin()], { triggerTemplates: [template("a", "command", "demo.Missing")] }),
+    ).toThrow(/names unknown command "demo.Missing"/);
+    const sending = (type: string) => ({
+      name: "a",
+      title: "a",
+      trigger: {
+        kind: "event" as const,
+        type: "stelis.ChatMessageSent",
+        send: { type, payload: { value: "{{payload.content}}" } },
+      },
+    });
+    expect(
+      resolve([plugin()], { triggerTemplates: [sending("demo.Act")] }).config.triggerTemplates,
+    ).toHaveLength(1);
+    expect(() => resolve([plugin()], { triggerTemplates: [sending("demo.Nope")] })).toThrow(
+      /sends unknown command "demo.Nope"/,
+    );
+    expect(() =>
+      resolve([plugin()], {
+        triggerTemplates: [
+          { ...sending("demo.Act"), trigger: { ...sending("demo.Act").trigger, message: "both" } },
+        ],
+      }),
+    ).toThrow(ConfigError);
+    expect(() =>
+      resolve([plugin()], {
+        triggerTemplates: [
+          { name: "a", title: "a", trigger: { kind: "event", type: "demo.Happened", message: "" } },
+        ],
+      }),
+    ).toThrow(ConfigError);
   });
 
   test("loads nested plugins before their parent", () => {

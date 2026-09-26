@@ -230,6 +230,7 @@ describe("cross-origin access", () => {
     expect(preflight.status).toBe(204);
     expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
     expect(preflight.headers.get("access-control-allow-headers")).toContain("content-type");
+    expect(preflight.headers.get("access-control-allow-methods")).toContain("PUT");
 
     const stream = await fetch(`${base}/api/events/stream`, { headers: { origin } });
     expect(stream.headers.get("access-control-allow-origin")).toBe(origin);

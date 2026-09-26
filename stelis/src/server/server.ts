@@ -49,6 +49,7 @@ import { createStelisMcpEndpoint } from "../mcp/server.js";
 import { runProjectTool, validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 import { reason } from "../client/http.js";
 import type { PluginSettings } from "../config/plugin-settings.js";
+import type { BotTriggerTemplate } from "../stelisEvents.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
 // workflow instance and dispatch work.
@@ -100,7 +101,7 @@ function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): 
   res.setHeader("vary", "origin");
 
   if (req.method === "OPTIONS") {
-    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    res.setHeader("access-control-allow-methods", "GET, POST, PUT, OPTIONS");
     // What an emit and a resumed stream send. A JSON body is what makes a POST
     // preflighted in the first place.
     res.setHeader(
@@ -290,6 +291,7 @@ export interface StelisServerOptions {
   log: EventLog;
   // The append registry: `config.events` plus Stelis's own system events.
   events: EventRegistry;
+  triggerTemplates?: readonly BotTriggerTemplate[];
   // `config.commands`; what `POST /api/commands` validates against.
   commands?: CommandRegistry;
   mcp?: StelisMcpConfig;
@@ -712,7 +714,11 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({ templates: chats?.dynamicBotTemplates() ?? [] });
   });
 
-  const registry = { events: registryView(events), commands: registryView(commands) };
+  const registry = {
+    events: registryView(events),
+    commands: registryView(commands),
+    triggerTemplates: options.triggerTemplates ?? [],
+  };
   app.get("/api/registry", (_req, res) => {
     res.json(registry);
   });

@@ -19,6 +19,7 @@ import {
 
 import { previewDynamicBot, type DynamicBotPreview } from "./dynamic-bot-preview.js";
 import { reason } from "../client/http.js";
+import { unknownTriggerType } from "./bot-triggers.js";
 
 export class DynamicBotError extends Error {
   readonly status: number;
@@ -226,6 +227,10 @@ export class DynamicBotRegistry {
       );
     }
     const instance = parsed.data;
+    for (const trigger of instance.triggers ?? []) {
+      const issue = unknownTriggerType(trigger, (kind, type) => this.#log.has(kind, type));
+      if (issue) throw new DynamicBotError(400, "invalid_bot_config", `A trigger ${issue}.`);
+    }
     const template = this.#templates.get(instance.template);
     if (!template)
       throw new DynamicBotError(

@@ -82,6 +82,18 @@ Both events contain `messageId`, `channelId`, `authorId`, `authorIsBot`, `conten
 and `timestamp`. Browser projections can import their definitions from
 `stelisjs/plugins/discord/events`.
 
+The plugin declares two bot trigger templates, offered under **Add from template…** in
+the dynamic bot editor. **Discord message in a channel** reacts to
+`discord.MessageReceived` where `authorIsBot` is `false` and `channelId` is a channel the
+user fills in, and sends the author, channel, and content to the bot. **Send bot replies
+to a Discord channel** reacts to the bot's own `stelis.ChatMessageSent` (`from: "self"`) and dispatches
+`discord.SendMessage` with the reply as content to a channel the user fills in. Adding
+both with the same channel lets a bot hold a conversation there; filtering out bot
+authors keeps it from reacting to the reply it just posted. Replies over 2000
+characters fail the command's validation and are logged, not posted. To find a channel
+ID, turn on Developer Mode in Discord's advanced settings, right-click the channel, and
+choose Copy Channel ID.
+
 Sending and receiving are separate facts. `MessageSent` is recorded after a successful
 send even if `MessageReceived` already exists for that ID, and a sent event does not
 prevent a receipt. Neither operation waits for the other's append.

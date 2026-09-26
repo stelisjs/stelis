@@ -10,10 +10,18 @@ import { createStelisServer } from "../server.js";
 test("GET /api/registry lists project definitions before system ones, with input JSON Schema", async () => {
   const RecipeAdded = event("RecipeAdded", z.object({ title: z.string() }));
   const AddRecipe = command("AddRecipe", z.object({ title: z.string(), servings: z.number() }));
+  const triggerTemplates = [
+    {
+      name: "recipe",
+      title: "Recipe added",
+      trigger: { kind: "event" as const, type: "RecipeAdded", message: "{{payload.title}}" },
+    },
+  ];
   const server = createStelisServer({
     log: {} as EventLog,
     events: new Map([...buildEventRegistry(stelisEvents), ...buildEventRegistry({ RecipeAdded })]),
     commands: buildCommandRegistry({ AddRecipe }),
+    triggerTemplates,
     taskService: {} as TaskService,
   });
   const port = await server.listen(0);
@@ -23,7 +31,9 @@ test("GET /api/registry lists project definitions before system ones, with input
     const body = (await response.json()) as {
       events: { name: string; schema: { properties?: Record<string, unknown> } }[];
       commands: { name: string; schema: { properties?: Record<string, unknown> } }[];
+      triggerTemplates: unknown[];
     };
+    expect(body.triggerTemplates).toEqual(triggerTemplates);
     expect(body.events[0]).toMatchObject({
       name: "RecipeAdded",
       schema: { type: "object", properties: { title: { type: "string" } } },

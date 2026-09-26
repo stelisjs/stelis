@@ -9,6 +9,7 @@ import {
   TaskDispatched,
   TaskFailed,
   TaskSucceeded,
+  type BotTriggerTemplate,
 } from "../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
 import type { ChatBot, ChatEntry } from "./chat.js";
@@ -46,6 +47,7 @@ export interface RegistryEntry {
 export interface ChatRegistry {
   events: RegistryEntry[];
   commands: RegistryEntry[];
+  triggerTemplates?: BotTriggerTemplate[];
 }
 
 export interface ChatBotTemplate {

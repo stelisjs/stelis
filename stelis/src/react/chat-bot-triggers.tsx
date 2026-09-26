@@ -1,10 +1,212 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { BotTrigger } from "../stelisEvents.js";
 import type { ChatLabels } from "./chat.js";
-import type { ChatRegistry } from "./dynamic-chat-bots.js";
+import type { BotConfigSchema, ChatRegistry, RegistryEntry } from "./dynamic-chat-bots.js";
+import { configFieldKind } from "./chat-bot-config-field.js";
+
+type Where = NonNullable<BotTrigger["where"]>;
+type WhereValue = Where[string];
 
 const choiceValue = (trigger: Pick<BotTrigger, "kind" | "type">) =>
   `${trigger.kind}:${trigger.type}`;
+
+const entryFor = (registry: ChatRegistry, trigger: Pick<BotTrigger, "kind" | "type">) =>
+  (trigger.kind === "event" ? registry.events : registry.commands).find(
+    (entry) => entry.name === trigger.type,
+  );
+
+const propertiesOf = (entry: RegistryEntry | undefined): Record<string, BotConfigSchema> =>
+  entry?.schema.properties ?? {};
+
+export function defaultTriggerMessage(entry: RegistryEntry | undefined): string {
+  const fields = Object.keys(propertiesOf(entry));
+  return fields.length === 0
+    ? "{{type}}:\n{{payload}}"
+    : ["{{type}}", ...fields.map((field) => `${field}: {{payload.${field}}}`)].join("\n");
+}
+
+const blank = (value: unknown) =>
+  value === undefined || (typeof value === "string" && value.trim() === "");
+
+const kindOf = (schema: BotConfigSchema | undefined) =>
+  schema ? configFieldKind(schema) : "string";
+
+const commandFor = (registry: ChatRegistry, send: NonNullable<BotTrigger["send"]>) =>
+  entryFor(registry, { kind: "command", type: send.type });
+
+export const invalidTriggerFilter = (trigger: BotTrigger) =>
+  Object.entries(trigger.where ?? {}).some(([field, value]) => blank(field) || blank(value));
+
+export const invalidTriggerCommand = (trigger: BotTrigger, registry: ChatRegistry) => {
+  const { send } = trigger;
+  if (!send) return false;
+  return (commandFor(registry, send)?.schema.required ?? []).some((field) =>
+    blank(send.payload[field]),
+  );
+};
+
+function parseCommandField(text: string, schema: BotConfigSchema | undefined): WhereValue {
+  const kind = kindOf(schema);
+  if (kind === "boolean" && (text === "true" || text === "false")) return text === "true";
+  return kind === "number" || kind === "enum" ? parseScalar(text, schema) : text;
+}
+
+function renameKey(where: Where, from: string, to: string): Where {
+  return Object.fromEntries(
+    Object.entries(where).map(([key, value]) => (key === from ? [to, value] : [key, value])),
+  );
+}
+
+function scalarText(value: WhereValue): string {
+  return Array.isArray(value) ? JSON.stringify(value) : String(value);
+}
+
+function parseScalar(text: string, schema: BotConfigSchema | undefined): WhereValue {
+  if (kindOf(schema) === "number") {
+    const parsed = Number(text);
+    return text.trim() !== "" && Number.isFinite(parsed) ? parsed : text;
+  }
+  if (text.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (
+        Array.isArray(parsed) &&
+        parsed.every((item) => ["string", "number", "boolean"].includes(typeof item))
+      )
+        return parsed as WhereValue;
+    } catch {}
+  }
+  return text;
+}
+
+function FilterValue({
+  id,
+  schema,
+  value,
+  disabled,
+  label,
+  onChange,
+}: {
+  id: string;
+  schema: BotConfigSchema | undefined;
+  value: WhereValue;
+  disabled: boolean;
+  label: string;
+  onChange(value: WhereValue): void;
+}) {
+  const kind = kindOf(schema);
+  if (kind === "enum" || kind === "boolean") {
+    const choices: WhereValue[] =
+      kind === "boolean" ? [true, false] : (schema!.enum as WhereValue[]);
+    const at = choices.findIndex((choice) => choice === value);
+    return (
+      <select
+        id={id}
+        aria-label={label}
+        aria-invalid={at === -1 || undefined}
+        value={at === -1 ? "" : String(at)}
+        disabled={disabled}
+        onChange={(event) => onChange(choices[Number(event.target.value)]!)}
+      >
+        {at === -1 && <option value="">—</option>}
+        {choices.map((choice, index) => (
+          <option key={index} value={String(index)}>
+            {String(choice)}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  return (
+    <input
+      id={id}
+      type={kind === "number" && !Array.isArray(value) ? "number" : "text"}
+      aria-label={label}
+      aria-invalid={blank(value) || undefined}
+      value={scalarText(value)}
+      disabled={disabled}
+      onChange={(event) => onChange(parseScalar(event.target.value, schema))}
+    />
+  );
+}
+
+type Send = NonNullable<BotTrigger["send"]>;
+
+function SendFields({
+  id,
+  send,
+  registry,
+  labels,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  send: Send;
+  registry: ChatRegistry;
+  labels: ChatLabels;
+  disabled: boolean;
+  onChange(send: Send): void;
+}) {
+  const command = commandFor(registry, send);
+  const fields = Object.entries(command?.schema.properties ?? {});
+  const required = command?.schema.required ?? [];
+  return (
+    <div className="stelis-chat-trigger-send">
+      <label htmlFor={`${id}-command`}>{labels.triggerCommand}</label>
+      <select
+        id={`${id}-command`}
+        value={send.type}
+        disabled={disabled}
+        onChange={(event) => onChange({ type: event.target.value, payload: {} })}
+      >
+        {!command && <option value={send.type}>{send.type || "—"}</option>}
+        {registry.commands.map((choice) => (
+          <option key={choice.name} value={choice.name}>
+            {choice.name}
+          </option>
+        ))}
+      </select>
+      {fields.length === 0 ? (
+        <p>{labels.triggerNoCommandFields}</p>
+      ) : (
+        fields.map(([name, schema]) => {
+          const value = send.payload[name];
+          return (
+            <div key={name} className="stelis-chat-trigger-field">
+              <label htmlFor={`${id}-send-${name}`}>
+                {name}
+                {required.includes(name) ? "" : ` (${labels.optionalBotSetting})`}
+              </label>
+              <input
+                id={`${id}-send-${name}`}
+                type="text"
+                aria-invalid={(required.includes(name) && blank(value)) || undefined}
+                value={
+                  value === undefined
+                    ? ""
+                    : typeof value === "string"
+                      ? value
+                      : JSON.stringify(value)
+                }
+                disabled={disabled}
+                onChange={(event) => {
+                  const { [name]: _, ...rest } = send.payload;
+                  onChange({
+                    type: send.type,
+                    payload:
+                      event.target.value === ""
+                        ? rest
+                        : { ...rest, [name]: parseCommandField(event.target.value, schema) },
+                  });
+                }}
+              />
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+}
 
 export function ChatBotTriggers({
   triggers,
@@ -22,6 +224,9 @@ export function ChatBotTriggers({
   error?: string;
 }) {
   const id = useId();
+  const [notes, setNotes] = useState<(string | undefined)[]>([]);
+  const templates = registry.triggerTemplates ?? [];
+  const firstCommand = registry.commands[0]?.name;
   const groups = [
     {
       kind: "event" as const,
@@ -36,24 +241,70 @@ export function ChatBotTriggers({
   ];
   const first = registry.events[0]
     ? { kind: "event" as const, type: registry.events[0].name }
-    : registry.commands[0]
-      ? { kind: "command" as const, type: registry.commands[0].name }
+    : firstCommand !== undefined
+      ? { kind: "command" as const, type: firstCommand }
       : undefined;
   const update = (index: number, patch: Partial<BotTrigger>) =>
     onChange(triggers.map((trigger, at) => (at === index ? { ...trigger, ...patch } : trigger)));
+  const setNote = (index: number, note: string | undefined) =>
+    setNotes((previous) => {
+      const next = [...previous];
+      next[index] = note;
+      return next;
+    });
+  const remove = (index: number) => {
+    setNotes((previous) => previous.filter((_, at) => at !== index));
+    onChange(triggers.filter((_, at) => at !== index));
+  };
+  const addFromTemplate = (name: string) => {
+    const template = templates.find((candidate) => candidate.name === name);
+    if (!template) return;
+    setNote(triggers.length, template.description);
+    onChange([...triggers, structuredClone(template.trigger)]);
+  };
   const addButton =
     first === undefined ? null : (
-      <button
-        type="button"
-        className="stelis-chat-add-trigger"
-        disabled={disabled}
-        onClick={() => onChange([...triggers, { ...first, message: "" }])}
-      >
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-        {labels.addTrigger}
-      </button>
+      <div className="stelis-chat-trigger-add">
+        <button
+          type="button"
+          className="stelis-chat-add-trigger"
+          disabled={disabled}
+          onClick={() =>
+            onChange([
+              ...triggers,
+              { ...first, message: defaultTriggerMessage(entryFor(registry, first)) },
+            ])
+          }
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path
+              d="M8 3v10M3 8h10"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+          </svg>
+          {labels.addTrigger}
+        </button>
+        {templates.length > 0 && (
+          <select
+            className="stelis-chat-trigger-template"
+            aria-label={labels.addTriggerFromTemplate}
+            value=""
+            disabled={disabled}
+            onChange={(event) => addFromTemplate(event.target.value)}
+          >
+            <option value="" disabled>
+              {labels.addTriggerFromTemplate}
+            </option>
+            {templates.map((template) => (
+              <option key={template.name} value={template.name} title={template.description}>
+                {template.title}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
     );
   return (
     <section className="stelis-chat-triggers" aria-label={labels.triggers}>
@@ -69,9 +320,14 @@ export function ChatBotTriggers({
       ) : (
         <ol className="stelis-chat-trigger-list">
           {triggers.map((trigger, index) => {
-            const known = (trigger.kind === "event" ? registry.events : registry.commands).some(
-              (entry) => entry.name === trigger.type,
+            const entry = entryFor(registry, trigger);
+            const properties = propertiesOf(entry);
+            const where = Object.entries(trigger.where ?? {});
+            const unused = Object.keys(properties).filter(
+              (field) => !where.some(([key]) => key === field),
             );
+            const setWhere = (next: Where) =>
+              update(index, { where: Object.keys(next).length === 0 ? undefined : next });
             return (
               <li key={index} className="stelis-chat-trigger">
                 <div className="stelis-chat-trigger-head">
@@ -84,10 +340,15 @@ export function ChatBotTriggers({
                     disabled={disabled}
                     onChange={(event) => {
                       const [kind, ...rest] = event.target.value.split(":");
-                      update(index, { kind: kind as BotTrigger["kind"], type: rest.join(":") });
+                      const next = { kind: kind as BotTrigger["kind"], type: rest.join(":") };
+                      const patch: Partial<BotTrigger> = { ...next, where: undefined };
+                      if (trigger.message === "" || trigger.message === defaultTriggerMessage(entry))
+                        patch.message = defaultTriggerMessage(entryFor(registry, next));
+                      setNote(index, undefined);
+                      update(index, patch);
                     }}
                   >
-                    {!known && <option value={choiceValue(trigger)}>{trigger.type || "—"}</option>}
+                    {!entry && <option value={choiceValue(trigger)}>{trigger.type || "—"}</option>}
                     {groups.map((candidate) =>
                       candidate.entries.length === 0 ? null : (
                         <optgroup key={candidate.kind} label={candidate.label}>
@@ -108,21 +369,119 @@ export function ChatBotTriggers({
                     className="stelis-chat-trigger-remove"
                     aria-label={`${labels.removeTrigger}: ${trigger.type}`}
                     disabled={disabled}
-                    onClick={() => onChange(triggers.filter((_, at) => at !== index))}
+                    onClick={() => remove(index)}
                   >
                     ×
                   </button>
                 </div>
-                <div className="stelis-chat-trigger-message">
-                  <label htmlFor={`${id}-${index}-message`}>{labels.triggerMessage}</label>
-                  <textarea
-                    id={`${id}-${index}-message`}
-                    rows={4}
-                    value={trigger.message}
-                    disabled={disabled}
-                    onChange={(event) => update(index, { message: event.target.value })}
-                  />
+                {notes[index] && <p className="stelis-chat-trigger-note">{notes[index]}</p>}
+                <div className="stelis-chat-trigger-filters">
+                  <div className="stelis-chat-trigger-filters-head">
+                    <span>{labels.triggerFilters}</span>
+                    <button
+                      type="button"
+                      className="stelis-chat-add-trigger"
+                      disabled={disabled}
+                      onClick={() => setWhere({ ...(trigger.where ?? {}), [unused[0] ?? ""]: "" })}
+                    >
+                      {labels.addTriggerFilter}
+                    </button>
+                  </div>
+                  {where.map(([field, value], at) => {
+                    const schema = properties[field];
+                    const fieldId = `${id}-${index}-where-${at}`;
+                    const fieldProps = {
+                      id: `${fieldId}-field`,
+                      "aria-label": labels.triggerFilterField,
+                      "aria-invalid": blank(field) || undefined,
+                      value: field,
+                      disabled,
+                      onChange: (event: { target: { value: string } }) =>
+                        setWhere(renameKey(trigger.where!, field, event.target.value)),
+                    };
+                    return (
+                      <div key={at} className="stelis-chat-trigger-filter">
+                        {Object.keys(properties).length > 0 ? (
+                          <select {...fieldProps}>
+                            {!schema && <option value={field}>{field || "—"}</option>}
+                            {Object.keys(properties).map((name) => (
+                              <option
+                                key={name}
+                                value={name}
+                                disabled={name !== field && where.some(([key]) => key === name)}
+                              >
+                                {name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input type="text" {...fieldProps} />
+                        )}
+                        <span aria-hidden="true">=</span>
+                        <FilterValue
+                          id={`${fieldId}-value`}
+                          schema={schema}
+                          value={value}
+                          disabled={disabled}
+                          label={labels.triggerFilterValue}
+                          onChange={(next) => setWhere({ ...trigger.where, [field]: next })}
+                        />
+                        <button
+                          type="button"
+                          className="stelis-chat-trigger-remove"
+                          aria-label={`${labels.removeTriggerFilter}: ${field}`}
+                          disabled={disabled}
+                          onClick={() => {
+                            const { [field]: _, ...rest } = trigger.where!;
+                            setWhere(rest);
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
+                <div className="stelis-chat-trigger-action">
+                  <label htmlFor={`${id}-${index}-action`}>{labels.triggerAction}</label>
+                  <select
+                    id={`${id}-${index}-action`}
+                    value={trigger.send ? "send" : "message"}
+                    disabled={disabled || (firstCommand === undefined && !trigger.send)}
+                    onChange={(event) =>
+                      update(
+                        index,
+                        event.target.value === "send"
+                          ? { message: undefined, send: { type: firstCommand ?? "", payload: {} } }
+                          : { send: undefined, message: defaultTriggerMessage(entry) },
+                      )
+                    }
+                  >
+                    <option value="message">{labels.triggerActionMessage}</option>
+                    <option value="send">{labels.triggerActionSend}</option>
+                  </select>
+                </div>
+                {trigger.send ? (
+                  <SendFields
+                    id={`${id}-${index}`}
+                    send={trigger.send}
+                    registry={registry}
+                    labels={labels}
+                    disabled={disabled}
+                    onChange={(send) => update(index, { send })}
+                  />
+                ) : (
+                  <div className="stelis-chat-trigger-message">
+                    <label htmlFor={`${id}-${index}-message`}>{labels.triggerMessage}</label>
+                    <textarea
+                      id={`${id}-${index}-message`}
+                      rows={4}
+                      value={trigger.message ?? ""}
+                      disabled={disabled}
+                      onChange={(event) => update(index, { message: event.target.value })}
+                    />
+                  </div>
+                )}
               </li>
             );
           })}

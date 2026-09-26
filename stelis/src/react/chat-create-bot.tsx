@@ -5,7 +5,11 @@ import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
 import type { ChatBotTemplate, ChatRegistry } from "./dynamic-chat-bots.js";
 import type { BotTrigger } from "../stelisEvents.js";
-import { ChatBotTriggers } from "./chat-bot-triggers.js";
+import {
+  ChatBotTriggers,
+  invalidTriggerCommand,
+  invalidTriggerFilter,
+} from "./chat-bot-triggers.js";
 import {
   ChatBotConfigField,
   configDefaults,
@@ -70,8 +74,12 @@ export function ChatCreateBot({
   );
   const [triggers, setTriggers] = useState<BotTrigger[]>(instance?.triggers ?? []);
   const invalidTriggers = triggers.some(
-    (trigger) => trigger.type.trim() === "" || trigger.message.trim() === "",
+    (trigger) =>
+      trigger.type.trim() === "" ||
+      (trigger.send ? trigger.send.type.trim() === "" : !trigger.message?.trim()),
   );
+  const invalidFilters = triggers.some(invalidTriggerFilter);
+  const invalidCommands = triggers.some((trigger) => invalidTriggerCommand(trigger, registry));
   const [tab, setTab] = useState<Tab>("profile");
   const savedWithinMs = instance?.withinMs ?? template?.withinMs ?? 0;
   const [perMessage, setPerMessage] = useState(savedWithinMs === 0);
@@ -125,6 +133,8 @@ export function ChatCreateBot({
     const invalid = { ...parsedConfig.issues };
     if (invalidWithinMs) invalid.withinMs = labels.invalidReuseMinutes;
     if (invalidTriggers) invalid.triggers = labels.invalidTrigger;
+    else if (invalidFilters) invalid.triggers = labels.invalidTriggerFilter;
+    else if (invalidCommands) invalid.triggers = labels.invalidTriggerCommand;
     if (!name.trim()) {
       setError(labels.botNameRequired);
       flushSync(() => setTab("profile"));

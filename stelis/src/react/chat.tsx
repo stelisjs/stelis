@@ -65,6 +65,22 @@ export interface ChatLabels extends PluginSettingsLabels {
   noTriggers: string;
   noTriggerTypes: string;
   invalidTrigger: string;
+  addTriggerFromTemplate: string;
+  triggerFilters: string;
+  addTriggerFilter: string;
+  removeTriggerFilter: string;
+  triggerFilterField: string;
+  triggerFilterValue: string;
+  invalidTriggerFilter: string;
+  triggerFrom: string;
+  triggerFromOthers: string;
+  triggerFromSelf: string;
+  triggerAction: string;
+  triggerActionMessage: string;
+  triggerActionSend: string;
+  triggerCommand: string;
+  triggerNoCommandFields: string;
+  invalidTriggerCommand: string;
 
   newBot: string;
   createBot: string;
@@ -166,6 +182,23 @@ const defaultLabels: ChatLabels = {
   noTriggers: "No triggers yet.",
   noTriggerTypes: "This server declares no events or commands to react to.",
   invalidTrigger: "Each trigger needs a type and a message.",
+  addTriggerFromTemplate: "Add from template…",
+  triggerFilters: "Only when",
+  addTriggerFilter: "Add filter",
+  removeTriggerFilter: "Remove filter",
+  triggerFilterField: "Field",
+  triggerFilterValue: "Value",
+  invalidTriggerFilter: "Each filter needs a field and a value.",
+  triggerFrom: "Fired by",
+  triggerFromOthers: "Anyone but this bot",
+  triggerFromSelf: "This bot",
+  triggerAction: "Action",
+  triggerActionMessage: "Message the bot",
+  triggerActionSend: "Dispatch a command",
+  triggerCommand: "Command",
+  triggerNoCommandFields:
+    "This command declares no fields and is dispatched with an empty payload.",
+  invalidTriggerCommand: "Each required command field needs a value.",
 
   newBot: "New bot",
   createBot: "Create bot",
