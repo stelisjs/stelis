@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { useProjection, useStelisClient } from "stelisjs/react";
+import { Chat, useProjection, useStelisClient } from "stelisjs/react";
 import { ChangeLanguage } from "../../commands/commands.ts";
 import { cookbook, initial, scanRecipe } from "../../events/projection.ts";
 import type { Language } from "../../events/schema.ts";
 import { BookOpen } from "./BookOpen.tsx";
-import { Chat } from "./Chat.tsx";
 import { Drawer } from "./Drawer.tsx";
 import { Pantry } from "./Pantry.tsx";
 import { dictionaries } from "./i18n.ts";
+import "stelisjs/react/chat.css";
 import "./book.css";
 import "./controls.css";
 
@@ -198,11 +198,15 @@ export function App() {
           />
         </Drawer>
       )}
-      <Chat
-        copy={copy}
-        open={panel === "chat"}
-        onOpenChange={(open) => setPanel(open ? "chat" : undefined)}
-      />
+      <div lang="en">
+        <Chat
+          dynamicBots
+          emptyMessage="Add or edit a recipe, tell me what you have, or ask what you can cook."
+          sendError="Could not send. Your message is still here; try again."
+          open={panel === "chat"}
+          onOpenChange={(open) => setPanel(open ? "chat" : undefined)}
+        />
+      </div>
     </div>
   );
 }

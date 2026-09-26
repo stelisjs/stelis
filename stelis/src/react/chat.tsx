@@ -131,12 +131,10 @@ export interface ChatLabels extends PluginSettingsLabels {
   message: string;
   send: string;
   bots: string;
-  back: string;
   searchBots: string;
   noBots: string;
   noMatches: string;
   resizeBots: string;
-  chooseBot: string;
 }
 
 const defaultLabels: ChatLabels = {
@@ -249,12 +247,10 @@ const defaultLabels: ChatLabels = {
   message: "Message the bot…",
   send: "send",
   bots: "Bots",
-  back: "Back to bots",
   searchBots: "Search bots",
   noBots: "No bots available.",
   noMatches: "No bots found.",
   resizeBots: "Resize bots panel",
-  chooseBot: "Choose a bot to start chatting.",
 };
 
 export interface ChatBot {
@@ -311,7 +307,8 @@ export function Chat(props: ChatProps) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<DynamicBotInstance>();
   const [selected, setSelected] = useState<string>();
-  const active = creating || editing ? undefined : bots.find((bot) => bot.bot === selected);
+  const current = bots.find((bot) => bot.bot === selected) ?? bots[0];
+  const active = creating || editing ? undefined : current;
   const panel = useRef<HTMLDialogElement>(null);
   const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -471,7 +468,7 @@ export function Chat(props: ChatProps) {
                   sendError={bot.sendError ?? props.sendError}
                   labels={{ ...props.labels, ...bot.labels }}
                   visible={open && screen === "chat" && active?.bot === bot.bot}
-                  selected={!creating && selected === bot.bot}
+                  selected={!creating && current?.bot === bot.bot}
                   workspace={workspace}
                   onSelect={() => {
                     setCreating(false);
@@ -486,7 +483,6 @@ export function Chat(props: ChatProps) {
                       ? () => setEditing(dynamic.instances[bot.bot])
                       : undefined
                   }
-                  onBack={() => setSelected(undefined)}
                   onClose={() => setOpen(false)}
                   onUnreadChange={reportUnread}
                 />
@@ -518,23 +514,15 @@ export function Chat(props: ChatProps) {
                 }}
               />
             ) : active === undefined ? (
-              <>
-                <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
-                  <button
-                    title={labels.close}
-                    aria-label={labels.close}
-                    onClick={() => setOpen(false)}
-                  >
-                    ×
-                  </button>
-                </header>
-                <div className="stelis-chat-conversation stelis-chat-welcome">
-                  <span className="stelis-chat-avatar" aria-hidden="true">
-                    ✳
-                  </span>
-                  <p>{labels.chooseBot}</p>
-                </div>
-              </>
+              <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
+                <button
+                  title={labels.close}
+                  aria-label={labels.close}
+                  onClick={() => setOpen(false)}
+                >
+                  ×
+                </button>
+              </header>
             ) : null}
           </div>
         </div>
@@ -589,7 +577,6 @@ interface BotChatProps extends ChatBot {
   workspace: HTMLDivElement | null;
   onEdit?(): void;
   onSelect(): void;
-  onBack(): void;
   onClose(): void;
   onUnreadChange(bot: string, unread: number): void;
 }
@@ -618,7 +605,6 @@ function BotChat({
   workspace,
   onEdit,
   onSelect,
-  onBack,
   onClose,
   onUnreadChange,
 }: BotChatProps) {
@@ -791,14 +777,6 @@ function BotChat({
       {createPortal(
         <>
           <header className="stelis-chat-header stelis-chat-toolbar">
-            <button
-              className="stelis-chat-back"
-              title={labels.back}
-              aria-label={labels.back}
-              onClick={onBack}
-            >
-              ←
-            </button>
             <span className="stelis-chat-avatar" aria-hidden="true">
               {avatar ? <img src={avatar} alt="" /> : title.trim().slice(0, 2).toLocaleUpperCase()}
             </span>

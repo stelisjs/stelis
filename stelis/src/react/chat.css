@@ -115,13 +115,6 @@
 .stelis-chat-toolbar-empty {
   justify-content: flex-end;
 }
-.stelis-chat-welcome {
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  text-align: center;
-  color: var(--stelis-chat-muted);
-}
 .stelis-chat-conversation {
   display: flex;
   flex-direction: column;
@@ -347,11 +340,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.stelis-chat-header .stelis-chat-back {
-  border: 0;
-  padding: 4px;
-  font-size: 20px;
 }
 .stelis-chat-title small {
   display: flex;
@@ -1709,11 +1697,6 @@ button.stelis-chat-command-box:focus-visible {
   justify-content: space-between;
 }
 
-@media (min-width: 801px) {
-  .stelis-chat-toolbar .stelis-chat-back {
-    display: none;
-  }
-}
 @media (max-width: 580px) {
   .stelis-chat-toolbar {
     gap: 8px;

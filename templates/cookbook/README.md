@@ -123,7 +123,8 @@ the latest language code into the prompt. With no language event, it uses the ap
 default. The assistant refreshes this setting when it reads the cookbook.
 Guesteau's initial language instructions live in `seedData.ts`.
 
-Interface strings live in `ui/cookbook/i18n.ts`. Recipe titles, ingredients, steps
+Cookbook and pantry interface strings live in `ui/cookbook/i18n.ts`. The chat widget
+and its settings always use English. Recipe titles, ingredients, steps
 and difficulty use `{ en, hr? }` text objects, with English as the fallback. The assistant
 fills the selected language and English fallback, and updates existing translations when
 content changes. Free-form quantities and supplied facts retain their text.

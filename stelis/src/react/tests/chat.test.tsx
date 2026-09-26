@@ -216,8 +216,6 @@ test("app actions and recipe suggestions update the controlled composer", async 
   await click(mounted.container.querySelector(".stelis-chat-launcher"));
   expect(mounted.container.querySelector("dialog")?.open).toBe(false);
   await click(mounted.container.querySelector(".stelis-chat-launcher"));
-  expect(mounted.container.querySelector("textarea")).toBeNull();
-  await click(mounted.container.querySelector(".stelis-chat-bot-row"));
   expect(mounted.container.querySelector("textarea")?.value).toBe("Edit soup");
 });
 
@@ -242,7 +240,7 @@ test("Enter sends, while Shift+Enter and IME composition keep editing", async ()
   expect(fetch).toHaveBeenCalledOnce();
 });
 
-test("starts with bot previews and only marks the selected conversation as read", async () => {
+test("opens the first bot and only marks its conversation as read", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const container = await render({
@@ -265,25 +263,17 @@ test("starts with bot previews and only marks the selected conversation as read"
   });
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("2");
   await click(container.querySelector(".stelis-chat-launcher"));
-  expect(container.querySelector("dialog")?.getAttribute("aria-label")).toBe("Bots");
-  expect(container.querySelector("textarea")).toBeNull();
-  expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(2);
-  expect(container.querySelectorAll(".stelis-chat-row-unread")).toHaveLength(2);
-  expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe(
-    "Your summary is ready.",
-  );
-  expect(localStorage.getItem("stelis.chat.notes.read:notes-chat")).toBeNull();
-  await click(container.querySelector(".stelis-chat-bot-row"));
+  expect(container.querySelector("dialog")?.getAttribute("aria-label")).toBe("Notes");
   expect(container.querySelector('[role="log"]')?.textContent).toBe("Your summary is ready.");
+  expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(2);
+  expect(container.querySelectorAll(".stelis-chat-row-unread")).toHaveLength(1);
+  expect(container.querySelectorAll(".stelis-chat-preview")[1]?.textContent).toBe(
+    "Try the tomato soup.",
+  );
   expect(localStorage.getItem("stelis.chat.notes.read:notes-chat")).toBe("1");
   expect(localStorage.getItem("stelis.chat.cookbook.read:cookbook-chat")).toBeNull();
-  await click(container.querySelector('[aria-label="Back to bots"]'));
-  expect(container.querySelectorAll(".stelis-chat-row-unread")).toHaveLength(1);
   await click(container.querySelector('[title="close chat"]'));
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("1");
-  await click(container.querySelector(".stelis-chat-launcher"));
-  expect(container.querySelector("textarea")).toBeNull();
-  expect(container.querySelectorAll(".stelis-chat-bot-row")).toHaveLength(2);
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -309,28 +299,22 @@ test("keeps each bot's draft and newly opened chat through navigation and closin
   await click(container.querySelector(".stelis-chat-launcher"));
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   await typeMessage(container, "Notes draft");
-  await click(container.querySelector('[aria-label="Back to bots"]'));
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   expect(container.querySelector("textarea")?.value).toBe("");
   await typeMessage(container, "Cookbook draft");
-  await click(container.querySelector('[aria-label="Back to bots"]'));
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("Notes draft");
   await submit(container.querySelector("form"));
   expect(fetch.mock.calls[0][0]).toBe("http://stelis.test/api/bots/notes/chats");
   expect(fetch.mock.calls[1][0]).toBe("http://stelis.test/api/chats/notes-new/messages");
-  await click(container.querySelector('[aria-label="Back to bots"]'));
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   expect(container.querySelector("textarea")?.value).toBe("Cookbook draft");
   await submit(container.querySelector("form"));
   expect(fetch.mock.calls[2][0]).toBe("http://stelis.test/api/chats/cookbook-shared/messages");
-  await click(container.querySelector('[aria-label="Back to bots"]'));
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   await typeMessage(container, "Again");
   await click(container.querySelector('[title="close chat"]'));
   await click(container.querySelector(".stelis-chat-launcher"));
-  expect(container.querySelector("textarea")).toBeNull();
-  await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("Again");
   await submit(container.querySelector("form"));
   expect(fetch).toHaveBeenCalledTimes(4);
@@ -356,7 +340,6 @@ test("finishing a send after switching bots leaves the other bot's draft untouch
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   await typeMessage(container, "Send notes");
   await submit(container.querySelector("form"));
-  await click(container.querySelector('[aria-label="Back to bots"]'));
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   await typeMessage(container, "Keep cooking");
   await act(async () => {
@@ -364,7 +347,6 @@ test("finishing a send after switching bots leaves the other bot's draft untouch
   });
   expect(container.querySelector("textarea")?.value).toBe("Keep cooking");
   expect(container.querySelector("textarea")?.disabled).toBe(false);
-  await click(container.querySelector('[aria-label="Back to bots"]'));
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("");
   expect(fetch).toHaveBeenCalledOnce();
@@ -401,8 +383,6 @@ test("Escape dismisses the modal and restores focus to the launcher", async () =
   await click(launcher);
   const dialog = container.querySelector("dialog")!;
   expect(dialog.open).toBe(true);
-  expect(document.activeElement).toBe(container.querySelector(".stelis-chat-bot-row"));
-  await click(container.querySelector(".stelis-chat-bot-row"));
   expect(document.activeElement).toBe(container.querySelector("textarea"));
   await act(async () => {
     dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
