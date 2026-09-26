@@ -125,6 +125,7 @@ export interface ReadOptions {
   kinds?: EventKind[];
   types?: string[];
   streamId?: string;
+  correlationId?: string;
   batchSize?: number;
 }
 
@@ -194,6 +195,10 @@ export class EventStore {
     await this.#queryable.query(
       `create index if not exists events_type_position_idx
        on ${this.#table} (type, global_position) where kind = 'event'`,
+    );
+    await this.#queryable.query(
+      `create index if not exists events_correlation_position_idx
+       on ${this.#table} ((metadata ->> 'correlationId'), global_position)`,
     );
   }
 
@@ -379,7 +384,7 @@ export class EventStore {
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
     const batchSize = options.batchSize ?? this.#batchSize;
     assertPositiveBatchSize(batchSize);
-    const { types, kinds, streamId } = options;
+    const { types, kinds, streamId, correlationId } = options;
     // An empty filter list matches nothing, mirroring `IN ()` semantics.
     if (types && types.length === 0) return;
     if (kinds && kinds.length === 0) return;
@@ -399,6 +404,10 @@ export class EventStore {
       if (streamId !== undefined) {
         params.push(streamId);
         filter += ` and stream_id = $${params.length}`;
+      }
+      if (correlationId !== undefined) {
+        params.push(correlationId);
+        filter += ` and metadata ->> 'correlationId' = $${params.length}`;
       }
       params.push(batchSize);
 

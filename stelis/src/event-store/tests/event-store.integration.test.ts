@@ -72,6 +72,17 @@ describe("ensureSchema", () => {
     try {
       const upgraded = new EventStore(pool, { schema: legacy });
       await upgraded.ensureSchema();
+      const indexes = await pool.query(
+        "select indexdef from pg_indexes where schemaname = $1 and indexname = $2",
+        [legacy, "events_correlation_position_idx"],
+      );
+      expect(indexes.rows).toEqual([
+        {
+          indexdef: expect.stringContaining(
+            "((metadata ->> 'correlationId'::text)), global_position",
+          ),
+        },
+      ]);
       await upgraded.append({ events: [{ ...newRow("sent", 1), kind: "command" }] });
 
       const rows = await drain(upgraded.read());
@@ -86,6 +97,38 @@ describe("ensureSchema", () => {
       await pool.query(`drop schema if exists "${legacy}" cascade`);
     }
   });
+});
+
+test("correlation filters each page and composes with the other read filters", async () => {
+  const row = (correlationId: string): NewEventRow => ({
+    type: "selected",
+    payload: {},
+    metadata: { correlationId },
+  });
+  await store.append({ events: [row("chat'1")] });
+  await store.append({
+    streamId: "chat",
+    events: [
+      row("chat'1"),
+      row("other"),
+      row("chat'1"),
+      { ...row("chat'1"), type: "other" },
+      { ...row("chat'1"), kind: "command" },
+      row("chat'1"),
+    ],
+  });
+  const rows = await drain(
+    store.read({
+      correlationId: "chat'1",
+      streamId: "chat",
+      types: ["selected"],
+      kinds: ["event"],
+      fromPosition: 2,
+      batchSize: 1,
+    }),
+  );
+  expect(rows.map((row) => row.globalPosition)).toEqual([4, 7]);
+  expect(await drain(store.read({ correlationId: "missing" }))).toEqual([]);
 });
 
 describe("kind", () => {

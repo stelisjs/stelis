@@ -46,6 +46,11 @@ export class MemoryStore implements EventLogStore {
       if (types && !types.has(row.type)) continue;
       if (kinds && !kinds.has(row.kind)) continue;
       if (options.streamId !== undefined && row.streamId !== options.streamId) continue;
+      if (
+        options.correlationId !== undefined &&
+        (row.metadata as { correlationId?: string }).correlationId !== options.correlationId
+      )
+        continue;
       yield row;
     }
   }

@@ -217,6 +217,10 @@ const eventsQuery = z
     limit: limitParam.optional(),
     types: z.union([z.string(), z.array(z.string())]).optional(),
     kinds: z.union([z.string(), z.array(z.string())]).optional(),
+    correlationId: z.union([z.string(), z.array(z.string())]).optional(),
+    causationId: z.union([z.string(), z.array(z.string())]).optional(),
+    streamId: z.union([z.string(), z.array(z.string())]).optional(),
+    origin: z.union([z.string(), z.array(z.string())]).optional(),
   })
   .catchall(z.unknown());
 
@@ -600,18 +604,14 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.status(outcome.status === "pending" ? 202 : 200).json(outcome);
   });
 
-  // History as one JSON body, for a client that folds the log once and is done
-  // with it. Live consumers take the SSE stream instead.
-  //
-  // `?from=` and `?types=` narrow at the store; every other parameter is an
-  // equality filter on a top-level payload field, and `?limit=` keeps only the
-  // last so many matches, which is what bounds this handler's buffering for a reader
-  // after the recent past. Without a `limit` the whole selection is buffered: a
-  // localhost tool reading its own log, so the log is the bound.
   app.get("/api/events", async (req, res) => {
-    const { from, types, kinds, limit, ...rest } = parseQuery(eventsQuery, req.query);
+    const { from, types, kinds, limit, correlationId, causationId, streamId, origin, ...rest } =
+      parseQuery(eventsQuery, req.query);
     const typeList = many(types);
     const kindList = kindsOf(kinds);
+    const cause = single(causationId);
+    const stream = single(streamId);
+    const source = single(origin);
     const filters: Record<string, string> = {};
     for (const [field, raw] of Object.entries(rest)) {
       const value = single(raw);
@@ -623,7 +623,11 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       fromPosition: from ?? 0,
       types: typeList.length > 0 ? typeList : undefined,
       kinds: kindList,
+      correlationId: single(correlationId),
     })) {
+      if (cause !== undefined && event.causationId !== cause) continue;
+      if (stream !== undefined && event.streamId !== stream) continue;
+      if (source !== undefined && event.origin !== source) continue;
       if (!matchesPayload(event.payload, filters)) continue;
       collected.push(event);
       if (limit !== undefined && collected.length > limit) collected.shift();
@@ -1146,7 +1150,7 @@ function taskIdParam(req: Request): string {
 // field; claim's JSON body is the typed alternative.
 function taskQuery(query: Request["query"]): TaskQuery {
   const { type, strict, ...rest } = query;
-  const strictFields = new Set(many(strict));
+  const strictFields = new Set(many(strict, { splitCommas: false }));
   const strictFilters: Record<string, unknown> = {};
   const lenientFilters: Record<string, unknown> = {};
   for (const [field, raw] of Object.entries(rest)) {
@@ -1187,10 +1191,12 @@ function single(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-// Every value of a parameter meant to be repeated.
-function many(value: unknown): string[] {
+function many(value: unknown, { splitCommas = true } = {}): string[] {
   const values = Array.isArray(value) ? value : [value];
-  return values.filter((entry): entry is string => typeof entry === "string" && entry !== "");
+  return values
+    .filter((entry): entry is string => typeof entry === "string")
+    .flatMap((entry) => (splitCommas ? entry.split(",") : [entry]))
+    .filter((entry) => entry !== "");
 }
 
 function awaitFlag(value: unknown): boolean {

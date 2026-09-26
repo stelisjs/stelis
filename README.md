@@ -1543,12 +1543,20 @@ schema, matching the existing restart behavior.
 Everything the CLI and the UIs do goes through these. No auth in v0; it is a localhost
 tool.
 
+`GET /api/events` accepts `from` as an exclusive position cursor, `types` and `kinds`
+as repeated or comma-separated lists, and `limit` to keep the last matching events in
+position order. `correlationId`, `causationId`, `streamId` and `origin` filter Envelope
+fields; repeated values use the last value. Other parameters are equality filters on
+top-level payload fields. Filters compose; unknown Envelope values return an empty list.
+Correlation reads use a database index. With no `limit`,
+`/api/events?correlationId=<chatId>` returns the chat's complete matching history.
+
 | Method | Path                         | Purpose                                                                                                                                                                                                                       |
 | ------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/api/health`                | `{ ok, version }`                                                                                                                                                                                                             |
 | POST   | `/mcp`                       | Streamable HTTP MCP endpoint with built-in tools and configured project tools                                                                                                                                                 |
 | GET    | `/api/events/stream`         | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command`                                                                                                                             |
-| GET    | `/api/events`                | history as one JSON body (`?from=`, `?types=`, `?kinds=` to include commands, `?limit=`, any other parameter a payload-field equality filter)                                                                                 |
+| GET    | `/api/events`                | history as one JSON body, filtered by position, type, kind, envelope or payload; see query parameters above                                                                                 |
 | POST   | `/api/events`                | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |
 | POST   | `/api/commands`              | send one command; validated against the command registry with the same origin rules, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
 | GET    | `/api/tasks`                 | the task board, with the filters the CLI takes                                                                                                                                                                                |

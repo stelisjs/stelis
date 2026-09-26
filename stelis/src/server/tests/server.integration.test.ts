@@ -623,6 +623,88 @@ describe("POST /api/commands", () => {
 });
 
 describe("GET /api/events", () => {
+  async function selected(query: string): Promise<Envelope[]> {
+    const res = await fetch(`${base}/api/events?${query}`);
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { events: Envelope[] }).events;
+  }
+
+  test("correlation selects the whole history through unrelated events before applying limit", async () => {
+    const expected: Envelope[] = [];
+    for (let i = 0; i < 3; i++) {
+      expected.push(
+        ...(await log.append(Keyed.create({ key: "chat" }), {
+          origin: "cli",
+          correlationId: "chat-1",
+        })),
+      );
+      await log.append(
+        Array.from({ length: 510 }, () => Keyed.create({ key: "other" })),
+        {
+          origin: "cli",
+          correlationId: "chat-2",
+        },
+      );
+    }
+    const positions = expected.map((event) => event.position);
+    expect((await selected("correlationId=chat-1")).map((event) => event.position)).toEqual(
+      positions,
+    );
+    expect((await selected("correlationId=chat-1&limit=3")).map((event) => event.position)).toEqual(
+      positions,
+    );
+    expect((await selected("correlationId=chat-1&limit=2")).map((event) => event.position)).toEqual(
+      positions.slice(-2),
+    );
+  });
+
+  test.each(["correlationId", "causationId", "streamId", "origin"] as const)(
+    "%s filters the envelope and uses the last repeated value",
+    async (field) => {
+      const [match] = await log.append(Keyed.create({ key: "match" }), {
+        origin: "cli",
+        [field]: "wanted",
+      });
+      await log.append(Keyed.create({ key: "other" }), { origin: "other", [field]: "other" });
+      expect((await selected(`${field}=wanted`)).map((event) => event.id)).toEqual([match!.id]);
+      expect(await selected(`${field}=unknown`)).toEqual([]);
+      expect((await selected(`${field}=unknown&${field}=wanted`)).map((event) => event.id)).toEqual(
+        [match!.id],
+      );
+    },
+  );
+
+  test("envelope, payload, type and position filters compose", async () => {
+    const options = {
+      origin: "bot",
+      correlationId: "chat",
+      causationId: "message",
+      streamId: "stream",
+    };
+    await log.append(Keyed.create({ key: "yes" }), options);
+    const [match] = await log.append(Keyed.create({ key: "yes" }), options);
+    await log.append(Keyed.create({ key: "no" }), options);
+    await log.append(Keyed.create({ key: "yes" }), { ...options, origin: "other" });
+    expect(
+      (
+        await selected(
+          "correlationId=chat&causationId=message&streamId=stream&origin=bot&key=yes&types=Keyed&from=1&limit=1",
+        )
+      ).map((event) => event.id),
+    ).toEqual([match!.id]);
+  });
+
+  test("comma-separated, repeated and mixed type lists select the same events", async () => {
+    await log.append([Keyed.create({ key: "yes" }), Counted.create({ n: 1 }), Started.create({})], {
+      origin: "cli",
+    });
+    const expected = await selected("types=Keyed&types=Counted");
+    expect(expected.map((event) => event.type)).toEqual(["Keyed", "Counted"]);
+    expect(await selected("types=Keyed,Counted")).toEqual(expected);
+    expect(await selected("types=Keyed,Counted&types=Keyed")).toEqual(expected);
+    expect(await selected("types=,Keyed,,Counted,")).toEqual(expected);
+  });
+
   test("?kinds= selects commands, and refuses anything else", async () => {
     await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
     // The workflow emits a count and then records its end, so two events follow.

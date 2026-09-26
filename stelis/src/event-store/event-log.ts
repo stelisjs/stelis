@@ -46,13 +46,14 @@ export interface LogReadOptions {
   fromPosition?: number;
   types?: string[];
   streamId?: string;
+  correlationId?: string;
   // Defaults to events only, so a projection never meets a command unless it asks.
   kinds?: EventKind[];
 }
 
 const DEFAULT_KINDS: EventKind[] = ["event"];
 
-export interface ReadThenLiveOptions extends LogReadOptions {
+export interface ReadThenLiveOptions extends Omit<LogReadOptions, "correlationId"> {
   signal?: AbortSignal;
   // Cap on live events buffered during the replay-to-live bridge. See
   // `readThenLive` for what happens on overflow.
