@@ -3,7 +3,7 @@
 A cookbook with the personalmagazine book design: a cover, contents, facing recipe
 pages, and a pantry drawer. Guesteau researches recipes and manages the cookbook through commands.
 On the first start with an empty event store, `seedData.ts` supplies the event that creates Guesteau as a dynamic bot.
-Use **Edit bot** in its conversation to change its name, avatar, model, tools, or prompts.
+Use **Settings** in its conversation to change its name, avatar, model, tools, or prompts.
 Restarts restore the saved settings without creating another bot. There is no editor desk.
 
 ## Run
@@ -23,7 +23,7 @@ pnpm start
 
 Use `DATABASE_URL` for an existing database. Use a separate database for each
 project. Guesteau's initial name, avatar, prompt, web access and model live in `seedData.ts`.
-Use **Edit bot** to change its saved settings after the first start.
+Use **Settings** to change its saved settings after the first start.
 
 ## Use the book
 
@@ -168,13 +168,12 @@ the saved cookbook before retrying a change.
 
 Open chat and choose **New bot** beside the bot list. Name the bot, select the Claude
 template, and choose its model and allowed tools. Edit the new-session prompt, which starts
-with short cookbook instructions. Expand **Advanced options** to edit the reopened-session
-prompt and `withinMs`. The default reopen window is 300000 milliseconds, or five minutes;
-set it to 0 to always start a new session. The reopened command is visible only while
-Advanced options is expanded. Keep `{{recentMessages}}` and
-`{{pendingMessages}}` in the prompts to include chat context, and `{{languageCode}}` for
-the saved language. The right pane lists available state variables and shows commands that
-update as settings change. Commands reference `{{newSessionPrompt}}` and
+with short cookbook instructions. Sessions are reused within a five-minute window; check
+**New session per message** to always start a new session. Reopened sessions use the template's
+`{{pendingMessages}}` prompt. Keep `{{recentMessages}}` and
+`{{pendingMessages}}` in the prompt to include chat context, and `{{languageCode}}` for
+the saved language. The prompt label lists available state variables, and the info boxes
+at the bottom of the panel show commands that update as settings change. Commands reference `{{newSessionPrompt}}` and
 `{{reopenedSessionPrompt}}` instead of repeating their contents. Session IDs are placeholders;
 no command runs during preview.
 

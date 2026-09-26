@@ -798,24 +798,27 @@ Use `bots` only when supplying chat props for statically configured bots.
 
 `dynamicBots` adds a **New bot** action when templates are available. The form shows
 the randomly selected avatar and lets the user choose from all 36 portraits, including simple portraits with plain clothing.
-An **Edit bot** action in a dynamic bot's conversation opens the same form with saved
+A **Settings** action in a dynamic bot's conversation opens the same form with saved
 values. Users can change the avatar, template, prompts, and settings, then save or cancel.
+A side menu splits the form into **Bot profile** (name, avatar, new session prompt),
+**CLI commands** (template, settings, session reuse, and the commands a message runs),
+and **Triggers**.
 The bot name is editable without changing its chat history. The form reads
-schema defaults and renders model choices, tool checkboxes, text, numeric, and boolean
-fields. Complex settings use a JSON field. Server validation errors keep the entered
+schema defaults and renders single-choice dropdowns, multi-select dropdowns with a
+checkbox per option, text, numeric, and boolean fields. Complex settings use a JSON field. Server validation errors keep the entered
 settings so the user can correct them. Saved bots and their latest API conversations
 are restored from the shared event stream, including messages and session status.
 Projects only need to register their templates and enable this prop; the form and
 conversation handling live in `stelisjs/react`.
 
-Dynamic bots also save `newSessionPrompt` and `reopenedSessionPrompt` alongside their
-config. Both are editable text areas in the creation form. **Advanced options** contains
-the reopened-session prompt and `withinMs`, the session reopen window in milliseconds.
-Collapsing it keeps edited values. `withinMs` is saved with the bot; omitted values use the template's
-window, and `0` always starts a fresh session. It is separate from the history window in
-`session.getMessages({ withinMs })`. Template string prompts supply
-the initial text; templates without string prompts use short generic defaults in the form.
-API calls that omit these overrides retain the template's prompt callbacks.
+Dynamic bots also save `newSessionPrompt` alongside their config, edited as a text area
+in the form; reopened sessions use the template's `reopenedSessionPrompt`. A **New session
+per message** checkbox controls `withinMs`, the session reopen window: checked saves `0`,
+which always starts a fresh session, and unchecked reveals the window in minutes. It is
+separate from the history window in `session.getMessages({ withinMs })`. Template string
+prompts supply the initial text; templates without string prompts use short generic
+defaults in the form. API calls that omit these overrides retain the template's prompt
+callbacks, and the API still accepts `reopenedSessionPrompt` per bot.
 
 A dynamic bot can also react to the log. Each entry in its `triggers` names an event or
 command type and a message:
@@ -849,10 +852,10 @@ String prompts can insert resolved top-level state fields with `{{fieldName}}`, 
 arrays use their compact JSON representation. Unknown placeholders remain literal text.
 An empty prompt is allowed. Stelis still appends its chat instructions.
 
-The creation screen has editable settings and prompts on the left and the bot's triggers on
-the right. Each prompt label offers the available state variables on hover. The footer says
-what sending a message will execute, and hovering **this command** there shows the
-generated commands. Commands refresh after edits and reference
+The prompt label offers the available state variables on hover. Info boxes at the bottom
+of the CLI commands panel show the CLI command for a new session, plus the command for a
+reused session while sessions are reused, each captioned beneath its box. A command is
+cut to one line and expands on click. Commands refresh after edits and reference
 `{{newSessionPrompt}}` and `{{reopenedSessionPrompt}}` instead of repeating the full prompts.
 These display placeholders include Stelis chat instructions when a real session starts.
 `POST /api/bots/preview` accepts the same body as creation and returns
@@ -1505,7 +1508,7 @@ tool.
 | POST   | `/api/chats/:id/say`         | from a session (`{ taskId, content?, done? }`): a bot message → `{ messageId }`; `done` ends the session                                                                                                                      |
 | POST   | `/api/chats/:id/tools`       | from a session (`{ taskId, tool, input }`): call a tool → `200 { commandId, status, caused, result?, reason? }` for commands, `202` if pending or starting a workflow, or `400` with input issues                             |
 | GET    | `/api/runs`                  | health of every run with a terminal: workflow steps and bot sessions (memory, not the log)                                                                                                                                    |
-| POST   | `/api/runs/:taskId/reopen`   | spawn a finished run's recorded `reopen` or `reopenTerminal` command in its terminal → `201`                                                                  |
+| POST   | `/api/runs/:taskId/reopen`   | spawn a finished run's recorded `reopen` or `reopenTerminal` command in its terminal → `201`                                                                                                                                  |
 | WS     | `/api/runs/:taskId/terminal` | the run's terminal: scrollback, then live output; input and resize back                                                                                                                                                       |
 | GET    | `/api/tasks/:id/logs`        | `{ chunks }`, what the task's run wrote, recorded in Postgres and outliving the run                                                                                                                                           |
 | GET    | `/api/logs`                  | `{ logs }`, which tasks have a recorded log, newest first, narrowed by `?task=` substring                                                                                                                                     |

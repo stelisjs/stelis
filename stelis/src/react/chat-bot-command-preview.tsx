@@ -3,7 +3,6 @@ import { requestJson } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
 import type { DynamicBotPreview } from "../bots/dynamic-bot-preview.js";
-import { useHoverPopover } from "./chat-hover-popover.js";
 
 export function useBotCommandPreview(input: Record<string, unknown> | null, labels: ChatLabels) {
   const client = useStelisClient();
@@ -35,7 +34,7 @@ export function useBotCommandPreview(input: Record<string, unknown> | null, labe
     };
   }, [body, client, labels.commandPreviewFailed]);
   const pending = body !== null && snapshot?.body !== body;
-  const status = body === null ? labels.checkBotSettings : pending ? labels.updatingCommands : "";
+  const status = body === null ? labels.checkBotSettings : "";
   const result = snapshot?.result;
   const configKeys =
     input?.config && typeof input.config === "object" ? Object.keys(input.config) : [];
@@ -47,72 +46,60 @@ export function useBotCommandPreview(input: Record<string, unknown> | null, labe
 
 export function ChatBotCommandPreview({
   preview,
+  reopen,
   labels,
 }: {
   preview: ReturnType<typeof useBotCommandPreview>;
+  reopen: boolean;
   labels: ChatLabels;
 }) {
-  const popover = useHoverPopover();
   const { pending, status, result, error, invalid } = preview;
-  const [before, after] = labels.commandPreviewHelp.split("{command}");
   return (
-    <div className="stelis-chat-command-note">
-      {before}
-      <span className="stelis-chat-command-popover" {...popover.wrapper}>
-        <button
-          type="button"
-          className="stelis-chat-command-link"
-          aria-expanded={popover.open}
-          {...popover.trigger}
-        >
-          {labels.commandPreviewLink}
-        </button>
-        {popover.open && (
-          <span
-            id={popover.id}
-            role="tooltip"
-            className="stelis-chat-command-preview"
-            aria-label={labels.commandPreview}
-            aria-busy={pending || invalid}
-          >
-            {error ? (
-              <span className="stelis-chat-config-error">{error}</span>
-            ) : result === undefined ? (
-              <span>{labels.updatingCommands}</span>
-            ) : (
-              <>
-                <strong>{labels.newSessionCommand}</strong>
-                <pre aria-label={labels.newSessionCommand}>
-                  <span className="stelis-chat-command-prompt" aria-hidden="true">
-                    {">"}
-                  </span>
-                  <code>{result.newSession}</code>
-                </pre>
-                <strong>{labels.reopenedSessionCommand}</strong>
-                {result.reopenSession === null ? (
-                  <span>{labels.noReopenCommand}</span>
-                ) : (
-                  <pre aria-label={labels.reopenedSessionCommand}>
-                    <span className="stelis-chat-command-prompt" aria-hidden="true">
-                      {">"}
-                    </span>
-                    <code>{result.reopenSession}</code>
-                  </pre>
-                )}
-                {result.cwd && (
-                  <span>
-                    {labels.commandDirectory}: <code>{result.cwd}</code>
-                  </span>
-                )}
-              </>
-            )}
-          </span>
-        )}
-      </span>
-      {after}
-      <span className="stelis-chat-preview-status" role="status">
+    <section
+      className="stelis-chat-command-preview"
+      aria-label={labels.commandPreview}
+      aria-busy={pending || invalid}
+    >
+      {error ? (
+        <div className="stelis-chat-command-box">
+          <span className="stelis-chat-config-error">{error}</span>
+        </div>
+      ) : result === undefined ? null : (
+        <>
+          <Command caption={labels.newSessionCommand} text={result.newSession} />
+          {reopen && result.reopenSession !== null && (
+            <Command caption={labels.reopenedSessionCommand} text={result.reopenSession} />
+          )}
+          {result.cwd && (
+            <p>
+              {labels.commandDirectory}: <code>{result.cwd}</code>
+            </p>
+          )}
+        </>
+      )}
+      <p className="stelis-chat-preview-status" role="status">
         {status}
-      </span>
+      </p>
+    </section>
+  );
+}
+
+function Command({ caption, text }: { caption: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="stelis-chat-command">
+      <button
+        type="button"
+        className="stelis-chat-command-box"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className="stelis-chat-command-prompt" aria-hidden="true">
+          {">"}
+        </span>
+        <code>{text}</code>
+      </button>
+      <span>{caption}</span>
     </div>
   );
 }

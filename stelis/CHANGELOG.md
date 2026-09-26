@@ -31,11 +31,24 @@
 - Dynamic bots take `triggers`: an event or command type and a message. When a matching
   entry is appended, the bot receives the message on its latest API chat as if a user had
   sent it, with `{{type}}`, `{{payload}}` and `{{payload.field}}` filled from the envelope.
-  History and the bot's own appends never fire one. The chat editor's right-hand column
-  is now a **Triggers** panel fed by `GET /api/registry`, which lists every declared
-  event and command with its input JSON Schema. The generated commands moved to the editor's
-  footer: hovering **this command** in its sentence shows them. The `botReference` chat
-  label is gone and `commandPreviewHelp` takes a `{command}` placeholder.
+  History and the bot's own appends never fire one. The bot editor has a **Triggers** panel
+  fed by `GET /api/registry`, which lists every declared event and command with its input
+  JSON Schema. The `botReference` chat label is gone.
+
+- The chat's bot editor opens from a **Settings** button and splits into a side menu:
+  **Bot profile** (name, avatar, new session prompt), **CLI commands** (template, settings,
+  session reuse, and captioned info boxes at the bottom showing the generated commands,
+  each cut to one line and expanded on click, with the reused-session command only while
+  sessions are reused) and **Triggers**.
+  Session reuse is a **New session per message** checkbox with the window in minutes
+  when unchecked; the reopened session prompt always comes from the template. Chat labels
+  gain `botProfile`, `cliCommands`, `newSessionPerMessage`, `reuseSessionHelp`, `reuseSessionMinutes` and
+  `invalidReuseMinutes`; `botSettings`, `reopenedSessionPrompt`, `advancedBotOptions`,
+  `reopenWithinMs`, `reopenWithinMsHelp`, `invalidWithinMs`, `commandPreviewHelp`,
+  `commandPreviewLink`, `noReopenCommand` and `updatingCommands` are gone. The template is a dropdown, and
+  array-of-enum settings such as **Allowed tools** are a dropdown with a checkbox per option;
+  the closed dropdown lists two choices and summarises the rest with the `moreSettingOptions`
+  label.
 
 - Send the complete `stelis_say` or CLI `say --done` HTTP response, then allow 250 ms
   for the client to process it before terminating the bot session. This fixes the

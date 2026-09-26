@@ -39,7 +39,7 @@ const templates = [
         model: { type: "string", enum: ["sonnet", "opus"], default: "sonnet", title: "Model" },
         allowedTools: {
           type: "array",
-          items: { type: "string", enum: ["Read", "WebSearch"] },
+          items: { type: "string", enum: ["Read", "WebSearch", "Bash"] },
           default: ["Read"],
           title: "Allowed tools",
         },
@@ -70,7 +70,27 @@ const inputFor = (text: string) => {
   return label.htmlFor ? document.getElementById(label.htmlFor) : label.querySelector("input");
 };
 const form = () => document.querySelector('form[aria-label="New bot"]');
+const botSettings = () =>
+  [...document.querySelectorAll(".stelis-chat-toolbar button")].find(
+    (node) => node.textContent === "Settings",
+  ) ?? null;
+const menu = (text: string) =>
+  [...document.querySelectorAll(".stelis-chat-create-nav button")].find(
+    (node) => node.textContent === text,
+  ) ?? null;
 const nameInput = () => inputFor("Bot");
+const command = (caption: string) =>
+  [...document.querySelectorAll(".stelis-chat-command")]
+    .find((node) => node.querySelector(":scope > span")?.textContent === caption)
+    ?.querySelector("code") ?? null;
+const hasLabel = (text: string) =>
+  [...document.querySelectorAll("label")].some((node) => node.textContent === text);
+async function chooseTemplate(name: string) {
+  await click(inputFor("Template"));
+  await click(
+    [...document.querySelectorAll('[role="option"]')].find((node) => node.textContent === name)!,
+  );
+}
 async function render() {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
@@ -172,7 +192,25 @@ test("creates a bot with schema defaults and edited typed settings, then receive
   await click(
     [...document.querySelectorAll('[role="option"]')].find((node) => node.textContent === "opus")!,
   );
-  await click(inputFor("WebSearch"));
+  const tools = inputFor("Allowed tools") as HTMLButtonElement;
+  expect(tools.getAttribute("role")).toBe("combobox");
+  expect(tools.textContent).toBe("Read");
+  await click(tools);
+  const option = (text: string) =>
+    [...document.querySelectorAll('[role="option"]')].find((node) => node.textContent === text)!;
+  expect(option("Read").getAttribute("aria-selected")).toBe("true");
+  expect(option("WebSearch").getAttribute("aria-selected")).toBe("false");
+  await click(option("WebSearch"));
+  expect(tools.getAttribute("aria-expanded")).toBe("true");
+  expect(option("WebSearch").getAttribute("aria-selected")).toBe("true");
+  await click(option("Bash"));
+  expect(tools.textContent).toBe("Read, WebSearch and 1 more");
+  await click(option("Bash"));
+  expect(tools.textContent).toBe("Read, WebSearch");
+  await act(async () => {
+    tools.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  expect(tools.getAttribute("aria-expanded")).toBe("false");
   await click(inputFor("Enabledoptional"));
   await submit(form());
   const post = fetch.mock.calls.find(
@@ -183,7 +221,6 @@ test("creates a bot with schema defaults and edited typed settings, then receive
     avatar: "cobalt",
     withinMs: 300000,
     newSessionPrompt: "Help with {{pendingMessages}}",
-    reopenedSessionPrompt: "Continue {{pendingMessages}}",
     template: "claude",
     config: {
       model: "opus",
@@ -270,10 +307,8 @@ test("switching templates resets settings; cancel makes no write", async () => {
   await render();
   await click(buttons("New bot"));
   await typeInput(nameInput(), "Notes");
-  await click(inputFor("plain"));
-  expect(document.querySelector('[role="radiogroup"][aria-labelledby]')?.textContent).toContain(
-    "plain",
-  );
+  await chooseTemplate("plain");
+  expect(inputFor("Template")?.textContent).toBe("plain");
   expect(inputFor("Instructionsoptional")).toBeDefined();
   await submit(form());
   const post = fetch.mock.calls.find(
@@ -363,36 +398,26 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
     [...document.querySelectorAll('[role="option"]')].find((node) => node.textContent === "opus")!,
   );
   await typeTextarea(inputFor("New session prompt")!, "Be concise.");
-  await click(buttons("Advanced options"));
-  await typeTextarea(inputFor("Reopened session prompt")!, "Continue briefly.");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
-  expect(document.querySelector("pre")).toBeNull();
-  const footer = document.querySelector("footer.stelis-chat-create-actions")!;
-  expect(footer.firstElementChild?.textContent).toContain(
-    "When you send a message, this command will be executed.",
-  );
-  const link = buttons("this command")!;
-  expect(footer.contains(link)).toBe(true);
-  expect(footer.querySelector('[role="tooltip"]')).toBeNull();
-  await click(link);
-  expect(footer.querySelector('[role="tooltip"]')).not.toBeNull();
-  expect(document.querySelector('pre[aria-label="On new session"] code')?.textContent).toBe(
+  const commands = document.querySelector('section[aria-label="Commands"]')!;
+  expect(commands.closest('[aria-label="CLI commands"]')).not.toBeNull();
+  expect(commands.contains(command("CLI command executed on new session"))).toBe(true);
+  expect(command("CLI command executed on new session")?.textContent).toBe(
     "claude --model opus {{newSessionPrompt}}",
   );
-  expect(
-    document.querySelector('pre[aria-label="On reopening session"] code')?.textContent,
-  ).toContain("{{reopenedSessionPrompt}}");
-  await act(async () => {
-    link.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  });
-  expect(document.querySelector("pre")).toBeNull();
-  const reference = document.querySelector('aside[aria-label="Triggers"]')!;
-  expect(reference.textContent).not.toContain("this command");
-  expect(reference.querySelector('[role="tooltip"]')).toBeNull();
+  expect(command("CLI command executed on reused session")?.textContent).toContain(
+    "{{reopenedSessionPrompt}}",
+  );
+  const toggle = command("CLI command executed on new session")!.closest("button")!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  await click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  const reference = document.querySelector('section[aria-label="Triggers"]')!;
+  expect(reference.querySelector("pre")).toBeNull();
   expect(reference.textContent).not.toContain("Variables");
-  for (const prompt of ["New session prompt", "Reopened session prompt"]) {
+  for (const prompt of ["New session prompt"]) {
     const trigger = form()!.querySelector(`button[aria-label="Variables: ${prompt}"]`)!;
     await click(trigger);
     const tooltip = form()!.querySelector('[role="tooltip"]')!;
@@ -408,25 +433,16 @@ test("previews option and prompt edits, ignores stale responses, and saves the e
   }
   expect(reference.textContent).not.toContain("Be concise.");
   const request = fetch.mock.calls.filter(([url]) => url.endsWith("/preview")).at(-1)!;
-  expect(JSON.parse(String(request[1]?.body))).toMatchObject({
-    newSessionPrompt: "Be concise.",
-    reopenedSessionPrompt: "Continue briefly.",
-  });
+  expect(JSON.parse(String(request[1]?.body))).toMatchObject({ newSessionPrompt: "Be concise." });
   await act(async () => {
     first!(json({ newSession: "stale", reopenSession: "stale" }));
   });
-  await click(buttons("this command"));
-  expect(
-    document.querySelector('pre[aria-label="On new session"] code')?.textContent,
-  ).not.toContain("stale");
+  expect(command("CLI command executed on new session")?.textContent).not.toContain("stale");
   await submit(form());
   const saved = fetch.mock.calls.find(
     ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
   );
-  expect(JSON.parse(String(saved![1]!.body))).toMatchObject({
-    newSessionPrompt: "Be concise.",
-    reopenedSessionPrompt: "Continue briefly.",
-  });
+  expect(JSON.parse(String(saved![1]!.body))).toMatchObject({ newSessionPrompt: "Be concise." });
 });
 
 test("a preview validation failure clears old commands and recovers on valid input", async () => {
@@ -444,21 +460,17 @@ test("a preview validation failure clears old commands and recovers on valid inp
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
-  await click(buttons("this command"));
   expect(document.querySelector(".stelis-chat-command-preview")?.textContent).toContain(
     "Preview unavailable",
   );
-  expect(document.querySelector(".stelis-chat-command-preview pre")).toBeNull();
-  await click(inputFor("plain"));
+  expect(document.querySelector(".stelis-chat-command")).toBeNull();
+  await chooseTemplate("plain");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
-  expect(document.querySelector('pre[aria-label="On new session"]')).not.toBeNull();
-  expect(document.querySelector('pre[aria-label="On reopening session"]')).toBeNull();
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
-    "starts a new session for each turn",
-  );
-  expect(buttons("Advanced options")).toBeNull();
+  expect(command("CLI command executed on new session")).not.toBeNull();
+  expect(command("CLI command executed on reused session")).toBeNull();
+  expect(hasLabel("New session per message")).toBe(false);
   await click(form()!.querySelector('button[aria-label="Variables: New session prompt"]'));
   expect(form()!.querySelector('[role="tooltip"]')?.textContent).toContain(
     "This template does not define state variables.",
@@ -466,66 +478,98 @@ test("a preview validation failure clears old commands and recovers on valid inp
   expect(form()!.querySelector('[role="tooltip"]')?.textContent).not.toContain("pendingMessages");
 });
 
-test("advanced options toggle the reopened preview and preserve edited settings when collapsed", async () => {
+test("new session per message hides the window in minutes and saves zero when checked", async () => {
   const fetch = mockApi();
   await render();
   await click(buttons("New bot"));
-  const toggle = buttons("Advanced options")!;
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(inputFor("Reopened session prompt")!.closest("[hidden]")).not.toBeNull();
-  await click(buttons("this command"));
+  const perMessage = () => inputFor("New session per message") as HTMLInputElement;
+  expect(perMessage().checked).toBe(false);
+  expect((inputFor("Minutes") as HTMLInputElement).value).toBe("5");
+  expect(form()!.textContent).toContain("Continue the previous session");
+  await typeInput(nameInput(), "Reuse");
+  await typeInput(inputFor("Minutes"), "2");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
-  expect(document.querySelector('pre[aria-label="On reopening session"]')).not.toBeNull();
-  await click(toggle);
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect((inputFor("Session reuse window (ms)") as HTMLInputElement).value).toBe("300000");
-  expect(form()!.textContent).toContain("0 always starts a new session");
-  await typeInput(nameInput(), "Advanced");
-  await typeInput(inputFor("Session reuse window (ms)"), "0");
-  await typeTextarea(inputFor("Reopened session prompt")!, "Continue here.");
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
-  expect(document.querySelector('pre[aria-label="On reopening session"]')).not.toBeNull();
-  await click(toggle);
-  expect(document.querySelector('pre[aria-label="On reopening session"]')).not.toBeNull();
-  await click(toggle);
-  expect((inputFor("Session reuse window (ms)") as HTMLInputElement).value).toBe("0");
-  expect((inputFor("Reopened session prompt") as HTMLTextAreaElement).value).toBe("Continue here.");
-  await click(toggle);
+  expect(command("CLI command executed on reused session")).not.toBeNull();
+  await click(perMessage());
+  expect(perMessage().checked).toBe(true);
+  expect(command("CLI command executed on new session")).not.toBeNull();
+  expect(command("CLI command executed on reused session")).toBeNull();
+  expect(hasLabel("Minutes")).toBe(false);
+  expect(form()!.textContent).not.toContain("Continue the previous session");
   await submit(form());
-  const saved = fetch.mock.calls.find(
-    ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
+  const saved = JSON.parse(
+    String(
+      fetch.mock.calls.find(
+        ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
+      )![1]!.body,
+    ),
   );
-  expect(JSON.parse(String(saved![1]!.body))).toMatchObject({
-    withinMs: 0,
-    reopenedSessionPrompt: "Continue here.",
-  });
+  expect(saved.withinMs).toBe(0);
+  expect(saved).not.toHaveProperty("reopenedSessionPrompt");
+  await click(buttons("New bot"));
+  await typeInput(nameInput(), "Minutes");
+  await typeInput(inputFor("Minutes"), "2");
+  await submit(form());
+  expect(
+    JSON.parse(
+      String(
+        fetch.mock.calls
+          .filter(([url, options]) => url.endsWith("/api/bots") && options?.method === "POST")
+          .at(-1)![1]!.body,
+      ),
+    ).withinMs,
+  ).toBe(120000);
 });
 
-test("invalid hidden reopen duration opens advanced options and prevents creation", async () => {
+test("an invalid reuse window prevents creation and resets with the template", async () => {
   const fetch = mockApi();
   await render();
   await click(buttons("New bot"));
   await typeInput(nameInput(), "Invalid duration");
-  await click(buttons("Advanced options"));
-  await typeInput(inputFor("Session reuse window (ms)"), "-1");
-  await click(buttons("Advanced options"));
+  await typeInput(inputFor("Minutes"), "-1");
   await submit(form());
-  expect(buttons("Advanced options")!.getAttribute("aria-expanded")).toBe("true");
-  expect(form()!.textContent).toContain("Enter a non-negative duration in milliseconds.");
+  expect(form()!.textContent).toContain("Enter a number of minutes greater than zero.");
   expect(
     fetch.mock.calls.some(
       ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
     ),
   ).toBe(false);
-  await click(inputFor("plain"));
-  expect(buttons("Advanced options")).toBeNull();
-  await click(inputFor("claude"));
-  expect(buttons("Advanced options")!.getAttribute("aria-expanded")).toBe("false");
-  expect((inputFor("Session reuse window (ms)") as HTMLInputElement).value).toBe("300000");
+  await chooseTemplate("plain");
+  expect(hasLabel("New session per message")).toBe(false);
+  await chooseTemplate("claude");
+  expect((inputFor("New session per message") as HTMLInputElement).checked).toBe(false);
+  expect((inputFor("Minutes") as HTMLInputElement).value).toBe("5");
+});
+
+test("the side menu shows one panel at a time and opens the panel with the first issue", async () => {
+  mockApi();
+  await render();
+  await click(buttons("New bot"));
+  const panel = (label: string) => document.querySelector(`[aria-label="${label}"]:not(form)`)!;
+  const current = () =>
+    document.querySelector('.stelis-chat-create-nav button[aria-current="true"]')?.textContent;
+  expect(
+    [...document.querySelectorAll(".stelis-chat-create-nav button")].map(
+      (node) => node.textContent,
+    ),
+  ).toEqual(["Bot profile", "CLI commands", "Triggers"]);
+  expect(current()).toBe("Bot profile");
+  expect(panel("Bot profile").closest("[hidden]")).toBeNull();
+  expect(panel("CLI commands").closest("[hidden]")).not.toBeNull();
+  expect(panel("Triggers").closest("[hidden]")).not.toBeNull();
+  await click(menu("Triggers"));
+  expect(current()).toBe("Triggers");
+  expect(panel("Bot profile").closest("[hidden]")).not.toBeNull();
+  expect(panel("Triggers").closest("[hidden]")).toBeNull();
+  await typeInput(nameInput(), "Tabs");
+  await click(menu("CLI commands"));
+  await typeInput(inputFor("Minutes"), "-1");
+  await click(menu("Bot profile"));
+  await submit(form());
+  expect(current()).toBe("CLI commands");
+  expect(panel("CLI commands").closest("[hidden]")).toBeNull();
 });
 
 test("assigns a random avatar once per new form and preserves it while changing settings", async () => {
@@ -569,7 +613,7 @@ test("assigns a random avatar once per new form and preserves it while changing 
   );
   vi.mocked(Math.random).mockReturnValue(0);
   await typeInput(nameInput(), "Random");
-  await click(inputFor("plain"));
+  await chooseTemplate("plain");
   expect(selected()).toBe(CHAT_BOT_AVATARS.at(-1)!.id);
   await click(buttons("Cancel"));
   await click(buttons("New bot"));
@@ -627,9 +671,10 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   await settle();
   await click(document.querySelector(".stelis-chat-bot-row"));
   await typeTextarea(document.querySelector(".stelis-chat-compose textarea")!, "Unsent draft");
-  await click(buttons("Edit bot"));
-  const editForm = () => document.querySelector('form[aria-label="Edit bot"]');
+  await click(botSettings());
+  const editForm = () => document.querySelector('form[aria-label="Settings"]');
   expect(editForm()).not.toBeNull();
+  expect(document.querySelector(".stelis-chat-bot-row")!.getAttribute("aria-current")).toBe("true");
   expect((nameInput() as HTMLInputElement).readOnly).toBe(false);
   await typeInput(nameInput(), "Renamed");
   expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe("Saved prompt");
@@ -637,11 +682,8 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   expect((document.querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement).value).toBe(
     "mint",
   );
-  await click(buttons("Advanced options"));
-  expect((inputFor("Session reuse window (ms)") as HTMLInputElement).value).toBe("12345");
-  expect((inputFor("Reopened session prompt") as HTMLTextAreaElement).value).toBe(
-    "Saved continuation",
-  );
+  expect((inputFor("New session per message") as HTMLInputElement).checked).toBe(false);
+  expect((inputFor("Minutes") as HTMLInputElement).value).toBe("0.20575");
   await click(document.querySelector(".stelis-chat-avatar-trigger"));
   await click(document.querySelector('.stelis-chat-avatar-options button[value="nova"]'));
   await typeTextarea(inputFor("New session prompt")!, "Edited prompt");
@@ -668,7 +710,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
     botAvatarUrl("nova"),
   );
-  await click(buttons("Edit bot"));
+  await click(botSettings());
   await typeTextarea(inputFor("New session prompt")!, "Discard this");
   await click(buttons("Cancel"));
   expect(saved.newSessionPrompt).toBe("Edited prompt");
@@ -688,7 +730,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   expect(document.querySelector(".stelis-chat-toolbar img")?.getAttribute("src")).toBe(
     botAvatarUrl("cloud"),
   );
-  await click(buttons("Edit bot"));
+  await click(botSettings());
   expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe("Remote edit");
 });
 
@@ -771,20 +813,20 @@ test("saves the editor's original version and preserves input on a stale-save co
   });
   await settle();
   await click(document.querySelector(".stelis-chat-bot-row"));
-  await click(buttons("Edit bot"));
+  await click(botSettings());
   await typeTextarea(inputFor("New session prompt")!, "My unsaved prompt");
   saved = { ...saved, avatar: "cloud", version: 2 };
   await act(async () => {
     MockEventSource.last.deliver({ ...envelope(2, "stelis.DynamicBotUpdated", saved), version: 2 });
   });
   await settle();
-  await submit(document.querySelector('form[aria-label="Edit bot"]'));
+  await submit(document.querySelector('form[aria-label="Settings"]'));
   expect(document.querySelector('[role="alert"]')?.textContent).toContain("Settings changed");
   expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe("My unsaved prompt");
   expect(saved).toMatchObject({ avatar: "cloud", version: 2 });
   await click(buttons("Cancel"));
-  await click(buttons("Edit bot"));
-  await submit(document.querySelector('form[aria-label="Edit bot"]'));
+  await click(botSettings());
+  await submit(document.querySelector('form[aria-label="Settings"]'));
   const saves = fetch.mock.calls.filter(([, options]) => options?.method === "PUT");
   expect(saves.map(([, options]) => JSON.parse(String(options!.body)).version)).toEqual([1, 2]);
   expect(saved).toMatchObject({ avatar: "cloud", version: 3 });
@@ -860,7 +902,7 @@ test("saved events supply the bot and conversation while app suggestions prepare
     ),
   ).toBe(true);
   expect(fetch.mock.calls.some(([url]) => url.endsWith(`/api/bots/${saved.id}/chats`))).toBe(false);
-  await click(buttons("Edit bot"));
+  await click(botSettings());
   expect((nameInput() as HTMLInputElement).value).toBe("My chef");
   await click(buttons("Cancel"));
   saved = { ...saved, name: "Renamed chef", avatar: "nova", version: 2 };

@@ -6,6 +6,8 @@ export function ChatBotSelect({
   value,
   onChange,
   required,
+  multiple = false,
+  moreLabel = "",
   ...aria
 }: {
   id: string;
@@ -13,20 +15,33 @@ export function ChatBotSelect({
   value: unknown;
   onChange(value: unknown): void;
   required: boolean;
+  multiple?: boolean;
+  moreLabel?: string;
   "aria-describedby"?: string;
   "aria-invalid"?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const selected = choices.indexOf(value);
+  const values = multiple ? (Array.isArray(value) ? value : []) : [value];
+  const isSelected = (index: number) => values.includes(choices[index]);
+  const selected = choices.findIndex((_, index) => isSelected(index));
   const show = () => {
     setActive(Math.max(0, selected));
     setOpen(true);
   };
   const choose = (index: number) => {
-    onChange(choices[index]);
-    setOpen(false);
+    if (multiple) {
+      const choice = choices[index];
+      onChange(
+        values.includes(choice)
+          ? values.filter((item) => item !== choice)
+          : choices.filter((item, position) => position === index || values.includes(item)),
+      );
+    } else {
+      onChange(choices[index]);
+      setOpen(false);
+    }
   };
   useEffect(() => {
     if (!open) return;
@@ -36,6 +51,11 @@ export function ChatBotSelect({
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [open]);
+  const chosen = choices.filter((_, index) => isSelected(index)).map(String);
+  const label =
+    chosen.length > 2 && moreLabel
+      ? `${chosen.slice(0, 2).join(", ")} ${moreLabel.replace("{count}", String(chosen.length - 2))}`
+      : chosen.join(", ");
   return (
     <div className="stelis-chat-config-select" ref={root}>
       <button
@@ -89,24 +109,35 @@ export function ChatBotSelect({
           }
         }}
       >
-        <span>{selected < 0 ? "—" : String(choices[selected])}</span>
+        <span>{label || "—"}</span>
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
           <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
       </button>
       {open && (
-        <ul id={`${id}-options`} role="listbox" aria-labelledby={id}>
+        <ul
+          id={`${id}-options`}
+          role="listbox"
+          aria-labelledby={id}
+          aria-multiselectable={multiple || undefined}
+        >
           {choices.map((choice, index) => (
             <li
               key={index}
               id={`${id}-option-${index}`}
               role="option"
-              aria-selected={index === selected}
+              aria-selected={isSelected(index)}
               data-active={index === active}
               onPointerDown={(event) => event.preventDefault()}
               onPointerMove={() => setActive(index)}
               onClick={() => choose(index)}
             >
+              {multiple && (
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                  <rect x="1.5" y="1.5" width="13" height="13" rx="3" />
+                  <path d="m4.5 8 2.5 2.5 4.5-5" />
+                </svg>
+              )}
               {String(choice)}
             </li>
           ))}

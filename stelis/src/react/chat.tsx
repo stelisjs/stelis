@@ -33,15 +33,16 @@ export interface ChatLabels extends PluginSettingsLabels {
   botAvatar: string;
   editBot: string;
   editBotHelp: string;
+  botProfile: string;
+  cliCommands: string;
   saveBot: string;
   savingBot: string;
   editBotFailed: string;
   newSessionPrompt: string;
-  reopenedSessionPrompt: string;
-  advancedBotOptions: string;
-  reopenWithinMs: string;
-  reopenWithinMsHelp: string;
-  invalidWithinMs: string;
+  newSessionPerMessage: string;
+  reuseSessionHelp: string;
+  reuseSessionMinutes: string;
+  invalidReuseMinutes: string;
   botPromptHelp: string;
   stateVariables: string;
   stateVariablesHelp: string;
@@ -50,13 +51,9 @@ export interface ChatLabels extends PluginSettingsLabels {
   historyPreview: string;
   noStateVariables: string;
   commandPreview: string;
-  commandPreviewHelp: string;
-  commandPreviewLink: string;
   commandPreviewFailed: string;
-  updatingCommands: string;
   newSessionCommand: string;
   reopenedSessionCommand: string;
-  noReopenCommand: string;
   commandDirectory: string;
   triggers: string;
   addTrigger: string;
@@ -75,10 +72,10 @@ export interface ChatLabels extends PluginSettingsLabels {
   cancelCreateBot: string;
   botName: string;
   botTemplate: string;
-  botSettings: string;
   createBotHelp: string;
   optionalBotSetting: string;
   botSettingJson: string;
+  moreSettingOptions: string;
   invalidConfigJson: string;
   checkBotSettings: string;
   botNameRequired: string;
@@ -132,35 +129,32 @@ const defaultLabels: ChatLabels = {
   ...pluginSettingsLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
-  editBot: "Edit bot",
+  editBot: "Settings",
   editBotHelp: "Update the avatar, prompts, and settings for this bot.",
+  botProfile: "Bot profile",
+  cliCommands: "CLI commands",
   saveBot: "Save changes",
   savingBot: "Saving…",
   editBotFailed: "Could not save the bot. Try again.",
   newSessionPrompt: "New session prompt",
-  reopenedSessionPrompt: "Reopened session prompt",
-  advancedBotOptions: "Advanced options",
-  reopenWithinMs: "Session reuse window (ms)",
-  reopenWithinMsHelp:
-    "Reopen an existing successful session when the next message arrives less than this many milliseconds after the previous chat message. Otherwise start a new session. 300000 = 5 minutes; 0 always starts a new session.",
-  invalidWithinMs: "Enter a non-negative duration in milliseconds.",
+  newSessionPerMessage: "New session per message",
+  reuseSessionHelp:
+    "Continue the previous session when the next message arrives within this many minutes of the last one. Otherwise start a new session.",
+  reuseSessionMinutes: "Minutes",
+  invalidReuseMinutes: "Enter a number of minutes greater than zero.",
 
   botPromptHelp: "Use {{fieldName}} to insert a state field, such as {{pendingMessages}}.",
   stateVariables: "Variables",
   stateVariablesHelp:
-    "Use {{variableName}} in either prompt to insert one of the variables below. Values are resolved when a session starts.",
+    "Use {{variableName}} in the prompt to insert one of the variables below. Values are resolved when a session starts.",
   pendingMessagesPreview: "<user messages waiting for this session>",
   recentMessagesPreview: "<chat messages from the last {window}>",
   historyPreview: "<chat history>",
   noStateVariables: "This template does not define state variables.",
   commandPreview: "Commands",
-  commandPreviewHelp: "When you send a message, {command} will be executed.",
-  commandPreviewLink: "this command",
   commandPreviewFailed: "Could not generate commands.",
-  updatingCommands: "Updating commands…",
-  newSessionCommand: "On new session",
-  reopenedSessionCommand: "On reopening session",
-  noReopenCommand: "This template starts a new session for each turn.",
+  newSessionCommand: "CLI command executed on new session",
+  reopenedSessionCommand: "CLI command executed on reused session",
   commandDirectory: "Working directory",
   triggers: "Triggers",
   addTrigger: "Add trigger",
@@ -179,10 +173,10 @@ const defaultLabels: ChatLabels = {
   cancelCreateBot: "Cancel",
   botName: "Bot",
   botTemplate: "Template",
-  botSettings: "Settings",
   createBotHelp: "Choose a template and settings for your new bot.",
   optionalBotSetting: "optional",
   botSettingJson: "JSON value",
+  moreSettingOptions: "and {count} more",
   invalidConfigJson: "Enter a valid JSON value.",
   checkBotSettings: "Check the highlighted settings.",
   botNameRequired: "Enter a bot name.",
@@ -444,6 +438,7 @@ export function Chat(props: ChatProps) {
                   sendError={bot.sendError ?? props.sendError}
                   labels={{ ...props.labels, ...bot.labels }}
                   visible={open && screen === "chat" && active?.bot === bot.bot}
+                  selected={!creating && selected === bot.bot}
                   workspace={workspace}
                   onSelect={() => {
                     setCreating(false);
@@ -557,6 +552,7 @@ export function Chat(props: ChatProps) {
 
 interface BotChatProps extends ChatBot {
   visible: boolean;
+  selected: boolean;
   workspace: HTMLDivElement | null;
   onEdit?(): void;
   onSelect(): void;
@@ -585,6 +581,7 @@ function BotChat({
   sendError,
   readStoragePrefix = `stelis.chat.${bot}.read`,
   visible,
+  selected,
   workspace,
   onEdit,
   onSelect,
@@ -734,7 +731,7 @@ function BotChat({
   const row = (
     <button
       className="stelis-chat-bot-row"
-      aria-current={visible ? "true" : undefined}
+      aria-current={selected ? "true" : undefined}
       onClick={onSelect}
     >
       <span className="stelis-chat-avatar" aria-hidden="true">

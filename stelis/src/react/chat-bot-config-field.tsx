@@ -42,6 +42,7 @@ export function ChatBotConfigField({
   error,
   optionalLabel,
   jsonLabel,
+  moreLabel,
 }: {
   name: string;
   schema: BotConfigSchema;
@@ -51,6 +52,7 @@ export function ChatBotConfigField({
   error?: string;
   optionalLabel: string;
   jsonLabel: string;
+  moreLabel: string;
 }) {
   const id = useId();
   const title =
@@ -88,36 +90,19 @@ export function ChatBotConfigField({
       </>
     );
   } else if (kind === "multi") {
-    const choices = schema.items!.enum!;
     control = (
       <>
-        <span id={`${id}-label`} className="stelis-chat-config-label">
-          {heading}
-        </span>
-        <div
-          className="stelis-chat-config-options"
-          role="group"
-          aria-labelledby={`${id}-label`}
+        <label htmlFor={id}>{heading}</label>
+        <ChatBotSelect
+          id={id}
+          choices={schema.items!.enum!}
+          value={value}
+          onChange={onChange}
+          required={required}
+          multiple
+          moreLabel={moreLabel}
           {...common}
-        >
-          {choices.map((choice, index) => (
-            <label key={index}>
-              <input
-                type="checkbox"
-                name={id}
-                checked={Array.isArray(value) && value.includes(choice)}
-                onChange={(event) =>
-                  onChange(
-                    event.target.checked
-                      ? [...(Array.isArray(value) ? value : []), choice]
-                      : (Array.isArray(value) ? value : []).filter((item) => item !== choice),
-                  )
-                }
-              />
-              <span>{String(choice)}</span>
-            </label>
-          ))}
-        </div>
+        />
       </>
     );
   } else if (kind === "boolean") {

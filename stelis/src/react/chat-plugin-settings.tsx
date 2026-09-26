@@ -28,6 +28,7 @@ type Labels = PluginSettingsLabels & {
   loading: string;
   optionalBotSetting: string;
   botSettingJson: string;
+  moreSettingOptions: string;
   invalidConfigJson: string;
   retryBotTemplates: string;
 };
@@ -251,6 +252,7 @@ function PluginForm({
             error={issues[name]}
             optionalLabel={labels.optionalBotSetting}
             jsonLabel={labels.botSettingJson}
+            moreLabel={labels.moreSettingOptions}
             onChange={(value) => {
               setValues((previous) => ({ ...previous, [name]: value }));
               setSaved(false);

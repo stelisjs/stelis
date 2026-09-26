@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { requestJson, StelisError } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
@@ -12,10 +13,20 @@ import {
   parseConfigFields,
 } from "./chat-bot-config-field.js";
 import { ChatBotPromptLabel } from "./chat-bot-prompt-label.js";
+import { ChatBotSelect } from "./chat-bot-select.js";
 import { ChatBotCommandPreview, useBotCommandPreview } from "./chat-bot-command-preview.js";
 import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
 import { defaultBotAvatar, randomBotAvatar } from "../bots/bot-avatars.js";
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
+
+type Tab = "profile" | "commands" | "triggers";
+
+const tabFor = (key: string): Tab =>
+  key === "triggers"
+    ? "triggers"
+    : key === "name" || key === "avatar" || key === "newSessionPrompt"
+      ? "profile"
+      : "commands";
 
 export function ChatCreateBot({
   templates,
@@ -57,19 +68,20 @@ export function ChatCreateBot({
   const [newSessionPrompt, setNewSessionPrompt] = useState(
     instance?.newSessionPrompt ?? template?.newSessionPrompt ?? "",
   );
-  const [reopenedSessionPrompt, setReopenedSessionPrompt] = useState(
-    instance?.reopenedSessionPrompt ?? template?.reopenedSessionPrompt ?? "",
-  );
   const [triggers, setTriggers] = useState<BotTrigger[]>(instance?.triggers ?? []);
   const invalidTriggers = triggers.some(
     (trigger) => trigger.type.trim() === "" || trigger.message.trim() === "",
   );
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [withinMs, setWithinMs] = useState(String(instance?.withinMs ?? template?.withinMs ?? 0));
-  const parsedWithinMs = Number(withinMs);
+  const [tab, setTab] = useState<Tab>("profile");
+  const savedWithinMs = instance?.withinMs ?? template?.withinMs ?? 0;
+  const [perMessage, setPerMessage] = useState(savedWithinMs === 0);
+  const [reuseMinutes, setReuseMinutes] = useState(minutesLabel(savedWithinMs));
+  const parsedMinutes = Number(reuseMinutes);
   const invalidWithinMs =
     Boolean(template?.reopens) &&
-    (!withinMs.trim() || !Number.isFinite(parsedWithinMs) || parsedWithinMs < 0);
+    !perMessage &&
+    (!reuseMinutes.trim() || !Number.isFinite(parsedMinutes) || parsedMinutes <= 0);
+  const withinMs = perMessage ? 0 : Math.round(parsedMinutes * 60_000);
   const parsedConfig = parseConfigFields(properties, required, values, labels.invalidConfigJson);
   // Triggers stay out of the preview body: they do not shape the command.
   const settings = {
@@ -78,8 +90,7 @@ export function ChatCreateBot({
     template: templateName,
     config: parsedConfig.config,
     newSessionPrompt,
-    reopenedSessionPrompt,
-    ...(template?.reopens ? { withinMs: parsedWithinMs } : {}),
+    ...(template?.reopens ? { withinMs } : {}),
   };
   const input = { ...settings, ...(triggers.length > 0 ? { triggers } : {}) };
   const preview = useBotCommandPreview(
@@ -100,10 +111,9 @@ export function ChatCreateBot({
   }, []);
   const choose = (next: ChatBotTemplate) => {
     setTemplateName(next.name);
-    setWithinMs(String(next.withinMs ?? 0));
-    setAdvancedOpen(false);
+    setPerMessage((next.withinMs ?? 0) === 0);
+    setReuseMinutes(minutesLabel(next.withinMs ?? 0));
     setNewSessionPrompt(next.newSessionPrompt ?? "");
-    setReopenedSessionPrompt(next.reopenedSessionPrompt ?? "");
     setValues(configDefaults(next.configurable.properties ?? {}, next.configurable.required ?? []));
     setError("");
     setIssues({});
@@ -113,19 +123,18 @@ export function ChatCreateBot({
     setError("");
     setIssues({});
     const invalid = { ...parsedConfig.issues };
-    if (invalidWithinMs) {
-      invalid.withinMs = labels.invalidWithinMs;
-      setAdvancedOpen(true);
-    }
+    if (invalidWithinMs) invalid.withinMs = labels.invalidReuseMinutes;
     if (invalidTriggers) invalid.triggers = labels.invalidTrigger;
     if (!name.trim()) {
       setError(labels.botNameRequired);
+      flushSync(() => setTab("profile"));
       nameInput.current?.focus();
       return;
     }
     if (Object.keys(invalid).length) {
       setIssues(invalid);
       setError(labels.checkBotSettings);
+      setTab(tabFor(Object.keys(invalid)[0]!));
       return;
     }
     submitting.current = true;
@@ -156,6 +165,8 @@ export function ChatCreateBot({
           if (typeof key === "string") invalid[key] = issue.message;
         }
         setIssues(invalid);
+        const first = Object.keys(invalid)[0];
+        if (first !== undefined) setTab(tabFor(first));
       }
     } finally {
       submitting.current = false;
@@ -179,6 +190,28 @@ export function ChatCreateBot({
         </button>
       </header>
       <div className="stelis-chat-create-layout">
+        <nav
+          className="stelis-chat-create-nav"
+          aria-label={instance ? labels.editBot : labels.newBot}
+        >
+          {(
+            [
+              ["profile", labels.botProfile],
+              ["commands", labels.cliCommands],
+              ["triggers", labels.triggers],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-current={tab === value ? "true" : undefined}
+              aria-controls={`${id}-${value}`}
+              onClick={() => setTab(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         <form
           id={`${id}-form`}
           className="stelis-chat-create"
@@ -190,7 +223,12 @@ export function ChatCreateBot({
         >
           <div className="stelis-chat-create-scroll">
             <fieldset disabled={saving} className="stelis-chat-create-fields">
-              <section className="stelis-chat-create-section">
+              <section
+                id={`${id}-profile`}
+                className="stelis-chat-create-section"
+                aria-label={labels.botProfile}
+                hidden={tab !== "profile"}
+              >
                 <div className="stelis-chat-config-field">
                   <label htmlFor={id}>{labels.botName}</label>
                   <div className="stelis-chat-bot-identity">
@@ -219,124 +257,108 @@ export function ChatCreateBot({
                   />
                   <textarea
                     id={`${id}-new-prompt`}
-                    rows={5}
+                    rows={14}
                     value={newSessionPrompt}
                     onChange={(event) => setNewSessionPrompt(event.target.value)}
                   />
                 </div>
               </section>
-              <section className="stelis-chat-create-section stelis-chat-create-compact">
-                <h3>{labels.botSettings}</h3>
-                <div className="stelis-chat-config-field">
-                  <span id={`${id}-template`} className="stelis-chat-config-label">
-                    {labels.botTemplate}
-                  </span>
-                  <div
-                    className="stelis-chat-config-options"
-                    role="radiogroup"
-                    aria-labelledby={`${id}-template`}
-                  >
-                    {templates.map((entry) => (
-                      <label key={entry.name}>
+              <div
+                id={`${id}-commands`}
+                className="stelis-chat-create-panel"
+                role="group"
+                aria-label={labels.cliCommands}
+                hidden={tab !== "commands"}
+              >
+                <section className="stelis-chat-create-section stelis-chat-create-compact">
+                  <div className="stelis-chat-config-field">
+                    <label htmlFor={`${id}-template`}>{labels.botTemplate}</label>
+                    <ChatBotSelect
+                      id={`${id}-template`}
+                      choices={templates.map((entry) => entry.name)}
+                      value={templateName}
+                      onChange={(name) => choose(templates.find((entry) => entry.name === name)!)}
+                      required
+                    />
+                  </div>
+                  {Object.entries(properties).map(([key, schema]) => (
+                    <ChatBotConfigField
+                      key={`${templateName}:${key}`}
+                      name={key}
+                      schema={schema}
+                      required={required.includes(key)}
+                      value={values[key]}
+                      onChange={(value) => setValues((previous) => ({ ...previous, [key]: value }))}
+                      error={issues[key]}
+                      optionalLabel={labels.optionalBotSetting}
+                      jsonLabel={labels.botSettingJson}
+                      moreLabel={labels.moreSettingOptions}
+                    />
+                  ))}
+                  {template?.reopens && (
+                    <>
+                      <label className="stelis-chat-config-check">
                         <input
-                          type="radio"
-                          name={`${id}-template`}
-                          checked={entry.name === templateName}
-                          onChange={() => choose(entry)}
+                          type="checkbox"
+                          checked={perMessage}
+                          onChange={(event) => {
+                            setPerMessage(event.target.checked);
+                            if (!event.target.checked && !reuseMinutes.trim())
+                              setReuseMinutes(minutesLabel(template.withinMs ?? 0));
+                            setIssues(({ withinMs: _, ...rest }) => rest);
+                          }}
                         />
-                        <span>{entry.name}</span>
+                        <span>{labels.newSessionPerMessage}</span>
                       </label>
-                    ))}
-                  </div>
-                </div>
-                {Object.entries(properties).map(([key, schema]) => (
-                  <ChatBotConfigField
-                    key={`${templateName}:${key}`}
-                    name={key}
-                    schema={schema}
-                    required={required.includes(key)}
-                    value={values[key]}
-                    onChange={(value) => setValues((previous) => ({ ...previous, [key]: value }))}
-                    error={issues[key]}
-                    optionalLabel={labels.optionalBotSetting}
-                    jsonLabel={labels.botSettingJson}
-                  />
-                ))}
-              </section>
-              {template?.reopens && (
-                <section className="stelis-chat-create-section stelis-chat-advanced">
-                  <button
-                    type="button"
-                    className="stelis-chat-advanced-toggle"
-                    aria-expanded={advancedOpen}
-                    aria-controls={`${id}-advanced`}
-                    onClick={() => setAdvancedOpen((open) => !open)}
-                  >
-                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                      <path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                    </svg>
-                    {labels.advancedBotOptions}
-                  </button>
-                  <div
-                    id={`${id}-advanced`}
-                    hidden={!advancedOpen}
-                    className="stelis-chat-advanced-fields"
-                  >
-                    <div className="stelis-chat-config-field">
-                      <ChatBotPromptLabel
-                        htmlFor={`${id}-reopen-prompt`}
-                        title={labels.reopenedSessionPrompt}
-                        labels={labels}
-                        preview={preview}
-                      />
-                      <textarea
-                        id={`${id}-reopen-prompt`}
-                        rows={4}
-                        value={reopenedSessionPrompt}
-                        onChange={(event) => setReopenedSessionPrompt(event.target.value)}
-                      />
-                    </div>
-                    <div className="stelis-chat-config-field">
-                      <label htmlFor={`${id}-within-ms`}>{labels.reopenWithinMs}</label>
-                      <input
-                        id={`${id}-within-ms`}
-                        type="number"
-                        disabled={!advancedOpen}
-                        min={0}
-                        step="any"
-                        value={withinMs}
-                        aria-describedby={`${id}-within-help${issues.withinMs ? ` ${id}-within-error` : ""}`}
-                        aria-invalid={Boolean(issues.withinMs)}
-                        onChange={(event) => setWithinMs(event.target.value)}
-                      />
-                      <p id={`${id}-within-help`}>{labels.reopenWithinMsHelp}</p>
-                      {issues.withinMs && (
-                        <p id={`${id}-within-error`} className="stelis-chat-config-error">
-                          {issues.withinMs}
-                        </p>
+                      {!perMessage && (
+                        <div className="stelis-chat-config-field">
+                          <label htmlFor={`${id}-reuse-minutes`}>
+                            {labels.reuseSessionMinutes}
+                          </label>
+                          <input
+                            id={`${id}-reuse-minutes`}
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={reuseMinutes}
+                            aria-describedby={`${id}-reuse-help${issues.withinMs ? ` ${id}-reuse-error` : ""}`}
+                            aria-invalid={Boolean(issues.withinMs)}
+                            onChange={(event) => setReuseMinutes(event.target.value)}
+                          />
+                          {issues.withinMs && (
+                            <p id={`${id}-reuse-error`} className="stelis-chat-config-error">
+                              {issues.withinMs}
+                            </p>
+                          )}
+                          <p id={`${id}-reuse-help`}>{labels.reuseSessionHelp}</p>
+                        </div>
                       )}
-                    </div>
-                  </div>
+                    </>
+                  )}
                 </section>
-              )}
+                <ChatBotCommandPreview
+                  preview={preview}
+                  reopen={Boolean(template?.reopens) && !perMessage}
+                  labels={labels}
+                />
+              </div>
+              <div id={`${id}-triggers`} hidden={tab !== "triggers"}>
+                <ChatBotTriggers
+                  triggers={triggers}
+                  onChange={(next) => {
+                    setTriggers(next);
+                    setIssues(({ triggers: _, ...rest }) => rest);
+                  }}
+                  registry={registry}
+                  labels={labels}
+                  disabled={saving}
+                  error={issues.triggers}
+                />
+              </div>
             </fieldset>
           </div>
         </form>
-        <aside className="stelis-chat-create-reference" aria-label={labels.triggers}>
-          <ChatBotTriggers
-            triggers={triggers}
-            onChange={(next) => {
-              setTriggers(next);
-              setIssues(({ triggers: _, ...rest }) => rest);
-            }}
-            registry={registry}
-            labels={labels}
-            disabled={saving}
-            error={issues.triggers}
-          />
-        </aside>
         <footer className="stelis-chat-create-actions">
-          <ChatBotCommandPreview preview={preview} labels={labels} />
           {error && (
             <p className="stelis-chat-config-error" role="alert">
               {error}
@@ -358,4 +380,8 @@ export function ChatCreateBot({
       </div>
     </>
   );
+}
+
+function minutesLabel(withinMs: number) {
+  return withinMs > 0 ? String(withinMs / 60_000) : "";
 }
