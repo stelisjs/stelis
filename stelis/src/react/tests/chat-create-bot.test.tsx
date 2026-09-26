@@ -211,7 +211,7 @@ test("creates a bot with schema defaults and edited typed settings, then receive
     tools.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
   expect(tools.getAttribute("aria-expanded")).toBe("false");
-  await click(inputFor("Enabledoptional"));
+  await click(inputFor("Enabled"));
   await submit(form());
   const post = fetch.mock.calls.find(
     ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
@@ -309,7 +309,7 @@ test("switching templates resets settings; cancel makes no write", async () => {
   await typeInput(nameInput(), "Notes");
   await chooseTemplate("plain");
   expect(inputFor("Template")?.textContent).toBe("plain");
-  expect(inputFor("Instructionsoptional")).toBeDefined();
+  expect(inputFor("Instructions")).toBeDefined();
   await submit(form());
   const post = fetch.mock.calls.find(
     ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
@@ -678,7 +678,7 @@ test("edits the current bot with saved settings, retains drafts, and applies rem
   expect((nameInput() as HTMLInputElement).readOnly).toBe(false);
   await typeInput(nameInput(), "Renamed");
   expect((inputFor("New session prompt") as HTMLTextAreaElement).value).toBe("Saved prompt");
-  expect((inputFor("Extraoptional") as HTMLTextAreaElement).value).toContain('"detailed"');
+  expect((inputFor("Extra") as HTMLTextAreaElement).value).toContain('"detailed"');
   expect((document.querySelector(".stelis-chat-avatar-trigger") as HTMLButtonElement).value).toBe(
     "mint",
   );

@@ -71,7 +71,9 @@ export function ChatBotConfigField({
   const heading = (
     <>
       {title}
-      {!required && name !== "model" && name !== "allowedTools" && <small>{optionalLabel}</small>}
+      {!required && schema.default === undefined && schema.const === undefined && (
+        <small>{optionalLabel}</small>
+      )}
     </>
   );
   let control;

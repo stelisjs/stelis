@@ -14,6 +14,7 @@ test("the registered template applies chosen settings to fresh and reopened cook
   expect(config.dynamicBotTemplates).toContain(claudeTemplate);
   const bot = instantiateDynamicBot(claudeTemplate, "My chef", "My chef", {
     model: "claude-opus-5",
+    effort: "low",
     allowedTools: ["Read", "ReadCookbook"],
   });
   expect(bot.mcpTools.map((tool) => tool.name)).toEqual([
@@ -44,7 +45,7 @@ test("the registered template applies chosen settings to fresh and reopened cook
     getMessages: vi.fn(messageQuery([message])),
   };
   const fresh = await botCommand(bot, session);
-  expect(fresh).toContain("--model claude-opus-5");
+  expect(fresh).toContain("--model claude-opus-5 --effort low");
   expect(fresh).toContain(
     "--allowedTools Read,mcp__stelis__ReadCookbook,mcp__stelis__stelis_get_task,mcp__stelis__stelis_say,mcp__stelis__stelis_chat_history",
   );
@@ -56,15 +57,15 @@ test("the registered template applies chosen settings to fresh and reopened cook
   expect(session.getMessages).toHaveBeenCalledExactlyOnceWith({ withinMs: 5 * 60_000 });
   const reopened = await botCommand(bot, { ...session, sessions: ["run"] });
   expect(reopened).toContain("--resume run");
-  expect(reopened).toContain("--model claude-opus-5");
+  expect(reopened).toContain("--model claude-opus-5 --effort low");
   expect(reopened).toContain("Help with soup");
   const terminal = bot.reopenTerminal;
   if (typeof terminal !== "function") throw new Error("The template reopens no terminal.");
   const state = await resolveBotState(bot, session);
   expect(terminal({ ...session, prompt: "" }, state)).toBe(
-    "claude --model claude-opus-5 --resume run",
+    "claude --model claude-opus-5 --effort low --resume run",
   );
   expect(terminal({ ...session, sessions: ["first"], prompt: "" }, state)).toBe(
-    "claude --model claude-opus-5 --resume first",
+    "claude --model claude-opus-5 --effort low --resume first",
   );
 });

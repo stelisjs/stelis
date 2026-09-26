@@ -3,7 +3,7 @@
 A cookbook with the personalmagazine book design: a cover, contents, facing recipe
 pages, and a pantry drawer. Guesteau researches recipes and manages the cookbook through commands.
 On the first start with an empty event store, `seedData.ts` supplies the event that creates Guesteau as a dynamic bot.
-Use **Settings** in its conversation to change its name, avatar, model, tools, or prompts.
+Use **Settings** in its conversation to change its name, avatar, model, effort, tools, or prompts.
 Restarts restore the saved settings without creating another bot. There is no editor desk.
 
 ## Run
@@ -167,7 +167,7 @@ the saved cookbook before retrying a change.
 ### Create another cookbook bot
 
 Open chat and choose **New bot** beside the bot list. Name the bot, select the Claude
-template, and choose its model and allowed tools. Edit the new-session prompt, which starts
+template, and choose its model, effort and allowed tools. Edit the new-session prompt, which starts
 with short cookbook instructions. Sessions are reused within a five-minute window; check
 **New session per message** to always start a new session. Reopened sessions use the template's
 `{{pendingMessages}}` prompt. Keep `{{recentMessages}}` and
