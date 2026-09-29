@@ -26,10 +26,10 @@ let log: EventLog;
 let store: MemoryStore;
 const received = vi.fn();
 
-async function boot(maxFileSize = 8) {
+async function boot(maxFileSize = 8, uploadDir = "uploads") {
   board = new ChatBoard({ log });
   await board.start();
-  attachments = new AttachmentStore(dir, { dir: "uploads", maxFileSize, maxFiles: 2 });
+  attachments = new AttachmentStore(dir, { dir: uploadDir, maxFileSize, maxFiles: 2 });
   await attachments.sweep(board.all());
   chats = new ChatService({
     log,
@@ -77,6 +77,18 @@ const upload = (body: BodyInit, headers?: HeadersInit) =>
   fetch(`${base}/api/chats/${chatId}/messages`, { method: "POST", body, headers });
 const download = (id: string, chat = chatId) =>
   fetch(`${base}/api/chats/${chat}/attachments/${id}`);
+
+test("downloads files from the default hidden upload directory", async () => {
+  await server.close();
+  chats.stop();
+  board.stop();
+  await boot(8, ".stelis/uploads");
+  expect((await upload(form())).status).toBe(202);
+  const file = chats.messages(chatId)[0].attachments![0];
+  const response = await download(file.attachmentId);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe("hello");
+});
 
 test("JSON stays valid and attachment-only messages survive replay with identical bytes", async () => {
   expect(

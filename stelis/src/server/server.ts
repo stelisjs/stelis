@@ -781,6 +781,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.download(
       service.attachments.path(attachment.attachmentId),
       attachment.filename,
+      // The default store lives under .stelis; ownership and the UUID path are checked above.
+      { dotfiles: "allow" },
       (error) => {
         if (error)
           next(

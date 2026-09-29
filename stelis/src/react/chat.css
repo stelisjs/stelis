@@ -1312,3 +1312,51 @@
 .stelis-chat-attachment small {
   opacity: 0.7;
 }
+.stelis-chat-image-attachment {
+  width: 100%;
+  max-width: 100%;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: zoom-in;
+}
+.stelis-chat-image-attachment > img {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  max-height: 240px;
+  object-fit: contain;
+  border-radius: 0.25rem;
+}
+.stelis-chat-image-viewer {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: 16px;
+  background: #111827;
+  color: #fff;
+}
+.stelis-chat-image-viewer > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+.stelis-chat-image-viewer > header > [data-slot="dialog-title"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stelis-chat-image-viewer > img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+}

@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.js";
 import type { Attachment } from "../bots/attachment.js";
+import { ChatAttachment } from "./chat-attachment.js";
 import { ChatShadow } from "./chat-shadow.js";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog.js";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.js";
@@ -147,6 +148,8 @@ export interface ChatLabels extends PluginSettingsLabels {
   addToMessage: string;
   attachFiles: string;
   removeFile: string;
+  viewImage: string;
+  closeImage: string;
   bots: string;
   searchBots: string;
   noBots: string;
@@ -241,6 +244,8 @@ const defaultLabels: ChatLabels = {
   open: "open chat",
   unread: "unread",
   closeTerminal: "close terminal",
+  viewImage: "View image",
+  closeImage: "Close image",
   session: "Session",
   botSession: "Bot session",
   step: "step",
@@ -688,14 +693,13 @@ function BotChat({
   const live = (taskId: string) => runs.get(taskId)?.status === "running";
   const attachmentCards = (entry: ChatEntry) =>
     entry.attachments?.map((file) => (
-      <a
-        className="stelis-chat-attachment"
+      <ChatAttachment
         key={file.attachmentId}
-        href={`${client.url}/api/chats/${encodeURIComponent(chatId ?? "")}/attachments/${encodeURIComponent(file.attachmentId)}`}
-      >
-        <span>{file.filename}</span>
-        <small>{fileSize(file.size)}</small>
-      </a>
+        file={file}
+        url={`${client.url}/api/chats/${encodeURIComponent(chatId ?? "")}/attachments/${encodeURIComponent(file.attachmentId)}`}
+        size={fileSize(file.size)}
+        labels={labels}
+      />
     ));
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
   useEffect(() => {

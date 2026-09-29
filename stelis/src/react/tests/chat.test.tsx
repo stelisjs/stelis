@@ -516,8 +516,8 @@ test("dropped files can be removed and queued attachment cards link to downloads
   );
   const attachment = {
     attachmentId: "file",
-    filename: "draft.svg",
-    mediaType: "image/svg+xml",
+    filename: "draft.pdf",
+    mediaType: "application/pdf",
     size: 42,
   };
   const container = await render({
@@ -534,6 +534,7 @@ test("dropped files can be removed and queued attachment cards link to downloads
   const links = container.querySelectorAll<HTMLAnchorElement>(".stelis-chat-attachment");
   expect(links).toHaveLength(2);
   expect(links[0].href).toBe("http://stelis.test/api/chats/one/attachments/file");
+  expect(links[0].download).toBe("draft.pdf");
   expect(container.querySelector(".stelis-chat-queued .stelis-chat-attachment")).not.toBeNull();
   await act(async () => {
     const drop = new Event("drop", { bubbles: true, cancelable: true });
@@ -545,4 +546,80 @@ test("dropped files can be removed and queued attachment cards link to downloads
   expect(container.querySelector(".stelis-chat-pending-files")?.textContent).toContain("drop.txt");
   await click(container.querySelector('[aria-label="Remove file: drop.txt"]'));
   expect(container.querySelector(".stelis-chat-pending-files")).toBeNull();
+});
+
+test.each(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"])(
+  "%s attachments show previews and open a fullscreen viewer",
+  async (mediaType) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ waitingForMessage: false })),
+    );
+    const container = await render({
+      open: true,
+      chatId: "one",
+      entries: [
+        {
+          id: "image",
+          from: "user",
+          text: "",
+          attachments: [
+            {
+              attachmentId: "picture",
+              filename: "Photo",
+              mediaType,
+              size: 42,
+            },
+          ],
+        },
+      ],
+    });
+    await click(container.querySelector(".stelis-chat-bot-row"));
+    const thumbnail = container.querySelector<HTMLImageElement>(".stelis-chat-attachment img");
+    expect(thumbnail?.src).toBe("http://stelis.test/api/chats/one/attachments/picture");
+    expect(thumbnail?.alt).toBe("Photo");
+    const trigger = container.querySelector("button.stelis-chat-attachment");
+    await click(trigger);
+    const viewer = container.querySelector(".stelis-chat-image-viewer");
+    expect(viewer?.getAttribute("role")).toBe("dialog");
+    expect(viewer?.querySelector("img")?.src).toBe(thumbnail?.src);
+    await click(viewer!.querySelector('[aria-label="Close image"]'));
+    expect(container.querySelector(".stelis-chat-image-viewer")).toBeNull();
+    await click(trigger);
+    await press(container.querySelector(".stelis-chat-image-viewer"), "Escape");
+    expect(container.querySelector(".stelis-chat-image-viewer")).toBeNull();
+  },
+);
+
+test("an image that cannot load falls back to a download", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ waitingForMessage: false })),
+  );
+  const container = await render({
+    open: true,
+    chatId: "one",
+    entries: [
+      {
+        id: "image",
+        from: "user",
+        text: "",
+        attachments: [
+          {
+            attachmentId: "picture",
+            filename: "Photo.heic",
+            mediaType: "image/heic",
+            size: 42,
+          },
+        ],
+      },
+    ],
+  });
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  await act(async () => {
+    container.querySelector(".stelis-chat-attachment img")!.dispatchEvent(new Event("error"));
+  });
+  const link = container.querySelector<HTMLAnchorElement>("a.stelis-chat-attachment");
+  expect(link?.download).toBe("Photo.heic");
+  expect(link?.href).toBe("http://stelis.test/api/chats/one/attachments/picture");
 });
