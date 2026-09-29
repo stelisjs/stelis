@@ -2,6 +2,7 @@
 // the `stelis` CLI the host puts on their PATH, the queue, a stop, a tool, and
 // what a restart rebuilds.
 
+import { uuidv7 } from "uuidv7";
 import { mkdtemp, rm, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -440,14 +441,15 @@ test("a real bot reads uploaded bytes from prompts, context and MCP, including q
   expect(next.reopened).toBe(true);
   await expect.poll(async () => (await chat(chatId)).status).toBe("idle");
   const original = (await messages(chatId))[0].attachments![0];
-  await writeFile(join(uploadsDir, "orphan.tmp"), "orphan");
+  const orphan = uuidv7();
+  await writeFile(join(uploadsDir, orphan), "orphan");
   await stopCli(server!);
   server = undefined;
   await startBots();
   expect((await messages(chatId))[0].attachments![0]).toEqual(original);
   const download = await fetch(url(`/api/chats/${chatId}/attachments/${original.attachmentId}`));
   expect(await download.text()).toBe("first bytes");
-  expect(await readdir(uploadsDir)).not.toContain("orphan.tmp");
+  expect(await readdir(uploadsDir)).not.toContain(orphan);
 });
 
 test.each(["wait", "cli-wait"])(

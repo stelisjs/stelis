@@ -48,7 +48,7 @@ export interface RunningStelis {
   stop(): Promise<void>;
 }
 
-export async function start(cwd = process.cwd()): Promise<RunningStelis> {
+export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<RunningStelis> {
   const { config, events: projectEvents, commands } = await loadConfigOrExplain(cwd);
 
   const pool = new Pool({ connectionString: config.db });
@@ -163,7 +163,9 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
       warn,
     });
 
+    const attachments = new AttachmentStore(cwd, config.uploads);
     const workflowRouter = new WorkflowRouter({
+      attachments,
       log,
       workflows: config.workflows,
       handlers: config.handlers,
@@ -184,10 +186,9 @@ export async function start(cwd = process.cwd()): Promise<RunningStelis> {
     started.push(() => botRegistry.stop());
     const hasBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
     const chatBoard = new ChatBoard({ log, warn });
-    await chatBoard.start();
+    await chatBoard.start(signal);
     started.push(() => chatBoard.stop());
 
-    const attachments = new AttachmentStore(cwd, config.uploads);
     await attachments.sweep(chatBoard.all());
 
     // Each message to an idle chat is a whole run recorded from here: the

@@ -1,3 +1,7 @@
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AttachmentStore } from "stelisjs";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { Routes } from "@discordjs/core";
@@ -18,6 +22,7 @@ import { testLog } from "stelisjs/testing";
 import { PluginSettings } from "../../../stelis/src/config/plugin-settings.js";
 import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
 import { createDiscordPlugin, FetchMessages, MessageReceived } from "../config.js";
+import { remote } from "./helpers.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -94,6 +99,7 @@ async function messageServer(closeCode?: number, sendReady = true) {
 async function system(
   plugin = createDiscordPlugin({ token: "test-token" }),
   store = new MemoryStore(),
+  attachments?: AttachmentStore,
 ) {
   const log = new EventLog({
     store,
@@ -102,6 +108,7 @@ async function system(
   });
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const router = new WorkflowRouter({
+    attachments,
     log,
     workflows: plugin.workflows,
     handlers: plugin.handlers,
@@ -383,4 +390,40 @@ test("missing credentials warns without connecting and leaves commands available
   await router.stop();
   expect(plugin.commands.SendMessage).toBeDefined();
   expect(request).not.toHaveBeenCalled();
+});
+
+test("live and fetched attachment messages share one download and failed imports move on", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "discord-live-files-"));
+  cleanups.push(() => rm(dir, { recursive: true, force: true }));
+  const attachments = new AttachmentStore(dir, { dir: "uploads" });
+  const connection = await messageServer();
+  const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response("bytes"));
+  vi.stubGlobal("fetch", fetchMock);
+  const { plugin, context, received, warn } = await system(undefined, undefined, attachments);
+  await connection.ready();
+  const file = remote();
+  const withFiles = { ...message("100"), content: "", attachments: [file] };
+  connection.dispatch("MESSAGE_CREATE", withFiles);
+  await vi.waitFor(async () => expect(await received()).toHaveLength(1));
+  fetchMock.mockResolvedValueOnce(
+    Response.json([withFiles, { ...message("101"), attachments: [file] }]),
+  );
+  const fetched = await plugin.workflows[0].handler(
+    testLog()(FetchMessages.create({ channelId: "42" })),
+    context,
+  );
+  expect(fetched).toMatchObject({ received: 1, fetched: 2, failedMessageIds: [] });
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  for (const event of await received()) {
+    const attachment = (event.payload as any).attachments[0];
+    expect(await readFile(attachments.path(attachment.attachmentId), "utf8")).toBe("bytes");
+  }
+  connection.dispatch("MESSAGE_CREATE", {
+    ...message("102"),
+    attachments: [{ ...file, url: "https://evil.com" }],
+  });
+  connection.dispatch("MESSAGE_CREATE", message("103"));
+  await vi.waitFor(async () => expect(await received()).toHaveLength(3));
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("attachment import failed"));
+  expect(await readdir(attachments.dir)).toHaveLength(2);
 });

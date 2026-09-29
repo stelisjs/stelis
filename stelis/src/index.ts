@@ -236,3 +236,5 @@ export type { BotChatMessage } from "./bots/bot.js";
 
 export { AttachmentStore } from "./bots/attachment-store.js";
 export type { UploadOptions } from "./bots/attachment-store.js";
+
+export type { AttachmentWriter, AttachmentSource } from "./bots/attachment-store.js";

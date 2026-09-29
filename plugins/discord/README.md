@@ -99,11 +99,13 @@ send even if `MessageReceived` already exists for that ID, and a sent event does
 prevent a receipt. Neither operation waits for the other's append.
 
 Both receiving workflows send `discord.ImportMessage`, whose payload has the same
-fields as `MessageReceived`. Its handler checks received IDs and returns
+text fields as `MessageReceived`, plus `remoteAttachments` with Discord IDs and signed URLs.
+Its handler checks received IDs before downloading and returns
 `{ received: true }` after appending a new receipt, or `{ received: false }` for a
 duplicate. The router runs these commands one at a time, so live delivery and history
 share the same duplicate check. Import commands remain in the log even when the
-handler skips a duplicate. Each receipt is caused by its import command, which is
+handler skips a duplicate. Signed URLs appear only in import commands, never in receipts or
+diagnostics. Each receipt is caused by its import command, which is
 caused by the listener's startup event or the fetch command.
 
 A message UI should key rows by `messageId` across both event types. Keep the first
@@ -131,3 +133,41 @@ receive the shutdown signal and have a 30-second timeout. Automatic retries for 
 errors, timeouts, and HTTP 5xx responses are disabled. If Discord accepts a send but the
 connection or local append fails, inspect the channel before retrying because a second
 send can create another message.
+
+### Received attachments
+
+Live messages and `FetchMessages` download Discord attachments into `uploads.dir` before
+recording `MessageReceived`. Its optional `attachments` array uses the portable Stelis
+schema: UUIDv7 `attachmentId`, sanitized `filename`, `mediaType`, and measured byte `size`.
+The schema is exported as `attachmentSchema` from `stelisjs/events`. Missing content types
+become `application/octet-stream`.
+
+Message triggers forward valid attachments automatically, including saved channel triggers
+and messages containing only files. Bots receive local paths through their usual message,
+history and wait APIs. Chat downloads remain available after restart. Message Content
+Intent gates attachment availability as well as text, as described in the
+[Discord message reference](https://docs.discord.com/developers/resources/message#attachment-object).
+
+HTTP uploads and Discord imports share `uploads.dir`, `maxFileSize` and `maxFiles`.
+Relative directories resolve against the project root. Imports download files sequentially
+with a 30-second request timeout and a 120-second total budget. Only HTTPS URLs on
+`cdn.discordapp.com` matching the channel and attachment IDs are accepted. Redirects are
+refused and the bot token is never sent to the CDN. Expired or rejected signed URLs get
+one authenticated message refresh. Transient network errors, HTTP 429 and 5xx get one
+retry per file within the budget, respecting `Retry-After`.
+
+A terminal attachment failure removes the whole batch and records
+`discord.MessageImportFailed` with message and channel IDs, the attachment ID when known,
+and a reason code. It returns `{ received: false, failed: true }`. The listener warns and
+continues; `FetchMessages` includes `failedMessageIds` beside its counts. Fetch those IDs
+again later to retry. Shutdown cancels downloads without recording a failure. A committed
+receipt suppresses duplicates after restart without another download.
+
+Back up both Postgres and the upload directory. Every imported message can store files,
+including bot-authored messages and fetched history. Files that no chat message references
+are reclaimed at the next startup, after chat replay succeeds. The sweep removes only
+unreferenced regular files named as attachment UUIDs; other names, directories and symlinks
+are left alone. Size the directory for imports that accumulate between restarts.
+
+Sending files to Discord, importing edits or deletions, downloading links or embed previews,
+and inline previews are not supported.

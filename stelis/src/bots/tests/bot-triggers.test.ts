@@ -27,6 +27,10 @@ const RecipeAdded = event(
   "RecipeAdded",
   z.object({ title: z.string(), tags: z.array(z.string()) }),
 );
+const FilesReceived = event(
+  "FilesReceived",
+  z.object({ content: z.string(), attachments: z.unknown().optional() }),
+);
 const AddRecipe = command("AddRecipe", z.object({ title: z.string() }));
 const template = defineDynamicBotTemplate({ name: "plain", configurable: {}, newSession: "true" });
 
@@ -70,7 +74,7 @@ beforeEach(async () => {
   warn = vi.fn();
   log = new EventLog({
     store: new MemoryStore(),
-    registry: buildEventRegistry({ ...stelisEvents, RecipeAdded }),
+    registry: buildEventRegistry({ ...stelisEvents, RecipeAdded, FilesReceived }),
     commands: buildCommandRegistry({ AddRecipe }),
   });
   appended = [];
@@ -309,4 +313,77 @@ test("a delivery failure is warned about and does not stop later triggers", asyn
   await log.append(RecipeAdded.create({ title: "Stew", tags: [] }), { origin: "api" });
   await until(() => received().length === 1);
   expect((received()[0] as ChatMessage).content).toBe("Stew");
+});
+
+test("message triggers forward validated attachments and warn on invalid values", async () => {
+  const chats = { receiveForBot: vi.fn().mockResolvedValue({}) };
+  triggers.stop();
+  triggers = new BotTriggers({
+    log,
+    warn,
+    chats,
+    bots: {
+      triggers: () => [
+        {
+          botId: "reader",
+          triggers: [{ kind: "event", type: FilesReceived.name, message: "{{payload.content}}" }],
+        },
+      ],
+    },
+  });
+  triggers.start();
+  const attachments = [
+    {
+      attachmentId: "01991234-1234-7000-8000-000000000001",
+      filename: "file",
+      mediaType: "text/plain",
+      size: 5,
+    },
+  ];
+  const [event] = await log.append(FilesReceived.create({ content: "", attachments }), {
+    origin: "test",
+  });
+  await vi.waitFor(() =>
+    expect(chats.receiveForBot).toHaveBeenCalledWith("reader", "", event!.id, attachments),
+  );
+  await log.append(
+    FilesReceived.create({ content: "text", attachments: [{ path: "/untrusted" }] }),
+    { origin: "test" },
+  );
+  await vi.waitFor(() => expect(chats.receiveForBot).toHaveBeenCalledTimes(2));
+  expect(chats.receiveForBot.mock.calls[1][1]).toBe("text");
+  expect(chats.receiveForBot.mock.calls[1][3]).toBeUndefined();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("invalid attachments"));
+});
+
+test("command triggers ignore attachments", async () => {
+  triggers.stop();
+  const chats = { receiveForBot: vi.fn() };
+  triggers = new BotTriggers({
+    log,
+    warn,
+    chats,
+    bots: {
+      triggers: () => [
+        {
+          botId: "reader",
+          triggers: [
+            {
+              kind: "event",
+              type: FilesReceived.name,
+              send: { type: AddRecipe.name, payload: { title: "{{payload.content}}" } },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  triggers.start();
+  await log.append(FilesReceived.create({ content: "title", attachments: "invalid" }), {
+    origin: "test",
+  });
+  await vi.waitFor(() => expect(commands()).toHaveLength(1));
+  expect(commands()[0].payload).toEqual({ title: "title" });
+  expect(chats.receiveForBot).not.toHaveBeenCalled();
+  expect(warn).not.toHaveBeenCalled();
 });

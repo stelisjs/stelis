@@ -3,7 +3,8 @@ import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import type { IncomingMessage } from "node:http";
 import { pipeline } from "node:stream/promises";
-import type { Readable } from "node:stream";
+import { Transform, type Readable } from "node:stream";
+import { attachmentSchema } from "./attachment.js";
 import { Busboy } from "@fastify/busboy";
 import { uuidv7 } from "uuidv7";
 import { HttpError } from "../tasks/errors.js";
@@ -26,6 +27,26 @@ function uploadError(status: number, message: string): HttpError {
   return new HttpError(status, "invalid_upload", message);
 }
 
+function isAttachmentId(name: string): boolean {
+  return attachmentSchema.shape.attachmentId.safeParse(name).success;
+}
+
+// Sources are opened one at a time, after validating the batch count.
+export interface AttachmentSource {
+  filename?: string;
+  mediaType?: string;
+  open(signal?: AbortSignal): Promise<Readable>;
+  // Called after a failed attempt has been removed, before reopening the source.
+  retry?(error: unknown): Promise<boolean>;
+}
+
+export interface AttachmentWriter {
+  readonly maxFileSize: number;
+  readonly maxFiles: number;
+  write(sources: readonly AttachmentSource[], signal?: AbortSignal): Promise<Attachment[]>;
+  remove(attachments: readonly Attachment[]): Promise<void>;
+}
+
 export class AttachmentStore {
   readonly dir: string;
   readonly maxFileSize: number;
@@ -38,7 +59,7 @@ export class AttachmentStore {
   }
 
   path(attachmentId: string): string {
-    if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(attachmentId)) {
+    if (!isAttachmentId(attachmentId)) {
       throw new HttpError(404, "unknown_attachment", "Unknown attachment.");
     }
     return join(this.dir, attachmentId);
@@ -71,9 +92,87 @@ export class AttachmentStore {
     const entries = await readdir(this.dir, { withFileTypes: true });
     await Promise.all(
       entries
-        .filter((entry) => !entry.isDirectory() && !referenced.has(entry.name))
+        .filter(
+          (entry) => entry.isFile() && !referenced.has(entry.name) && isAttachmentId(entry.name),
+        )
         .map((entry) => rm(join(this.dir, entry.name), { force: true })),
     );
+  }
+
+  async write(sources: readonly AttachmentSource[], signal?: AbortSignal): Promise<Attachment[]> {
+    if (sources.length > this.maxFiles)
+      throw uploadError(413, `At most ${this.maxFiles} files are allowed.`);
+    await mkdir(this.dir, { recursive: true });
+    const attachments: Attachment[] = [];
+    try {
+      for (const source of sources) {
+        signal?.throwIfAborted();
+        for (;;) {
+          try {
+            attachments.push(await this.#stage(source, signal));
+            break;
+          } catch (error) {
+            signal?.throwIfAborted();
+            if (!(await source.retry?.(error))) throw error;
+          }
+        }
+      }
+      await this.#finalize(attachments, signal);
+      return attachments;
+    } catch (error) {
+      await this.remove(attachments);
+      throw error;
+    } finally {
+      await this.#removeStaged(attachments);
+    }
+  }
+
+  async #finalize(attachments: readonly Attachment[], signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    await Promise.all(
+      attachments.map(({ attachmentId }) =>
+        rename(this.#temp(attachmentId), this.path(attachmentId)),
+      ),
+    );
+    signal?.throwIfAborted();
+  }
+
+  async #removeStaged(attachments: readonly Attachment[]): Promise<void> {
+    await Promise.all(
+      attachments.map(({ attachmentId }) => rm(this.#temp(attachmentId), { force: true })),
+    );
+  }
+
+  async #stage(source: AttachmentSource, signal?: AbortSignal): Promise<Attachment> {
+    const attachment = {
+      attachmentId: uuidv7(),
+      filename: sanitizeFilename(source.filename),
+      mediaType: sanitizeMediaType(source.mediaType ?? ""),
+      size: 0,
+    };
+    const temp = this.#temp(attachment.attachmentId);
+    try {
+      const stream = await source.open(signal);
+      const maxFileSize = this.maxFileSize;
+      const counter = new Transform({
+        transform(chunk, _encoding, callback) {
+          attachment.size += chunk.length;
+          callback(
+            attachment.size > maxFileSize
+              ? uploadError(413, `Files must be at most ${maxFileSize} bytes.`)
+              : null,
+            chunk,
+          );
+        },
+      });
+      await pipeline(stream, counter, createWriteStream(temp, { flags: "wx", mode: 0o600 }), {
+        signal,
+      });
+      return attachment;
+    } catch (error) {
+      await rm(temp, { force: true });
+      throw error;
+    }
   }
 
   async receive(request: IncomingMessage): Promise<{ content: string; attachments: Attachment[] }> {
@@ -95,8 +194,8 @@ export class AttachmentStore {
       throw uploadError(400, "Invalid multipart body.");
     }
     await mkdir(this.dir, { recursive: true });
-    const attachments: Attachment[] = [];
-    const writes: Promise<void>[] = [];
+    let attachments: Attachment[] = [];
+    const writes: Promise<Attachment>[] = [];
     const streams = new Set<Readable>();
     let content = "";
     let failure: Error | undefined;
@@ -114,33 +213,21 @@ export class AttachmentStore {
     parser.on("partsLimit", () => reject("Too many multipart parts."));
     parser.on("file", (_name, file, filename, _encoding, mimeType) => {
       streams.add(file);
+      file.on("error", () => {});
       file.once("close", () => streams.delete(file));
-      const attachmentId = uuidv7();
       file.on("limit", () => reject(`Files must be at most ${this.maxFileSize} bytes.`));
-      const attachment = {
-        attachmentId,
-        filename: sanitizeFilename(filename),
-        mediaType: sanitizeMediaType(mimeType),
-        size: 0,
-      };
-      attachments.push(attachment);
-      writes.push(
-        pipeline(file, createWriteStream(this.#temp(attachmentId), { flags: "wx", mode: 0o600 }))
-          .then(() => {
-            attachment.size = file.bytesRead;
-          })
-          .catch((error: Error) => {
-            failure ??= error;
-            parser.destroy(error);
-          }),
-      );
+      const write = this.#stage({ filename, mediaType: mimeType, open: async () => file });
+      write.catch((error: Error) => {
+        failure ??= error;
+        parser.destroy(error);
+      });
+      writes.push(write);
     });
     parser.on("error", (error: Error) => {
       request.unpipe(parser);
       for (const stream of streams) stream.destroy(error);
-      // Do not let Node drain an unfinished body after the error response.
-      // Complete requests can still receive a normal HTTP error.
-      if (!request.complete) request.destroy();
+      // The HTTP error handler flushes the response before closing an unfinished request.
+      request.pause();
     });
     const onClose = () => {
       if (!request.complete) parser.destroy(uploadError(400, "Upload interrupted."));
@@ -155,12 +242,12 @@ export class AttachmentStore {
       }).catch((error: Error) => {
         failure ??= uploadError(400, error.message);
       });
-      await Promise.all(writes);
+      attachments = (await Promise.allSettled(writes)).flatMap((write) =>
+        write.status === "fulfilled" ? [write.value] : [],
+      );
       if (failure) throw failure;
       if (attachments.length === 0) throw uploadError(400, "Attach at least one file.");
-      for (const { attachmentId } of attachments) {
-        await rename(this.#temp(attachmentId), this.path(attachmentId));
-      }
+      await this.#finalize(attachments);
       return { content, attachments };
     } catch (error) {
       await this.remove(attachments);
@@ -168,9 +255,7 @@ export class AttachmentStore {
     } finally {
       request.removeListener("close", onClose);
       request.unpipe(parser);
-      await Promise.all(
-        attachments.map(({ attachmentId }) => rm(this.#temp(attachmentId), { force: true })),
-      );
+      await this.#removeStaged(attachments);
     }
   }
 

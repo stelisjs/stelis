@@ -1001,6 +1001,10 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     if (httpError.status >= 500) {
       warn(`${req.method} ${req.path} failed: ${reason(err)}`);
     }
+    if (httpError.code === "invalid_upload" && !req.complete) {
+      res.setHeader("Connection", "close");
+      res.once("finish", () => req.destroy());
+    }
     sendError(res, httpError);
   });
 

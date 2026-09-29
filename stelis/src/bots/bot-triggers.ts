@@ -1,3 +1,4 @@
+import { attachmentSchema, type Attachment } from "./attachment.js";
 import { reason } from "../client/http.js";
 import type { Envelope, EventKind } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
@@ -9,8 +10,15 @@ interface BotTriggerSource {
 }
 
 interface BotTriggerChats {
-  receiveForBot(botId: string, content: string, causationId?: string): Promise<unknown>;
+  receiveForBot(
+    botId: string,
+    content: string,
+    causationId?: string,
+    attachments?: Attachment[],
+  ): Promise<unknown>;
 }
+
+const attachmentsSchema = attachmentSchema.array();
 
 // Live entries only: nothing in history starts a session.
 export class BotTriggers {
@@ -67,6 +75,7 @@ export class BotTriggers {
             botId,
             renderTriggerMessage(trigger.message ?? "", event),
             event.id,
+            this.#attachments(botId, event),
           );
         }
       } catch (error) {
@@ -75,6 +84,17 @@ export class BotTriggers {
         );
       }
     }
+  }
+
+  #attachments(botId: string, event: Envelope): Attachment[] | undefined {
+    const value = readPath(event.payload, "attachments");
+    if (value === MISSING) return undefined;
+    const parsed = attachmentsSchema.safeParse(value);
+    if (parsed.success) return parsed.data;
+    this.#warn(
+      `Bot "${botId}" trigger on ${event.kind} "${event.type}" has invalid attachments; delivering text only.`,
+    );
+    return undefined;
   }
 }
 

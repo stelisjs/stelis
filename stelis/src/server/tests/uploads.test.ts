@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { uuidv7 } from "uuidv7";
+import { mkdtemp, mkdir, symlink, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
@@ -91,27 +92,29 @@ test("JSON stays valid and attachment-only messages survive replay with identica
   expect(received.mock.calls.at(-1)?.[0]).toEqual(message);
   expect(JSON.stringify(store.committed)).not.toContain(dir);
   expect(await readFile(attachments.forBot(message).attachments![0].path, "utf8")).toBe("hello");
-  await writeFile(join(attachments.dir, "orphan.tmp"), "orphan");
+  const orphanId = uuidv7();
+  const directoryId = uuidv7();
+  const symlinkId = uuidv7();
+  await writeFile(join(attachments.dir, orphanId), "orphan");
+  await writeFile(join(attachments.dir, "unrelated.txt"), "keep");
+  await mkdir(join(attachments.dir, directoryId));
+  await symlink(join(attachments.dir, "unrelated.txt"), join(attachments.dir, symlinkId));
   await server.close();
   chats.stop();
   board.stop();
   await boot();
   expect(chats.messages(chatId).at(-1)).toEqual(message);
   expect(await (await download(file.attachmentId)).text()).toBe("hello");
-  expect(await readdir(attachments.dir)).toEqual([file.attachmentId]);
+  expect((await readdir(attachments.dir)).sort()).toEqual(
+    [file.attachmentId, directoryId, symlinkId, "unrelated.txt"].sort(),
+  );
 });
 
 test.each([
   ["too large", () => form(["big"], "123456789")],
   ["too many", () => form(["one", "two", "three"])],
 ])("refuses %s and cleans every file", async (_label, body) => {
-  try {
-    expect((await upload(body())).status).toBe(413);
-  } catch (error) {
-    expect(["UND_ERR_SOCKET", "ECONNRESET"]).toContain(
-      (error as { cause?: { code?: string } }).cause?.code,
-    );
-  }
+  expect((await upload(body())).status).toBe(413);
   await vi.waitFor(async () => expect(await readdir(attachments.dir)).toEqual([]));
   expect(await readdir(attachments.dir)).toEqual([]);
   expect(chats.messages(chatId)).toEqual([]);
@@ -254,7 +257,7 @@ test.each([
   });
   try {
     req.write(body);
-    await vi.waitFor(() => expect([413, "ECONNRESET"]).toContain(result));
+    await vi.waitFor(() => expect(result).toBe(413));
     expect(req.writableEnded).toBe(false);
     await vi.waitFor(async () => expect(await readdir(attachments.dir)).toEqual([]));
     expect(chats.messages(chatId)).toEqual([]);

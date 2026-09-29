@@ -102,6 +102,7 @@ export interface WorkflowRouterOptions {
   log: EventLog;
   workflows: readonly WorkflowDef[];
   handlers?: readonly HandlerDef[];
+  attachments?: HandlerContext["attachments"];
   // The PTY host under `stelis start`; tests script outcomes instead.
   executor: StepExecutor;
   // `config.tasks`: the registry each handler's `tasks` is bound from.
@@ -117,6 +118,7 @@ export interface WorkflowRouterOptions {
  */
 export class WorkflowRouter {
   readonly #log: EventLog;
+  readonly #attachments: HandlerContext["attachments"];
   readonly #workflows: readonly WorkflowDef[];
   readonly #scheduler: WorkflowScheduler;
   readonly #scheduled = new Map<string, WorkflowDef>();
@@ -156,6 +158,7 @@ export class WorkflowRouter {
 
   constructor(options: WorkflowRouterOptions) {
     this.#log = options.log;
+    this.#attachments = options.attachments;
     this.#executor = options.executor;
     this.#tasks = options.tasks ?? {};
     this.#warn = options.warn ?? noop;
@@ -653,6 +656,7 @@ export class WorkflowRouter {
 
   #base(metadata: DispatchMetadata, live: Live): HandlerContext {
     return {
+      attachments: this.#attachments,
       fold: this.#fold,
       emit: this.#emitter(metadata, live),
       send: (async (command: PendingCommand, options?: { await?: boolean }) => {

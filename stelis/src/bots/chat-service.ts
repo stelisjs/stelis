@@ -230,11 +230,12 @@ export class ChatService {
     botId: string,
     content: string,
     causationId?: string,
+    attachments?: Attachment[],
   ): Promise<{ chatId: string; messageId: string }> {
     const bot = this.#bot(botId);
     if (bot === undefined) throw new UnknownBot(botId);
     const chat = this.#board.forBot(botId).at(-1) ?? (await this.#openChat(bot, causationId));
-    const { messageId } = await this.receive(chat.chatId, content, causationId);
+    const { messageId } = await this.receive(chat.chatId, content, causationId, attachments);
     return { chatId: chat.chatId, messageId };
   }
 

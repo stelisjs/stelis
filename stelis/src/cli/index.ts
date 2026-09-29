@@ -37,8 +37,9 @@ program
   .command("start")
   .description("run the composed server: event log, workflows, tasks, HTTP API")
   .action(async () => {
-    const shutdown = onSignal();
-    const running = await start();
+    const controller = new AbortController();
+    const shutdown = onSignal(controller);
+    const running = await start(process.cwd(), controller.signal);
     await shutdown(running.stop);
   });
 
@@ -195,7 +196,7 @@ for (const kind of ["success", "fail"] as const) {
  * starting up. A second signal means the first shutdown is not finishing, so it
  * stops waiting and exits.
  */
-function onSignal(): (stop: () => Promise<void>) => Promise<void> {
+function onSignal(controller: AbortController): (stop: () => Promise<void>) => Promise<void> {
   let requested = false;
   let onRequest: (() => void) | undefined;
 
@@ -206,6 +207,7 @@ function onSignal(): (stop: () => Promise<void>) => Promise<void> {
         process.exit(1);
       }
       requested = true;
+      controller.abort();
       console.log("\nShutting down…");
       onRequest?.();
     });

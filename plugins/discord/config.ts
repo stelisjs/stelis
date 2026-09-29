@@ -4,7 +4,7 @@ import { ChatMessageSent, definePlugin } from "stelisjs";
 import * as events from "./events.js";
 import * as commands from "./commands.js";
 import type { DiscordOptions } from "./options.js";
-import { importMessage } from "./handlers/importMessage.js";
+import { createImportMessageHandler } from "./handlers/importMessage.js";
 import { createSendMessageHandler } from "./handlers/sendMessage.js";
 import { createFetchMessagesWorkflow } from "./workflows/fetchMessages.js";
 import { createMessageListenerWorkflow } from "./workflows/listenForMessages.js";
@@ -59,7 +59,7 @@ export function createDiscordPlugin(options: DiscordOptions = {}) {
         },
       },
     ],
-    handlers: [createSendMessageHandler(api, options), importMessage],
+    handlers: [createSendMessageHandler(api, options), createImportMessageHandler(api, options)],
     workflows: [
       createFetchMessagesWorkflow(api, options),
       createMessageListenerWorkflow(api, options),

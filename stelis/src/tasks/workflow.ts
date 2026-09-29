@@ -1,3 +1,4 @@
+import type { AttachmentWriter } from "../bots/attachment-store.js";
 // `defineWorkflow`: steps as plain awaits rather than a state machine. Each
 // `execute` in the handler is a Run of the reserved `stelis.workflow.step` task.
 
@@ -203,6 +204,7 @@ export function handlerOrigin(trigger: string): string {
 }
 
 export interface HandlerContext<Tasks extends Record<string, TaskDef> = Record<string, TaskDef>> {
+  attachments?: AttachmentWriter;
   fold: Fold;
   emit: WorkflowEmit;
   // Sends through the local router with the caller's lineage and shutdown signal.

@@ -24,6 +24,10 @@ export function createMessageListenerWorkflow(api: API, options: DiscordOptions)
         if (outcome.status !== "done") {
           throw new Error(outcome.reason ?? `Discord message import ${outcome.status}.`);
         }
+        if (outcome.result?.failed === true)
+          console.warn(
+            `Discord message ${message.messageId} attachment import failed; fetch it again to retry.`,
+          );
       });
     },
   });

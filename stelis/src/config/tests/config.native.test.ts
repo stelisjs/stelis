@@ -53,6 +53,7 @@ describe("loadConfig under native Node", () => {
       db: "postgres://localhost/stelis",
       events: [
         "MessageReceived",
+        "discord.MessageImportFailed",
         "discord.MessageReceived",
         "discord.MessageSent",
         "discord.SettingsChanged",

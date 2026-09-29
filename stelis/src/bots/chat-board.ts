@@ -141,8 +141,10 @@ export class ChatBoard {
     }
 
     for await (const event of this.#log.read({ types: [...CHAT_EVENT_TYPES] })) {
+      controller.signal.throwIfAborted();
       this.#apply(event);
     }
+    controller.signal.throwIfAborted();
     this.#live = true;
 
     void this.#follow(controller.signal).catch((err: unknown) => {

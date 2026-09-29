@@ -1,7 +1,7 @@
 import { defineHandler } from "stelisjs";
 import type { API } from "@discordjs/core";
 import { authenticate, type DiscordOptions } from "../options.js";
-import { discordMessage, toPayload } from "../schemas.js";
+import { discordMessage, toTextPayload } from "../schemas.js";
 import { SendMessage } from "../commands.js";
 import { MessageSent } from "../events.js";
 
@@ -19,7 +19,7 @@ export function createSendMessageHandler(api: API, options: DiscordOptions) {
         },
         { signal },
       );
-      const message = toPayload(discordMessage.parse(response));
+      const message = toTextPayload(discordMessage.parse(response));
       await emit(MessageSent.create(message));
       return message;
     },

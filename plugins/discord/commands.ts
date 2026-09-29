@@ -1,8 +1,8 @@
 import { command } from "stelisjs/events";
 import { z } from "zod";
-import { messagePayload, snowflake } from "./schemas.js";
+import { importPayload, snowflake } from "./schemas.js";
 
-export const ImportMessage = command("discord.ImportMessage", messagePayload);
+export const ImportMessage = command("discord.ImportMessage", importPayload);
 
 export const SendMessage = command(
   "discord.SendMessage",

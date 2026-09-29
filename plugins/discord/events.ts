@@ -1,8 +1,27 @@
 import { z } from "zod";
 import { event } from "stelisjs/events";
-import { messagePayload } from "./schemas.js";
+import { messagePayload, receivedPayload, snowflake } from "./schemas.js";
 
-export const MessageReceived = event("discord.MessageReceived", messagePayload);
+export const MessageReceived = event("discord.MessageReceived", receivedPayload);
+export const MessageImportFailed = event(
+  "discord.MessageImportFailed",
+  z.object({
+    messageId: snowflake,
+    channelId: snowflake,
+    attachmentId: snowflake.optional(),
+    reason: z.enum([
+      "too_many_files",
+      "file_too_large",
+      "invalid_url",
+      "missing_file",
+      "refresh_failed",
+      "redirect",
+      "download_failed",
+      "timeout",
+      "storage_failed",
+    ]),
+  }),
+);
 export const MessageSent = event("discord.MessageSent", messagePayload);
 
 export const SettingsChanged = event(
