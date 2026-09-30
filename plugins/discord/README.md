@@ -82,8 +82,8 @@ Both events contain `messageId`, `channelId`, `authorId`, `authorIsBot`, `conten
 and `timestamp`. Browser projections can import their definitions from
 `stelisjs/plugins/discord/events`.
 
-The plugin declares two bot trigger templates, offered under **Add from template…** in
-the dynamic bot editor. **Discord message in a channel** reacts to
+The plugin declares two bot trigger templates, offered under **Add trigger** → **From
+templates** in the dynamic bot editor. **Discord message in a channel** reacts to
 `discord.MessageReceived` where `authorIsBot` is `false` and `channelId` is a channel the
 user selects, and sends the message content to the bot. **Send bot replies
 to a Discord channel** reacts to the bot's own `stelis.ChatMessageSent` (`from: "self"`) and dispatches

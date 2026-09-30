@@ -5,7 +5,7 @@ import { ChatFieldOptions, fieldOptionsLabels } from "../chat-field-options.js";
 import { ChatBotTriggers } from "../chat-bot-triggers.js";
 import { StelisProvider } from "../provider.js";
 import { ChatShadow } from "../chat-shadow.js";
-import { chatRoot } from "./chat-test-root.js";
+import { chatRoot, menuAction } from "./chat-test-root.js";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type, type Mounted } from "../../../test/helpers/react.js";
 import type { ChatLabels } from "../chat.js";
@@ -22,9 +22,13 @@ const labels = {
   loading: "Loading…",
   noMatches: "No bots found.",
   triggerFilterValue: "Filter value",
-  removeTrigger: "Remove trigger",
   triggerCommand: "Command",
   optionalBotSetting: "optional",
+  editTrigger: "Edit",
+  deleteTrigger: "Delete",
+  invalidTrigger: "Each trigger needs a type and an action.",
+  invalidTriggerFilter: "Each filter needs a field and a value.",
+  invalidTriggerCommand: "Each required command field needs a value.",
 } as ChatLabels;
 const source = { plugin: "discord", source: "channels", label: "Channel" };
 const general = { value: "10", label: "First server / #general" };
@@ -168,10 +172,13 @@ async function renderEditor(initial: BotTrigger[], reset = initial) {
   return change;
 }
 
+const edit = (index = 0) =>
+  menuAction(chatRoot().querySelectorAll(".stelis-chat-trigger")[index]!, "Edit");
+
 test.each([
   ["incoming", incoming(""), (trigger: BotTrigger) => trigger.where?.channelId],
   ["outgoing", outgoing(""), (trigger: BotTrigger) => trigger.send?.payload.channelId],
-])("trigger editor offers the picker for %s channel fields", async (_, trigger, saved) => {
+])("trigger sentences offer the picker for %s channel fields", async (_, trigger, saved) => {
   mockApi();
   const change = await renderEditor([trigger]);
   await choose("general", general.label);
@@ -181,6 +188,7 @@ test.each([
 test("editing an any-of filter keeps focus and parses manual JSON arrays", async () => {
   mockApi();
   const change = await renderEditor([incoming(["10", "20"])]);
+  await edit();
   const original = channel();
   await click(original);
   await type(original, '["10",');
@@ -192,6 +200,7 @@ test("editing an any-of filter keeps focus and parses manual JSON arrays", async
 test("typing into a scalar filter accepts any-of channel IDs", async () => {
   mockApi();
   const change = await renderEditor([incoming("10")]);
+  await edit();
   await type(channel(), ' ["10","20"] ');
   expect(change.mock.calls.at(-1)![0][0].where.channelId).toEqual(["10", "20"]);
 });
@@ -199,23 +208,28 @@ test("typing into a scalar filter accepts any-of channel IDs", async () => {
 test("removing the first trigger keeps the remaining trigger's typed template", async () => {
   mockApi();
   await renderEditor([incoming("10"), incoming("{{payload.channelId}}")]);
-  await click(chatRoot().querySelector('button[aria-label="Remove trigger: Received"]'));
+  await edit(1);
+  await menuAction(chatRoot().querySelector(".stelis-chat-trigger")!, "Delete");
   await settle();
+  expect(chatRoot().querySelectorAll(".stelis-chat-trigger")).toHaveLength(1);
   expect(channel().value).toBe("{{payload.channelId}}");
 });
 
 test("form reset restores the saved channel", async () => {
   mockApi();
   await renderEditor([incoming("10")], [incoming("20")]);
+  await edit();
   await type(channel(), "{{payload.channelId}}");
   await click(button("Reset form"));
   await settle();
+  await edit();
   expect(channel().value).toBe(help.label);
 });
 
 test("empty channel searches use field-specific copy", async () => {
   mockApi();
   await renderEditor([incoming("10")]);
+  await edit();
   await click(channel());
   await type(channel(), "missing-channel");
   await settle();
@@ -223,11 +237,10 @@ test("empty channel searches use field-specific copy", async () => {
   expect(chatRoot().textContent).toContain(labels.noMatchingFieldOptions);
 });
 
-test("required send picker has one label and exposes its invalid state", async () => {
+test("required send picker is named once and exposes its invalid state", async () => {
   mockApi();
   await renderEditor([outgoing("")]);
-  expect(
-    [...chatRoot().querySelectorAll("label")].filter((label) => label.htmlFor === channel().id),
-  ).toHaveLength(1);
+  expect(chatRoot().querySelectorAll("label")).toHaveLength(0);
+  expect(channel().getAttribute("aria-label")).toBe("Channel");
   expect(channel().getAttribute("aria-invalid")).toBe("true");
 });

@@ -872,12 +872,6 @@
   flex-direction: column;
   gap: 20px;
 }
-.stelis-chat-triggers > header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
 .stelis-chat-triggers > header h3 {
   margin: 0 0 6px;
   color: var(--stelis-chat-text);
@@ -892,15 +886,12 @@
   line-height: 1.5;
 }
 .stelis-chat-triggers-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
   padding: 20px;
   border: 1px dashed var(--stelis-chat-border);
   border-radius: 10px;
 }
 .stelis-chat-add-trigger {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -910,134 +901,141 @@
 .stelis-chat-trigger-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .stelis-chat-trigger {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 6px 12px 14px;
   border: 1px solid var(--stelis-chat-border);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--stelis-chat-surface);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
 }
-.stelis-chat-trigger-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.stelis-chat-trigger-head > [data-slot="native-select-wrapper"] {
+.stelis-chat-triggers .stelis-chat-trigger-sentence {
   flex: 1;
   min-width: 0;
-  padding: 8px 10px;
-  font-family: ui-monospace, monospace;
-}
-.stelis-chat-trigger-remove {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-}
-.stelis-chat-trigger-message {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.stelis-chat-trigger-message > label {
   color: var(--stelis-chat-text);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
-.stelis-chat-trigger-message > textarea {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 8px 10px;
-  resize: vertical;
+.stelis-chat-trigger-sentence b {
+  font-weight: 600;
 }
-.stelis-chat-trigger-note {
-  color: var(--stelis-chat-muted);
-  font-size: 12px;
+.stelis-chat-trigger-sentence .stelis-chat-field-options {
+  display: inline-block;
+  vertical-align: baseline;
+  max-width: 100%;
+}
+.stelis-chat-trigger-sentence
+  :is([data-slot="select-trigger"], [data-slot="combobox-trigger"], input, textarea) {
+  height: auto;
+  max-width: 100%;
+  border-color: transparent;
+  border-radius: 6px;
+  background: var(--stelis-chat-inset);
+  box-shadow: none;
+  font: inherit;
   line-height: 1.5;
+  color: inherit;
 }
-.stelis-chat-trigger-add {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.stelis-chat-trigger-sentence
+  :is([data-slot="select-trigger"], [data-slot="combobox-trigger"], input, textarea):hover:not(
+    :disabled
+  ) {
+  background: color-mix(in srgb, var(--stelis-chat-text) 12%, var(--stelis-chat-surface));
 }
-.stelis-chat-trigger-template,
-.stelis-chat-trigger-filter > [data-slot="native-select-wrapper"],
-.stelis-chat-trigger-filter > input,
-.stelis-chat-trigger-action > [data-slot="native-select-wrapper"],
-.stelis-chat-trigger-send > [data-slot="native-select-wrapper"],
-.stelis-chat-trigger-field > input {
-  padding: 8px 10px;
+.stelis-chat-trigger-sentence
+  :is([data-slot="select-trigger"], [data-slot="combobox-trigger"], input, textarea):focus-visible {
+  border-color: var(--stelis-chat-accent);
+  background: var(--stelis-chat-surface);
 }
-.stelis-chat-trigger-template {
-  padding: 7px 10px;
+.stelis-chat-trigger-sentence :is([data-slot="select-trigger"], [data-slot="combobox-trigger"]) {
+  display: inline-flex;
+  vertical-align: baseline;
+  gap: 4px;
+  padding: 2px 6px 2px 8px;
+  cursor: pointer;
 }
-.stelis-chat-trigger-filter > [aria-invalid="true"],
-.stelis-chat-trigger-field > [aria-invalid="true"] {
+.stelis-chat-trigger-sentence :is(input, textarea) {
+  min-height: 0;
+  width: auto;
+  min-width: 6ch;
+  padding: 2px 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  field-sizing: content;
+}
+.stelis-chat-trigger-sentence .stelis-chat-field-options input {
+  padding-right: 28px;
+  font-family: inherit;
+  font-size: inherit;
+}
+.stelis-chat-trigger-sentence .stelis-chat-field-options > button {
+  top: 0;
+  right: 6px;
+  height: 100%;
+}
+.stelis-chat-trigger-sentence textarea {
+  display: inline-block;
+  vertical-align: top;
+  margin-top: 4px;
+  resize: none;
+  white-space: pre-wrap;
+}
+.stelis-chat-trigger-sentence [aria-invalid="true"] {
   border-color: var(--stelis-chat-danger);
 }
-.stelis-chat-trigger-filters {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.stelis-chat-trigger-clause {
+  white-space: nowrap;
 }
-.stelis-chat-trigger-filters-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+.stelis-chat-trigger-remove-clause {
+  margin: 0 0 0 2px;
+  padding: 0 5px;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--stelis-chat-muted);
+  font: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.stelis-chat-trigger-remove-clause:hover:not(:disabled) {
   color: var(--stelis-chat-text);
-  font-size: 12px;
-  font-weight: 500;
+  border-color: var(--stelis-chat-muted);
 }
-.stelis-chat-trigger-filter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.stelis-chat-trigger-remove-clause:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.stelis-chat-trigger-sentence .stelis-chat-trigger-add-chip {
+  border: 1px dashed var(--stelis-chat-border);
+  background: none;
   color: var(--stelis-chat-muted);
 }
-.stelis-chat-trigger-filter > [data-slot="native-select-wrapper"],
-.stelis-chat-trigger-filter > input {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
+.stelis-chat-trigger-editing .stelis-chat-trigger-sentence {
+  line-height: 2.2;
 }
-.stelis-chat-trigger-action,
-.stelis-chat-trigger-send,
-.stelis-chat-trigger-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.stelis-chat-trigger-send {
-  gap: 10px;
-}
-.stelis-chat-trigger-action > label,
-.stelis-chat-trigger-send > label,
-.stelis-chat-trigger-field > label {
-  color: var(--stelis-chat-text);
-  font-size: 12px;
-  font-weight: 500;
-}
-.stelis-chat-trigger-action > [data-slot="native-select-wrapper"],
-.stelis-chat-trigger-send > [data-slot="native-select-wrapper"],
-.stelis-chat-trigger-field > input {
-  width: 100%;
-}
-.stelis-chat-trigger-filter > [data-slot="native-select-wrapper"],
-.stelis-chat-trigger-filter > input,
-.stelis-chat-trigger-send > [data-slot="native-select-wrapper"],
-.stelis-chat-trigger-field > input {
+.stelis-chat-trigger-sentence code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--stelis-chat-inset);
   font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+.stelis-chat-trigger-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.stelis-chat-trigger .stelis-chat-trigger-menu {
+  flex: none;
+  margin-top: 2px;
+  color: var(--stelis-chat-muted);
 }
 
 @container stelis-chat-workspace (max-width: 720px) {
@@ -1276,9 +1274,6 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-}
-.stelis-chat-trigger-add [data-slot="native-select-wrapper"] {
-  max-width: 100%;
 }
 
 .stelis-chat-pending-files {

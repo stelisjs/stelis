@@ -3,7 +3,7 @@
 import { useChatPortal } from "../chat-portal.js";
 import type { StyledProps } from "./utils.js";
 import { cn } from "./utils.js";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { Menu as DropdownMenuPrimitive } from "@base-ui/react/menu";
 
 function DropdownMenu({ ...props }: StyledProps<typeof DropdownMenuPrimitive.Root>) {
@@ -81,10 +81,52 @@ function DropdownMenuCheckboxItem({
     </DropdownMenuPrimitive.CheckboxItem>
   );
 }
+function DropdownMenuSub({ ...props }: StyledProps<typeof DropdownMenuPrimitive.SubmenuRoot>) {
+  return <DropdownMenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />;
+}
+
+function DropdownMenuSubTrigger({
+  className,
+  children,
+  ...props
+}: StyledProps<typeof DropdownMenuPrimitive.SubmenuTrigger>) {
+  return (
+    <DropdownMenuPrimitive.SubmenuTrigger
+      data-slot="dropdown-menu-sub-trigger"
+      className={cn(
+        "st:flex st:cursor-default st:items-center st:gap-2 st:rounded-sm st:px-2 st:py-1.5 st:text-sm st:outline-hidden st:select-none st:data-[highlighted]:bg-accent st:data-[highlighted]:text-accent-foreground st:data-[popup-open]:bg-accent st:data-[popup-open]:text-accent-foreground st:data-[disabled]:pointer-events-none st:data-[disabled]:opacity-50 st:[&_svg]:pointer-events-none st:[&_svg]:shrink-0 st:[&_svg:not([class*='size-'])]:size-4",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <ChevronRightIcon className="st:ml-auto st:size-4" />
+    </DropdownMenuPrimitive.SubmenuTrigger>
+  );
+}
+
+function DropdownMenuSubContent({
+  side = "right",
+  sideOffset = 0,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuContent>) {
+  return (
+    <DropdownMenuContent
+      data-slot="dropdown-menu-sub-content"
+      side={side}
+      sideOffset={sideOffset}
+      {...props}
+    />
+  );
+}
+
 export {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuCheckboxItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 };

@@ -73,7 +73,11 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
   commandDirectory: string;
   triggers: string;
   addTrigger: string;
-  removeTrigger: string;
+  triggerMenu: string;
+  editTrigger: string;
+  doneEditingTrigger: string;
+  cancelTrigger: string;
+  deleteTrigger: string;
   triggerOn: string;
   triggerMessage: string;
   triggerEvents: string;
@@ -81,22 +85,36 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
   noTriggers: string;
   noTriggerTypes: string;
   invalidTrigger: string;
+  addTriggerManually: string;
   addTriggerFromTemplate: string;
-  triggerFilters: string;
-  addTriggerFilter: string;
-  removeTriggerFilter: string;
   triggerFilterField: string;
   triggerFilterValue: string;
+  removeTriggerFilter: string;
+  removeTriggerFrom: string;
+  removeTriggerAction: string;
+  triggerAddFiredBy: string;
+  addToTrigger: string;
+  triggerAddWhere: string;
+  triggerAddAnd: string;
+  triggerAddMessage: string;
+  triggerAddDispatch: string;
+  searchChoices: string;
   invalidTriggerFilter: string;
   triggerFrom: string;
-  triggerFromOthers: string;
-  triggerFromSelf: string;
   triggerAction: string;
-  triggerActionMessage: string;
-  triggerActionSend: string;
   triggerCommand: string;
-  triggerNoCommandFields: string;
   invalidTriggerCommand: string;
+  triggerKindEvent: string;
+  triggerKindCommand: string;
+  triggerFiredByOthers: string;
+  triggerFiredBySelf: string;
+  triggerWhere: string;
+  triggerIs: string;
+  triggerIsOneOf: string;
+  triggerAnd: string;
+  triggerMessageBot: string;
+  triggerDispatch: string;
+  triggerWith: string;
 
   newBot: string;
   createBot: string;
@@ -194,31 +212,48 @@ const defaultLabels: ChatLabels = {
   commandDirectory: "Working directory",
   triggers: "Triggers",
   addTrigger: "Add trigger",
-  removeTrigger: "Remove trigger",
+  triggerMenu: "Trigger menu",
+  editTrigger: "Edit",
+  doneEditingTrigger: "Done",
+  cancelTrigger: "Cancel",
+  deleteTrigger: "Delete",
   triggerOn: "On",
   triggerMessage: "Message",
   triggerEvents: "Events",
   triggerCommands: "Commands",
   noTriggers: "No triggers yet.",
   noTriggerTypes: "This server declares no events or commands to react to.",
-  invalidTrigger: "Each trigger needs a type and a message.",
-  addTriggerFromTemplate: "Add from template…",
-  triggerFilters: "Only when",
-  addTriggerFilter: "Add filter",
-  removeTriggerFilter: "Remove filter",
+  invalidTrigger: "Each trigger needs a type and an action.",
+  addTriggerManually: "Add manually",
+  addTriggerFromTemplate: "From templates",
   triggerFilterField: "Field",
   triggerFilterValue: "Value",
+  removeTriggerFilter: "Remove filter",
+  removeTriggerFrom: "Remove fired by",
+  removeTriggerAction: "Remove action",
+  triggerAddFiredBy: "fired by",
+  addToTrigger: "Add to trigger",
+  triggerAddWhere: "where…",
+  triggerAddAnd: "and…",
+  triggerAddMessage: "then message the bot",
+  triggerAddDispatch: "then dispatch command",
+  searchChoices: "Search…",
   invalidTriggerFilter: "Each filter needs a field and a value.",
   triggerFrom: "Fired by",
-  triggerFromOthers: "Anyone but this bot",
-  triggerFromSelf: "This bot",
   triggerAction: "Action",
-  triggerActionMessage: "Message the bot",
-  triggerActionSend: "Dispatch a command",
   triggerCommand: "Command",
-  triggerNoCommandFields:
-    "This command declares no fields and is dispatched with an empty payload.",
   invalidTriggerCommand: "Each required command field needs a value.",
+  triggerKindEvent: "event",
+  triggerKindCommand: "command",
+  triggerFiredByOthers: "fired by anyone but this bot",
+  triggerFiredBySelf: "fired by this bot",
+  triggerWhere: "where",
+  triggerIs: "is",
+  triggerIsOneOf: "is one of",
+  triggerAnd: "and",
+  triggerMessageBot: "message the bot with",
+  triggerDispatch: "dispatch command",
+  triggerWith: "with",
 
   newBot: "New bot",
   createBot: "Create bot",

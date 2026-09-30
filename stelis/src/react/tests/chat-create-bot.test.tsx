@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { chatRoot } from "./chat-test-root.js";
+import { chatRoot, clickMenuItem, menuAction, menuItem, openMenu } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -142,6 +142,16 @@ function mockApi(names: string[] = []) {
               type: "RecipeAdded",
               where: { mood: "", servings: 4 },
               message: "Warm {{payload.title}}",
+            },
+          },
+          {
+            name: "relay",
+            title: "Relay failures",
+            trigger: {
+              kind: "event",
+              type: "stelis.TaskFailed",
+              from: "self",
+              message: "{{payload.reason}}",
             },
           },
         ],
@@ -932,44 +942,89 @@ test("saved events supply the bot and conversation while app suggestions prepare
   );
 });
 
-test("adds event and command messages and saves them with the bot", async () => {
+const triggerSection = () => chatRoot().querySelector('section[aria-label="Triggers"]')!;
+const triggerRows = () => [...triggerSection().querySelectorAll(".stelis-chat-trigger")];
+const control = (row: Element, label: string) =>
+  row.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement & HTMLInputElement;
+const values = (row: Element) => [...row.querySelectorAll('[aria-label="Value"]')];
+const fields = (row: Element) =>
+  [...row.querySelectorAll('[aria-label="Field"]')].map((node) => node.textContent);
+const payloadFields = (row: Element) =>
+  [...row.querySelectorAll("b")].map((node) => node.textContent);
+const triggerAlert = () => triggerSection().querySelector('[role="alert"]')?.textContent;
+const popup = () =>
+  chatRoot().querySelector(
+    '[data-slot="select-content"][data-open], [data-slot="combobox-content"][data-open]',
+  )!;
+const options = () =>
+  [...popup().querySelectorAll('[role="option"]')].map((node) => node.textContent);
+const menuItems = () =>
+  [...openMenu().querySelectorAll('[role="menuitem"]')].map((node) => node.textContent);
+async function addManually() {
+  await click(buttons("Add trigger"));
+  await clickMenuItem("Add manually");
+}
+async function openSubmenu(text: string) {
+  await settle(1);
+  const trigger = menuItem(text)!;
+  await act(async () => (trigger as HTMLElement).focus());
+  await press(trigger, "ArrowRight");
+  await settle(1);
+}
+async function addFromTemplate(title: string) {
+  await click(buttons("Add trigger"));
+  await openSubmenu("From templates");
+  await clickMenuItem(title);
+}
+async function pick(trigger: Element, option: string) {
+  await click(trigger);
+  await click(
+    [...popup().querySelectorAll('[role="option"]')].find((node) => node.textContent === option) ??
+      null,
+  );
+}
+
+test("adds triggers below the list, builds their action, and saves them with the bot", async () => {
   const fetch = mockApi();
   await render();
   await act(async () => MockEventSource.last.caughtUp());
   await settle();
   await click(buttons("New bot"));
   await typeInput(nameInput(), "Watcher");
-  const section = () => chatRoot().querySelector('section[aria-label="Triggers"]')!;
-  const rows = () => [...section().querySelectorAll(".stelis-chat-trigger")];
-  expect(section().textContent).toContain("No triggers yet");
-  expect(rows()).toHaveLength(0);
-  await click(buttons("Add trigger"));
-  await click(buttons("Add trigger"));
-  expect(rows()).toHaveLength(2);
-  expect(rows()[0]!.querySelector("select")!.value).toBe("event:RecipeAdded");
-  expect([...rows()[0]!.querySelectorAll("optgroup")].map((node) => node.label)).toEqual([
-    "Events",
-    "Commands",
-  ]);
-  expect(rows()[0]!.querySelector("textarea")!.value).toBe(
-    "{{type}}\ntitle: {{payload.title}}\ntags: {{payload.tags}}\nservings: {{payload.servings}}\nmood: {{payload.mood}}\nsource: {{payload.source}}",
-  );
-  expect(section().querySelector(".stelis-chat-payload")).toBeNull();
-  expect(section().querySelector(".stelis-chat-trigger-kind")).toBeNull();
-  expect(section().querySelector("header p")).toBeNull();
-  expect(rows()[0]!.querySelector(".stelis-chat-trigger-message p")).toBeNull();
-  const select = rows()[1]!.querySelector("select")!;
-  await act(async () => {
-    select.value = "command:AddRecipe";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  expect(rows()[1]!.querySelector("select")!.value).toBe("command:AddRecipe");
-  expect(rows()[1]!.querySelector("textarea")!.value).toBe("{{type}}\ntitle: {{payload.title}}");
-  await typeInput(rows()[0]!.querySelector("textarea")!, "");
+  expect(triggerSection().textContent).toContain("No triggers yet");
+  expect(triggerRows()).toHaveLength(0);
+  expect(triggerSection().querySelector("header button")).toBeNull();
+  await addManually();
+  await addManually();
+  expect(triggerRows()).toHaveLength(2);
+  expect(
+    triggerSection()
+      .querySelector("ol")!
+      .nextElementSibling!.classList.contains("stelis-chat-add-trigger"),
+  ).toBe(true);
+  const [first, second] = triggerRows();
+  expect(control(first!, "On").textContent).toBe("RecipeAdded");
+  await click(control(first!, "On"));
+  expect(
+    [...popup().querySelectorAll('[data-slot="combobox-group-label"]')].map(
+      (node) => node.textContent,
+    ),
+  ).toEqual(["Events", "Commands"]);
+  expect(options()).toEqual(["RecipeAdded", "stelis.TaskFailed", "AddRecipe"]);
+  await typeInput(popup().querySelector('[data-slot="combobox-input"]'), "task");
+  await settle(1);
+  expect(options()).toEqual(["stelis.TaskFailed"]);
+  await typeInput(popup().querySelector('[data-slot="combobox-input"]'), "");
+  await settle(1);
+  await click(popup().querySelector('[role="option"]'));
+  expect(control(first!, "Fired by")).toBeNull();
+  expect(control(first!, "Action")).toBeNull();
+  expect(control(first!, "Message")).toBeNull();
+  expect(control(first!, "Add to trigger").textContent).toBe("+");
+  expect(first!.querySelector("label")).toBeNull();
+
   await submit(form());
-  expect(section().querySelector('[role="alert"]')?.textContent).toBe(
-    "Each trigger needs a type and a message.",
-  );
+  expect(triggerAlert()).toBe("Each trigger needs a type and an action.");
   expect(
     fetch.mock.calls.some(
       ([, options]) =>
@@ -977,11 +1032,43 @@ test("adds event and command messages and saves them with the bot", async () => 
     ),
   ).toBe(false);
 
-  await typeInput(rows()[0]!.querySelector("textarea")!, "Recipe {{payload.title}} arrived");
-  expect(section().querySelector('[role="alert"]')).toBeNull();
+  await click(control(first!, "Add to trigger"));
+  expect(options()).toEqual([
+    "where…",
+    "then message the bot",
+    "then dispatch command",
+    "fired by",
+  ]);
+  await click(popup().querySelectorAll('[role="option"]')[1]!);
+  expect(control(triggerRows()[0]!, "Action").textContent).toBe("message the bot with");
+  expect(control(triggerRows()[0]!, "Message").value).toBe(
+    "{{type}}\ntitle: {{payload.title}}\ntags: {{payload.tags}}\nservings: {{payload.servings}}\nmood: {{payload.mood}}\nsource: {{payload.source}}",
+  );
+  await pick(control(second!, "On"), "AddRecipe");
+  await pick(control(triggerRows()[1]!, "Add to trigger"), "then message the bot");
+  expect(control(triggerRows()[1]!, "On").textContent).toBe("AddRecipe");
+  expect(control(triggerRows()[1]!, "Message").value).toBe("{{type}}\ntitle: {{payload.title}}");
 
-  await click(rows()[1]!.querySelector(".stelis-chat-trigger-remove"));
-  expect(rows()).toHaveLength(1);
+  await typeInput(control(triggerRows()[0]!, "Message"), "");
+  expect(control(triggerRows()[0]!, "Message").getAttribute("aria-invalid")).toBe("true");
+  await submit(form());
+  expect(triggerAlert()).toBe("Each trigger needs a type and an action.");
+
+  await typeInput(control(triggerRows()[0]!, "Message"), "Recipe {{payload.title}} arrived");
+  expect(triggerAlert()).toBeUndefined();
+  expect(triggerRows()[1]!.querySelector('[aria-haspopup="menu"]')).toBeNull();
+  expect(control(triggerRows()[1]!, "Cancel")).not.toBeNull();
+  await click(control(triggerRows()[1]!, "Done"));
+  expect(control(triggerRows()[1]!, "Cancel")).toBeNull();
+  await menuAction(triggerRows()[1]!, "Edit");
+  expect(control(triggerRows()[1]!, "Cancel")).toBeNull();
+  await click(control(triggerRows()[1]!, "Done"));
+  await menuAction(triggerRows()[1]!, "Delete");
+  expect(triggerRows()).toHaveLength(1);
+  await addManually();
+  expect(triggerRows()).toHaveLength(2);
+  await click(control(triggerRows()[1]!, "Cancel"));
+  expect(triggerRows()).toHaveLength(1);
   await submit(form());
   const post = fetch.mock.calls.find(
     ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
@@ -991,63 +1078,129 @@ test("adds event and command messages and saves them with the bot", async () => 
   ]);
 });
 
-const changeSelect = async (select: Element, value: string) =>
-  act(async () => {
-    (select as HTMLSelectElement).value = value;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-
-test("adds a trigger from a template and edits its payload filters before saving", async () => {
+test("builds filters clause by clause from the type's fields or a typed path", async () => {
   const fetch = mockApi();
   await render();
   await act(async () => MockEventSource.last.caughtUp());
   await settle();
   await click(buttons("New bot"));
   await typeInput(nameInput(), "Watcher");
-  const section = () => chatRoot().querySelector('section[aria-label="Triggers"]')!;
-  const rows = () => [...section().querySelectorAll(".stelis-chat-trigger")];
-  const filters = (row: Element) => [...row.querySelectorAll(".stelis-chat-trigger-filter")];
-  const field = (filter: Element) => filter.querySelector('[aria-label="Field"]')!;
-  const value = (filter: Element) => filter.querySelector('[aria-label="Value"]')!;
-  const fromTemplate = () => section().querySelector('select[aria-label="Add from template…"]')!;
-  expect([...fromTemplate().querySelectorAll("option")].map((node) => node.textContent)).toEqual([
-    "Add from template…",
-    "Warm recipe added",
-  ]);
+  await addManually();
+  const row = () => triggerRows()[0]!;
+  await pick(control(row(), "Add to trigger"), "where…");
+  expect(fields(row())).toEqual(["—"]);
+  expect(control(row(), "Field").getAttribute("aria-invalid")).toBe("true");
+  await click(control(row(), "Add to trigger"));
+  expect(options()).toEqual(["then message the bot", "then dispatch command"]);
+  await click(popup().querySelectorAll('[role="option"]')[0]!);
+  expect(control(row(), "Message")).not.toBeNull();
+  expect(control(row(), "Add to trigger")).toBeNull();
+  await click(buttons("Remove action"));
+  expect(control(row(), "Message")).toBeNull();
+  expect(control(row(), "Action")).toBeNull();
+  await click(control(row(), "Field"));
+  expect(options()).toEqual(["—", "title", "tags", "servings", "mood", "source"]);
+  await click(popup().querySelectorAll('[role="option"]')[4]!);
+  expect(fields(row())).toEqual(["mood"]);
+  expect(values(row())[0]!.textContent).toBe("—");
+  await pick(control(row(), "Add to trigger"), "and…");
+  const lastField = () => [...row().querySelectorAll('[aria-label="Field"]')].at(-1)!;
+  await click(lastField());
+  expect(options()).toEqual(["—", "title", "tags", "servings", "source"]);
+  await click(popup().querySelectorAll('[role="option"]')[1]!);
+  expect(fields(row())).toEqual(["mood", "title"]);
+  await pick(values(row())[0]!, "warm");
+  await typeInput(values(row())[1]!, "Soup");
+  await click(control(row(), "Field"));
+  expect(options()).toEqual(["mood", "tags", "servings", "source"]);
+  await click(popup().querySelectorAll('[role="option"]')[2]!);
+  expect(fields(row())).toEqual(["servings", "title"]);
+  expect(values(row())[0]!.getAttribute("type")).toBe("number");
+  expect((values(row())[0] as HTMLInputElement).value).toBe("");
+  await click(buttons("Remove filter: servings"));
+  expect(fields(row())).toEqual(["title"]);
+  await click(control(row(), "Add to trigger"));
+  expect(options()).toEqual(["and…", "then message the bot", "then dispatch command"]);
+  await click(popup().querySelectorAll('[role="option"]')[1]!);
+  await typeInput(control(row(), "Message"), "Soup!");
+  expect(control(row(), "Add to trigger")).toBeNull();
 
-  await changeSelect(fromTemplate(), "warm");
-  expect(rows()).toHaveLength(1);
-  expect(rows()[0]!.querySelector(".stelis-chat-trigger-head select")!.value).toBe(
-    "event:RecipeAdded",
-  );
-  expect(rows()[0]!.querySelector(".stelis-chat-trigger-note")!.textContent).toBe(
-    "Pick the mood to watch.",
-  );
-  expect(rows()[0]!.querySelector("textarea")!.value).toBe("Warm {{payload.title}}");
-  expect(filters(rows()[0]!)).toHaveLength(2);
-  const [mood, servings] = filters(rows()[0]!);
-  expect((field(mood!) as HTMLSelectElement).value).toBe("mood");
-  expect([...field(mood!).querySelectorAll("option")].map((node) => node.textContent)).toEqual([
-    "title",
-    "tags",
-    "servings",
-    "mood",
-    "source",
+  await addManually();
+  const second = () => triggerRows()[1]!;
+  await pick(control(second(), "On"), "stelis.TaskFailed");
+  await click(control(second(), "Add to trigger"));
+  expect(options()).toEqual([
+    "where…",
+    "then message the bot",
+    "then dispatch command",
+    "fired by",
   ]);
-  expect(value(mood!).tagName).toBe("SELECT");
-  expect(value(mood!).getAttribute("aria-invalid")).toBe("true");
-  expect([...value(mood!).querySelectorAll("option")].map((node) => node.textContent)).toEqual([
-    "—",
-    "warm",
-    "cold",
-  ]);
-  expect(value(servings!).getAttribute("type")).toBe("number");
-  expect((value(servings!) as HTMLInputElement).value).toBe("4");
+  await click(popup().querySelectorAll('[role="option"]')[3]!);
+  expect(control(second(), "Fired by").textContent).toBe("fired by anyone but this bot");
+  await click(buttons("Remove fired by"));
+  expect(control(second(), "Fired by")).toBeNull();
+  await pick(control(second(), "Add to trigger"), "fired by");
+  await pick(control(second(), "Fired by"), "fired by this bot");
+  expect(control(second(), "Fired by").textContent).toBe("fired by this bot");
+  await pick(control(second(), "Add to trigger"), "where…");
+  expect(control(second(), "Field").tagName).toBe("INPUT");
+  expect(control(second(), "Field").getAttribute("aria-invalid")).toBe("true");
+  await click(control(second(), "Add to trigger"));
+  expect(options()).toEqual(["then message the bot", "then dispatch command"]);
+  await press(chatRoot().activeElement, "Escape");
+  await typeInput(control(second(), "Field"), "reason");
+  await typeInput(values(second())[0]!, "timeout");
+  await click(control(second(), "Add to trigger"));
+  expect(options()).toEqual(["and…", "then message the bot", "then dispatch command"]);
+  await click(popup().querySelectorAll('[role="option"]')[0]!);
+  await click(buttons("Remove filter: "));
+  await pick(control(second(), "Add to trigger"), "then message the bot");
+  expect(control(second(), "Add to trigger")).toBeNull();
 
   await submit(form());
-  expect(section().querySelector('[role="alert"]')?.textContent).toBe(
-    "Each filter needs a field and a value.",
+  const post = fetch.mock.calls.find(
+    ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
   );
+  expect(JSON.parse(String(post![1]!.body)).triggers).toEqual([
+    { kind: "event", type: "RecipeAdded", where: { title: "Soup" }, message: "Soup!" },
+    {
+      kind: "event",
+      type: "stelis.TaskFailed",
+      where: { reason: "timeout" },
+      from: "self",
+      message: "{{type}}:\n{{payload}}",
+    },
+  ]);
+});
+
+test("adds a trigger from a template and edits its filter values in the sentence", async () => {
+  const fetch = mockApi();
+  await render();
+  await act(async () => MockEventSource.last.caughtUp());
+  await settle();
+  await click(buttons("New bot"));
+  await typeInput(nameInput(), "Watcher");
+  await click(buttons("Add trigger"));
+  await settle(1);
+  expect(menuItems()).toEqual(["Add manually", "From templates"]);
+  await openSubmenu("From templates");
+  expect(menuItems()).toEqual(["Warm recipe added", "Relay failures"]);
+  await clickMenuItem("Warm recipe added");
+  expect(triggerRows()).toHaveLength(1);
+  const row = () => triggerRows()[0]!;
+  expect(control(row(), "On").textContent).toBe("RecipeAdded");
+  expect(control(row(), "Message").value).toBe("Warm {{payload.title}}");
+  expect(fields(row())).toEqual(["mood", "servings"]);
+  expect(values(row())).toHaveLength(2);
+  const [mood, servings] = values(row());
+  expect(mood!.tagName).toBe("BUTTON");
+  expect(mood!.textContent).toBe("—");
+  expect(mood!.getAttribute("aria-invalid")).toBe("true");
+  expect(servings!.getAttribute("type")).toBe("number");
+  expect((servings as HTMLInputElement).value).toBe("4");
+
+  await submit(form());
+  expect(triggerAlert()).toBe("Each filter needs a field and a value.");
   expect(
     fetch.mock.calls.some(
       ([, options]) =>
@@ -1055,14 +1208,13 @@ test("adds a trigger from a template and edits its payload filters before saving
     ),
   ).toBe(false);
 
-  await changeSelect(value(filters(rows()[0]!)[0]!), "1");
-  expect(section().querySelector('[role="alert"]')).toBeNull();
-  await click(buttons("Remove filter: servings"));
-  expect(filters(rows()[0]!)).toHaveLength(1);
-  await click(rows()[0]!.querySelector(".stelis-chat-trigger-filters button"));
-  expect(filters(rows()[0]!)).toHaveLength(2);
-  expect((field(filters(rows()[0]!)[1]!) as HTMLSelectElement).value).toBe("title");
-  await typeInput(value(filters(rows()[0]!)[1]!), "Soup");
+  await click(values(row())[0]!);
+  expect(options()).toEqual(["warm", "cold"]);
+  await click(popup().querySelectorAll('[role="option"]')[1]!);
+  expect(triggerAlert()).toBeUndefined();
+  expect(values(row())[0]!.textContent).toBe("cold");
+  expect(values(row())[0]!.getAttribute("aria-invalid")).toBeNull();
+  await typeInput(values(row())[1]!, "6");
 
   await submit(form());
   const post = fetch.mock.calls.find(
@@ -1072,7 +1224,7 @@ test("adds a trigger from a template and edits its payload filters before saving
     {
       kind: "event",
       type: "RecipeAdded",
-      where: { mood: "cold", title: "Soup" },
+      where: { mood: "cold", servings: 6 },
       message: "Warm {{payload.title}}",
     },
   ]);
@@ -1084,17 +1236,15 @@ test("changing a trigger's type drops its filters and regenerates an untouched m
   await act(async () => MockEventSource.last.caughtUp());
   await settle();
   await click(buttons("New bot"));
-  const section = () => chatRoot().querySelector('section[aria-label="Triggers"]')!;
-  const row = () => section().querySelector(".stelis-chat-trigger")!;
-  await changeSelect(section().querySelector('select[aria-label="Add from template…"]')!, "warm");
-  expect(row().querySelectorAll(".stelis-chat-trigger-filter")).toHaveLength(2);
-  await changeSelect(row().querySelector(".stelis-chat-trigger-head select")!, "command:AddRecipe");
-  expect(row().querySelectorAll(".stelis-chat-trigger-filter")).toHaveLength(0);
-  expect(row().querySelector(".stelis-chat-trigger-note")).toBeNull();
-  expect(row().querySelector("textarea")!.value).toBe("Warm {{payload.title}}");
-  await typeInput(row().querySelector("textarea")!, "{{type}}\ntitle: {{payload.title}}");
-  await changeSelect(row().querySelector(".stelis-chat-trigger-head select")!, "event:RecipeAdded");
-  expect(row().querySelector("textarea")!.value).toContain("mood: {{payload.mood}}");
+  const row = () => triggerRows()[0]!;
+  await addFromTemplate("Warm recipe added");
+  expect(values(row())).toHaveLength(2);
+  await pick(control(row(), "On"), "AddRecipe");
+  expect(values(row())).toHaveLength(0);
+  expect(control(row(), "Message").value).toBe("Warm {{payload.title}}");
+  await typeInput(control(row(), "Message"), "{{type}}\ntitle: {{payload.title}}");
+  await pick(control(row(), "On"), "RecipeAdded");
+  expect(control(row(), "Message").value).toContain("mood: {{payload.mood}}");
 });
 
 test("a trigger can dispatch a command instead, with fields from the command's schema", async () => {
@@ -1104,34 +1254,35 @@ test("a trigger can dispatch a command instead, with fields from the command's s
   await settle();
   await click(buttons("New bot"));
   await typeInput(nameInput(), "Relay");
-  const section = () => chatRoot().querySelector('section[aria-label="Triggers"]')!;
-  const row = () => section().querySelector(".stelis-chat-trigger")!;
-  await click(buttons("Add trigger"));
-  await changeSelect(
-    row().querySelector(".stelis-chat-trigger-head select")!,
-    "event:stelis.TaskFailed",
-  );
-  const action = () => inputFor("Action") as HTMLSelectElement;
-  expect(action().value).toBe("message");
-  await changeSelect(action(), "send");
-  expect(row().querySelector("textarea")).toBeNull();
-  expect((inputFor("Command") as HTMLSelectElement).value).toBe("AddRecipe");
-  const title = () => inputFor("title") as HTMLInputElement;
-  expect(title().value).toBe("");
-  await changeSelect(action(), "message");
-  expect(row().querySelector("textarea")!.value).toBe("{{type}}:\n{{payload}}");
-  await changeSelect(action(), "send");
+  await addFromTemplate("Relay failures");
+  const row = () => triggerRows()[0]!;
+  expect(control(row(), "On").textContent).toBe("stelis.TaskFailed");
+  expect(control(row(), "Fired by").textContent).toBe("fired by this bot");
+  expect(control(row(), "Action").textContent).toBe("message the bot with");
+  await pick(control(row(), "Action"), "dispatch command");
+  expect(control(row(), "Message")).toBeNull();
+  expect(control(row(), "Command").textContent).toBe("AddRecipe");
+  expect(payloadFields(row())).toEqual(["title"]);
+  expect(control(row(), "title").value).toBe("");
+  expect(control(row(), "title").getAttribute("aria-invalid")).toBe("true");
+  await pick(control(row(), "Action"), "message the bot with");
+  expect(control(row(), "Message").value).toBe("{{type}}:\n{{payload}}");
+  await pick(control(row(), "Action"), "dispatch command");
 
   await submit(form());
-  expect(section().querySelector('[role="alert"]')?.textContent).toBe(
-    "Each required command field needs a value.",
-  );
+  expect(triggerAlert()).toBe("Each required command field needs a value.");
 
-  await typeInput(title(), "Failed: {{payload.reason}}");
-  expect(section().querySelector('[role="alert"]')).toBeNull();
-  const firedBy = inputFor("Fired by") as HTMLSelectElement;
-  expect(firedBy.value).toBe("others");
-  await changeSelect(firedBy, "self");
+  await typeInput(control(row(), "title"), "Failed: {{payload.reason}}");
+  expect(triggerAlert()).toBeUndefined();
+  await addFromTemplate("Relay failures");
+  await pick(control(triggerRows()[1]!, "Fired by"), "fired by anyone but this bot");
+  expect(control(triggerRows()[1]!, "Fired by").textContent).toBe("fired by anyone but this bot");
+  await click(control(triggerRows()[1]!, "Remove fired by"));
+  expect(control(triggerRows()[1]!, "Fired by")).toBeNull();
+  await click(control(triggerRows()[1]!, "Done"));
+  await menuAction(triggerRows()[1]!, "Delete");
+  expect(triggerRows()).toHaveLength(1);
+  expect(control(row(), "Fired by").textContent).toBe("fired by this bot");
   await submit(form());
   const post = fetch.mock.calls.find(
     ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
@@ -1144,4 +1295,34 @@ test("a trigger can dispatch a command instead, with fields from the command's s
       send: { type: "AddRecipe", payload: { title: "Failed: {{payload.reason}}" } },
     },
   ]);
+});
+
+test("a complete trigger reads as plain text until edited, and Done is held while incomplete", async () => {
+  mockApi();
+  await render();
+  await act(async () => MockEventSource.last.caughtUp());
+  await settle();
+  await click(buttons("New bot"));
+  const row = () => triggerRows()[0]!;
+  const sentence = () => row().querySelector(".stelis-chat-trigger-sentence")!;
+  await addFromTemplate("Relay failures");
+  expect(control(row(), "On")).not.toBeNull();
+  expect(row().querySelector('[aria-haspopup="menu"]')).toBeNull();
+  await click(control(row(), "Done"));
+  expect(control(row(), "Done")).toBeNull();
+  expect(control(row(), "On")).toBeNull();
+  expect(sentence().querySelector("button, input, textarea")).toBeNull();
+  expect(sentence().textContent).toBe(
+    "On stelis.TaskFailed event fired by this bot, message the bot with {{payload.reason}}",
+  );
+  await menuAction(row(), "Edit");
+  expect(control(row(), "On").textContent).toBe("stelis.TaskFailed");
+  await typeInput(control(row(), "Message"), "");
+  expect(control(row(), "Done").disabled).toBe(true);
+  await typeInput(control(row(), "Message"), "Again");
+  expect(control(row(), "Done").disabled).toBe(false);
+  await click(control(row(), "Done"));
+  expect(sentence().textContent).toContain("message the bot with Again");
+  await menuAction(row(), "Delete");
+  expect(triggerRows()).toHaveLength(0);
 });
