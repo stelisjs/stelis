@@ -2,12 +2,14 @@ import type { ResolvedStelisConfig, StelisConfig } from "./config.js";
 import { buildEventRegistry, isEventDef, type EventDef } from "../event-store/event.js";
 import { buildCommandRegistry } from "../event-store/command.js";
 import { z } from "zod";
+import type { PluginOptionsProvider } from "./plugin-options.js";
 
 export type StelisPlugin = Omit<StelisConfig, "db" | "port" | "emitFromUi" | "uploads"> & {
   name: string;
   description?: string;
   icon?: string;
   userSettings?: EventDef<string, z.ZodObject>;
+  fieldOptions?: Record<string, PluginOptionsProvider>;
 };
 
 export function definePlugin<const Config extends StelisPlugin>(config: Config): Config {
@@ -48,6 +50,7 @@ type ResolvedPlugin = Omit<ResolvedStelisConfig, "db" | "port" | "emitFromUi" | 
   description?: string;
   icon?: string;
   userSettings?: EventDef<string, z.ZodObject>;
+  fieldOptions?: Record<string, PluginOptionsProvider>;
 };
 
 export function mergePlugins(
@@ -117,4 +120,12 @@ export function mergePlugins(
 
   for (const plugin of host.plugins) visit(plugin);
   return merged;
+}
+
+/** Children before their parent. */
+export function* pluginTree(plugins: readonly StelisPlugin[]): Generator<StelisPlugin> {
+  for (const plugin of plugins) {
+    yield* pluginTree(plugin.plugins ?? []);
+    yield plugin;
+  }
 }

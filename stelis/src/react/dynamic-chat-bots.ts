@@ -1,3 +1,4 @@
+import type { FieldOptionsSource } from "../config/plugin-options.js";
 import { useEffect, useState } from "react";
 import { requestJson } from "../client/http.js";
 import {
@@ -19,6 +20,7 @@ import { defaultBotAvatar } from "../bots/bot-avatars.js";
 import { botAvatarUrl } from "./chat-bot-avatars.js";
 
 export interface BotConfigSchema {
+  "x-stelis-options"?: FieldOptionsSource;
   writeOnly?: boolean;
   format?: string;
   type?: string | string[];

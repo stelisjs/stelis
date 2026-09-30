@@ -85,14 +85,24 @@ and `timestamp`. Browser projections can import their definitions from
 The plugin declares two bot trigger templates, offered under **Add from template…** in
 the dynamic bot editor. **Discord message in a channel** reacts to
 `discord.MessageReceived` where `authorIsBot` is `false` and `channelId` is a channel the
-user fills in, and sends the author, channel, and content to the bot. **Send bot replies
+user selects, and sends the message content to the bot. **Send bot replies
 to a Discord channel** reacts to the bot's own `stelis.ChatMessageSent` (`from: "self"`) and dispatches
-`discord.SendMessage` with the reply as content to a channel the user fills in. Adding
+`discord.SendMessage` with the reply as content to a channel the user selects. Adding
 both with the same channel lets a bot hold a conversation there; filtering out bot
 authors keeps it from reacting to the reply it just posted. Replies over 2000
-characters fail the command's validation and are logged, not posted. To find a channel
-ID, turn on Developer Mode in Discord's advanced settings, right-click the channel, and
-choose Copy Channel ID.
+characters fail the command's validation and are logged, not posted.
+
+The channel picker lists the text and announcement channels of every server the bot
+belongs to, labelled `Server / Category / #channel`, and stores the chosen channel ID.
+It uses the saved bot token and does not check per-channel permissions: a channel the
+bot cannot read or post to still appears, and the send or fetch fails when it runs.
+Use **Refresh** at the bottom of the list after changing servers or plugin settings.
+
+Text that matches no listed channel is kept as typed. That covers DM and thread IDs,
+which the picker does not list, and command placeholders such as `{{payload.channelId}}`.
+In a trigger filter it also accepts a JSON array of channel IDs, such as `["123", "456"]`,
+to match any listed channel. A failed lookup shows its error in the list and does not
+erase a saved ID.
 
 Sending and receiving are separate facts. `MessageSent` is recorded after a successful
 send even if `MessageReceived` already exists for that ID, and a sent event does not

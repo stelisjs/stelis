@@ -959,7 +959,7 @@ triggerTemplates: [
   {
     name: "discord.channelMessage",
     title: "Discord message in a channel",
-    description: "Turn on Developer Mode, right-click the channel, and choose Copy Channel ID.",
+    description: "Choose a server and channel the Discord bot can access.",
     trigger: {
       kind: "event",
       type: "discord.MessageReceived",
@@ -973,6 +973,15 @@ triggerTemplates: [
 Loading fails when two templates share a name, a template names a type that is not a
 declared event or command of its kind, or a `send` names an undeclared command.
 `GET /api/registry` returns the templates as `triggerTemplates`.
+
+Plugins can supply read-only choices for trigger filter and command fields. Add
+`fieldOptions: { [source]: async ({ fold }) => [{ value, label }, ...] }` to the plugin and
+annotate the field's Zod schema with
+`.meta({ "x-stelis-options": { plugin: "name", source: "channels", label: "Channel" } })`.
+The chat renders such fields as a searchable picker backed by
+`GET /api/plugins/:name/options/:source`; text that matches no choice is kept as typed, so
+raw IDs and placeholders work in the same box. Providers run on the server, read settings
+through `fold`, and must return public choices only.
 
 String prompts can insert resolved top-level state fields with `{{fieldName}}`, such as
 `{{recentMessages}}` or `{{pendingMessages}}`. Objects use JSON; the built-in message

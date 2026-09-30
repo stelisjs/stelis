@@ -1,3 +1,4 @@
+import { createLogFold } from "../event-store/fold.js";
 // Where workflows and handlers actually run: any number of handlers per event
 // but exactly one per command, a workflow's awaited steps handed to the
 // executor, and the in-memory instance registry the dashboard reads. Every
@@ -158,6 +159,7 @@ export class WorkflowRouter {
 
   constructor(options: WorkflowRouterOptions) {
     this.#log = options.log;
+    this.#fold = createLogFold(options.log);
     this.#attachments = options.attachments;
     this.#executor = options.executor;
     this.#tasks = options.tasks ?? {};
@@ -694,14 +696,7 @@ export class WorkflowRouter {
     };
   }
 
-  readonly #fold: Fold = async (reducer, initial, options = {}) => {
-    let state = initial;
-    const types = options.types?.map((type) => (typeof type === "string" ? type : type.name));
-    for await (const event of this.#log.read({ types, kinds: options.kinds })) {
-      state = reducer(state, event);
-    }
-    return state;
-  };
+  readonly #fold: Fold;
 
   #context(
     def: WorkflowDef,

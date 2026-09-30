@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { StelisPlugin } from "./plugin.js";
+import { pluginTree, type StelisPlugin } from "./plugin.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { HttpError } from "../tasks/errors.js";
 import { inspectInputSchema, type JsonSchema } from "../tasks/schema-inspection.js";
@@ -14,13 +14,11 @@ export class PluginSettings {
 
   constructor(plugins: readonly StelisPlugin[], log: EventLog) {
     this.log = log;
-    const visit = (plugin: StelisPlugin) => {
-      for (const child of plugin.plugins ?? []) visit(child);
+    for (const plugin of pluginTree(plugins)) {
       this.plugins.set(plugin.name, plugin);
       if (plugin.userSettings)
         this.schemas.set(plugin.name, inspectInputSchema(plugin.userSettings.schema).schema);
-    };
-    for (const plugin of plugins) visit(plugin);
+    }
   }
 
   async list() {

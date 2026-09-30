@@ -3,9 +3,13 @@ import { attachmentSchema } from "stelisjs/events";
 
 export const snowflake = z.string().regex(/^\d{1,20}$/, "Expected a Discord snowflake ID.");
 
+export const channelId = snowflake.meta({
+  "x-stelis-options": { plugin: "discord", source: "channels", label: "Channel" },
+});
+
 export const messagePayload = z.object({
   messageId: snowflake,
-  channelId: snowflake,
+  channelId,
   authorId: snowflake,
   authorIsBot: z.boolean(),
   content: z.string(),

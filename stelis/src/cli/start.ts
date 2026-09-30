@@ -40,6 +40,7 @@ import { DynamicBotRegistry } from "../bots/dynamic-bot-registry.js";
 import { seedProject } from "./seed.js";
 import { CliError } from "./shared.js";
 import { reason } from "../client/http.js";
+import { PluginOptions } from "../config/plugin-options.js";
 import { PluginSettings } from "../config/plugin-settings.js";
 
 // A started system and the one call that takes it down.
@@ -244,6 +245,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
 
     const server = createStelisServer({
       pluginSettings,
+      pluginOptions: new PluginOptions(config.plugins, log),
       log,
       events,
       commands,

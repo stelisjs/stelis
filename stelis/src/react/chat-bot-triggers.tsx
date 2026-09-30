@@ -1,9 +1,10 @@
+import { ChatFieldOptions } from "./chat-field-options.js";
 import { Button } from "./ui/button.js";
 import { Input } from "./ui/input.js";
 import { Textarea } from "./ui/textarea.js";
 import { Label } from "./ui/label.js";
 import { NativeSelect, NativeSelectOption, NativeSelectOptGroup } from "./ui/native-select.js";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { BotTrigger } from "../stelisEvents.js";
 import type { ChatLabels } from "./chat.js";
 import type { BotConfigSchema, ChatRegistry, RegistryEntry } from "./dynamic-chat-bots.js";
@@ -71,7 +72,7 @@ function parseScalar(text: string, schema: BotConfigSchema | undefined): WhereVa
     const parsed = Number(text);
     return text.trim() !== "" && Number.isFinite(parsed) ? parsed : text;
   }
-  if (text.startsWith("[")) {
+  if (text.trimStart().startsWith("[")) {
     try {
       const parsed: unknown = JSON.parse(text);
       if (
@@ -89,16 +90,29 @@ function FilterValue({
   schema,
   value,
   disabled,
-  label,
+  labels,
   onChange,
 }: {
   id: string;
   schema: BotConfigSchema | undefined;
   value: WhereValue;
   disabled: boolean;
-  label: string;
+  labels: ChatLabels;
   onChange(value: WhereValue): void;
 }) {
+  const lookup = schema?.["x-stelis-options"];
+  if (lookup)
+    return (
+      <ChatFieldOptions
+        id={id}
+        source={lookup}
+        value={scalarText(value)}
+        disabled={disabled}
+        invalid={blank(value)}
+        labels={labels}
+        onChange={(text) => onChange(parseScalar(text, schema))}
+      />
+    );
   const kind = kindOf(schema);
   if (kind === "enum" || kind === "boolean") {
     const choices: WhereValue[] =
@@ -107,7 +121,7 @@ function FilterValue({
     return (
       <NativeSelect
         id={id}
-        aria-label={label}
+        aria-label={labels.triggerFilterValue}
         aria-invalid={at === -1 || undefined}
         value={at === -1 ? "" : String(at)}
         disabled={disabled}
@@ -126,7 +140,7 @@ function FilterValue({
     <Input
       id={id}
       type={kind === "number" && !Array.isArray(value) ? "number" : "text"}
-      aria-label={label}
+      aria-label={labels.triggerFilterValue}
       aria-invalid={blank(value) || undefined}
       value={scalarText(value)}
       disabled={disabled}
@@ -176,35 +190,48 @@ function SendFields({
       ) : (
         fields.map(([name, schema]) => {
           const value = send.payload[name];
+          const lookup = schema["x-stelis-options"];
+          const fieldId = `${id}-send-${name}`;
+          const invalid = required.includes(name) && blank(value);
+          const set = (text: string) => {
+            const { [name]: _, ...rest } = send.payload;
+            onChange({
+              type: send.type,
+              payload: text === "" ? rest : { ...rest, [name]: parseCommandField(text, schema) },
+            });
+          };
           return (
             <div key={name} className="stelis-chat-trigger-field">
-              <Label htmlFor={`${id}-send-${name}`}>
+              <Label htmlFor={fieldId}>
                 {name}
                 {required.includes(name) ? "" : ` (${labels.optionalBotSetting})`}
               </Label>
-              <Input
-                id={`${id}-send-${name}`}
-                type="text"
-                aria-invalid={(required.includes(name) && blank(value)) || undefined}
-                value={
-                  value === undefined
-                    ? ""
-                    : typeof value === "string"
-                      ? value
-                      : JSON.stringify(value)
-                }
-                disabled={disabled}
-                onChange={(event) => {
-                  const { [name]: _, ...rest } = send.payload;
-                  onChange({
-                    type: send.type,
-                    payload:
-                      event.target.value === ""
-                        ? rest
-                        : { ...rest, [name]: parseCommandField(event.target.value, schema) },
-                  });
-                }}
-              />
+              {lookup && (value === undefined || typeof value === "string") ? (
+                <ChatFieldOptions
+                  id={fieldId}
+                  source={lookup}
+                  value={value ?? ""}
+                  invalid={invalid}
+                  disabled={disabled}
+                  labels={labels}
+                  onChange={set}
+                />
+              ) : (
+                <Input
+                  id={fieldId}
+                  type="text"
+                  aria-invalid={invalid || undefined}
+                  value={
+                    value === undefined
+                      ? ""
+                      : typeof value === "string"
+                        ? value
+                        : JSON.stringify(value)
+                  }
+                  disabled={disabled}
+                  onChange={(event) => set(event.target.value)}
+                />
+              )}
             </div>
           );
         })
@@ -230,6 +257,13 @@ export function ChatBotTriggers({
 }) {
   const id = useId();
   const [notes, setNotes] = useState<(string | undefined)[]>([]);
+  // Row keys follow the trigger object through edits so field state survives removals above it.
+  const keys = useRef({ map: new WeakMap<BotTrigger, number>(), next: 0 }).current;
+  const keyOf = (trigger: BotTrigger) => {
+    let key = keys.map.get(trigger);
+    if (key === undefined) keys.map.set(trigger, (key = keys.next++));
+    return key;
+  };
   const templates = registry.triggerTemplates ?? [];
   const firstCommand = registry.commands[0]?.name;
   const groups = [
@@ -250,7 +284,14 @@ export function ChatBotTriggers({
       ? { kind: "command" as const, type: firstCommand }
       : undefined;
   const update = (index: number, patch: Partial<BotTrigger>) =>
-    onChange(triggers.map((trigger, at) => (at === index ? { ...trigger, ...patch } : trigger)));
+    onChange(
+      triggers.map((trigger, at) => {
+        if (at !== index) return trigger;
+        const next = { ...trigger, ...patch };
+        keys.map.set(next, keyOf(trigger));
+        return next;
+      }),
+    );
   const setNote = (index: number, note: string | undefined) =>
     setNotes((previous) => {
       const next = [...previous];
@@ -339,7 +380,7 @@ export function ChatBotTriggers({
             const setWhere = (next: Where) =>
               update(index, { where: Object.keys(next).length === 0 ? undefined : next });
             return (
-              <li key={index} className="stelis-chat-trigger">
+              <li key={keyOf(trigger)} className="stelis-chat-trigger">
                 <div className="stelis-chat-trigger-head">
                   <Label className="st:sr-only" htmlFor={`${id}-${index}-type`}>
                     {labels.triggerOn}
@@ -419,7 +460,7 @@ export function ChatBotTriggers({
                         setWhere(renameKey(trigger.where!, field, event.target.value)),
                     };
                     return (
-                      <div key={at} className="stelis-chat-trigger-filter">
+                      <div key={field} className="stelis-chat-trigger-filter">
                         {Object.keys(properties).length > 0 ? (
                           <NativeSelect {...fieldProps}>
                             {!schema && (
@@ -444,7 +485,7 @@ export function ChatBotTriggers({
                           schema={schema}
                           value={value}
                           disabled={disabled}
-                          label={labels.triggerFilterValue}
+                          labels={labels}
                           onChange={(next) => setWhere({ ...trigger.where, [field]: next })}
                         />
                         <Button

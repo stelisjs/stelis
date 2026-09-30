@@ -1360,3 +1360,9 @@
   width: 100%;
   object-fit: contain;
 }
+
+.stelis-chat-field-options {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}

@@ -15,6 +15,7 @@ const dist = resolve(dirname(fileURLToPath(import.meta.url)), "../../../dist");
 const ALLOWED_PACKAGES = new Set([
   "@base-ui/react/dialog",
   "@base-ui/react/checkbox",
+  "@base-ui/react/combobox",
   "@base-ui/react/menu",
   "@base-ui/react/popover",
   "@base-ui/react/select",

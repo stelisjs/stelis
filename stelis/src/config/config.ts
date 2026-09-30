@@ -34,6 +34,7 @@ import {
 } from "../bots/dynamic-bot.js";
 import { validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 import { reason } from "../client/http.js";
+import type { PluginOptionsProvider } from "./plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
 import { unknownTriggerType } from "../bots/bot-triggers.js";
 import { botTriggerTemplate, stelisEvents, type BotTriggerTemplate } from "../stelisEvents.js";
@@ -149,6 +150,12 @@ const pluginSchema = configSchema
     description: z.string().optional(),
     icon: z.string().min(1).optional(),
     userSettings: z.custom<NonNullable<StelisPlugin["userSettings"]>>().optional(),
+    fieldOptions: z
+      .record(
+        z.string(),
+        z.custom<PluginOptionsProvider>((value) => typeof value === "function"),
+      )
+      .optional(),
   })
   .strict();
 

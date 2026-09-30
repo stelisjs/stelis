@@ -1,6 +1,7 @@
 import { API } from "@discordjs/core";
 import { REST } from "@discordjs/rest";
 import { ChatMessageSent, definePlugin } from "stelisjs";
+import { createFieldOptions } from "./field-options.js";
 import * as events from "./events.js";
 import * as commands from "./commands.js";
 import type { DiscordOptions } from "./options.js";
@@ -28,6 +29,7 @@ export function createDiscordPlugin(options: DiscordOptions = {}) {
     description: "Send and receive Discord messages",
     icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#5865f2"/><path fill="#fff" d="M33.4 13.7a25 25 0 0 0-6.2-1.9l-.8 1.6a23 23 0 0 0-4.8 0l-.8-1.6a25 25 0 0 0-6.2 1.9C10.7 19.5 9.7 25.2 10.2 30.8a25 25 0 0 0 7.6 3.8l1.5-2.5-2.4-1.2.6-.5a21 21 0 0 0 13 0l.6.5-2.4 1.2 1.5 2.5a25 25 0 0 0 7.6-3.8c.6-6.5-1.1-12.2-4.4-17.1Z"/><ellipse cx="18.6" cy="24" rx="2.4" ry="2.8" fill="#5865f2"/><ellipse cx="29.4" cy="24" rx="2.4" ry="2.8" fill="#5865f2"/></svg>')}`,
     userSettings: events.SettingsChanged,
+    fieldOptions: createFieldOptions(api, options),
     events,
     commands,
     triggerTemplates: [
@@ -35,7 +37,7 @@ export function createDiscordPlugin(options: DiscordOptions = {}) {
         name: "discord.channelMessage",
         title: "Discord message in a channel",
         description:
-          "Fires for messages people post in one channel. Turn on Developer Mode in Discord's advanced settings, then right-click the channel and choose Copy Channel ID.",
+          "Fires for messages people post in one channel. Choose a server and channel the Discord bot can access.",
         trigger: {
           kind: "event",
           type: events.MessageReceived.name,

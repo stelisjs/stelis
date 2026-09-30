@@ -48,6 +48,7 @@ import { afterResponse } from "./after-response.js";
 import { createStelisMcpEndpoint } from "../mcp/server.js";
 import { runProjectTool, validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 import { reason } from "../client/http.js";
+import type { PluginOptions } from "../config/plugin-options.js";
 import type { PluginSettings } from "../config/plugin-settings.js";
 import type { BotTriggerTemplate } from "../stelisEvents.js";
 
@@ -292,6 +293,7 @@ export interface TaskLogReads {
 
 export interface StelisServerOptions {
   pluginSettings?: PluginSettings;
+  pluginOptions?: PluginOptions;
   log: EventLog;
   // The append registry: `config.events` plus Stelis's own system events.
   events: EventRegistry;
@@ -695,6 +697,12 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   app.get("/api/plugins", async (_req, res) => {
     res.json({ plugins: (await options.pluginSettings?.list()) ?? [] });
+  });
+
+  app.get("/api/plugins/:name/options/:source", async (req, res) => {
+    if (!options.pluginOptions)
+      throw new HttpError(404, "unknown_field_options", "No lookup providers are configured.");
+    res.json(await options.pluginOptions.get(String(req.params.name), String(req.params.source)));
   });
 
   app.post("/api/plugins/:name/settings", async (req, res) => {

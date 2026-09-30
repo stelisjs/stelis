@@ -1,3 +1,4 @@
+import { fieldOptionsLabels, type FieldOptionsLabels } from "./chat-field-options.js";
 import { PlusIcon, PaperclipIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
@@ -41,7 +42,7 @@ export interface ChatEntry {
   taskId?: string;
 }
 
-export interface ChatLabels extends PluginSettingsLabels {
+export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -161,6 +162,7 @@ const defaultLabels: ChatLabels = {
   chat: "Chat",
   settings: "Settings",
   ...pluginSettingsLabels,
+  ...fieldOptionsLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
   editBot: "Settings",
