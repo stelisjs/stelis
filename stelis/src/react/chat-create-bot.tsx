@@ -351,6 +351,7 @@ export function ChatCreateBot({
               <div id={`${id}-triggers`} hidden={tab !== "triggers"}>
                 <ChatBotTriggers
                   triggers={triggers}
+                  bot={{ name, avatar }}
                   onChange={(next) => {
                     setTriggers(next);
                     setIssues(({ triggers: _, ...rest }) => rest);

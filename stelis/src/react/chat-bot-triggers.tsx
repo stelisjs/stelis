@@ -30,6 +30,8 @@ import { Fragment, useId, useRef, useState, type ReactNode } from "react";
 import type { BotTrigger } from "../stelisEvents.js";
 import type { ChatLabels } from "./chat.js";
 import type { BotConfigSchema, ChatRegistry, RegistryEntry } from "./dynamic-chat-bots.js";
+import type { BotAvatarId } from "../bots/bot-avatars.js";
+import { CHAT_BOT_AVATARS } from "./chat-bot-avatars.js";
 import { configFieldKind } from "./chat-bot-config-field.js";
 
 type Where = NonNullable<BotTrigger["where"]>;
@@ -129,6 +131,36 @@ interface Choice {
   label: string;
 }
 
+interface SelectChoice {
+  value: string;
+  label: ReactNode;
+}
+
+export interface TriggerBot {
+  name: string;
+  avatar: BotAvatarId;
+}
+
+function BotMention({ bot, labels }: { bot: TriggerBot; labels: ChatLabels }) {
+  const src = CHAT_BOT_AVATARS.find((entry) => entry.id === bot.avatar)?.src;
+  const name = bot.name.trim();
+  return (
+    <span className="stelis-chat-mention">
+      {src && <img src={src} alt="" />}
+      {name ? `@${name}` : labels.unnamedBot}
+    </span>
+  );
+}
+
+function withBot(label: string, bot: TriggerBot, labels: ChatLabels): ReactNode {
+  return label.split("{bot}").map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <BotMention bot={bot} labels={labels} />}
+      {part}
+    </Fragment>
+  ));
+}
+
 interface ChoiceGroup {
   label?: string;
   items: Choice[];
@@ -148,7 +180,7 @@ function InlineSelect({
   id: string;
   label: string;
   value: string;
-  choices: Choice[];
+  choices: SelectChoice[];
   placeholder?: string;
   invalid?: boolean;
   disabled: boolean;
@@ -524,6 +556,7 @@ function WhereClause({
 function TriggerSentence({
   id,
   trigger,
+  bot,
   registry,
   labels,
   disabled,
@@ -531,6 +564,7 @@ function TriggerSentence({
 }: {
   id: string;
   trigger: BotTrigger;
+  bot: TriggerBot;
   registry: ChatRegistry;
   labels: ChatLabels;
   disabled: boolean;
@@ -558,14 +592,14 @@ function TriggerSentence({
   const hasAction = trigger.send !== undefined || trigger.message !== undefined;
   const canAddClause =
     !("" in where) && (Object.keys(properties).length === 0 || unused.length > 0);
-  const additions: Choice[] = [];
+  const additions: SelectChoice[] = [];
   if (!hasAction) {
     if (canAddClause)
       additions.push({
         value: "where",
         label: filterCount === 0 ? labels.triggerAddWhere : labels.triggerAddAnd,
       });
-    additions.push({ value: "message", label: labels.triggerAddMessage });
+    additions.push({ value: "message", label: withBot(labels.triggerAddMessage, bot, labels) });
     if (firstCommand !== undefined)
       additions.push({ value: "send", label: labels.triggerAddDispatch });
     if (trigger.from === undefined && filterCount === 0)
@@ -617,8 +651,8 @@ function TriggerSentence({
             label={labels.triggerFrom}
             value={trigger.from}
             choices={[
-              { value: "others", label: labels.triggerFiredByOthers },
-              { value: "self", label: labels.triggerFiredBySelf },
+              { value: "others", label: withBot(labels.triggerFiredByOthers, bot, labels) },
+              { value: "self", label: withBot(labels.triggerFiredBySelf, bot, labels) },
             ]}
             disabled={disabled}
             onChange={(from) => update({ from: from === "self" ? "self" : "others" })}
@@ -649,7 +683,7 @@ function TriggerSentence({
             label={labels.triggerAction}
             value={trigger.send ? "send" : "message"}
             choices={[
-              { value: "message", label: labels.triggerMessageBot },
+              { value: "message", label: withBot(labels.triggerMessageBot, bot, labels) },
               ...(firstCommand === undefined && !trigger.send
                 ? []
                 : [{ value: "send", label: labels.triggerDispatch }]),
@@ -703,7 +737,15 @@ function TriggerSentence({
   );
 }
 
-function TriggerText({ trigger, labels }: { trigger: BotTrigger; labels: ChatLabels }) {
+function TriggerText({
+  trigger,
+  bot,
+  labels,
+}: {
+  trigger: BotTrigger;
+  bot: TriggerBot;
+  labels: ChatLabels;
+}) {
   const where = Object.entries(trigger.where ?? {});
   const payload = Object.entries(trigger.send?.payload ?? {});
   const text = (value: unknown) => (Array.isArray(value) ? value.join(", ") : scalarText(value));
@@ -711,8 +753,8 @@ function TriggerText({ trigger, labels }: { trigger: BotTrigger; labels: ChatLab
     <>
       {labels.triggerOn} <b>{trigger.type}</b>{" "}
       {trigger.kind === "event" ? labels.triggerKindEvent : labels.triggerKindCommand}
-      {trigger.from === "self" && ` ${labels.triggerFiredBySelf}`}
-      {trigger.from === "others" && ` ${labels.triggerFiredByOthers}`}
+      {trigger.from === "self" && <> {withBot(labels.triggerFiredBySelf, bot, labels)}</>}
+      {trigger.from === "others" && <> {withBot(labels.triggerFiredByOthers, bot, labels)}</>}
       {where.length > 0 && (
         <>
           , {labels.triggerWhere}{" "}
@@ -748,7 +790,7 @@ function TriggerText({ trigger, labels }: { trigger: BotTrigger; labels: ChatLab
         </>
       ) : (
         <>
-          {labels.triggerMessageBot} <code>{trigger.message}</code>
+          {withBot(labels.triggerMessageBot, bot, labels)} <code>{trigger.message}</code>
         </>
       )}
     </>
@@ -758,6 +800,7 @@ function TriggerText({ trigger, labels }: { trigger: BotTrigger; labels: ChatLab
 export function ChatBotTriggers({
   triggers,
   onChange,
+  bot,
   registry,
   labels,
   disabled,
@@ -765,6 +808,7 @@ export function ChatBotTriggers({
 }: {
   triggers: readonly BotTrigger[];
   onChange(triggers: BotTrigger[]): void;
+  bot: TriggerBot;
   registry: ChatRegistry;
   labels: ChatLabels;
   disabled: boolean;
@@ -863,13 +907,14 @@ export function ChatBotTriggers({
                     <TriggerSentence
                       id={`${id}-${index}`}
                       trigger={trigger}
+                      bot={bot}
                       registry={registry}
                       labels={labels}
                       disabled={disabled}
                       onChange={(next) => replace(index, next)}
                     />
                   ) : (
-                    <TriggerText trigger={trigger} labels={labels} />
+                    <TriggerText trigger={trigger} bot={bot} labels={labels} />
                   )}
                 </p>
                 {editable ? (

@@ -29,6 +29,10 @@ const labels = {
   invalidTrigger: "Each trigger needs a type and an action.",
   invalidTriggerFilter: "Each filter needs a field and a value.",
   invalidTriggerCommand: "Each required command field needs a value.",
+  triggerAddMessage: "then message {bot}",
+  triggerFiredByOthers: "fired by anyone but {bot}",
+  triggerFiredBySelf: "fired by {bot}",
+  triggerMessageBot: "message {bot} with",
 } as ChatLabels;
 const source = { plugin: "discord", source: "channels", label: "Channel" };
 const general = { value: "10", label: "First server / #general" };
@@ -156,6 +160,7 @@ async function renderEditor(initial: BotTrigger[], reset = initial) {
         <button onClick={() => setTriggers(structuredClone(reset))}>Reset form</button>
         <ChatBotTriggers
           triggers={triggers}
+          bot={{ name: "Relay", avatar: "orbit" }}
           registry={registry}
           labels={labels}
           disabled={false}

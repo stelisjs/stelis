@@ -108,6 +108,7 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
   triggerKindCommand: string;
   triggerFiredByOthers: string;
   triggerFiredBySelf: string;
+  unnamedBot: string;
   triggerWhere: string;
   triggerIs: string;
   triggerIsOneOf: string;
@@ -235,7 +236,7 @@ const defaultLabels: ChatLabels = {
   addToTrigger: "Add to trigger",
   triggerAddWhere: "where…",
   triggerAddAnd: "and…",
-  triggerAddMessage: "then message the bot",
+  triggerAddMessage: "then message {bot}",
   triggerAddDispatch: "then dispatch command",
   searchChoices: "Search…",
   invalidTriggerFilter: "Each filter needs a field and a value.",
@@ -245,13 +246,14 @@ const defaultLabels: ChatLabels = {
   invalidTriggerCommand: "Each required command field needs a value.",
   triggerKindEvent: "event",
   triggerKindCommand: "command",
-  triggerFiredByOthers: "fired by anyone but this bot",
-  triggerFiredBySelf: "fired by this bot",
+  triggerFiredByOthers: "fired by anyone but {bot}",
+  triggerFiredBySelf: "fired by {bot}",
+  unnamedBot: "this bot",
   triggerWhere: "where",
   triggerIs: "is",
   triggerIsOneOf: "is one of",
   triggerAnd: "and",
-  triggerMessageBot: "message the bot with",
+  triggerMessageBot: "message {bot} with",
   triggerDispatch: "dispatch command",
   triggerWith: "with",
 

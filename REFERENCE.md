@@ -937,9 +937,10 @@ Every entry must hold for the trigger to fire: a scalar must equal the payload v
 that path with the same type, and a list matches when it contains the value. A path that
 resolves to nothing never matches. The editor's **Triggers** section writes each trigger
 as one sentence, for instance _On **discord.MessageReceived** event, where **channelId**
-is `123` and **authorIsBot** is `false`, message the bot with `…`_ or _On
-**stelis.ChatMessageSent** event fired by this bot, dispatch command
-**discord.SendMessage** with **channelId** is `{{payload.chatId}}`_. The menu beside a
+is `123` and **authorIsBot** is `false`, message @gusteau with `…`_ or _On
+**stelis.ChatMessageSent** event fired by @gusteau, dispatch command
+**discord.SendMessage** with **channelId** is `{{payload.chatId}}`_, where @gusteau
+is a mention of the bot being edited: its avatar and name, in the accent color. The menu beside a
 sentence offers **Edit** and **Delete**. Editing turns the sentence's values into
 controls in place, and each change applies at once; the check mark that replaces the
 menu returns to the plain sentence, and is unavailable while the trigger is incomplete,
@@ -949,22 +950,22 @@ with an × beside the check mark that discards it until the check mark is first 
 the rest is built in place from the _+_ chip at the end of the sentence. Its dropdown
 lists what is still missing: _where…_, then _and…_, adds a filter whose field is picked
 from the type's schema, or typed as a path when the type declares none; _then message
-the bot_ and _then dispatch command_ add the action; _fired by_ adds a dropdown that
-sets `from` to anyone but this bot, or this bot. The menu only offers what still fits
+@bot_ and _then dispatch command_ add the action; _fired by_ adds a dropdown that
+sets `from` to anyone but the bot, or the bot. The menu only offers what still fits
 the sentence order: _fired by_ until a filter exists, filters until the action exists,
 and nothing after the action. The × after a filter, the fired-by dropdown, or the action
 removes it. A sentence without an action does not save.
 
 The type is a searchable dropdown of the choices from `GET /api/registry` as an events
 group and a commands group, project types before `stelis.*` ones, and the command of a
-_dispatch command_ action is picked the same way. Choosing _message the bot with_ fills
+_dispatch command_ action is picked the same way. Choosing _message @bot with_ fills
 the message with `{{type}}` and one `{{payload.field}}` line per top-level field of the
 type's schema, and that generated text is replaced when the type changes; an edited
 message stays. Changing the type drops the filters. Each filter's field is a dropdown of
 the schema's remaining fields, and its value takes a control typed for the field: a
 dropdown for enums and booleans, a number input for numbers, text otherwise. A trigger
-with an empty filter does not save. The action dropdown switches between _message the
-bot with_, followed by the message, and _dispatch command_, followed by a dropdown of
+with an empty filter does not save. The action dropdown switches between _message
+@bot with_, followed by the message, and _dispatch command_, followed by a dropdown of
 the registry's commands and one value per top-level field of the chosen command's
 schema, each accepting placeholders. Required fields must be filled in, blank optional
 fields are omitted from the payload, and a command whose schema lists no fields is

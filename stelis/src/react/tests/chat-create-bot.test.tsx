@@ -1035,17 +1035,17 @@ test("adds triggers below the list, builds their action, and saves them with the
   await click(control(first!, "Add to trigger"));
   expect(options()).toEqual([
     "where…",
-    "then message the bot",
+    "then message @Watcher",
     "then dispatch command",
     "fired by",
   ]);
   await click(popup().querySelectorAll('[role="option"]')[1]!);
-  expect(control(triggerRows()[0]!, "Action").textContent).toBe("message the bot with");
+  expect(control(triggerRows()[0]!, "Action").textContent).toBe("message @Watcher with");
   expect(control(triggerRows()[0]!, "Message").value).toBe(
     "{{type}}\ntitle: {{payload.title}}\ntags: {{payload.tags}}\nservings: {{payload.servings}}\nmood: {{payload.mood}}\nsource: {{payload.source}}",
   );
   await pick(control(second!, "On"), "AddRecipe");
-  await pick(control(triggerRows()[1]!, "Add to trigger"), "then message the bot");
+  await pick(control(triggerRows()[1]!, "Add to trigger"), "then message @Watcher");
   expect(control(triggerRows()[1]!, "On").textContent).toBe("AddRecipe");
   expect(control(triggerRows()[1]!, "Message").value).toBe("{{type}}\ntitle: {{payload.title}}");
 
@@ -1091,7 +1091,7 @@ test("builds filters clause by clause from the type's fields or a typed path", a
   expect(fields(row())).toEqual(["—"]);
   expect(control(row(), "Field").getAttribute("aria-invalid")).toBe("true");
   await click(control(row(), "Add to trigger"));
-  expect(options()).toEqual(["then message the bot", "then dispatch command"]);
+  expect(options()).toEqual(["then message @Watcher", "then dispatch command"]);
   await click(popup().querySelectorAll('[role="option"]')[0]!);
   expect(control(row(), "Message")).not.toBeNull();
   expect(control(row(), "Add to trigger")).toBeNull();
@@ -1120,7 +1120,7 @@ test("builds filters clause by clause from the type's fields or a typed path", a
   await click(buttons("Remove filter: servings"));
   expect(fields(row())).toEqual(["title"]);
   await click(control(row(), "Add to trigger"));
-  expect(options()).toEqual(["and…", "then message the bot", "then dispatch command"]);
+  expect(options()).toEqual(["and…", "then message @Watcher", "then dispatch command"]);
   await click(popup().querySelectorAll('[role="option"]')[1]!);
   await typeInput(control(row(), "Message"), "Soup!");
   expect(control(row(), "Add to trigger")).toBeNull();
@@ -1131,30 +1131,30 @@ test("builds filters clause by clause from the type's fields or a typed path", a
   await click(control(second(), "Add to trigger"));
   expect(options()).toEqual([
     "where…",
-    "then message the bot",
+    "then message @Watcher",
     "then dispatch command",
     "fired by",
   ]);
   await click(popup().querySelectorAll('[role="option"]')[3]!);
-  expect(control(second(), "Fired by").textContent).toBe("fired by anyone but this bot");
+  expect(control(second(), "Fired by").textContent).toBe("fired by anyone but @Watcher");
   await click(buttons("Remove fired by"));
   expect(control(second(), "Fired by")).toBeNull();
   await pick(control(second(), "Add to trigger"), "fired by");
-  await pick(control(second(), "Fired by"), "fired by this bot");
-  expect(control(second(), "Fired by").textContent).toBe("fired by this bot");
+  await pick(control(second(), "Fired by"), "fired by @Watcher");
+  expect(control(second(), "Fired by").textContent).toBe("fired by @Watcher");
   await pick(control(second(), "Add to trigger"), "where…");
   expect(control(second(), "Field").tagName).toBe("INPUT");
   expect(control(second(), "Field").getAttribute("aria-invalid")).toBe("true");
   await click(control(second(), "Add to trigger"));
-  expect(options()).toEqual(["then message the bot", "then dispatch command"]);
+  expect(options()).toEqual(["then message @Watcher", "then dispatch command"]);
   await press(chatRoot().activeElement, "Escape");
   await typeInput(control(second(), "Field"), "reason");
   await typeInput(values(second())[0]!, "timeout");
   await click(control(second(), "Add to trigger"));
-  expect(options()).toEqual(["and…", "then message the bot", "then dispatch command"]);
+  expect(options()).toEqual(["and…", "then message @Watcher", "then dispatch command"]);
   await click(popup().querySelectorAll('[role="option"]')[0]!);
   await click(buttons("Remove filter: "));
-  await pick(control(second(), "Add to trigger"), "then message the bot");
+  await pick(control(second(), "Add to trigger"), "then message @Watcher");
   expect(control(second(), "Add to trigger")).toBeNull();
 
   await submit(form());
@@ -1257,15 +1257,16 @@ test("a trigger can dispatch a command instead, with fields from the command's s
   await addFromTemplate("Relay failures");
   const row = () => triggerRows()[0]!;
   expect(control(row(), "On").textContent).toBe("stelis.TaskFailed");
-  expect(control(row(), "Fired by").textContent).toBe("fired by this bot");
-  expect(control(row(), "Action").textContent).toBe("message the bot with");
+  expect(control(row(), "Fired by").textContent).toBe("fired by @Relay");
+  expect(control(row(), "Fired by").querySelector(".stelis-chat-mention img")).not.toBeNull();
+  expect(control(row(), "Action").textContent).toBe("message @Relay with");
   await pick(control(row(), "Action"), "dispatch command");
   expect(control(row(), "Message")).toBeNull();
   expect(control(row(), "Command").textContent).toBe("AddRecipe");
   expect(payloadFields(row())).toEqual(["title"]);
   expect(control(row(), "title").value).toBe("");
   expect(control(row(), "title").getAttribute("aria-invalid")).toBe("true");
-  await pick(control(row(), "Action"), "message the bot with");
+  await pick(control(row(), "Action"), "message @Relay with");
   expect(control(row(), "Message").value).toBe("{{type}}:\n{{payload}}");
   await pick(control(row(), "Action"), "dispatch command");
 
@@ -1275,14 +1276,14 @@ test("a trigger can dispatch a command instead, with fields from the command's s
   await typeInput(control(row(), "title"), "Failed: {{payload.reason}}");
   expect(triggerAlert()).toBeUndefined();
   await addFromTemplate("Relay failures");
-  await pick(control(triggerRows()[1]!, "Fired by"), "fired by anyone but this bot");
-  expect(control(triggerRows()[1]!, "Fired by").textContent).toBe("fired by anyone but this bot");
+  await pick(control(triggerRows()[1]!, "Fired by"), "fired by anyone but @Relay");
+  expect(control(triggerRows()[1]!, "Fired by").textContent).toBe("fired by anyone but @Relay");
   await click(control(triggerRows()[1]!, "Remove fired by"));
   expect(control(triggerRows()[1]!, "Fired by")).toBeNull();
   await click(control(triggerRows()[1]!, "Done"));
   await menuAction(triggerRows()[1]!, "Delete");
   expect(triggerRows()).toHaveLength(1);
-  expect(control(row(), "Fired by").textContent).toBe("fired by this bot");
+  expect(control(row(), "Fired by").textContent).toBe("fired by @Relay");
   await submit(form());
   const post = fetch.mock.calls.find(
     ([url, options]) => url.endsWith("/api/bots") && options?.method === "POST",
@@ -1313,7 +1314,7 @@ test("a complete trigger reads as plain text until edited, and Done is held whil
   expect(control(row(), "On")).toBeNull();
   expect(sentence().querySelector("button, input, textarea")).toBeNull();
   expect(sentence().textContent).toBe(
-    "On stelis.TaskFailed event fired by this bot, message the bot with {{payload.reason}}",
+    "On stelis.TaskFailed event fired by this bot, message this bot with {{payload.reason}}",
   );
   await menuAction(row(), "Edit");
   expect(control(row(), "On").textContent).toBe("stelis.TaskFailed");
@@ -1322,7 +1323,7 @@ test("a complete trigger reads as plain text until edited, and Done is held whil
   await typeInput(control(row(), "Message"), "Again");
   expect(control(row(), "Done").disabled).toBe(false);
   await click(control(row(), "Done"));
-  expect(sentence().textContent).toContain("message the bot with Again");
+  expect(sentence().textContent).toContain("message this bot with Again");
   await menuAction(row(), "Delete");
   expect(triggerRows()).toHaveLength(0);
 });
