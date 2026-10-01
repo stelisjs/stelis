@@ -21,7 +21,6 @@ export const pluginSettingsLabels = {
   pluginSave: "Save settings",
   pluginSaving: "Saving…",
   pluginSecretSaved: "A value is saved. Leave blank to keep it.",
-  pluginBack: "Back",
 };
 
 export type PluginSettingsLabels = { [Key in keyof typeof pluginSettingsLabels]: string };
@@ -44,10 +43,17 @@ interface PluginView {
   configured: boolean;
 }
 
-export function ChatPluginSettings({ labels }: { labels: Labels }) {
+export function ChatPluginSettings({
+  labels,
+  selected,
+  onSelect,
+}: {
+  labels: Labels;
+  selected?: string;
+  onSelect(plugin: string | undefined): void;
+}) {
   const client = useStelisClient();
   const [plugins, setPlugins] = useState<PluginView[]>();
-  const [selected, setSelected] = useState<string>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -68,21 +74,6 @@ export function ChatPluginSettings({ labels }: { labels: Labels }) {
   const plugin = plugins?.find((entry) => entry.name === selected);
   return (
     <div className="stelis-chat-plugin-settings">
-      {plugin && (
-        <Button
-          variant="ghost"
-          type="button"
-          className="stelis-chat-plugin-back"
-          onClick={() => setSelected(undefined)}
-        >
-          {labels.pluginBack}
-        </Button>
-      )}
-      <div
-        className={`stelis-chat-plugin-heading${plugin ? "" : " stelis-chat-plugin-catalog-heading"}`}
-      >
-        <h2>{plugin ? `${labels.pluginSettings}: ${plugin.name}` : labels.plugins}</h2>
-      </div>
       {error ? (
         <div role="alert">
           {error}{" "}
@@ -114,7 +105,7 @@ export function ChatPluginSettings({ labels }: { labels: Labels }) {
                 type="button"
                 className="stelis-chat-plugin-row stelis-chat-plugin-card"
                 aria-label={entry.name}
-                onClick={() => setSelected(entry.name)}
+                onClick={() => onSelect(entry.name)}
               >
                 <PluginIcon name={entry.name} icon={entry.icon} />
                 <span className="stelis-chat-plugin-copy">

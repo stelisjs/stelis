@@ -1,5 +1,5 @@
 import type { FieldOptionsSource } from "../config/plugin-options.js";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { requestJson } from "../client/http.js";
 import {
   ChatMessageReceived,
@@ -210,6 +210,15 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     };
   }, [client, enabled, open, revision]);
 
+  const editable = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(instances).filter(([, instance]) =>
+          templates.some((template) => template.name === instance.template),
+        ),
+      ),
+    [instances, templates],
+  );
   const bots = new Map(
     projected
       .filter((bot) => available.includes(bot.bot) || localIds.includes(bot.bot))
@@ -230,6 +239,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
         }))
       : [],
     instances,
+    editable,
     templates,
     registry,
     loading,

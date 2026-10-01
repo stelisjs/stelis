@@ -293,7 +293,8 @@ payload; plugin code can also react to that event with a handler or workflow.
 Optional `description` and `icon` fields appear in the Plugins list. `icon` is an image
 URL or data URL; a missing or unavailable icon falls back to the plugin's initial.
 
-Click the Stelis icon and open **Settings**, then select a plugin from the **Plugins** list. The form
+Click the Stelis icon and open **Settings**. Its sidebar lists settings sections; the
+**Plugins** section shows every installed plugin, and selecting one opens its form. The form
 uses schema titles, descriptions, defaults, required fields, enums, and number constraints.
 Objects and other complex fields use JSON inputs. The server validates each save with the
 original Zod schema, including refinements. Mark secret fields with `.meta({ writeOnly: true })`
@@ -863,6 +864,7 @@ Use `bots` only when supplying chat props for statically configured bots.
 the randomly selected avatar and lets the user choose from all 36 portraits, including simple portraits with plain clothing.
 A **Settings** action in a dynamic bot's conversation opens the same form with saved
 values. Users can change the avatar, template, prompts, and settings, then save or cancel.
+The form's back button returns to the conversation; the close button closes the chat.
 A side menu splits the form into **Bot profile** (name, avatar, new session prompt),
 **CLI commands** (template, settings, session reuse, and the commands a message runs),
 and **Triggers**.
@@ -937,7 +939,7 @@ Every entry must hold for the trigger to fire: a scalar must equal the payload v
 that path with the same type, and a list matches when it contains the value. A path that
 resolves to nothing never matches. The editor's **Triggers** section writes each trigger
 as one sentence, for instance _On **discord.MessageReceived** event, where **channelId**
-is `123` and **authorIsBot** is `false`, message @gusteau with `…`_ or _On
+is `123` and **authorIsBot** is `false`, send a message to @gusteau with `…`_ or _On
 **stelis.ChatMessageSent** event fired by @gusteau, dispatch command
 **discord.SendMessage** with **channelId** is `{{payload.chatId}}`_, where @gusteau
 is a mention of the bot being edited: its avatar and name, in the accent color. The menu beside a
@@ -949,23 +951,23 @@ opens a menu whose **Add manually** starts an editable sentence at _On **type** 
 with an × beside the check mark that discards it until the check mark is first used, and
 the rest is built in place from the _+_ chip at the end of the sentence. Its dropdown
 lists what is still missing: _where…_, then _and…_, adds a filter whose field is picked
-from the type's schema, or typed as a path when the type declares none; _then message
-@bot_ and _then dispatch command_ add the action; _fired by_ adds a dropdown that
-sets `from` to anyone but the bot, or the bot. The menu only offers what still fits
+from the type's schema, or typed as a path when the type declares none; _then send a
+message to_ and _then dispatch command_ add the action; _fired by_ adds a dropdown
+reading _fired by anyone but_ or _fired by_, followed by the bot. The menu only offers what still fits
 the sentence order: _fired by_ until a filter exists, filters until the action exists,
 and nothing after the action. The × after a filter, the fired-by dropdown, or the action
 removes it. A sentence without an action does not save.
 
 The type is a searchable dropdown of the choices from `GET /api/registry` as an events
 group and a commands group, project types before `stelis.*` ones, and the command of a
-_dispatch command_ action is picked the same way. Choosing _message @bot with_ fills
+_dispatch command_ action is picked the same way. Choosing _then send a message to_ fills
 the message with `{{type}}` and one `{{payload.field}}` line per top-level field of the
 type's schema, and that generated text is replaced when the type changes; an edited
 message stays. Changing the type drops the filters. Each filter's field is a dropdown of
 the schema's remaining fields, and its value takes a control typed for the field: a
 dropdown for enums and booleans, a number input for numbers, text otherwise. A trigger
-with an empty filter does not save. The action dropdown switches between _message
-@bot with_, followed by the message, and _dispatch command_, followed by a dropdown of
+with an empty filter does not save. The action dropdown switches between _send a message
+to_, followed by the bot, _with_ and the message, and _dispatch command_, followed by a dropdown of
 the registry's commands and one value per top-level field of the chosen command's
 schema, each accepting placeholders. Required fields must be filled in, blank optional
 fields are omitted from the payload, and a command whose schema lists no fields is
@@ -995,6 +997,19 @@ triggerTemplates: [
 Loading fails when two templates share a name, a template names a type that is not a
 declared event or command of its kind, or a `send` names an undeclared command.
 `GET /api/registry` returns the templates as `triggerTemplates`.
+
+The chat's navigation has a **Triggers** page beside **Chat** and **Settings** when
+`dynamicBots` is set. It lists the triggers of every saved bot, ordered by bot name, as
+the same sentences. While a sentence is being edited, its mention of the bot, after _send
+a message to_ or _fired by_, is a dropdown of all bots preset to the trigger's own, so a
+trigger can be moved from one bot to another. On this page a dispatch trigger names the bot
+that dispatches the command, as _dispatch command AddRecipe as @gusteau_, so its fired-by
+clause stays optional. **Add trigger** gives the new sentence the first bot. The page edits every list
+locally; **Save changes** sends
+`PUT /api/bots/:id` for each bot whose triggers differ from what is saved, and
+**Discard changes** drops the edits. An incomplete sentence holds the save the same way it
+holds the bot editor. The **Triggers** panel of a bot's editor is this list narrowed to
+that bot, where the mention is plain text.
 
 Plugins can supply read-only choices for trigger filter and command fields. Add
 `fieldOptions: { [source]: async ({ fold }) => [{ value, label }, ...] }` to the plugin and

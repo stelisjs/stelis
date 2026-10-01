@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- The chat's **Settings** page has a sidebar of sections beside its content, laid out like
+  the bot list beside a conversation and sharing its resizable width. **Plugins** is the
+  first section; the plugin list opens in the content area, and a selected plugin's form
+  replaces it under a **Plugins › name** header with a back button.
+  The bot editor's header has the same back button, and its close button closes the chat.
+  Chat labels gain `back`.
+
+- The chat's navigation gains a **Triggers** page when `dynamicBots` is set. It lists every
+  saved bot's triggers in one place; while editing, the sentence's mention of its bot is a
+  picker, so a trigger can be moved to any bot, and a dispatch trigger reads _dispatch
+  command X as @bot_. **Add trigger** starts a sentence for the first bot. **Save changes**
+  updates each bot whose triggers changed, and **Discard changes** returns to the saved
+  lists. The **Triggers** panel of a bot's editor is the same list narrowed to that bot.
+  Chat labels gain `triggerBot`, `triggerDispatchAs`, `saveTriggers`, `savingTriggers` and
+  `discardTriggers`.
+
 - Chat uses shadcn/ui controls, dialogs, menus, and tooltips while retaining its layout.
   Styles are included inside Shadow DOM, including all popup and terminal styles, with no
   Tailwind setup needed in consuming apps. Replaced custom controls and styles are removed.

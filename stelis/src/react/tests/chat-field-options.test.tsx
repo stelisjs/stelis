@@ -29,10 +29,10 @@ const labels = {
   invalidTrigger: "Each trigger needs a type and an action.",
   invalidTriggerFilter: "Each filter needs a field and a value.",
   invalidTriggerCommand: "Each required command field needs a value.",
-  triggerAddMessage: "then message {bot}",
+  triggerAddMessage: "then send a message to",
   triggerFiredByOthers: "fired by anyone but {bot}",
   triggerFiredBySelf: "fired by {bot}",
-  triggerMessageBot: "message {bot} with",
+  triggerMessageBot: "send a message to {bot} with",
 } as ChatLabels;
 const source = { plugin: "discord", source: "channels", label: "Channel" };
 const general = { value: "10", label: "First server / #general" };

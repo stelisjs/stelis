@@ -1,6 +1,21 @@
 import { fieldOptionsLabels, type FieldOptionsLabels } from "./chat-field-options.js";
-import { PlusIcon, PaperclipIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  MessageSquareTextIcon,
+  PaperclipIcon,
+  PlusIcon,
+  SettingsIcon,
+  ZapIcon,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   DropdownMenu,
@@ -14,6 +29,7 @@ import { ChatShadow } from "./chat-shadow.js";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog.js";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.js";
 import { Button } from "./ui/button.js";
+import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
 import { Textarea } from "./ui/textarea.js";
 import { useStelisClient } from "./provider.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
@@ -23,6 +39,7 @@ import { ChatTerminalModal } from "./chat-terminal-modal.js";
 import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
+import { ChatTriggers } from "./chat-triggers.js";
 import {
   ChatPluginSettings,
   pluginSettingsLabels,
@@ -115,7 +132,12 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
   triggerAnd: string;
   triggerMessageBot: string;
   triggerDispatch: string;
+  triggerDispatchAs: string;
   triggerWith: string;
+  triggerBot: string;
+  saveTriggers: string;
+  savingTriggers: string;
+  discardTriggers: string;
 
   newBot: string;
   createBot: string;
@@ -175,6 +197,7 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
   noBots: string;
   noMatches: string;
   resizeBots: string;
+  back: string;
 }
 
 const defaultLabels: ChatLabels = {
@@ -236,7 +259,7 @@ const defaultLabels: ChatLabels = {
   addToTrigger: "Add to trigger",
   triggerAddWhere: "where…",
   triggerAddAnd: "and…",
-  triggerAddMessage: "then message {bot}",
+  triggerAddMessage: "then send a message to",
   triggerAddDispatch: "then dispatch command",
   searchChoices: "Search…",
   invalidTriggerFilter: "Each filter needs a field and a value.",
@@ -253,9 +276,14 @@ const defaultLabels: ChatLabels = {
   triggerIs: "is",
   triggerIsOneOf: "is one of",
   triggerAnd: "and",
-  triggerMessageBot: "message {bot} with",
+  triggerMessageBot: "send a message to {bot} with",
   triggerDispatch: "dispatch command",
+  triggerDispatchAs: "as {bot}",
   triggerWith: "with",
+  triggerBot: "Bot",
+  saveTriggers: "Save changes",
+  savingTriggers: "Saving…",
+  discardTriggers: "Discard changes",
 
   newBot: "New bot",
   createBot: "Create bot",
@@ -315,6 +343,7 @@ const defaultLabels: ChatLabels = {
   noBots: "No bots available.",
   noMatches: "No bots found.",
   resizeBots: "Resize bots panel",
+  back: "Back",
 };
 
 export interface ChatBot {
@@ -356,18 +385,8 @@ export interface ChatWidgetProps {
 export type ChatProps = ChatWidgetProps &
   (ChatBot | { bots: readonly ChatBot[] } | { dynamicBots: true });
 
-const chatIcon = (
-  <>
-    <path d="M20 15a3 3 0 0 1-3 3H8l-5 3V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3Z" />
-    <path d="M7 8h9M7 12h6" />
-  </>
-);
-const settingsIcon = (
-  <>
-    <path d="m9.5 3-.5 2-2 1-2-.5-2 3.5 1.5 1.5v3L3 15l2 3.5 2-.5 2 1 .5 2h5l.5-2 2-1 2 .5 2-3.5-1.5-1.5v-3L21 9l-2-3.5-2 .5-2-1-.5-2Z" />
-    <circle cx="12" cy="12" r="3" />
-  </>
-);
+type Screen = "chat" | "triggers" | "settings";
+type SettingsSection = "plugins";
 
 /** Chat includes its own styles and isolates all content in a shadow root. */
 export function Chat(props: ChatProps) {
@@ -388,7 +407,17 @@ function ChatWidget(props: ChatProps) {
     ...configuredBots,
     ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
   ];
-  const [screen, setScreen] = useState<"chat" | "settings">("chat");
+  const [screen, setScreen] = useState<Screen>("chat");
+  const screens = (
+    [
+      ["chat", labels.chat, MessageSquareTextIcon],
+      ["triggers", labels.triggers, ZapIcon],
+      ["settings", labels.settings, SettingsIcon],
+    ] satisfies [Screen, string, LucideIcon][]
+  ).filter(([key]) => key !== "triggers" || props.dynamicBots);
+  const [section, setSection] = useState<SettingsSection>("plugins");
+  const sections: [SettingsSection, string][] = [["plugins", labels.plugins]];
+  const [plugin, setPlugin] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<DynamicBotInstance>();
   const [selected, setSelected] = useState<string>();
@@ -414,6 +443,8 @@ function ChatWidget(props: ChatProps) {
   useEffect(() => {
     if (!open) {
       setScreen("chat");
+      setSection("plugins");
+      setPlugin(undefined);
       setSelected(undefined);
       setCreating(false);
       setEditing(undefined);
@@ -435,19 +466,23 @@ function ChatWidget(props: ChatProps) {
       const target =
         panel.current?.querySelector<HTMLElement>(
           screen === "settings"
-            ? ".stelis-chat-settings button"
-            : creating || editing
-              ? ".stelis-chat-create input"
-              : active === undefined
-                ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
-                : "textarea",
+            ? ".stelis-chat-settings-section[aria-current]"
+            : screen === "triggers"
+              ? ".stelis-chat-triggers-page button:not([disabled])"
+              : creating || editing
+                ? ".stelis-chat-create input"
+                : active === undefined
+                  ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
+                  : "textarea",
         ) ?? panel.current?.querySelector<HTMLElement>("button");
       target?.focus();
     }
   }, [open, active?.bot, creating, editing, screen, workspace]);
 
   const title =
-    screen === "settings" ? labels.settings : (active?.title ?? active?.bot ?? labels.bots);
+    screen === "chat"
+      ? (active?.title ?? active?.bot ?? labels.bots)
+      : screens.find(([key]) => key === screen)![1];
 
   return (
     <TooltipProvider>
@@ -460,12 +495,7 @@ function ChatWidget(props: ChatProps) {
         >
           <DialogTitle render={<span className="st:sr-only" />}>{title}</DialogTitle>
           <nav className="stelis-chat-navigation" aria-label={labels.navigation}>
-            {(
-              [
-                ["chat", labels.chat, chatIcon],
-                ["settings", labels.settings, settingsIcon],
-              ] as const
-            ).map(([key, label, icon]) => (
+            {screens.map(([key, label, Icon]) => (
               <Tooltip key={key}>
                 <TooltipTrigger
                   render={
@@ -478,15 +508,7 @@ function ChatWidget(props: ChatProps) {
                     />
                   }
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    aria-hidden="true"
-                  >
-                    {icon}
-                  </svg>
+                  <Icon strokeWidth={1.7} aria-hidden="true" />
                 </TooltipTrigger>
                 <TooltipContent side="right">{label}</TooltipContent>
               </Tooltip>
@@ -510,18 +532,7 @@ function ChatWidget(props: ChatProps) {
                       setSelected(undefined);
                     }}
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 5v14M5 12h14" />
-                    </svg>
+                    <PlusIcon strokeWidth={1.7} aria-hidden="true" />
                   </Button>
                 ) : null}
               </header>
@@ -552,6 +563,7 @@ function ChatWidget(props: ChatProps) {
                     setCreating(false);
                     setEditing(undefined);
                   }}
+                  onClose={() => setOpen(false)}
                   onSaved={(instance) => {
                     dynamic.saved(instance);
                     setCreating(false);
@@ -561,34 +573,68 @@ function ChatWidget(props: ChatProps) {
                 />
               ) : active === undefined ? (
                 <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
-                  <Button
-                    variant="ghost"
-                    title={labels.close}
-                    aria-label={labels.close}
-                    onClick={() => setOpen(false)}
-                  >
-                    ×
-                  </Button>
+                  <ChatCloseButton label={labels.close} onClick={() => setOpen(false)} />
                 </header>
               ) : null}
             </div>
           </div>
+          {props.dynamicBots ? (
+            <ChatPage
+              title={labels.triggers}
+              hidden={screen !== "triggers"}
+              closeLabel={labels.close}
+              onClose={() => setOpen(false)}
+            >
+              <ChatTriggers
+                instances={dynamic.editable}
+                registry={dynamic.registry}
+                loading={dynamic.loading}
+                labels={labels}
+                onSaved={dynamic.saved}
+              />
+            </ChatPage>
+          ) : null}
           {screen === "settings" ? (
-            <section className="stelis-chat-settings" aria-label={labels.settings}>
-              <header className="stelis-chat-header">
-                <strong>{labels.settings}</strong>
-                <Button
-                  variant="ghost"
-                  type="button"
-                  title={labels.close}
-                  aria-label={labels.close}
-                  onClick={() => setOpen(false)}
-                >
-                  ×
-                </Button>
-              </header>
-              <ChatPluginSettings labels={labels} />
-            </section>
+            <div className="stelis-chat-screen stelis-chat-settings">
+              <aside className="stelis-chat-sidebar" aria-label={labels.settings}>
+                <ChatResizeHandle label={labels.resizeBots} />
+                <header className="stelis-chat-header stelis-chat-list-header">
+                  <strong>{labels.settings}</strong>
+                </header>
+                <nav className="stelis-chat-bots" aria-label={labels.settings}>
+                  {sections.map(([key, label]) => (
+                    <Button
+                      key={key}
+                      variant="ghost"
+                      type="button"
+                      className="stelis-chat-bot-row stelis-chat-settings-section"
+                      aria-current={section === key ? "true" : undefined}
+                      onClick={() => {
+                        setSection(key);
+                        setPlugin(undefined);
+                      }}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </nav>
+              </aside>
+              <div className="stelis-chat-workspace">
+                <header className="stelis-chat-header stelis-chat-toolbar">
+                  {plugin ? (
+                    <ChatBackButton label={labels.back} onClick={() => setPlugin(undefined)} />
+                  ) : null}
+                  <div className="stelis-chat-title">
+                    <strong>
+                      {sections.find(([key]) => key === section)?.[1]}
+                      {plugin ? ` › ${plugin}` : ""}
+                    </strong>
+                  </div>
+                  <ChatCloseButton label={labels.close} onClick={() => setOpen(false)} />
+                </header>
+                <ChatPluginSettings labels={labels} selected={plugin} onSelect={setPlugin} />
+              </div>
+            </div>
           ) : null}
         </DialogContent>
         <DialogTrigger
@@ -634,12 +680,7 @@ function ChatWidget(props: ChatProps) {
               setSelected(bot.bot);
             }}
             onEdit={
-              dynamic.instances[bot.bot] &&
-              dynamic.templates.some(
-                (template) => template.name === dynamic.instances[bot.bot]?.template,
-              )
-                ? () => setEditing(dynamic.instances[bot.bot])
-                : undefined
+              dynamic.editable[bot.bot] ? () => setEditing(dynamic.editable[bot.bot]) : undefined
             }
             onClose={() => setOpen(false)}
             onUnreadChange={reportUnread}
@@ -647,6 +688,30 @@ function ChatWidget(props: ChatProps) {
         ))}
       </Dialog>
     </TooltipProvider>
+  );
+}
+
+function ChatPage({
+  title,
+  hidden,
+  closeLabel,
+  onClose,
+  children,
+}: {
+  title: string;
+  hidden: boolean;
+  closeLabel: string;
+  onClose(): void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="stelis-chat-page" aria-label={title} hidden={hidden}>
+      <header className="stelis-chat-header">
+        <strong>{title}</strong>
+        <ChatCloseButton label={closeLabel} onClick={onClose} />
+      </header>
+      {children}
+    </section>
   );
 }
 
@@ -905,14 +970,7 @@ function BotChat({
                 {labels.terminal}
               </Button>
             ) : null}
-            <Button
-              variant="ghost"
-              title={labels.close}
-              aria-label={labels.close}
-              onClick={onClose}
-            >
-              ×
-            </Button>
+            <ChatCloseButton label={labels.close} onClick={onClose} />
           </header>
           <div className="stelis-chat-conversation">
             {suggestions.length > 0 ? (

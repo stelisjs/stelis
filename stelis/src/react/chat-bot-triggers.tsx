@@ -30,7 +30,7 @@ import { Fragment, useId, useRef, useState, type ReactNode } from "react";
 import type { BotTrigger } from "../stelisEvents.js";
 import type { ChatLabels } from "./chat.js";
 import type { BotConfigSchema, ChatRegistry, RegistryEntry } from "./dynamic-chat-bots.js";
-import type { BotAvatarId } from "../bots/bot-avatars.js";
+import { defaultBotAvatar, type BotAvatarId } from "../bots/bot-avatars.js";
 import { CHAT_BOT_AVATARS } from "./chat-bot-avatars.js";
 import { configFieldKind } from "./chat-bot-config-field.js";
 
@@ -137,8 +137,14 @@ interface SelectChoice {
 }
 
 export interface TriggerBot {
+  id: string;
   name: string;
   avatar: BotAvatarId;
+}
+
+export interface TriggerItem {
+  botId: string;
+  trigger: BotTrigger;
 }
 
 function BotMention({ bot, labels }: { bot: TriggerBot; labels: ChatLabels }) {
@@ -152,13 +158,58 @@ function BotMention({ bot, labels }: { bot: TriggerBot; labels: ChatLabels }) {
   );
 }
 
-function withBot(label: string, bot: TriggerBot, labels: ChatLabels): ReactNode {
+function aroundNode(label: string, node: ReactNode): ReactNode {
   return label.split("{bot}").map((part, index) => (
     <Fragment key={index}>
-      {index > 0 && <BotMention bot={bot} labels={labels} />}
+      {index > 0 && node}
       {part}
     </Fragment>
   ));
+}
+
+const withBot = (label: string, bot: TriggerBot, labels: ChatLabels) =>
+  aroundNode(label, <BotMention bot={bot} labels={labels} />);
+
+const aroundBot = (label: string) => {
+  const [before = "", after = ""] = label.split("{bot}");
+  return { before: before.trimEnd(), after: after.trimStart() };
+};
+
+const trailing = (label: string) => {
+  const { after } = aroundBot(label);
+  return after && ` ${after}`;
+};
+
+function BotSlot({
+  id,
+  bot,
+  bots,
+  labels,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  bot: TriggerBot;
+  bots: readonly TriggerBot[];
+  labels: ChatLabels;
+  disabled: boolean;
+  onChange(bot: string): void;
+}) {
+  if (bots.length < 2) return <BotMention bot={bot} labels={labels} />;
+  return (
+    <InlineSelect
+      id={id}
+      label={labels.triggerBot}
+      value={bot.id}
+      choices={bots.map((choice) => ({
+        value: choice.id,
+        label: <BotMention bot={choice} labels={labels} />,
+      }))}
+      disabled={disabled}
+      className="stelis-chat-trigger-bot"
+      onChange={onChange}
+    />
+  );
 }
 
 interface ChoiceGroup {
@@ -266,6 +317,10 @@ function InlineCombobox({
     </Combobox>
   );
 }
+
+const Slot = ({ children }: { children: ReactNode }) => (
+  <span className="stelis-chat-trigger-slot">{children}</span>
+);
 
 function RemoveClause({
   label,
@@ -398,6 +453,7 @@ function PayloadValueControl({
 function SendClause({
   id,
   send,
+  bot,
   registry,
   labels,
   disabled,
@@ -405,6 +461,7 @@ function SendClause({
 }: {
   id: string;
   send: Send;
+  bot?: ReactNode;
   registry: ChatRegistry;
   labels: ChatLabels;
   disabled: boolean;
@@ -435,6 +492,7 @@ function SendClause({
         disabled={disabled}
         onChange={(type) => onChange({ type, payload: {} })}
       />
+      {bot && <> {aroundNode(labels.triggerDispatchAs, bot)}</>}
       {fields.length > 0 && (
         <>
           {" "}
@@ -445,7 +503,7 @@ function SendClause({
               const value = send.payload[name];
               return (
                 <>
-                  <b>{name}</b> {labels.triggerIs}{" "}
+                  <Slot>{name}</Slot> {labels.triggerIs}{" "}
                   <PayloadValueControl
                     id={`${id}-send-${name}`}
                     name={name}
@@ -557,20 +615,36 @@ function TriggerSentence({
   id,
   trigger,
   bot,
+  bots,
+  tagged,
   registry,
   labels,
   disabled,
   onChange,
+  onRetag,
 }: {
   id: string;
   trigger: BotTrigger;
   bot: TriggerBot;
+  bots: readonly TriggerBot[];
+  tagged: boolean;
   registry: ChatRegistry;
   labels: ChatLabels;
   disabled: boolean;
   onChange(trigger: BotTrigger): void;
+  onRetag(bot: string): void;
 }) {
   const entry = entryFor(registry, trigger);
+  const slot = (key: string) => (
+    <BotSlot
+      id={`${id}-${key}`}
+      bot={bot}
+      bots={bots}
+      labels={labels}
+      disabled={disabled}
+      onChange={onRetag}
+    />
+  );
   const properties = propertiesOf(entry);
   const where = trigger.where ?? {};
   const filterCount = Object.keys(where).length;
@@ -599,7 +673,7 @@ function TriggerSentence({
         value: "where",
         label: filterCount === 0 ? labels.triggerAddWhere : labels.triggerAddAnd,
       });
-    additions.push({ value: "message", label: withBot(labels.triggerAddMessage, bot, labels) });
+    additions.push({ value: "message", label: labels.triggerAddMessage });
     if (firstCommand !== undefined)
       additions.push({ value: "send", label: labels.triggerAddDispatch });
     if (trigger.from === undefined && filterCount === 0)
@@ -651,12 +725,16 @@ function TriggerSentence({
             label={labels.triggerFrom}
             value={trigger.from}
             choices={[
-              { value: "others", label: withBot(labels.triggerFiredByOthers, bot, labels) },
-              { value: "self", label: withBot(labels.triggerFiredBySelf, bot, labels) },
+              { value: "others", label: aroundBot(labels.triggerFiredByOthers).before },
+              { value: "self", label: aroundBot(labels.triggerFiredBySelf).before },
             ]}
             disabled={disabled}
             onChange={(from) => update({ from: from === "self" ? "self" : "others" })}
-          />
+          />{" "}
+          {slot("from-bot")}
+          {trailing(
+            trigger.from === "self" ? labels.triggerFiredBySelf : labels.triggerFiredByOthers,
+          )}
           <RemoveClause
             label={labels.removeTriggerFrom}
             disabled={disabled}
@@ -683,7 +761,7 @@ function TriggerSentence({
             label={labels.triggerAction}
             value={trigger.send ? "send" : "message"}
             choices={[
-              { value: "message", label: withBot(labels.triggerMessageBot, bot, labels) },
+              { value: "message", label: aroundBot(labels.triggerMessageBot).before },
               ...(firstCommand === undefined && !trigger.send
                 ? []
                 : [{ value: "send", label: labels.triggerDispatch }]),
@@ -695,21 +773,26 @@ function TriggerSentence({
             <SendClause
               id={id}
               send={trigger.send}
+              bot={tagged ? slot("send-bot") : undefined}
               registry={registry}
               labels={labels}
               disabled={disabled}
               onChange={(send) => update({ send })}
             />
           ) : (
-            <Textarea
-              id={`${id}-message`}
-              aria-label={labels.triggerMessage}
-              aria-invalid={blank(trigger.message) || undefined}
-              rows={1}
-              value={trigger.message ?? ""}
-              disabled={disabled}
-              onChange={(event) => update({ message: event.target.value })}
-            />
+            <>
+              {slot("message-bot")}
+              {trailing(labels.triggerMessageBot)}{" "}
+              <Textarea
+                id={`${id}-message`}
+                aria-label={labels.triggerMessage}
+                aria-invalid={blank(trigger.message) || undefined}
+                rows={1}
+                value={trigger.message ?? ""}
+                disabled={disabled}
+                onChange={(event) => update({ message: event.target.value })}
+              />
+            </>
           )}
           <RemoveClause
             label={labels.removeTriggerAction}
@@ -740,10 +823,12 @@ function TriggerSentence({
 function TriggerText({
   trigger,
   bot,
+  tagged,
   labels,
 }: {
   trigger: BotTrigger;
   bot: TriggerBot;
+  tagged: boolean;
   labels: ChatLabels;
 }) {
   const where = Object.entries(trigger.where ?? {});
@@ -751,7 +836,7 @@ function TriggerText({
   const text = (value: unknown) => (Array.isArray(value) ? value.join(", ") : scalarText(value));
   return (
     <>
-      {labels.triggerOn} <b>{trigger.type}</b>{" "}
+      {labels.triggerOn} <Slot>{trigger.type}</Slot>{" "}
       {trigger.kind === "event" ? labels.triggerKindEvent : labels.triggerKindCommand}
       {trigger.from === "self" && <> {withBot(labels.triggerFiredBySelf, bot, labels)}</>}
       {trigger.from === "others" && <> {withBot(labels.triggerFiredByOthers, bot, labels)}</>}
@@ -761,7 +846,8 @@ function TriggerText({
           {joinWith(
             where.map(([field, value]) => (
               <>
-                <b>{field}</b> {Array.isArray(value) ? labels.triggerIsOneOf : labels.triggerIs}{" "}
+                <Slot>{field}</Slot>{" "}
+                {Array.isArray(value) ? labels.triggerIsOneOf : labels.triggerIs}{" "}
                 <code>{text(value) || "—"}</code>
               </>
             )),
@@ -772,7 +858,8 @@ function TriggerText({
       ,{" "}
       {trigger.send ? (
         <>
-          {labels.triggerDispatch} <b>{trigger.send.type}</b>
+          {labels.triggerDispatch} <Slot>{trigger.send.type}</Slot>
+          {tagged && <> {withBot(labels.triggerDispatchAs, bot, labels)}</>}
           {payload.length > 0 && (
             <>
               {" "}
@@ -780,7 +867,7 @@ function TriggerText({
               {joinWith(
                 payload.map(([field, value]) => (
                   <>
-                    <b>{field}</b> {labels.triggerIs} <code>{text(value)}</code>
+                    <Slot>{field}</Slot> {labels.triggerIs} <code>{text(value)}</code>
                   </>
                 )),
                 labels.triggerAnd,
@@ -814,6 +901,44 @@ export function ChatBotTriggers({
   disabled: boolean;
   error?: string;
 }) {
+  return (
+    <section className="stelis-chat-triggers" aria-label={labels.triggers}>
+      <header>
+        <h3>{labels.triggers}</h3>
+      </header>
+      <ChatTriggerList
+        items={triggers.map((trigger) => ({ botId: bot.id, trigger }))}
+        onChange={(items) => onChange(items.map((item) => item.trigger))}
+        bots={[bot]}
+        registry={registry}
+        labels={labels}
+        disabled={disabled}
+        error={error}
+      />
+    </section>
+  );
+}
+
+/** With `tagged`, dispatch sentences also name the bot they send as; new rows take the first of `bots`. */
+export function ChatTriggerList({
+  items,
+  onChange,
+  bots,
+  tagged = false,
+  registry,
+  labels,
+  disabled,
+  error,
+}: {
+  items: readonly TriggerItem[];
+  onChange(items: TriggerItem[]): void;
+  bots: readonly TriggerBot[];
+  tagged?: boolean;
+  registry: ChatRegistry;
+  labels: ChatLabels;
+  disabled: boolean;
+  error?: string;
+}) {
   const id = useId();
   const [editing, setEditing] = useState<ReadonlyMap<number, "new" | "edit">>(new Map());
   // Row keys follow the trigger object through edits so field state survives removals above it.
@@ -837,16 +962,16 @@ export function ChatBotTriggers({
       else next.set(key, mode);
       return next;
     });
-  const replace = (index: number, next: BotTrigger) => {
-    const key = keyOf(triggers[index]!);
-    keys.map.set(next, key);
+  const replace = (index: number, patch: Partial<TriggerItem>) => {
+    const key = keyOf(items[index]!.trigger);
+    if (patch.trigger) keys.map.set(patch.trigger, key);
     setEditable(key, "edit");
-    onChange(triggers.map((trigger, at) => (at === index ? next : trigger)));
+    onChange(items.map((item, at) => (at === index ? { ...item, ...patch } : item)));
   };
-  const remove = (index: number) => onChange(triggers.filter((_, at) => at !== index));
+  const remove = (index: number) => onChange(items.filter((_, at) => at !== index));
   const add = (trigger: BotTrigger) => {
     setEditable(keyOf(trigger), "new");
-    onChange([...triggers, trigger]);
+    onChange([...items, { botId: bots[0]!.id, trigger }]);
   };
   const addButton =
     first === undefined ? null : (
@@ -882,18 +1007,20 @@ export function ChatBotTriggers({
       </DropdownMenu>
     );
   return (
-    <section className="stelis-chat-triggers" aria-label={labels.triggers}>
-      <header>
-        <h3>{labels.triggers}</h3>
-      </header>
-      {triggers.length === 0 ? (
+    <>
+      {items.length === 0 ? (
         <div className="stelis-chat-triggers-empty">
           <p>{first === undefined ? labels.noTriggerTypes : labels.noTriggers}</p>
         </div>
       ) : (
         <ol className="stelis-chat-trigger-list">
-          {triggers.map((trigger, index) => {
+          {items.map(({ botId, trigger }, index) => {
             const key = keyOf(trigger);
+            const bot = bots.find((candidate) => candidate.id === botId) ?? {
+              id: botId,
+              name: botId,
+              avatar: defaultBotAvatar(botId),
+            };
             const issue = triggerIssue(trigger, registry, labels);
             const mode = editing.get(key);
             const editable = mode !== undefined || issue !== undefined;
@@ -908,13 +1035,16 @@ export function ChatBotTriggers({
                       id={`${id}-${index}`}
                       trigger={trigger}
                       bot={bot}
+                      bots={bots}
+                      tagged={tagged}
                       registry={registry}
                       labels={labels}
                       disabled={disabled}
-                      onChange={(next) => replace(index, next)}
+                      onChange={(next) => replace(index, { trigger: next })}
+                      onRetag={(next) => replace(index, { botId: next })}
                     />
                   ) : (
-                    <TriggerText trigger={trigger} bot={bot} labels={labels} />
+                    <TriggerText trigger={trigger} bot={bot} tagged={tagged} labels={labels} />
                   )}
                 </p>
                 {editable ? (
@@ -983,6 +1113,6 @@ export function ChatBotTriggers({
           {error}
         </p>
       )}
-    </section>
+    </>
   );
 }

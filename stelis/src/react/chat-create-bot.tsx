@@ -1,4 +1,5 @@
 import { Button } from "./ui/button.js";
+import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
 import { Checkbox } from "./ui/checkbox.js";
 import { Input } from "./ui/input.js";
 import { Textarea } from "./ui/textarea.js";
@@ -38,6 +39,7 @@ export function ChatCreateBot({
   registry,
   labels,
   onCancel,
+  onClose,
   onSaved,
   instance,
 }: {
@@ -45,6 +47,7 @@ export function ChatCreateBot({
   registry: ChatRegistry;
   labels: ChatLabels;
   onCancel(): void;
+  onClose(): void;
   onSaved(instance: DynamicBotInstance): void;
   instance?: DynamicBotInstance;
 }) {
@@ -153,7 +156,7 @@ export function ChatCreateBot({
           body: JSON.stringify(instance ? { ...input, version: instance.version } : input),
         },
       );
-      if (mounted.current) onSaved(saved);
+      onSaved(saved);
     } catch (failure) {
       if (!mounted.current) return;
       setError(
@@ -181,19 +184,12 @@ export function ChatCreateBot({
   return (
     <>
       <header className="stelis-chat-header stelis-chat-toolbar">
+        <ChatBackButton label={labels.back} disabled={saving} onClick={onCancel} />
         <div className="stelis-chat-title">
           <strong>{instance ? labels.editBot : labels.newBot}</strong>
           <small>{instance ? labels.editBotHelp : labels.createBotHelp}</small>
         </div>
-        <Button
-          variant="ghost"
-          type="button"
-          aria-label={labels.cancelCreateBot}
-          disabled={saving}
-          onClick={onCancel}
-        >
-          ×
-        </Button>
+        <ChatCloseButton label={labels.close} onClick={onClose} />
       </header>
       <div className="stelis-chat-create-layout">
         <nav
@@ -351,7 +347,7 @@ export function ChatCreateBot({
               <div id={`${id}-triggers`} hidden={tab !== "triggers"}>
                 <ChatBotTriggers
                   triggers={triggers}
-                  bot={{ name, avatar }}
+                  bot={{ id: instance?.id ?? "", name, avatar }}
                   onChange={(next) => {
                     setTriggers(next);
                     setIssues(({ triggers: _, ...rest }) => rest);

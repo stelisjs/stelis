@@ -217,14 +217,21 @@ test("lists plugins directly in settings without search and opens the selected p
   await act(async () => rows()[0].querySelector("img")!.dispatchEvent(new Event("error")));
   expect(rows()[0].querySelector("img")).toBeNull();
   expect(rows()[0].querySelector(".stelis-chat-plugin-icon")?.textContent).toBe("D");
-  expect(chatRoot().querySelector("h2")?.textContent).toBe("Plugins");
+  expect(chatRoot().querySelector(".stelis-chat-settings strong")?.textContent).toBe("Settings");
+  expect(button("Plugins")?.className).toContain("stelis-chat-settings-section");
+  expect(button("Plugins")?.getAttribute("aria-current")).toBe("true");
+  expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe("Plugins");
+  expect(chatRoot().querySelector("h2")).toBeNull();
   expect(chatRoot().querySelector('input[type="search"]')).toBeNull();
-  expect(button("Plugins")).toBeNull();
   expect(button("Back")).toBeNull();
   await click(button("discord"));
-  expect(chatRoot().querySelector("h2")?.textContent).toBe("Plugin settings: discord");
+  expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe(
+    "Plugins › discord",
+  );
+  expect(chatRoot().querySelector("h2")).toBeNull();
   expect(form()).not.toBeNull();
   await click(button("Back"));
   expect(rows().map((row) => row.getAttribute("aria-label"))).toEqual(["discord", "calendar"]);
+  expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe("Plugins");
   expect(button("Back")).toBeNull();
 });
