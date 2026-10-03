@@ -9,6 +9,7 @@ import { assertSingleStelisCopy, loadConfig, ConfigError } from "../config/confi
 import { EventLog } from "../event-store/event-log.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
+import { buildCommandRegistry, type CommandRegistry } from "../event-store/command.js";
 import { TaskLogRecorder } from "../logs/task-log-recorder.js";
 import { TaskLogStore } from "../logs/task-log-store.js";
 import { PtyError } from "../runs/pty-terminal.js";
@@ -19,6 +20,7 @@ import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../tasks/ru
 import { createStelisServer } from "../server/server.js";
 import { combineTerminals } from "../server/terminal-mux.js";
 import {
+  stelisCommands,
   stelisEvents,
   Started,
   TaskClaimed,
@@ -35,8 +37,10 @@ import type { BotDef } from "../bots/bot.js";
 import { BotSessionHost } from "../bots/bot-session-host.js";
 import { ChatBoard } from "../bots/chat-board.js";
 import { ChatService } from "../bots/chat-service.js";
-import { BotTriggers } from "../bots/bot-triggers.js";
+import { sendChatMessageHandler } from "../bots/send-chat-message.js";
 import { DynamicBotRegistry } from "../bots/dynamic-bot-registry.js";
+import { TriggerDispatcher } from "../triggers/trigger-dispatcher.js";
+import { TriggerRegistry } from "../triggers/trigger-registry.js";
 import { seedProject } from "./seed.js";
 import { CliError } from "./shared.js";
 import { reason } from "../client/http.js";
@@ -50,7 +54,11 @@ export interface RunningStelis {
 }
 
 export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<RunningStelis> {
-  const { config, events: projectEvents, commands } = await loadConfigOrExplain(cwd);
+  const {
+    config,
+    events: projectEvents,
+    commands: projectCommands,
+  } = await loadConfigOrExplain(cwd);
 
   const pool = new Pool({ connectionString: config.db });
   // Every failure from here on has to undo what already came up, or a partial
@@ -92,6 +100,10 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     // key shadow a system definition, since those keys are arbitrary while the
     // `stelis.` prefix a system event's *name* carries is closed to projects.
     const events: EventRegistry = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
+    const commands: CommandRegistry = new Map([
+      ...buildCommandRegistry(stelisCommands),
+      ...projectCommands,
+    ]);
     if (config.seedData.length > 0) {
       await seedProject({
         store,
@@ -165,11 +177,18 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     });
 
     const attachments = new AttachmentStore(cwd, config.uploads);
+    // Assigned below: the router is composed before the service its built-in
+    // handler delivers to.
+    let chatService: ChatService | undefined;
+    const hasBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
+    const handlers = hasBots
+      ? [...config.handlers, sendChatMessageHandler(() => chatService!, warn)]
+      : config.handlers;
     const workflowRouter = new WorkflowRouter({
       attachments,
       log,
       workflows: config.workflows,
-      handlers: config.handlers,
+      handlers,
       executor: stepHost,
       tasks: config.tasks,
       warn,
@@ -185,7 +204,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     });
     await botRegistry.start();
     started.push(() => botRegistry.stop());
-    const hasBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
     const chatBoard = new ChatBoard({ log, warn });
     await chatBoard.start(signal);
     started.push(() => chatBoard.stop());
@@ -242,6 +260,11 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       workflows: workflowRouter,
       warn,
     });
+    chatService = chats;
+
+    const triggerRegistry = new TriggerRegistry({ log, bots: botRegistry });
+    await triggerRegistry.start();
+    started.push(() => triggerRegistry.stop());
 
     const server = createStelisServer({
       pluginSettings,
@@ -250,6 +273,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       events,
       commands,
       triggerTemplates: config.triggerTemplates,
+      triggers: triggerRegistry,
       workflowRouter,
       emitFromUi: config.emitFromUi,
       mcp: config.mcp,
@@ -282,7 +306,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     // Handlers run no steps, so they need the router alone. Boot replay: a
     // handler's continuation is not in the log, so anything in flight when the
     // last process died is marked abandoned here.
-    if (config.workflows.length > 0 || config.handlers.length > 0) {
+    if (config.workflows.length > 0 || handlers.length > 0) {
       await workflowRouter.start();
       started.push(() => workflowRouter.stop());
     }
@@ -293,12 +317,18 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       started.push(async () => await botHost.stop());
       chats.start();
       started.push(() => chats.stop());
-      const triggers = new BotTriggers({ log, bots: botRegistry, chats, warn });
-      triggers.start();
-      started.push(() => triggers.stop());
     } else {
       await botHost.sweep();
     }
+
+    const triggerDispatcher = new TriggerDispatcher({
+      log,
+      triggers: triggerRegistry,
+      bots: botRegistry,
+      warn,
+    });
+    triggerDispatcher.start();
+    started.push(() => triggerDispatcher.stop());
 
     // The config-declared UIs start here, after the API is up and before the
     // summary that lists their URLs. Pushed last, so the unwind takes them down

@@ -283,6 +283,7 @@ export class ChatService {
     await this.#log.append(
       ChatMessageReceived.create({
         chatId,
+        bot: chat.bot,
         messageId,
         content,
         ...(attachments?.length ? { attachments } : {}),
@@ -312,15 +313,18 @@ export class ChatService {
     let messageId: string | undefined;
     if (content !== undefined) {
       messageId = uuidv7();
-      await this.#log.append(ChatMessageSent.create({ chatId, messageId, content }), {
-        origin: botOrigin(chat.bot),
-        taskId,
-        correlationId: chatId,
-        causationId:
-          session.lastMessageId === undefined
-            ? undefined
-            : this.#board.eventIdOf(session.lastMessageId),
-      });
+      await this.#log.append(
+        ChatMessageSent.create({ chatId, bot: chat.bot, messageId, content }),
+        {
+          origin: botOrigin(chat.bot),
+          taskId,
+          correlationId: chatId,
+          causationId:
+            session.lastMessageId === undefined
+              ? undefined
+              : this.#board.eventIdOf(session.lastMessageId),
+        },
+      );
       const id = messageId;
       await this.#folded(() => this.#board.eventIdOf(id) !== undefined);
     }

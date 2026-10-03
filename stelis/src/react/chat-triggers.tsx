@@ -2,74 +2,70 @@ import { Button } from "./ui/button.js";
 import { useState } from "react";
 import { requestJson, reason } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
-import type { BotTrigger } from "../stelisEvents.js";
+import type { SavedTrigger } from "../stelisEvents.js";
 import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
 import { defaultBotAvatar } from "../bots/bot-avatars.js";
 import type { ChatLabels } from "./chat.js";
-import type { ChatRegistry } from "./dynamic-chat-bots.js";
+import type { ChatRegistry, TriggerList } from "./dynamic-chat-bots.js";
 import {
   ChatTriggerList,
+  mentionsBot,
   triggerIssue,
+  type EditableTrigger,
   type TriggerBot,
-  type TriggerItem,
 } from "./chat-bot-triggers.js";
 
-const triggersFor = (items: readonly TriggerItem[], bot: string): BotTrigger[] =>
-  items.filter((item) => item.botId === bot).map((item) => item.trigger);
-
-const same = (a: readonly BotTrigger[], b: readonly BotTrigger[]) =>
+const same = (a: readonly EditableTrigger[], b: readonly EditableTrigger[]) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-function botUpdate(instance: DynamicBotInstance, triggers: readonly BotTrigger[]) {
-  const { name, template, config, newSessionPrompt, reopenedSessionPrompt, withinMs, avatar } =
-    instance;
-  return {
-    name,
-    template,
-    config,
-    newSessionPrompt,
-    reopenedSessionPrompt,
-    withinMs,
-    avatar,
-    ...(triggers.length > 0 ? { triggers } : {}),
-    version: instance.version,
-  };
-}
-
-/** Every saved bot's triggers in one list; saving updates each bot whose triggers changed. */
-export function ChatTriggers({
-  instances,
-  registry,
-  loading,
-  labels,
-  onSaved,
-}: {
-  instances: Record<string, DynamicBotInstance>;
-  registry: ChatRegistry;
-  loading: boolean;
-  labels: ChatLabels;
-  onSaved(instance: DynamicBotInstance): void;
-}) {
-  const client = useStelisClient();
-  const bots: TriggerBot[] = Object.values(instances)
+export function triggerBots(instances: Record<string, DynamicBotInstance>): TriggerBot[] {
+  return Object.values(instances)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((instance) => ({
       id: instance.id,
       name: instance.name,
       avatar: instance.avatar ?? defaultBotAvatar(instance.id),
     }));
-  const saved = bots.flatMap((bot) =>
-    (instances[bot.id]!.triggers ?? []).map((trigger) => ({ botId: bot.id, trigger })),
-  );
-  const [edits, setEdits] = useState<TriggerItem[]>();
+}
+
+/**
+ * Edits a slice of the saved list and saves the whole list in one `PUT`,
+ * carrying the version the edits started from. `slice` picks what is shown;
+ * `compose` puts the edited slice back into the saved list.
+ */
+function TriggerEditor({
+  saved,
+  slice = (triggers) => [...triggers],
+  compose = (_, items) => [...items],
+  bots,
+  recipient,
+  registry,
+  labels,
+  disabled = false,
+  empty,
+  onSaved,
+}: {
+  saved: TriggerList;
+  slice?(triggers: readonly SavedTrigger[]): SavedTrigger[];
+  compose?(triggers: readonly SavedTrigger[], items: readonly EditableTrigger[]): EditableTrigger[];
+  bots: readonly TriggerBot[];
+  recipient?: string;
+  registry: ChatRegistry;
+  labels: ChatLabels;
+  disabled?: boolean;
+  empty?: string;
+  onSaved(list: TriggerList): void;
+}) {
+  const client = useStelisClient();
+  const shown = slice(saved.triggers);
+  // The version is taken at the first edit, so a save answers for the list
+  // the edits were made against.
+  const [edits, setEdits] = useState<{ items: EditableTrigger[]; version: number }>();
   const [saving, setSaving] = useState(false);
   const [issue, setIssue] = useState<string>();
   const [error, setError] = useState("");
-  const items = edits ?? saved;
-  const changed = bots.filter(
-    (bot) => !same(triggersFor(items, bot.id), instances[bot.id]!.triggers ?? []),
-  );
-  const dirty = changed.length > 0;
+  const items = edits?.items ?? shown;
+  const dirty = edits !== undefined && !same(edits.items, shown);
   const discard = () => {
     setEdits(undefined);
     setIssue(undefined);
@@ -78,68 +74,148 @@ export function ChatTriggers({
   const submit = async () => {
     if (saving || !dirty) return;
     setError("");
-    const problem = items.map((item) => triggerIssue(item.trigger, registry, labels)).find(Boolean);
+    const problem = items.map((item) => triggerIssue(item, registry, labels)).find(Boolean);
     setIssue(problem);
     if (problem) return;
     setSaving(true);
-    const results = await Promise.allSettled(
-      changed.map((bot) =>
-        requestJson<DynamicBotInstance>(client.url, `/api/bots/${encodeURIComponent(bot.id)}`, {
-          method: "PUT",
-          body: JSON.stringify(botUpdate(instances[bot.id]!, triggersFor(items, bot.id))),
+    try {
+      const list = await requestJson<TriggerList>(client.url, "/api/triggers", {
+        method: "PUT",
+        body: JSON.stringify({
+          triggers: compose(saved.triggers, items),
+          version: edits!.version,
         }),
-      ),
-    );
-    for (const result of results) if (result.status === "fulfilled") onSaved(result.value);
-    const failure = results.find((result) => result.status === "rejected");
-    if (failure) setError(reason(failure.reason));
-    else setEdits(undefined);
-    setSaving(false);
+      });
+      onSaved(list);
+      setEdits(undefined);
+    } catch (failure) {
+      setError(reason(failure));
+    } finally {
+      setSaving(false);
+    }
   };
   return (
-    <form
-      className="stelis-chat-triggers-page"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <div className="stelis-chat-triggers-all">
-        <div className="stelis-chat-triggers stelis-chat-triggers-column">
-          {bots.length === 0 ? (
-            <p className="stelis-chat-empty" role="status">
-              {loading ? labels.loading : labels.noBots}
-            </p>
-          ) : (
-            <ChatTriggerList
-              items={items}
-              bots={bots}
-              tagged
-              onChange={(next) => {
-                setEdits(next);
-                setIssue(undefined);
-              }}
-              registry={registry}
-              labels={labels}
-              disabled={saving}
-              error={issue}
-            />
-          )}
-        </div>
-      </div>
+    <>
+      {empty !== undefined ? (
+        <p className="stelis-chat-empty" role="status">
+          {empty}
+        </p>
+      ) : (
+        <ChatTriggerList
+          items={items}
+          bots={bots}
+          recipient={recipient}
+          onChange={(next) => {
+            setEdits((previous) => ({ items: next, version: previous?.version ?? saved.version }));
+            setIssue(undefined);
+          }}
+          registry={registry}
+          labels={labels}
+          disabled={disabled || saving}
+          error={issue}
+        />
+      )}
       <footer className="stelis-chat-create-actions">
         {error && (
           <p className="stelis-chat-config-error" role="alert">
             {error}
           </p>
         )}
-        <Button variant="ghost" type="button" disabled={!dirty || saving} onClick={discard}>
+        <Button
+          variant="ghost"
+          type="button"
+          disabled={disabled || !dirty || saving}
+          onClick={discard}
+        >
           {labels.discardTriggers}
         </Button>
-        <Button type="submit" disabled={!dirty || saving}>
+        <Button type="button" disabled={disabled || !dirty || saving} onClick={() => void submit()}>
           {saving ? labels.savingTriggers : labels.saveTriggers}
         </Button>
       </footer>
-    </form>
+    </>
+  );
+}
+
+/** Every saved trigger in list order; saving sends the full list once. */
+export function ChatTriggers({
+  triggers,
+  instances,
+  registry,
+  loading,
+  labels,
+  onSaved,
+}: {
+  triggers: TriggerList;
+  instances: Record<string, DynamicBotInstance>;
+  registry: ChatRegistry;
+  loading: boolean;
+  labels: ChatLabels;
+  onSaved(list: TriggerList): void;
+}) {
+  return (
+    <div className="stelis-chat-triggers-page">
+      <div className="stelis-chat-triggers-all">
+        <div className="stelis-chat-triggers stelis-chat-triggers-column">
+          <TriggerEditor
+            saved={triggers}
+            bots={triggerBots(instances)}
+            registry={registry}
+            labels={labels}
+            empty={loading ? labels.loading : undefined}
+            onSaved={onSaved}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The bot editor's panel: the triggers that mention the bot, saved back into
+ * the full list in place, with additions at the end.
+ */
+export function ChatBotTriggers({
+  bot,
+  triggers,
+  instances,
+  registry,
+  labels,
+  disabled,
+  onSaved,
+}: {
+  bot: TriggerBot;
+  triggers: TriggerList;
+  instances: Record<string, DynamicBotInstance>;
+  registry: ChatRegistry;
+  labels: ChatLabels;
+  disabled: boolean;
+  onSaved(list: TriggerList): void;
+}) {
+  const bots = triggerBots(instances);
+  return (
+    <section className="stelis-chat-triggers" aria-label={labels.triggers}>
+      <header>
+        <h3>{labels.triggers}</h3>
+      </header>
+      <TriggerEditor
+        saved={triggers}
+        slice={(saved) => saved.filter((trigger) => mentionsBot(trigger, bot.id))}
+        compose={(saved, items) => [
+          ...saved.flatMap((trigger) => {
+            if (!mentionsBot(trigger, bot.id)) return [trigger];
+            const edited = items.find((item) => item.id === trigger.id);
+            return edited === undefined ? [] : [edited];
+          }),
+          ...items.filter((item) => item.id === undefined),
+        ]}
+        bots={bots.some((candidate) => candidate.id === bot.id) ? bots : [bot, ...bots]}
+        recipient={bot.id}
+        registry={registry}
+        labels={labels}
+        disabled={disabled}
+        onSaved={onSaved}
+      />
+    </section>
   );
 }

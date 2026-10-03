@@ -36,8 +36,13 @@ import { validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js"
 import { reason } from "../client/http.js";
 import type { PluginOptionsProvider } from "./plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
-import { unknownTriggerType } from "../bots/bot-triggers.js";
-import { botTriggerTemplate, stelisEvents, type BotTriggerTemplate } from "../stelisEvents.js";
+import { unknownTriggerType } from "../triggers/trigger-dispatcher.js";
+import {
+  stelisCommands,
+  stelisEvents,
+  triggerTemplate,
+  type TriggerTemplate,
+} from "../stelisEvents.js";
 
 // The port `stelis start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;
@@ -61,8 +66,8 @@ export interface StelisConfig {
   // session, and the commands and workflows it may use.
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
-  // Presets the bot editor offers when adding a trigger.
-  triggerTemplates?: BotTriggerTemplate[];
+  // Presets the chat's Triggers page offers when adding a trigger.
+  triggerTemplates?: TriggerTemplate[];
   // Named command and workflow tools added to the main MCP endpoint.
   mcp?: StelisMcpConfig;
   // The UIs `stelis start` serves, each on its own port. The dashboard is one of
@@ -126,7 +131,7 @@ const configSchema = z.object({
   handlers: z.array(z.custom<HandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
-  triggerTemplates: z.array(botTriggerTemplate).default([]),
+  triggerTemplates: z.array(triggerTemplate).default([]),
   mcp: z
     .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
     .default({ tools: [] }),
@@ -265,12 +270,9 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   validateBots(resolved, configPath, "dynamicBotTemplates");
   inSection("mcp", configPath, () => {
     validateMcpTools(resolved.mcp.tools);
+    const sendable = [...Object.values(resolved.commands), ...Object.values(stelisCommands)];
     for (const tool of resolved.mcp.tools) {
-      if (
-        isCommandDef(tool)
-          ? !Object.values(resolved.commands).includes(tool)
-          : !resolved.workflows.includes(tool)
-      ) {
+      if (isCommandDef(tool) ? !sendable.includes(tool) : !resolved.workflows.includes(tool)) {
         throw new TypeError(
           `MCP tool "${tool.name}" must be registered in ${isCommandDef(tool) ? "commands" : "workflows"}.`,
         );
@@ -300,7 +302,10 @@ function validateBots(
 ): void {
   const names = new Set<string>();
   const declared = new Set(config.workflows);
-  const commands = new Set(Object.values(config.commands));
+  const commands = new Set<CommandDef>([
+    ...Object.values(config.commands),
+    ...Object.values(stelisCommands),
+  ]);
   for (const bot of config[collection]) {
     if (collection === "bots" && !isBotDef(bot)) {
       throw new ConfigError(
@@ -476,12 +481,13 @@ const REMOVED_CONFIG_KEYS: Record<string, string> = {
 };
 
 function validateTriggerTemplates(
-  templates: readonly BotTriggerTemplate[],
+  templates: readonly TriggerTemplate[],
   events: EventRegistry,
   commands: CommandRegistry,
   configPath: string,
 ): void {
   const systemEvents = buildEventRegistry(stelisEvents);
+  const systemCommands = buildCommandRegistry(stelisCommands);
   const names = new Set<string>();
   for (const { name, trigger } of templates) {
     if (names.has(name)) {
@@ -492,7 +498,9 @@ function validateTriggerTemplates(
     }
     names.add(name);
     const issue = unknownTriggerType(trigger, (kind, type) =>
-      kind === "event" ? events.has(type) || systemEvents.has(type) : commands.has(type),
+      kind === "event"
+        ? events.has(type) || systemEvents.has(type)
+        : commands.has(type) || systemCommands.has(type),
     );
     if (issue)
       throw new ConfigError(`Trigger template "${name}" in config at "${configPath}" ${issue}.`);

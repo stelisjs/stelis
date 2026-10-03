@@ -153,7 +153,12 @@ describe("the MCP HTTP endpoint", () => {
       for (let index = 1; index <= 12; index++) {
         const event = index % 2 ? ChatMessageReceived : ChatMessageSent;
         await log.append(
-          event.create({ chatId, messageId: `${chatId}-${index}`, content: `Message ${index}` }),
+          event.create({
+            chatId,
+            bot: "helper",
+            messageId: `${chatId}-${index}`,
+            content: `Message ${index}`,
+          }),
           metadata,
         );
       }

@@ -2,14 +2,14 @@
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ChatFieldOptions, fieldOptionsLabels } from "../chat-field-options.js";
-import { ChatBotTriggers } from "../chat-bot-triggers.js";
+import { ChatTriggerList } from "../chat-bot-triggers.js";
 import { StelisProvider } from "../provider.js";
 import { ChatShadow } from "../chat-shadow.js";
 import { chatRoot, menuAction } from "./chat-test-root.js";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type, type Mounted } from "../../../test/helpers/react.js";
 import type { ChatLabels } from "../chat.js";
-import type { BotTrigger } from "../../stelisEvents.js";
+import type { Trigger } from "../../stelisEvents.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => MockEventSource.install());
@@ -30,9 +30,7 @@ const labels = {
   invalidTriggerFilter: "Each filter needs a field and a value.",
   invalidTriggerCommand: "Each required command field needs a value.",
   triggerAddMessage: "then send a message to",
-  triggerFiredByOthers: "fired by anyone but {bot}",
-  triggerFiredBySelf: "fired by {bot}",
-  triggerMessageBot: "send a message to {bot} with",
+  triggerMessageBot: "send a message to",
 } as ChatLabels;
 const source = { plugin: "discord", source: "channels", label: "Channel" };
 const general = { value: "10", label: "First server / #general" };
@@ -140,27 +138,24 @@ const registry = {
     { name: "Send", schema: { required: ["channelId"], properties: { channelId: fieldSchema } } },
   ],
 };
-const incoming = (value: string | string[]): BotTrigger => ({
-  kind: "event",
-  type: "Received",
-  where: { channelId: value },
-  message: "{{payload.content}}",
+const incoming = (value: string | string[]): Trigger => ({
+  on: { kind: "event", type: "Received", where: { channelId: value } },
+  dispatch: { type: "Send", payload: { channelId: "{{payload.channelId}}" } },
 });
-const outgoing = (value: string): BotTrigger => ({
-  kind: "event",
-  type: "Reply",
-  send: { type: "Send", payload: { channelId: value } },
+const outgoing = (value: string): Trigger => ({
+  on: { kind: "event", type: "Reply" },
+  dispatch: { type: "Send", payload: { channelId: value } },
 });
-async function renderEditor(initial: BotTrigger[], reset = initial) {
+async function renderEditor(initial: Trigger[], reset = initial) {
   const change = vi.fn();
   function Editor() {
     const [triggers, setTriggers] = useState(initial);
     return (
       <>
         <button onClick={() => setTriggers(structuredClone(reset))}>Reset form</button>
-        <ChatBotTriggers
-          triggers={triggers}
-          bot={{ name: "Relay", avatar: "orbit" }}
+        <ChatTriggerList
+          items={triggers}
+          bots={[{ id: "relay", name: "Relay", avatar: "orbit" }]}
           registry={registry}
           labels={labels}
           disabled={false}
@@ -181,8 +176,8 @@ const edit = (index = 0) =>
   menuAction(chatRoot().querySelectorAll(".stelis-chat-trigger")[index]!, "Edit");
 
 test.each([
-  ["incoming", incoming(""), (trigger: BotTrigger) => trigger.where?.channelId],
-  ["outgoing", outgoing(""), (trigger: BotTrigger) => trigger.send?.payload.channelId],
+  ["incoming", incoming(""), (trigger: Trigger) => trigger.on.where?.channelId],
+  ["outgoing", outgoing(""), (trigger: Trigger) => trigger.dispatch.payload.channelId],
 ])("trigger sentences offer the picker for %s channel fields", async (_, trigger, saved) => {
   mockApi();
   const change = await renderEditor([trigger]);
@@ -199,7 +194,7 @@ test("editing an any-of filter keeps focus and parses manual JSON arrays", async
   await type(original, '["10",');
   expect(chatRoot().activeElement).toBe(original);
   await type(original, '["10","30"]');
-  expect(change.mock.calls.at(-1)![0][0].where.channelId).toEqual(["10", "30"]);
+  expect(change.mock.calls.at(-1)![0][0].on.where.channelId).toEqual(["10", "30"]);
 });
 
 test("typing into a scalar filter accepts any-of channel IDs", async () => {
@@ -207,7 +202,7 @@ test("typing into a scalar filter accepts any-of channel IDs", async () => {
   const change = await renderEditor([incoming("10")]);
   await edit();
   await type(channel(), ' ["10","20"] ');
-  expect(change.mock.calls.at(-1)![0][0].where.channelId).toEqual(["10", "20"]);
+  expect(change.mock.calls.at(-1)![0][0].on.where.channelId).toEqual(["10", "20"]);
 });
 
 test("removing the first trigger keeps the remaining trigger's typed template", async () => {

@@ -50,7 +50,8 @@ import { runProjectTool, validateMcpTools, type StelisMcpConfig } from "../mcp/p
 import { reason } from "../client/http.js";
 import type { PluginOptions } from "../config/plugin-options.js";
 import type { PluginSettings } from "../config/plugin-settings.js";
-import type { BotTriggerTemplate } from "../stelisEvents.js";
+import type { TriggerTemplate } from "../stelisEvents.js";
+import type { TriggerList } from "../triggers/trigger-registry.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
 // workflow instance and dispatch work.
@@ -291,14 +292,22 @@ export interface TaskLogReads {
   read(taskId: string): Promise<readonly string[]>;
 }
 
+export interface TriggerStore {
+  snapshot(): TriggerList;
+  save(input: unknown): Promise<TriggerList>;
+}
+
 export interface StelisServerOptions {
   pluginSettings?: PluginSettings;
   pluginOptions?: PluginOptions;
   log: EventLog;
   // The append registry: `config.events` plus Stelis's own system events.
   events: EventRegistry;
-  triggerTemplates?: readonly BotTriggerTemplate[];
-  // `config.commands`; what `POST /api/commands` validates against.
+  triggerTemplates?: readonly TriggerTemplate[];
+  // Only `stelis start` composes one.
+  triggers?: TriggerStore;
+  // The command registry: `config.commands` plus Stelis's own; what
+  // `POST /api/commands` validates against.
   commands?: CommandRegistry;
   mcp?: StelisMcpConfig;
   // Only `stelis start` composes one.
@@ -372,9 +381,10 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     const where = at === undefined ? "" : ` at index ${at}`;
     const Noun = noun === "event" ? "Event" : "Command";
 
-    // The `stelis.` namespace is never accepted over HTTP: an agent or a UI must
-    // not be able to fake a lifecycle transition.
-    if (isReservedEventName(type)) {
+    // The `stelis.` namespace is never accepted over HTTP, except for the
+    // commands Stelis registers itself: an agent or a UI must not be able to
+    // fake a lifecycle transition.
+    if (isReservedEventName(type) && !(noun === "command" && registry.has(type))) {
       throw new HttpError(
         400,
         `reserved_${noun}_type`,
@@ -724,6 +734,16 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   app.get("/api/dynamic-bot-templates", (_req, res) => {
     res.json({ templates: chats?.dynamicBotTemplates() ?? [] });
+  });
+
+  app.get("/api/triggers", (_req, res) => {
+    res.json(options.triggers?.snapshot() ?? { triggers: [], version: 0 });
+  });
+
+  app.put("/api/triggers", async (req, res) => {
+    if (options.triggers === undefined)
+      throw new HttpError(404, "no_triggers", "This server keeps no triggers.");
+    res.json(await options.triggers.save(req.body));
   });
 
   const registry = {

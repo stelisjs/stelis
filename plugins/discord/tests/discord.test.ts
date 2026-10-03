@@ -112,19 +112,27 @@ describe("Discord plugin", () => {
     expect(loaded.config.triggerTemplates).toEqual([
       expect.objectContaining({
         name: "discord.channelMessage",
-        trigger: expect.objectContaining({
-          kind: "event",
-          type: "discord.MessageReceived",
-          where: { channelId: "", authorIsBot: false },
-        }),
+        trigger: {
+          on: {
+            kind: "event",
+            type: "discord.MessageReceived",
+            where: { channelId: "", authorIsBot: false },
+          },
+          dispatch: {
+            type: "stelis.SendChatMessage",
+            payload: {
+              bot: "",
+              content: "{{payload.content}}",
+              attachments: "{{payload.attachments}}",
+            },
+          },
+        },
       }),
       expect.objectContaining({
         name: "discord.replyToChannel",
         trigger: {
-          kind: "event",
-          type: "stelis.ChatMessageSent",
-          from: "self",
-          send: {
+          on: { kind: "event", type: "stelis.ChatMessageSent", where: { bot: "" } },
+          dispatch: {
             type: "discord.SendMessage",
             payload: { channelId: "", content: "{{payload.content}}" },
           },

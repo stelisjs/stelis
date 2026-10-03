@@ -82,15 +82,16 @@ Both events contain `messageId`, `channelId`, `authorId`, `authorIsBot`, `conten
 and `timestamp`. Browser projections can import their definitions from
 `stelisjs/plugins/discord/events`.
 
-The plugin declares two bot trigger templates, offered under **Add trigger** → **From
-templates** in the dynamic bot editor. **Discord message in a channel** reacts to
-`discord.MessageReceived` where `authorIsBot` is `false` and `channelId` is a channel the
-user selects, and sends the message content to the bot. **Send bot replies
-to a Discord channel** reacts to the bot's own `stelis.ChatMessageSent` (`from: "self"`) and dispatches
-`discord.SendMessage` with the reply as content to a channel the user selects. Adding
-both with the same channel lets a bot hold a conversation there; filtering out bot
-authors keeps it from reacting to the reply it just posted. Replies over 2000
-characters fail the command's validation and are logged, not posted.
+The plugin declares two trigger templates, offered under **Add trigger** → **From
+templates** on the chat's Triggers page and in a bot's editor. **Discord message in a
+channel** reacts to `discord.MessageReceived` where `authorIsBot` is `false` and
+`channelId` is a channel the user selects, and dispatches `stelis.SendChatMessage` with
+the message content and attachments to a bot the user selects. **Send bot replies to a
+Discord channel** reacts to `stelis.ChatMessageSent` where `bot` is a bot the user selects
+and dispatches `discord.SendMessage` with the reply as content to a channel the user
+selects. Adding both with the same channel and bot lets that bot hold a conversation
+there; filtering out bot authors keeps it from reacting to the reply it just posted.
+Replies over 2000 characters fail the command's validation and are logged, not posted.
 
 The channel picker lists the text and announcement channels of every server the bot
 belongs to, labelled `Server / Category / #channel`, and stores the chosen channel ID.
@@ -132,7 +133,7 @@ Connection sessions and in-flight work are not resumed after a restart. To recov
 while Stelis was stopped, use `FetchMessages` with `after` set to the last recorded
 message ID for that channel. The plugin handles `MESSAGE_CREATE`; it does not import
 edits or deletions, expose an interactions endpoint, or automatically create Stelis chats.
-Configure a handler, workflow, or bot trigger for `discord.MessageReceived` to react.
+Configure a handler, workflow, or trigger for `discord.MessageReceived` to react.
 For bot tools, add commands to the host's `mcp.tools` and the bot's `mcpTools`.
 
 Sending and history fetching use `@discordjs/core`'s channel helpers with a shared
@@ -152,8 +153,9 @@ schema: UUIDv7 `attachmentId`, sanitized `filename`, `mediaType`, and measured b
 The schema is exported as `attachmentSchema` from `stelisjs/events`. Missing content types
 become `application/octet-stream`.
 
-Message triggers forward valid attachments automatically, including saved channel triggers
-and messages containing only files. Bots receive local paths through their usual message,
+The channel message template dispatches `stelis.SendChatMessage` with
+`attachments: "{{payload.attachments}}"`, so valid attachments reach the bot, including
+from messages containing only files. Bots receive local paths through their usual message,
 history and wait APIs. Chat downloads remain available after restart. Message Content
 Intent gates attachment availability as well as text, as described in the
 [Discord message reference](https://docs.discord.com/developers/resources/message#attachment-object).

@@ -1,11 +1,13 @@
-// Every event Stelis emits itself, under the reserved `stelis.*` namespace: the
-// task lifecycle transitions, and each Stelis task's outcome events. Adding one
-// means declaring it here and folding it into `stelisEvents`, so an append can
-// resolve its type. Nothing outside this file changes.
+// Every event and command Stelis defines itself, under the reserved `stelis.*`
+// namespace: the task lifecycle transitions, each Stelis task's outcome events,
+// and the built-in commands. Adding one means declaring it here and folding it
+// into `stelisEvents` or `stelisCommands`, so an append can resolve its type.
+// Nothing outside this file changes.
 
 import { z } from "zod";
 import { attachmentSchema } from "./bots/attachment.js";
 import { EVENT_KINDS, systemEvent } from "./event-store/event.js";
+import { systemCommand } from "./event-store/command.js";
 import { BOT_AVATAR_IDS } from "./bots/bot-avatars.js";
 
 // A task's arbitrary, already-validated input object.
@@ -91,6 +93,7 @@ export const ChatMessageReceived = systemEvent(
   "stelis.ChatMessageReceived",
   z.object({
     chatId: z.string(),
+    bot: z.string(),
     messageId: z.string(),
     content: z.string(),
     attachments: z.array(attachmentSchema).optional(),
@@ -99,7 +102,7 @@ export const ChatMessageReceived = systemEvent(
 
 export const ChatMessageSent = systemEvent(
   "stelis.ChatMessageSent",
-  z.object({ chatId: z.string(), messageId: z.string(), content: z.string() }),
+  z.object({ chatId: z.string(), bot: z.string(), messageId: z.string(), content: z.string() }),
 );
 
 export const chatEvents = { ChatOpened, ChatMessageReceived, ChatMessageSent } as const;
@@ -126,32 +129,59 @@ export const botSessionEvents = { BotSessionSucceeded, BotSessionFailed } as con
 
 const triggerScalar = z.union([z.string(), z.number(), z.boolean()]);
 
-// `where` keys are dotted payload paths; strings may interpolate the envelope, e.g. `{{payload.field}}`.
-export const botTrigger = z
-  .object({
-    kind: z.enum(EVENT_KINDS),
-    type: z.string().min(1),
-    where: z.record(z.string().min(1), z.union([triggerScalar, z.array(triggerScalar)])).optional(),
-    // Whose entries fire the trigger; omitted means everyone's but the bot's own.
-    from: z.enum(["others", "self"]).optional(),
-    message: z.string().min(1).optional(),
-    send: z.object({ type: z.string().min(1), payload: z.record(z.string(), z.json()) }).optional(),
-  })
-  .refine((trigger) => (trigger.message === undefined) !== (trigger.send === undefined), {
-    message: "A trigger needs either a message or a command to send.",
-  });
+// What starts a reaction: an entry of one kind and type, narrowed by `where`,
+// whose keys are dotted payload paths compared for equality, a list matching any.
+export const triggerOn = z.object({
+  kind: z.enum(EVENT_KINDS),
+  type: z.string().min(1),
+  where: z.record(z.string().min(1), z.union([triggerScalar, z.array(triggerScalar)])).optional(),
+});
 
-export type BotTrigger = z.infer<typeof botTrigger>;
+// The command a trigger appends. Strings interpolate the firing envelope with
+// `{{type}}`, `{{payload}}`, `{{payload.field}}`.
+export const triggerDispatch = z.object({
+  type: z.string().min(1),
+  payload: z.record(z.string(), z.json()),
+});
 
-// Empty `where` values are blanks the user fills in before saving.
-export const botTriggerTemplate = z.object({
+export const trigger = z.object({ on: triggerOn, dispatch: triggerDispatch });
+
+export type Trigger = z.infer<typeof trigger>;
+
+export const savedTrigger = trigger.extend({ id: z.string().min(1) });
+
+export type SavedTrigger = z.infer<typeof savedTrigger>;
+
+// Empty `where` and `dispatch.payload` values are blanks the user fills in before saving.
+export const triggerTemplate = z.object({
   name: z.string().min(1),
   title: z.string().min(1),
   description: z.string().optional(),
-  trigger: botTrigger,
+  trigger,
 });
 
-export type BotTriggerTemplate = z.infer<typeof botTriggerTemplate>;
+export type TriggerTemplate = z.infer<typeof triggerTemplate>;
+
+export const TriggerAdded = systemEvent("stelis.TriggerAdded", savedTrigger);
+
+export const TriggerChanged = systemEvent("stelis.TriggerChanged", savedTrigger);
+
+export const TriggerRemoved = systemEvent(
+  "stelis.TriggerRemoved",
+  z.object({ id: z.string().min(1) }),
+);
+
+export const triggerEvents = { TriggerAdded, TriggerChanged, TriggerRemoved } as const;
+
+// A message to a bot's latest chat, opening one if it has none.
+export const SendChatMessage = systemCommand(
+  "stelis.SendChatMessage",
+  z.object({ bot: z.string().min(1), content: z.string(), attachments: z.unknown().optional() }),
+);
+
+// Every `stelis.*` command definition, merged into the command registry beside
+// the project's own.
+export const stelisCommands = { SendChatMessage } as const;
 
 export const DynamicBotCreated = systemEvent(
   "stelis.DynamicBotCreated",
@@ -164,7 +194,6 @@ export const DynamicBotCreated = systemEvent(
     reopenedSessionPrompt: z.string().optional(),
     withinMs: z.number().nonnegative().optional(),
     avatar: z.enum(BOT_AVATAR_IDS).optional(),
-    triggers: z.array(botTrigger).optional(),
   }),
 );
 
@@ -217,4 +246,5 @@ export const stelisEvents = {
   ...chatEvents,
   ...botSessionEvents,
   ...workflowEvents,
+  ...triggerEvents,
 } as const;

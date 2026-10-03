@@ -26,17 +26,13 @@ export interface CommandDef<Name extends string = string, Schema extends z.ZodTy
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
 
-export type TriggerDef = EventDef | CommandDef;
+// An event or command definition: what a handler, workflow or saved trigger reacts to.
+export type EntryDef = EventDef | CommandDef;
 
-export function command<Name extends string, Schema extends z.ZodType>(
+function makeCommandDef<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
 ): CommandDef<Name, Schema> {
-  if (isReservedEventName(name)) {
-    throw new Error(
-      `Command name "${name}" is reserved: the "${RESERVED_EVENT_PREFIX}" namespace belongs to Stelis.`,
-    );
-  }
   return {
     kind: "command",
     name,
@@ -48,6 +44,27 @@ export function command<Name extends string, Schema extends z.ZodType>(
       return e.type === name;
     },
   };
+}
+
+export function command<Name extends string, Schema extends z.ZodType>(
+  name: Name,
+  schema: Schema,
+): CommandDef<Name, Schema> {
+  if (isReservedEventName(name)) {
+    throw new Error(
+      `Command name "${name}" is reserved: the "${RESERVED_EVENT_PREFIX}" namespace belongs to Stelis.`,
+    );
+  }
+  return makeCommandDef(name, schema);
+}
+
+// Bypasses the reserved-namespace guard. Not part of the public API: used only
+// to define Stelis's own commands.
+export function systemCommand<Name extends string, Schema extends z.ZodType>(
+  name: Name,
+  schema: Schema,
+): CommandDef<Name, Schema> {
+  return makeCommandDef(name, schema);
 }
 
 export type CommandRegistry = Map<string, CommandDef>;

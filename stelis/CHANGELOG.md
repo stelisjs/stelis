@@ -9,14 +9,36 @@
   The bot editor's header has the same back button, and its close button closes the chat.
   Chat labels gain `back`.
 
+- Triggers are a list of their own, saved on the `triggers` stream as `stelis.TriggerAdded`,
+  `stelis.TriggerChanged` and `stelis.TriggerRemoved`, read and written through
+  `GET`/`PUT /api/triggers` with the stream version. A trigger is `{ id, on, dispatch }`: it
+  reacts to an event or command, narrowed by `on.where`, and always ends by dispatching a
+  command under the `trigger:<id>` origin with the firing entry as causation. A payload
+  string that is exactly one placeholder passes the raw value through, or renders as text
+  into a field the command declares as a string; saving refuses a literal value the command's
+  schema rejects or a required field the payload never sets. Entries a
+  trigger dispatched never fire triggers, and a causation chain holding ten trigger
+  dispatches fires no more. `stelis.SendChatMessage` is a built-in command, in a
+  `stelisCommands` aggregate beside `stelisEvents`, that puts `{ bot, content, attachments? }`
+  on the bot's latest chat; `stelis.ChatMessageReceived` and `stelis.ChatMessageSent` carry
+  `bot`, so `where: { bot }` selects one bot's chats. `triggers` is no longer part of a
+  dynamic bot's settings, and `TriggerDef` is exported as `EntryDef`. `TriggerRegistry`,
+  `TriggerDispatcher` and `sendChatMessageHandler` are exported for composing the runtime
+  by hand.
+
 - The chat's navigation gains a **Triggers** page when `dynamicBots` is set. It lists every
-  saved bot's triggers in one place; while editing, the sentence's mention of its bot is a
-  picker, so a trigger can be moved to any bot, and a dispatch trigger reads _dispatch
-  command X as @bot_. **Add trigger** starts a sentence for the first bot. **Save changes**
-  updates each bot whose triggers changed, and **Discard changes** returns to the saved
-  lists. The **Triggers** panel of a bot's editor is the same list narrowed to that bot.
-  Chat labels gain `triggerBot`, `triggerDispatchAs`, `saveTriggers`, `savingTriggers` and
-  `discardTriggers`.
+  saved trigger as one sentence, including triggers that involve no bot; a `bot` field, in a
+  filter or a command payload, is a picker of the saved bots rendered as a mention.
+  **Add trigger** needs no bot; _then send a message to_ addresses the first bot and, on a
+  `stelis.ChatMessageSent` trigger, pre-fills a filter excluding the recipient. **Save
+  changes** is one `PUT /api/triggers` carrying the version the edits started from, and a
+  conflict keeps the edits on screen with the server's reason. **Discard changes** returns to
+  the saved list. The **Triggers** panel of a bot's editor is the same list narrowed to the
+  triggers mentioning that bot, with its own save and discard; a new bot has no panel until
+  it is saved. Chat labels gain `triggerOr` and `triggersAfterSave` and lose `triggerMessage`,
+  `triggerFrom`, `triggerFiredByOthers`, `triggerFiredBySelf`, `triggerAddFiredBy`,
+  `removeTriggerFrom` and `triggerDispatchAs`; `triggerMessageBot` reads _send a message to_
+  with the bot following it.
 
 - Chat uses shadcn/ui controls, dialogs, menus, and tooltips while retaining its layout.
   Styles are included inside Shadow DOM, including all popup and terminal styles, with no

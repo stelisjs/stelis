@@ -239,7 +239,12 @@ describe("ChatService", () => {
 
     const said = await service.say(chatId, "s1", "answer");
     const sent = (await logged()).find((e) => ChatMessageSent.is(e))!;
-    expect(sent.payload).toEqual({ chatId, messageId: said.messageId, content: "answer" });
+    expect(sent.payload).toEqual({
+      chatId,
+      bot: "helper",
+      messageId: said.messageId,
+      content: "answer",
+    });
     expect(sent.taskId).toBe("s1");
     expect(sent.correlationId).toBe(chatId);
     expect(sent.causationId).toBe(board.eventIdOf(messageId));

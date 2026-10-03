@@ -89,8 +89,8 @@ import { seedData } from "./seedData.ts";
 
 Each entry is an ordinary `{ type, payload }` event, optionally with a `streamId`.
 Event definitions' `.create()` methods construct these entries, or you can write them
-as objects. Dynamic bot events use `dynamic-bot:<id>` so later edits use the same
-versioned stream.
+as objects. Dynamic bot events use `dynamic-bot:<id>` and trigger events use `triggers`,
+so later edits use the same versioned stream.
 
 Stelis validates event payloads and inserts the list in order, in one transaction,
 before the API and participants start. A failure rolls back the entire list and stops
@@ -735,6 +735,8 @@ uploads: {
 },
 ```
 
+`ChatMessageReceived` and `ChatMessageSent` carry the chat's `bot` beside `chatId`, as
+`ChatOpened` does, so a trigger's `where` can select one bot's chats.
 `ChatMessageReceived` and `ChatMessage` have optional `attachments`, each with an
 `attachmentId`, sanitized `filename`, `mediaType`, and byte `size`. The Log stores this
 metadata; the upload directory stores the bytes under generated IDs. Downloads at
@@ -743,10 +745,11 @@ and always send `Content-Disposition: attachment` and `X-Content-Type-Options: n
 There are no inline previews or bot-generated uploads.
 
 The [Discord plugin](plugins/discord/README.md#received-attachments) downloads incoming
-files during import with these same limits, including attachment-only messages. Message
-triggers forward a valid `payload.attachments` array to the bot without template changes.
-Invalid attachment metadata produces a warning and text-only delivery; command triggers
-ignore it. Discord's Message Content Intent controls attachment availability as well as text.
+files during import with these same limits, including attachment-only messages. A trigger
+that dispatches `stelis.SendChatMessage` with `attachments: "{{payload.attachments}}"`
+hands the array on to the bot; invalid attachment metadata produces a warning and
+text-only delivery. Discord's Message Content Intent controls attachment availability as
+well as text.
 Failed imports record `discord.MessageImportFailed`; history fetches report `failedMessageIds`.
 
 When composing the runtime yourself, both `ChatService` and `BotSessionHost` require an
@@ -885,131 +888,195 @@ prompts supply the initial text; templates without string prompts use short gene
 defaults in the form. API calls that omit these overrides retain the template's prompt
 callbacks, and the API still accepts `reopenedSessionPrompt` per bot.
 
-A dynamic bot can also react to the log. Each entry in its `triggers` names an event or
-command type, may narrow the match with `where`, chooses whose entries fire it with
-`from`, and carries one of two actions: a `message` for the bot, or a command to `send`:
+### Triggers
+
+A trigger reacts to an entry on the log by dispatching a command. Triggers are saved as
+one list, apart from any bot; a bot is only one thing a trigger can act on.
 
 ```json
 {
   "triggers": [
     {
-      "kind": "event",
-      "type": "RecipeAdded",
-      "where": { "mood": "warm", "source.site": ["blog", "news"] },
-      "message": "Review the new recipe {{payload.title}}."
+      "id": "0192…",
+      "on": { "kind": "event", "type": "discord.MessageReceived" },
+      "dispatch": { "type": "discord.ImportMessage", "payload": { "id": "{{payload.id}}" } }
     },
-    { "kind": "command", "type": "AddRecipe", "message": "{{type}}:\n{{payload}}" },
     {
-      "kind": "event",
-      "type": "stelis.ChatMessageSent",
-      "from": "self",
-      "send": {
-        "type": "discord.SendMessage",
-        "payload": { "channelId": "123456789012345678", "content": "{{payload.content}}" }
+      "id": "0192…",
+      "on": {
+        "kind": "event",
+        "type": "stelis.ChatMessageSent",
+        "where": { "bot": "bot-speaker" }
+      },
+      "dispatch": {
+        "type": "stelis.SendChatMessage",
+        "payload": { "bot": "bot-watcher", "content": "{{payload.content}}" }
       }
+    },
+    {
+      "id": "0192…",
+      "on": { "kind": "event", "type": "RecipeAdded", "where": { "title": ["Soup", "Stew"] } },
+      "dispatch": { "type": "AddRecipe", "payload": { "title": "Warm: {{payload.title}}" } }
     }
-  ]
+  ],
+  "version": 3
 }
 ```
 
-`from` is `"others"` by default: the trigger fires for entries anyone but the bot
-appends. `"self"` fires only for what the bot itself appends, such as its
-`stelis.ChatMessageSent` replies and the commands it calls as tools. Either action works
-with either value.
+`id` is a server-minted UUIDv7. It names the trigger in the log, in warnings and in the
+origin of what it dispatches. `on.kind` and `on.type` name the entry that fires the
+trigger; `on.where` maps dotted payload paths to a string, number, or boolean, or to a
+list of them. Every entry must hold for the trigger to fire: a scalar must equal the
+payload value at that path with the same type, and a list matches when it contains the
+value. A path that resolves to nothing never matches. `where` is the only filter: who
+fired the entry is read from the payload like any other field, which is what the `bot`
+field of `stelis.ChatMessageReceived` and `stelis.ChatMessageSent` is for.
 
-When a matching entry lands while the server runs, a `message` trigger delivers the
-message on the bot's latest API chat, opening one if it has none, exactly as if a user had
-sent it: the message is a `stelis.ChatMessageReceived` caused by the matching envelope,
-and it runs or queues a session like any other. A `send` trigger dispatches the named
-command with the bot as origin, the matching envelope as causation, and its correlation
-carried over. A command the registry refuses, for instance one whose rendered content
-exceeds a length limit, is logged as a warning and dropped. Creating or updating a bot
-fails with `400` when a trigger names an event or command type, or a `send` command,
-that the server does not know.
-
-`{{type}}`, `{{origin}}`, `{{id}}`, `{{timestamp}}` and `{{payload}}` insert the
-envelope's fields into a message and into every string of a `send` payload, at any
+`dispatch` is the command to append. `{{type}}`, `{{origin}}`, `{{id}}`, `{{timestamp}}`
+and `{{payload}}` insert the envelope's fields into every string of the payload, at any
 depth, `{{payload}}` as indented JSON; a dotted path such as `{{payload.title}}` reaches
-into the payload. Unknown placeholders remain literal, and a placeholder always renders
-as a string. History never fires a trigger. A `"self"` trigger that messages the bot
-about its own replies makes it answer itself indefinitely.
+into the payload. A string that is exactly one placeholder passes the raw value through,
+so `"{{payload.attachments}}"` dispatches the array rather than its JSON text; into a
+field the command's schema declares as a string it renders as text instead, so
+`"{{payload.count}}"` delivers the digits. When the placeholder's path resolves to
+nothing the field is omitted. A placeholder embedded in longer text that resolves to
+nothing stays literal. Saving a trigger checks what can be known before an entry fires:
+a required field of the command the payload never sets, or a value with no placeholder
+in it that the command's schema refuses, answers `400`. The rendered payload is validated
+by the command's schema when it is dispatched; a refused dispatch is logged as a warning
+naming the trigger and dropped.
 
-`where` maps dotted payload paths to a string, number, or boolean, or to a list of them.
-Every entry must hold for the trigger to fire: a scalar must equal the payload value at
-that path with the same type, and a list matches when it contains the value. A path that
-resolves to nothing never matches. The editor's **Triggers** section writes each trigger
-as one sentence, for instance _On **discord.MessageReceived** event, where **channelId**
-is `123` and **authorIsBot** is `false`, send a message to @gusteau with `…`_ or _On
-**stelis.ChatMessageSent** event fired by @gusteau, dispatch command
-**discord.SendMessage** with **channelId** is `{{payload.chatId}}`_, where @gusteau
-is a mention of the bot being edited: its avatar and name, in the accent color. The menu beside a
-sentence offers **Edit** and **Delete**. Editing turns the sentence's values into
-controls in place, and each change applies at once; the check mark that replaces the
-menu returns to the plain sentence, and is unavailable while the trigger is incomplete,
-which also keeps a new or incomplete trigger editable. **Add trigger**, below the list,
-opens a menu whose **Add manually** starts an editable sentence at _On **type** event_,
-with an × beside the check mark that discards it until the check mark is first used, and
-the rest is built in place from the _+_ chip at the end of the sentence. Its dropdown
-lists what is still missing: _where…_, then _and…_, adds a filter whose field is picked
-from the type's schema, or typed as a path when the type declares none; _then send a
-message to_ and _then dispatch command_ add the action; _fired by_ adds a dropdown
-reading _fired by anyone but_ or _fired by_, followed by the bot. The menu only offers what still fits
-the sentence order: _fired by_ until a filter exists, filters until the action exists,
-and nothing after the action. The × after a filter, the fired-by dropdown, or the action
-removes it. A sentence without an action does not save.
+The dispatched command's origin is `trigger:<id>`, beside `handler:<name>`,
+`workflow:<name>` and `bot:<id>`, so the timeline shows which trigger fired it. Its
+causation is the firing entry and its correlation is carried over. Entries whose origin
+starts with `trigger:` never fire triggers, and history never fires a trigger; only live
+appends do.
 
-The type is a searchable dropdown of the choices from `GET /api/registry` as an events
-group and a commands group, project types before `stelis.*` ones, and the command of a
-_dispatch command_ action is picked the same way. Choosing _then send a message to_ fills
-the message with `{{type}}` and one `{{payload.field}}` line per top-level field of the
-type's schema, and that generated text is replaced when the type changes; an edited
-message stays. Changing the type drops the filters. Each filter's field is a dropdown of
-the schema's remaining fields, and its value takes a control typed for the field: a
-dropdown for enums and booleans, a number input for numbers, text otherwise. A trigger
-with an empty filter does not save. The action dropdown switches between _send a message
-to_, followed by the bot, _with_ and the message, and _dispatch command_, followed by a dropdown of
-the registry's commands and one value per top-level field of the chosen command's
-schema, each accepting placeholders. Required fields must be filled in, blank optional
-fields are omitted from the payload, and a command whose schema lists no fields is
-dispatched with an empty payload.
+Triggers chain: a dispatched command's handler appends with the command as causation, a
+`stelis.SendChatMessage` becomes a `stelis.ChatMessageReceived` caused by the command, and
+the bot's `stelis.ChatMessageSent` is caused by the message it answers. A trigger that
+reacts to a bot's `stelis.ChatMessageSent` and messages that same bot would make it answer
+itself forever, so the dispatcher counts trigger dispatches along the causation chain: an
+entry's count is its cause's count, plus one when the entry's own origin is a
+`trigger:`. An entry whose count has reached 10 fires no trigger, and the skip is logged
+as a warning with the entry's type, the trigger's id and the limit. The count is kept for
+the most recent 10,000 live entries; an entry whose cause has aged out starts a fresh
+chain. The list accepts whatever is saved; the hop limit is what stops a loop.
 
-**From templates**, the submenu of **Add trigger**, adds a preset declared in
-`triggerTemplates` by the project or a plugin. Each template has a unique `name`, a
+**`stelis.SendChatMessage`** is a built-in command with payload
+`{ bot, content, attachments? }`. Its handler delivers the message on the bot's latest API
+chat, opening one if it has none, exactly as if a user had sent it: the chain reads
+entry → command → `stelis.ChatOpened` / `stelis.ChatMessageReceived`, and the command's
+result is `{ chatId, messageId }`. `attachments` is validated against the attachment
+schema; invalid ones are logged as a warning and the text is delivered without them. An
+unknown or unavailable bot rejects the command with `stelis.CommandRejected`. Workflows
+(`context.send`), scripts (`POST /api/commands`) and MCP tools can send it like any other
+command; it is listed by `GET /api/registry` and may be named in `mcp.tools` and a bot's
+`mcpTools`.
+
+**Storage.** Triggers live on the `triggers` stream as three events, one per trigger per
+change: `stelis.TriggerAdded` and `stelis.TriggerChanged` carry `{ id, on, dispatch }`,
+`stelis.TriggerRemoved` carries `{ id }`. A save is one append of the batch these make up,
+with the expected version, so a save that adds one trigger, edits two and removes one is
+atomic and bumps the stream version by four. The list is a fold from id to trigger in
+insertion order: `Added` inserts, `Changed` replaces in place, `Removed` deletes.
+
+**API.** `GET /api/triggers` answers `{ triggers, version }`; `version` is `0` before the
+first save. `PUT /api/triggers` takes `{ triggers, version }`, the full list as the
+client wants it, and answers the same shape. The server diffs the list against what is
+saved: a trigger without an `id` is added and minted one, a saved id missing from the
+list is removed, an id whose `on` or `dispatch` differ is changed, and an unchanged one
+appends nothing. A list equal to what is saved appends nothing and answers the current
+version. Order in the response follows the saved list, with additions at the end. `PUT`
+answers `409 triggers_conflict` when the stream version is not `version`, and
+`400 invalid_triggers` for a malformed trigger, an unknown event or command type, an `id`
+that is not in the saved list, or a `stelis.SendChatMessage` whose `payload.bot` is not a
+known bot. A trigger whose `payload.bot` is currently unavailable stays in the list and is
+skipped when it matches, with a warning naming it.
+
+**Templates.** `triggerTemplates`, declared by the project or a plugin, are presets the
+chat offers under **Add trigger** → **From templates**. Each has a unique `name`, a
 `title` for the menu, an optional `description` shown as the item's tooltip, and a full
-`trigger`. Empty `where` values are blanks the user fills in before saving:
+`trigger`. Empty strings in `where` and in `dispatch.payload` are blanks the user fills
+in before saving; a template's blank `bot` is pre-filled with the bot the list was opened
+for:
 
 ```ts
 triggerTemplates: [
   {
     name: "discord.channelMessage",
     title: "Discord message in a channel",
-    description: "Choose a server and channel the Discord bot can access.",
+    description: "Choose a server and channel the Discord bot can access, and the bot.",
     trigger: {
-      kind: "event",
-      type: "discord.MessageReceived",
-      where: { channelId: "", authorIsBot: false },
-      message: "Discord message from {{payload.authorId}}:\n\n{{payload.content}}",
+      on: {
+        kind: "event",
+        type: "discord.MessageReceived",
+        where: { channelId: "", authorIsBot: false },
+      },
+      dispatch: {
+        type: "stelis.SendChatMessage",
+        payload: { bot: "", content: "{{payload.content}}", attachments: "{{payload.attachments}}" },
+      },
     },
   },
 ],
 ```
 
 Loading fails when two templates share a name, a template names a type that is not a
-declared event or command of its kind, or a `send` names an undeclared command.
+declared event or command of its kind, or `dispatch` names an undeclared command.
 `GET /api/registry` returns the templates as `triggerTemplates`.
 
-The chat's navigation has a **Triggers** page beside **Chat** and **Settings** when
-`dynamicBots` is set. It lists the triggers of every saved bot, ordered by bot name, as
-the same sentences. While a sentence is being edited, its mention of the bot, after _send
-a message to_ or _fired by_, is a dropdown of all bots preset to the trigger's own, so a
-trigger can be moved from one bot to another. On this page a dispatch trigger names the bot
-that dispatches the command, as _dispatch command AddRecipe as @gusteau_, so its fired-by
-clause stays optional. **Add trigger** gives the new sentence the first bot. The page edits every list
-locally; **Save changes** sends
-`PUT /api/bots/:id` for each bot whose triggers differ from what is saved, and
-**Discard changes** drops the edits. An incomplete sentence holds the save the same way it
-holds the bot editor. The **Triggers** panel of a bot's editor is this list narrowed to
-that bot, where the mention is plain text.
+**The Triggers page.** The chat's navigation has a **Triggers** page beside **Chat** and
+**Settings** when `dynamicBots` is set. It lists every saved trigger, in list order, as
+one sentence each: _On **RecipeAdded** event, where **title** is `Soup`, dispatch command
+**AddRecipe** with **title** is `Warm: {{payload.title}}`_, or _On
+**stelis.ChatMessageSent** event, where **bot** is @speaker, send a message to @watcher
+with **content** is `{{payload.content}}`_. A `bot` field, in a filter or a command
+payload, is a field whose choices are the saved bots, rendered as a mention: the bot's
+avatar and name in the accent color. A trigger naming a bot the page does not list
+renders by its id and is sent back unchanged. The menu beside a sentence offers **Edit**
+and **Delete**. Editing turns the sentence's values into controls in place, and each
+change applies at once; the check mark that replaces the menu returns to the plain
+sentence, and is unavailable while the trigger is incomplete, which also keeps a new or
+incomplete trigger editable.
+
+**Add trigger**, below the list, needs no bot. Its **Add manually** starts an editable
+sentence at _On **type** event_, with an × beside the check mark that discards it until
+the check mark is first used, and the rest is built in place from the _+_ chip at the
+end of the sentence. Its dropdown lists what is still missing: _where…_, then _and…_,
+adds a filter whose field is picked from the type's schema, or typed as a path when the
+type declares none; _then send a message to_ and _then dispatch command_ add the action,
+after which nothing else is offered. The × after a filter or the action removes it. A
+sentence without an action does not save.
+
+The type is a searchable dropdown of the choices from `GET /api/registry` as an events
+group and a commands group, project types before `stelis.*` ones. Choosing _then send a
+message to_ dispatches `stelis.SendChatMessage` to the first saved bot, fills `content`
+with `{{type}}` and one `{{payload.field}}` line per top-level field of the type's schema,
+and, on a `stelis.ChatMessageSent` trigger, pre-fills `where: { bot: … }` with a bot other
+than the recipient when one exists; that filter can be edited or removed like any other.
+The generated content is replaced when the type changes; an edited one stays. Choosing
+_then dispatch command_ offers a dropdown of the registry's other commands and one value
+per top-level field of the chosen command's schema, each accepting placeholders. Required
+fields must be filled in, blank optional fields are omitted from the payload, and a
+command whose schema lists no fields is dispatched with an empty payload. Each filter's
+field is a dropdown of the schema's remaining fields, and its value takes a control typed
+for the field: a dropdown for enums, booleans and bots, a number input for numbers, text
+otherwise. A trigger with an empty filter does not save.
+
+The page edits the list locally. **Save changes** sends one `PUT /api/triggers` with the
+full list, carrying the version the edits started from, so a conflicting save elsewhere
+answers `409` and the edits stay on screen with the server's reason. A new trigger has
+no `id` until the response supplies one. **Discard changes** returns to the saved list,
+which also follows the three trigger events live.
+
+The **Triggers** panel of a bot's editor is the same list narrowed to the triggers that
+mention the bot: a `where.bot` equal to the bot, or a `stelis.SendChatMessage` whose
+`payload.bot` is the bot. It has its own **Save changes** and **Discard changes**; saving
+is one `PUT /api/triggers` with the full list, the bot's entries replaced in place and the
+others untouched, carrying the version from the panel's first edit. _Then send a message
+to_ and templates address the edited bot. The editor's own save writes the bot alone and
+never touches triggers. A new bot has no panel until it is saved; the tab says so.
 
 Plugins can supply read-only choices for trigger filter and command fields. Add
 `fieldOptions: { [source]: async ({ fold }) => [{ value, label }, ...] }` to the plugin and
@@ -1664,40 +1731,42 @@ top-level payload fields. Filters compose; unknown Envelope values return an emp
 Correlation reads use a database index. With no `limit`,
 `/api/events?correlationId=<chatId>` returns the chat's complete matching history.
 
-| Method | Path                                       | Purpose                                                                                                                                                                                                                       |
-| ------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/health`                              | `{ ok, version }`                                                                                                                                                                                                             |
-| POST   | `/mcp`                                     | Streamable HTTP MCP endpoint with built-in tools and configured project tools                                                                                                                                                 |
-| GET    | `/api/events/stream`                       | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command`                                                                                                                             |
-| GET    | `/api/events`                              | history as one JSON body, filtered by position, type, kind, envelope or payload; see query parameters above                                                                                                                   |
-| POST   | `/api/events`                              | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false` |
-| POST   | `/api/commands`                            | send one command; validated against the command registry with the same origin rules, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
-| GET    | `/api/tasks`                               | the task board, with the filters the CLI takes                                                                                                                                                                                |
-| GET    | `/api/tasks/:id`                           | one task's folded state: status, input, claim origin, outcome data, workflow                                                                                                                                                  |
-| POST   | `/api/tasks/claim`                         | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt`                                                                                                                                |
-| GET    | `/api/tasks/:id/prompt`                    | the prompt a claim of this task would carry, for a reader that is not claiming it                                                                                                                                             |
-| GET    | `/api/tasks/:id/wait`                      | long-poll a task's outcome; `204` means "ask again"                                                                                                                                                                           |
-| POST   | `/api/tasks/:id/success`                   | complete through the task's `onSuccess` event                                                                                                                                                                                 |
-| POST   | `/api/tasks/:id/fail`                      | complete through `onFail`                                                                                                                                                                                                     |
-| GET    | `/api/workflows`                           | workflow definitions, triggers, next scheduled times, and instance progress                                                                                                                                                   |
-| GET    | `/api/workflows/:id/wait`                  | long-poll how an instance ended, with the handler's result; `{ pending: true }` means "ask again"                                                                                                                             |
-| GET    | `/api/registry`                            | `{ events, commands, triggerTemplates }`: every declared type with its input JSON Schema, project definitions before `stelis.*` ones, plus bot trigger presets                                                                |
-| GET    | `/api/bots`                                | the declared bots, each with its tools                                                                                                                                                                                        |
-| POST   | `/api/bots/:bot/chats`                     | mint a chat for a bot → `201 { chatId }`                                                                                                                                                                                      |
-| GET    | `/api/chats`                               | open chats and their status (`?bot=` narrows)                                                                                                                                                                                 |
-| GET    | `/api/chats/:id`                           | one chat: bot, status, running session, queued count and message ids                                                                                                                                                          |
-| GET    | `/api/chats/:id/messages`                  | the chat's messages (`?after=` and `?from=user\|bot` narrow)                                                                                                                                                                  |
-| POST   | `/api/chats/:id/messages`                  | a message to the bot → `202 { messageId }`; runs or queues a session                                                                                                                                                          |
-| GET    | `/api/chats/:id/attachments/:attachmentId` | download a file belonging to this chat, with attachment disposition and nosniff                                                                                                                                               |
-| GET    | `/api/chats/:id/wait`                      | long-poll the next message from a side or a status change; `?taskId=` hands the running session its next message                                                                                                              |
-| POST   | `/api/chats/:id/stop`                      | kill the running session; the queue is untouched                                                                                                                                                                              |
-| POST   | `/api/chats/:id/say`                       | from a session (`{ taskId, content?, done? }`): a bot message → `{ messageId }`; `done` ends the session                                                                                                                      |
-| POST   | `/api/chats/:id/tools`                     | from a session (`{ taskId, tool, input }`): call a tool → `200 { commandId, status, caused, result?, reason? }` for commands, `202` if pending or starting a workflow, or `400` with input issues                             |
-| GET    | `/api/runs`                                | health of every run with a terminal: workflow steps and bot sessions (memory, not the log)                                                                                                                                    |
-| POST   | `/api/runs/:taskId/reopen`                 | spawn a finished run's recorded `reopen` or `reopenTerminal` command in its terminal → `201`                                                                                                                                  |
-| WS     | `/api/runs/:taskId/terminal`               | the run's terminal: scrollback, then live output; input and resize back                                                                                                                                                       |
-| GET    | `/api/tasks/:id/logs`                      | `{ chunks }`, what the task's run wrote, recorded in Postgres and outliving the run                                                                                                                                           |
-| GET    | `/api/logs`                                | `{ logs }`, which tasks have a recorded log, newest first, narrowed by `?task=` substring                                                                                                                                     |
+| Method | Path                                       | Purpose                                                                                                                                                                                                                                                             |
+| ------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/health`                              | `{ ok, version }`                                                                                                                                                                                                                                                   |
+| POST   | `/mcp`                                     | Streamable HTTP MCP endpoint with built-in tools and configured project tools                                                                                                                                                                                       |
+| GET    | `/api/events/stream`                       | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command`                                                                                                                                                                   |
+| GET    | `/api/events`                              | history as one JSON body, filtered by position, type, kind, envelope or payload; see query parameters above                                                                                                                                                         |
+| POST   | `/api/events`                              | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false`                                       |
+| POST   | `/api/commands`                            | send one command; validated against the command registry, `stelis.*` refused except the built-in `stelis.SendChatMessage`, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
+| GET    | `/api/tasks`                               | the task board, with the filters the CLI takes                                                                                                                                                                                                                      |
+| GET    | `/api/tasks/:id`                           | one task's folded state: status, input, claim origin, outcome data, workflow                                                                                                                                                                                        |
+| POST   | `/api/tasks/claim`                         | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt`                                                                                                                                                                      |
+| GET    | `/api/tasks/:id/prompt`                    | the prompt a claim of this task would carry, for a reader that is not claiming it                                                                                                                                                                                   |
+| GET    | `/api/tasks/:id/wait`                      | long-poll a task's outcome; `204` means "ask again"                                                                                                                                                                                                                 |
+| POST   | `/api/tasks/:id/success`                   | complete through the task's `onSuccess` event                                                                                                                                                                                                                       |
+| POST   | `/api/tasks/:id/fail`                      | complete through `onFail`                                                                                                                                                                                                                                           |
+| GET    | `/api/workflows`                           | workflow definitions, triggers, next scheduled times, and instance progress                                                                                                                                                                                         |
+| GET    | `/api/workflows/:id/wait`                  | long-poll how an instance ended, with the handler's result; `{ pending: true }` means "ask again"                                                                                                                                                                   |
+| GET    | `/api/registry`                            | `{ events, commands, triggerTemplates }`: every declared type with its input JSON Schema, project definitions before `stelis.*` ones, plus trigger presets                                                                                                          |
+| GET    | `/api/triggers`                            | `{ triggers, version }`: the saved triggers in list order and the `triggers` stream version                                                                                                                                                                         |
+| PUT    | `/api/triggers`                            | `{ triggers, version }` → the saved list; diffs it into `stelis.TriggerAdded`/`Changed`/`Removed` as one append; `409 triggers_conflict` on a stale version, `400 invalid_triggers` otherwise                                                                       |
+| GET    | `/api/bots`                                | the declared bots, each with its tools                                                                                                                                                                                                                              |
+| POST   | `/api/bots/:bot/chats`                     | mint a chat for a bot → `201 { chatId }`                                                                                                                                                                                                                            |
+| GET    | `/api/chats`                               | open chats and their status (`?bot=` narrows)                                                                                                                                                                                                                       |
+| GET    | `/api/chats/:id`                           | one chat: bot, status, running session, queued count and message ids                                                                                                                                                                                                |
+| GET    | `/api/chats/:id/messages`                  | the chat's messages (`?after=` and `?from=user\|bot` narrow)                                                                                                                                                                                                        |
+| POST   | `/api/chats/:id/messages`                  | a message to the bot → `202 { messageId }`; runs or queues a session                                                                                                                                                                                                |
+| GET    | `/api/chats/:id/attachments/:attachmentId` | download a file belonging to this chat, with attachment disposition and nosniff                                                                                                                                                                                     |
+| GET    | `/api/chats/:id/wait`                      | long-poll the next message from a side or a status change; `?taskId=` hands the running session its next message                                                                                                                                                    |
+| POST   | `/api/chats/:id/stop`                      | kill the running session; the queue is untouched                                                                                                                                                                                                                    |
+| POST   | `/api/chats/:id/say`                       | from a session (`{ taskId, content?, done? }`): a bot message → `{ messageId }`; `done` ends the session                                                                                                                                                            |
+| POST   | `/api/chats/:id/tools`                     | from a session (`{ taskId, tool, input }`): call a tool → `200 { commandId, status, caused, result?, reason? }` for commands, `202` if pending or starting a workflow, or `400` with input issues                                                                   |
+| GET    | `/api/runs`                                | health of every run with a terminal: workflow steps and bot sessions (memory, not the log)                                                                                                                                                                          |
+| POST   | `/api/runs/:taskId/reopen`                 | spawn a finished run's recorded `reopen` or `reopenTerminal` command in its terminal → `201`                                                                                                                                                                        |
+| WS     | `/api/runs/:taskId/terminal`               | the run's terminal: scrollback, then live output; input and resize back                                                                                                                                                                                             |
+| GET    | `/api/tasks/:id/logs`                      | `{ chunks }`, what the task's run wrote, recorded in Postgres and outliving the run                                                                                                                                                                                 |
+| GET    | `/api/logs`                                | `{ logs }`, which tasks have a recorded log, newest first, narrowed by `?task=` substring                                                                                                                                                                           |
 
 Completion is accepted from any non-terminal state, because claiming is bookkeeping rather
 than a gate.

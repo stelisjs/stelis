@@ -5,12 +5,12 @@ import type { AttachmentWriter } from "../bots/attachment-store.js";
 import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
-import type { CommandOutcome, PendingCommand, TriggerDef } from "../event-store/command.js";
+import type { CommandOutcome, EntryDef, PendingCommand } from "../event-store/command.js";
 import type { BoundTasks } from "./runtime.js";
 import type { DispatchMetadata, TaskDef } from "./task.js";
 import type { TaskOutcome } from "./task-service.js";
 
-export type WorkflowTrigger = TriggerDef | CronTrigger;
+export type WorkflowTrigger = EntryDef | CronTrigger;
 export type WorkflowTriggers = WorkflowTrigger | readonly WorkflowTrigger[];
 export interface WorkflowConcurrency {
   limit?: number;
@@ -130,7 +130,7 @@ export interface WorkflowSend {
 
 export interface FoldOptions {
   // Defaults to every type.
-  types?: readonly (TriggerDef | string)[];
+  types?: readonly (EntryDef | string)[];
   // Defaults to events only.
   kinds?: EventKind[];
 }
@@ -216,7 +216,7 @@ export interface HandlerContext<Tasks extends Record<string, TaskDef> = Record<s
 }
 
 export interface HandlerSpec<
-  Trigger extends TriggerDef,
+  Trigger extends EntryDef,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 > {
   trigger: Trigger;
@@ -227,7 +227,7 @@ export interface HandlerSpec<
 }
 
 export interface HandlerDef {
-  readonly trigger: TriggerDef;
+  readonly trigger: EntryDef;
   readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | WorkflowResult>;
 }
 
@@ -239,7 +239,7 @@ export interface HandlerDef {
  * event, and a throw records nothing, since there is no sender to answer.
  */
 export function defineHandler<
-  Trigger extends TriggerDef,
+  Trigger extends EntryDef,
   Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
 >(spec: HandlerSpec<Trigger, Tasks>): HandlerDef {
   return { trigger: spec.trigger, handler: spec.handler as HandlerDef["handler"] };

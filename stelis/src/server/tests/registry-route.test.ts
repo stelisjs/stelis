@@ -3,7 +3,7 @@ import { z } from "zod";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { buildEventRegistry, event } from "../../event-store/event.js";
 import type { EventLog } from "../../event-store/event-log.js";
-import { stelisEvents } from "../../stelisEvents.js";
+import { SendChatMessage, stelisCommands, stelisEvents } from "../../stelisEvents.js";
 import type { TaskService } from "../../tasks/task-service.js";
 import { createStelisServer } from "../server.js";
 
@@ -14,13 +14,19 @@ test("GET /api/registry lists project definitions before system ones, with input
     {
       name: "recipe",
       title: "Recipe added",
-      trigger: { kind: "event" as const, type: "RecipeAdded", message: "{{payload.title}}" },
+      trigger: {
+        on: { kind: "event" as const, type: "RecipeAdded" },
+        dispatch: { type: "AddRecipe", payload: { title: "{{payload.title}}", servings: 2 } },
+      },
     },
   ];
   const server = createStelisServer({
     log: {} as EventLog,
     events: new Map([...buildEventRegistry(stelisEvents), ...buildEventRegistry({ RecipeAdded })]),
-    commands: buildCommandRegistry({ AddRecipe }),
+    commands: new Map([
+      ...buildCommandRegistry(stelisCommands),
+      ...buildCommandRegistry({ AddRecipe }),
+    ]),
     triggerTemplates,
     taskService: {} as TaskService,
   });
@@ -46,6 +52,10 @@ test("GET /api/registry lists project definitions before system ones, with input
         schema: expect.objectContaining({
           properties: { title: { type: "string" }, servings: { type: "number" } },
         }),
+      },
+      {
+        name: SendChatMessage.name,
+        schema: expect.objectContaining({ required: ["bot", "content"] }),
       },
     ]);
   } finally {

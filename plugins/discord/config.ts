@@ -1,6 +1,6 @@
 import { API } from "@discordjs/core";
 import { REST } from "@discordjs/rest";
-import { ChatMessageSent, definePlugin } from "stelisjs";
+import { ChatMessageSent, definePlugin, SendChatMessage } from "stelisjs";
 import { createFieldOptions } from "./field-options.js";
 import * as events from "./events.js";
 import * as commands from "./commands.js";
@@ -37,24 +37,31 @@ export function createDiscordPlugin(options: DiscordOptions = {}) {
         name: "discord.channelMessage",
         title: "Discord message in a channel",
         description:
-          "Fires for messages people post in one channel. Choose a server and channel the Discord bot can access.",
+          "Sends messages people post in one channel to a bot. Choose a server and channel the Discord bot can access, and the bot.",
         trigger: {
-          kind: "event",
-          type: events.MessageReceived.name,
-          where: { channelId: "", authorIsBot: false },
-          message: "{{payload.content}}",
+          on: {
+            kind: "event",
+            type: events.MessageReceived.name,
+            where: { channelId: "", authorIsBot: false },
+          },
+          dispatch: {
+            type: SendChatMessage.name,
+            payload: {
+              bot: "",
+              content: "{{payload.content}}",
+              attachments: "{{payload.attachments}}",
+            },
+          },
         },
       },
       {
         name: "discord.replyToChannel",
         title: "Send bot replies to a Discord channel",
         description:
-          "Posts every message this bot sends in its chat to one channel. Discord refuses messages over 2000 characters, so those are not posted.",
+          "Posts every message one bot sends in its chat to one channel. Discord refuses messages over 2000 characters, so those are not posted.",
         trigger: {
-          kind: "event",
-          type: ChatMessageSent.name,
-          from: "self",
-          send: {
+          on: { kind: "event", type: ChatMessageSent.name, where: { bot: "" } },
+          dispatch: {
             type: commands.SendMessage.name,
             payload: { channelId: "", content: "{{payload.content}}" },
           },

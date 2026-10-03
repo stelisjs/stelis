@@ -1,4 +1,10 @@
-import { defineDynamicBotTemplate, DynamicBotCreated, type StelisConfig } from "stelisjs";
+import {
+  defineDynamicBotTemplate,
+  DynamicBotCreated,
+  SendChatMessage,
+  TriggerAdded,
+  type StelisConfig,
+} from "stelisjs";
 import { createDiscordPlugin } from "stelisjs/plugins/discord";
 import botConfig from "../bot-project/config.ts";
 
@@ -34,11 +40,26 @@ export default {
         config: {},
         newSessionPrompt: "{{pending}}",
         reopenedSessionPrompt: "{{pending}}",
-        triggers: [
-          { ...plugin.triggerTemplates[0].trigger, where: { channelId: "42", authorIsBot: false } },
-        ],
       }),
       streamId: "dynamic-bot:reader",
+    },
+    {
+      ...TriggerAdded.create({
+        id: "channel-42",
+        on: {
+          ...plugin.triggerTemplates[0].trigger.on,
+          where: { channelId: "42", authorIsBot: false },
+        },
+        dispatch: {
+          type: SendChatMessage.name,
+          payload: {
+            bot: "reader",
+            content: "{{payload.content}}",
+            attachments: "{{payload.attachments}}",
+          },
+        },
+      }),
+      streamId: "triggers",
     },
   ],
 } satisfies StelisConfig;

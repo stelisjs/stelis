@@ -144,6 +144,7 @@ function timelineSource(
   if (origin.startsWith("workflow:"))
     return { label: `Workflow ${origin.slice("workflow:".length)}` };
   if (origin.startsWith("bot:")) return { label: `Bot ${origin.slice("bot:".length)}` };
+  if (origin.startsWith("trigger:")) return { label: `Trigger ${origin.slice("trigger:".length)}` };
   const hosted = origin.startsWith("step:");
   if (hosted) {
     const runId = origin.slice(origin.indexOf(":") + 1);

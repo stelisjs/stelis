@@ -1,23 +1,14 @@
 // @vitest-environment happy-dom
 
-import {
-  chatRoot,
-  clickMenuItem,
-  control,
-  menuAction,
-  options,
-  pick,
-  popup,
-} from "./chat-test-root.js";
+import { chatRoot, clickMenuItem, control, menuAction, pick, popup } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
+import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
 import {
   click,
   mount,
   settle,
-  submit,
   type as typeInput,
   type Mounted,
 } from "../../../test/helpers/react.js";
@@ -49,62 +40,98 @@ const registry = {
       name: "RecipeAdded",
       schema: { type: "object", properties: { title: { type: "string" } } },
     },
-    { name: "stelis.TaskFailed", schema: { type: "object" } },
+    {
+      name: "stelis.ChatMessageSent",
+      schema: {
+        type: "object",
+        properties: { chatId: { type: "string" }, bot: { type: "string" }, content: {} },
+      },
+    },
   ],
   commands: [
     {
       name: "AddRecipe",
       schema: { type: "object", required: ["title"], properties: { title: {} } },
     },
+    {
+      name: "ScaleRecipe",
+      schema: {
+        type: "object",
+        required: ["factor"],
+        properties: { factor: { type: "number" } },
+      },
+    },
+    {
+      name: "stelis.SendChatMessage",
+      schema: {
+        type: "object",
+        required: ["bot", "content"],
+        properties: { bot: { type: "string" }, content: { type: "string" }, attachments: {} },
+      },
+    },
   ],
 };
-const watcherTrigger = { kind: "event", type: "RecipeAdded", message: "Recipe {{payload.title}}" };
-const relayTrigger = {
-  kind: "event",
-  type: "stelis.TaskFailed",
-  from: "self",
-  send: { type: "AddRecipe", payload: { title: "Failed" } },
+const relay = {
+  id: "t-relay",
+  on: { kind: "event", type: "stelis.ChatMessageSent", where: { bot: "bot-watcher" } },
+  dispatch: {
+    type: "stelis.SendChatMessage",
+    payload: { bot: "bot-relay", content: "{{payload.content}}" },
+  },
 };
+const importing = {
+  id: "t-import",
+  on: { kind: "event", type: "RecipeAdded" },
+  dispatch: { type: "AddRecipe", payload: { title: "{{payload.title}}" } },
+};
+const bots = [
+  {
+    id: "bot-watcher",
+    name: "Watcher",
+    tools: [],
+    template: "plain",
+    config: { instructions: "Watch" },
+    version: 3,
+  },
+  {
+    id: "bot-relay",
+    name: "Relay",
+    tools: [],
+    template: "plain",
+    config: {},
+    version: 1,
+    avatar: "nova",
+  },
+];
 
 function mockApi(status = 200) {
-  const bots: Record<string, unknown>[] = [
-    {
-      id: "bot-watcher",
-      name: "Watcher",
-      tools: [],
-      template: "plain",
-      config: { instructions: "Watch" },
-      newSessionPrompt: "Watch",
-      reopenedSessionPrompt: "Keep watching",
-      version: 3,
-      triggers: [watcherTrigger],
-    },
-    {
-      id: "bot-relay",
-      name: "Relay",
-      tools: [],
-      template: "plain",
-      config: {},
-      version: 1,
-      avatar: "nova",
-      triggers: [relayTrigger],
-    },
-  ];
+  let saved = { triggers: [relay, importing] as Record<string, unknown>[], version: 3 };
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
     if (url.endsWith("/api/dynamic-bot-templates")) return json({ templates: [plain] });
     if (url.endsWith("/api/registry")) return json(registry);
     if (url.endsWith("/api/bots")) return json({ bots });
     if (url.endsWith("/api/plugins")) return json({ plugins: [] });
     if (url.endsWith("/api/runs")) return json({ runs: [] });
-    if (url.includes("/api/bots/") && options?.method === "PUT") {
+    if (url.endsWith("/api/triggers") && options?.method === "PUT") {
       if (status !== 200)
-        return json({ error: { code: "version_conflict", message: "Bot changed." } }, status);
-      const id = decodeURIComponent(url.slice(url.lastIndexOf("/") + 1));
-      const at = bots.findIndex((bot) => bot.id === id);
-      const input = JSON.parse(String(options.body));
-      bots[at] = { ...bots[at], ...input, id, version: input.version + 1 };
-      return json(bots[at]);
+        return json(
+          { error: { code: "triggers_conflict", message: "The triggers changed." } },
+          status,
+        );
+      const input = JSON.parse(String(options.body)) as {
+        triggers: Record<string, unknown>[];
+        version: number;
+      };
+      saved = {
+        triggers: input.triggers.map((trigger, index) => ({
+          ...trigger,
+          id: trigger.id ?? `t-new-${index}`,
+        })),
+        version: input.version + 1,
+      };
+      return json(saved);
     }
+    if (url.endsWith("/api/triggers")) return json(saved);
     return json({});
   });
   vi.stubGlobal("fetch", fetch);
@@ -132,6 +159,7 @@ const button = (text: string) =>
   [...page().querySelectorAll("button")].find(
     (node) => (node.getAttribute("aria-label") ?? node.textContent) === text,
   ) as HTMLButtonElement;
+const botPickers = (row: Element) => [...row.querySelectorAll('[aria-label="Bot"]')];
 async function openTriggers() {
   await click(chatRoot().querySelector('.stelis-chat-navigation [aria-label="Triggers"]'));
   await settle();
@@ -144,142 +172,155 @@ const puts = (fetch: ReturnType<typeof vi.fn>) =>
       JSON.parse(String((options as RequestInit).body)),
     ]);
 
-test("lists every bot's triggers tagged by bot, retags and adds, and saves each changed bot", async () => {
+test("lists every trigger, moves one between bots, adds one without an id, and saves the list once", async () => {
   const fetch = mockApi();
   await render();
   expect(navigation()).toEqual(["Chat", "Triggers", "Settings"]);
   await openTriggers();
   expect(chatRoot().querySelector(".stelis-chat-page strong")?.textContent).toBe("Triggers");
-  expect(chatRoot().activeElement?.getAttribute("aria-label")).toMatch(/^Trigger menu/);
   expect(rows().map(sentence)).toEqual([
-    "On stelis.TaskFailed event fired by @Relay, dispatch command AddRecipe as @Relay with title is Failed",
-    "On RecipeAdded event, send a message to @Watcher with Recipe {{payload.title}}",
+    "On stelis.ChatMessageSent event, where bot is @Watcher, send a message to @Relay with content is {{payload.content}}",
+    "On RecipeAdded event, dispatch command AddRecipe with title is {{payload.title}}",
   ]);
-  expect(rows()[0]!.querySelector(".stelis-chat-mention img")).not.toBeNull();
+  expect(rows()[0]!.querySelectorAll(".stelis-chat-mention img")).toHaveLength(2);
   expect(button("Save changes").disabled).toBe(true);
   expect(button("Discard changes").disabled).toBe(true);
 
-  await menuAction(rows()[1]!, "Edit");
-  expect(control(rows()[1]!, "Bot").textContent).toBe("@Watcher");
-  await click(control(rows()[1]!, "Bot"));
-  expect(options()).toEqual(["@Relay", "@Watcher"]);
-  await click(popup().querySelectorAll('[role="option"]')[0]!);
-  expect(control(rows()[1]!, "Bot").textContent).toBe("@Relay");
-  expect(sentence(rows()[1]!)).toContain("send a message to @Relay with");
+  await menuAction(rows()[0]!, "Edit");
+  const [sender, recipient] = botPickers(rows()[0]!);
+  expect(sender!.textContent).toBe("@Watcher");
+  expect(recipient!.textContent).toBe("@Relay");
+  await pick(recipient!, "@Watcher");
+  await pick(botPickers(rows()[0]!)[0]!, "@Relay");
+  expect(sentence(rows()[0]!)).toContain("where bot is @Relay");
+  expect(sentence(rows()[0]!)).toContain("send a message to @Watcher");
   expect(button("Save changes").disabled).toBe(false);
-  await click(control(rows()[1]!, "Done"));
-  expect(sentence(rows()[1]!)).toBe(
-    "On RecipeAdded event, send a message to @Relay with Recipe {{payload.title}}",
+  await click(control(rows()[0]!, "Done"));
+  expect(sentence(rows()[0]!)).toBe(
+    "On stelis.ChatMessageSent event, where bot is @Relay, send a message to @Watcher with content is {{payload.content}}",
   );
 
   await click(button("Add trigger"));
   await clickMenuItem("Add manually");
   expect(rows()).toHaveLength(3);
-  expect(control(rows()[2]!, "Bot")).toBeNull();
-  await pick(control(rows()[2]!, "Add to trigger"), "then send a message to");
-  expect(control(rows()[2]!, "Bot").textContent).toBe("@Relay");
-  await pick(control(rows()[2]!, "Bot"), "@Watcher");
-  expect(sentence(rows()[2]!)).toContain("send a message to @Watcher with");
-  await typeInput(control(rows()[2]!, "Message"), "");
-  await submit(page());
+  expect(botPickers(rows()[2]!)).toHaveLength(0);
+  await click(control(rows()[2]!, "Add to trigger"));
+  expect([...popup().querySelectorAll('[role="option"]')].map((node) => node.textContent)).toEqual([
+    "where…",
+    "then send a message to",
+    "then dispatch command",
+  ]);
+  await click(popup().querySelectorAll('[role="option"]')[2]!);
+  expect(control(rows()[2]!, "Command").textContent).toBe("AddRecipe");
+  await click(button("Save changes"));
+  await settle();
   expect(page().querySelector('[role="alert"]')?.textContent).toBe(
-    "Each trigger needs a type and an action.",
+    "Each required command field needs a value.",
   );
   expect(puts(fetch)).toEqual([]);
-  await typeInput(control(rows()[2]!, "Message"), "New {{payload.title}}");
+  await typeInput(control(rows()[2]!, "title"), "New {{payload.title}}");
 
-  await submit(page());
+  await click(button("Save changes"));
   await settle();
   expect(puts(fetch)).toEqual([
     [
-      "bot-relay",
+      "triggers",
       {
-        name: "Relay",
-        template: "plain",
-        config: {},
-        avatar: "nova",
-        triggers: [relayTrigger, watcherTrigger],
-        version: 1,
-      },
-    ],
-    [
-      "bot-watcher",
-      {
-        name: "Watcher",
-        template: "plain",
-        config: { instructions: "Watch" },
-        newSessionPrompt: "Watch",
-        reopenedSessionPrompt: "Keep watching",
-        triggers: [{ kind: "event", type: "RecipeAdded", message: "New {{payload.title}}" }],
+        triggers: [
+          {
+            ...relay,
+            on: { ...relay.on, where: { bot: "bot-relay" } },
+            dispatch: {
+              ...relay.dispatch,
+              payload: { ...relay.dispatch.payload, bot: "bot-watcher" },
+            },
+          },
+          importing,
+          {
+            on: { kind: "event", type: "RecipeAdded" },
+            dispatch: { type: "AddRecipe", payload: { title: "New {{payload.title}}" } },
+          },
+        ],
         version: 3,
       },
     ],
   ]);
   expect(button("Save changes").disabled).toBe(true);
   expect(rows().map(sentence)).toEqual([
-    "On stelis.TaskFailed event fired by @Relay, dispatch command AddRecipe as @Relay with title is Failed",
-    "On RecipeAdded event, send a message to @Relay with Recipe {{payload.title}}",
-    "On RecipeAdded event, send a message to @Watcher with New {{payload.title}}",
+    "On stelis.ChatMessageSent event, where bot is @Relay, send a message to @Watcher with content is {{payload.content}}",
+    "On RecipeAdded event, dispatch command AddRecipe with title is {{payload.title}}",
+    "On RecipeAdded event, dispatch command AddRecipe with title is New {{payload.title}}",
   ]);
-
-  await click(chatRoot().querySelector('.stelis-chat-navigation [aria-label="Chat"]'));
-  await click(
-    [...chatRoot().querySelectorAll(".stelis-chat-bot-row")].find((row) =>
-      row.textContent?.includes("Relay"),
-    ) ?? null,
-  );
-  await click(
-    [...chatRoot().querySelectorAll(".stelis-chat-toolbar button")].find(
-      (node) => node.textContent === "Settings",
-    ) ?? null,
-  );
-  await click(
-    [...chatRoot().querySelectorAll(".stelis-chat-create-nav button")].find(
-      (node) => node.textContent === "Triggers",
-    ) ?? null,
-  );
-  const own = [
-    ...chatRoot().querySelectorAll(
-      '.stelis-chat-create section[aria-label="Triggers"] .stelis-chat-trigger',
-    ),
-  ];
-  expect(own.map(sentence)).toEqual([
-    "On stelis.TaskFailed event fired by @Relay, dispatch command AddRecipe with title is Failed",
-    "On RecipeAdded event, send a message to @Relay with Recipe {{payload.title}}",
-  ]);
-  expect(own[0]!.querySelector('[aria-label="Bot"]')).toBeNull();
+  await menuAction(rows()[2]!, "Delete");
+  await click(button("Save changes"));
+  await settle();
+  expect(puts(fetch)[1]![1]).toMatchObject({
+    triggers: [expect.objectContaining({ id: "t-relay" }), importing],
+    version: 4,
+  });
 });
 
-test("a dispatch trigger names its bot after the command on the page, and fired by is optional", async () => {
-  mockApi();
+test("a numeric command field takes a placeholder as well as a number", async () => {
+  const fetch = mockApi();
   await render();
   await openTriggers();
-  await menuAction(rows()[0]!, "Edit");
-  await click(control(rows()[0]!, "Remove fired by"));
-  expect(control(rows()[0]!, "Fired by")).toBeNull();
-  expect(control(rows()[0]!, "Bot").textContent).toBe("@Relay");
-  expect(control(rows()[0]!, "Add to trigger")).toBeNull();
-  await click(control(rows()[0]!, "Done"));
-  expect(sentence(rows()[0]!)).toBe(
-    "On stelis.TaskFailed event, dispatch command AddRecipe as @Relay with title is Failed",
-  );
-  await menuAction(rows()[0]!, "Edit");
-  await pick(control(rows()[0]!, "Bot"), "@Watcher");
-  expect(sentence(rows()[0]!)).toContain("dispatch command AddRecipe as @Watcher with");
-  await pick(control(rows()[0]!, "Bot"), "@Relay");
-  await click(control(rows()[0]!, "Done"));
-  await submit(page());
+  await click(button("Add trigger"));
+  await clickMenuItem("Add manually");
+  await click(control(rows()[2]!, "Add to trigger"));
+  await click(popup().querySelectorAll('[role="option"]')[2]!);
+  await pick(control(rows()[2]!, "Command"), "ScaleRecipe");
+  await typeInput(control(rows()[2]!, "factor"), "{{payload.servings}}");
+  expect(control(rows()[2]!, "factor").value).toBe("{{payload.servings}}");
+  await click(button("Save changes"));
   await settle();
-  expect(puts(vi.mocked(fetch))[0]![1].triggers).toEqual([
-    {
-      kind: "event",
-      type: "stelis.TaskFailed",
-      send: { type: "AddRecipe", payload: { title: "Failed" } },
-    },
-  ]);
+  expect(puts(fetch)[0]![1].triggers[2]).toEqual({
+    on: { kind: "event", type: "RecipeAdded" },
+    dispatch: { type: "ScaleRecipe", payload: { factor: "{{payload.servings}}" } },
+  });
+
+  await menuAction(rows()[2]!, "Edit");
+  await typeInput(control(rows()[2]!, "factor"), "2");
+  await click(button("Save changes"));
+  await settle();
+  expect(puts(fetch)[1]![1].triggers[2].dispatch.payload).toEqual({ factor: 2 });
 });
 
-test("discards edits, keeps them across screens and when a save fails, and shows the server's reason", async () => {
+test("the message preset pre-fills a filter excluding the recipient, which can be removed", async () => {
+  const fetch = mockApi();
+  await render();
+  await openTriggers();
+  await click(button("Add trigger"));
+  await clickMenuItem("Add manually");
+  const row = () => rows()[2]!;
+  await pick(control(row(), "On"), "stelis.ChatMessageSent");
+  await pick(control(row(), "Add to trigger"), "then send a message to");
+  expect(botPickers(row()).map((node) => node.textContent)).toEqual(["@Watcher", "@Relay"]);
+  expect(control(row(), "content").value).toBe(
+    "{{type}}\nchatId: {{payload.chatId}}\nbot: {{payload.bot}}\ncontent: {{payload.content}}",
+  );
+  await click(control(row(), "Done"));
+  expect(sentence(row())).toBe(
+    "On stelis.ChatMessageSent event, where bot is @Watcher, send a message to @Relay with content is {{type}}\nchatId: {{payload.chatId}}\nbot: {{payload.bot}}\ncontent: {{payload.content}}",
+  );
+  await menuAction(row(), "Edit");
+  await click(control(row(), "Remove filter: bot"));
+  expect(botPickers(row()).map((node) => node.textContent)).toEqual(["@Relay"]);
+  await click(button("Save changes"));
+  await settle();
+  expect(puts(fetch)[0]![1].triggers[2]).toEqual({
+    on: { kind: "event", type: "stelis.ChatMessageSent" },
+    dispatch: {
+      type: "stelis.SendChatMessage",
+      payload: {
+        bot: "bot-relay",
+        content:
+          "{{type}}\nchatId: {{payload.chatId}}\nbot: {{payload.bot}}\ncontent: {{payload.content}}",
+      },
+    },
+  });
+});
+
+test("discards edits, keeps them across screens and through a conflict, and shows the server's reason", async () => {
   const fetch = mockApi(409);
   await render();
   await openTriggers();
@@ -295,27 +336,60 @@ test("discards edits, keeps them across screens and when a save fails, and shows
   expect(button("Save changes").disabled).toBe(true);
 
   await menuAction(rows()[0]!, "Delete");
-  await submit(page());
+  await click(button("Save changes"));
   await settle();
-  expect(puts(fetch)).toHaveLength(1);
-  expect(page().querySelector('[role="alert"]')?.textContent).toBe("Bot changed.");
+  expect(puts(fetch)).toEqual([["triggers", { triggers: [importing], version: 3 }]]);
+  expect(page().querySelector('[role="alert"]')?.textContent).toBe("The triggers changed.");
   expect(rows()).toHaveLength(1);
   expect(button("Save changes").disabled).toBe(false);
 });
 
-test("shows the empty state until a bot exists and hides the page without dynamic bots", async () => {
+test("a trigger naming an unlisted bot renders and is sent back unchanged, and live events update the list", async () => {
+  const fetch = mockApi();
+  const original = fetch.getMockImplementation()!;
+  const ghost = {
+    id: "t-ghost",
+    on: { kind: "event", type: "RecipeAdded" },
+    dispatch: { type: "stelis.SendChatMessage", payload: { bot: "bot-gone", content: "x" } },
+  };
+  fetch.mockImplementation(async (url, options) =>
+    url.endsWith("/api/triggers") && options?.method !== "PUT"
+      ? json({ triggers: [ghost], version: 1 })
+      : original(url, options),
+  );
+  await render();
+  await openTriggers();
+  expect(rows().map(sentence)).toEqual([
+    "On RecipeAdded event, send a message to @bot-gone with content is x",
+  ]);
+  await act(async () => {
+    MockEventSource.last.deliver(
+      { ...envelope(4, "stelis.TriggerAdded", ghost), version: 1 },
+      { ...envelope(5, "stelis.TriggerAdded", importing), version: 2 },
+    );
+  });
+  await settle();
+  expect(rows()).toHaveLength(2);
+  await menuAction(rows()[1]!, "Delete");
+  await click(button("Save changes"));
+  await settle();
+  expect(puts(fetch)).toEqual([["triggers", { triggers: [ghost], version: 2 }]]);
+});
+
+test("shows the empty state until a type exists and hides the page without dynamic bots", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       if (url.endsWith("/api/dynamic-bot-templates")) return json({ templates: [plain] });
-      if (url.endsWith("/api/registry")) return json(registry);
+      if (url.endsWith("/api/registry")) return json({ events: [], commands: [] });
       if (url.endsWith("/api/bots")) return json({ bots: [] });
+      if (url.endsWith("/api/triggers")) return json({ triggers: [], version: 0 });
       return json({});
     }),
   );
   await render();
   await openTriggers();
-  expect(page().querySelector('[role="status"]')?.textContent).toBe("No bots available.");
+  expect(page().textContent).toContain("This server declares no events or commands to react to.");
   expect(button("Add trigger")).toBeUndefined();
   await mounted?.unmount();
   mounted = await mount(

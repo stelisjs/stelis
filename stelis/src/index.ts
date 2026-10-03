@@ -18,9 +18,9 @@ export type {
   CommandDef,
   CommandOutcome,
   CommandRegistry,
+  EntryDef,
   Pending,
   PendingCommand,
-  TriggerDef,
 } from "./event-store/command.js";
 export { EventStore, ConcurrencyError, AppendConflictError } from "./event-store/event-store.js";
 export type {
@@ -164,7 +164,17 @@ export type {
 } from "./bots/dynamic-bot.js";
 export { DynamicBotRegistry, DynamicBotError } from "./bots/dynamic-bot-registry.js";
 export type { DynamicBotInstance } from "./bots/dynamic-bot-registry.js";
-export { BotTriggers, renderTriggerMessage } from "./bots/bot-triggers.js";
+export { TriggerRegistry, TRIGGERS_STREAM } from "./triggers/trigger-registry.js";
+export {
+  TriggerDispatcher,
+  triggerOrigin,
+  matchesTrigger,
+  renderTriggerPayload,
+  renderTriggerText,
+  TRIGGER_HOP_LIMIT,
+  TRIGGER_ORIGIN_PREFIX,
+} from "./triggers/trigger-dispatcher.js";
+export { sendChatMessageHandler } from "./bots/send-chat-message.js";
 export { foldChat, ChatBoard } from "./bots/chat-board.js";
 export type { ChatState, ChatMap, ChatBoardOptions } from "./bots/chat-board.js";
 export { BotSessionHost, BotSessionError } from "./bots/bot-session-host.js";

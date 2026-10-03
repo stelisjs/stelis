@@ -26,13 +26,14 @@ describe("foldChat", () => {
     const [received] = await log.append(
       ChatMessageReceived.create({
         chatId: "c1",
+        bot: "helper",
         messageId: "m1",
         content: "hi",
       }),
       { origin: "bot:helper" },
     );
     const [sent] = await log.append(
-      ChatMessageSent.create({ chatId: "c1", messageId: "m2", content: "hello" }),
+      ChatMessageSent.create({ chatId: "c1", bot: "helper", messageId: "m2", content: "hello" }),
       { origin: "bot:helper" },
     );
 
@@ -63,7 +64,7 @@ describe("foldChat", () => {
   test("ignores a message for an unknown chat with a warning, and passes other events through", async () => {
     const log = freshLog();
     const [stray] = await log.append(
-      ChatMessageSent.create({ chatId: "nope", messageId: "m1", content: "x" }),
+      ChatMessageSent.create({ chatId: "nope", bot: "helper", messageId: "m1", content: "x" }),
       { origin: "bot:helper" },
     );
     const warnings: string[] = [];
@@ -84,7 +85,7 @@ describe("ChatBoard", () => {
       { origin: "bot:helper" },
     );
     await log.append(
-      ChatMessageReceived.create({ chatId: "c1", messageId: "m1", content: "old" }),
+      ChatMessageReceived.create({ chatId: "c1", bot: "helper", messageId: "m1", content: "old" }),
       { origin: "bot:helper" },
     );
 
@@ -95,7 +96,7 @@ describe("ChatBoard", () => {
     expect(seen).toEqual([]);
 
     const [live] = await log.append(
-      ChatMessageSent.create({ chatId: "c1", messageId: "m2", content: "new" }),
+      ChatMessageSent.create({ chatId: "c1", bot: "helper", messageId: "m2", content: "new" }),
       { origin: "bot:helper" },
     );
     await tick();

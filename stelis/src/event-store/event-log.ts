@@ -3,8 +3,14 @@
 // to live subscribers.
 
 import { uuidv7 } from "uuidv7";
-import type { CommandRegistry, Pending } from "./command.js";
-import { DEFAULT_STREAM, type Envelope, type EventKind, type EventRegistry } from "./event.js";
+import type { CommandDef, CommandRegistry, Pending } from "./command.js";
+import {
+  DEFAULT_STREAM,
+  type Envelope,
+  type EventDef,
+  type EventKind,
+  type EventRegistry,
+} from "./event.js";
 import type {
   AppendResult,
   AppendToStream,
@@ -135,10 +141,10 @@ export class EventLog {
   }
 
   has(kind: EventKind, type: string): boolean {
-    return this.#def(kind, type) !== undefined;
+    return this.definition(kind, type) !== undefined;
   }
 
-  #def(kind: EventKind, type: string) {
+  definition(kind: EventKind, type: string): EventDef | CommandDef | undefined {
     return kind === "command" ? this.#commands.get(type) : this.#registry.get(type);
   }
 
@@ -160,7 +166,7 @@ export class EventLog {
     for (let i = 0; i < events.length; i++) {
       const pendingEvent = events[i]!;
       const kind: EventKind = pendingEvent.kind ?? "event";
-      const def = this.#def(kind, pendingEvent.type);
+      const def = this.definition(kind, pendingEvent.type);
       if (!def) {
         throw new Error(`Unknown ${kind} type: "${pendingEvent.type}".`);
       }

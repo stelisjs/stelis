@@ -96,7 +96,6 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
   cancelTrigger: string;
   deleteTrigger: string;
   triggerOn: string;
-  triggerMessage: string;
   triggerEvents: string;
   triggerCommands: string;
   noTriggers: string;
@@ -107,9 +106,7 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
   triggerFilterField: string;
   triggerFilterValue: string;
   removeTriggerFilter: string;
-  removeTriggerFrom: string;
   removeTriggerAction: string;
-  triggerAddFiredBy: string;
   addToTrigger: string;
   triggerAddWhere: string;
   triggerAddAnd: string;
@@ -117,27 +114,25 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
   triggerAddDispatch: string;
   searchChoices: string;
   invalidTriggerFilter: string;
-  triggerFrom: string;
   triggerAction: string;
   triggerCommand: string;
   invalidTriggerCommand: string;
   triggerKindEvent: string;
   triggerKindCommand: string;
-  triggerFiredByOthers: string;
-  triggerFiredBySelf: string;
   unnamedBot: string;
   triggerWhere: string;
   triggerIs: string;
   triggerIsOneOf: string;
   triggerAnd: string;
+  triggerOr: string;
   triggerMessageBot: string;
   triggerDispatch: string;
-  triggerDispatchAs: string;
   triggerWith: string;
   triggerBot: string;
   saveTriggers: string;
   savingTriggers: string;
   discardTriggers: string;
+  triggersAfterSave: string;
 
   newBot: string;
   createBot: string;
@@ -242,20 +237,17 @@ const defaultLabels: ChatLabels = {
   cancelTrigger: "Cancel",
   deleteTrigger: "Delete",
   triggerOn: "On",
-  triggerMessage: "Message",
   triggerEvents: "Events",
   triggerCommands: "Commands",
   noTriggers: "No triggers yet.",
   noTriggerTypes: "This server declares no events or commands to react to.",
-  invalidTrigger: "Each trigger needs a type and an action.",
+  invalidTrigger: "Each trigger needs a type and a command to dispatch.",
   addTriggerManually: "Add manually",
   addTriggerFromTemplate: "From templates",
   triggerFilterField: "Field",
   triggerFilterValue: "Value",
   removeTriggerFilter: "Remove filter",
-  removeTriggerFrom: "Remove fired by",
   removeTriggerAction: "Remove action",
-  triggerAddFiredBy: "fired by",
   addToTrigger: "Add to trigger",
   triggerAddWhere: "where…",
   triggerAddAnd: "and…",
@@ -263,27 +255,25 @@ const defaultLabels: ChatLabels = {
   triggerAddDispatch: "then dispatch command",
   searchChoices: "Search…",
   invalidTriggerFilter: "Each filter needs a field and a value.",
-  triggerFrom: "Fired by",
   triggerAction: "Action",
   triggerCommand: "Command",
   invalidTriggerCommand: "Each required command field needs a value.",
   triggerKindEvent: "event",
   triggerKindCommand: "command",
-  triggerFiredByOthers: "fired by anyone but {bot}",
-  triggerFiredBySelf: "fired by {bot}",
   unnamedBot: "this bot",
   triggerWhere: "where",
   triggerIs: "is",
   triggerIsOneOf: "is one of",
   triggerAnd: "and",
-  triggerMessageBot: "send a message to {bot} with",
+  triggerOr: "or",
+  triggerMessageBot: "send a message to",
   triggerDispatch: "dispatch command",
-  triggerDispatchAs: "as {bot}",
   triggerWith: "with",
   triggerBot: "Bot",
   saveTriggers: "Save changes",
   savingTriggers: "Saving…",
   discardTriggers: "Discard changes",
+  triggersAfterSave: "Save the bot first, then add its triggers here.",
 
   newBot: "New bot",
   createBot: "Create bot",
@@ -558,6 +548,8 @@ function ChatWidget(props: ChatProps) {
                   instance={editing}
                   templates={dynamic.templates}
                   registry={dynamic.registry}
+                  triggers={dynamic.triggers}
+                  instances={dynamic.editable}
                   labels={labels}
                   onCancel={() => {
                     setCreating(false);
@@ -570,6 +562,7 @@ function ChatWidget(props: ChatProps) {
                     setEditing(undefined);
                     setSelected(instance.id);
                   }}
+                  onTriggersSaved={dynamic.triggersSaved}
                 />
               ) : active === undefined ? (
                 <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
@@ -586,11 +579,12 @@ function ChatWidget(props: ChatProps) {
               onClose={() => setOpen(false)}
             >
               <ChatTriggers
+                triggers={dynamic.triggers}
                 instances={dynamic.editable}
                 registry={dynamic.registry}
                 loading={dynamic.loading}
                 labels={labels}
-                onSaved={dynamic.saved}
+                onSaved={dynamic.triggersSaved}
               />
             </ChatPage>
           ) : null}

@@ -9,9 +9,8 @@ import { flushSync } from "react-dom";
 import { requestJson, StelisError } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
-import type { ChatBotTemplate, ChatRegistry } from "./dynamic-chat-bots.js";
-import type { BotTrigger } from "../stelisEvents.js";
-import { ChatBotTriggers, triggerIssue } from "./chat-bot-triggers.js";
+import type { ChatBotTemplate, ChatRegistry, TriggerList } from "./dynamic-chat-bots.js";
+import { ChatBotTriggers } from "./chat-triggers.js";
 import {
   ChatBotConfigField,
   configDefaults,
@@ -28,27 +27,29 @@ import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 type Tab = "profile" | "commands" | "triggers";
 
 const tabFor = (key: string): Tab =>
-  key === "triggers"
-    ? "triggers"
-    : key === "name" || key === "avatar" || key === "newSessionPrompt"
-      ? "profile"
-      : "commands";
+  key === "name" || key === "avatar" || key === "newSessionPrompt" ? "profile" : "commands";
 
 export function ChatCreateBot({
   templates,
   registry,
+  triggers,
+  instances,
   labels,
   onCancel,
   onClose,
   onSaved,
+  onTriggersSaved,
   instance,
 }: {
   templates: readonly ChatBotTemplate[];
   registry: ChatRegistry;
+  triggers: TriggerList;
+  instances: Record<string, DynamicBotInstance>;
   labels: ChatLabels;
   onCancel(): void;
   onClose(): void;
   onSaved(instance: DynamicBotInstance): void;
+  onTriggersSaved(list: TriggerList): void;
   instance?: DynamicBotInstance;
 }) {
   const client = useStelisClient();
@@ -76,7 +77,6 @@ export function ChatCreateBot({
   const [newSessionPrompt, setNewSessionPrompt] = useState(
     instance?.newSessionPrompt ?? template?.newSessionPrompt ?? "",
   );
-  const [triggers, setTriggers] = useState<BotTrigger[]>(instance?.triggers ?? []);
   const [tab, setTab] = useState<Tab>("profile");
   const savedWithinMs = instance?.withinMs ?? template?.withinMs ?? 0;
   const [perMessage, setPerMessage] = useState(savedWithinMs === 0);
@@ -88,7 +88,6 @@ export function ChatCreateBot({
     (!reuseMinutes.trim() || !Number.isFinite(parsedMinutes) || parsedMinutes <= 0);
   const withinMs = perMessage ? 0 : Math.round(parsedMinutes * 60_000);
   const parsedConfig = parseConfigFields(properties, required, values, labels.invalidConfigJson);
-  // Triggers stay out of the preview body: they do not shape the command.
   const settings = {
     name: name.trim() || "preview",
     avatar,
@@ -97,7 +96,6 @@ export function ChatCreateBot({
     newSessionPrompt,
     ...(template?.reopens ? { withinMs } : {}),
   };
-  const input = { ...settings, ...(triggers.length > 0 ? { triggers } : {}) };
   const preview = useBotCommandPreview(
     Object.keys(parsedConfig.issues).length || invalidWithinMs || !template ? null : settings,
     labels,
@@ -129,10 +127,6 @@ export function ChatCreateBot({
     setIssues({});
     const invalid = { ...parsedConfig.issues };
     if (invalidWithinMs) invalid.withinMs = labels.invalidReuseMinutes;
-    const triggerProblem = triggers
-      .map((trigger) => triggerIssue(trigger, registry, labels))
-      .find(Boolean);
-    if (triggerProblem) invalid.triggers = triggerProblem;
     if (!name.trim()) {
       setError(labels.botNameRequired);
       flushSync(() => setTab("profile"));
@@ -153,7 +147,7 @@ export function ChatCreateBot({
         instance ? `/api/bots/${encodeURIComponent(instance.id)}` : "/api/bots",
         {
           method: instance ? "PUT" : "POST",
-          body: JSON.stringify(instance ? { ...input, version: instance.version } : input),
+          body: JSON.stringify(instance ? { ...settings, version: instance.version } : settings),
         },
       );
       onSaved(saved);
@@ -345,18 +339,26 @@ export function ChatCreateBot({
                 />
               </div>
               <div id={`${id}-triggers`} hidden={tab !== "triggers"}>
-                <ChatBotTriggers
-                  triggers={triggers}
-                  bot={{ id: instance?.id ?? "", name, avatar }}
-                  onChange={(next) => {
-                    setTriggers(next);
-                    setIssues(({ triggers: _, ...rest }) => rest);
-                  }}
-                  registry={registry}
-                  labels={labels}
-                  disabled={saving}
-                  error={issues.triggers}
-                />
+                {instance ? (
+                  <ChatBotTriggers
+                    bot={{ id: instance.id, name, avatar }}
+                    triggers={triggers}
+                    instances={instances}
+                    registry={registry}
+                    labels={labels}
+                    disabled={saving}
+                    onSaved={onTriggersSaved}
+                  />
+                ) : (
+                  <section className="stelis-chat-triggers" aria-label={labels.triggers}>
+                    <header>
+                      <h3>{labels.triggers}</h3>
+                    </header>
+                    <p className="stelis-chat-empty" role="status">
+                      {labels.triggersAfterSave}
+                    </p>
+                  </section>
+                )}
               </div>
             </fieldset>
           </div>

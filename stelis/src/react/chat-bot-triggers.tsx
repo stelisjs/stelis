@@ -27,29 +27,42 @@ import {
   ComboboxValue,
 } from "./ui/combobox.js";
 import { Fragment, useId, useRef, useState, type ReactNode } from "react";
-import type { BotTrigger } from "../stelisEvents.js";
+import { isReservedEventName } from "../event-store/event.js";
+import { ChatMessageSent, SendChatMessage, type Trigger } from "../stelisEvents.js";
 import type { ChatLabels } from "./chat.js";
 import type { BotConfigSchema, ChatRegistry, RegistryEntry } from "./dynamic-chat-bots.js";
 import { defaultBotAvatar, type BotAvatarId } from "../bots/bot-avatars.js";
 import { CHAT_BOT_AVATARS } from "./chat-bot-avatars.js";
 import { configFieldKind } from "./chat-bot-config-field.js";
 
-type Where = NonNullable<BotTrigger["where"]>;
+// A saved trigger carries its id; a new one has none until the server mints it.
+export type EditableTrigger = Trigger & { id?: string };
+
+type On = Trigger["on"];
+type Where = NonNullable<On["where"]>;
 type WhereValue = Where[string];
-type Send = NonNullable<BotTrigger["send"]>;
+type Dispatch = Trigger["dispatch"];
 
-const choiceValue = (trigger: Pick<BotTrigger, "kind" | "type">) =>
-  `${trigger.kind}:${trigger.type}`;
+// A dispatch whose type is empty is a sentence with no action yet.
+const NO_DISPATCH: Dispatch = { type: "", payload: {} };
 
-const entryFor = (registry: ChatRegistry, trigger: Pick<BotTrigger, "kind" | "type">) =>
-  (trigger.kind === "event" ? registry.events : registry.commands).find(
-    (entry) => entry.name === trigger.type,
+const choiceValue = (on: Pick<On, "kind" | "type">) => `${on.kind}:${on.type}`;
+
+const entryFor = (registry: ChatRegistry, on: Pick<On, "kind" | "type">) =>
+  (on.kind === "event" ? registry.events : registry.commands).find(
+    (entry) => entry.name === on.type,
   );
+
+const commandFor = (registry: ChatRegistry, type: string) =>
+  registry.commands.find((entry) => entry.name === type);
 
 const propertiesOf = (entry: RegistryEntry | undefined): Record<string, BotConfigSchema> =>
   entry?.schema.properties ?? {};
 
-export function defaultTriggerMessage(entry: RegistryEntry | undefined): string {
+// The `bot` field of a system type names one of the saved bots.
+const isBotField = (type: string, field: string) => field === "bot" && isReservedEventName(type);
+
+function defaultTriggerMessage(entry: RegistryEntry | undefined): string {
   const fields = Object.keys(propertiesOf(entry));
   return fields.length === 0
     ? "{{type}}:\n{{payload}}"
@@ -62,30 +75,32 @@ const blank = (value: unknown) =>
 const kindOf = (schema: BotConfigSchema | undefined) =>
   schema ? configFieldKind(schema) : "string";
 
-const commandFor = (registry: ChatRegistry, send: Send) =>
-  entryFor(registry, { kind: "command", type: send.type });
+const invalidFilter = (trigger: Trigger) =>
+  Object.entries(trigger.on.where ?? {}).some(([field, value]) => blank(field) || blank(value));
 
-const invalidFilter = (trigger: BotTrigger) =>
-  Object.entries(trigger.where ?? {}).some(([field, value]) => blank(field) || blank(value));
-
-const invalidCommand = (trigger: BotTrigger, registry: ChatRegistry) => {
-  const { send } = trigger;
-  if (!send) return false;
-  return (commandFor(registry, send)?.schema.required ?? []).some((field) =>
-    blank(send.payload[field]),
+const invalidCommand = (trigger: Trigger, registry: ChatRegistry) =>
+  (commandFor(registry, trigger.dispatch.type)?.schema.required ?? []).some((field) =>
+    blank(trigger.dispatch.payload[field]),
   );
-};
 
 export function triggerIssue(
-  trigger: BotTrigger,
+  trigger: Trigger,
   registry: ChatRegistry,
   labels: ChatLabels,
 ): string | undefined {
-  const incomplete = trigger.send ? blank(trigger.send.type) : blank(trigger.message);
-  if (blank(trigger.type) || incomplete) return labels.invalidTrigger;
+  if (blank(trigger.on.type) || blank(trigger.dispatch.type)) return labels.invalidTrigger;
   if (invalidFilter(trigger)) return labels.invalidTriggerFilter;
   if (invalidCommand(trigger, registry)) return labels.invalidTriggerCommand;
   return undefined;
+}
+
+/** Whether the trigger filters on the bot or sends it a chat message. */
+export function mentionsBot(trigger: Trigger, botId: string): boolean {
+  const filtered = trigger.on.where?.["bot"];
+  if (Array.isArray(filtered) ? filtered.includes(botId) : filtered === botId) return true;
+  return (
+    trigger.dispatch.type === SendChatMessage.name && trigger.dispatch.payload["bot"] === botId
+  );
 }
 
 function parseCommandField(text: string, schema: BotConfigSchema | undefined): WhereValue {
@@ -142,10 +157,9 @@ export interface TriggerBot {
   avatar: BotAvatarId;
 }
 
-export interface TriggerItem {
-  botId: string;
-  trigger: BotTrigger;
-}
+// A bot the list does not know still renders, by its id.
+const botFor = (bots: readonly TriggerBot[], id: string): TriggerBot =>
+  bots.find((bot) => bot.id === id) ?? { id, name: id, avatar: defaultBotAvatar(id) };
 
 function BotMention({ bot, labels }: { bot: TriggerBot; labels: ChatLabels }) {
   const src = CHAT_BOT_AVATARS.find((entry) => entry.id === bot.avatar)?.src;
@@ -158,53 +172,58 @@ function BotMention({ bot, labels }: { bot: TriggerBot; labels: ChatLabels }) {
   );
 }
 
-function aroundNode(label: string, node: ReactNode): ReactNode {
-  return label.split("{bot}").map((part, index) => (
-    <Fragment key={index}>
-      {index > 0 && node}
-      {part}
-    </Fragment>
-  ));
+function BotValue({
+  value,
+  bots,
+  labels,
+}: {
+  value: unknown;
+  bots: readonly TriggerBot[];
+  labels: ChatLabels;
+}) {
+  const ids = Array.isArray(value) ? value : [value];
+  return joinWith(
+    ids.map((id) =>
+      typeof id === "string" && id !== "" ? (
+        <BotMention bot={botFor(bots, id)} labels={labels} />
+      ) : (
+        <code>—</code>
+      ),
+    ),
+    labels.triggerOr,
+  );
 }
 
-const withBot = (label: string, bot: TriggerBot, labels: ChatLabels) =>
-  aroundNode(label, <BotMention bot={bot} labels={labels} />);
-
-const aroundBot = (label: string) => {
-  const [before = "", after = ""] = label.split("{bot}");
-  return { before: before.trimEnd(), after: after.trimStart() };
-};
-
-const trailing = (label: string) => {
-  const { after } = aroundBot(label);
-  return after && ` ${after}`;
-};
-
-function BotSlot({
+function BotPicker({
   id,
-  bot,
+  value,
   bots,
   labels,
   disabled,
   onChange,
 }: {
   id: string;
-  bot: TriggerBot;
+  value: unknown;
   bots: readonly TriggerBot[];
   labels: ChatLabels;
   disabled: boolean;
   onChange(bot: string): void;
 }) {
-  if (bots.length < 2) return <BotMention bot={bot} labels={labels} />;
+  const current = typeof value === "string" ? value : "";
+  const choices = [
+    ...(current !== "" && !bots.some((bot) => bot.id === current) ? [botFor(bots, current)] : []),
+    ...bots,
+  ];
   return (
     <InlineSelect
       id={id}
       label={labels.triggerBot}
-      value={bot.id}
-      choices={bots.map((choice) => ({
-        value: choice.id,
-        label: <BotMention bot={choice} labels={labels} />,
+      value={current}
+      choices={choices.map((bot) => ({
+        value: bot.id,
+        label: <BotMention bot={bot} labels={labels} />,
       }))}
+      invalid={current === ""}
       disabled={disabled}
       className="stelis-chat-trigger-bot"
       onChange={onChange}
@@ -347,6 +366,8 @@ function RemoveClause({
 function WhereValueControl({
   id,
   schema,
+  botField,
+  bots,
   value,
   disabled,
   labels,
@@ -354,11 +375,24 @@ function WhereValueControl({
 }: {
   id: string;
   schema: BotConfigSchema | undefined;
+  botField: boolean;
+  bots: readonly TriggerBot[];
   value: WhereValue;
   disabled: boolean;
   labels: ChatLabels;
   onChange(value: WhereValue): void;
 }) {
+  if (botField && !Array.isArray(value))
+    return (
+      <BotPicker
+        id={id}
+        value={value}
+        bots={bots}
+        labels={labels}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
   const lookup = schema?.["x-stelis-options"];
   if (lookup)
     return (
@@ -406,6 +440,8 @@ function PayloadValueControl({
   id,
   name,
   schema,
+  botField,
+  bots,
   value,
   invalid,
   required,
@@ -416,6 +452,8 @@ function PayloadValueControl({
   id: string;
   name: string;
   schema: BotConfigSchema | undefined;
+  botField: boolean;
+  bots: readonly TriggerBot[];
   value: unknown;
   invalid: boolean;
   required: boolean;
@@ -423,6 +461,17 @@ function PayloadValueControl({
   labels: ChatLabels;
   onChange(text: string): void;
 }) {
+  if (botField && (value === undefined || typeof value === "string"))
+    return (
+      <BotPicker
+        id={id}
+        value={value}
+        bots={bots}
+        labels={labels}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
   const lookup = schema?.["x-stelis-options"];
   if (lookup && (value === undefined || typeof value === "string"))
     return (
@@ -436,13 +485,27 @@ function PayloadValueControl({
         onChange={onChange}
       />
     );
+  const kind = kindOf(schema);
+  if (kind === "number" || (kind !== "string" && typeof value !== "string"))
+    return (
+      <Input
+        id={id}
+        inputMode={kind === "number" ? "decimal" : undefined}
+        aria-label={name}
+        aria-invalid={invalid || undefined}
+        placeholder={required ? undefined : labels.optionalBotSetting}
+        value={scalarText(value)}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
   return (
-    <Input
+    <Textarea
       id={id}
-      type="text"
       aria-label={name}
       aria-invalid={invalid || undefined}
       placeholder={required ? undefined : labels.optionalBotSetting}
+      rows={1}
       value={scalarText(value)}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
@@ -450,41 +513,126 @@ function PayloadValueControl({
   );
 }
 
-function SendClause({
+function PayloadFields({
   id,
-  send,
-  bot,
-  registry,
+  dispatch,
+  command,
+  skip,
+  bots,
   labels,
   disabled,
   onChange,
 }: {
   id: string;
-  send: Send;
-  bot?: ReactNode;
-  registry: ChatRegistry;
+  dispatch: Dispatch;
+  command: RegistryEntry | undefined;
+  skip?: string;
+  bots: readonly TriggerBot[];
   labels: ChatLabels;
   disabled: boolean;
-  onChange(send: Send): void;
+  onChange(dispatch: Dispatch): void;
 }) {
-  const command = commandFor(registry, send);
   const properties = propertiesOf(command);
   const required = command?.schema.required ?? [];
   const fields = [
     ...Object.keys(properties),
-    ...Object.keys(send.payload).filter((name) => !(name in properties)),
-  ];
+    ...Object.keys(dispatch.payload).filter((name) => !(name in properties)),
+  ].filter((name) => name !== skip);
+  if (fields.length === 0) return null;
+  return (
+    <>
+      {" "}
+      {labels.triggerWith}{" "}
+      {joinWith(
+        fields.map((name) => {
+          const schema = properties[name];
+          const value = dispatch.payload[name];
+          return (
+            <>
+              <Slot>{name}</Slot> {labels.triggerIs}{" "}
+              <PayloadValueControl
+                id={`${id}-send-${name}`}
+                name={name}
+                schema={schema}
+                botField={isBotField(dispatch.type, name)}
+                bots={bots}
+                value={value}
+                invalid={required.includes(name) && blank(value)}
+                required={required.includes(name)}
+                disabled={disabled}
+                labels={labels}
+                onChange={(text) => {
+                  const { [name]: _, ...rest } = dispatch.payload;
+                  onChange({
+                    type: dispatch.type,
+                    payload:
+                      text === "" ? rest : { ...rest, [name]: parseCommandField(text, schema) },
+                  });
+                }}
+              />
+            </>
+          );
+        }),
+        labels.triggerAnd,
+      )}
+    </>
+  );
+}
+
+function DispatchClause({
+  id,
+  dispatch,
+  registry,
+  bots,
+  labels,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  dispatch: Dispatch;
+  registry: ChatRegistry;
+  bots: readonly TriggerBot[];
+  labels: ChatLabels;
+  disabled: boolean;
+  onChange(dispatch: Dispatch): void;
+}) {
+  const command = commandFor(registry, dispatch.type);
+  if (dispatch.type === SendChatMessage.name) {
+    return (
+      <>
+        <BotPicker
+          id={`${id}-send-bot`}
+          value={dispatch.payload["bot"]}
+          bots={bots}
+          labels={labels}
+          disabled={disabled}
+          onChange={(bot) => onChange({ ...dispatch, payload: { ...dispatch.payload, bot } })}
+        />
+        <PayloadFields
+          id={id}
+          dispatch={dispatch}
+          command={command}
+          skip="bot"
+          bots={bots}
+          labels={labels}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      </>
+    );
+  }
+  const commands = registry.commands.filter((entry) => entry.name !== SendChatMessage.name);
   return (
     <>
       <InlineCombobox
         id={`${id}-command`}
         label={labels.triggerCommand}
-        value={send.type}
+        value={dispatch.type}
         groups={[
           {
             items: [
-              ...(command ? [] : [{ value: send.type, label: send.type || "—" }]),
-              ...registry.commands.map((choice) => ({ value: choice.name, label: choice.name })),
+              ...(command ? [] : [{ value: dispatch.type, label: dispatch.type || "—" }]),
+              ...commands.map((choice) => ({ value: choice.name, label: choice.name })),
             ],
           },
         ]}
@@ -492,60 +640,36 @@ function SendClause({
         disabled={disabled}
         onChange={(type) => onChange({ type, payload: {} })}
       />
-      {bot && <> {aroundNode(labels.triggerDispatchAs, bot)}</>}
-      {fields.length > 0 && (
-        <>
-          {" "}
-          {labels.triggerWith}{" "}
-          {joinWith(
-            fields.map((name) => {
-              const schema = properties[name];
-              const value = send.payload[name];
-              return (
-                <>
-                  <Slot>{name}</Slot> {labels.triggerIs}{" "}
-                  <PayloadValueControl
-                    id={`${id}-send-${name}`}
-                    name={name}
-                    schema={schema}
-                    value={value}
-                    invalid={required.includes(name) && blank(value)}
-                    required={required.includes(name)}
-                    disabled={disabled}
-                    labels={labels}
-                    onChange={(text) => {
-                      const { [name]: _, ...rest } = send.payload;
-                      onChange({
-                        type: send.type,
-                        payload:
-                          text === "" ? rest : { ...rest, [name]: parseCommandField(text, schema) },
-                      });
-                    }}
-                  />
-                </>
-              );
-            }),
-            labels.triggerAnd,
-          )}
-        </>
-      )}
+      <PayloadFields
+        id={id}
+        dispatch={dispatch}
+        command={command}
+        bots={bots}
+        labels={labels}
+        disabled={disabled}
+        onChange={onChange}
+      />
     </>
   );
 }
 
 function WhereClause({
   id,
+  type,
   where,
   properties,
   unused,
+  bots,
   labels,
   disabled,
   onChange,
 }: {
   id: string;
+  type: string;
   where: Where;
   properties: Record<string, BotConfigSchema>;
   unused: string[];
+  bots: readonly TriggerBot[];
   labels: ChatLabels;
   disabled: boolean;
   onChange(where: Where): void;
@@ -589,6 +713,8 @@ function WhereClause({
               <WhereValueControl
                 id={`${id}-where-${at}`}
                 schema={properties[field]}
+                botField={isBotField(type, field)}
+                bots={bots}
                 value={value}
                 disabled={disabled}
                 labels={labels}
@@ -614,56 +740,61 @@ function WhereClause({
 function TriggerSentence({
   id,
   trigger,
-  bot,
   bots,
-  tagged,
+  recipient,
   registry,
   labels,
   disabled,
   onChange,
-  onRetag,
 }: {
   id: string;
-  trigger: BotTrigger;
-  bot: TriggerBot;
+  trigger: Trigger;
   bots: readonly TriggerBot[];
-  tagged: boolean;
+  recipient: string | undefined;
   registry: ChatRegistry;
   labels: ChatLabels;
   disabled: boolean;
-  onChange(trigger: BotTrigger): void;
-  onRetag(bot: string): void;
+  onChange(trigger: Trigger): void;
 }) {
-  const entry = entryFor(registry, trigger);
-  const slot = (key: string) => (
-    <BotSlot
-      id={`${id}-${key}`}
-      bot={bot}
-      bots={bots}
-      labels={labels}
-      disabled={disabled}
-      onChange={onRetag}
-    />
-  );
+  const entry = entryFor(registry, trigger.on);
   const properties = propertiesOf(entry);
-  const where = trigger.where ?? {};
+  const where = trigger.on.where ?? {};
   const filterCount = Object.keys(where).length;
-  const firstCommand = registry.commands[0]?.name;
+  const canMessage = commandFor(registry, SendChatMessage.name) !== undefined;
+  const firstCommand = registry.commands.find(
+    (choice) => choice.name !== SendChatMessage.name,
+  )?.name;
   const groups = [
     { kind: "event" as const, label: labels.triggerEvents, entries: registry.events },
     { kind: "command" as const, label: labels.triggerCommands, entries: registry.commands },
   ];
-  const update = (patch: Partial<BotTrigger>) => onChange({ ...trigger, ...patch });
+  const setOn = (on: On) => onChange({ ...trigger, on });
   const setWhere = (next: Where) =>
-    update({ where: Object.keys(next).length === 0 ? undefined : next });
-  const setAction = (action: string) =>
-    update(
-      action === "send"
-        ? { message: undefined, send: { type: firstCommand ?? "", payload: {} } }
-        : { send: undefined, message: defaultTriggerMessage(entry) },
-    );
+    setOn({ ...trigger.on, where: Object.keys(next).length === 0 ? undefined : next });
+  const setDispatch = (dispatch: Dispatch) => onChange({ ...trigger, dispatch });
+  // Messaging a bot about what a bot said is a loop unless the sender is
+  // another bot, so the preset excludes the recipient when another exists.
+  const setAction = (action: string) => {
+    if (action !== "message") {
+      setDispatch({ type: firstCommand ?? "", payload: {} });
+      return;
+    }
+    const bot = recipient ?? bots[0]?.id ?? "";
+    const other = bots.find((candidate) => candidate.id !== bot);
+    const on =
+      trigger.on.type === ChatMessageSent.name && !("bot" in where) && other !== undefined
+        ? { ...trigger.on, where: { ...where, bot: other.id } }
+        : trigger.on;
+    onChange({
+      on,
+      dispatch: {
+        type: SendChatMessage.name,
+        payload: { bot, content: defaultTriggerMessage(entry) },
+      },
+    });
+  };
   const unused = Object.keys(properties).filter((field) => !(field in where));
-  const hasAction = trigger.send !== undefined || trigger.message !== undefined;
+  const hasAction = trigger.dispatch.type !== "";
   const canAddClause =
     !("" in where) && (Object.keys(properties).length === 0 || unused.length > 0);
   const additions: SelectChoice[] = [];
@@ -673,28 +804,26 @@ function TriggerSentence({
         value: "where",
         label: filterCount === 0 ? labels.triggerAddWhere : labels.triggerAddAnd,
       });
-    additions.push({ value: "message", label: labels.triggerAddMessage });
+    if (canMessage) additions.push({ value: "message", label: labels.triggerAddMessage });
     if (firstCommand !== undefined)
-      additions.push({ value: "send", label: labels.triggerAddDispatch });
-    if (trigger.from === undefined && filterCount === 0)
-      additions.push({ value: "from", label: labels.triggerAddFiredBy });
+      additions.push({ value: "dispatch", label: labels.triggerAddDispatch });
   }
   const addTo = (what: string) => {
     if (what === "where") setWhere({ ...where, "": "" });
-    else if (what === "from") update({ from: "others" });
     else setAction(what);
   };
+  const isMessage = trigger.dispatch.type === SendChatMessage.name;
   return (
     <>
       {labels.triggerOn}{" "}
       <InlineCombobox
         id={`${id}-type`}
         label={labels.triggerOn}
-        value={choiceValue(trigger)}
+        value={choiceValue(trigger.on)}
         groups={[
           ...(entry
             ? []
-            : [{ items: [{ value: choiceValue(trigger), label: trigger.type || "—" }] }]),
+            : [{ items: [{ value: choiceValue(trigger.on), label: trigger.on.type || "—" }] }]),
           ...groups
             .filter((candidate) => candidate.entries.length > 0)
             .map((candidate) => ({
@@ -709,45 +838,30 @@ function TriggerSentence({
         disabled={disabled}
         onChange={(value) => {
           const [kind, ...rest] = value.split(":");
-          const next = { kind: kind as BotTrigger["kind"], type: rest.join(":") };
-          const patch: Partial<BotTrigger> = { ...next, where: undefined };
-          if (trigger.message === "" || trigger.message === defaultTriggerMessage(entry))
-            patch.message = defaultTriggerMessage(entryFor(registry, next));
-          update(patch);
+          const on: On = { kind: kind as On["kind"], type: rest.join(":") };
+          const content = trigger.dispatch.payload["content"];
+          const dispatch =
+            isMessage && (content === "" || content === defaultTriggerMessage(entry))
+              ? {
+                  ...trigger.dispatch,
+                  payload: {
+                    ...trigger.dispatch.payload,
+                    content: defaultTriggerMessage(entryFor(registry, on)),
+                  },
+                }
+              : trigger.dispatch;
+          onChange({ on, dispatch });
         }}
       />{" "}
-      {trigger.kind === "event" ? labels.triggerKindEvent : labels.triggerKindCommand}
-      {trigger.from !== undefined && (
-        <span className="stelis-chat-trigger-clause">
-          {" "}
-          <InlineSelect
-            id={`${id}-from`}
-            label={labels.triggerFrom}
-            value={trigger.from}
-            choices={[
-              { value: "others", label: aroundBot(labels.triggerFiredByOthers).before },
-              { value: "self", label: aroundBot(labels.triggerFiredBySelf).before },
-            ]}
-            disabled={disabled}
-            onChange={(from) => update({ from: from === "self" ? "self" : "others" })}
-          />{" "}
-          {slot("from-bot")}
-          {trailing(
-            trigger.from === "self" ? labels.triggerFiredBySelf : labels.triggerFiredByOthers,
-          )}
-          <RemoveClause
-            label={labels.removeTriggerFrom}
-            disabled={disabled}
-            onClick={() => update({ from: undefined })}
-          />
-        </span>
-      )}
+      {trigger.on.kind === "event" ? labels.triggerKindEvent : labels.triggerKindCommand}
       {filterCount > 0 && (
         <WhereClause
           id={id}
+          type={trigger.on.type}
           where={where}
           properties={properties}
           unused={unused}
+          bots={bots}
           labels={labels}
           disabled={disabled}
           onChange={setWhere}
@@ -759,45 +873,31 @@ function TriggerSentence({
           <InlineSelect
             id={`${id}-action`}
             label={labels.triggerAction}
-            value={trigger.send ? "send" : "message"}
+            value={isMessage ? "message" : "dispatch"}
             choices={[
-              { value: "message", label: aroundBot(labels.triggerMessageBot).before },
-              ...(firstCommand === undefined && !trigger.send
+              ...(canMessage || isMessage
+                ? [{ value: "message", label: labels.triggerMessageBot }]
+                : []),
+              ...(firstCommand === undefined && isMessage
                 ? []
-                : [{ value: "send", label: labels.triggerDispatch }]),
+                : [{ value: "dispatch", label: labels.triggerDispatch }]),
             ]}
             disabled={disabled}
             onChange={setAction}
           />{" "}
-          {trigger.send ? (
-            <SendClause
-              id={id}
-              send={trigger.send}
-              bot={tagged ? slot("send-bot") : undefined}
-              registry={registry}
-              labels={labels}
-              disabled={disabled}
-              onChange={(send) => update({ send })}
-            />
-          ) : (
-            <>
-              {slot("message-bot")}
-              {trailing(labels.triggerMessageBot)}{" "}
-              <Textarea
-                id={`${id}-message`}
-                aria-label={labels.triggerMessage}
-                aria-invalid={blank(trigger.message) || undefined}
-                rows={1}
-                value={trigger.message ?? ""}
-                disabled={disabled}
-                onChange={(event) => update({ message: event.target.value })}
-              />
-            </>
-          )}
+          <DispatchClause
+            id={id}
+            dispatch={trigger.dispatch}
+            registry={registry}
+            bots={bots}
+            labels={labels}
+            disabled={disabled}
+            onChange={setDispatch}
+          />
           <RemoveClause
             label={labels.removeTriggerAction}
             disabled={disabled}
-            onClick={() => update({ message: undefined, send: undefined })}
+            onClick={() => setDispatch(NO_DISPATCH)}
           />
         </>
       )}
@@ -822,24 +922,28 @@ function TriggerSentence({
 
 function TriggerText({
   trigger,
-  bot,
-  tagged,
+  bots,
   labels,
 }: {
-  trigger: BotTrigger;
-  bot: TriggerBot;
-  tagged: boolean;
+  trigger: Trigger;
+  bots: readonly TriggerBot[];
   labels: ChatLabels;
 }) {
-  const where = Object.entries(trigger.where ?? {});
-  const payload = Object.entries(trigger.send?.payload ?? {});
-  const text = (value: unknown) => (Array.isArray(value) ? value.join(", ") : scalarText(value));
+  const where = Object.entries(trigger.on.where ?? {});
+  const isMessage = trigger.dispatch.type === SendChatMessage.name;
+  const payload = Object.entries(trigger.dispatch.payload).filter(
+    ([field]) => !(isMessage && field === "bot"),
+  );
+  const text = (type: string, field: string, value: unknown) =>
+    isBotField(type, field) ? (
+      <BotValue value={value} bots={bots} labels={labels} />
+    ) : (
+      <code>{(Array.isArray(value) ? value.join(", ") : scalarText(value)) || "—"}</code>
+    );
   return (
     <>
-      {labels.triggerOn} <Slot>{trigger.type}</Slot>{" "}
-      {trigger.kind === "event" ? labels.triggerKindEvent : labels.triggerKindCommand}
-      {trigger.from === "self" && <> {withBot(labels.triggerFiredBySelf, bot, labels)}</>}
-      {trigger.from === "others" && <> {withBot(labels.triggerFiredByOthers, bot, labels)}</>}
+      {labels.triggerOn} <Slot>{trigger.on.type}</Slot>{" "}
+      {trigger.on.kind === "event" ? labels.triggerKindEvent : labels.triggerKindCommand}
       {where.length > 0 && (
         <>
           , {labels.triggerWhere}{" "}
@@ -848,7 +952,7 @@ function TriggerText({
               <>
                 <Slot>{field}</Slot>{" "}
                 {Array.isArray(value) ? labels.triggerIsOneOf : labels.triggerIs}{" "}
-                <code>{text(value) || "—"}</code>
+                {text(trigger.on.type, field, value)}
               </>
             )),
             labels.triggerAnd,
@@ -856,84 +960,52 @@ function TriggerText({
         </>
       )}
       ,{" "}
-      {trigger.send ? (
+      {isMessage ? (
         <>
-          {labels.triggerDispatch} <Slot>{trigger.send.type}</Slot>
-          {tagged && <> {withBot(labels.triggerDispatchAs, bot, labels)}</>}
-          {payload.length > 0 && (
-            <>
-              {" "}
-              {labels.triggerWith}{" "}
-              {joinWith(
-                payload.map(([field, value]) => (
-                  <>
-                    <Slot>{field}</Slot> {labels.triggerIs} <code>{text(value)}</code>
-                  </>
-                )),
-                labels.triggerAnd,
-              )}
-            </>
-          )}
+          {labels.triggerMessageBot}{" "}
+          <BotValue value={trigger.dispatch.payload["bot"]} bots={bots} labels={labels} />
         </>
       ) : (
         <>
-          {withBot(labels.triggerMessageBot, bot, labels)} <code>{trigger.message}</code>
+          {labels.triggerDispatch} <Slot>{trigger.dispatch.type}</Slot>
+        </>
+      )}
+      {payload.length > 0 && (
+        <>
+          {" "}
+          {labels.triggerWith}{" "}
+          {joinWith(
+            payload.map(([field, value]) => (
+              <>
+                <Slot>{field}</Slot> {labels.triggerIs} {text(trigger.dispatch.type, field, value)}
+              </>
+            )),
+            labels.triggerAnd,
+          )}
         </>
       )}
     </>
   );
 }
 
-export function ChatBotTriggers({
-  triggers,
-  onChange,
-  bot,
-  registry,
-  labels,
-  disabled,
-  error,
-}: {
-  triggers: readonly BotTrigger[];
-  onChange(triggers: BotTrigger[]): void;
-  bot: TriggerBot;
-  registry: ChatRegistry;
-  labels: ChatLabels;
-  disabled: boolean;
-  error?: string;
-}) {
-  return (
-    <section className="stelis-chat-triggers" aria-label={labels.triggers}>
-      <header>
-        <h3>{labels.triggers}</h3>
-      </header>
-      <ChatTriggerList
-        items={triggers.map((trigger) => ({ botId: bot.id, trigger }))}
-        onChange={(items) => onChange(items.map((item) => item.trigger))}
-        bots={[bot]}
-        registry={registry}
-        labels={labels}
-        disabled={disabled}
-        error={error}
-      />
-    </section>
-  );
-}
-
-/** With `tagged`, dispatch sentences also name the bot they send as; new rows take the first of `bots`. */
+/**
+ * The list as sentences, each editable in place. `recipient` is the bot a new
+ * _send a message to_ action is addressed to; the first of `bots` otherwise.
+ */
 export function ChatTriggerList({
   items,
   onChange,
   bots,
-  tagged = false,
+  recipient,
   registry,
   labels,
   disabled,
   error,
 }: {
-  items: readonly TriggerItem[];
-  onChange(items: TriggerItem[]): void;
+  items: readonly EditableTrigger[];
+  onChange(items: EditableTrigger[]): void;
   bots: readonly TriggerBot[];
-  tagged?: boolean;
+  recipient?: string;
   registry: ChatRegistry;
   labels: ChatLabels;
   disabled: boolean;
@@ -942,17 +1014,17 @@ export function ChatTriggerList({
   const id = useId();
   const [editing, setEditing] = useState<ReadonlyMap<number, "new" | "edit">>(new Map());
   // Row keys follow the trigger object through edits so field state survives removals above it.
-  const keys = useRef({ map: new WeakMap<BotTrigger, number>(), next: 0 }).current;
-  const keyOf = (trigger: BotTrigger) => {
+  const keys = useRef({ map: new WeakMap<EditableTrigger, number>(), next: 0 }).current;
+  const keyOf = (trigger: EditableTrigger) => {
     let key = keys.map.get(trigger);
     if (key === undefined) keys.map.set(trigger, (key = keys.next++));
     return key;
   };
   const templates = registry.triggerTemplates ?? [];
-  const first = registry.events[0]
-    ? { kind: "event" as const, type: registry.events[0].name }
+  const first: On | undefined = registry.events[0]
+    ? { kind: "event", type: registry.events[0].name }
     : registry.commands[0]
-      ? { kind: "command" as const, type: registry.commands[0].name }
+      ? { kind: "command", type: registry.commands[0].name }
       : undefined;
   const setEditable = (key: number, mode: "new" | "edit" | false) =>
     setEditing((previous) => {
@@ -962,16 +1034,17 @@ export function ChatTriggerList({
       else next.set(key, mode);
       return next;
     });
-  const replace = (index: number, patch: Partial<TriggerItem>) => {
-    const key = keyOf(items[index]!.trigger);
-    if (patch.trigger) keys.map.set(patch.trigger, key);
+  const replace = (index: number, next: Trigger) => {
+    const key = keyOf(items[index]!);
+    const replaced: EditableTrigger = { ...items[index]!, ...next };
+    keys.map.set(replaced, key);
     setEditable(key, "edit");
-    onChange(items.map((item, at) => (at === index ? { ...item, ...patch } : item)));
+    onChange(items.map((item, at) => (at === index ? replaced : item)));
   };
   const remove = (index: number) => onChange(items.filter((_, at) => at !== index));
-  const add = (trigger: BotTrigger) => {
+  const add = (trigger: Trigger) => {
     setEditable(keyOf(trigger), "new");
-    onChange([...items, { botId: bots[0]!.id, trigger }]);
+    onChange([...items, trigger]);
   };
   const addButton =
     first === undefined ? null : (
@@ -984,7 +1057,7 @@ export function ChatTriggerList({
           {labels.addTrigger}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <DropdownMenuItem onClick={() => add({ ...first })}>
+          <DropdownMenuItem onClick={() => add({ on: { ...first }, dispatch: NO_DISPATCH })}>
             {labels.addTriggerManually}
           </DropdownMenuItem>
           {templates.length > 0 && (
@@ -995,7 +1068,7 @@ export function ChatTriggerList({
                   <DropdownMenuItem
                     key={template.name}
                     title={template.description}
-                    onClick={() => add(structuredClone(template.trigger))}
+                    onClick={() => add(fromTemplate(template.trigger, recipient ?? bots[0]?.id))}
                   >
                     {template.title}
                   </DropdownMenuItem>
@@ -1014,13 +1087,8 @@ export function ChatTriggerList({
         </div>
       ) : (
         <ol className="stelis-chat-trigger-list">
-          {items.map(({ botId, trigger }, index) => {
+          {items.map((trigger, index) => {
             const key = keyOf(trigger);
-            const bot = bots.find((candidate) => candidate.id === botId) ?? {
-              id: botId,
-              name: botId,
-              avatar: defaultBotAvatar(botId),
-            };
             const issue = triggerIssue(trigger, registry, labels);
             const mode = editing.get(key);
             const editable = mode !== undefined || issue !== undefined;
@@ -1034,17 +1102,15 @@ export function ChatTriggerList({
                     <TriggerSentence
                       id={`${id}-${index}`}
                       trigger={trigger}
-                      bot={bot}
                       bots={bots}
-                      tagged={tagged}
+                      recipient={recipient}
                       registry={registry}
                       labels={labels}
                       disabled={disabled}
-                      onChange={(next) => replace(index, { trigger: next })}
-                      onRetag={(next) => replace(index, { botId: next })}
+                      onChange={(next) => replace(index, next)}
                     />
                   ) : (
-                    <TriggerText trigger={trigger} bot={bot} tagged={tagged} labels={labels} />
+                    <TriggerText trigger={trigger} bots={bots} labels={labels} />
                   )}
                 </p>
                 {editable ? (
@@ -1086,7 +1152,7 @@ export function ChatTriggerList({
                           size="icon-sm"
                           type="button"
                           className="stelis-chat-trigger-menu"
-                          aria-label={`${labels.triggerMenu}: ${trigger.type}`}
+                          aria-label={`${labels.triggerMenu}: ${trigger.on.type}`}
                         />
                       }
                     >
@@ -1115,4 +1181,16 @@ export function ChatTriggerList({
       )}
     </>
   );
+}
+
+// A template's blank `bot` is the recipient the list was opened for.
+function fromTemplate(trigger: Trigger, recipient: string | undefined): Trigger {
+  const copy = structuredClone(trigger);
+  if (
+    recipient !== undefined &&
+    copy.dispatch.type === SendChatMessage.name &&
+    copy.dispatch.payload["bot"] === ""
+  )
+    copy.dispatch.payload["bot"] = recipient;
+  return copy;
 }

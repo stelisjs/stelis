@@ -23,8 +23,8 @@ test("messages in both directions land in the open chat, oldest first", () => {
 
   const state = fold([
     opened(log, "c-1"),
-    log(ChatMessageReceived.create({ chatId: "c-1", messageId: "m-1", content: "hi" })),
-    log(ChatMessageSent.create({ chatId: "c-1", messageId: "m-2", content: "hello" })),
+    log(ChatMessageReceived.create({ chatId: "c-1", bot, messageId: "m-1", content: "hi" })),
+    log(ChatMessageSent.create({ chatId: "c-1", bot, messageId: "m-2", content: "hello" })),
   ]);
 
   expect(state.chatId).toBe("c-1");
@@ -39,10 +39,10 @@ test("a newer chat replaces the older one; other bots' chats are ignored", () =>
 
   const state = fold([
     opened(log, "c-1"),
-    log(ChatMessageReceived.create({ chatId: "c-1", messageId: "m-1", content: "old" })),
+    log(ChatMessageReceived.create({ chatId: "c-1", bot, messageId: "m-1", content: "old" })),
     opened(log, "c-2"),
     opened(log, "c-3", "someone-else"),
-    log(ChatMessageReceived.create({ chatId: "c-1", messageId: "m-2", content: "late" })),
+    log(ChatMessageReceived.create({ chatId: "c-1", bot, messageId: "m-2", content: "late" })),
   ]);
 
   expect(state.chatId).toBe("c-2");

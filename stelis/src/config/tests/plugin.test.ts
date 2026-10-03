@@ -96,10 +96,11 @@ describe("plugins", () => {
           name: "demo.happened",
           title: "Something happened",
           trigger: {
-            kind: "event",
-            type: "demo.Happened",
-            where: { value: "" },
-            message: "{{payload.value}}",
+            on: { kind: "event", type: "demo.Happened", where: { value: "" } },
+            dispatch: {
+              type: "stelis.SendChatMessage",
+              payload: { bot: "", content: "{{payload.value}}" },
+            },
           },
         },
       ],
@@ -126,11 +127,14 @@ describe("plugins", () => {
     expect(loaded.config.emitFromUi).toBe(false);
   });
 
-  test("trigger templates need unique names and a registered type of their kind", () => {
+  test("trigger templates need unique names and registered types of their kind", () => {
     const template = (name: string, kind: "event" | "command", type: string) => ({
       name,
       title: name,
-      trigger: { kind, type, message: "{{payload}}" },
+      trigger: {
+        on: { kind, type },
+        dispatch: { type: "demo.Act", payload: { value: "{{payload}}" } },
+      },
     });
     const ok = resolve([plugin()], {
       triggerTemplates: [
@@ -153,32 +157,40 @@ describe("plugins", () => {
     expect(() =>
       resolve([plugin()], { triggerTemplates: [template("a", "command", "demo.Missing")] }),
     ).toThrow(/names unknown command "demo.Missing"/);
-    const sending = (type: string) => ({
+    const dispatching = (type: string, payload: Record<string, unknown> = {}) => ({
       name: "a",
       title: "a",
       trigger: {
-        kind: "event" as const,
-        type: "stelis.ChatMessageSent",
-        send: { type, payload: { value: "{{payload.content}}" } },
+        on: { kind: "event" as const, type: "stelis.ChatMessageSent", where: { bot: "" } },
+        dispatch: { type, payload },
       },
     });
     expect(
-      resolve([plugin()], { triggerTemplates: [sending("demo.Act")] }).config.triggerTemplates,
+      resolve([plugin()], {
+        triggerTemplates: [dispatching("stelis.SendChatMessage", { bot: "", content: "x" })],
+      }).config.triggerTemplates,
     ).toHaveLength(1);
-    expect(() => resolve([plugin()], { triggerTemplates: [sending("demo.Nope")] })).toThrow(
-      /sends unknown command "demo.Nope"/,
+    expect(() => resolve([plugin()], { triggerTemplates: [dispatching("demo.Nope")] })).toThrow(
+      /dispatches unknown command "demo.Nope"/,
     );
     expect(() =>
       resolve([plugin()], {
         triggerTemplates: [
-          { ...sending("demo.Act"), trigger: { ...sending("demo.Act").trigger, message: "both" } },
+          {
+            name: "a",
+            title: "a",
+            trigger: {
+              on: { kind: "event", type: "" },
+              dispatch: { type: "demo.Act", payload: {} },
+            },
+          },
         ],
       }),
     ).toThrow(ConfigError);
     expect(() =>
       resolve([plugin()], {
         triggerTemplates: [
-          { name: "a", title: "a", trigger: { kind: "event", type: "demo.Happened", message: "" } },
+          { name: "a", title: "a", trigger: { on: { kind: "event", type: "demo.Happened" } } },
         ],
       }),
     ).toThrow(ConfigError);
