@@ -72,6 +72,8 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
         chatId,
         from: "bot",
         content,
+        ...(event.payload.notice ? { notice: event.payload.notice } : {}),
+        ...(event.taskId ? { taskId: event.taskId } : {}),
         at: event.timestamp.toISOString(),
       },
       warn,

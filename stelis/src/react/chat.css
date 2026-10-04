@@ -1412,3 +1412,9 @@
   flex: 1;
   min-width: 0;
 }
+
+.stelis-chat-bubble.bot.stelis-chat-completion {
+  border: 1px solid var(--stelis-chat-border);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}

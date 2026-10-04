@@ -58,7 +58,6 @@ export interface StelisMcpToolsOptions {
   ) => Promise<BotToolResult>;
   isWorkflowLive?: (workflowId: string) => boolean;
   chats?: ChatService;
-  deferDone?: (finish: () => void) => void;
   warn?: (message: string) => void;
 }
 
@@ -130,32 +129,16 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_say",
     {
       description:
-        "Speak into a Stelis chat as the bot session identified by taskId: one whole message per call. With done, end this session once the message is sent; the chat continues in a later session. With wait, block up to 25 seconds for the next message from the user and return it; omit content to only wait or only finish. A pending status means no message arrived; call again with wait and no content, or finish with done.",
+        "Speak into a Stelis chat as the bot session identified by taskId: one whole message per call. With wait, block up to 25 seconds for the next message from the user and return it; omit content to only wait. A pending status means no message arrived; call again with wait and no content.",
       inputSchema: sayInput.extend(sessionIds),
       outputSchema: sayOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    ({ chatId, taskId, content, wait, done, timeoutMs }, context) =>
+    ({ chatId, taskId, content, wait, timeoutMs }, context) =>
       runTool(warn, async () => {
         const chats = requireChats(options.chats);
-        if (content === undefined && wait !== true && done !== true) {
-          throw new ToolFailure(
-            "invalid_arguments",
-            "Give content to say, wait to listen, done to finish, or a combination.",
-          );
-        }
-        if (wait === true && done === true) {
-          throw new ToolFailure(
-            "invalid_arguments",
-            "A session cannot both wait for a message and finish.",
-          );
-        }
-        if (done === true) {
-          const said = await chats.say(chatId, taskId, content, {
-            done: true,
-            deferDone: options.deferDone,
-          });
-          return result({ messageId: said.messageId, status: "done" as const });
+        if (content === undefined && wait !== true) {
+          throw new ToolFailure("invalid_arguments", "Give content to say, wait to listen, or both.");
         }
         const said = content === undefined ? undefined : await chats.say(chatId, taskId, content);
         if (wait !== true) return result({ messageId: said?.messageId, status: "sent" as const });

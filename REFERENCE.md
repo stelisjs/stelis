@@ -1174,17 +1174,25 @@ Both queries return arrays synchronously. Call `.toString()` on the result to fo
 compact JSON containing each message's `messageId`, `from`, and `content`. An empty result
 formats as `[]`. The state callback receives this context before `session.prompt` exists.
 
-**A session ends when it says it is done.** The example runs `claude` interactively, so
+**A session ends when its turn ends.** The example runs `claude` interactively, so
 the terminal on the dashboard accepts keystrokes and the process would otherwise stay up
-after its reply. `done: true` on `stelis_say`, or `stelis say --done` on the CLI, tells the
-host the turn is over: it ends the process and the run succeeds with `{ exitCode, done: true }`,
-so the chat shows idle. The model is not asked to send it. The agent's own end-of-turn hook
-does, so the prompt stays about the chat: the templates register a Claude Code `Stop` hook
-in `.claude/bot-hooks.json` that runs `stelis say --done`, passed with `--settings` so it
-applies only to hosted sessions. An agent without such a hook needs the instruction in its
-prompt, or a wrapper that sends the signal when the process goes quiet. A session that
-expects a quick follow-up may call `stelis_say` with `wait: true` instead; each call waits up
-to 25 seconds, and a pending result means no message arrived.
+after its reply. `stelis say --done` on the CLI, or `done: true` on `POST /api/chats/:id/say`,
+tells the host the turn is over: it ends the process and the run succeeds with
+`{ exitCode, done: true }`, so the chat shows idle. Sent without text by a session that
+never replied, it posts "Session finished" as a regular bot message with
+`notice: "session-finished"` on the `stelis.ChatMessageSent`, so the chat and any
+outgoing-message trigger see the session end; the widget styles that notice as a smaller,
+bordered bubble. A session that already replied ends silently. The model has no way to send
+it: `stelis_say` carries no `done`, so the prompt stays about the chat and the model
+cannot end a session early or race the hook. The agent's end-of-turn hook does it: the
+templates register a Claude Code `Stop` hook in `.claude/bot-hooks.json` that runs
+`stelis say --done`, passed with `--settings` so it applies only to hosted sessions. Claude
+Code fires `Stop` whenever the main agent finishes a response and waits for input, and
+not on an interrupt, a permission prompt, or a subagent finishing. An agent without such a
+hook exits when it is done, which succeeds the run on exit code 0, or uses a wrapper that
+sends the signal when the process goes quiet. A session that expects a quick follow-up may
+call `stelis_say` with `wait: true` instead; each call waits up to 25 seconds, and a pending
+result means no message arrived.
 
 **Three session shapes, chosen by the config.** A bot with `reopenSession` uses its
 command for follow-ups within the configured window, so `claude --resume` continues
@@ -1258,7 +1266,7 @@ continue the chat.
 
 The rendered prompt tells the agent to use MCP: who it is, which ids to pass, one whole
 message per `stelis_say`, and `stelis_chat_history` to read the chat. The tool descriptions
-carry the rest: `wait: true` waits for the next message and `done: true` ends the session.
+carry the rest: `wait: true` waits for the next message. Ending the session is the hook's job.
 `stelis_chat_history` returns 10 messages by default, newest first. Pass `before` with a
 message ID to read older messages, or `after` for newer messages. Both boundaries are
 exclusive. `limit` accepts 1-100 and `order` accepts `desc` or `asc`. Page backward by
@@ -1676,7 +1684,7 @@ The endpoint exposes these six built-in tools, followed by the project tools fro
 | `stelis_get_task`     | Read the Run's prompt, input, status, and completion contracts                                               |
 | `stelis_success`      | Record a successful Outcome with required `data`                                                             |
 | `stelis_fail`         | Record a failed Outcome with required `data`                                                                 |
-| `stelis_say`          | From a bot session: send one message into the chat; with `wait` return the next, with `done` end the session |
+| `stelis_say`          | From a bot session: send one message into the chat; with `wait` return the next                              |
 | `stelis_chat_history` | Read a bounded chat page, newest first by default; use before/after, limit and order                         |
 | `stelis_run_tool`     | From a bot session: call a command and return its outcome, or start a workflow and return its id             |
 

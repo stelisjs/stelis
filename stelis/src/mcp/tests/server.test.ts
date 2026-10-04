@@ -90,13 +90,6 @@ describe("the MCP HTTP endpoint", () => {
       ).not.toBe(true);
       expect(wait).toHaveBeenLastCalledWith("chat", expect.objectContaining({ taskId: "run-2" }));
       expect(
-        (await reopened.callTool({ name: "stelis_say", arguments: { done: true } })).isError,
-      ).not.toBe(true);
-      expect(say).toHaveBeenLastCalledWith("chat", "run-2", undefined, {
-        done: true,
-        deferDone: expect.any(Function),
-      });
-      expect(
         (
           await reopened.callTool({
             name: "stelis_chat_history",

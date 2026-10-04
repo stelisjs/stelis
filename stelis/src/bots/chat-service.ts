@@ -115,6 +115,7 @@ export type ChatWaitResult =
   { message: ChatMessage } | { status: ChatStatus; running?: string } | { pending: true };
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
+const SESSION_FINISHED = "Session finished";
 export class ChatService {
   readonly attachments: AttachmentStore;
   readonly #botRegistry: DynamicBotRegistry | undefined;
@@ -298,6 +299,8 @@ export class ChatService {
    * The bot's message, from the session `taskId`, appended under that session's
    * lineage. With `done`, the chat's running session is ended once the message
    * is in the log, and its run succeeds; the next message starts a new session.
+   * Finishing without text, from a session that never replied, sends "Session
+   * finished" instead, so the chat and its integrations see the session end.
    * HTTP adapters use `deferDone` to terminate only after sending the response.
    */
   async say(
@@ -310,11 +313,21 @@ export class ChatService {
     const session = this.#sessionOf(chat, taskId);
     const taskToEnd =
       options.done && options.deferDone ? this.#sessions.status(chatId).running : undefined;
+    const ending = options.done === true && !content?.trim();
+    const replied = chat.messages.some((m) => m.from === "bot" && m.taskId === taskId);
+    const notice = ending && !replied;
+    const text = ending ? (notice ? SESSION_FINISHED : undefined) : content;
     let messageId: string | undefined;
-    if (content !== undefined) {
+    if (text !== undefined) {
       messageId = uuidv7();
       await this.#log.append(
-        ChatMessageSent.create({ chatId, bot: chat.bot, messageId, content }),
+        ChatMessageSent.create({
+          chatId,
+          bot: chat.bot,
+          messageId,
+          content: text,
+          ...(notice ? { notice: "session-finished" as const } : {}),
+        }),
         {
           origin: botOrigin(chat.bot),
           taskId,

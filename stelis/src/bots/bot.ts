@@ -8,6 +8,9 @@ export interface ChatMessage {
   chatId: string;
   from: "user" | "bot";
   content: string;
+  notice?: "session-finished";
+  // The session that sent a bot message.
+  taskId?: string;
   at: string;
   attachments?: Attachment[];
 }

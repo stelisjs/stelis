@@ -18,6 +18,7 @@ export interface ChatEntry {
   id: string;
   from: "user" | "bot" | "system";
   text: string;
+  notice?: "session-finished";
   attachments?: Attachment[];
   at: string;
   // The session that sent a bot message.
@@ -68,6 +69,7 @@ export function chat(state: ChatState, e: Envelope): ChatState {
       text: content,
       at: e.timestamp.toISOString(),
       taskId: e.taskId,
+      ...(e.payload.notice ? { notice: e.payload.notice } : {}),
     });
   }
   if (

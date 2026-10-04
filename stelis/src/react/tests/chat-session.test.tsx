@@ -270,3 +270,14 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
   await click(chatRoot().querySelector('[role="menuitem"]'));
   expect(terminal("data-terminal")).toBe("session");
 });
+
+test("a persisted completion offers reopening the completed Run", async () => {
+  const fetch = server([{ taskId: "done", status: "exited", reopenable: true }]);
+  await render({ entries: [{ id: "notice", from: "bot", text: "Session finished", taskId: "done", notice: "session-finished" }] });
+  await poll();
+  expect(chatRoot().querySelector(".stelis-chat-completion")?.textContent).toBe("Session finished");
+  await click(botMessages()[0]!.querySelector('[aria-label="Session options"]'));
+  expect(menuItems()).toContainEqual(["Reopen session", false]);
+  await click([...chatRoot().querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Reopen session")!);
+  expect(fetch).toHaveBeenCalledWith("http://stelis.test/api/runs/done/reopen", expect.objectContaining({ method: "POST" }));
+});

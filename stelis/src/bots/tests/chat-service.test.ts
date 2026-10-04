@@ -263,17 +263,38 @@ describe("ChatService", () => {
     expect(sessions.finished).toEqual([chatId]);
     expect(service.get(chatId).status).toBe("idle");
 
-    // Nothing runs any more, so done alone has nothing to end and says so.
     await expect(service.say(chatId, "not-a-session", undefined, { done: true })).rejects.toThrow(
       NotAChatSession,
     );
-    sessions.run({ taskId: "s2", chatId, bot: "helper", lastMessageId: messageId });
-    await expect(service.say(chatId, "s2", undefined, { done: true })).resolves.toEqual({
-      done: true,
-    });
-    expect(
-      await logged().then((events) => events.filter((e) => ChatMessageSent.is(e)).length),
-    ).toBe(1);
+  });
+
+  test.each([undefined, "", " \n "])("done without text, %j, says the session finished", async (content) => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+
+    const said = await service.say(chatId, "s1", content, { done: true });
+    expect(said).toMatchObject({ messageId: expect.any(String), done: true });
+    const sent = (await logged()).filter((e) => ChatMessageSent.is(e));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.payload).toMatchObject({ content: "Session finished", notice: "session-finished" });
+    expect(sent[0]!.taskId).toBe("s1");
+    expect(service.messages(chatId)).toEqual([
+      expect.objectContaining({ content: "Session finished", notice: "session-finished", taskId: "s1" }),
+    ]);
+    expect(sessions.finished).toEqual([chatId]);
+  });
+
+  test("done without text after the session replied adds nothing", async () => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    await service.say(chatId, "s1", "answer");
+    await expect(service.say(chatId, "s1", undefined, { done: true })).resolves.toEqual({ done: true });
+    expect(service.messages(chatId).map((m) => [m.content, m.taskId])).toEqual([["answer", "s1"]]);
+
+    // A later session's silent finish is judged on its own replies, not the chat's.
+    sessions.run({ taskId: "s2", chatId, bot: "helper" });
+    await service.say(chatId, "s2", undefined, { done: true });
+    expect(service.messages(chatId).map((m) => m.content)).toEqual(["answer", "Session finished"]);
   });
 
   test("defers done until the response finishes and never ends a replacement session", async () => {

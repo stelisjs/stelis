@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `stelis_say` no longer takes `done`. A hosted session ends through its end-of-turn hook
+  running `stelis say --done`, or by exiting; the model cannot end it early or race the
+  hook. `done` remains on the CLI and on `POST /api/chats/:id/say`.
+
+- A session that finishes without ever having replied sends "Session finished" as a regular
+  bot message, carrying `notice: "session-finished"` on `stelis.ChatMessageSent`. It lands in
+  chat history and reaches outgoing-message integrations such as Discord like any other
+  reply. Bot messages in chat history and the API now carry the sending session's `taskId`. The chat widget renders it as a smaller, bordered bot bubble, and hides empty bot
+  bubbles that carry no attachments.
+
 - The chat's **Settings** page has a sidebar of sections beside its content, laid out like
   the bot list beside a conversation and sharing its resizable width. **Plugins** is the
   first section; the plugin list opens in the content area, and a selected plugin's form

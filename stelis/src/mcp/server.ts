@@ -1,11 +1,9 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { Request, Response } from "express";
-import { afterResponse } from "../server/after-response.js";
 import { createStelisMcpServer, type StelisMcpToolsOptions } from "./tools.js";
 
-export type StelisMcpEndpointOptions = Omit<StelisMcpToolsOptions, "session" | "deferDone">;
+export type StelisMcpEndpointOptions = Omit<StelisMcpToolsOptions, "session">;
 
 export interface StelisMcpEndpoint {
   handle(req: Request, res: Response): Promise<void>;
@@ -14,13 +12,10 @@ export interface StelisMcpEndpoint {
 
 export function createStelisMcpEndpoint(options: StelisMcpEndpointOptions): StelisMcpEndpoint {
   const warn = options.warn ?? (() => {});
-  const responses = new AsyncLocalStorage<Response>();
   const handler = createMcpHandler(
     ({ requestInfo }) => {
-      const response = responses.getStore();
       return createStelisMcpServer({
         ...options,
-        deferDone: response ? (finish) => afterResponse(response, finish) : undefined,
         session: {
           taskId: requestInfo?.headers.get("X-Stelis-Task-Id")?.trim() || undefined,
           chatId: requestInfo?.headers.get("X-Stelis-Chat-Id")?.trim() || undefined,
@@ -38,7 +33,7 @@ export function createStelisMcpEndpoint(options: StelisMcpEndpointOptions): Stel
   });
 
   return {
-    handle: (req, res) => responses.run(res, () => nodeHandler(req, res, parsedJsonBody(req.body))),
+    handle: (req, res) => nodeHandler(req, res, parsedJsonBody(req.body)),
     close: handler.close,
   };
 }

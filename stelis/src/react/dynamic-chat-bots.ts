@@ -150,6 +150,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
                 id: messageId,
                 from: ChatMessageReceived.is(event) ? "user" : "bot",
                 text: content,
+                ...(ChatMessageSent.is(event) && event.payload.notice
+                  ? { notice: event.payload.notice }
+                  : {}),
                 ...(ChatMessageReceived.is(event) && event.payload.attachments
                   ? { attachments: event.payload.attachments }
                   : {}),

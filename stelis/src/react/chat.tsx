@@ -52,6 +52,7 @@ export interface ChatEntry {
   id: string;
   from: "user" | "bot" | "system";
   text: string;
+  notice?: "session-finished";
   attachments?: Attachment[];
   /** Localized system notice, rendered using the corresponding chat label. */
   status?: "failed";
@@ -724,7 +725,7 @@ interface BotChatProps extends ChatBot {
 function BotChat({
   bot,
   chatId: projectedChatId,
-  entries,
+  entries: projectedEntries,
   catchingUp,
   thinking: running = false,
   title = bot,
@@ -748,6 +749,11 @@ function BotChat({
   onClose,
   onUnreadChange,
 }: BotChatProps) {
+  const entries = projectedEntries.filter((entry) =>
+    entry.from !== "bot" || entry.text.trim().length > 0 || (entry.attachments?.length ?? 0) > 0,
+  );
+  const bubbleClass = (entry: ChatEntry) =>
+    `stelis-chat-bubble ${entry.from}${entry.notice === "session-finished" ? " stelis-chat-completion" : ""}`;
   const client = useStelisClient();
   const labels = { ...defaultLabels, ...overrides };
   const entryText = (entry?: ChatEntry) =>
@@ -1000,7 +1006,7 @@ function BotChat({
                   </div>
                 ) : entry.from === "bot" && entry.taskId !== undefined ? (
                   <div key={entry.id} className="stelis-chat-bot-message">
-                    <div className="stelis-chat-bubble bot">
+                    <div className={bubbleClass(entry)}>
                       {entryText(entry)}
                       {attachmentCards(entry)}
                     </div>
@@ -1016,7 +1022,7 @@ function BotChat({
                     />
                   </div>
                 ) : (
-                  <div key={entry.id} className={`stelis-chat-bubble ${entry.from}`}>
+                  <div key={entry.id} className={bubbleClass(entry)}>
                     {entryText(entry)}
                     {attachmentCards(entry)}
                   </div>

@@ -623,3 +623,31 @@ test("an image that cannot load falls back to a download", async () => {
   expect(link?.download).toBe("Photo.heic");
   expect(link?.href).toBe("http://stelis.test/api/chats/one/attachments/picture");
 });
+
+test("completion metadata controls styling, previews and unread counts; blank bot entries stay hidden", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ runs: [] })));
+  const entries = [
+    { id: "ordinary", from: "bot" as const, text: "Session finished" },
+    { id: "empty", from: "bot" as const, text: "" },
+    { id: "attachment", from: "bot" as const, text: "", attachments: [{ attachmentId: "file", filename: "notes.txt", mediaType: "text/plain", size: 1 }] },
+    { id: "notice", from: "bot" as const, text: "Session finished", notice: "session-finished" as const },
+    { id: "whitespace", from: "bot" as const, text: " \n " },
+  ];
+  const props = { chatId: "notice-chat", entries };
+  const container = await render(props);
+  expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("3");
+  await click(container.querySelector(".stelis-chat-launcher"));
+  expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe("Session finished");
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  const bubbles = container.querySelectorAll('[role="log"] .stelis-chat-bubble');
+  expect(bubbles).toHaveLength(3);
+  expect(bubbles[0]?.classList.contains("stelis-chat-completion")).toBe(false);
+  expect(bubbles[2]?.classList.contains("stelis-chat-completion")).toBe(true);
+  expect(bubbles[1]?.textContent).toContain("notes.txt");
+  await click(container.querySelector('[title="close chat"]'));
+  expect(container.querySelector(".stelis-chat-badge")).toBeNull();
+  await mounted!.unmount();
+  mounted = undefined;
+  const reloaded = await render(props);
+  expect(reloaded.querySelector(".stelis-chat-badge")).toBeNull();
+});

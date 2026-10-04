@@ -51,11 +51,9 @@ export const completionOutput = z.strictObject({
 export const sayInput = z.strictObject({
   chatId: nonempty,
   taskId: nonempty,
-  // Omitted with `wait` to only wait for the next message, or with `done` to
-  // only end the session.
+  // Omitted with `wait` to only wait for the next message.
   content: z.string().optional(),
   wait: z.boolean().optional(),
-  done: z.boolean().optional(),
   timeoutMs: z.number().int().min(0).max(25_000).optional(),
 });
 
@@ -64,13 +62,15 @@ const chatMessage = z.strictObject({
   chatId: z.string(),
   from: z.enum(["user", "bot"]),
   content: z.string(),
+  notice: z.literal("session-finished").optional(),
+  taskId: z.string().optional(),
   at: z.string(),
   attachments: z.array(botAttachmentSchema).optional(),
 });
 
 export const sayOutput = z.strictObject({
   messageId: z.string().optional(),
-  status: z.enum(["sent", "received", "pending", "done"]),
+  status: z.enum(["sent", "received", "pending"]),
   message: chatMessage.optional(),
 });
 

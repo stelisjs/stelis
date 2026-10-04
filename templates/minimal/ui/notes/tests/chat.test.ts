@@ -108,3 +108,16 @@ test("a tool's outcome under the chat is a system line; another story's is not",
     ["system", "summarizeNotes failed: no notes"],
   ]);
 });
+
+test("completion metadata survives replay without synthesizing another entry or ending a newer Run", () => {
+  const log = testLog();
+  const state = fold([
+    opened(log, "c-1"),
+    log(TaskDispatched.create({ taskId: "old", taskType: BOT_SESSION_TASK_TYPE, input: { bot: BOT, chatId: "c-1" } }), { correlationId: "c-1" }),
+    log(TaskSucceeded.create({ taskId: "old", data: {} })),
+    log(TaskDispatched.create({ taskId: "new", taskType: BOT_SESSION_TASK_TYPE, input: { bot: BOT, chatId: "c-1" } }), { correlationId: "c-1" }),
+    log(ChatMessageSent.create({ bot: BOT, chatId: "c-1", messageId: "notice", content: "Session finished", notice: "session-finished" }), { taskId: "old" }),
+  ]);
+  expect(state.entries).toEqual([expect.objectContaining({ id: "notice", from: "bot", text: "Session finished", notice: "session-finished", taskId: "old" })]);
+  expect(state.sessions).toEqual([{ taskId: "old", running: false }, { taskId: "new", running: true }]);
+});

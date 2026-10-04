@@ -102,7 +102,10 @@ export const ChatMessageReceived = systemEvent(
 
 export const ChatMessageSent = systemEvent(
   "stelis.ChatMessageSent",
-  z.object({ chatId: z.string(), bot: z.string(), messageId: z.string(), content: z.string() }),
+  z.object({
+    chatId: z.string(), bot: z.string(), messageId: z.string(), content: z.string(),
+    notice: z.literal("session-finished").optional(),
+  }),
 );
 
 export const chatEvents = { ChatOpened, ChatMessageReceived, ChatMessageSent } as const;
