@@ -69,8 +69,7 @@ const chatMessage = z.strictObject({
 });
 
 export const sayOutput = z.strictObject({
-  messageId: z.string().optional(),
-  status: z.enum(["sent", "received", "pending"]),
+  status: z.enum(["accepted", "received", "pending"]),
   message: chatMessage.optional(),
 });
 

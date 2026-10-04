@@ -37,7 +37,7 @@ import type { BotDef } from "../bots/bot.js";
 import { BotSessionHost } from "../bots/bot-session-host.js";
 import { ChatBoard } from "../bots/chat-board.js";
 import { ChatService } from "../bots/chat-service.js";
-import { sendChatMessageHandler } from "../bots/send-chat-message.js";
+import { sendChatMessageHandler, sendBotReplyHandler } from "../bots/send-chat-message.js";
 import { DynamicBotRegistry } from "../bots/dynamic-bot-registry.js";
 import { TriggerDispatcher } from "../triggers/trigger-dispatcher.js";
 import { TriggerRegistry } from "../triggers/trigger-registry.js";
@@ -182,7 +182,11 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     let chatService: ChatService | undefined;
     const hasBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
     const handlers = hasBots
-      ? [...config.handlers, sendChatMessageHandler(() => chatService!, warn)]
+      ? [
+          ...config.handlers,
+          sendChatMessageHandler(() => chatService!, warn),
+          sendBotReplyHandler(() => chatService!),
+        ]
       : config.handlers;
     const workflowRouter = new WorkflowRouter({
       attachments,

@@ -1,22 +1,21 @@
-// The handler behind `stelis.SendChatMessage`: the command becomes a message on
-// the bot's latest chat, so the chain reads command → `stelis.ChatOpened` /
-// `stelis.ChatMessageReceived`.
-
 import { attachmentSchema } from "./attachment.js";
 import type { ChatService } from "./chat-service.js";
 import { defineHandler, type HandlerDef } from "../tasks/workflow.js";
-import { SendChatMessage } from "../stelisEvents.js";
+import { SendChatMessage, SendBotReply } from "../stelisEvents.js";
 
 const attachmentsSchema = attachmentSchema.array();
 
 export function sendChatMessageHandler(
-  chats: () => Pick<ChatService, "receiveForBot">,
+  chats: () => Pick<ChatService, "receiveForBot" | "receive" | "get">,
   warn: (message: string) => void = () => {},
 ): HandlerDef {
   return defineHandler({
     trigger: SendChatMessage,
     handler: async (command) => {
-      const { bot, content, attachments } = command.payload;
+      const { bot, content, attachments, chatId } = command.payload;
+      const service = chats();
+      if (chatId !== undefined && service.get(chatId).bot !== bot)
+        throw new Error(`Chat "${chatId}" does not belong to bot "${bot}".`);
       let files;
       if (attachments !== undefined) {
         const parsed = attachmentsSchema.safeParse(attachments);
@@ -26,7 +25,20 @@ export function sendChatMessageHandler(
             `${SendChatMessage.name} ${command.id} has invalid attachments; delivering text only.`,
           );
       }
-      return await chats().receiveForBot(bot, content, command.id, files);
+      if (chatId !== undefined) {
+        const result = await service.receive(chatId, content, command.id, files);
+        return { chatId, ...result };
+      }
+      return await service.receiveForBot(bot, content, command.id, files);
     },
+  });
+}
+
+export function sendBotReplyHandler(
+  chats: () => Pick<ChatService, "deliverReply">,
+): HandlerDef {
+  return defineHandler({
+    trigger: SendBotReply,
+    handler: (command) => chats().deliverReply(command),
   });
 }

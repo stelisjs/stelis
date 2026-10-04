@@ -103,7 +103,10 @@ export const ChatMessageReceived = systemEvent(
 export const ChatMessageSent = systemEvent(
   "stelis.ChatMessageSent",
   z.object({
-    chatId: z.string(), bot: z.string(), messageId: z.string(), content: z.string(),
+    chatId: z.string(),
+    bot: z.string(),
+    messageId: z.string(),
+    content: z.string(),
     notice: z.literal("session-finished").optional(),
   }),
 );
@@ -176,15 +179,29 @@ export const TriggerRemoved = systemEvent(
 
 export const triggerEvents = { TriggerAdded, TriggerChanged, TriggerRemoved } as const;
 
-// A message to a bot's latest chat, opening one if it has none.
 export const SendChatMessage = systemCommand(
   "stelis.SendChatMessage",
-  z.object({ bot: z.string().min(1), content: z.string(), attachments: z.unknown().optional() }),
+  z.object({
+    bot: z.string().min(1),
+    content: z.string(),
+    chatId: z.string().min(1).optional().describe("Defaults to the bot's latest chat."),
+    attachments: z.unknown().optional(),
+  }),
+);
+
+export const SendBotReply = systemCommand(
+  "stelis.SendBotReply",
+  z.object({
+    chatId: z.string().min(1),
+    taskId: z.string().min(1),
+    content: z.string(),
+    notice: z.literal("session-finished").optional(),
+  }),
 );
 
 // Every `stelis.*` command definition, merged into the command registry beside
 // the project's own.
-export const stelisCommands = { SendChatMessage } as const;
+export const stelisCommands = { SendChatMessage, SendBotReply } as const;
 
 export const DynamicBotCreated = systemEvent(
   "stelis.DynamicBotCreated",

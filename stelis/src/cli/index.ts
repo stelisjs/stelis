@@ -7,6 +7,7 @@ import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from ".
 import { claim, type ClaimOptions } from "./claim.js";
 import { complete, type CompleteOptions } from "./complete.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
+import { endSession, type EndSessionOptions } from "./end-session.js";
 import { events, type EventsOptions } from "./events.js";
 import { logs, type LogsOptions } from "./logs.js";
 import { run, type RunOptions } from "./run.js";
@@ -156,17 +157,23 @@ program
 
 program
   .command("say")
-  .description(
-    "from a bot session: send a message into its chat; --wait prints the next one, --done ends the session",
-  )
-  .usage('[--chat <id>] [--wait | --done] "text"')
+  .description("from a bot session: send a message into its chat; --wait prints the next one")
+  .usage('[--chat <id>] [--wait] "text"')
   .argument("[text]", "the message")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
   .option("--task <id>", "the session (default: STELIS_TASK_ID)")
   .option("--wait", "block until the user's next message arrives, and print it")
-  .option("--done", "end this session once the message is sent; its run succeeds")
   .option("--server <url>", SERVER_FLAG)
   .action(async (text: string | undefined, options: SayOptions) => await say(text, options));
+
+program
+  .command("end-session")
+  .description("finish the bot session successfully")
+  .usage("[--chat <id>] [--task <id>]")
+  .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
+  .option("--task <id>", "the session (default: STELIS_TASK_ID)")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (options: EndSessionOptions) => await endSession(options));
 
 program
   .command("run")

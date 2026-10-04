@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "stelis say --done"
+            "command": "stelis end-session"
           }
         ]
       }

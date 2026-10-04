@@ -28,7 +28,7 @@ import {
 } from "./ui/combobox.js";
 import { Fragment, useId, useRef, useState, type ReactNode } from "react";
 import { isReservedEventName } from "../event-store/event.js";
-import { ChatMessageSent, SendChatMessage, type Trigger } from "../stelisEvents.js";
+import { ChatMessageSent, SendChatMessage, SendBotReply, type Trigger } from "../stelisEvents.js";
 import type { ChatLabels } from "./chat.js";
 import type { BotConfigSchema, ChatRegistry, RegistryEntry } from "./dynamic-chat-bots.js";
 import { defaultBotAvatar, type BotAvatarId } from "../bots/bot-avatars.js";
@@ -82,6 +82,13 @@ const invalidCommand = (trigger: Trigger, registry: ChatRegistry) =>
   (commandFor(registry, trigger.dispatch.type)?.schema.required ?? []).some((field) =>
     blank(trigger.dispatch.payload[field]),
   );
+
+const isMessageToBot = (dispatch: Dispatch) => dispatch.type === SendChatMessage.name;
+
+const isPickableCommand = (entry: { name: string }) =>
+  entry.name !== SendChatMessage.name && entry.name !== SendBotReply.name;
+
+const messageToBotFields = ["bot"];
 
 export function triggerIssue(
   trigger: Trigger,
@@ -526,7 +533,7 @@ function PayloadFields({
   id: string;
   dispatch: Dispatch;
   command: RegistryEntry | undefined;
-  skip?: string;
+  skip?: readonly string[];
   bots: readonly TriggerBot[];
   labels: ChatLabels;
   disabled: boolean;
@@ -537,7 +544,7 @@ function PayloadFields({
   const fields = [
     ...Object.keys(properties),
     ...Object.keys(dispatch.payload).filter((name) => !(name in properties)),
-  ].filter((name) => name !== skip);
+  ].filter((name) => !skip?.includes(name));
   if (fields.length === 0) return null;
   return (
     <>
@@ -597,7 +604,7 @@ function DispatchClause({
   onChange(dispatch: Dispatch): void;
 }) {
   const command = commandFor(registry, dispatch.type);
-  if (dispatch.type === SendChatMessage.name) {
+  if (isMessageToBot(dispatch)) {
     return (
       <>
         <BotPicker
@@ -612,7 +619,7 @@ function DispatchClause({
           id={id}
           dispatch={dispatch}
           command={command}
-          skip="bot"
+          skip={messageToBotFields}
           bots={bots}
           labels={labels}
           disabled={disabled}
@@ -621,7 +628,7 @@ function DispatchClause({
       </>
     );
   }
-  const commands = registry.commands.filter((entry) => entry.name !== SendChatMessage.name);
+  const commands = registry.commands.filter(isPickableCommand);
   return (
     <>
       <InlineCombobox
@@ -761,9 +768,7 @@ function TriggerSentence({
   const where = trigger.on.where ?? {};
   const filterCount = Object.keys(where).length;
   const canMessage = commandFor(registry, SendChatMessage.name) !== undefined;
-  const firstCommand = registry.commands.find(
-    (choice) => choice.name !== SendChatMessage.name,
-  )?.name;
+  const firstCommand = registry.commands.find(isPickableCommand)?.name;
   const groups = [
     { kind: "event" as const, label: labels.triggerEvents, entries: registry.events },
     { kind: "command" as const, label: labels.triggerCommands, entries: registry.commands },
@@ -812,7 +817,7 @@ function TriggerSentence({
     if (what === "where") setWhere({ ...where, "": "" });
     else setAction(what);
   };
-  const isMessage = trigger.dispatch.type === SendChatMessage.name;
+  const isMessage = isMessageToBot(trigger.dispatch);
   return (
     <>
       {labels.triggerOn}{" "}
@@ -930,9 +935,9 @@ function TriggerText({
   labels: ChatLabels;
 }) {
   const where = Object.entries(trigger.on.where ?? {});
-  const isMessage = trigger.dispatch.type === SendChatMessage.name;
+  const isMessage = isMessageToBot(trigger.dispatch);
   const payload = Object.entries(trigger.dispatch.payload).filter(
-    ([field]) => !(isMessage && field === "bot"),
+    ([field]) => !(isMessage && messageToBotFields.includes(field)),
   );
   const text = (type: string, field: string, value: unknown) =>
     isBotField(type, field) ? (

@@ -131,7 +131,7 @@ const finisher = defineBot({
   id: "finisher",
   name: "finisher",
   newSession: ({ message }) =>
-    `stelis say --done ${shellQuote(`bye ${message.content}`)} && sleep 600`,
+    `stelis say ${shellQuote(`bye ${message.content}`)} && stelis end-session && sleep 600`,
 });
 
 const attachmentReader = defineBot({
@@ -171,6 +171,7 @@ export default {
     sleeper,
     localized,
     finisher,
+    defineBot({ id: "silent", name: "Silent", newSession: "stelis end-session && sleep 600" }),
     stubborn,
   ],
 } satisfies StelisConfig;

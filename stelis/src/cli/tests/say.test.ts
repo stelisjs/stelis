@@ -31,7 +31,7 @@ describe("stelis say", () => {
   test("posts the message for the session named in the environment", async () => {
     process.env.STELIS_CHAT_ID = "c1";
     process.env.STELIS_TASK_ID = "s1";
-    stub.reply({ status: 200, body: { messageId: "m1" } });
+    stub.reply({ status: 202, body: {} });
 
     await say("hello", { server: stub.url });
 
@@ -41,7 +41,7 @@ describe("stelis say", () => {
 
   test("--wait re-enters on pending until the user's next message, and prints it", async () => {
     stub.reply(
-      { status: 200, body: { messageId: "m1" } },
+      { status: 202, body: {} },
       { status: 200, body: { pending: true } },
       { status: 200, body: { message } },
     );

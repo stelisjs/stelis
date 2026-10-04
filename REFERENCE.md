@@ -953,8 +953,9 @@ starts with `trigger:` never fire triggers, and history never fires a trigger; o
 appends do.
 
 Triggers chain: a dispatched command's handler appends with the command as causation, a
-`stelis.SendChatMessage` becomes a `stelis.ChatMessageReceived` caused by the command, and
-the bot's `stelis.ChatMessageSent` is caused by the message it answers. A trigger that
+`stelis.SendChatMessage` to a bot becomes a `stelis.ChatMessageReceived` caused by the command.
+The bot replies with `stelis.SendBotReply`, caused by the received message;
+its `stelis.ChatMessageSent` is caused by that reply command. A trigger that
 reacts to a bot's `stelis.ChatMessageSent` and messages that same bot would make it answer
 itself forever, so the dispatcher counts trigger dispatches along the causation chain: an
 entry's count is its cause's count, plus one when the entry's own origin is a
@@ -963,16 +964,30 @@ as a warning with the entry's type, the trigger's id and the limit. The count is
 the most recent 10,000 live entries; an entry whose cause has aged out starts a fresh
 chain. The list accepts whatever is saved; the hop limit is what stops a loop.
 
-**`stelis.SendChatMessage`** is a built-in command with payload
-`{ bot, content, attachments? }`. Its handler delivers the message on the bot's latest API
-chat, opening one if it has none, exactly as if a user had sent it: the chain reads
-entry → command → `stelis.ChatOpened` / `stelis.ChatMessageReceived`, and the command's
-result is `{ chatId, messageId }`. `attachments` is validated against the attachment
-schema; invalid ones are logged as a warning and the text is delivered without them. An
-unknown or unavailable bot rejects the command with `stelis.CommandRejected`. Workflows
-(`context.send`), scripts (`POST /api/commands`) and MCP tools can send it like any other
-command; it is listed by `GET /api/registry` and may be named in `mcp.tools` and a bot's
-`mcpTools`.
+**`stelis.SendChatMessage`** sends a message into a bot's chat with
+`{ bot, content, chatId?, attachments? }`. Without `chatId`, the handler uses the bot's
+latest chat, opening one if needed. It emits `stelis.ChatMessageReceived`. Invalid
+attachments produce a warning and the text is delivered without them. An unknown or
+unavailable bot, or a chat belonging to another bot, rejects the command.
+
+**`stelis.SendBotReply`** sends a reply with
+`{ chatId, taskId, content, notice?: "session-finished" }`. `taskId` must identify a
+running or finished session of the chat, whose bot the reply comes from. The handler
+emits `stelis.ChatMessageSent`, caused by the command, attributed to `taskId` and
+correlated by `chatId`. It copies `notice` onto the event. Replies carry no attachments
+and do not feed the bot's incoming message queue. An unknown chat or invalid session
+rejects the command with `stelis.CommandRejected`.
+
+Both handlers return `{ chatId, messageId }`. `stelis_say` saves a `stelis.SendBotReply`
+command and returns `{ status: "accepted" }` without waiting for delivery; the reply
+reaches chat history a moment later. A reply the handler rejects is a
+`stelis.CommandRejected` in the log and is not retried. With `wait: true`, it returns
+`"received"` with the next user message or `"pending"`. Omitting content only waits.
+
+Workflows (`context.send`), scripts (`POST /api/commands`) and MCP tools can send both
+commands. Both are listed by `GET /api/registry` and may be named in `mcp.tools` and a
+bot's `mcpTools`. The trigger command picker excludes `stelis.SendBotReply` because a
+trigger has no session ID to supply.
 
 **Storage.** Triggers live on the `triggers` stream as three events, one per trigger per
 change: `stelis.TriggerAdded` and `stelis.TriggerChanged` carry `{ id, on, dispatch }`,
@@ -1176,17 +1191,21 @@ formats as `[]`. The state callback receives this context before `session.prompt
 
 **A session ends when its turn ends.** The example runs `claude` interactively, so
 the terminal on the dashboard accepts keystrokes and the process would otherwise stay up
-after its reply. `stelis say --done` on the CLI, or `done: true` on `POST /api/chats/:id/say`,
-tells the host the turn is over: it ends the process and the run succeeds with
-`{ exitCode, done: true }`, so the chat shows idle. Sent without text by a session that
-never replied, it posts "Session finished" as a regular bot message with
-`notice: "session-finished"` on the `stelis.ChatMessageSent`, so the chat and any
-outgoing-message trigger see the session end; the widget styles that notice as a smaller,
-bordered bubble. A session that already replied ends silently. The model has no way to send
-it: `stelis_say` carries no `done`, so the prompt stays about the chat and the model
-cannot end a session early or race the hook. The agent's end-of-turn hook does it: the
-templates register a Claude Code `Stop` hook in `.claude/bot-hooks.json` that runs
-`stelis say --done`, passed with `--settings` so it applies only to hosted sessions. Claude
+after its reply. `stelis end-session` on the CLI, or `POST /api/chats/:id/done` with
+`{ taskId }`, tells the host the turn is over: it ends the process and the run succeeds
+with `{ exitCode, done: true }`, so the chat shows idle. The HTTP response is sent before
+terminating the session's process. Five seconds later, if the chat holds no bot message
+from that session, the service appends a `stelis.SendBotReply` with content
+`Session finished` and `notice: "session-finished"`. The wait gives a reply the session
+sent just before ending time to land, since `say` returns before its handler delivers it.
+The handler accepts a finished session, so the notice lands after the process has exited. The widget shows a
+completion bubble, and outgoing-message triggers deliver it to destinations such as
+Discord. Any message from that session suppresses the notice, including a progress
+update. `done` for a session that has already ended returns `{ done: false }` and posts
+nothing. Failed and stopped sessions do not produce a completion notice.
+`stelis_say` carries no `done`, so the model's chat tool cannot end a session early.
+The templates register a Claude Code `Stop` hook in `.claude/bot-hooks.json` that runs
+`stelis end-session`, passed with `--settings` so it applies only to hosted sessions. Claude
 Code fires `Stop` whenever the main agent finishes a response and waits for input, and
 not on an interrupt, a permission prompt, or a subagent finishing. An agent without such a
 hook exits when it is done, which succeeds the run on exit code 0, or uses a wrapper that
@@ -1255,7 +1274,7 @@ or invalid input, returns an error for the session to correct.
 `bot:<id>`, with the chat id as correlation and the triggering message as causation. It appears
 on the dashboard with its terminal and recorded log like a workflow step, spawned in a PTY with
 `STELIS_URL`, `STELIS_TASK_ID`, `STELIS_CHAT_ID` and `STELIS_CORRELATION_ID` in its environment
-and the `stelis` CLI on its PATH, which is what lets a hook inside the agent call `stelis say --done`.
+and the `stelis` CLI on its PATH, which is what lets a hook inside the agent call `stelis end-session`.
 Its exit code is its outcome: 0 succeeds, anything else fails; a session ended by its own
 `done` succeeds with `{ done: true }` whatever its exit code, and a stop fails it with
 `{ stopped: true }`. A session running at shutdown is abandoned like a workflow step, and its
@@ -1587,7 +1606,8 @@ stelis success --task <id> [--data '{...}']
 stelis fail    --task <id> [--data '{...}']
 
 # scripted bot sessions (chat and task default to STELIS_CHAT_ID / STELIS_TASK_ID)
-stelis say [--chat <id>] [--wait | --done] "text"
+stelis say [--chat <id>] [--wait] "text"
+stelis end-session [--chat <id>] [--task <id>]
 stelis run <tool> --input '{...}'
 ```
 
@@ -1627,8 +1647,10 @@ kills its running session. `stelis chats` lists open chats and their status, and
 scripts and humans. Workflow steps without a `result` schema complete
 through their exit codes and need no completion call.
 
-**Scripted bots.** `stelis say` sends a message; `--wait` keeps the script waiting for the
-next user message, and `--done` ends the session with its run succeeded. A text-only wait
+**Scripted bots.** `stelis say` returns once its reply command is saved; the reply reaches
+the chat a moment later, and a rejected reply is a `stelis.CommandRejected` in the log.
+`--wait` keeps the script waiting for the next user message. `stelis end-session`
+ends the session with its run succeeded. A text-only wait
 prints the message content. A message with attachments prints the full message as JSON,
 including each attachment's local `path`, so a script can read the file.
 `stelis run` calls a tool and prints a command outcome as JSON or a workflow ID. Scripts can
@@ -1746,7 +1768,7 @@ Correlation reads use a database index. With no `limit`,
 | GET    | `/api/events/stream`                       | SSE firehose: history from position 0, then live; events only unless `?kinds=event&kinds=command`                                                                                                                                                                   |
 | GET    | `/api/events`                              | history as one JSON body, filtered by position, type, kind, envelope or payload; see query parameters above                                                                                                                                                         |
 | POST   | `/api/events`                              | emit an event, or an array of them as one atomic append; validated against the registry, `stelis.*` types refused; `taskId`/`correlationId` on the body file it under a run; refused from a browser under `emitFromUi: false`                                       |
-| POST   | `/api/commands`                            | send one command; validated against the command registry, `stelis.*` refused except the built-in `stelis.SendChatMessage`, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
+| POST   | `/api/commands`                            | send one command; validated against the command registry, `stelis.*` refused except the built-in `stelis.SendChatMessage` and `stelis.SendBotReply`, recorded before its handler runs; `?await=1` answers with the handler's outcome, `202 pending` once `?timeoutMs=` (25s at most) runs out |
 | GET    | `/api/tasks`                               | the task board, with the filters the CLI takes                                                                                                                                                                                                                      |
 | GET    | `/api/tasks/:id`                           | one task's folded state: status, input, claim origin, outcome data, workflow                                                                                                                                                                                        |
 | POST   | `/api/tasks/claim`                         | atomic select-and-claim (`{ taskId?, type?, filters? }`) → the task plus its rendered `prompt`                                                                                                                                                                      |
@@ -1768,7 +1790,8 @@ Correlation reads use a database index. With no `limit`,
 | GET    | `/api/chats/:id/attachments/:attachmentId` | download a file belonging to this chat, with attachment disposition and nosniff                                                                                                                                                                                     |
 | GET    | `/api/chats/:id/wait`                      | long-poll the next message from a side or a status change; `?taskId=` hands the running session its next message                                                                                                                                                    |
 | POST   | `/api/chats/:id/stop`                      | kill the running session; the queue is untouched                                                                                                                                                                                                                    |
-| POST   | `/api/chats/:id/say`                       | from a session (`{ taskId, content?, done? }`): a bot message → `{ messageId }`; `done` ends the session                                                                                                                                                            |
+| POST | `/api/chats/:id/say` | from a session (`{ taskId, content }`): save a reply command → `202 {}`; a rejected reply is a `stelis.CommandRejected` in the log |
+| POST | `/api/chats/:id/done` | from a session (`{ taskId }`): post a notice if the chat holds no bot message from the session, then finish it successfully → `{ done }` |
 | POST   | `/api/chats/:id/tools`                     | from a session (`{ taskId, tool, input }`): call a tool → `200 { commandId, status, caused, result?, reason? }` for commands, `202` if pending or starting a workflow, or `400` with input issues                                                                   |
 | GET    | `/api/runs`                                | health of every run with a terminal: workflow steps and bot sessions (memory, not the log)                                                                                                                                                                          |
 | POST   | `/api/runs/:taskId/reopen`                 | spawn a finished run's recorded `reopen` or `reopenTerminal` command in its terminal → `201`                                                                                                                                                                        |

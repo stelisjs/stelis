@@ -52,10 +52,12 @@ prompt tells the bot when to use `summarizeNotes`. Stelis appends chat instructi
 the session's chat and run IDs; MCP discovery supplies tool descriptions and schemas.
 `config.mcp.tools` registers that tool on the main MCP server. `.mcp.json` supplies the
 chat and run IDs as headers, so the tool receives only its command input. The session
-answers with the `stelis_say` MCP tool, which appends `stelis.ChatMessageSent`. The
-`claude` process is interactive, so the dashboard terminal takes keystrokes; when a turn
-ends, the Stop hook in `.claude/bot-hooks.json` runs `stelis say --done`, which closes the
-session and succeeds the run. The model is told nothing about ending sessions.
+answers with the `stelis_say` MCP tool, which saves a `stelis.SendBotReply` command;
+the reply reaches the chat a moment later. The `claude` process is interactive, so the
+dashboard terminal takes keystrokes; when a turn
+ends, the Stop hook in `.claude/bot-hooks.json` runs `stelis end-session`, which closes the
+session and succeeds the run. If the session has not replied in the chat
+within a few seconds, a "Session finished" completion bubble follows. The model is told nothing about ending sessions.
 The next message resumes the same conversation with `claude --resume` against the first
 session's id, as a new run of its own. Each session is a `stelis.bot.session` run on the
 dashboard; the terminal button in the chat header opens the latest one.

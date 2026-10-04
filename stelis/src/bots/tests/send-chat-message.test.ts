@@ -14,6 +14,7 @@ import {
   ChatOpened,
   CommandRejected,
   SendChatMessage,
+  SendBotReply,
   stelisCommands,
   stelisEvents,
 } from "../../stelisEvents.js";
@@ -23,7 +24,7 @@ import { ChatBoard } from "../chat-board.js";
 import { ChatService, type ChatSessions } from "../chat-service.js";
 import { defineDynamicBotTemplate } from "../dynamic-bot.js";
 import { DynamicBotRegistry } from "../dynamic-bot-registry.js";
-import { sendChatMessageHandler } from "../send-chat-message.js";
+import { sendChatMessageHandler, sendBotReplyHandler } from "../send-chat-message.js";
 
 const template = defineDynamicBotTemplate({ name: "plain", configurable: {}, newSession: "true" });
 
@@ -33,7 +34,7 @@ const sessions: ChatSessions = {
   stopSession: () => false,
   done: () => false,
   status: () => ({ queued: 0 }),
-  session: () => undefined,
+  session: vi.fn(() => undefined),
   onChange: () => () => {},
 };
 
@@ -47,6 +48,7 @@ let appended: Envelope[];
 
 beforeEach(async () => {
   vi.mocked(sessions.received).mockReset();
+  vi.mocked(sessions.session).mockReset();
   warn = vi.fn();
   log = new EventLog({
     store: new MemoryStore(),
@@ -67,12 +69,20 @@ beforeEach(async () => {
     botRegistry: registry,
     sessions,
     taskBoard: { get: () => undefined },
+    workflows: {
+      awaitCommand: (...args) => router.awaitCommand(...args),
+      instanceFor: (...args) => router.instanceFor(...args),
+    },
     warn,
+    sessionFinishedDelayMs: 0,
   });
   router = new WorkflowRouter({
     log,
     workflows: [],
-    handlers: [sendChatMessageHandler(() => service, warn)],
+    handlers: [
+      sendChatMessageHandler(() => service, warn),
+      sendBotReplyHandler(() => service),
+    ],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
     warn,
   });
@@ -87,12 +97,14 @@ afterEach(async () => {
   registry.stop();
 });
 
-const send = async (payload: unknown) => {
-  const [command] = await log.append(
-    { kind: "command", type: SendChatMessage.name, payload },
-    { origin: "test" },
-  );
+const send = async (payload: unknown, type: string = SendChatMessage.name) => {
+  const [command] = await log.append({ kind: "command", type, payload }, { origin: "test" });
   return router.awaitCommand(command!, AbortSignal.timeout(5_000));
+};
+
+const delivered = () => {
+  const command = appended.findLast((entry) => SendBotReply.is(entry))!;
+  return router.awaitCommand(command, AbortSignal.timeout(5_000));
 };
 
 test("opens the bot's chat on the first message, reuses it after, and answers with the ids", async () => {
@@ -117,6 +129,75 @@ test("opens the bot's chat on the first message, reuses it after, and answers wi
   expect(warn).not.toHaveBeenCalled();
 });
 
+test("explicit user-to-bot messages can target an older chat", async () => {
+  const bot = await registry.create({ name: "cook", template: "plain" });
+  const { chatId } = await service.open(bot.id);
+  const newer = await service.open(bot.id);
+  const outcome = await send({ bot: bot.id, chatId, content: "here" });
+  expect(outcome).toMatchObject({ status: "done", result: { chatId } });
+  expect(service.messages(chatId)).toEqual([
+    expect.objectContaining({ from: "user", content: "here" }),
+  ]);
+  expect(service.messages(newer.chatId)).toEqual([]);
+});
+
+test("bot-to-user commands reply in the named chat without feeding the session", async () => {
+  const bot = await registry.create({ name: "cook", template: "plain" });
+  const { chatId } = await service.open(bot.id);
+  await service.open(bot.id);
+  vi.mocked(sessions.session).mockImplementation((taskId) =>
+    taskId === "run-1" ? { taskId, chatId, bot: bot.id } : undefined,
+  );
+  const outcome = await send({ chatId, taskId: "run-1", content: "answer" }, SendBotReply.name);
+  expect(outcome).toMatchObject({
+    status: "done",
+    result: { chatId, messageId: expect.any(String) },
+  });
+  expect(outcome.caused).toEqual([
+    expect.objectContaining({
+      type: ChatMessageSent.name,
+      causationId: outcome.command.id,
+      correlationId: chatId,
+      taskId: "run-1",
+      origin: `bot:${bot.id}`,
+    }),
+  ]);
+  expect(service.messages(chatId)).toEqual([
+    expect.objectContaining({ from: "bot", content: "answer" }),
+  ]);
+  expect(sessions.received).not.toHaveBeenCalled();
+});
+
+test("rejects replies for a session from another chat or an unknown chat", async () => {
+  const bot = await registry.create({ name: "cook", template: "plain" });
+  const { chatId } = await service.open(bot.id);
+  vi.mocked(sessions.session).mockReturnValue({
+    taskId: "run-1",
+    chatId: "another-chat",
+    bot: bot.id,
+  });
+  const payload = { chatId, taskId: "run-1", content: "answer" };
+  expect(await send(payload, SendBotReply.name)).toMatchObject({ status: "rejected" });
+  expect(await send({ ...payload, chatId: "missing" }, SendBotReply.name)).toMatchObject({
+    status: "rejected",
+  });
+  expect(service.messages(chatId)).toEqual([]);
+  expect(appended.some((entry) => ChatMessageSent.is(entry))).toBe(false);
+});
+
+test.each([
+  {},
+  { chatId: "chat" },
+  { taskId: "run" },
+  { chatId: "", taskId: "run" },
+  { chatId: "chat", taskId: "run", notice: "invalid" },
+])("refuses replies with invalid required fields: %j", async (fields) => {
+  await expect(
+    send({ content: "hi", ...fields }, SendBotReply.name),
+  ).rejects.toThrow();
+  expect(appended).toEqual([]);
+});
+
 test("delivers valid attachments and drops invalid ones with a warning", async () => {
   const bot = await registry.create({ name: "reader", template: "plain" });
   const attachments = [
@@ -128,7 +209,11 @@ test("delivers valid attachments and drops invalid ones with a warning", async (
     },
   ];
   await send({ bot: bot.id, content: "files", attachments });
-  await send({ bot: bot.id, content: "broken", attachments: [{ path: "/untrusted" }] });
+  await send({
+    bot: bot.id,
+    content: "broken",
+    attachments: [{ path: "/untrusted" }],
+  });
   const received = appended.filter((entry) => ChatMessageReceived.is(entry));
   expect(received.map((entry) => entry.payload)).toEqual([
     expect.objectContaining({ content: "files", attachments }),
@@ -162,13 +247,19 @@ test("the bot's replies carry its id beside the chat's", async () => {
     botRegistry: registry,
     sessions: sessionsWithRun as unknown as ChatSessions,
     taskBoard: { get: () => undefined },
+    workflows: router,
     warn,
   });
   service.start();
   await service.say(chatId, "run-1", "hello back");
-  await tick();
+  const { status, command } = await delivered();
+  expect(status).toBe("done");
   const sent = appended.find((entry) => ChatMessageSent.is(entry))!;
   expect(sent.payload).toMatchObject({ chatId, bot: bot.id, content: "hello back" });
+  expect(command.payload).toMatchObject({ chatId, taskId: "run-1" });
+  expect(sent.causationId).toBe(command.id);
+  expect(sent.taskId).toBe("run-1");
+  expect(sessions.received).toHaveBeenCalledTimes(1);
 });
 
 test("is listed by /api/registry and accepted by /api/commands", async () => {
@@ -189,6 +280,10 @@ test("is listed by /api/registry and accepted by /api/commands", async () => {
       {
         name: SendChatMessage.name,
         schema: expect.objectContaining({ required: ["bot", "content"] }),
+      },
+      {
+        name: SendBotReply.name,
+        schema: expect.objectContaining({ required: ["chatId", "taskId", "content"] }),
       },
     ]);
     const response = await fetch(`http://127.0.0.1:${port}/api/commands?await=1`, {
@@ -215,6 +310,92 @@ test("is listed by /api/registry and accepted by /api/commands", async () => {
       "reserved_command_type",
     );
   } finally {
+    await server.close();
+  }
+});
+
+test("incoming messages reject a chat belonging to another bot", async () => {
+  const bot = await registry.create({ name: "cook", template: "plain" });
+  const other = await registry.create({ name: "reader", template: "plain" });
+  const { chatId } = await service.open(bot.id);
+  expect(await send({ bot: other.id, chatId, content: "wrong chat" })).toMatchObject({
+    status: "rejected",
+  });
+  expect(service.messages(chatId)).toEqual([]);
+});
+
+test("reply notices reach history without feeding the bot", async () => {
+  const bot = await registry.create({ name: "cook", template: "plain" });
+  const { chatId } = await service.open(bot.id);
+  vi.mocked(sessions.session).mockReturnValue({ taskId: "run-1", chatId, bot: bot.id });
+  const outcome = await send(
+    {
+      chatId,
+      taskId: "run-1",
+      content: "Session finished",
+      notice: "session-finished",
+    },
+    SendBotReply.name,
+  );
+  expect(outcome.status).toBe("done");
+  expect(outcome.caused).toEqual([
+    expect.objectContaining({
+      type: ChatMessageSent.name,
+      causationId: outcome.command.id,
+      payload: expect.objectContaining({ notice: "session-finished" }),
+    }),
+  ]);
+  expect(service.messages(chatId)).toEqual([
+    expect.objectContaining({ notice: "session-finished", taskId: "run-1" }),
+  ]);
+  expect(sessions.received).not.toHaveBeenCalled();
+});
+
+test("HTTP say answers 202 once the command is saved; a handler rejection stays in the log", async () => {
+  const bot = await registry.create({ name: "cook", template: "plain" });
+  const { chatId } = await service.open(bot.id);
+  vi.mocked(sessions.session).mockReturnValue({ taskId: "run-1", chatId, bot: bot.id });
+  const status = vi.spyOn(sessions, "status").mockReturnValue({ running: "run-1", queued: 0 });
+  const server = createStelisServer({
+    log,
+    events: buildEventRegistry(stelisEvents),
+    taskService: {} as TaskService,
+    chats: service,
+  });
+  const port = await server.listen(0);
+  const post = (path: string, body: unknown) =>
+    fetch(`http://127.0.0.1:${port}/api/chats/${chatId}/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  try {
+    const done = await post("done", { taskId: "run-1" });
+    expect(await done.json()).toEqual({ done: true });
+    await vi.waitFor(() => expect(appended.some((entry) => SendBotReply.is(entry))).toBe(true));
+    expect((await delivered()).status).toBe("done");
+    expect(service.messages(chatId)).toEqual([
+      expect.objectContaining({ notice: "session-finished" }),
+    ]);
+    const sent = await post("say", { taskId: "run-1", content: "late reply" });
+    expect(sent.status).toBe(202);
+    expect(await sent.json()).toEqual({});
+    expect((await delivered()).status).toBe("done");
+    expect(service.messages(chatId).at(-1)).toMatchObject({ content: "late reply" });
+    const validate = vi.spyOn(service, "sessionForChat");
+    validate.mockReturnValueOnce({}).mockImplementationOnce(() => {
+      throw new Error("session rejected by handler");
+    });
+    const refused = await post("say", { taskId: "run-1", content: "refused" });
+    expect(refused.status).toBe(202);
+    expect(await delivered()).toMatchObject({
+      status: "rejected",
+      reason: "session rejected by handler",
+    });
+    expect(service.messages(chatId)).toHaveLength(2);
+    validate.mockRestore();
+  } finally {
+    status.mockRestore();
     await server.close();
   }
 });

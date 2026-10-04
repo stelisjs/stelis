@@ -1,10 +1,12 @@
 import type { IncomingMessage } from "node:http";
 import { uuidv7 } from "uuidv7";
+import type { z } from "zod";
 import type { AttachmentStore } from "./attachment-store.js";
+import { reason } from "../client/http.js";
 import type { Attachment } from "./attachment.js";
 import { isCommandDef, type CommandOutcome } from "../event-store/command.js";
 import type { Envelope } from "../event-store/event.js";
-import type { EventLog } from "../event-store/event-log.js";
+import type { AppendOptions, EventLog } from "../event-store/event-log.js";
 import {
   ChatNotReady,
   NotAChatSession,
@@ -15,7 +17,7 @@ import {
 } from "../tasks/errors.js";
 import type { TaskState } from "../tasks/task-fold.js";
 import type { WorkflowInstance } from "../tasks/workflow-router.js";
-import { ChatMessageReceived, ChatMessageSent, ChatOpened } from "../stelisEvents.js";
+import { ChatMessageReceived, ChatMessageSent, ChatOpened, SendBotReply } from "../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
 import {
   botOrigin,
@@ -74,6 +76,9 @@ export interface ChatServiceOptions {
   // How long an append gets to fold into the board before the call reports
   // it anyway.
   foldTimeoutMs?: number;
+  // How long an ended session's reply gets to land before the chat shows
+  // "Session finished" instead.
+  sessionFinishedDelayMs?: number;
 }
 
 export type BotToolResult =
@@ -115,7 +120,7 @@ export type ChatWaitResult =
   { message: ChatMessage } | { status: ChatStatus; running?: string } | { pending: true };
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
-const SESSION_FINISHED = "Session finished";
+const DEFAULT_SESSION_FINISHED_DELAY_MS = 5_000;
 export class ChatService {
   readonly attachments: AttachmentStore;
   readonly #botRegistry: DynamicBotRegistry | undefined;
@@ -127,6 +132,8 @@ export class ChatService {
   readonly #workflows: ChatWorkflows | undefined;
   readonly #warn: (message: string) => void;
   readonly #foldTimeoutMs: number;
+  readonly #sessionFinishedDelayMs: number;
+  readonly #pendingNotices = new Map<string, ReturnType<typeof setTimeout>>();
   #unsubscribe: (() => void) | undefined;
 
   constructor(options: ChatServiceOptions) {
@@ -139,6 +146,8 @@ export class ChatService {
     this.#workflows = options.workflows;
     this.#warn = options.warn ?? (() => {});
     this.#foldTimeoutMs = options.foldTimeoutMs ?? DEFAULT_FOLD_TIMEOUT_MS;
+    this.#sessionFinishedDelayMs =
+      options.sessionFinishedDelayMs ?? DEFAULT_SESSION_FINISHED_DELAY_MS;
     for (const bot of options.bots) {
       this.#bots.set(bot.id, bot);
     }
@@ -206,6 +215,8 @@ export class ChatService {
   stop(): void {
     this.#unsubscribe?.();
     this.#unsubscribe = undefined;
+    for (const timer of this.#pendingNotices.values()) clearTimeout(timer);
+    this.#pendingNotices.clear();
   }
 
   // Mints the chat id and records the open; resolves once the board shows it.
@@ -280,6 +291,7 @@ export class ChatService {
     // nobody to run it.
     if (this.#unsubscribe === undefined) throw new ChatNotReady();
     const chat = this.#chat(chatId);
+    if (this.#bot(chat.bot) === undefined) throw new UnknownBot(chat.bot);
     const messageId = uuidv7();
     await this.#log.append(
       ChatMessageReceived.create({
@@ -295,62 +307,76 @@ export class ChatService {
     return { messageId };
   }
 
-  /**
-   * The bot's message, from the session `taskId`, appended under that session's
-   * lineage. With `done`, the chat's running session is ended once the message
-   * is in the log, and its run succeeds; the next message starts a new session.
-   * Finishing without text, from a session that never replied, sends "Session
-   * finished" instead, so the chat and its integrations see the session end.
-   * HTTP adapters use `deferDone` to terminate only after sending the response.
-   */
-  async say(
+  // Returns once the command is saved; a handler rejection is only in the log.
+  async say(chatId: string, taskId: string, content: string): Promise<void> {
+    const lineage = this.#sessionLineage(this.#chat(chatId), taskId);
+    await this.#log.append(SendBotReply.create({ chatId, taskId, content }), lineage);
+  }
+
+  async deliverReply(
+    command: Envelope<z.infer<typeof SendBotReply.schema>>,
+  ): Promise<{ chatId: string; messageId: string }> {
+    const { chatId, taskId, content, notice } = command.payload;
+    const chat = this.#chat(chatId);
+    const messageId = uuidv7();
+    await this.#log.append(
+      ChatMessageSent.create({
+        chatId,
+        bot: chat.bot,
+        messageId,
+        content,
+        ...(notice ? { notice } : {}),
+      }),
+      { ...this.#sessionLineage(chat, taskId), causationId: command.id },
+    );
+    return { chatId, messageId };
+  }
+
+  // Ends the running session; a notice follows if it has not replied by the delay.
+  async done(
     chatId: string,
     taskId: string,
-    content: string | undefined,
-    options: { done?: boolean; deferDone?: (finish: () => void) => void } = {},
-  ): Promise<{ messageId?: string; done?: boolean }> {
+    deferDone?: (finish: () => void) => void,
+  ): Promise<{ done: boolean }> {
     const chat = this.#chat(chatId);
-    const session = this.#sessionOf(chat, taskId);
-    const taskToEnd =
-      options.done && options.deferDone ? this.#sessions.status(chatId).running : undefined;
-    const ending = options.done === true && !content?.trim();
-    const replied = chat.messages.some((m) => m.from === "bot" && m.taskId === taskId);
-    const notice = ending && !replied;
-    const text = ending ? (notice ? SESSION_FINISHED : undefined) : content;
-    let messageId: string | undefined;
-    if (text !== undefined) {
-      messageId = uuidv7();
-      await this.#log.append(
-        ChatMessageSent.create({
-          chatId,
-          bot: chat.bot,
-          messageId,
-          content: text,
-          ...(notice ? { notice: "session-finished" as const } : {}),
-        }),
-        {
-          origin: botOrigin(chat.bot),
-          taskId,
-          correlationId: chatId,
-          causationId:
-            session.lastMessageId === undefined
-              ? undefined
-              : this.#board.eventIdOf(session.lastMessageId),
-        },
-      );
-      const id = messageId;
-      await this.#folded(() => this.#board.eventIdOf(id) !== undefined);
+    const lineage = this.#sessionLineage(chat, taskId);
+    const running = () => this.#sessions.status(chatId).running === taskId;
+    if (!running()) return { done: false };
+    this.#noticeIfSilent(chatId, taskId, lineage);
+    if (deferDone) {
+      deferDone(() => {
+        if (running()) this.#sessions.done(chatId);
+      });
+      return { done: true };
     }
-    if (options.done !== true) return messageId === undefined ? {} : { messageId };
-    if (options.deferDone) {
-      if (taskToEnd !== undefined) {
-        options.deferDone(() => {
-          if (this.#sessions.status(chatId).running === taskToEnd) this.#sessions.done(chatId);
+    return { done: this.#sessions.done(chatId) };
+  }
+
+  // A reply said just before the end may still be in its handler, so the
+  // check waits for it rather than reading the board now.
+  #noticeIfSilent(chatId: string, taskId: string, lineage: AppendOptions): void {
+    if (this.#pendingNotices.has(taskId)) return;
+    const timer = setTimeout(() => {
+      this.#pendingNotices.delete(taskId);
+      const replied = this.#board
+        .get(chatId)
+        ?.messages.some((message) => message.from === "bot" && message.taskId === taskId);
+      if (replied) return;
+      this.#log
+        .append(
+          SendBotReply.create({
+            chatId,
+            taskId,
+            content: "Session finished",
+            notice: "session-finished",
+          }),
+          lineage,
+        )
+        .catch((err: unknown) => {
+          this.#warn(`Bot session "${taskId}" could not post its notice: ${reason(err)}`);
         });
-      }
-      return { ...(messageId === undefined ? {} : { messageId }), done: taskToEnd !== undefined };
-    }
-    return { ...(messageId === undefined ? {} : { messageId }), done: this.#sessions.done(chatId) };
+    }, this.#sessionFinishedDelayMs);
+    this.#pendingNotices.set(taskId, timer);
   }
 
   /**
@@ -442,7 +468,7 @@ export class ChatService {
     if (tool === undefined) throw new UnknownTool(bot.name, toolName);
     const parsed = parseToolInput(tool, input);
     if (!parsed.success) throw new ToolInputError(toolName, parsed.issues);
-    const session = this.#sessionOf(chat, taskId);
+    const lineage = this.#sessionLineage(chat, taskId);
     if (this.#workflows === undefined) {
       throw new Error("This server has no command router for bot tools.");
     }
@@ -453,15 +479,7 @@ export class ChatService {
         type: toolCommand(tool).name,
         payload: input,
       },
-      {
-        origin: botOrigin(bot.id),
-        taskId,
-        correlationId: chatId,
-        causationId:
-          session.lastMessageId === undefined
-            ? undefined
-            : this.#board.eventIdOf(session.lastMessageId),
-      },
+      lineage,
     );
     if (isCommandDef(tool)) {
       const controller = new AbortController();
@@ -492,7 +510,8 @@ export class ChatService {
   // The running session first; a finished one is still a session of this chat,
   // so a message racing its exit, or a resumed conversation still naming its
   // first run, is taken rather than refused and caused by the latest user message.
-  #sessionOf(chat: ChatState, taskId: string): { lastMessageId?: string } {
+  sessionForChat(chatId: string, taskId: string): { lastMessageId?: string } {
+    const chat = this.#chat(chatId);
     const running = this.#sessions.session(taskId);
     if (running !== undefined && running.chatId === chat.chatId) return running;
     const task = this.#taskBoard.get(taskId);
@@ -501,6 +520,17 @@ export class ChatService {
       return lastUser === undefined ? {} : { lastMessageId: lastUser.messageId };
     }
     throw new NotAChatSession(chat.chatId, taskId);
+  }
+
+  // What the session appends is attributed to it and caused by the message it answers.
+  #sessionLineage(chat: ChatState, taskId: string) {
+    const { lastMessageId } = this.sessionForChat(chat.chatId, taskId);
+    return {
+      origin: botOrigin(chat.bot),
+      taskId,
+      correlationId: chat.chatId,
+      causationId: lastMessageId === undefined ? undefined : this.#board.eventIdOf(lastMessageId),
+    };
   }
 
   #summary(chat: ChatState): ChatSummary {

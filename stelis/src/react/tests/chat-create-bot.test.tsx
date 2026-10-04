@@ -129,7 +129,10 @@ const importTrigger = {
 const watcherTrigger = {
   id: "t-watcher",
   on: { kind: "event", type: "RecipeAdded", where: { title: "Soup" } },
-  dispatch: { type: "stelis.SendChatMessage", payload: { bot: "bot-watcher", content: "Soup!" } },
+  dispatch: {
+    type: "stelis.SendChatMessage",
+    payload: { bot: "bot-watcher", content: "Soup!" },
+  },
 };
 
 function mockApi(names: string[] = []) {
@@ -168,7 +171,11 @@ function mockApi(names: string[] = []) {
             schema: {
               type: "object",
               required: ["bot", "content"],
-              properties: { bot: { type: "string" }, content: { type: "string" }, attachments: {} },
+              properties: {
+                bot: { type: "string" },
+                content: { type: "string" },
+                attachments: {},
+              },
             },
           },
         ],
@@ -1135,7 +1142,7 @@ test("a saved bot's panel shows the triggers mentioning it and saves the slice i
           ...relayTrigger,
           dispatch: {
             ...relayTrigger.dispatch,
-            payload: { bot: "bot-relay", content: "Relay: {{payload.content}}" },
+            payload: { ...relayTrigger.dispatch.payload, content: "Relay: {{payload.content}}" },
           },
         },
         importTrigger,
@@ -1144,7 +1151,10 @@ test("a saved bot's panel shows the triggers mentioning it and saves the slice i
           on: { kind: "event", type: "RecipeAdded", where: { mood: "warm", servings: 4 } },
           dispatch: {
             type: "stelis.SendChatMessage",
-            payload: { bot: "bot-relay", content: "Warm {{payload.title}}" },
+            payload: {
+              bot: "bot-relay",
+              content: "Warm {{payload.title}}",
+            },
           },
         },
       ],

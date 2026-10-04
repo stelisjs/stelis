@@ -21,6 +21,7 @@ import {
 } from "../../../test/helpers/cli.js";
 import type { ChatMessage } from "../bot.js";
 import type { ChatSummary } from "../chat-service.js";
+import type { Envelope } from "../../event-store/event.js";
 
 const { name: testDb, url: testUrl } = testDatabase("bots_test");
 const projectDir = fileURLToPath(new URL("../../../test/fixtures/bot-project", import.meta.url));
@@ -127,6 +128,21 @@ test("a command bot answers each message in a fresh session and can read the cha
     "user:again",
     "bot:3: again",
   ]);
+  const { events } = await api<{ events: Envelope[] }>(
+    "/api/events?types=stelis.SendBotReply,stelis.ChatMessageSent&kinds=command,event",
+  );
+  const commands = events.filter((entry) => entry.kind === "command");
+  const replies = events.filter((entry) => entry.type === "stelis.ChatMessageSent");
+  expect(commands).toHaveLength(2);
+  expect(replies).toHaveLength(2);
+  for (const sent of replies) {
+    expect(commands.find((entry) => entry.id === sent.causationId)).toMatchObject({
+      type: "stelis.SendBotReply",
+      taskId: sent.taskId,
+      correlationId: chatId,
+      payload: { chatId },
+    });
+  }
 }, 45_000);
 
 test("a reopen bot continues one session across messages", async () => {
@@ -193,10 +209,26 @@ test("a session that says it is done is ended and its run succeeds", async () =>
     `/api/events?types=stelis.BotSessionSucceeded`,
   );
   expect(succeeded.events[0]!.payload).toMatchObject({ done: true });
+  await new Promise((resolve) => setTimeout(resolve, 6_000));
+  expect((await messages(chatId)).filter((message) => message.from === "bot")).toEqual([reply]);
 
   // The next message starts a fresh session as usual.
   const second = await send(chatId, "two");
   expect((await nextBotMessage(chatId, second)).content).toBe("bye two");
+}, 45_000);
+
+test("a silent session succeeds, then its chat shows a completion notice", async () => {
+  await startBots();
+  const chatId = await openChat("silent");
+  const first = await send(chatId, "one");
+  await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("idle");
+  const reply = await nextBotMessage(chatId, first);
+  expect(reply).toMatchObject({
+    content: "Session finished",
+    notice: "session-finished",
+    taskId: expect.any(String),
+  });
+  expect((await messages(chatId)).filter((message) => message.from === "bot")).toEqual([reply]);
 }, 45_000);
 
 test("messages queue while a session runs, and stopping it starts the next with all of them", async () => {

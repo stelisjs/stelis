@@ -16,6 +16,7 @@ import {
   type SavedTrigger,
 } from "../../stelisEvents.js";
 import {
+  checkDispatchPayload,
   matchesTrigger,
   renderTriggerPayload,
   renderTriggerText,
@@ -153,7 +154,10 @@ test("`where.bot` selects one bot's chat events, and the dispatch carries the tr
       on: { kind: "event", type: ChatMessageSent.name, where: { bot: "speaker" } },
       dispatch: {
         type: SendChatMessage.name,
-        payload: { bot: "watcher", content: "{{payload.bot}} said {{payload.content}}" },
+        payload: {
+          bot: "watcher",
+          content: "{{payload.bot}} said {{payload.content}}",
+        },
       },
     },
   ];
@@ -268,7 +272,10 @@ test("a trigger messaging an unavailable bot is skipped with a warning naming it
     {
       id: "to-gone",
       on: { kind: "event", type: "RecipeAdded" },
-      dispatch: { type: SendChatMessage.name, payload: { bot: "gone", content: "x" } },
+      dispatch: {
+        type: SendChatMessage.name,
+        payload: { bot: "gone", content: "x" },
+      },
     },
   ];
   await log.append(RecipeAdded.create({ title: "Soup", tags: [] }), { origin: "api" });
@@ -382,4 +389,26 @@ test("the hop table is bounded: a cause that aged out counts as a fresh start", 
   }
   expect(commands()).toHaveLength(TRIGGER_HOP_LIMIT + 2);
   expect(warn).not.toHaveBeenCalled();
+});
+
+test("validates literal and templated incoming command fields", () => {
+  expect(
+    checkDispatchPayload({ bot: "helper", content: "hello" }, SendChatMessage.schema),
+  ).toBeUndefined();
+  expect(
+    checkDispatchPayload(
+      {
+        bot: "{{payload.bot}}",
+        content: "{{payload.content}}",
+        attachments: "{{payload.attachments}}",
+      },
+      SendChatMessage.schema,
+    ),
+  ).toBeUndefined();
+  expect(checkDispatchPayload({ bot: "helper" }, SendChatMessage.schema)).toContain(
+    'required field "content"',
+  );
+  expect(
+    checkDispatchPayload({ bot: "{{payload.bot}}", content: 7 }, SendChatMessage.schema),
+  ).toContain('sets "content"');
 });

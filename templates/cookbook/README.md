@@ -107,8 +107,9 @@ With no recent messages in the prompt, the tool can be called with no arguments.
 The connection supplies the chat ID, and the tool returns a `nextCursor` for further pages.
 Guesteau reads the saved cookbook when recovering interrupted changes.
 Every session is interactive, so its dashboard terminal takes keystrokes; the Stop hook in
-`.claude/bot-hooks.json` runs `stelis say --done` when a turn ends, which closes the session
-and shows the chat idle.
+`.claude/bot-hooks.json` runs `stelis end-session` when a turn ends, which closes the session
+and shows the chat idle. If the session has not replied in the chat within a few seconds,
+a "Session finished" completion bubble follows.
 
 Arrow keys turn pages. The URL hash saves your place. On a phone the two pages stack.
 

@@ -50,6 +50,10 @@ const registry = {
   ],
   commands: [
     {
+      name: "stelis.SendBotReply",
+      schema: { type: "object", required: ["chatId", "taskId", "content"], properties: {} },
+    },
+    {
       name: "AddRecipe",
       schema: { type: "object", required: ["title"], properties: { title: {} } },
     },
@@ -66,7 +70,11 @@ const registry = {
       schema: {
         type: "object",
         required: ["bot", "content"],
-        properties: { bot: { type: "string" }, content: { type: "string" }, attachments: {} },
+        properties: {
+          bot: { type: "string" },
+          content: { type: "string" },
+          attachments: {},
+        },
       },
     },
   ],
@@ -212,6 +220,14 @@ test("lists every trigger, moves one between bots, adds one without an id, and s
   ]);
   await click(popup().querySelectorAll('[role="option"]')[2]!);
   expect(control(rows()[2]!, "Command").textContent).toBe("AddRecipe");
+  await click(control(rows()[2]!, "Command"));
+  const options = [...popup().querySelectorAll('[role="option"]')].map((node) => node.textContent);
+  expect(options).not.toContain("stelis.SendBotReply");
+  await click(
+    [...popup().querySelectorAll('[role="option"]')].find(
+      (node) => node.textContent === "AddRecipe",
+    )!,
+  );
   await click(button("Save changes"));
   await settle();
   expect(page().querySelector('[role="alert"]')?.textContent).toBe(
@@ -350,7 +366,10 @@ test("a trigger naming an unlisted bot renders and is sent back unchanged, and l
   const ghost = {
     id: "t-ghost",
     on: { kind: "event", type: "RecipeAdded" },
-    dispatch: { type: "stelis.SendChatMessage", payload: { bot: "bot-gone", content: "x" } },
+    dispatch: {
+      type: "stelis.SendChatMessage",
+      payload: { bot: "bot-gone", content: "x" },
+    },
   };
   fetch.mockImplementation(async (url, options) =>
     url.endsWith("/api/triggers") && options?.method !== "PUT"

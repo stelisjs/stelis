@@ -190,15 +190,8 @@ const claimBody = z.object({
 const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
 
 const chatMessageBody = z.object({ content: z.string() });
-const sayBody = z
-  .object({
-    taskId: z.string().min(1),
-    content: z.string().optional(),
-    done: z.boolean().optional(),
-  })
-  .refine((body) => body.content !== undefined || body.done === true, {
-    message: "Give content, done: true, or both.",
-  });
+const sayBody = z.strictObject({ taskId: z.string().min(1), content: z.string() });
+const doneBody = z.strictObject({ taskId: z.string().min(1) });
 const toolBody = z.object({
   taskId: z.string().min(1),
   tool: z.string().min(1),
@@ -850,16 +843,15 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   });
 
   app.post("/api/chats/:id/say", async (req, res) => {
-    const { taskId, content, done } = parseBody(
-      sayBody,
-      req.body ?? {},
-      "{ taskId, content?, done? }",
-    );
+    const { taskId, content } = parseBody(sayBody, req.body ?? {}, "{ taskId, content }");
+    await chatService().say(req.params.id, taskId, content);
+    res.status(202).json({});
+  });
+
+  app.post("/api/chats/:id/done", async (req, res) => {
+    const { taskId } = parseBody(doneBody, req.body ?? {}, "{ taskId }");
     res.json(
-      await chatService().say(req.params.id, taskId, content, {
-        done,
-        deferDone: (finish) => afterResponse(res, finish),
-      }),
+      await chatService().done(req.params.id, taskId, (finish) => afterResponse(res, finish)),
     );
   });
 

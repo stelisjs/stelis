@@ -174,7 +174,7 @@ export {
   TRIGGER_HOP_LIMIT,
   TRIGGER_ORIGIN_PREFIX,
 } from "./triggers/trigger-dispatcher.js";
-export { sendChatMessageHandler } from "./bots/send-chat-message.js";
+export { sendChatMessageHandler, sendBotReplyHandler } from "./bots/send-chat-message.js";
 export { foldChat, ChatBoard } from "./bots/chat-board.js";
 export type { ChatState, ChatMap, ChatBoardOptions } from "./bots/chat-board.js";
 export { BotSessionHost, BotSessionError } from "./bots/bot-session-host.js";

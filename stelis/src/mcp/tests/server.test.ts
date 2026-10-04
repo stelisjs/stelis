@@ -14,12 +14,13 @@ import {
 } from "../../stelisEvents.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
 import { createStelisServer } from "../../server/server.js";
+import { NotAChatSession } from "../../tasks/errors.js";
 import type { TaskService } from "../../tasks/task-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 
 describe("the MCP HTTP endpoint", () => {
   test("binds chat calls to current request headers, including reopened sessions", async () => {
-    const say = vi.fn(async () => ({ messageId: "reply" }));
+    const say = vi.fn(async () => {});
     const wait = vi.fn(async () => ({ status: "timeout" }));
     const history = vi.fn(() => ({ messages: [] }));
     const runTool = vi.fn(async () => ({ commandId: "command", status: "done" }));
@@ -80,8 +81,23 @@ describe("the MCP HTTP endpoint", () => {
         });
         expect(say).toHaveBeenCalledTimes(1);
         expect(reply.isError).not.toBe(true);
+        expect(reply.structuredContent).toEqual({ status: "accepted" });
         expect(say).toHaveBeenLastCalledWith(chatId, taskId, "Hello");
       }
+      const pending = await reopened.callTool({
+        name: "stelis_say",
+        arguments: { content: "progress", wait: true },
+      });
+      expect(pending.structuredContent).toEqual({ status: "pending" });
+      say.mockRejectedValueOnce(new NotAChatSession("chat", "run-2"));
+      const rejected = await reopened.callTool({
+        name: "stelis_say",
+        arguments: { content: "refused" },
+      });
+      expect(rejected.isError).toBe(true);
+      expect(rejected.content).toEqual([
+        expect.objectContaining({ text: expect.stringContaining("not_a_session") }),
+      ]);
       // Old IDs in resumed conversation history cannot redirect the current call.
       const staleIds = { chatId: "old-chat", taskId: "old-run" };
       expect(

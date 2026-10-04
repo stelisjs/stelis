@@ -3,7 +3,7 @@ import { z } from "zod";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { buildEventRegistry, event } from "../../event-store/event.js";
 import type { EventLog } from "../../event-store/event-log.js";
-import { SendChatMessage, stelisCommands, stelisEvents } from "../../stelisEvents.js";
+import { SendChatMessage, SendBotReply, stelisCommands, stelisEvents } from "../../stelisEvents.js";
 import type { TaskService } from "../../tasks/task-service.js";
 import { createStelisServer } from "../server.js";
 
@@ -56,6 +56,10 @@ test("GET /api/registry lists project definitions before system ones, with input
       {
         name: SendChatMessage.name,
         schema: expect.objectContaining({ required: ["bot", "content"] }),
+      },
+      {
+        name: SendBotReply.name,
+        schema: expect.objectContaining({ required: ["chatId", "taskId", "content"] }),
       },
     ]);
   } finally {

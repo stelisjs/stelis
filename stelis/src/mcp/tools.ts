@@ -129,7 +129,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_say",
     {
       description:
-        "Speak into a Stelis chat as the bot session identified by taskId: one whole message per call. With wait, block up to 25 seconds for the next message from the user and return it; omit content to only wait. A pending status means no message arrived; call again with wait and no content.",
+        "Speak into a Stelis chat as the bot session identified by taskId: one whole message per call. Returns accepted once the message command is saved; the message reaches the chat shortly after. With wait, block up to 25 seconds for the next message from the user and return it; omit content to only wait. A pending status means no message arrived; call again with wait and no content.",
       inputSchema: sayInput.extend(sessionIds),
       outputSchema: sayOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -138,10 +138,13 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       runTool(warn, async () => {
         const chats = requireChats(options.chats);
         if (content === undefined && wait !== true) {
-          throw new ToolFailure("invalid_arguments", "Give content to say, wait to listen, or both.");
+          throw new ToolFailure(
+            "invalid_arguments",
+            "Give content to say, wait to listen, or both.",
+          );
         }
-        const said = content === undefined ? undefined : await chats.say(chatId, taskId, content);
-        if (wait !== true) return result({ messageId: said?.messageId, status: "sent" as const });
+        if (content !== undefined) await chats.say(chatId, taskId, content);
+        if (wait !== true) return result({ status: "accepted" as const });
         const waited = await chats.wait(chatId, {
           taskId,
           signal: context.mcpReq.signal,
@@ -150,11 +153,10 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
         return result(
           "message" in waited
             ? {
-                messageId: said?.messageId,
                 status: "received" as const,
                 message: chats.attachments.forBot(waited.message),
               }
-            : { messageId: said?.messageId, status: "pending" as const },
+            : { status: "pending" as const },
         );
       }),
   );

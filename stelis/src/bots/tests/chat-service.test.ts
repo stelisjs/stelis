@@ -12,8 +12,12 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
+  CommandRejected,
+  SendBotReply,
+  stelisCommands,
   stelisEvents,
   TaskDispatched,
+  TaskSucceeded,
 } from "../../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE } from "../../stelisTasks.js";
 import {
@@ -31,6 +35,7 @@ import { defineBot, type ChatMessage } from "../bot.js";
 import { ChatBoard } from "../chat-board.js";
 import type { RunningSession } from "../bot-session-host.js";
 import { ChatService, type ChatSessions } from "../chat-service.js";
+import { sendChatMessageHandler, sendBotReplyHandler } from "../send-chat-message.js";
 
 const Rebase = command("Rebase", z.object({ branch: z.string() }));
 const Direct = command(
@@ -126,6 +131,8 @@ class FakeSessions implements ChatSessions {
 }
 
 const never = new AbortController().signal;
+const NOTICE_DELAY_MS = 10;
+const pastNoticeDelay = () => new Promise((resolve) => setTimeout(resolve, NOTICE_DELAY_MS * 3));
 
 describe("ChatService", () => {
   let log: EventLog;
@@ -135,6 +142,7 @@ describe("ChatService", () => {
   let sessions: FakeSessions;
   let service: ChatService;
   let warn: ReturnType<typeof vi.fn>;
+  let chatMessageHandler: ReturnType<typeof sendChatMessageHandler>;
 
   async function logged(): Promise<Envelope[]> {
     const out: Envelope[] = [];
@@ -161,7 +169,7 @@ describe("ChatService", () => {
     log = new EventLog({
       store: new MemoryStore(),
       registry,
-      commands: buildCommandRegistry({ Rebase, Direct }),
+      commands: buildCommandRegistry({ ...stelisCommands, Rebase, Direct }),
     });
     warn = vi.fn();
     board = new ChatBoard({ log, warn });
@@ -169,10 +177,11 @@ describe("ChatService", () => {
     taskBoard = new TaskBoard({ log });
     await taskBoard.start();
     const executor: StepExecutor = { run: () => Promise.reject(new Error("no steps here")) };
+    chatMessageHandler = sendBotReplyHandler(() => service);
     router = new WorkflowRouter({
       log,
       workflows: [rebaseFlow],
-      handlers: [directHandler],
+      handlers: [directHandler, chatMessageHandler],
       executor,
       warn,
     });
@@ -187,6 +196,7 @@ describe("ChatService", () => {
       taskBoard,
       workflows: router,
       warn,
+      sessionFinishedDelayMs: NOTICE_DELAY_MS,
     });
     service.start();
   });
@@ -232,85 +242,245 @@ describe("ChatService", () => {
     expect(service.messages(chatId)).toHaveLength(1);
   });
 
-  test("say appends under the session's lineage, caused by the message it answers", async () => {
+  async function dispatchSession(chatId: string, taskId: string): Promise<void> {
+    await log.append(
+      TaskDispatched.create({
+        taskId,
+        taskType: BOT_SESSION_TASK_TYPE,
+        input: { bot: "helper", chatId },
+      }),
+      { origin: "test", taskId },
+    );
+    await until(() => taskBoard.get(taskId) !== undefined, "session dispatch");
+  }
+
+  test("say sends a command under the session's lineage, caused by the message it answers", async () => {
     const { chatId } = await service.open("helper");
     const { messageId } = await service.receive(chatId, "question");
     sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: messageId });
 
-    const said = await service.say(chatId, "s1", "answer");
+    await expect(service.say(chatId, "s1", "answer")).resolves.toBeUndefined();
+    await until(() => service.messages(chatId, undefined, "bot").length === 1, "reply delivery");
     const sent = (await logged()).find((e) => ChatMessageSent.is(e))!;
     expect(sent.payload).toEqual({
       chatId,
       bot: "helper",
-      messageId: said.messageId,
+      messageId: expect.any(String),
       content: "answer",
     });
     expect(sent.taskId).toBe("s1");
     expect(sent.correlationId).toBe(chatId);
-    expect(sent.causationId).toBe(board.eventIdOf(messageId));
+    const command = (await logged()).find((e) => SendBotReply.is(e))!;
+    expect(command).toMatchObject({
+      kind: "command",
+      taskId: "s1",
+      correlationId: chatId,
+      causationId: board.eventIdOf(messageId),
+      payload: { chatId, taskId: "s1", content: "answer" },
+    });
+    expect(sent.causationId).toBe(command.id);
     expect(service.messages(chatId, messageId, "bot").map((m) => m.content)).toEqual(["answer"]);
     await expect(service.say(chatId, "not-a-session", "x")).rejects.toThrow(NotAChatSession);
   });
 
-  test("say with done appends the message, then ends the chat's running session", async () => {
+  test("say resolves before the handler runs; the reply lands once the router delivers it", async () => {
     const { chatId } = await service.open("helper");
-    const { messageId } = await service.receive(chatId, "question");
-    sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: messageId });
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    const gate = Promise.withResolvers<void>();
+    const handle = chatMessageHandler.handler;
+    const reply = vi
+      .spyOn(chatMessageHandler, "handler")
+      .mockImplementationOnce(async (...args) => {
+        await gate.promise;
+        return handle(...args);
+      });
+    try {
+      await service.say(chatId, "s1", "answer");
+      expect(service.messages(chatId)).toEqual([]);
+      gate.resolve();
+      await until(() => service.messages(chatId, undefined, "bot").length === 1, "reply delivery");
+      expect(reply).toHaveBeenCalledTimes(1);
+    } finally {
+      gate.resolve();
+      reply.mockRestore();
+    }
+  });
 
-    const said = await service.say(chatId, "s1", "bye", { done: true });
-    expect(said).toMatchObject({ messageId: expect.any(String), done: true });
-    expect(service.messages(chatId, messageId, "bot").map((m) => m.content)).toEqual(["bye"]);
-    expect(sessions.finished).toEqual([chatId]);
-    expect(service.get(chatId).status).toBe("idle");
-
-    await expect(service.say(chatId, "not-a-session", undefined, { done: true })).rejects.toThrow(
-      NotAChatSession,
+  test("a reply for a session of another chat is rejected in the log and adds no message", async () => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    const [command] = await log.append(
+      SendBotReply.create({ chatId, taskId: "foreign", content: "misdirected" }),
+      { origin: "test", taskId: "foreign", correlationId: chatId },
     );
+    expect(await router.awaitCommand(command!, never)).toMatchObject({ status: "rejected" });
+    const rejected = (await logged()).find(
+      (e) => CommandRejected.is(e) && e.causationId === command!.id,
+    );
+    expect(rejected).toBeDefined();
+    expect(service.messages(chatId)).toEqual([]);
   });
 
-  test.each([undefined, "", " \n "])("done without text, %j, says the session finished", async (content) => {
+  test("say still reports a failure to save the command", async () => {
     const { chatId } = await service.open("helper");
     sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    const append = vi.spyOn(log, "append").mockRejectedValueOnce(new Error("store unavailable"));
+    try {
+      await expect(service.say(chatId, "s1", "answer")).rejects.toThrow("store unavailable");
+      expect((await logged()).filter((e) => SendBotReply.is(e))).toEqual([]);
+    } finally {
+      append.mockRestore();
+    }
+  });
 
-    const said = await service.say(chatId, "s1", content, { done: true });
-    expect(said).toMatchObject({ messageId: expect.any(String), done: true });
-    const sent = (await logged()).filter((e) => ChatMessageSent.is(e));
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.payload).toMatchObject({ content: "Session finished", notice: "session-finished" });
-    expect(sent[0]!.taskId).toBe("s1");
-    expect(service.messages(chatId)).toEqual([
-      expect.objectContaining({ content: "Session finished", notice: "session-finished", taskId: "s1" }),
+  test("done ends a silent session, then appends one notice after the delay", async () => {
+    const { chatId } = await service.open("helper");
+    await dispatchSession(chatId, "s1");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    expect(await service.done(chatId, "s1")).toEqual({ done: true });
+    expect(sessions.finished).toEqual([chatId]);
+    expect((await logged()).filter((e) => SendBotReply.is(e))).toEqual([]);
+    await until(() => service.messages(chatId, undefined, "bot").length === 1, "notice delivery");
+    expect((await logged()).filter((e) => SendBotReply.is(e))).toEqual([
+      expect.objectContaining({
+        payload: {
+          chatId,
+          taskId: "s1",
+          content: "Session finished",
+          notice: "session-finished",
+        },
+      }),
     ]);
+    expect(service.messages(chatId, undefined, "bot")[0]).toMatchObject({
+      notice: "session-finished",
+      taskId: "s1",
+    });
+    expect(await service.done(chatId, "s1")).toEqual({ done: false });
+    await expect(service.done(chatId, "not-a-session")).rejects.toThrow(NotAChatSession);
+  });
+
+  test.each(["answer", "Still working..."])(
+    "done adds no notice after a reply: %s",
+    async (content) => {
+      const { chatId } = await service.open("helper");
+      sessions.run({ taskId: "s1", chatId, bot: "helper" });
+      await service.say(chatId, "s1", content);
+      await until(() => service.messages(chatId, undefined, "bot").length === 1, "reply delivery");
+      expect(await service.done(chatId, "s1")).toEqual({ done: true });
+      await pastNoticeDelay();
+      expect((await logged()).filter((e) => SendBotReply.is(e))).toHaveLength(1);
+      expect(sessions.finished).toEqual([chatId]);
+    },
+  );
+
+  test("a reply still in its handler when the session ends gets no notice", async () => {
+    const { chatId } = await service.open("helper");
+    await dispatchSession(chatId, "s1");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    const gate = Promise.withResolvers<void>();
+    const handle = chatMessageHandler.handler;
+    const reply = vi
+      .spyOn(chatMessageHandler, "handler")
+      .mockImplementationOnce(async (...args) => {
+        await gate.promise;
+        return handle(...args);
+      });
+    try {
+      await service.say(chatId, "s1", "answer");
+      expect(await service.done(chatId, "s1")).toEqual({ done: true });
+      expect(service.messages(chatId)).toEqual([]);
+      gate.resolve();
+      await pastNoticeDelay();
+      expect(service.messages(chatId).map((m) => m.content)).toEqual(["answer"]);
+      expect((await logged()).filter((e) => SendBotReply.is(e))).toHaveLength(1);
+    } finally {
+      gate.resolve();
+      reply.mockRestore();
+    }
+  });
+
+  test.each(["s1", "another-session"])(
+    "done counts only replies from its own session: %s",
+    async (replySession) => {
+      const { chatId } = await service.open("helper");
+      await dispatchSession(chatId, "s1");
+      sessions.run({ taskId: "s1", chatId, bot: "helper" });
+      await log.append(
+        ChatMessageSent.create({
+          bot: "helper",
+          chatId,
+          messageId: "earlier",
+          content: "Finished work",
+        }),
+        { origin: "bot:helper", taskId: replySession },
+      );
+      await service.receive(chatId, "thanks");
+      expect(await service.done(chatId, "s1")).toEqual({ done: true });
+      await pastNoticeDelay();
+      await until(
+        () => service.messages(chatId, undefined, "bot").length === (replySession === "s1" ? 1 : 2),
+        "notice delivery",
+      );
+      const notices = (await logged()).filter(
+        (e) => SendBotReply.is(e) && e.payload.notice === "session-finished",
+      );
+      expect(notices).toHaveLength(replySession === "s1" ? 0 : 1);
+    },
+  );
+
+  test("a notice that cannot be saved is warned about", async () => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    expect(await service.done(chatId, "s1")).toEqual({ done: true });
+    const append = vi.spyOn(log, "append").mockRejectedValueOnce(new Error("store unavailable"));
+    try {
+      await vi.waitFor(() =>
+        expect(warn).toHaveBeenCalledWith(
+          'Bot session "s1" could not post its notice: store unavailable',
+        ),
+      );
+      expect(service.messages(chatId)).toEqual([]);
+    } finally {
+      append.mockRestore();
+    }
+  });
+
+  test("repeated deferred dones post one notice", async () => {
+    const { chatId } = await service.open("helper");
+    await dispatchSession(chatId, "s1");
+    sessions.run({ taskId: "s1", chatId, bot: "helper" });
+    const deferDone = vi.fn();
+    await service.done(chatId, "s1", deferDone);
+    await service.done(chatId, "s1", deferDone);
+    await until(() => service.messages(chatId, undefined, "bot").length === 1, "notice delivery");
+    await service.done(chatId, "s1", deferDone);
+    await pastNoticeDelay();
+    expect((await logged()).filter((e) => SendBotReply.is(e))).toHaveLength(1);
+    deferDone.mock.calls[0]![0]();
     expect(sessions.finished).toEqual([chatId]);
   });
 
-  test("done without text after the session replied adds nothing", async () => {
+  test("done from an older session does not end its replacement", async () => {
     const { chatId } = await service.open("helper");
-    sessions.run({ taskId: "s1", chatId, bot: "helper" });
-    await service.say(chatId, "s1", "answer");
-    await expect(service.say(chatId, "s1", undefined, { done: true })).resolves.toEqual({ done: true });
-    expect(service.messages(chatId).map((m) => [m.content, m.taskId])).toEqual([["answer", "s1"]]);
-
-    // A later session's silent finish is judged on its own replies, not the chat's.
-    sessions.run({ taskId: "s2", chatId, bot: "helper" });
-    await service.say(chatId, "s2", undefined, { done: true });
-    expect(service.messages(chatId).map((m) => m.content)).toEqual(["answer", "Session finished"]);
+    await dispatchSession(chatId, "old");
+    sessions.run({ taskId: "new", chatId, bot: "helper" });
+    expect(await service.done(chatId, "old")).toEqual({ done: false });
+    expect(sessions.running?.taskId).toBe("new");
+    expect(service.messages(chatId)).toEqual([]);
   });
 
   test("defers done until the response finishes and never ends a replacement session", async () => {
     const { chatId } = await service.open("helper");
     sessions.run({ taskId: "s1", chatId, bot: "helper" });
     const deferDone = vi.fn();
-    const said = await service.say(chatId, "s1", "bye", { done: true, deferDone });
-    expect(said).toMatchObject({ messageId: expect.any(String), done: true });
+    expect(await service.done(chatId, "s1", deferDone)).toEqual({ done: true });
     expect(sessions.finished).toEqual([]);
-    expect(service.messages(chatId).map((message) => message.content)).toEqual(["bye"]);
     expect(deferDone).toHaveBeenCalledTimes(1);
     deferDone.mock.calls[0]![0]();
     expect(sessions.finished).toEqual([chatId]);
 
     sessions.run({ taskId: "s2", chatId, bot: "helper" });
-    await service.say(chatId, "s2", undefined, { done: true, deferDone });
+    await service.done(chatId, "s2", deferDone);
     sessions.run({ taskId: "s3", chatId, bot: "helper" });
     deferDone.mock.calls[1]![0]();
     expect(sessions.finished).toEqual([chatId]);
@@ -319,18 +489,14 @@ describe("ChatService", () => {
 
   test("a finished session of the chat may still say, known from the task board", async () => {
     const { chatId } = await service.open("helper");
-    await log.append(
-      TaskDispatched.create({
-        taskId: "old",
-        taskType: BOT_SESSION_TASK_TYPE,
-        input: { bot: "helper", chatId, command: "true" },
-      }),
-      { origin: "bot:helper", taskId: "old" },
-    );
-    await until(() => taskBoard.get("old") !== undefined, "the dispatch to fold");
-    await expect(service.say(chatId, "old", "late")).resolves.toMatchObject({
-      messageId: expect.any(String),
+    await dispatchSession(chatId, "old");
+    await log.append(TaskSucceeded.create({ taskId: "old", data: { exitCode: 0 } }), {
+      origin: "bot:helper",
+      taskId: "old",
     });
+    await until(() => taskBoard.get("old")?.status === "succeeded", "session completion");
+    await service.say(chatId, "old", "late");
+    await until(() => service.messages(chatId).length === 1, "late reply delivery");
   });
 
   test("wait resolves on the next message from one side, on a status change, or pending", async () => {
@@ -341,8 +507,11 @@ describe("ChatService", () => {
     const waiting = service.wait(chatId, { from: "bot", timeoutMs: 5_000 });
     const { messageId: userMessage } = await service.receive(chatId, "ignored by a from=bot wait");
     sessions.run({ taskId: "s1", chatId, bot: "helper", lastMessageId: userMessage });
-    const { messageId } = await service.say(chatId, "s1", "reply");
-    expect(await waiting).toMatchObject({ message: { messageId, content: "reply" } });
+    await service.say(chatId, "s1", "reply");
+    const received = await waiting;
+    expect(received).toMatchObject({ message: { content: "reply" } });
+    if (!("message" in received)) throw new Error("Expected the delivered reply");
+    const { messageId } = received.message;
 
     expect(
       await service.wait(chatId, { after: messageId, from: "bot", status: "idle", timeoutMs: 20 }),

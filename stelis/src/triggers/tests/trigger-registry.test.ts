@@ -40,7 +40,10 @@ const warm: Trigger = {
 };
 const relay = (bot: string): Trigger => ({
   on: { kind: "event", type: "stelis.ChatMessageSent", where: { bot: "bot-a" } },
-  dispatch: { type: SendChatMessage.name, payload: { bot, content: "{{payload.content}}" } },
+  dispatch: {
+    type: SendChatMessage.name,
+    payload: { bot, content: "{{payload.content}}" },
+  },
 });
 const importing: Trigger = {
   on: { kind: "event", type: "RecipeAdded" },
