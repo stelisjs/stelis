@@ -281,6 +281,43 @@ test("shows an empty bot list without a composer", async () => {
   expect(container.querySelector("input")).toBeNull();
 });
 
+test.each([false, true])(
+  "scrolls to the latest message when opening bots (initially open: %s)",
+  async (initiallyOpen) => {
+    // Happy DOM has no layout, so give the conversation a scrollable height.
+    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1200);
+    try {
+      const container = await render({
+        ...(initiallyOpen ? { open: true } : {}),
+        bots: ["notes", "cookbook"].map((bot) => ({
+          bot,
+          catchingUp: false,
+          entries: [{ id: `${bot}-last`, from: "bot" as const, text: `Latest ${bot} message` }],
+        })),
+      });
+      if (!initiallyOpen) await click(container.querySelector(".stelis-chat-launcher"));
+      const messages = () => container.querySelector<HTMLElement>('[role="log"]')!;
+      expect(messages().scrollTop).toBe(1200);
+
+      messages().scrollTop = 0;
+      await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
+      expect(messages().textContent).toBe("Latest cookbook message");
+      expect(messages().scrollTop).toBe(1200);
+      await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
+      expect(messages().textContent).toBe("Latest notes message");
+      expect(messages().scrollTop).toBe(1200);
+
+      if (!initiallyOpen) {
+        await click(container.querySelector('[title="close chat"]'));
+        await click(container.querySelector(".stelis-chat-launcher"));
+        expect(messages().scrollTop).toBe(1200);
+      }
+    } finally {
+      height.mockRestore();
+    }
+  },
+);
+
 test("keeps each bot's draft and newly opened chat through navigation and closing", async () => {
   const fetch = vi
     .fn()

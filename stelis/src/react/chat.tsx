@@ -830,9 +830,10 @@ function BotChat({
     onUnreadChange(bot, unread);
   }, [bot, unread, onUnreadChange]);
 
+  // The dialog can mount its workspace after the bot becomes visible.
   useEffect(() => {
     if (visible) messages.current?.scrollTo({ top: messages.current.scrollHeight });
-  }, [visible, entries.length, thinking]);
+  }, [visible, workspace, entries.length, thinking]);
 
   const request = async <T,>(path: string, body?: unknown): Promise<T> => {
     const form = body instanceof FormData;
