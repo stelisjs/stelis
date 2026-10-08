@@ -119,6 +119,11 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
     `Value saved (${savedAt})`,
   );
   expect(chatRoot().textContent).toContain("Settings saved.");
+  const footer = form()!.querySelector("footer")!;
+  expect(footer.parentElement!.className).toBe("stelis-chat-plugin-form");
+  expect(footer.previousElementSibling!.className).toBe("stelis-chat-plugin-scroll");
+  expect(footer.querySelector('[role="status"]')?.textContent).toBe("Settings saved.");
+  expect(footer.querySelector('button[type="submit"]')?.textContent).toBe("Save settings");
   await typeInput(input("Count"), "6");
   await submit(form());
   expect(writes[1]).toEqual({ count: 6, enabled: false, mode: "one", nested: { suffix: "!" } });

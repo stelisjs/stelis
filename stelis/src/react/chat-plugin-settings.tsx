@@ -73,16 +73,7 @@ export function ChatPluginSettings({
   const plugin = plugins?.find((entry) => entry.name === selected);
   return (
     <div className="stelis-chat-plugin-settings">
-      {error ? (
-        <div role="alert">
-          {error}{" "}
-          <Button variant="ghost" type="button" onClick={() => setRevision((value) => value + 1)}>
-            {labels.retryBotTemplates}
-          </Button>
-        </div>
-      ) : !plugins ? (
-        <p role="status">{labels.loading}</p>
-      ) : plugin ? (
+      {plugin ? (
         <PluginForm
           key={plugin.name}
           plugin={plugin}
@@ -93,35 +84,54 @@ export function ChatPluginSettings({
             )
           }
         />
-      ) : plugins.length === 0 ? (
-        <p>{labels.noPlugins}</p>
       ) : (
-        <ul className="stelis-chat-plugin-grid" aria-label={labels.plugins}>
-          {plugins.map((entry) => (
-            <li key={entry.name}>
+        <div className="stelis-chat-plugin-scroll">
+          {error ? (
+            <div role="alert">
+              {error}{" "}
               <Button
                 variant="ghost"
                 type="button"
-                className="stelis-chat-plugin-row stelis-chat-plugin-card"
-                aria-label={entry.name}
-                onClick={() => onSelect(entry.name)}
+                onClick={() => setRevision((value) => value + 1)}
               >
-                <PluginIcon name={entry.name} icon={entry.icon} />
-                <span className="stelis-chat-plugin-copy">
-                  <span className="stelis-chat-plugin-name">{entry.name}</span>
-                  {(entry.description || !entry.schema) && (
-                    <span className="stelis-chat-plugin-description">
-                      {entry.description ?? labels.noPluginSettings}
-                    </span>
-                  )}
-                  {entry.schema && !entry.configured && (
-                    <span className="stelis-chat-plugin-status">{labels.pluginNeedsSettings}</span>
-                  )}
-                </span>
+                {labels.retryBotTemplates}
               </Button>
-            </li>
-          ))}
-        </ul>
+            </div>
+          ) : !plugins ? (
+            <p role="status">{labels.loading}</p>
+          ) : plugins.length === 0 ? (
+            <p>{labels.noPlugins}</p>
+          ) : (
+            <ul className="stelis-chat-plugin-grid" aria-label={labels.plugins}>
+              {plugins.map((entry) => (
+                <li key={entry.name}>
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    className="stelis-chat-plugin-row stelis-chat-plugin-card"
+                    aria-label={entry.name}
+                    onClick={() => onSelect(entry.name)}
+                  >
+                    <PluginIcon name={entry.name} icon={entry.icon} />
+                    <span className="stelis-chat-plugin-copy">
+                      <span className="stelis-chat-plugin-name">{entry.name}</span>
+                      {(entry.description || !entry.schema) && (
+                        <span className="stelis-chat-plugin-description">
+                          {entry.description ?? labels.noPluginSettings}
+                        </span>
+                      )}
+                      {entry.schema && !entry.configured && (
+                        <span className="stelis-chat-plugin-status">
+                          {labels.pluginNeedsSettings}
+                        </span>
+                      )}
+                    </span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   );
@@ -184,7 +194,12 @@ function PluginForm({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
-  if (!plugin.schema) return <p>{labels.noPluginSettings}</p>;
+  if (!plugin.schema)
+    return (
+      <div className="stelis-chat-plugin-scroll">
+        <p>{labels.noPluginSettings}</p>
+      </div>
+    );
   const properties = plugin.schema.properties ?? {};
   const required = plugin.schema.required ?? [];
   return (
@@ -233,42 +248,48 @@ function PluginForm({
         }
       }}
     >
-      <fieldset disabled={saving}>
-        {Object.entries(properties).map(([name, schema]) => (
-          <ChatBotConfigField
-            key={name}
-            name={name}
-            schema={schema}
-            note={
-              plugin.savedSecrets[name] &&
-              `${labels.pluginSecretSaved} (${savedAt(plugin.savedSecrets[name])})`
-            }
-            required={required.includes(name) && !plugin.savedSecrets[name]}
-            value={values[name]}
-            error={issues[name]}
-            optionalLabel={labels.optionalBotSetting}
-            jsonLabel={labels.botSettingJson}
-            moreLabel={labels.moreSettingOptions}
-            onChange={(value) => {
-              setValues((previous) => ({
-                ...previous,
-                [name]:
-                  previous[name] === SECRET_MASK && typeof value === "string"
-                    ? value.replaceAll(SECRET_MASK[0], "")
-                    : value,
-              }));
-              setSaved(false);
-            }}
-          />
-        ))}
-        <Button type="submit">{saving ? labels.pluginSaving : labels.pluginSave}</Button>
-      </fieldset>
-      {error && (
-        <p role="alert" className="stelis-chat-config-error">
-          {error}
-        </p>
-      )}
-      {saved && <p role="status">{labels.pluginSaved}</p>}
+      <div className="stelis-chat-plugin-scroll">
+        <fieldset disabled={saving}>
+          {Object.entries(properties).map(([name, schema]) => (
+            <ChatBotConfigField
+              key={name}
+              name={name}
+              schema={schema}
+              note={
+                plugin.savedSecrets[name] &&
+                `${labels.pluginSecretSaved} (${savedAt(plugin.savedSecrets[name])})`
+              }
+              required={required.includes(name) && !plugin.savedSecrets[name]}
+              value={values[name]}
+              error={issues[name]}
+              optionalLabel={labels.optionalBotSetting}
+              jsonLabel={labels.botSettingJson}
+              moreLabel={labels.moreSettingOptions}
+              onChange={(value) => {
+                setValues((previous) => ({
+                  ...previous,
+                  [name]:
+                    previous[name] === SECRET_MASK && typeof value === "string"
+                      ? value.replaceAll(SECRET_MASK[0], "")
+                      : value,
+                }));
+                setSaved(false);
+              }}
+            />
+          ))}
+        </fieldset>
+      </div>
+      <footer className="stelis-chat-create-actions">
+        {error && (
+          <p role="alert" className="stelis-chat-config-error">
+            {error}
+          </p>
+        )}
+        {saved && <p role="status">{labels.pluginSaved}</p>}
+        <Button type="submit" disabled={saving}>
+          {saving ? labels.pluginSaving : labels.pluginSave}
+        </Button>
+      </footer>
     </form>
   );
 }

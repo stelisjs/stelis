@@ -193,6 +193,9 @@ test("lists every trigger, moves one between bots, adds one without an id, and s
   expect(rows()[0]!.querySelectorAll(".stelis-chat-mention img")).toHaveLength(2);
   expect(button("Save changes").disabled).toBe(true);
   expect(button("Discard changes").disabled).toBe(true);
+  const footer = button("Save changes").closest("footer")!;
+  expect(footer.parentElement!.className).toBe("stelis-chat-triggers-page");
+  expect(footer.previousElementSibling!.className).toBe("stelis-chat-triggers-all");
 
   await menuAction(rows()[0]!, "Edit");
   const [sender, recipient] = botPickers(rows()[0]!);

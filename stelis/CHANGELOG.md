@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The chat's **Triggers** page keeps **Discard changes** and **Save changes** in a footer
+  pinned below the scrolling trigger list, laid out like the bot editor's footer. A plugin's
+  settings form does the same with **Save settings** and its saved or error message.
+
 - `stelis_say` no longer takes `done`. A hosted session ends through its end-of-turn hook
   running `stelis say --done`, or by exiting; the model cannot end it early or race the
   hook. `done` remains on the CLI and on `POST /api/chats/:id/say`.

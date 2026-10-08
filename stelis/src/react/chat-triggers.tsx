@@ -1,5 +1,5 @@
 import { Button } from "./ui/button.js";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { requestJson, reason } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
 import type { SavedTrigger } from "../stelisEvents.js";
@@ -31,12 +31,19 @@ export function triggerBots(instances: Record<string, DynamicBotInstance>): Trig
 /**
  * Edits a slice of the saved list and saves the whole list in one `PUT`,
  * carrying the version the edits started from. `slice` picks what is shown;
- * `compose` puts the edited slice back into the saved list.
+ * `compose` puts the edited slice back into the saved list; `frame` lays out
+ * the list and its actions footer.
  */
 function TriggerEditor({
   saved,
   slice = (triggers) => [...triggers],
   compose = (_, items) => [...items],
+  frame = (list, actions) => (
+    <>
+      {list}
+      {actions}
+    </>
+  ),
   bots,
   recipient,
   registry,
@@ -48,6 +55,7 @@ function TriggerEditor({
   saved: TriggerList;
   slice?(triggers: readonly SavedTrigger[]): SavedTrigger[];
   compose?(triggers: readonly SavedTrigger[], items: readonly EditableTrigger[]): EditableTrigger[];
+  frame?(list: ReactNode, actions: ReactNode): ReactNode;
   bots: readonly TriggerBot[];
   recipient?: string;
   registry: ChatRegistry;
@@ -94,46 +102,44 @@ function TriggerEditor({
       setSaving(false);
     }
   };
-  return (
-    <>
-      {empty !== undefined ? (
-        <p className="stelis-chat-empty" role="status">
-          {empty}
+  return frame(
+    empty !== undefined ? (
+      <p className="stelis-chat-empty" role="status">
+        {empty}
+      </p>
+    ) : (
+      <ChatTriggerList
+        items={items}
+        bots={bots}
+        recipient={recipient}
+        onChange={(next) => {
+          setEdits((previous) => ({ items: next, version: previous?.version ?? saved.version }));
+          setIssue(undefined);
+        }}
+        registry={registry}
+        labels={labels}
+        disabled={disabled || saving}
+        error={issue}
+      />
+    ),
+    <footer className="stelis-chat-create-actions">
+      {error && (
+        <p className="stelis-chat-config-error" role="alert">
+          {error}
         </p>
-      ) : (
-        <ChatTriggerList
-          items={items}
-          bots={bots}
-          recipient={recipient}
-          onChange={(next) => {
-            setEdits((previous) => ({ items: next, version: previous?.version ?? saved.version }));
-            setIssue(undefined);
-          }}
-          registry={registry}
-          labels={labels}
-          disabled={disabled || saving}
-          error={issue}
-        />
       )}
-      <footer className="stelis-chat-create-actions">
-        {error && (
-          <p className="stelis-chat-config-error" role="alert">
-            {error}
-          </p>
-        )}
-        <Button
-          variant="ghost"
-          type="button"
-          disabled={disabled || !dirty || saving}
-          onClick={discard}
-        >
-          {labels.discardTriggers}
-        </Button>
-        <Button type="button" disabled={disabled || !dirty || saving} onClick={() => void submit()}>
-          {saving ? labels.savingTriggers : labels.saveTriggers}
-        </Button>
-      </footer>
-    </>
+      <Button
+        variant="ghost"
+        type="button"
+        disabled={disabled || !dirty || saving}
+        onClick={discard}
+      >
+        {labels.discardTriggers}
+      </Button>
+      <Button type="button" disabled={disabled || !dirty || saving} onClick={() => void submit()}>
+        {saving ? labels.savingTriggers : labels.saveTriggers}
+      </Button>
+    </footer>,
   );
 }
 
@@ -155,18 +161,22 @@ export function ChatTriggers({
 }) {
   return (
     <div className="stelis-chat-triggers-page">
-      <div className="stelis-chat-triggers-all">
-        <div className="stelis-chat-triggers stelis-chat-triggers-column">
-          <TriggerEditor
-            saved={triggers}
-            bots={triggerBots(instances)}
-            registry={registry}
-            labels={labels}
-            empty={loading ? labels.loading : undefined}
-            onSaved={onSaved}
-          />
-        </div>
-      </div>
+      <TriggerEditor
+        saved={triggers}
+        frame={(list, actions) => (
+          <>
+            <div className="stelis-chat-triggers-all">
+              <div className="stelis-chat-triggers stelis-chat-triggers-column">{list}</div>
+            </div>
+            {actions}
+          </>
+        )}
+        bots={triggerBots(instances)}
+        registry={registry}
+        labels={labels}
+        empty={loading ? labels.loading : undefined}
+        onSaved={onSaved}
+      />
     </div>
   );
 }
