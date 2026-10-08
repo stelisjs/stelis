@@ -64,7 +64,7 @@ test("uses the declared event schema and restores settings from committed events
   });
   expect(result).toMatchObject({
     values: { count: 7, enabled: false, mode: "one" },
-    savedSecrets: ["token"],
+    savedSecrets: { token: expect.any(String) },
     configured: true,
   });
   expect(JSON.stringify(result)).not.toContain('"secret"');
@@ -110,7 +110,7 @@ test("reads settings appended by other participants and retains a concurrent tok
   await log.append(SettingsChanged.create({ token: "external", count: 9 }), { origin: "test" });
   expect(await settings.get("demo")).toMatchObject({
     values: { count: 9 },
-    savedSecrets: ["token"],
+    savedSecrets: { token: expect.any(String) },
   });
   await Promise.all([
     settings.save("demo", { values: { token: "rotated", count: 10 } }),
@@ -153,7 +153,7 @@ test("redacts nested secrets, schema defaults and examples, and removed fields f
     log,
   );
   const view = await current.get("demo");
-  expect(view.savedSecrets).toEqual(["nested"]);
+  expect(Object.keys(view.savedSecrets)).toEqual(["nested"]);
   expect(view.values).toEqual({});
   expect(JSON.stringify(view)).not.toMatch(/schema-secret|example-secret|nested-secret|old-secret/);
 });
@@ -220,7 +220,10 @@ test("keeps a stored secret reference when the secret field is left blank", asyn
     { origin: "seedData" },
   );
 
-  expect(await settings.get("demo")).toMatchObject({ values: {}, savedSecrets: ["token"] });
+  expect(await settings.get("demo")).toMatchObject({
+    values: {},
+    savedSecrets: { token: expect.any(String) },
+  });
   await settings.save("demo", { values: { count: 7 } });
 
   expect(store.committed.at(-1)!.payload).toEqual({
@@ -257,5 +260,26 @@ test("stores a secret field through the host's setter and logs only the referenc
     token: { secretRef: "demo.token", version: 4 },
   });
   expect(JSON.stringify(store.committed)).not.toContain("typed-secret");
-  expect(await settings.get("demo")).toMatchObject({ savedSecrets: ["token"] });
+  expect(await settings.get("demo")).toMatchObject({ savedSecrets: { token: expect.any(String) } });
+});
+
+test("dates a saved secret from the event that last changed it", async () => {
+  const { settings } = fixture();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-10-01T09:00:00Z"));
+    await settings.save("demo", { values: { token: "first" } });
+    vi.setSystemTime(new Date("2026-10-02T09:00:00Z"));
+    await settings.save("demo", { values: { count: 4 } });
+    expect((await settings.get("demo")).savedSecrets).toEqual({
+      token: "2026-10-01T09:00:00.000Z",
+    });
+    vi.setSystemTime(new Date("2026-10-03T09:00:00Z"));
+    await settings.save("demo", { values: { token: "second" } });
+    expect((await settings.get("demo")).savedSecrets).toEqual({
+      token: "2026-10-03T09:00:00.000Z",
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });

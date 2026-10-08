@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { pluginTree, type StelisPlugin } from "./plugin.js";
 import type { EventLog } from "../event-store/event-log.js";
@@ -28,13 +29,24 @@ export class PluginSettings {
 
   async get(name: string) {
     const plugin = this.find(name);
-    const saved = plugin.userSettings
-      ? await this.log.readLast(plugin.userSettings.name)
-      : undefined;
-    const values = (saved?.payload ?? {}) as Record<string, unknown>;
     const schema = this.schemas.get(name);
     const properties = (schema?.properties ?? {}) as Record<string, JsonSchema>;
     const secrets = Object.keys(properties).filter((key) => containsSecret(properties[key]));
+    let values: Record<string, unknown> = {};
+    let saved = false;
+    const secretSavedAt = new Map<string, string>();
+    if (plugin.userSettings) {
+      for await (const event of this.log.read({ types: [plugin.userSettings.name] })) {
+        const payload = event.payload as Record<string, unknown>;
+        for (const key of secrets) {
+          if (!Object.hasOwn(payload, key)) secretSavedAt.delete(key);
+          else if (!isDeepStrictEqual(payload[key], values[key]))
+            secretSavedAt.set(key, event.timestamp.toISOString());
+        }
+        values = payload;
+        saved = true;
+      }
+    }
     return {
       name,
       description: plugin.description,
@@ -45,9 +57,8 @@ export class PluginSettings {
           ([key]) => Object.hasOwn(properties, key) && !secrets.includes(key),
         ),
       ),
-      savedSecrets: secrets.filter((key) => Object.hasOwn(values, key)),
-      configured:
-        saved !== undefined || (plugin.userSettings?.schema.safeParse({}).success ?? true),
+      savedSecrets: Object.fromEntries(secretSavedAt),
+      configured: saved || (plugin.userSettings?.schema.safeParse({}).success ?? true),
     };
   }
 

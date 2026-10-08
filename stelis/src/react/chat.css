@@ -1304,6 +1304,11 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.stelis-chat-plugin-status {
+  color: var(--stelis-chat-accent);
+  font-size: 13px;
+  font-weight: 500;
+}
 @container stelis-plugin-settings (max-width: 640px) {
   .stelis-chat-plugin-grid {
     grid-template-columns: minmax(0, 1fr);

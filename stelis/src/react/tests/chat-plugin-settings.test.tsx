@@ -40,7 +40,7 @@ const input = (name: string) => {
 const demo = {
   name: "demo",
   configured: false,
-  savedSecrets: [] as string[],
+  savedSecrets: {} as Record<string, string>,
   values: {} as Record<string, unknown>,
   schema: {
     type: "object",
@@ -83,7 +83,7 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
         ...current,
         configured: true,
         values: visible,
-        savedSecrets: ["token"],
+        savedSecrets: { token: "2026-10-08T20:15:00.000Z" },
       };
       return json(current);
     }
@@ -109,13 +109,23 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
   expect(writes).toEqual([
     { token: "secret-token", count: 5, enabled: false, mode: "one", nested: { suffix: "!" } },
   ]);
-  expect((input("Bot token") as HTMLInputElement).value).toBe("");
+  expect((input("Bot token") as HTMLInputElement).value).toBe("••••••••");
   expect((input("Bot token") as HTMLInputElement).required).toBe(false);
-  expect(chatRoot().textContent).toContain("A value is saved. Leave blank to keep it.");
+  const savedAt = new Date("2026-10-08T20:15:00.000Z").toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  expect(chatRoot().querySelector(".stelis-chat-config-note")?.textContent).toBe(
+    `Value saved (${savedAt})`,
+  );
   expect(chatRoot().textContent).toContain("Settings saved.");
   await typeInput(input("Count"), "6");
   await submit(form());
   expect(writes[1]).toEqual({ count: 6, enabled: false, mode: "one", nested: { suffix: "!" } });
+  await typeInput(input("Bot token"), "••••••••rotated");
+  expect((input("Bot token") as HTMLInputElement).value).toBe("rotated");
+  await submit(form());
+  expect(writes[2]).toMatchObject({ token: "rotated" });
   await click(button("Back"));
   expect(form()).toBeNull();
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
@@ -139,7 +149,11 @@ test("shows field validation without discarding the draft and recovers on retry"
               },
               400,
             )
-          : json({ ...demo, configured: true, savedSecrets: ["token"] });
+          : json({
+              ...demo,
+              configured: true,
+              savedSecrets: { token: "2026-10-08T20:15:00.000Z" },
+            });
       return json({ plugins: [demo], bots: [], sessions: [] });
     }),
   );
@@ -165,7 +179,7 @@ test("offers retry after a load failure, and handles plugins without settings an
       schema: null,
       configured: true,
       values: {},
-      savedSecrets: [],
+      savedSecrets: {},
     },
   ];
   let fail = true;
@@ -200,7 +214,7 @@ test("lists plugins directly in settings without search and opens the selected p
       description: "Send and receive Discord messages",
       icon: "https://example.com/discord.svg",
     },
-    { ...demo, name: "calendar", description: "Plan meetings and events" },
+    { ...demo, name: "calendar", description: "Plan meetings and events", configured: true },
   ];
   vi.stubGlobal(
     "fetch",
@@ -210,6 +224,10 @@ test("lists plugins directly in settings without search and opens the selected p
   const rows = () => [...chatRoot().querySelectorAll(".stelis-chat-plugin-card")];
   expect(rows().map((row) => row.getAttribute("aria-label"))).toEqual(["discord", "calendar"]);
   expect(rows()[0].textContent).toContain("Send and receive Discord messages");
+  expect(rows()[0].querySelector(".stelis-chat-plugin-status")?.textContent).toBe(
+    "Needs configuration",
+  );
+  expect(rows()[1].querySelector(".stelis-chat-plugin-status")).toBeNull();
   expect(rows()[0].querySelector("img")?.getAttribute("src")).toBe(
     "https://example.com/discord.svg",
   );

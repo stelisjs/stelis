@@ -16,11 +16,10 @@ export const pluginSettingsLabels = {
   noPlugins: "No plugins are installed.",
   noPluginSettings: "This plugin has no settings.",
   pluginNeedsSettings: "Needs configuration",
-  pluginConfigured: "Configured",
   pluginSaved: "Settings saved.",
   pluginSave: "Save settings",
   pluginSaving: "Saving…",
-  pluginSecretSaved: "A value is saved. Leave blank to keep it.",
+  pluginSecretSaved: "Value saved",
 };
 
 export type PluginSettingsLabels = { [Key in keyof typeof pluginSettingsLabels]: string };
@@ -39,7 +38,7 @@ interface PluginView {
   icon?: string;
   schema: BotConfigSchema | null;
   values: Record<string, unknown>;
-  savedSecrets: string[];
+  savedSecrets: Record<string, string>;
   configured: boolean;
 }
 
@@ -110,14 +109,14 @@ export function ChatPluginSettings({
                 <PluginIcon name={entry.name} icon={entry.icon} />
                 <span className="stelis-chat-plugin-copy">
                   <span className="stelis-chat-plugin-name">{entry.name}</span>
-                  <span className="stelis-chat-plugin-description">
-                    {entry.description ??
-                      (!entry.schema
-                        ? labels.noPluginSettings
-                        : entry.configured
-                          ? labels.pluginConfigured
-                          : labels.pluginNeedsSettings)}
-                  </span>
+                  {(entry.description || !entry.schema) && (
+                    <span className="stelis-chat-plugin-description">
+                      {entry.description ?? labels.noPluginSettings}
+                    </span>
+                  )}
+                  {entry.schema && !entry.configured && (
+                    <span className="stelis-chat-plugin-status">{labels.pluginNeedsSettings}</span>
+                  )}
                 </span>
               </Button>
             </li>
@@ -147,6 +146,9 @@ function PluginIcon({ name, icon }: { name: string; icon?: string }) {
   );
 }
 
+// Stands in for a saved secret the server never returns; submitted, it keeps the saved value.
+const SECRET_MASK = "\u2022".repeat(8);
+
 function formValues(plugin: PluginView) {
   const properties = plugin.schema?.properties ?? {};
   return {
@@ -159,7 +161,12 @@ function formValues(plugin: PluginView) {
           : value,
       ]),
     ),
+    ...Object.fromEntries(Object.keys(plugin.savedSecrets).map((name) => [name, SECRET_MASK])),
   };
+}
+
+function savedAt(timestamp: string) {
+  return new Date(timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 function PluginForm({
@@ -192,8 +199,8 @@ function PluginForm({
         setError("");
         setSaved(false);
         if (Object.keys(parsed.issues).length) return;
-        for (const name of plugin.savedSecrets) {
-          if (parsed.config[name] === "" || parsed.config[name] === undefined)
+        for (const name of Object.keys(plugin.savedSecrets)) {
+          if ([SECRET_MASK, "", undefined].includes(parsed.config[name] as string | undefined))
             delete parsed.config[name];
         }
         setSaving(true);
@@ -231,24 +238,25 @@ function PluginForm({
           <ChatBotConfigField
             key={name}
             name={name}
-            schema={
-              plugin.savedSecrets.includes(name)
-                ? {
-                    ...schema,
-                    description: [schema.description, labels.pluginSecretSaved]
-                      .filter(Boolean)
-                      .join("\n\n"),
-                  }
-                : schema
+            schema={schema}
+            note={
+              plugin.savedSecrets[name] &&
+              `${labels.pluginSecretSaved} (${savedAt(plugin.savedSecrets[name])})`
             }
-            required={required.includes(name) && !plugin.savedSecrets.includes(name)}
+            required={required.includes(name) && !plugin.savedSecrets[name]}
             value={values[name]}
             error={issues[name]}
             optionalLabel={labels.optionalBotSetting}
             jsonLabel={labels.botSettingJson}
             moreLabel={labels.moreSettingOptions}
             onChange={(value) => {
-              setValues((previous) => ({ ...previous, [name]: value }));
+              setValues((previous) => ({
+                ...previous,
+                [name]:
+                  previous[name] === SECRET_MASK && typeof value === "string"
+                    ? value.replaceAll(SECRET_MASK[0], "")
+                    : value,
+              }));
               setSaved(false);
             }}
           />

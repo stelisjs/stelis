@@ -52,7 +52,7 @@ test("plugin routes validate settings, redact credentials, and reject foreign-or
     expect(valid.status).toBe(200);
     expect(await valid.json()).toMatchObject({
       values: { count: 3 },
-      savedSecrets: ["token"],
+      savedSecrets: { token: expect.any(String) },
     });
     expect(await (await fetch(`${url}/api/plugins`)).text()).not.toContain('"secret"');
     expect((await save({ count: 4 })).status).toBe(200);

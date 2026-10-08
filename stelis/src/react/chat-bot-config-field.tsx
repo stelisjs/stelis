@@ -47,6 +47,7 @@ export function ChatBotConfigField({
   optionalLabel,
   jsonLabel,
   moreLabel,
+  note,
 }: {
   name: string;
   schema: BotConfigSchema;
@@ -56,6 +57,7 @@ export function ChatBotConfigField({
   error?: string;
   optionalLabel: string;
   jsonLabel: string;
+  note?: string;
   moreLabel: string;
 }) {
   const id = useId();
@@ -68,7 +70,7 @@ export function ChatBotConfigField({
         .toLowerCase();
   const kind = configFieldKind(schema);
   const describedBy =
-    [schema.description ? `${id}-help` : "", error ? `${id}-error` : ""]
+    [note ? `${id}-note` : "", schema.description ? `${id}-help` : "", error ? `${id}-error` : ""]
       .filter(Boolean)
       .join(" ") || undefined;
   const common = { "aria-describedby": describedBy, "aria-invalid": Boolean(error) };
@@ -180,6 +182,11 @@ export function ChatBotConfigField({
   return (
     <div className="stelis-chat-config-field">
       {control}
+      {note && (
+        <p id={`${id}-note`} className="stelis-chat-config-note">
+          {note}
+        </p>
+      )}
       {schema.description && (
         <p id={`${id}-help`} className="stelis-chat-config-help">
           {descriptionLinks(schema.description)}
