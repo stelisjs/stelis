@@ -51,13 +51,4 @@ notes app at [localhost:1236](http://localhost:1236).
 - Events and task history survive restarts. In-flight workflows do not resume.
 - Event schema versioning and migration tooling are not built in.
 
-## Read more
-
-- [Architecture diagrams](ARCHITECTURE.md)
-- [Configuration and API reference](REFERENCE.md)
-- [Starter walkthrough](templates/minimal/README.md)
-- [Cookbook example](templates/cookbook/README.md)
-- [Discord plugin](plugins/discord/README.md)
-- [Development and testing](REFERENCE.md#development)
-
 MIT license.
