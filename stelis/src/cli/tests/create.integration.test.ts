@@ -106,7 +106,7 @@ test(
     expect(created.output).toContain("cd demo");
 
     const project = join(host, "demo");
-    // The documented layout, from the tarball's `templates/`.
+    // The layout from the tarball's `templates/`.
     expect((await readdir(project)).sort()).toEqual([
       ".claude",
       ".gitignore",
@@ -222,7 +222,7 @@ test(
       }),
     ]);
 
-    // The rest of the template README's loop: the outcome is reported, here by
+    // The rest of the loop: the outcome is reported, here by
     // the test standing in for the agent, and the workflow instance waiting on
     // it finishes.
     const reported = await runProcess(
@@ -253,8 +253,8 @@ test(
     const scheduled = await (await get(`${api}/api/workflows`)).json();
     expect(scheduled.definitions).toContainEqual({
       name: "tick",
-      trigger: { kind: "cron", expression: "* * * * *", nextAt: expect.any(Number) },
-      concurrency: { limit: 1 },
+      triggers: [{ kind: "cron", expression: "* * * * *", nextAt: expect.any(Number) }],
+      concurrency: { limit: 1, onOverlap: "queue" },
     });
 
     // Scaffolding again, over a project that is now anything but empty.

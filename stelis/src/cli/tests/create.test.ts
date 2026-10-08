@@ -20,7 +20,6 @@ afterEach(async () => {
   await rm(cwd, { recursive: true, force: true });
 });
 
-// The layout the README and the docs promise.
 const LAYOUT = [
   "config.ts",
   "docker-compose.yml",

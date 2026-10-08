@@ -23,8 +23,8 @@ test("messages in both directions land in the open chat, oldest first", () => {
 
   const state = fold([
     opened(log, "c-1"),
-    log(ChatMessageReceived.create({ chatId: "c-1", bot, messageId: "m-1", content: "hi" })),
-    log(ChatMessageSent.create({ chatId: "c-1", bot, messageId: "m-2", content: "hello" })),
+    log(ChatMessageReceived.create({ chatId: "c-1", bot: BOT, messageId: "m-1", content: "hi" })),
+    log(ChatMessageSent.create({ chatId: "c-1", bot: BOT, messageId: "m-2", content: "hello" })),
   ]);
 
   expect(state.chatId).toBe("c-1");
@@ -39,10 +39,10 @@ test("a newer chat replaces the older one; other bots' chats are ignored", () =>
 
   const state = fold([
     opened(log, "c-1"),
-    log(ChatMessageReceived.create({ chatId: "c-1", bot, messageId: "m-1", content: "old" })),
+    log(ChatMessageReceived.create({ chatId: "c-1", bot: BOT, messageId: "m-1", content: "old" })),
     opened(log, "c-2"),
     opened(log, "c-3", "someone-else"),
-    log(ChatMessageReceived.create({ chatId: "c-1", bot, messageId: "m-2", content: "late" })),
+    log(ChatMessageReceived.create({ chatId: "c-1", bot: BOT, messageId: "m-2", content: "late" })),
   ]);
 
   expect(state.chatId).toBe("c-2");
@@ -113,11 +113,45 @@ test("completion metadata survives replay without synthesizing another entry or 
   const log = testLog();
   const state = fold([
     opened(log, "c-1"),
-    log(TaskDispatched.create({ taskId: "old", taskType: BOT_SESSION_TASK_TYPE, input: { bot: BOT, chatId: "c-1" } }), { correlationId: "c-1" }),
+    log(
+      TaskDispatched.create({
+        taskId: "old",
+        taskType: BOT_SESSION_TASK_TYPE,
+        input: { bot: BOT, chatId: "c-1" },
+      }),
+      { correlationId: "c-1" },
+    ),
     log(TaskSucceeded.create({ taskId: "old", data: {} })),
-    log(TaskDispatched.create({ taskId: "new", taskType: BOT_SESSION_TASK_TYPE, input: { bot: BOT, chatId: "c-1" } }), { correlationId: "c-1" }),
-    log(ChatMessageSent.create({ bot: BOT, chatId: "c-1", messageId: "notice", content: "Session finished", notice: "session-finished" }), { taskId: "old" }),
+    log(
+      TaskDispatched.create({
+        taskId: "new",
+        taskType: BOT_SESSION_TASK_TYPE,
+        input: { bot: BOT, chatId: "c-1" },
+      }),
+      { correlationId: "c-1" },
+    ),
+    log(
+      ChatMessageSent.create({
+        bot: BOT,
+        chatId: "c-1",
+        messageId: "notice",
+        content: "Session finished",
+        notice: "session-finished",
+      }),
+      { taskId: "old" },
+    ),
   ]);
-  expect(state.entries).toEqual([expect.objectContaining({ id: "notice", from: "bot", text: "Session finished", notice: "session-finished", taskId: "old" })]);
-  expect(state.sessions).toEqual([{ taskId: "old", running: false }, { taskId: "new", running: true }]);
+  expect(state.entries).toEqual([
+    expect.objectContaining({
+      id: "notice",
+      from: "bot",
+      text: "Session finished",
+      notice: "session-finished",
+      taskId: "old",
+    }),
+  ]);
+  expect(state.sessions).toEqual([
+    { taskId: "old", running: false },
+    { taskId: "new", running: true },
+  ]);
 });

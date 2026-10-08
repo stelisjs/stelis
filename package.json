@@ -47,11 +47,9 @@
     "**/*.css"
   ],
   "files": [
-    "plugins/discord/README.md",
     "stelis/dashboard/index.html",
     "stelis/dashboard/src",
     "stelis/dist",
-    "stelis/CHANGELOG.md",
     "stelis/examples",
     "stelis/LICENSE",
     "templates",

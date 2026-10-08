@@ -40,6 +40,12 @@ function setup(secrets: SecretManager) {
   return { store, log };
 }
 
+async function readAll(log: EventLog, types: string[]): Promise<Envelope[]> {
+  const out: Envelope[] = [];
+  for await (const e of log.read({ types })) out.push(e);
+  return out;
+}
+
 // Returns the version already holding a value rather than storing it twice.
 function memorySecret() {
   const versions: string[] = [];
@@ -284,7 +290,7 @@ test("a fold resolves the references its state keeps, each secret and version fe
     { channel: "c", token: "tok-v3", keys: ["k-1"] },
   ]);
   expect(get).toHaveBeenCalledTimes(1);
-  const [raw] = await Array.fromAsync(log.read({ types: ["Connected"] }));
+  const [raw] = await readAll(log, ["Connected"]);
   expect(raw!.payload).toMatchObject({ token: { secretRef: "token", version: 3 } });
 });
 
@@ -298,7 +304,7 @@ test("a fold fails when the resolved value breaks the schema", async () => {
   value = "  ";
 
   await expect(
-    createLogFold(log)((_, e) => (e.payload as { token: unknown }).token, undefined),
+    createLogFold(log)<unknown>((_, e) => (e.payload as { token: unknown }).token, undefined),
   ).rejects.toThrow(/too_small|>=1/);
 });
 
@@ -355,7 +361,7 @@ test("a read checks only the resolved values, leaving the rest as stored", async
     ],
     { origin: "test" },
   );
-  const stored = await Array.fromAsync(log.read({ types: ["Charged", "Connected"] }));
+  const stored = await readAll(log, ["Charged", "Connected"]);
   (stored[1]!.payload as { channel?: string }).channel = undefined;
 
   const [charged, connected] = await Promise.all(stored.map((e) => log.resolveSecrets(e)));
