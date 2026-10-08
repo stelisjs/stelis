@@ -6,6 +6,7 @@ import { addRecipe, editRecipe } from "./handlers/recipes.ts";
 import { pictureIngredients } from "./handlers/ingredients.ts";
 import { workflowStatus } from "./handlers/status.ts";
 import { seedData } from "./seedData.ts";
+import { readSecret, writeSecret } from "./secrets.ts";
 import { claudeTemplate } from "./bots/claude-template.ts";
 import { changeLanguage, readCookbook, scanRecipe, updatePantry } from "./handlers/tools.ts";
 
@@ -15,6 +16,13 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events,
   seedData,
+  secretManager: {
+    // kept in .stelis/secrets.json
+    "discord.token": {
+      get: async ({ version }) => readSecret("discord.token", version),
+      set: async (value) => ({ version: await writeSecret("discord.token", value) }),
+    },
+  },
   commands,
   handlers: [
     changeLanguage,

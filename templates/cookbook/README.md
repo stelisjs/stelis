@@ -31,9 +31,12 @@ The config includes the Discord plugin through `plugins: [discord]`. To use its
 `discord.SendMessage` and `discord.FetchMessages` commands, set `DISCORD_BOT_TOKEN`
 before starting the server, and enable Message Content Intent in Discord's developer
 portal. The plugin automatically records incoming DMs and server messages as
-`discord.MessageReceived`. The cookbook starts without a token, with the listener
-disabled. Receiving an event does not automatically open a Guesteau chat; configure
-a bot trigger or handler to react to it. In a bot's **Triggers** panel, **Add from
+`discord.MessageReceived`. A token saved in **Settings > Plugins > discord** goes to
+`secretManager["discord.token"]`, which `secrets.ts` keeps in `.stelis/secrets.json`; the
+event log holds only `{ secretRef: "discord.token", version }`. The cookbook starts
+without a token, with the listener disabled. Receiving an event does not automatically
+open a Guesteau chat; configure a bot trigger or handler to react to it. In a bot's
+**Triggers** panel, **Add from
 template…** offers the plugin's channel message trigger; fill in the channel ID and the
 bot receives each human message posted there. Its companion template posts the bot's
 replies back to a channel. To let a cookbook bot call

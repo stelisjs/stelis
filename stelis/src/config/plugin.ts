@@ -1,10 +1,10 @@
-import type { ResolvedStelisConfig, StelisConfig } from "./config.js";
+import type { HostOnlyKey, ResolvedStelisConfig, StelisConfig } from "./config.js";
 import { buildEventRegistry, isEventDef, type EventDef } from "../event-store/event.js";
 import { buildCommandRegistry } from "../event-store/command.js";
 import { z } from "zod";
 import type { PluginOptionsProvider } from "./plugin-options.js";
 
-export type StelisPlugin = Omit<StelisConfig, "db" | "port" | "emitFromUi" | "uploads"> & {
+export type StelisPlugin = Omit<StelisConfig, HostOnlyKey> & {
   name: string;
   description?: string;
   icon?: string;
@@ -45,7 +45,7 @@ export function definePlugin<const Config extends StelisPlugin>(config: Config):
   return config;
 }
 
-type ResolvedPlugin = Omit<ResolvedStelisConfig, "db" | "port" | "emitFromUi" | "uploads"> & {
+type ResolvedPlugin = Omit<ResolvedStelisConfig, HostOnlyKey> & {
   name: string;
   description?: string;
   icon?: string;

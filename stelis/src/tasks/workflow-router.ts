@@ -1,4 +1,5 @@
 import { createLogFold } from "../event-store/fold.js";
+import type { SecretMemo } from "../event-store/secret-ref.js";
 // Where workflows and handlers actually run: any number of handlers per event
 // but exactly one per command, a workflow's awaited steps handed to the
 // executor, and the in-memory instance registry the dashboard reads. Every
@@ -494,10 +495,12 @@ export class WorkflowRouter {
     const lineage = this.#lineage(workflowOrigin(def.name), trigger, record.workflowId);
 
     const run = Promise.resolve()
-      .then(() => {
-        live.controller.signal.throwIfAborted();
-        return def.handler(trigger, ctx);
-      })
+      .then(() =>
+        this.#withSecrets(trigger, (resolved) => {
+          live.controller.signal.throwIfAborted();
+          return def.handler(resolved, ctx);
+        }),
+      )
       .then(
         async (returned) => {
           if (live.controller.signal.aborted) return this.#stopped(record, trigger, live);
@@ -616,10 +619,12 @@ export class WorkflowRouter {
     const metadata = this.#lineage(handlerOrigin(def.trigger.name), command);
 
     const run = (this.#queues.get(command.type) ?? Promise.resolve())
-      .then(() => {
-        live.controller.signal.throwIfAborted();
-        return def.handler(command, this.#base(metadata, live));
-      })
+      .then(() =>
+        this.#withSecrets(command, (resolved) => {
+          live.controller.signal.throwIfAborted();
+          return def.handler(resolved, this.#base(metadata, live));
+        }),
+      )
       .then(
         (returned) => {
           if (live.controller.signal.aborted) return;
@@ -644,6 +649,12 @@ export class WorkflowRouter {
     this.#running.add(run);
   }
 
+  // Synchronous without references, so a handler starts in its trigger's tick.
+  #withSecrets<R>(trigger: Envelope, run: (trigger: Envelope) => Promise<R>): Promise<R> {
+    const resolved = this.#log.resolveSecrets(trigger);
+    return resolved instanceof Promise ? resolved.then(run) : run(resolved);
+  }
+
   // How a thrown handler answers a command: a refusal if nothing landed, a
   // failure otherwise. An event trigger has no sender to answer.
   async #conclude(origin: string, trigger: Envelope, live: Live, why: string): Promise<void> {
@@ -666,9 +677,14 @@ export class WorkflowRouter {
         const [envelope] = await this.#log.append(command, metadata);
         live.appended = true;
         if (!options?.await) return envelope!;
-        return this.handles(command.type)
-          ? this.awaitCommand(envelope!, live.controller.signal)
-          : { command: envelope!, status: "pending", caused: [] };
+        if (!this.handles(command.type))
+          return { command: envelope!, status: "pending", caused: [] };
+        const outcome = await this.awaitCommand(envelope!, live.controller.signal);
+        const memo: SecretMemo = new Map();
+        const caused = await Promise.all(
+          outcome.caused.map((e) => this.#log.resolveSecrets(e, memo)),
+        );
+        return { ...outcome, caused };
       }) as WorkflowSend,
       tasks: bindTasks(this.#tasks, metadata, () => {
         live.appended = true;

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { z } from "zod";
 import { definePlugin } from "../plugin.js";
 import { PluginSettings } from "../plugin-settings.js";
@@ -7,12 +7,17 @@ import { EventLog } from "../../event-store/event-log.js";
 import { buildEventRegistry, event } from "../../event-store/event.js";
 import { command } from "../../event-store/command.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
+import type { SecretManager } from "../../event-store/secret-ref.js";
+import { secret } from "../../event-store/secret.js";
 
-function fixture() {
+function fixture(
+  secrets?: SecretManager,
+  token = z.string().trim().min(1).meta({ writeOnly: true, title: "Bot token" }),
+) {
   const SettingsChanged = event(
     "demo.SettingsChanged",
     z.object({
-      token: z.string().trim().min(1).meta({ writeOnly: true, title: "Bot token" }),
+      token,
       count: z.number().int().min(1).default(3),
       enabled: z.boolean().default(true),
       mode: z.enum(["one", "two"]).default("one"),
@@ -35,7 +40,7 @@ function fixture() {
     "config.ts",
   );
   const store = new MemoryStore();
-  const log = new EventLog({ store, registry: loaded.events });
+  const log = new EventLog({ store, registry: loaded.events, secrets });
   return {
     SettingsChanged,
     plugins: loaded.config.plugins,
@@ -202,4 +207,55 @@ test("requires a registered plugin event with an object schema", () => {
   expect(() => definePlugin({ name: "demo", events: { foreign }, userSettings: foreign })).toThrow(
     'must use the "demo." namespace',
   );
+});
+
+test("keeps a stored secret reference when the secret field is left blank", async () => {
+  const { store, log, settings } = fixture(
+    { "demo.token": { get: async () => "resolved" } },
+    secret("demo.token").trim().min(1),
+  );
+  const ref = { secretRef: "demo.token", version: 2 };
+  await log.append(
+    { type: "demo.SettingsChanged", payload: { token: ref } },
+    { origin: "seedData" },
+  );
+
+  expect(await settings.get("demo")).toMatchObject({ values: {}, savedSecrets: ["token"] });
+  await settings.save("demo", { values: { count: 7 } });
+
+  expect(store.committed.at(-1)!.payload).toEqual({
+    token: ref,
+    count: 7,
+    enabled: true,
+    mode: "one",
+  });
+});
+
+test("refuses a saved setting naming a stored secret", async () => {
+  const { store, settings } = fixture(
+    { "demo.token": { get: async () => "older" } },
+    secret("demo.token").trim().min(1),
+  );
+
+  await expect(
+    settings.save("demo", { values: { token: { secretRef: "demo.token", version: 1 } } }),
+  ).rejects.toMatchObject({ status: 400, code: "secret_ref_refused" });
+  expect(store.committed).toEqual([]);
+});
+
+test("stores a secret field through the host's setter and logs only the reference", async () => {
+  const set = vi.fn(async () => ({ version: 4 }));
+  const { store, settings } = fixture(
+    { "demo.token": { get: async () => "unused", set } },
+    secret("demo.token").trim().min(1),
+  );
+
+  await settings.save("demo", { values: { token: " typed-secret " } });
+
+  expect(set).toHaveBeenCalledWith("typed-secret");
+  expect(store.committed.at(-1)!.payload).toMatchObject({
+    token: { secretRef: "demo.token", version: 4 },
+  });
+  expect(JSON.stringify(store.committed)).not.toContain("typed-secret");
+  expect(await settings.get("demo")).toMatchObject({ savedSecrets: ["token"] });
 });

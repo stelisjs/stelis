@@ -14,6 +14,7 @@ export type {
   EventRegistry,
 } from "./event-store/event.js";
 export { command, buildCommandRegistry } from "./event-store/command.js";
+export { secret } from "./event-store/secret.js";
 export type {
   CommandDef,
   CommandOutcome,
@@ -76,6 +77,7 @@ export type {
   WarningHook,
 } from "./tasks/task-board.js";
 export { EventLog } from "./event-store/event-log.js";
+export type { Secret, SecretManager, SecretRef } from "./event-store/secret-ref.js";
 export type {
   EventLogStore,
   EventLogOptions,

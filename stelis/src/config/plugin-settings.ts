@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { pluginTree, type StelisPlugin } from "./plugin.js";
 import type { EventLog } from "../event-store/event-log.js";
+import { namesStoredSecret } from "../event-store/secret-ref.js";
 import { HttpError } from "../tasks/errors.js";
 import { inspectInputSchema, type JsonSchema } from "../tasks/schema-inspection.js";
 
@@ -64,6 +65,13 @@ export class PluginSettings {
     if (!input.success)
       throw new HttpError(400, "invalid_plugin_settings", "Expected { values: { ... } }.");
     const properties = (this.schemas.get(name)?.properties ?? {}) as Record<string, JsonSchema>;
+    if (namesStoredSecret(plugin.userSettings.schema, input.data.values)) {
+      throw new HttpError(
+        400,
+        "secret_ref_refused",
+        "A secret setting takes the value itself, or blank to keep the saved one.",
+      );
+    }
     const previous = await this.log.readLast(plugin.userSettings.name);
     const retainedSecrets = Object.fromEntries(
       Object.entries((previous?.payload ?? {}) as Record<string, unknown>).filter(
@@ -71,7 +79,7 @@ export class PluginSettings {
       ),
     );
     const values = { ...retainedSecrets, ...input.data.values };
-    const parsed = plugin.userSettings.schema.safeParse(values);
+    const parsed = await this.log.parsePayload(plugin.userSettings.schema, values);
     if (!parsed.success) {
       throw new HttpError(
         400,

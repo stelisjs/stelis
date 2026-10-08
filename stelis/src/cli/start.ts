@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { AttachmentStore } from "../bots/attachment-store.js";
 import { assertSingleStelisCopy, loadConfig, ConfigError } from "../config/config.js";
 import { EventLog } from "../event-store/event-log.js";
+import { unmanagedSecrets } from "../event-store/secret-ref.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
 import { buildCommandRegistry, type CommandRegistry } from "../event-store/command.js";
@@ -109,9 +110,21 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
         store,
         events,
         seedData: config.seedData,
+        secrets: config.secretManager,
       });
     }
-    const log = new EventLog({ store, registry: events, commands });
+    const log = new EventLog({
+      store,
+      registry: events,
+      commands,
+      secrets: config.secretManager,
+    });
+    const schemas = [...events.values(), ...commands.values()].map((def) => def.schema);
+    for (const key of unmanagedSecrets(schemas, config.secretManager)) {
+      warn(
+        `Secret "${key}" is not in \`secretManager\`; a value written to its fields is refused.`,
+      );
+    }
     const pluginSettings = new PluginSettings(config.plugins, log);
 
     const taskBoard = new TaskBoard({ log, warn });

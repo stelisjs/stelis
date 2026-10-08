@@ -10,6 +10,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { EventLog } from "../event-store/event-log.js";
+import { namesStoredSecret } from "../event-store/secret-ref.js";
 import type { TaskLogSummary, TaskLogQuery, TaskLogPage } from "../logs/task-log-store.js";
 import type { ReopenRefusal, SessionHealth } from "../runs/terminal.js";
 import {
@@ -392,6 +393,14 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
         `${Noun} type "${type}"${where} is not in the registry.`,
       );
     }
+    // A caller may store a secret, but reading one back is for handlers alone.
+    if (namesStoredSecret(def.schema, payload)) {
+      throw new HttpError(
+        400,
+        "secret_ref_refused",
+        `${Noun} "${type}"${where} names a stored secret. Over HTTP a secret field takes the value itself.`,
+      );
+    }
     const validated = def.schema.safeParse(payload);
     if (!validated.success) {
       throw new HttpError(
@@ -434,6 +443,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     const [envelope] = await log.append(validate(parsed), {
       origin: parsed.origin ?? DEFAULT_ORIGIN,
       ...runOf(parsed),
+      external: true,
     });
     return envelope;
   }
@@ -475,7 +485,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     const [run] = runs.values();
 
     const pending = bodies.map((one, at) => validateEmit(one, at));
-    return await log.append(pending, { origin: origin ?? DEFAULT_ORIGIN, ...run });
+    return await log.append(pending, { origin: origin ?? DEFAULT_ORIGIN, ...run, external: true });
   }
 
   // History from `from` (exclusive), then live. `id:` is the global position, so

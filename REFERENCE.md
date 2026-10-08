@@ -194,7 +194,8 @@ first start.
 A plugin is a Stelis config with a `name`. Import its `config.ts` and add it to
 `plugins`. The host merges its events, commands, handlers, workflows, tasks, bots,
 dynamic bot templates, MCP tools, UIs, and seed data into the same runtime.
-The host owns `db`, `port`, and `emitFromUi`; these fields do not belong in plugin configs.
+The host owns `db`, `port`, `emitFromUi`, and `secretManager`; these fields do not belong in
+plugin configs.
 
 ```ts
 import type { StelisConfig } from "stelisjs";
@@ -300,7 +301,8 @@ Objects and other complex fields use JSON inputs. The server validates each save
 original Zod schema, including refinements. Mark secret fields with `.meta({ writeOnly: true })`
 or `.meta({ format: "password" })` to mask string inputs and omit stored values from settings
 API responses. Leave a saved secret blank to retain it in the next settings event.
-Secret metadata does not redact the stored event or generic event-log access.
+Masking does not redact the stored event or generic event-log access; a
+[`secret()`](#secret-references) field keeps its value out of the log.
 Nested plugins appear in the same settings list.
 
 Long-running listeners are workflows triggered by `Started` (imported from `stelisjs`).
@@ -352,6 +354,85 @@ function notes(state: State, e: Envelope): State {
 
 `create` is the other half, and validates before anything leaves the process:
 `emit(Tick.create({ n }))`.
+
+### Secret references
+
+`secret(key)` declares a string field whose value lives outside the log, in
+`secretManager[key]`. It is imported from `stelisjs/events` beside `event` and `command`,
+and chains like any `z.string()`:
+
+```ts
+import { command, event, secret } from "stelisjs/events";
+
+export const ConnectDiscord = command(
+  "ConnectDiscord",
+  z.object({ guildId: z.string(), token: secret("discord.token").trim().min(1) }),
+);
+
+export const SupplierAdded = event(
+  "SupplierAdded",
+  z.object({ name: z.string(), apiKey: secret("supplier.apiKey").optional() }),
+);
+```
+
+The config supplies each key's `get`, and a `set` if Stelis may store new values:
+
+```ts
+export default {
+  // ...
+  secretManager: {
+    "discord.token": {
+      get: async ({ version }) => vault.read("discord.token", version),
+      set: async (value) => ({ version: await vault.write("discord.token", value) }),
+    },
+  },
+} satisfies StelisConfig;
+```
+
+A caller writes the value itself, as for any string field:
+
+```ts
+await send(ConnectDiscord.create({ guildId: "123", token: "MTA4...xyz" }));
+```
+
+The append validates the payload, then calls `set` with the parsed string and logs
+`{ secretRef: "discord.token", version }` with the version `set` returns. Every event in a
+batch is validated before any `set` runs. `set` may return a version that already holds the
+same value, so a handler re-emitting a secret it received logs the same reference:
+
+```ts
+async function writeSecret(name: string, value: string) {
+  const versions = await vault.versions(name);
+  const existing = versions.indexOf(value);
+  return existing === -1 ? vault.append(name, value) : existing + 1;
+}
+```
+
+Handlers and workflows read the string `get` returns; for a reference without a `version`,
+`get` decides which. Each read checks the string against the secret field's own schema, so a
+`get` that throws, or returns a string that field refuses, fails that read. The rest of the
+payload is read as stored. The HTTP API, the live stream and UIs see the reference.
+
+A `fold` reducer sees the reference too, as a UI's `useProjection` does. `fold` then replaces
+each reference the returned state still holds, in arrays, plain objects and maps, with its
+value checked by the field's schema. A reference the state dropped is never fetched, so
+reading the latest token calls `get` once however many versions the log holds:
+
+```ts
+const token = await fold((latest, e) => (SettingsChanged.is(e) ? e.payload.token : latest), "");
+```
+
+In-process code may also append the reference itself, `{ secretRef: key, version? }`, in a
+field declared with that key; the append validates the value it resolves to. A payload from
+the HTTP API, an MCP tool call, a saved trigger's dispatch or the plugin settings form takes
+only the value: one naming a stored reference is refused. An object shaped like a reference
+anywhere else is ordinary data.
+
+`secret()` fields may sit in objects, arrays, records, and optional, nullable or default
+fields. One inside a union, a pipe, a tuple or a recursive schema fails config loading.
+A value is never stored in the log: an append that writes one to a key with no `set` in
+`secretManager` is refused, and `stelis start` warns about each key with no entry. A
+`secret()` field is `writeOnly`, so a settings form masks it.
 
 ### The command registry
 

@@ -34,6 +34,8 @@ import {
 } from "../bots/dynamic-bot.js";
 import { validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
 import { reason } from "../client/http.js";
+import type { SecretManager } from "../event-store/secret-ref.js";
+import { secretFields } from "../event-store/secret.js";
 import type { PluginOptionsProvider } from "./plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
 import { unknownTriggerType } from "../triggers/trigger-dispatcher.js";
@@ -76,6 +78,8 @@ export interface StelisConfig {
   // `false` makes `POST /api/events` refuse a browser, so a UI writes through
   // `send` alone. Defaults to `true`.
   emitFromUi?: boolean;
+  // Stores and resolves the values of `secret(key)` fields, by key.
+  secretManager?: SecretManager;
 }
 
 // An `StelisConfig` with every default filled in.
@@ -146,10 +150,34 @@ const configSchema = z.object({
     )
     .default([]),
   emitFromUi: z.boolean().default(true),
+  secretManager: z
+    .record(
+      z.string(),
+      z.custom<SecretManager[string]>(
+        (value) => {
+          const secret = value as Partial<SecretManager[string]> | null;
+          return (
+            typeof secret?.get === "function" &&
+            (secret.set === undefined || typeof secret.set === "function")
+          );
+        },
+        { error: 'each entry in "secretManager" needs a `get` function, and `set` if given.' },
+      ),
+    )
+    .default({}),
 });
 
+const HOST_ONLY = {
+  db: true,
+  port: true,
+  emitFromUi: true,
+  uploads: true,
+  secretManager: true,
+} as const;
+export type HostOnlyKey = keyof typeof HOST_ONLY;
+
 const pluginSchema = configSchema
-  .omit({ db: true, port: true, emitFromUi: true, uploads: true })
+  .omit(HOST_ONLY)
   .extend({
     name: z.string(),
     description: z.string().optional(),
@@ -220,6 +248,16 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   const commands: CommandRegistry = inSection("commands", configPath, () =>
     buildCommandRegistry(resolved.commands),
   );
+  for (const def of [...events.values(), ...commands.values()]) {
+    try {
+      secretFields(def.schema);
+    } catch (cause) {
+      throw new ConfigError(
+        `${def.kind === "event" ? "Event" : "Command"} "${def.name}" in config at "${configPath}": ${(cause as Error).message}`,
+        { cause },
+      );
+    }
+  }
   for (const name of commands.keys()) {
     if (events.has(name)) {
       throw new ConfigError(

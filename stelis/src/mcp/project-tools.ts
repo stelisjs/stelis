@@ -62,7 +62,7 @@ export async function runProjectTool(
   if (!parsed.success) throw new ToolInputError(tool.name, parsed.issues);
   const [command] = await log.append(
     { kind: "command", type: toolCommand(tool).name, payload: input },
-    metadata,
+    { ...metadata, external: true },
   );
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25_000);

@@ -23,8 +23,10 @@ restarting Stelis. Changes during cleanup use only the latest settings. Enable *
 in the Discord developer portal.
 
 The token is masked in the form and omitted from settings API responses. Leave the field
-blank when editing to retain the saved token in the next settings event. The token is part
-of the stored `discord.SettingsChanged` payload and is accessible through the event log.
+blank when editing to retain the saved token in the next settings event. The token field is
+[`secret("discord.token")`](../../REFERENCE.md#secret-references): the token is stored
+through the host's `secretManager["discord.token"]` and the `discord.SettingsChanged` event
+holds a reference. Without an entry that has a `set`, saving a token is refused.
 A saved token takes precedence over `createDiscordPlugin({ token })` and the
 `DISCORD_BOT_TOKEN` environment variable. Without a settings event, those sources remain
 available.

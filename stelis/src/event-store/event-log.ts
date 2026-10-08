@@ -20,6 +20,18 @@ import type {
   StoredEventRow,
 } from "./event-store.js";
 import { reason } from "../client/http.js";
+import {
+  holdsSecret,
+  parseWithSecrets,
+  resolveHeldSecrets,
+  resolveSecrets,
+  storedSecrets,
+  storeSecrets,
+  type SecretManager,
+  type SecretMemo,
+} from "./secret-ref.js";
+import type { LocatedSecret } from "./secret.js";
+import type { z } from "zod";
 
 // The subset of EventStore that EventLog depends on. Typing against this rather
 // than the concrete class lets callers (and tests) supply any conforming store.
@@ -33,6 +45,7 @@ export interface EventLogOptions {
   store: EventLogStore;
   registry: EventRegistry;
   commands?: CommandRegistry;
+  secrets?: SecretManager;
 }
 
 export interface AppendOptions {
@@ -46,6 +59,8 @@ export interface AppendOptions {
   // Optimistic concurrency check against the stream's current version;
   // defaults to "any" (no check). Only meaningful with a `streamId`.
   expectedVersion?: ExpectedVersion;
+  // For payloads from HTTP, MCP or a saved trigger: one naming a stored secret is refused.
+  external?: boolean;
 }
 
 export interface LogReadOptions {
@@ -108,6 +123,7 @@ export class EventLog {
   readonly #store: EventLogStore;
   readonly #registry: EventRegistry;
   readonly #commands: CommandRegistry;
+  readonly #secrets: SecretManager;
   readonly #subscribers = new Set<Subscriber>();
 
   // Tail of the append queue: the most recently enqueued append (see
@@ -119,6 +135,7 @@ export class EventLog {
     this.#store = options.store;
     this.#registry = options.registry;
     this.#commands = options.commands ?? new Map();
+    this.#secrets = options.secrets ?? {};
   }
 
   // Number of live subscribers currently attached (readThenLive counts as one
@@ -148,37 +165,63 @@ export class EventLog {
     return kind === "command" ? this.#commands.get(type) : this.#registry.get(type);
   }
 
-  // Queues the append behind any in-flight one so that stamping, commit and
-  // fan-out for concurrent calls never interleave.
+  // Secret manager calls run before queueing, so they hold up only their own
+  // append; an append without them queues in call order.
   async append(pending: Pending | Pending[], opts: AppendOptions): Promise<Envelope[]> {
-    return this.#enqueue(() => this.#appendSerialized(pending, opts));
+    const events = Array.isArray(pending) ? pending : [pending];
+    const payloads = this.#preparePayloads(events, opts.external ?? false);
+    return payloads instanceof Promise
+      ? payloads.then((ready) => this.#enqueue(() => this.#appendSerialized(events, ready, opts)))
+      : this.#enqueue(() => this.#appendSerialized(events, payloads, opts));
+  }
+
+  #preparePayloads(events: Pending[], external: boolean): unknown[] | Promise<unknown[]> {
+    const schemas = events.map(({ kind = "event", type, payload }, i) => {
+      const def = this.definition(kind, type);
+      if (!def) throw new Error(`Unknown ${kind} type: "${type}".`);
+      if (external && storedSecrets(def.schema, payload).length > 0) {
+        throw new Error(
+          `${kind === "command" ? "Command" : "Event"} "${type}" at index ${i} names a stored secret. ` +
+            `From outside the project's code a secret field takes the value itself.`,
+        );
+      }
+      return def.schema;
+    });
+    const valid = (i: number, parsed: z.ZodSafeParseResult<unknown>) => {
+      if (parsed.success) return parsed.data;
+      const { kind = "event", type } = events[i]!;
+      throw new Error(
+        `Invalid payload for ${kind} "${type}" at index ${i}: ${reason(parsed.error)}`,
+      );
+    };
+    if (!events.some((e, i) => holdsSecret(schemas[i]!, e.payload))) {
+      return events.map((e, i) => valid(i, schemas[i]!.safeParse(e.payload)));
+    }
+    return (async () => {
+      const parsed: unknown[] = [];
+      for (const [i, e] of events.entries())
+        parsed.push(valid(i, await this.parsePayload(schemas[i]!, e.payload)));
+      // Every payload in the batch is valid before any secret is stored.
+      const stored: unknown[] = [];
+      for (const [i, payload] of parsed.entries())
+        stored.push(await storeSecrets(schemas[i]!, payload, this.#secrets));
+      return stored;
+    })();
   }
 
   // Stamps an envelope on each event, persists the batch atomically, then fans
   // out the committed events to live subscribers in position order.
-  async #appendSerialized(pending: Pending | Pending[], opts: AppendOptions): Promise<Envelope[]> {
-    const events = Array.isArray(pending) ? pending : [pending];
+  async #appendSerialized(
+    events: Pending[],
+    payloads: unknown[],
+    opts: AppendOptions,
+  ): Promise<Envelope[]> {
     if (events.length === 0) return [];
 
     const streamId = opts.streamId ?? DEFAULT_STREAM;
     const now = new Date();
     const envelopes: Envelope[] = [];
-    for (let i = 0; i < events.length; i++) {
-      const pendingEvent = events[i]!;
-      const kind: EventKind = pendingEvent.kind ?? "event";
-      const def = this.definition(kind, pendingEvent.type);
-      if (!def) {
-        throw new Error(`Unknown ${kind} type: "${pendingEvent.type}".`);
-      }
-      let payload: unknown;
-      try {
-        payload = def.schema.parse(pendingEvent.payload);
-      } catch (err) {
-        throw new Error(
-          `Invalid payload for ${kind} "${pendingEvent.type}" at index ${i}: ${reason(err)}`,
-        );
-      }
-
+    for (const [i, pendingEvent] of events.entries()) {
       const id = uuidv7();
       const first = i === 0;
       // Within a batch each event is caused by the one before it, and the whole
@@ -188,9 +231,9 @@ export class EventLog {
 
       envelopes.push({
         id,
-        kind,
+        kind: pendingEvent.kind ?? "event",
         type: pendingEvent.type,
-        payload,
+        payload: payloads[i],
         causationId,
         correlationId,
         workflowId: opts.workflowId,
@@ -250,6 +293,29 @@ export class EventLog {
     return () => {
       this.#subscribers.delete(handler);
     };
+  }
+
+  parsePayload(schema: z.ZodType, payload: unknown): Promise<z.ZodSafeParseResult<unknown>> {
+    return parseWithSecrets(schema, payload, this.#secrets);
+  }
+
+  // Never for an event bound for the API or a UI: the result carries the secrets.
+  resolveSecrets(envelope: Envelope, memo?: SecretMemo): Envelope | Promise<Envelope> {
+    const def = this.definition(envelope.kind, envelope.type);
+    if (def === undefined) return envelope;
+    const resolved = resolveSecrets(def.schema, envelope.payload, this.#secrets, memo);
+    return resolved instanceof Promise
+      ? resolved.then((payload) => ({ ...envelope, payload }))
+      : envelope;
+  }
+
+  storedSecrets(envelope: Envelope): LocatedSecret[] {
+    const def = this.definition(envelope.kind, envelope.type);
+    return def === undefined ? [] : storedSecrets(def.schema, envelope.payload);
+  }
+
+  resolveHeldSecrets<T>(state: T, refs: ReadonlyMap<object, z.ZodType>): Promise<T> {
+    return resolveHeldSecrets(state, refs, this.#secrets);
   }
 
   async readLast(type: string): Promise<Envelope | undefined> {

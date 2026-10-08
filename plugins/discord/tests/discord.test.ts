@@ -12,7 +12,9 @@ import {
 } from "stelisjs";
 import { z } from "zod";
 import { resolveConfig } from "../../../stelis/src/config/config.js";
+import { createLogFold } from "../../../stelis/src/event-store/fold.js";
 import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
+import { memoryTokens } from "./helpers.js";
 import {
   createDiscordPlugin,
   SendMessage,
@@ -77,13 +79,10 @@ describe("Discord plugin", () => {
     const log = new EventLog({
       store: new MemoryStore(),
       registry: buildEventRegistry(plugin.events),
+      secrets: memoryTokens(),
     });
     const settings = new PluginSettings([plugin], log);
-    context.fold = async (reducer, initial) => {
-      let state = initial;
-      for await (const event of log.read()) state = reducer(state, event);
-      return state;
-    };
+    context.fold = createLogFold(log);
     fetch.mockImplementation(async () => Response.json(message("100", true)));
     const send = (current = plugin) =>
       current.handlers[0].handler(
@@ -101,6 +100,36 @@ describe("Discord plugin", () => {
       { Authorization: "Bot replacement" },
     ]);
     expect(JSON.stringify(events)).not.toMatch(/saved-token|replacement/);
+  });
+
+  test("a settings event holding a secret reference authenticates with the resolved token", async () => {
+    const { fetch, log: envelope, context } = setup();
+    const plugin = createDiscordPlugin();
+    const store = new MemoryStore();
+    const log = new EventLog({
+      store,
+      registry: buildEventRegistry(plugin.events),
+      secrets: { "discord.token": { get: async ({ version }) => ` managed-token-${version} ` } },
+    });
+    await log.append(
+      {
+        type: "discord.SettingsChanged",
+        payload: { token: { secretRef: "discord.token", version: 2 } },
+      },
+      { origin: "seedData" },
+    );
+    context.fold = createLogFold(log);
+    fetch.mockImplementation(async () => Response.json(message("100", true)));
+
+    await plugin.handlers[0].handler(
+      envelope(SendMessage.create({ channelId: "42", content: "hello" })),
+      context,
+    );
+
+    expect(fetch.mock.calls[0]![1]?.headers).toMatchObject({
+      Authorization: "Bot managed-token-2",
+    });
+    expect(JSON.stringify(store.committed)).not.toContain("managed-token");
   });
 
   test("offers channel message and reply trigger templates that load against its own definitions", () => {

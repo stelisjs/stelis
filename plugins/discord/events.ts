@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { event } from "stelisjs/events";
+import { event, secret } from "stelisjs/events";
 import { messagePayload, receivedPayload, snowflake } from "./schemas.js";
 
 export const MessageReceived = event("discord.MessageReceived", receivedPayload);
@@ -27,8 +27,7 @@ export const MessageSent = event("discord.MessageSent", messagePayload);
 export const SettingsChanged = event(
   "discord.SettingsChanged",
   z.object({
-    token: z
-      .string()
+    token: secret("discord.token")
       .trim()
       .min(1)
       .meta({
@@ -43,8 +42,6 @@ export const SettingsChanged = event(
           "",
           "Discord only reveals the token once. Resetting it invalidates the previous token, so update any other services using it too.",
         ].join("\n"),
-        writeOnly: true,
-        format: "password",
       }),
   }),
 );

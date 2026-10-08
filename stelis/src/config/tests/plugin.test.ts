@@ -237,8 +237,20 @@ describe("plugins", () => {
     { name: "demo", events: {}, db: "ignored" },
     { name: "demo", events: {}, port: 42 },
     { name: "demo", events: {}, emitFromUi: true },
+    { name: "demo", events: {}, secretManager: {} },
   ])("rejects malformed plugin %j", (input) => {
     expect(() => resolve([input as StelisPlugin])).toThrow(ConfigError);
+  });
+
+  test("secretManager entries need a get, and a set only if given", () => {
+    const token = { get: async () => "secret" };
+    expect(resolve([], { secretManager: { token } }).config.secretManager).toEqual({ token });
+    expect(resolve([]).config.secretManager).toEqual({});
+    for (const entry of [async () => "secret", { ...token, set: "no" }]) {
+      expect(() => resolve([], { secretManager: { token: entry } })).toThrow(
+        /secretManager\.token: each entry in "secretManager" needs a `get` function/,
+      );
+    }
   });
 
   test("rejects duplicate names instead of overwriting host definitions", () => {

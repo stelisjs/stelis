@@ -20,9 +20,10 @@ import {
 } from "stelisjs";
 import { testLog } from "stelisjs/testing";
 import { PluginSettings } from "../../../stelis/src/config/plugin-settings.js";
+import { createLogFold } from "../../../stelis/src/event-store/fold.js";
 import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
 import { createDiscordPlugin, FetchMessages, MessageReceived } from "../config.js";
-import { remote } from "./helpers.js";
+import { memoryTokens, remote } from "./helpers.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -100,11 +101,13 @@ async function system(
   plugin = createDiscordPlugin({ token: "test-token" }),
   store = new MemoryStore(),
   attachments?: AttachmentStore,
+  secrets = memoryTokens(),
 ) {
   const log = new EventLog({
     store,
     registry: buildEventRegistry({ ...stelisEvents, ...plugin.events }),
     commands: buildCommandRegistry(plugin.commands),
+    secrets,
   });
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const router = new WorkflowRouter({
@@ -120,11 +123,7 @@ async function system(
   await log.append(Started.create({}), { origin: "stelis" });
   const received = () => Array.fromAsync(log.read({ types: [MessageReceived.name] }));
   const context: WorkflowContext = {
-    fold: async (reducer, initial) => {
-      let state = initial;
-      for await (const event of log.read()) state = reducer(state, event);
-      return state;
-    },
+    fold: createLogFold(log),
     emit: async (pending) => (await log.append(pending, { origin: "test" }))[0]!,
     send: (async (pending: PendingCommand, options?: { await?: boolean }) => {
       const [command] = await log.append(pending, { origin: "test" });
@@ -142,11 +141,12 @@ test("starts the message listener using the latest stored settings event", async
   const connection = await messageServer();
   const plugin = createDiscordPlugin({ token: "option-token" });
   const store = new MemoryStore();
-  const log = new EventLog({ store, registry: buildEventRegistry(plugin.events) });
+  const secrets = memoryTokens();
+  const log = new EventLog({ store, registry: buildEventRegistry(plugin.events), secrets });
   const settings = new PluginSettings([plugin], log);
   await settings.save("discord", { values: { token: "old-token" } });
   await settings.save("discord", { values: { token: "stored-token" } });
-  await system(createDiscordPlugin({ token: "option-token" }), store);
+  await system(createDiscordPlugin({ token: "option-token" }), store, undefined, secrets);
   await connection.ready();
   expect(connection.packets.find((packet) => packet.op === 2)?.d.token).toBe("stored-token");
 });
