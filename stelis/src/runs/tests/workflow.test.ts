@@ -12,9 +12,9 @@ import {
   WorkflowCancelled,
   WorkflowSucceeded,
 } from "../../stelisEvents.js";
-import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
-import { TaskBoard } from "../task-board.js";
-import { TaskService } from "../task-service.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
+import { RunBoard } from "../run-board.js";
+import { RunService } from "../run-service.js";
 import { CompletionValidationError } from "../errors.js";
 import {
   defineHandler,
@@ -58,8 +58,8 @@ test("execute infers the result type from the shape, or the exit code without on
     plan: execute({ command: "x", result: { planMarkdown: z.string() } }),
     exit: execute({ command: "x" }),
     async: execute({
-      command: async ({ taskId }) => `run ${taskId}`,
-      reopen: async ({ taskId }) => `resume ${taskId}`,
+      command: async ({ runId }) => `run ${runId}`,
+      reopen: async ({ runId }) => `resume ${runId}`,
     }),
   });
   expectTypeOf<ReturnType<typeof calls>["plan"]>().toEqualTypeOf<
@@ -106,49 +106,49 @@ class ScriptedExecutor implements StepExecutor {
   constructor(
     private readonly deps: {
       log: EventLog;
-      service: TaskService;
+      service: RunService;
       schemas: Map<string, z.ZodObject>;
     },
   ) {}
 
   async run(step: StepRun, options: StepRunOptions = {}) {
-    const taskId = `step-${++this.#counter}`;
+    const runId = `step-${++this.#counter}`;
     this.steps.push(step);
-    if (step.result !== undefined) this.deps.schemas.set(taskId, step.result);
+    if (step.result !== undefined) this.deps.schemas.set(runId, step.result);
     try {
-      const command = typeof step.command === "function" ? step.command({ taskId }) : step.command;
+      const command = typeof step.command === "function" ? step.command({ runId }) : step.command;
       this.commands.push(command);
       await this.deps.log.append(
         RunStarted.create({
-          taskId,
-          taskType: WORKFLOW_STEP_TASK_TYPE,
+          runId,
+          runType: WORKFLOW_STEP_RUN_TYPE,
           input: { workflow: step.workflow, command, cwd: step.cwd },
         }),
         {
           origin: step.lineage.origin,
-          taskId,
+          runId,
           causationId: step.lineage.causationId,
           correlationId: step.lineage.correlationId,
           workflowId: step.lineage.workflowId,
         },
       );
-      options.onStarted?.(taskId);
-      const outcome = await this.deps.service.waitForOutcome(taskId, {
+      options.onStarted?.(runId);
+      const outcome = await this.deps.service.waitForOutcome(runId, {
         signal: options.signal,
       });
       if (outcome.status === "timeout") throw new Error("waitForOutcome timed out");
-      return { taskId, outcome };
+      return { runId, outcome };
     } finally {
-      this.deps.schemas.delete(taskId);
+      this.deps.schemas.delete(runId);
     }
   }
 }
 
 describe("WorkflowRouter", () => {
   let log: EventLog;
-  let board: TaskBoard;
+  let board: RunBoard;
   let schemas: Map<string, z.ZodObject>;
-  let service: TaskService;
+  let service: RunService;
   let executor: ScriptedExecutor;
   let router: WorkflowRouter;
   let warn: ReturnType<typeof vi.fn>;
@@ -184,21 +184,21 @@ describe("WorkflowRouter", () => {
   }
 
   // Folded onto the board before the service can complete it.
-  async function completeStep(taskId: string, data: Record<string, unknown>): Promise<void> {
-    await until(() => board.get(taskId) !== undefined, `task ${taskId} on the board`);
-    await service.succeed(taskId, data);
+  async function completeStep(runId: string, data: Record<string, unknown>): Promise<void> {
+    await until(() => board.get(runId) !== undefined, `run ${runId} on the board`);
+    await service.succeed(runId, data);
   }
 
   beforeEach(async () => {
     warn = vi.fn();
     log = new EventLog({ store: new MemoryStore(), registry, commands });
-    board = new TaskBoard({ log });
+    board = new RunBoard({ log });
     await board.start();
     schemas = new Map();
-    service = new TaskService({
+    service = new RunService({
       log,
-      taskBoard: board,
-      successSchemaOf: (taskId) => schemas.get(taskId),
+      runBoard: board,
+      successSchemaOf: (runId) => schemas.get(runId),
     });
     executor = new ScriptedExecutor({ log, service, schemas });
   });
@@ -215,7 +215,7 @@ describe("WorkflowRouter", () => {
       trigger: IssueAssigned,
       handler: async (issue, { execute }) => {
         const plan = await execute({
-          command: ({ taskId }) => `plan ${taskId} ${issue.payload.url}`,
+          command: ({ runId }) => `plan ${runId} ${issue.payload.url}`,
           result: { planMarkdown: z.string() },
         });
         seen.push(plan.planMarkdown);
@@ -233,7 +233,7 @@ describe("WorkflowRouter", () => {
     expect(executor.commands).toEqual(["plan step-1 https://issues/1", "implement the plan"]);
     expect(seen).toEqual(["the plan"]);
     expect(recorded(instance.workflowId).stepsCompleted).toBe(2);
-    expect(recorded(instance.workflowId).currentStepTaskId).toBeUndefined();
+    expect(recorded(instance.workflowId).currentStepRunId).toBeUndefined();
   });
 
   test("a spec's `cwd` and `reopen` reach the executor's step run", async () => {
@@ -373,7 +373,7 @@ describe("WorkflowRouter", () => {
     await until(() => recorded(instance.workflowId).status === "failed", "the workflow to fail");
 
     expect(caught).toBeInstanceOf(WorkflowStepFailure);
-    expect((caught as WorkflowStepFailure).taskId).toBe("step-1");
+    expect((caught as WorkflowStepFailure).runId).toBe("step-1");
     expect((caught as WorkflowStepFailure).data).toEqual({ exitCode: 2 });
     expect(recorded(instance.workflowId).error).toContain("step-1");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("issueFlow"));
@@ -1522,19 +1522,19 @@ describe("WorkflowRouter", () => {
       });
       await log.append(
         RunStarted.create({
-          taskId: "t-old",
-          taskType: WORKFLOW_STEP_TASK_TYPE,
+          runId: "t-old",
+          runType: WORKFLOW_STEP_RUN_TYPE,
           input: { workflow: "issueFlow", command: "plan" },
         }),
         {
           origin: "workflow:issueFlow",
-          taskId: "t-old",
+          runId: "t-old",
           workflowId: OLD_WORKFLOW_ID,
           causationId: triggerEvent!.id,
           correlationId: triggerEvent!.correlationId,
         },
       );
-      await until(() => board.get("t-old") !== undefined, "the seeded task to fold");
+      await until(() => board.get("t-old") !== undefined, "the seeded run to fold");
       return triggerEvent!.id;
     }
 
@@ -1564,7 +1564,7 @@ describe("WorkflowRouter", () => {
           eventId: expect.any(String),
           type: "stelis.WorkflowStepSucceeded",
           position: expect.any(Number),
-          taskId: "t-old",
+          runId: "t-old",
         },
       ]);
     });

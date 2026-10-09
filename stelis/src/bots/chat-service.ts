@@ -14,11 +14,11 @@ import {
   UnknownBot,
   UnknownChat,
   UnknownTool,
-} from "../tasks/errors.js";
-import type { TaskState } from "../tasks/task-fold.js";
-import type { WorkflowInstance } from "../tasks/workflow-router.js";
+} from "../runs/errors.js";
+import type { RunState } from "../runs/run-fold.js";
+import type { WorkflowInstance } from "../runs/workflow-router.js";
 import { ChatMessageReceived, ChatMessageSent, ChatOpened, SendBotReply } from "../stelisEvents.js";
-import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
+import { BOT_SESSION_RUN_TYPE } from "../stelisRuns.js";
 import {
   botOrigin,
   parseToolInput,
@@ -41,7 +41,7 @@ export interface ChatSessions {
   received(message: ChatMessage): void;
   nextMessage(
     chatId: string,
-    taskId: string,
+    runId: string,
     options?: NextMessageOptions,
   ): Promise<ChatMessage | undefined>;
   stopSession(chatId: string): boolean;
@@ -52,7 +52,7 @@ export interface ChatSessions {
     queuedMessageIds?: string[];
     waitingForMessage?: boolean;
   };
-  session(taskId: string): RunningSession | undefined;
+  session(runId: string): RunningSession | undefined;
   onChange(listener: () => void): () => void;
 }
 
@@ -70,7 +70,7 @@ export interface ChatServiceOptions {
   bots: readonly BotDef[];
   botRegistry?: DynamicBotRegistry;
   sessions: ChatSessions;
-  taskBoard: { get(taskId: string): TaskState | undefined };
+  runBoard: { get(runId: string): RunState | undefined };
   workflows?: ChatWorkflows;
   warn?(message: string): void;
   // How long an append gets to fold into the board before the call reports
@@ -92,7 +92,7 @@ export interface ChatSummary {
   bot: string;
   openedAt: string;
   status: ChatStatus;
-  // The running session's task id, while one runs.
+  // The running session's run id, while one runs.
   running?: string;
   /** The running bot is listening for the next user message. */
   waitingForMessage: boolean;
@@ -109,7 +109,7 @@ export interface ChatWaitOptions {
   from?: ChatMessage["from"];
   // Names the running session asking for its next message, which takes the
   // message off the chat's queue rather than merely observing it.
-  taskId?: string;
+  runId?: string;
   // The status the caller last saw; the wait also resolves when it changes.
   status?: ChatStatus;
   signal?: AbortSignal;
@@ -128,7 +128,7 @@ export class ChatService {
   readonly #board: ChatBoard;
   readonly #bots = new Map<string, BotDef>();
   readonly #sessions: ChatSessions;
-  readonly #taskBoard: ChatServiceOptions["taskBoard"];
+  readonly #runBoard: ChatServiceOptions["runBoard"];
   readonly #workflows: ChatWorkflows | undefined;
   readonly #warn: (message: string) => void;
   readonly #foldTimeoutMs: number;
@@ -142,7 +142,7 @@ export class ChatService {
     this.#log = options.log;
     this.#board = options.board;
     this.#sessions = options.sessions;
-    this.#taskBoard = options.taskBoard;
+    this.#runBoard = options.runBoard;
     this.#workflows = options.workflows;
     this.#warn = options.warn ?? (() => {});
     this.#foldTimeoutMs = options.foldTimeoutMs ?? DEFAULT_FOLD_TIMEOUT_MS;
@@ -308,15 +308,15 @@ export class ChatService {
   }
 
   // Returns once the command is saved; a handler rejection is only in the log.
-  async say(chatId: string, taskId: string, content: string): Promise<void> {
-    const lineage = this.#sessionLineage(this.#chat(chatId), taskId);
-    await this.#log.append(SendBotReply.create({ chatId, taskId, content }), lineage);
+  async say(chatId: string, runId: string, content: string): Promise<void> {
+    const lineage = this.#sessionLineage(this.#chat(chatId), runId);
+    await this.#log.append(SendBotReply.create({ chatId, runId, content }), lineage);
   }
 
   async deliverReply(
     command: Envelope<z.infer<typeof SendBotReply.schema>>,
   ): Promise<{ chatId: string; messageId: string }> {
-    const { chatId, taskId, content, notice } = command.payload;
+    const { chatId, runId, content, notice } = command.payload;
     const chat = this.#chat(chatId);
     const messageId = uuidv7();
     await this.#log.append(
@@ -327,7 +327,7 @@ export class ChatService {
         content,
         ...(notice ? { notice } : {}),
       }),
-      { ...this.#sessionLineage(chat, taskId), causationId: command.id },
+      { ...this.#sessionLineage(chat, runId), causationId: command.id },
     );
     return { chatId, messageId };
   }
@@ -335,14 +335,14 @@ export class ChatService {
   // Ends the running session; a notice follows if it has not replied by the delay.
   async done(
     chatId: string,
-    taskId: string,
+    runId: string,
     deferDone?: (finish: () => void) => void,
   ): Promise<{ done: boolean }> {
     const chat = this.#chat(chatId);
-    const lineage = this.#sessionLineage(chat, taskId);
-    const running = () => this.#sessions.status(chatId).running === taskId;
+    const lineage = this.#sessionLineage(chat, runId);
+    const running = () => this.#sessions.status(chatId).running === runId;
     if (!running()) return { done: false };
-    this.#noticeIfSilent(chatId, taskId, lineage);
+    this.#noticeIfSilent(chatId, runId, lineage);
     if (deferDone) {
       deferDone(() => {
         if (running()) this.#sessions.done(chatId);
@@ -354,44 +354,44 @@ export class ChatService {
 
   // A reply said just before the end may still be in its handler, so the
   // check waits for it rather than reading the board now.
-  #noticeIfSilent(chatId: string, taskId: string, lineage: AppendOptions): void {
-    if (this.#pendingNotices.has(taskId)) return;
+  #noticeIfSilent(chatId: string, runId: string, lineage: AppendOptions): void {
+    if (this.#pendingNotices.has(runId)) return;
     const timer = setTimeout(() => {
-      this.#pendingNotices.delete(taskId);
+      this.#pendingNotices.delete(runId);
       const replied = this.#board
         .get(chatId)
-        ?.messages.some((message) => message.from === "bot" && message.taskId === taskId);
+        ?.messages.some((message) => message.from === "bot" && message.runId === runId);
       if (replied) return;
       this.#log
         .append(
           SendBotReply.create({
             chatId,
-            taskId,
+            runId,
             content: "Session finished",
             notice: "session-finished",
           }),
           lineage,
         )
         .catch((err: unknown) => {
-          this.#warn(`Bot session "${taskId}" could not post its notice: ${reason(err)}`);
+          this.#warn(`Bot session "${runId}" could not post its notice: ${reason(err)}`);
         });
     }, this.#sessionFinishedDelayMs);
-    this.#pendingNotices.set(taskId, timer);
+    this.#pendingNotices.set(runId, timer);
   }
 
   /**
    * The next message after `after` from the requested side, the chat's status
    * once it differs from `status`, or `pending` when the wait elapses. Naming the
-   * running session as `taskId` hands it the next queued user message instead.
+   * running session as `runId` hands it the next queued user message instead.
    */
   async wait(chatId: string, options: ChatWaitOptions = {}): Promise<ChatWaitResult> {
     const chat = this.#chat(chatId);
     const { signal, timeoutMs } = options;
 
-    if (options.taskId !== undefined) {
+    if (options.runId !== undefined) {
       const running = this.#sessions.status(chatId).running;
-      if (running !== options.taskId) throw new NotAChatSession(chatId, options.taskId);
-      const message = await this.#sessions.nextMessage(chatId, options.taskId, {
+      if (running !== options.runId) throw new NotAChatSession(chatId, options.runId);
+      const message = await this.#sessions.nextMessage(chatId, options.runId, {
         signal,
         timeoutMs,
       });
@@ -456,7 +456,7 @@ export class ChatService {
    */
   async runTool(
     chatId: string,
-    taskId: string,
+    runId: string,
     toolName: string,
     input: unknown,
     signal: AbortSignal,
@@ -468,7 +468,7 @@ export class ChatService {
     if (tool === undefined) throw new UnknownTool(bot.name, toolName);
     const parsed = parseToolInput(tool, input);
     if (!parsed.success) throw new ToolInputError(toolName, parsed.issues);
-    const lineage = this.#sessionLineage(chat, taskId);
+    const lineage = this.#sessionLineage(chat, runId);
     if (this.#workflows === undefined) {
       throw new Error("This server has no command router for bot tools.");
     }
@@ -510,24 +510,24 @@ export class ChatService {
   // The running session first; a finished one is still a session of this chat,
   // so a message racing its exit, or a resumed conversation still naming its
   // first run, is taken rather than refused and caused by the latest user message.
-  sessionForChat(chatId: string, taskId: string): { lastMessageId?: string } {
+  sessionForChat(chatId: string, runId: string): { lastMessageId?: string } {
     const chat = this.#chat(chatId);
-    const running = this.#sessions.session(taskId);
+    const running = this.#sessions.session(runId);
     if (running !== undefined && running.chatId === chat.chatId) return running;
-    const task = this.#taskBoard.get(taskId);
-    if (task?.taskType === BOT_SESSION_TASK_TYPE && task.input["chatId"] === chat.chatId) {
+    const run = this.#runBoard.get(runId);
+    if (run?.runType === BOT_SESSION_RUN_TYPE && run.input["chatId"] === chat.chatId) {
       const lastUser = chat.messages.findLast((message) => message.from === "user");
       return lastUser === undefined ? {} : { lastMessageId: lastUser.messageId };
     }
-    throw new NotAChatSession(chat.chatId, taskId);
+    throw new NotAChatSession(chat.chatId, runId);
   }
 
   // What the session appends is attributed to it and caused by the message it answers.
-  #sessionLineage(chat: ChatState, taskId: string) {
-    const { lastMessageId } = this.sessionForChat(chat.chatId, taskId);
+  #sessionLineage(chat: ChatState, runId: string) {
+    const { lastMessageId } = this.sessionForChat(chat.chatId, runId);
     return {
       origin: botOrigin(chat.bot),
-      taskId,
+      runId,
       correlationId: chat.chatId,
       causationId: lastMessageId === undefined ? undefined : this.#board.eventIdOf(lastMessageId),
     };

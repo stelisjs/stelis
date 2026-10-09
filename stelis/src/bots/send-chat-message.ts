@@ -1,6 +1,6 @@
 import { attachmentSchema } from "./attachment.js";
 import type { ChatService } from "./chat-service.js";
-import { defineHandler, type HandlerDef } from "../tasks/workflow.js";
+import { defineHandler, type HandlerDef } from "../runs/workflow.js";
 import { SendChatMessage, SendBotReply } from "../stelisEvents.js";
 
 const attachmentsSchema = attachmentSchema.array();
@@ -34,9 +34,7 @@ export function sendChatMessageHandler(
   });
 }
 
-export function sendBotReplyHandler(
-  chats: () => Pick<ChatService, "deliverReply">,
-): HandlerDef {
+export function sendBotReplyHandler(chats: () => Pick<ChatService, "deliverReply">): HandlerDef {
   return defineHandler({
     trigger: SendBotReply,
     handler: (command) => chats().deliverReply(command),

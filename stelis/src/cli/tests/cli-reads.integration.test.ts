@@ -1,4 +1,4 @@
-// The read-side CLI end to end: `stelis events` and `stelis task` as spawned
+// The read-side CLI end to end: `stelis events` and `stelis runs` as spawned
 // processes against a live `stelis start`: the debugging session the commands
 // exist for, with no database client in reach.
 
@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
 import type { Envelope } from "../../event-store/event.js";
-import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
 import {
   killSpawned,
   runCli,
@@ -72,7 +72,7 @@ describe("integration: stelis events", () => {
   test("prints the recent log, and a type filter composes with a payload filter", async () => {
     await startWithServer();
     const rebaseId = await startRebase(server!.port);
-    await post(`/api/tasks/${rebaseId}/success`, { data: { sha: "abc123" } });
+    await post(`/api/runs/${rebaseId}/success`, { data: { sha: "abc123" } });
 
     const all = await stelis(["events"]);
     expect(all.code).toBe(0);
@@ -85,7 +85,7 @@ describe("integration: stelis events", () => {
       "events",
       "--type",
       "stelis.RunStarted",
-      "--taskId",
+      "--runId",
       rebaseId,
       "--json",
     ]);
@@ -93,15 +93,15 @@ describe("integration: stelis events", () => {
     const envelopes = JSON.parse(filtered.output) as Envelope[];
     expect(envelopes).toHaveLength(1);
     expect(envelopes[0]!.payload).toMatchObject({
-      taskId: rebaseId,
-      taskType: WORKFLOW_STEP_TASK_TYPE,
+      runId: rebaseId,
+      runType: WORKFLOW_STEP_RUN_TYPE,
     });
   });
 
   test("--last keeps only the end of the log", async () => {
-    await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, { workflow: "rebase", command: "one" });
-    await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, { workflow: "rebase", command: "two" });
-    await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, { workflow: "rebase", command: "three" });
+    await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, { workflow: "rebase", command: "one" });
+    await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, { workflow: "rebase", command: "two" });
+    await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, { workflow: "rebase", command: "three" });
     await startWithServer();
 
     const everything = JSON.parse((await stelis(["events", "--from", "0", "--json"])).output);
@@ -113,35 +113,43 @@ describe("integration: stelis events", () => {
   });
 });
 
-describe("integration: stelis task", () => {
+describe("integration: stelis runs <run-id>", () => {
   test("shows a running and a finished run", async () => {
     await startWithServer();
     const rebaseId = await startRebase(server!.port);
 
-    const running = await stelis(["task", rebaseId]);
+    const running = await stelis(["runs", rebaseId]);
     expect(running.code).toBe(0);
     expect(running.output).toContain("running");
     expect(running.output).toMatch(/started\s+\d{4}-\d{2}-\d{2}T/);
     expect(running.output).toContain("sleep 600");
 
-    await post(`/api/tasks/${rebaseId}/success`, { data: { sha: "abc123" } });
-    const finished = await stelis(["task", rebaseId]);
+    await post(`/api/runs/${rebaseId}/success`, { data: { sha: "abc123" } });
+    const finished = await stelis(["runs", rebaseId]);
     expect(finished.output).toContain("succeeded");
     expect(finished.output).toContain("abc123");
     expect(finished.output).toContain(`stelis logs ${rebaseId}`);
   });
 
   test("names the workflow instance that started the run", async () => {
-    const taskId = await seedRun(
+    const runId = await seedRun(
       pool,
-      WORKFLOW_STEP_TASK_TYPE,
+      WORKFLOW_STEP_RUN_TYPE,
       { workflow: "flow", command: "true" },
       "flow-1",
     );
     await startWithServer();
 
-    const detail = await stelis(["task", taskId]);
+    const detail = await stelis(["runs", runId]);
     expect(detail.output).toContain("workflow");
     expect(detail.output).toContain("flow-1");
+  });
+
+  test("is the only way to show one run", async () => {
+    await startWithServer();
+
+    const task = await stelis(["task", "some-run-id"]);
+    expect(task.code).not.toBe(0);
+    expect(task.output).toContain("unknown command 'task'");
   });
 });

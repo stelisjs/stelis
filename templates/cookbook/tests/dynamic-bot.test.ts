@@ -35,7 +35,7 @@ test("the registered template applies chosen settings to fresh and reopened cook
   };
   const session: BotSessionContext = {
     chatId: "chat",
-    taskId: "run",
+    runId: "run",
     botName: bot.name,
     stelisUrl: "http://localhost:1234",
     message,
@@ -47,7 +47,7 @@ test("the registered template applies chosen settings to fresh and reopened cook
   const fresh = await botCommand(bot, session);
   expect(fresh).toContain("--model claude-opus-5 --effort low");
   expect(fresh).toContain(
-    "--allowedTools Read,mcp__stelis__ReadCookbook,mcp__stelis__stelis_get_task,mcp__stelis__stelis_say,mcp__stelis__stelis_chat_history",
+    "--allowedTools Read,mcp__stelis__ReadCookbook,mcp__stelis__stelis_get_run,mcp__stelis__stelis_say,mcp__stelis__stelis_chat_history",
   );
   expect(fresh).toContain("Manage recipes and pantry stock");
   expect(fresh).toContain(".claude/bot-hooks.json");

@@ -16,13 +16,13 @@ export type TestLog = <Payload>(
  * ```ts
  * const log = testLog();
  * const tick = log(Tick.create({ n: 1 }));
- * const done = log(RunSucceeded.create({ taskId, data }), { correlationId: tick.correlationId });
+ * const done = log(RunSucceeded.create({ runId, data }), { correlationId: tick.correlationId });
  * ```
  *
  * Positions, ids and timestamps count from the call that made the log, so a test
  * folds the same events every run. Each event opens a story of its own, since an
  * append with no correlation id gets its own id as one, and `overrides` is what
- * joins one to an existing story, or sets the stream or task a fold reads.
+ * joins one to an existing story, or sets the stream or run a fold reads.
  */
 export function testLog(): TestLog {
   let position = 0;

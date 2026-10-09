@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Attachment, BotAttachment } from "./attachment.js";
 import { isCommandDef, type CommandDef } from "../event-store/command.js";
-import { workflowTriggers, type WorkflowDef } from "../tasks/workflow.js";
+import { workflowTriggers, type WorkflowDef } from "../runs/workflow.js";
 
 export interface ChatMessage {
   messageId: string;
@@ -10,7 +10,7 @@ export interface ChatMessage {
   content: string;
   notice?: "session-finished";
   // The session that sent a bot message.
-  taskId?: string;
+  runId?: string;
   at: string;
   attachments?: Attachment[];
 }
@@ -21,7 +21,7 @@ export type BotChatMessage = Omit<ChatMessage, "attachments"> & { attachments?: 
 export interface BotSessionContext {
   chatId: string;
   // The run, unique per session.
-  taskId: string;
+  runId: string;
   botName: string;
   // This host's HTTP endpoint, available before the session process starts.
   stelisUrl: string;
@@ -235,7 +235,7 @@ export function toolCommand(tool: BotTool): CommandDef {
 export function renderBotPrompt<State extends Record<string, unknown>>(
   bot: BotDef<State>,
   _chatId: string,
-  _taskId: string,
+  _runId: string,
   state: ResolvedBotState<State>,
   reopen = false,
 ): string {

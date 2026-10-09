@@ -3,8 +3,8 @@ import { AttachmentStore } from "../attachment-store.js";
 import { BotSessionHost, type BotSessionLog } from "../bot-session-host.js";
 import { defineBot, type BotDef, type BotSessionContext, type ChatMessage } from "../bot.js";
 import { PtyTerminal } from "../../runs/pty-terminal.js";
-import type { TaskState } from "../../tasks/task-fold.js";
-import { BOT_SESSION_TASK_TYPE } from "../../stelisTasks.js";
+import type { RunState } from "../../runs/run-fold.js";
+import { BOT_SESSION_RUN_TYPE } from "../../stelisRuns.js";
 
 vi.mock("../../runs/pty-terminal.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../runs/pty-terminal.js")>()),
@@ -28,7 +28,7 @@ const message = (content: string, at = new Date().toISOString()): ChatMessage =>
   at,
 });
 
-async function start(bot: BotDef, history: ChatMessage[] = [], tasks: TaskState[] = []) {
+async function start(bot: BotDef, history: ChatMessage[] = [], runs: RunState[] = []) {
   const sessionLog = {
     started: vi.fn<BotSessionLog["started"]>(async () => {}),
     succeeded: vi.fn(async () => {}),
@@ -39,7 +39,7 @@ async function start(bot: BotDef, history: ChatMessage[] = [], tasks: TaskState[
     projectRoot: process.cwd(),
     bots: [bot],
     chats: { get: () => ({ bot: bot.id, messages: history }), eventIdOf: (id) => id },
-    taskBoard: { get: (id) => tasks.find((task) => task.taskId === id), all: () => tasks },
+    runBoard: { get: (id) => runs.find((run) => run.runId === id), all: () => runs },
     sessionLog,
   });
   hosts.push(host);
@@ -142,7 +142,7 @@ describe("bot session preparation", () => {
         order.push("new");
         expect(state).toBe(promptState);
         expect(session.prompt).toContain("en 10 chat true");
-        expect(session.prompt).not.toContain(session.taskId);
+        expect(session.prompt).not.toContain(session.runId);
         expect(session.sessions).toEqual([]);
         return "first";
       },
@@ -264,10 +264,10 @@ describe("bot session reopen window", () => {
     name: "Display name",
     newSessionPrompt: "Start a new conversation.",
     reopenedSessionPrompt: "Continue the conversation.",
-    newSession: ({ taskId, prompt }) => {
+    newSession: ({ runId, prompt }) => {
       expect(prompt).toContain("Start a new conversation.");
       expect(prompt).not.toContain("Continue the conversation.");
-      return `new ${taskId}`;
+      return `new ${runId}`;
     },
     reopenSession: {
       withinMs: 5 * 60_000,
@@ -291,9 +291,7 @@ describe("bot session reopen window", () => {
     await idle(host);
     const [first, second] = sessionLog.started.mock.calls.map(([run]) => run);
     expect(second!.input.reopen).toBe(reopen ? true : undefined);
-    expect(second!.input.command).toBe(
-      reopen ? `resume ${first!.taskId}` : `new ${second!.taskId}`,
-    );
+    expect(second!.input.command).toBe(reopen ? `resume ${first!.runId}` : `new ${second!.runId}`);
   });
 
   test("starts a new conversation after expiry and resumes that conversation next", async () => {
@@ -308,7 +306,7 @@ describe("bot session reopen window", () => {
     }
     const runs = sessionLog.started.mock.calls.map(([run]) => run);
     expect(runs.map((run) => run.input.reopen)).toEqual([undefined, undefined, true]);
-    expect(runs[2]!.input.command).toBe(`resume ${runs[1]!.taskId}`);
+    expect(runs[2]!.input.command).toBe(`resume ${runs[1]!.runId}`);
   });
 
   test("measures from the preceding bot reply, not the previous session start", async () => {
@@ -379,31 +377,31 @@ describe("bot session reopen window", () => {
   test.each(["succeeded", "failed"] as const)(
     "restores the latest conversation after restart when its launch %s",
     async (status) => {
-      const tasks: TaskState[] = [
-        { taskId: "old", input: { chatId: "chat" }, status: "succeeded" },
-        { taskId: "old-reopen", input: { chatId: "chat", reopen: true }, status: "succeeded" },
-        { taskId: "new", input: { chatId: "chat" }, status },
-      ].map((task, index) => ({
-        ...task,
-        status: task.status as TaskState["status"],
-        taskType: BOT_SESSION_TASK_TYPE,
+      const runs: RunState[] = [
+        { runId: "old", input: { chatId: "chat" }, status: "succeeded" },
+        { runId: "old-reopen", input: { chatId: "chat", reopen: true }, status: "succeeded" },
+        { runId: "new", input: { chatId: "chat" }, status },
+      ].map((run, index) => ({
+        ...run,
+        status: run.status as RunState["status"],
+        runType: BOT_SESSION_RUN_TYPE,
         correlationId: "chat",
         startedAt: new Date(base),
         startedPosition: index,
       }));
-      const { host, receive, sessionLog } = await start(bot, [at("previous", 0)], tasks);
+      const { host, receive, sessionLog } = await start(bot, [at("previous", 0)], runs);
       receive(at("next", 1));
       await idle(host);
       const run = sessionLog.started.mock.calls[0]![0];
-      expect(run.input.command).toBe(status === "succeeded" ? "resume new" : `new ${run.taskId}`);
+      expect(run.input.command).toBe(status === "succeeded" ? "resume new" : `new ${run.runId}`);
     },
   );
 });
 
 describe("reopening a finished session's terminal", () => {
-  const task = (taskId: string, status: TaskState["status"], input = {}): TaskState => ({
-    taskId,
-    taskType: BOT_SESSION_TASK_TYPE,
+  const run = (runId: string, status: RunState["status"], input = {}): RunState => ({
+    runId,
+    runType: BOT_SESSION_RUN_TYPE,
     status,
     input: { bot: "helper", chatId: "chat", ...input },
     correlationId: "chat",
@@ -415,48 +413,48 @@ describe("reopening a finished session's terminal", () => {
     const bot = defineBot({
       id: "helper",
       name: "helper",
-      newSession: ({ taskId }) => `new ${taskId}`,
-      reopenTerminal: ({ taskId }, state) => `attach ${taskId} ${JSON.stringify(state)}`,
+      newSession: ({ runId }) => `new ${runId}`,
+      reopenTerminal: ({ runId }, state) => `attach ${runId} ${JSON.stringify(state)}`,
     });
-    const tasks: TaskState[] = [];
-    const { host, receive, sessionLog } = await start(bot, [], tasks);
+    const runs: RunState[] = [];
+    const { host, receive, sessionLog } = await start(bot, [], runs);
     receive(message("first"));
     await idle(host);
-    const { taskId, input } = sessionLog.started.mock.calls[0]![0];
-    expect(input.reopenTerminal).toBe(`attach ${taskId} {}`);
-    expect(host.snapshot()).toEqual([expect.objectContaining({ taskId, reopenable: true })]);
+    const { runId, input } = sessionLog.started.mock.calls[0]![0];
+    expect(input.reopenTerminal).toBe(`attach ${runId} {}`);
+    expect(host.snapshot()).toEqual([expect.objectContaining({ runId, reopenable: true })]);
 
-    tasks.push(task(taskId, "running", input));
-    expect(host.reopen(taskId)).toBe("not-finished");
-    tasks[0] = task(taskId, "succeeded", input);
+    runs.push(run(runId, "running", input));
+    expect(host.reopen(runId)).toBe("not-finished");
+    runs[0] = run(runId, "succeeded", input);
     let exit!: (code: number) => void;
     vi.mocked(PtyTerminal.prototype.spawn).mockReturnValueOnce(
       new Promise((resolve) => (exit = resolve)),
     );
-    expect(host.reopen(taskId)).toBeUndefined();
+    expect(host.reopen(runId)).toBeUndefined();
     expect(PtyTerminal.prototype.spawn).toHaveBeenLastCalledWith(
       {},
       expect.objectContaining({
-        command: `attach ${taskId} {}`,
-        env: expect.objectContaining({ STELIS_TASK_ID: "", STELIS_CHAT_ID: "" }),
+        command: `attach ${runId} {}`,
+        env: expect.objectContaining({ STELIS_RUN_ID: "", STELIS_CHAT_ID: "" }),
       }),
     );
     expect(host.snapshot()[0]!.status).toBe("running");
-    expect(host.session(taskId)).toBeUndefined();
+    expect(host.session(runId)).toBeUndefined();
     expect(host.status("chat").running).toBeUndefined();
-    expect(host.reopen(taskId)).toBe("already-open");
+    expect(host.reopen(runId)).toBe("already-open");
     exit(0);
     await idle(host);
   });
 
   test("rebuilds a run this process no longer holds from its recorded input", async () => {
     const bot = defineBot({ id: "helper", name: "helper", newSession: "true" });
-    const tasks = [
-      task("kept", "failed", { reopenTerminal: "attach kept", cwd: "sub" }),
-      task("plain", "succeeded"),
+    const runs = [
+      run("kept", "failed", { reopenTerminal: "attach kept", cwd: "sub" }),
+      run("plain", "succeeded"),
     ];
-    const { host } = await start(bot, [], tasks);
-    expect(host.reopen("missing")).toBe("unknown-task");
+    const { host } = await start(bot, [], runs);
+    expect(host.reopen("missing")).toBe("unknown-run");
     expect(host.reopen("plain")).toBe("not-declared");
     expect(host.reopen("kept")).toBeUndefined();
     expect(PtyTerminal.prototype.spawn).toHaveBeenLastCalledWith(
@@ -465,7 +463,7 @@ describe("reopening a finished session's terminal", () => {
     );
     await idle(host);
     expect(host.snapshot()).toEqual([
-      expect.objectContaining({ taskId: "kept", status: "exited", reopenable: true }),
+      expect.objectContaining({ runId: "kept", status: "exited", reopenable: true }),
     ]);
   });
 });

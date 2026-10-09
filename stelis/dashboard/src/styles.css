@@ -407,7 +407,7 @@ nav {
   color: color-mix(in srgb, CanvasText 65%, Canvas);
   font-size: 0.75rem;
 }
-.timeline-kind-task {
+.timeline-kind-run {
   font-weight: 600;
 }
 .timeline-drawer {

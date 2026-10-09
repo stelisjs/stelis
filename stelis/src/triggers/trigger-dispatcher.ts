@@ -5,7 +5,7 @@ import { z } from "zod";
 import { reason } from "../client/http.js";
 import type { Envelope, EventKind } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
-import { inspectInputSchema } from "../tasks/schema-inspection.js";
+import { inspectInputSchema } from "../runs/schema-inspection.js";
 import { SendChatMessage, type SavedTrigger, type Trigger } from "../stelisEvents.js";
 
 export const TRIGGER_ORIGIN_PREFIX = "trigger:";

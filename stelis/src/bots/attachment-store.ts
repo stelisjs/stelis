@@ -7,7 +7,7 @@ import { Transform, type Readable } from "node:stream";
 import { attachmentSchema } from "./attachment.js";
 import { Busboy } from "@fastify/busboy";
 import { uuidv7 } from "uuidv7";
-import { HttpError } from "../tasks/errors.js";
+import { HttpError } from "../runs/errors.js";
 import type { Attachment } from "./attachment.js";
 import type { BotChatMessage, ChatMessage } from "./bot.js";
 

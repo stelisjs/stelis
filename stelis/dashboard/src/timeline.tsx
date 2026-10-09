@@ -298,7 +298,7 @@ export function Timeline({
           entriesById={entriesById}
           state={visibleState}
           sessions={sessions}
-          liveTasks={state.tasks}
+          liveRuns={state.runs}
           onNavigate={navigate}
           onClose={closeDrawer}
         />

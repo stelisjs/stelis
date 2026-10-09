@@ -5,7 +5,7 @@ import { z } from "zod";
 import { event } from "../../event-store/event.js";
 import { assertOneHandlerPerCommand } from "../config.js";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
-import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
+import { defineHandler, defineWorkflow } from "../../runs/workflow.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../index.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");

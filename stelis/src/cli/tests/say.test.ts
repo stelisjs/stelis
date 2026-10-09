@@ -16,7 +16,7 @@ afterEach(async () => {
   await stub.close();
   vi.restoreAllMocks();
   delete process.env.STELIS_CHAT_ID;
-  delete process.env.STELIS_TASK_ID;
+  delete process.env.STELIS_RUN_ID;
 });
 
 const message = {
@@ -30,7 +30,7 @@ const message = {
 describe("stelis say", () => {
   test("posts the message for the session named in the environment", async () => {
     process.env.STELIS_CHAT_ID = "c1";
-    process.env.STELIS_TASK_ID = "s1";
+    process.env.STELIS_RUN_ID = "s1";
     stub.reply({ status: 202, body: {} });
 
     await say("hello", { server: stub.url });
@@ -46,12 +46,12 @@ describe("stelis say", () => {
       { status: 200, body: { message } },
     );
 
-    await say("hello", { chat: "c1", task: "s1", wait: true, server: stub.url });
+    await say("hello", { chat: "c1", run: "s1", wait: true, server: stub.url });
 
     expect(stub.requests).toEqual([
       "POST /api/chats/c1/say",
-      "GET /api/chats/c1/wait?from=user&taskId=s1",
-      "GET /api/chats/c1/wait?from=user&taskId=s1",
+      "GET /api/chats/c1/wait?from=user&runId=s1",
+      "GET /api/chats/c1/wait?from=user&runId=s1",
     ]);
     expect(logged).toEqual(["next?"]);
   });
@@ -71,7 +71,7 @@ describe("stelis say", () => {
       ],
     };
     stub.reply({ status: 200, body: { message: withFile } });
-    await say(undefined, { chat: "c1", task: "s1", wait: true, server: stub.url });
+    await say(undefined, { chat: "c1", run: "s1", wait: true, server: stub.url });
     expect(JSON.parse(logged[0])).toEqual(withFile);
   });
 
@@ -80,17 +80,17 @@ describe("stelis say", () => {
       status: 200,
       body: { message },
     });
-    await say(undefined, { chat: "c1", task: "s1", wait: true, server: stub.url });
-    expect(stub.requests).toEqual(["GET /api/chats/c1/wait?from=user&taskId=s1"]);
+    await say(undefined, { chat: "c1", run: "s1", wait: true, server: stub.url });
+    expect(stub.requests).toEqual(["GET /api/chats/c1/wait?from=user&runId=s1"]);
     expect(logged).toEqual(["next?"]);
   });
 
   test("refuses to run without a chat, a session, or anything to do", async () => {
-    await expect(say("x", { task: "s1", server: stub.url })).rejects.toThrow(/needs the chat/);
+    await expect(say("x", { run: "s1", server: stub.url })).rejects.toThrow(/needs the chat/);
     await expect(say("x", { chat: "c1", server: stub.url })).rejects.toThrow(
       /speaks for a session/,
     );
-    await expect(say(undefined, { chat: "c1", task: "s1", server: stub.url })).rejects.toThrow(
+    await expect(say(undefined, { chat: "c1", run: "s1", server: stub.url })).rejects.toThrow(
       /Nothing to say/,
     );
     expect(stub.requests).toEqual([]);
@@ -108,7 +108,7 @@ describe("stelis run", () => {
     await run("rebaseFlow", {
       input: '{"branch":"main"}',
       chat: "c1",
-      task: "s1",
+      run: "s1",
       server: stub.url,
     });
     expect(stub.requests).toEqual(["POST /api/chats/c1/tools"]);
@@ -127,14 +127,14 @@ describe("stelis run", () => {
       },
     });
     await expect(
-      run("rebaseFlow", { input: "{}", chat: "c1", task: "s1", server: stub.url }),
+      run("rebaseFlow", { input: "{}", chat: "c1", run: "s1", server: stub.url }),
     ).rejects.toThrow(/rebaseFlow" is invalid\.\n  branch: Invalid input: expected string/);
   });
 
   test("needs a workflow name and a session", async () => {
     await expect(run(undefined, { server: stub.url })).rejects.toThrow(/Usage/);
     await expect(run("rebaseFlow", { server: stub.url })).rejects.toThrow(
-      /STELIS_CHAT_ID and STELIS_TASK_ID/,
+      /STELIS_CHAT_ID and STELIS_RUN_ID/,
     );
   });
 });

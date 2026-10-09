@@ -5,7 +5,7 @@ import { compareIds } from "./timeline-data.ts";
 
 export interface RecordedEntry {
   id: string;
-  taskId: string;
+  runId: string;
   chunk: string;
   recordedAt: string;
 }

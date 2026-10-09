@@ -7,7 +7,7 @@ import type {
   StoredEventRow,
 } from "../../src/event-store/event-store.js";
 
-// Replays committed rows in memory so a real EventLog (and TaskBoard) can be
+// Replays committed rows in memory so a real EventLog (and RunBoard) can be
 // exercised end to end without a database. Growing `committed` mid-iteration is
 // visible to an in-progress `read`, which lets tests deterministically interleave
 // a live append with an in-progress replay.

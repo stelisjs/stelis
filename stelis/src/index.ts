@@ -61,20 +61,20 @@ export type {
   PluginOptionsProvider,
   PluginOptionsContext,
 } from "./config/plugin-options.js";
-export { task, RESERVED_TASK_PREFIX } from "./tasks/task.js";
-export type { TaskDef, TaskSpec } from "./tasks/task.js";
-// The system events and run types, plus the `stelisEvents`/`stelisTasks`
+export { defineRunType, RESERVED_RUN_PREFIX } from "./runs/run.js";
+export type { RunDef, RunSpec } from "./runs/run.js";
+// The system events and run types, plus the `stelisEvents`/`stelisRuns`
 // aggregates that register them.
 export * from "./stelisEvents.js";
-export * from "./stelisTasks.js";
-export { foldTask, TaskBoard } from "./tasks/task-board.js";
+export * from "./stelisRuns.js";
+export { foldRun, RunBoard } from "./runs/run-board.js";
 export type {
-  TaskState,
-  TaskStatus,
-  TaskMap,
-  TaskBoardOptions,
+  RunState,
+  RunStatus,
+  RunMap,
+  RunBoardOptions,
   WarningHook,
-} from "./tasks/task-board.js";
+} from "./runs/run-board.js";
 export { EventLog } from "./event-store/event-log.js";
 export type { Secret, SecretManager, SecretRef } from "./event-store/secret-ref.js";
 export type {
@@ -94,7 +94,7 @@ export {
   WorkflowStepFailure,
   WORKFLOW_ORIGIN_PREFIX,
   HANDLER_ORIGIN_PREFIX,
-} from "./tasks/workflow.js";
+} from "./runs/workflow.js";
 export type {
   WorkflowDef,
   WorkflowTrigger,
@@ -117,22 +117,22 @@ export type {
   StepRun,
   StepRunOptions,
   StepExecutor,
-} from "./tasks/workflow.js";
-export { WorkflowRouter, UNKNOWN_WORKFLOW_NAME } from "./tasks/workflow-router.js";
+} from "./runs/workflow.js";
+export { WorkflowRouter, UNKNOWN_WORKFLOW_NAME } from "./runs/workflow-router.js";
 export type {
   WorkflowRouterOptions,
   WorkflowInstance,
   WorkflowStatus,
   OrphanedOutcome,
-} from "./tasks/workflow-router.js";
+} from "./runs/workflow-router.js";
 export { WorkflowStepHost, WorkflowStepError } from "./runs/workflow-step-host.js";
 export type {
   WorkflowStepHostOptions,
   WorkflowStepLog,
   WorkflowStepBoard,
 } from "./runs/workflow-step-host.js";
-export type { WorkflowResult } from "./tasks/workflow.js";
-export type { WorkflowOutcome } from "./tasks/workflow-router.js";
+export type { WorkflowResult } from "./runs/workflow.js";
+export type { WorkflowOutcome } from "./runs/workflow-router.js";
 export {
   defineBot,
   botOrigin,
@@ -192,43 +192,43 @@ export type {
 } from "./bots/chat-service.js";
 export { UiHost, resolveUiEntrypoint } from "./ui-host/ui-host.js";
 export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui-host/ui-host.js";
-export { cron } from "./tasks/cron.js";
-export type { CronTrigger } from "./tasks/cron.js";
+export { cron } from "./runs/cron.js";
+export type { CronTrigger } from "./runs/cron.js";
 export { parseCron, CronSchedule, CronParseError } from "./runs/cron-schedule.js";
 export { combineTerminals } from "./server/terminal-mux.js";
 export type { SessionHealth, SessionStatus, ReopenRefusal } from "./runs/terminal.js";
 // Where a run's output is kept once the process that hosted it is gone: the
 // table, and the buffer that writes into it.
-export { TaskLogStore } from "./logs/task-log-store.js";
+export { RunLogStore } from "./logs/run-log-store.js";
 export type {
-  TaskLogStoreOptions,
-  TaskLogSummary,
-  TaskLogEntry,
-  TaskLogQuery,
-  TaskLogPage,
-} from "./logs/task-log-store.js";
-export { TaskLogRecorder } from "./logs/task-log-recorder.js";
-export type { TaskLogRecorderOptions, TaskLogSink } from "./logs/task-log-recorder.js";
+  RunLogStoreOptions,
+  RunLogSummary,
+  RunLogEntry,
+  RunLogQuery,
+  RunLogPage,
+} from "./logs/run-log-store.js";
+export { RunLogRecorder } from "./logs/run-log-recorder.js";
+export type { RunLogRecorderOptions, RunLogSink } from "./logs/run-log-recorder.js";
 export { PtyTerminal, PtyError, loadNodePty } from "./runs/pty-terminal.js";
 export type { PtyTerminalOptions } from "./runs/pty-terminal.js";
 export { shellQuote } from "./runs/shell-quote.js";
 export { spawnShellPty, killProcessGroup } from "./runs/shell-pty.js";
 export type { ShellPtyOptions } from "./runs/shell-pty.js";
-export { TaskService } from "./tasks/task-service.js";
+export { RunService } from "./runs/run-service.js";
 export type {
-  TaskServiceOptions,
+  RunServiceOptions,
   CompletionResult,
   WaitOptions,
   WaitResult,
-  TaskOutcome,
-} from "./tasks/task-service.js";
+  RunOutcome,
+} from "./runs/run-service.js";
 export { createStelisServer } from "./server/server.js";
 export type { StelisServer, StelisServerOptions, SessionReopens } from "./server/server.js";
 export {
   HttpError,
-  UnknownTask,
-  UnregisteredTaskType,
-  TaskAlreadyTerminal,
+  UnknownRun,
+  UnregisteredRunType,
+  RunAlreadyTerminal,
   CompletionValidationError,
   UnknownBot,
   UnknownChat,
@@ -236,7 +236,7 @@ export {
   UnknownTool,
   NotAChatSession,
   ToolInputError,
-} from "./tasks/errors.js";
+} from "./runs/errors.js";
 
 export type { Attachment, BotAttachment } from "./bots/attachment.js";
 export type { BotChatMessage } from "./bots/bot.js";

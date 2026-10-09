@@ -4,7 +4,7 @@ import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { buildEventRegistry, event } from "../../event-store/event.js";
 import type { EventLog } from "../../event-store/event-log.js";
 import { SendChatMessage, SendBotReply, stelisCommands, stelisEvents } from "../../stelisEvents.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import type { RunService } from "../../runs/run-service.js";
 import { createStelisServer } from "../server.js";
 
 test("GET /api/registry lists project definitions before system ones, with input JSON Schema", async () => {
@@ -28,7 +28,7 @@ test("GET /api/registry lists project definitions before system ones, with input
       ...buildCommandRegistry({ AddRecipe }),
     ]),
     triggerTemplates,
-    taskService: {} as TaskService,
+    runService: {} as RunService,
   });
   const port = await server.listen(0);
   try {
@@ -59,7 +59,7 @@ test("GET /api/registry lists project definitions before system ones, with input
       },
       {
         name: SendBotReply.name,
-        schema: expect.objectContaining({ required: ["chatId", "taskId", "content"] }),
+        schema: expect.objectContaining({ required: ["chatId", "runId", "content"] }),
       },
     ]);
   } finally {

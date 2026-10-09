@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
 import { EventLog } from "../../event-store/event-log.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import type { RunService } from "../../runs/run-service.js";
 import { createStelisServer } from "../server.js";
 import { event, buildEventRegistry } from "../../event-store/event.js";
 import { secret } from "../../event-store/secret.js";
@@ -17,7 +17,7 @@ test("an emitted secret field takes the value, never a stored reference", async 
     registry: events,
     secrets: { token: { get: async () => "stored", set } },
   });
-  const server = createStelisServer({ log, events, taskService: {} as TaskService });
+  const server = createStelisServer({ log, events, runService: {} as RunService });
   const url = `http://127.0.0.1:${await server.listen(0)}`;
   const emit = (token: unknown) =>
     fetch(`${url}/api/events`, {

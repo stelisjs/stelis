@@ -14,7 +14,7 @@ await client.connect(
     requestInit: {
       headers: {
         "X-Stelis-Chat-Id": process.env.STELIS_CHAT_ID,
-        "X-Stelis-Task-Id": process.env.STELIS_TASK_ID,
+        "X-Stelis-Run-Id": process.env.STELIS_RUN_ID,
       },
     },
   }),

@@ -6,20 +6,19 @@ import type { SessionTerminals } from "../server.js";
 import { combineTerminals } from "../terminal-mux.js";
 
 function stubHost(
-  taskIds: string[],
-  taskType: string,
+  runIds: string[],
+  runType: string,
 ): SessionTerminals & {
   inputs: string[];
 } {
   const inputs: string[] = [];
   return {
     inputs,
-    has: (name) => taskIds.includes(name),
-    snapshot: (): SessionHealth[] =>
-      taskIds.map((taskId) => ({ taskId, taskType, status: "running" })),
-    scrollback: (name) => [`${taskType}:${name}`],
+    has: (name) => runIds.includes(name),
+    snapshot: (): SessionHealth[] => runIds.map((runId) => ({ runId, runType, status: "running" })),
+    scrollback: (name) => [`${runType}:${name}`],
     subscribe: (_name, listener) => {
-      listener(`live from ${taskType}`);
+      listener(`live from ${runType}`);
       return () => {};
     },
     input: (_name, data) => {
@@ -42,8 +41,8 @@ describe("combineTerminals", () => {
 
   test("one snapshot over all hosts", () => {
     expect(mux.snapshot()).toMatchObject([
-      { taskId: "s-1", taskType: "implement" },
-      { taskId: "c-1", taskType: "tick" },
+      { runId: "s-1", runType: "implement" },
+      { runId: "c-1", runType: "tick" },
     ]);
   });
 
@@ -59,6 +58,6 @@ describe("combineTerminals", () => {
   });
 
   test("a name nobody owns throws", () => {
-    expect(() => mux.scrollback("nope")).toThrow(/No terminal for task "nope"/);
+    expect(() => mux.scrollback("nope")).toThrow(/No terminal for run "nope"/);
   });
 });

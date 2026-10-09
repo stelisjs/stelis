@@ -6,7 +6,7 @@ import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
 import type { CommandOutcome, EntryDef, PendingCommand } from "../event-store/command.js";
-import type { TaskOutcome } from "./task-service.js";
+import type { RunOutcome } from "./run-service.js";
 
 export type WorkflowTrigger = EntryDef | CronTrigger;
 export type WorkflowTriggers = WorkflowTrigger | readonly WorkflowTrigger[];
@@ -80,9 +80,9 @@ export function workflowNameFromOrigin(origin: string): string | undefined {
     : undefined;
 }
 
-// One shell string, or a function of the step's task id. The host mints the id
+// One shell string, or a function of the step's run id. The host mints the id
 // and resolves the function before the run starts.
-export type StepCommand = string | ((step: { taskId: string }) => string | Promise<string>);
+export type StepCommand = string | ((step: { runId: string }) => string | Promise<string>);
 
 export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends z.ZodRawShape
   ? z.infer<z.ZodObject<Shape>>
@@ -107,13 +107,13 @@ export type Execute = <Shape extends z.ZodRawShape | undefined = undefined>(
 
 // What a rejected `await execute(...)` throws; uncaught, it fails the instance.
 export class WorkflowStepFailure extends Error {
-  readonly taskId: string;
+  readonly runId: string;
   readonly data: Record<string, unknown>;
 
-  constructor(taskId: string, data: Record<string, unknown>) {
-    super(`Workflow step ${taskId} failed${describeFailure(data)}.`);
+  constructor(runId: string, data: Record<string, unknown>) {
+    super(`Workflow step ${runId} failed${describeFailure(data)}.`);
     this.name = "WorkflowStepFailure";
-    this.taskId = taskId;
+    this.runId = runId;
     this.data = data;
   }
 }
@@ -253,10 +253,10 @@ export interface StepRun {
 export interface StepRunOptions {
   // Aborting kills the step's process; the run is failed either way.
   signal?: AbortSignal;
-  onStarted?(taskId: string): void;
+  onStarted?(runId: string): void;
 }
 
 // The seam to the process side, so router tests need no PTY.
 export interface StepExecutor {
-  run(step: StepRun, options?: StepRunOptions): Promise<{ taskId: string; outcome: TaskOutcome }>;
+  run(step: StepRun, options?: StepRunOptions): Promise<{ runId: string; outcome: RunOutcome }>;
 }

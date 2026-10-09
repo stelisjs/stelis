@@ -3,7 +3,7 @@
 // streams through, and input, resize and kill going the other way.
 //
 // The unit a PTY-owning host composes. Policy is not here: a bot session or workflow
-// step host is what fails the task a stranded run leaves behind.
+// step host is what fails the run a stranded run leaves behind.
 
 import { chmodSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -49,7 +49,7 @@ export async function loadNodePty(configKey: string): Promise<typeof import("nod
 }
 
 export interface PtyTerminalOptions {
-  // Names this terminal in warnings: a task id.
+  // Names this terminal in warnings: a run id.
   label: string;
   warn?(message: string): void;
   maxScrollbackBytes?: number;

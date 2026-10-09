@@ -4,8 +4,8 @@ import { isToolWorkflow, parseToolInput, toolCommand } from "../bots/bot.js";
 import type { BotToolResult, ChatWorkflows } from "../bots/chat-service.js";
 import { isCommandDef } from "../event-store/command.js";
 import type { AppendOptions, EventLog } from "../event-store/event-log.js";
-import { inspectInputSchema } from "../tasks/schema-inspection.js";
-import { ToolInputError } from "../tasks/errors.js";
+import { inspectInputSchema } from "../runs/schema-inspection.js";
+import { ToolInputError } from "../runs/errors.js";
 
 export type { McpTool };
 

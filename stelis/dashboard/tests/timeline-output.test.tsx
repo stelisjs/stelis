@@ -13,7 +13,7 @@ afterEach(async () => {
 });
 const entry = (id: string) => ({
   id,
-  taskId: "run",
+  runId: "run",
   chunk: `line ${id}`,
   recordedAt: "2026-09-08T00:00:00Z",
 });
@@ -26,7 +26,7 @@ function Probe() {
     <>
       <pre>{JSON.stringify(output)}</pre>
       <button onClick={output.loadOlder}>older</button>
-      <button onClick={() => setPath("/api/logs/entries?task=other")}>scope</button>
+      <button onClick={() => setPath("/api/logs/entries?run=other")}>scope</button>
     </>
   );
 }

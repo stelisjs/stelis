@@ -19,20 +19,20 @@ export const Started = systemEvent("stelis.Started", z.object({}));
 export const RunStarted = systemEvent(
   "stelis.RunStarted",
   z.object({
-    taskId: z.string(),
-    taskType: z.string(),
+    runId: z.string(),
+    runType: z.string(),
     input: inputObject,
   }),
 );
 
 export const RunSucceeded = systemEvent(
   "stelis.RunSucceeded",
-  z.object({ taskId: z.string(), data: inputObject }),
+  z.object({ runId: z.string(), data: inputObject }),
 );
 
 export const RunFailed = systemEvent(
   "stelis.RunFailed",
-  z.object({ taskId: z.string(), data: inputObject }),
+  z.object({ runId: z.string(), data: inputObject }),
 );
 
 // Diagnostic, not a state transition: recorded when a completion's data fails
@@ -40,7 +40,7 @@ export const RunFailed = systemEvent(
 // through as a no-op, leaving the run's state untouched.
 export const RunCompletionRejected = systemEvent(
   "stelis.RunCompletionRejected",
-  z.object({ taskId: z.string(), issues: z.array(z.unknown()) }),
+  z.object({ runId: z.string(), issues: z.array(z.unknown()) }),
 );
 
 // Every lifecycle event, keyed. The run board is a fold over these, so it
@@ -190,7 +190,7 @@ export const SendBotReply = systemCommand(
   "stelis.SendBotReply",
   z.object({
     chatId: z.string().min(1),
-    taskId: z.string().min(1),
+    runId: z.string().min(1),
     content: z.string(),
     notice: z.literal("session-finished").optional(),
   }),

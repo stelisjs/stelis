@@ -11,7 +11,7 @@ import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { stelisEvents } from "../../stelisEvents.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import type { RunService } from "../../runs/run-service.js";
 import { SSE_CAUGHT_UP } from "../../client/sse.js";
 import { App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
 import { FetchEventSource } from "../../../test/helpers/fetch-event-source.js";
@@ -61,7 +61,7 @@ beforeEach(async () => {
   server = createStelisServer({
     log,
     events: registry,
-    taskService: {} as TaskService,
+    runService: {} as RunService,
     heartbeatMs: 50,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;

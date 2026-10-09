@@ -14,39 +14,39 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import {
-  BOT_SESSION_TASK_TYPE,
+  BOT_SESSION_RUN_TYPE,
   isTerminal,
   SessionTerminal,
-  WORKFLOW_STEP_TASK_TYPE,
-  type TaskState,
+  WORKFLOW_STEP_RUN_TYPE,
+  type RunState,
 } from "stelisjs/react";
 import type { SessionHealth } from "./api.ts";
-import { eventCountsByTask, listedTasks, type DashboardState } from "./fold.ts";
+import { eventCountsByRun, listedRuns, type DashboardState } from "./fold.ts";
 import { ReopenButton } from "./session-reopen.tsx";
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
 const TERMINAL_LABELS: Record<string, string> = {
-  [WORKFLOW_STEP_TASK_TYPE]: "workflow step",
-  [BOT_SESSION_TASK_TYPE]: "bot session",
+  [WORKFLOW_STEP_RUN_TYPE]: "workflow step",
+  [BOT_SESSION_RUN_TYPE]: "bot session",
 };
 
 export interface RunListProps {
   state: DashboardState;
   // Live runs, for the terminal an expanded row renders.
   sessions: readonly SessionHealth[];
-  // A task-type substring narrowing the table.
+  // A run-type substring narrowing the table.
   filter: string;
   onFilter(filter: string): void;
   // Sends the event log to the run.
   onShowEvents(query: string): void;
   // Opens the logs tab on this run's recorded output.
-  onShowLogs(taskId: string): void;
+  onShowLogs(runId: string): void;
 }
 
 // A run and what the row shows beside it, which is what the columns sort on.
 interface ListedRun {
-  task: TaskState;
+  run: RunState;
   events: number;
 }
 
@@ -60,12 +60,12 @@ export function RunList({
 }: RunListProps) {
   const query = filter.trim();
   const rows = useMemo<ListedRun[]>(() => {
-    const events = eventCountsByTask(state);
-    return listedTasks(state)
-      .filter((task) => task.taskType.includes(query))
-      .map((task) => ({
-        task,
-        events: events.get(task.taskId) ?? 0,
+    const events = eventCountsByRun(state);
+    return listedRuns(state)
+      .filter((run) => run.runType.includes(query))
+      .map((run) => ({
+        run,
+        events: events.get(run.runId) ?? 0,
       }));
   }, [state, query]);
 
@@ -74,15 +74,15 @@ export function RunList({
       {
         id: "status",
         header: "status",
-        accessorFn: ({ task }) => task.status,
+        accessorFn: ({ run }) => run.status,
         cell: ({ row }) => (
-          <span className={`flag ${row.original.task.status}`}>{row.original.task.status}</span>
+          <span className={`flag ${row.original.run.status}`}>{row.original.run.status}</span>
         ),
       },
       {
         id: "type",
-        header: "task",
-        accessorFn: ({ task }) => task.taskType,
+        header: "run",
+        accessorFn: ({ run }) => run.runType,
         meta: { className: "type" },
       },
       {
@@ -90,14 +90,14 @@ export function RunList({
         header: "events",
         accessorFn: ({ events }) => events,
         cell: ({ row }) => {
-          const { task, events } = row.original;
+          const { run, events } = row.original;
           if (events === 0) return 0;
           return (
             <button
-              data-testid={`run-events-${task.taskId}`}
+              data-testid={`run-events-${run.runId}`}
               onClick={(clicked) => {
                 clicked.stopPropagation();
-                onShowEvents(task.taskId);
+                onShowEvents(run.runId);
               }}
             >
               {events}
@@ -109,8 +109,8 @@ export function RunList({
       {
         id: "started",
         header: "started",
-        accessorFn: ({ task }) => task.startedAt,
-        cell: ({ row }) => row.original.task.startedAt.toLocaleString(),
+        accessorFn: ({ run }) => run.startedAt,
+        cell: ({ row }) => row.original.run.startedAt.toLocaleString(),
       },
     ],
     [onShowEvents],
@@ -121,7 +121,7 @@ export function RunList({
   const table = useReactTable({
     data: rows,
     columns,
-    getRowId: ({ task }) => task.taskId,
+    getRowId: ({ run }) => run.runId,
     state: { sorting, expanded },
     onSortingChange: setSorting,
     onExpandedChange,
@@ -135,7 +135,7 @@ export function RunList({
       <input
         className="filter"
         data-testid="run-filter"
-        placeholder="filter by task type"
+        placeholder="filter by run type"
         value={filter}
         onChange={(event) => onFilter(event.target.value)}
       />
@@ -143,17 +143,17 @@ export function RunList({
         <p>
           {query === ""
             ? "No run yet. A workflow step or a bot session is what creates one."
-            : `No run has a task type matching "${query}".`}
+            : `No run has a run type matching "${query}".`}
         </p>
       )}
       <DataTable
         table={table}
-        testId={(row) => `run-row-${row.original.task.taskId}`}
-        expanded={({ original: { task } }) => (
+        testId={(row) => `run-row-${row.original.run.runId}`}
+        expanded={({ original: { run } }) => (
           <>
-            <RecordedLog task={task} onShowLogs={onShowLogs} />
-            <TaskCard task={task} />
-            <Session task={task} session={sessions.find((s) => s.taskId === task.taskId)} />
+            <RecordedLog run={run} onShowLogs={onShowLogs} />
+            <RunCard run={run} />
+            <Session run={run} session={sessions.find((s) => s.runId === run.runId)} />
           </>
         )}
       />
@@ -161,22 +161,22 @@ export function RunList({
   );
 }
 
-interface TaskCardProps {
-  task: TaskState;
+interface RunCardProps {
+  run: RunState;
 }
 
-function TaskCard({ task }: TaskCardProps) {
+function RunCard({ run }: RunCardProps) {
   return (
-    <article className="card" data-testid={`task-${task.taskId}`}>
+    <article className="card" data-testid={`run-${run.runId}`}>
       <header>
-        <span className="type">{task.taskType}</span>
-        <code className="id">{task.taskId}</code>
+        <span className="type">{run.runType}</span>
+        <code className="id">{run.runId}</code>
       </header>
 
-      <Copyable label="input" text={JSON.stringify(task.input, null, 2)} />
+      <Copyable label="input" text={JSON.stringify(run.input, null, 2)} />
 
-      {task.data !== undefined && (
-        <Copyable label="outcome" text={JSON.stringify(task.data, null, 2)} testId="outcome" />
+      {run.data !== undefined && (
+        <Copyable label="outcome" text={JSON.stringify(run.data, null, 2)} testId="outcome" />
       )}
     </article>
   );
@@ -212,22 +212,22 @@ function Copyable({ label, text, testId }: { label: string; text: string; testId
 
 // Driven by the run snapshot rather than by the board: the terminal is gone after
 // a restart even though the run is still in the log.
-function Session({ task, session }: { task: TaskState; session?: SessionHealth }) {
-  const label = TERMINAL_LABELS[task.taskType];
+function Session({ run, session }: { run: RunState; session?: SessionHealth }) {
+  const label = TERMINAL_LABELS[run.runType];
   const reopen =
-    isTerminal(task.status) && session?.status !== "running" && session?.reopenable === true;
+    isTerminal(run.status) && session?.status !== "running" && session?.reopenable === true;
 
   if (session !== undefined) {
     return (
-      <div className="session-terminal" data-testid={`session-${session.taskId}`}>
+      <div className="session-terminal" data-testid={`session-${session.runId}`}>
         <p>
           <span className={`flag ${session.status}`}>{session.status}</span> {label}
           {session.status === "exited" && session.exitCode !== undefined
             ? `, exit ${session.exitCode}`
             : null}
-          {reopen && <ReopenButton taskId={task.taskId} />}
+          {reopen && <ReopenButton runId={run.runId} />}
         </p>
-        <SessionTerminal taskId={session.taskId} running={session.status === "running"} />
+        <SessionTerminal runId={session.runId} running={session.status === "running"} />
       </div>
     );
   }
@@ -237,22 +237,22 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
   // nothing to type into.
   if (label === undefined) return null;
   return (
-    <div data-testid={`session-log-${task.taskId}`}>
+    <div data-testid={`session-log-${run.runId}`}>
       <p>
         <span className="flag exited">recorded</span> {label}: output kept after the run
-        {reopen && <ReopenButton taskId={task.taskId} />}
+        {reopen && <ReopenButton runId={run.runId} />}
       </p>
-      <LogText taskId={task.taskId} />
+      <LogText runId={run.runId} />
     </div>
   );
 }
 
 // The way into what a hosted run wrote: the log it left behind.
-function RecordedLog({ task, onShowLogs }: { task: TaskState; onShowLogs(taskId: string): void }) {
-  if (TERMINAL_LABELS[task.taskType] === undefined) return null;
+function RecordedLog({ run, onShowLogs }: { run: RunState; onShowLogs(runId: string): void }) {
+  if (TERMINAL_LABELS[run.runType] === undefined) return null;
   return (
     <p>
-      <button data-testid="task-logs" className="session" onClick={() => onShowLogs(task.taskId)}>
+      <button data-testid="run-logs" className="session" onClick={() => onShowLogs(run.runId)}>
         open recorded log
       </button>
     </p>

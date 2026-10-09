@@ -11,7 +11,7 @@ import type { ChatSession } from "./chat-sessions.js";
 import { useStelisClient } from "./provider.js";
 
 export interface Run {
-  taskId: string;
+  runId: string;
   status: "running" | "exited";
   reopenable?: boolean;
 }
@@ -53,11 +53,11 @@ export function useRuns(enabled: boolean): ReadonlyMap<string, Run> {
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       try {
-        const response = await fetch(`${client.url}/api/runs`, { signal: controller.signal });
+        const response = await fetch(`${client.url}/api/terminals`, { signal: controller.signal });
         if (!response.ok) throw new Error(`Could not list terminals: ${response.status}`);
-        const snapshot = (await response.json()) as { runs: Run[] };
+        const snapshot = (await response.json()) as { terminals: Run[] };
         if (!controller.signal.aborted) {
-          setRuns(new Map(snapshot.runs.map((run) => [run.taskId, run])));
+          setRuns(new Map(snapshot.terminals.map((run) => [run.runId, run])));
         }
       } catch {
         if (!controller.signal.aborted) setRuns(none);

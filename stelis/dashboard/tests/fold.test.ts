@@ -4,12 +4,12 @@ import { beforeEach, expect, test } from "vitest";
 import {
   RunStarted,
   RunSucceeded,
-  WORKFLOW_STEP_TASK_TYPE,
+  WORKFLOW_STEP_RUN_TYPE,
   type Envelope,
   type PendingEvent,
 } from "stelisjs/react";
 import {
-  eventCountsByTask,
+  eventCountsByRun,
   emptyDashboard,
   foldDashboard,
   lineageOf,
@@ -41,33 +41,33 @@ function fold(events: readonly Envelope[]): DashboardState {
   return events.reduce(foldDashboard, emptyDashboard);
 }
 
-const start = (taskId: string, input: Record<string, unknown> = {}) =>
-  enveloped(RunStarted.create({ taskId, taskType: WORKFLOW_STEP_TASK_TYPE, input }));
+const start = (runId: string, input: Record<string, unknown> = {}) =>
+  enveloped(RunStarted.create({ runId, runType: WORKFLOW_STEP_RUN_TYPE, input }));
 
 test("folds the run board and keeps every event in log order", () => {
   const state = fold([
     start("t1", { command: "git rebase main" }),
-    enveloped(RunSucceeded.create({ taskId: "t1", data: {} })),
+    enveloped(RunSucceeded.create({ runId: "t1", data: {} })),
   ]);
 
-  expect(state.tasks.get("t1")?.status).toBe("succeeded");
+  expect(state.runs.get("t1")?.status).toBe("succeeded");
   expect(state.events.map((event) => event.position)).toEqual([1, 2]);
 });
 
 test("counts what a run appended, leaving its own lifecycle out", () => {
   const state = fold([
-    enveloped(RunStarted.create({ taskId: "t1", taskType: WORKFLOW_STEP_TASK_TYPE, input: {} }), {
-      taskId: "t1",
+    enveloped(RunStarted.create({ runId: "t1", runType: WORKFLOW_STEP_RUN_TYPE, input: {} }), {
+      runId: "t1",
     }),
     start("t2"),
-    enveloped({ type: "Rebased", payload: {} }, { taskId: "t1" }),
-    enveloped({ type: "Rebased", payload: {} }, { taskId: "t1" }),
-    enveloped(RunSucceeded.create({ taskId: "t1", data: {} }), { taskId: "t1" }),
+    enveloped({ type: "Rebased", payload: {} }, { runId: "t1" }),
+    enveloped({ type: "Rebased", payload: {} }, { runId: "t1" }),
+    enveloped(RunSucceeded.create({ runId: "t1", data: {} }), { runId: "t1" }),
     // A script nothing spawned.
     enveloped({ type: "Rebased", payload: {} }),
   ]);
 
-  const counts = eventCountsByTask(state);
+  const counts = eventCountsByRun(state);
   expect(counts.get("t1")).toBe(2);
   expect(counts.has("t2")).toBe(false);
 });
@@ -75,14 +75,14 @@ test("counts what a run appended, leaving its own lifecycle out", () => {
 test("lineage walks the causation chain and groups the correlation", () => {
   const trigger = enveloped({ type: "RebaseRequested", payload: {} });
   const started = enveloped(
-    RunStarted.create({ taskId: "t1", taskType: WORKFLOW_STEP_TASK_TYPE, input: {} }),
+    RunStarted.create({ runId: "t1", runType: WORKFLOW_STEP_RUN_TYPE, input: {} }),
     { causationId: trigger.id },
   );
-  const done = enveloped(RunSucceeded.create({ taskId: "t1", data: {} }), {
+  const done = enveloped(RunSucceeded.create({ runId: "t1", data: {} }), {
     causationId: started.id,
   });
   const unrelated = enveloped(
-    RunStarted.create({ taskId: "t2", taskType: WORKFLOW_STEP_TASK_TYPE, input: {} }),
+    RunStarted.create({ runId: "t2", runType: WORKFLOW_STEP_RUN_TYPE, input: {} }),
     { correlationId: "corr-2" },
   );
 

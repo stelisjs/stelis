@@ -4,9 +4,9 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { command, buildCommandRegistry } from "../../event-store/command.js";
 import { event, buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
-import { WorkflowRouter } from "../../tasks/workflow-router.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import { defineHandler, defineWorkflow } from "../../runs/workflow.js";
+import { WorkflowRouter } from "../../runs/workflow-router.js";
+import type { RunService } from "../../runs/run-service.js";
 import { createStelisServer } from "../../server/server.js";
 import { stelisEvents } from "../../stelisEvents.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
@@ -65,7 +65,7 @@ test("discovers and invokes project commands and workflows without a bot or rout
     commands,
     workflowRouter: router,
     mcp: { tools: [Save, work] },
-    taskService: {} as TaskService,
+    runService: {} as RunService,
   });
   const port = await server.listen(0);
   const client = new Client(
@@ -88,7 +88,7 @@ test("discovers and invokes project commands and workflows without a bot or rout
       },
       required: ["label"],
     });
-    expect(save.inputSchema.properties).not.toHaveProperty("taskId");
+    expect(save.inputSchema.properties).not.toHaveProperty("runId");
     expect(save.inputSchema.properties).not.toHaveProperty("chatId");
     expect(save.inputSchema.properties).not.toHaveProperty("input");
 

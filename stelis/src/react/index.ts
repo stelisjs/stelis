@@ -31,13 +31,13 @@ export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 export type { Envelope, EventKind, PendingEvent, EventDef } from "../event-store/event.js";
 export type { CommandDef, CommandOutcome, PendingCommand } from "../event-store/command.js";
 export { isReservedEventName } from "../event-store/event.js";
-export { foldTask, isTerminal } from "../tasks/task-fold.js";
-export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-fold.js";
-// Recorded session output as text, for a UI showing a task log rather than a
+export { foldRun, isTerminal } from "../runs/run-fold.js";
+export type { RunMap, RunState, RunStatus, WarningHook } from "../runs/run-fold.js";
+// Recorded session output as text, for a UI showing a run log rather than a
 // terminal.
 export { plainText } from "../logs/plain-text.js";
-export type { TaskView } from "../tasks/task-view.js";
-export { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
+export type { RunView } from "../runs/run-view.js";
+export { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../stelisRuns.js";
 export * from "../stelisEvents.js";
 
 export interface Projection<State> {

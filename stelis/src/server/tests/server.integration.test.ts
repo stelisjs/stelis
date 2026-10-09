@@ -5,14 +5,14 @@ import { buildEventRegistry, event, type Envelope } from "../../event-store/even
 import { buildCommandRegistry, command, type CommandOutcome } from "../../event-store/command.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
-import { WorkflowRouter, type WorkflowInstance } from "../../tasks/workflow-router.js";
-import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
-import { TaskLogStore } from "../../logs/task-log-store.js";
+import { WorkflowRouter, type WorkflowInstance } from "../../runs/workflow-router.js";
+import { defineHandler, defineWorkflow } from "../../runs/workflow.js";
+import { RunLogStore } from "../../logs/run-log-store.js";
 import { createStelisServer, type StelisServer } from "../server.js";
 import { RunStarted, RunSucceeded, stelisEvents } from "../../stelisEvents.js";
-import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
-import { TaskBoard } from "../../tasks/task-board.js";
-import { TaskService } from "../../tasks/task-service.js";
+import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
+import { RunBoard } from "../../runs/run-board.js";
+import { RunService } from "../../runs/run-service.js";
 import { SSE_CAUGHT_UP } from "../../client/sse.js";
 import { emitAll, readLastEvent } from "../../client/stelis-api.js";
 
@@ -77,7 +77,7 @@ const summarizer = defineWorkflow({
 let schema: string;
 let log: EventLog;
 let workflowRouter: WorkflowRouter;
-let taskBoard: TaskBoard;
+let runBoard: RunBoard;
 let server: StelisServer;
 let base: string;
 let counter = 0;
@@ -96,14 +96,14 @@ beforeEach(async () => {
     executor: { run: () => Promise.reject(new Error("no steps here")) },
   });
   await workflowRouter.start();
-  taskBoard = new TaskBoard({ log });
-  await taskBoard.start();
+  runBoard = new RunBoard({ log });
+  await runBoard.start();
   server = createStelisServer({
     log,
     events: registry,
     commands,
     workflowRouter,
-    taskService: new TaskService({ log, taskBoard }),
+    runService: new RunService({ log, runBoard }),
     heartbeatMs: 20,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -113,7 +113,7 @@ afterEach(async () => {
   for (const controller of openStreams) controller.abort();
   openStreams.length = 0;
   await workflowRouter.stop();
-  taskBoard.stop();
+  runBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
 });
@@ -254,7 +254,7 @@ describe("cross-origin access", () => {
     // A multipart upload is a simple request: no preflight to withhold, so the
     // browser sends it. The page cannot read the answer either way. What has to
     // be refused is the write.
-    const res = await fetch(`${base}/api/tasks/t-1/success`, {
+    const res = await fetch(`${base}/api/runs/t-1/success`, {
       method: "POST",
       headers: { origin: "https://evil.example", "content-type": "multipart/form-data" },
       body: "",
@@ -299,12 +299,12 @@ describe("POST /api/events", () => {
       type: "Counted",
       payload: { n: 1 },
       origin: "script:sync.ts",
-      taskId: "t-1",
+      runId: "t-1",
       correlationId: "c-1",
     });
 
     const [stored] = await history();
-    expect(stored).toMatchObject({ taskId: "t-1", correlationId: "c-1" });
+    expect(stored).toMatchObject({ runId: "t-1", correlationId: "c-1" });
   });
 
   test("a workflow id on the body reaches no envelope", async () => {
@@ -318,7 +318,7 @@ describe("POST /api/events", () => {
     const res = await post({ type: "Counted", payload: { n: 1 } });
     const envelope = (await res.json()) as Envelope;
 
-    expect(envelope.taskId).toBeUndefined();
+    expect(envelope.runId).toBeUndefined();
     expect(envelope.workflowId).toBeUndefined();
     expect(envelope.correlationId).toBe(envelope.id);
   });
@@ -347,7 +347,7 @@ describe("POST /api/events", () => {
 
     const res = await post({
       type: "stelis.RunSucceeded",
-      payload: { taskId: "t1", data: {} },
+      payload: { runId: "t1", data: {} },
     });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { code: string } };
@@ -415,26 +415,26 @@ describe("POST /api/events", () => {
 
     test("one run covers the whole append, causation chain and all", async () => {
       await post([
-        { type: "Started", payload: {}, taskId: "t-1", correlationId: "c-1" },
-        { type: "Counted", payload: { n: 1 }, taskId: "t-1", correlationId: "c-1" },
+        { type: "Started", payload: {}, runId: "t-1", correlationId: "c-1" },
+        { type: "Counted", payload: { n: 1 }, runId: "t-1", correlationId: "c-1" },
       ]);
 
       const stored = await history();
-      expect(stored.map((e) => e.taskId)).toEqual(["t-1", "t-1"]);
+      expect(stored.map((e) => e.runId)).toEqual(["t-1", "t-1"]);
       expect(stored.map((e) => e.correlationId)).toEqual(["c-1", "c-1"]);
       expect(stored[1]!.causationId).toBe(stored[0]!.id);
     });
 
     test("refuses two runs in one append", async () => {
       const res = await post([
-        { type: "Started", payload: {}, taskId: "t-1" },
-        { type: "Counted", payload: { n: 1 }, taskId: "t-2" },
+        { type: "Started", payload: {}, runId: "t-1" },
+        { type: "Counted", payload: { n: 1 }, runId: "t-2" },
       ]);
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: { code: string; message: string } };
       expect(body.error.code).toBe("mixed_runs");
-      expect(body.error.message).toContain('task "t-1"');
-      expect(body.error.message).toContain('task "t-2"');
+      expect(body.error.message).toContain('run "t-1"');
+      expect(body.error.message).toContain('run "t-2"');
       expect(await history()).toHaveLength(0);
     });
 
@@ -453,7 +453,7 @@ describe("POST /api/events", () => {
     test("a system event anywhere in it refuses the whole batch", async () => {
       const res = await post([
         { type: "Counted", payload: { n: 1 } },
-        { type: "stelis.RunSucceeded", payload: { taskId: "t1", data: {} } },
+        { type: "stelis.RunSucceeded", payload: { runId: "t1", data: {} } },
       ]);
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: { code: string } };
@@ -805,18 +805,18 @@ describe("GET /api/events/last", () => {
   );
 });
 
-describe("GET /api/tasks/:id", () => {
+describe("GET /api/runs/:id", () => {
   // Board state is a fold over the live tail, which trails the append by a tick.
-  async function folded(taskId: string): Promise<void> {
+  async function folded(runId: string): Promise<void> {
     await vi.waitFor(() => {
-      if (taskBoard.get(taskId) === undefined) throw new Error(`task "${taskId}" not folded`);
+      if (runBoard.get(runId) === undefined) throw new Error(`run "${runId}" not folded`);
     });
   }
 
-  async function terminal(taskId: string): Promise<void> {
+  async function terminal(runId: string): Promise<void> {
     await vi.waitFor(() => {
-      if (taskBoard.get(taskId)?.status !== "succeeded") {
-        throw new Error(`task "${taskId}" not terminal`);
+      if (runBoard.get(runId)?.status !== "succeeded") {
+        throw new Error(`run "${runId}" not terminal`);
       }
     });
   }
@@ -824,107 +824,107 @@ describe("GET /api/tasks/:id", () => {
   test("serves the fold for a running run, with its workflow and correlation", async () => {
     await log.append(
       RunStarted.create({
-        taskId: "t-1",
-        taskType: WORKFLOW_STEP_TASK_TYPE,
+        runId: "t-1",
+        runType: WORKFLOW_STEP_RUN_TYPE,
         input: { workflow: "flow", command: "true" },
       }),
       {
         origin: "workflow:flow",
-        taskId: "t-1",
+        runId: "t-1",
         correlationId: "corr-1",
         workflowId: "w-1",
       },
     );
     await folded("t-1");
 
-    const res = await fetch(`${base}/api/tasks/t-1`);
-    const { task } = (await res.json()) as { task: Record<string, unknown> };
+    const res = await fetch(`${base}/api/runs/t-1`);
+    const { run } = (await res.json()) as { run: Record<string, unknown> };
 
     expect(res.status).toBe(200);
-    expect(task).toMatchObject({
-      taskId: "t-1",
-      taskType: WORKFLOW_STEP_TASK_TYPE,
+    expect(run).toMatchObject({
+      runId: "t-1",
+      runType: WORKFLOW_STEP_RUN_TYPE,
       status: "running",
       input: { workflow: "flow", command: "true" },
       workflowId: "w-1",
       correlationId: "corr-1",
     });
-    expect(typeof task.startedAt).toBe("string");
+    expect(typeof run.startedAt).toBe("string");
   });
 
   test("shows the outcome payload once the run finishes", async () => {
     await log.append(
       RunStarted.create({
-        taskId: "t-2",
-        taskType: WORKFLOW_STEP_TASK_TYPE,
+        runId: "t-2",
+        runType: WORKFLOW_STEP_RUN_TYPE,
         input: { workflow: "flow", command: "true" },
       }),
-      { origin: "workflow:flow", taskId: "t-2", correlationId: "corr-2" },
+      { origin: "workflow:flow", runId: "t-2", correlationId: "corr-2" },
     );
-    await log.append(RunSucceeded.create({ taskId: "t-2", data: { branch: "feature/x" } }), {
+    await log.append(RunSucceeded.create({ runId: "t-2", data: { branch: "feature/x" } }), {
       origin: "server",
-      taskId: "t-2",
+      runId: "t-2",
       correlationId: "corr-2",
     });
     await terminal("t-2");
 
-    const res = await fetch(`${base}/api/tasks/t-2`);
-    const { task } = (await res.json()) as { task: Record<string, unknown> };
+    const res = await fetch(`${base}/api/runs/t-2`);
+    const { run } = (await res.json()) as { run: Record<string, unknown> };
 
-    expect(task).toMatchObject({ status: "succeeded", data: { branch: "feature/x" } });
+    expect(run).toMatchObject({ status: "succeeded", data: { branch: "feature/x" } });
   });
 
-  test("answers 404 for a task the log has never seen", async () => {
-    const res = await fetch(`${base}/api/tasks/no-such-task`);
+  test("answers 404 for a run the log has never seen", async () => {
+    const res = await fetch(`${base}/api/runs/no-such-run`);
     expect(res.status).toBe(404);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("unknown_task");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("unknown_run");
   });
 });
 
-describe("GET /api/tasks", () => {
+describe("GET /api/runs", () => {
   test("lists every run in start order, narrowed by ?type=", async () => {
     await log.append(
       RunStarted.create({
-        taskId: "step",
-        taskType: WORKFLOW_STEP_TASK_TYPE,
+        runId: "step",
+        runType: WORKFLOW_STEP_RUN_TYPE,
         input: { workflow: "flow", command: "true" },
       }),
-      { origin: "workflow:flow", taskId: "step" },
+      { origin: "workflow:flow", runId: "step" },
     );
     await log.append(
       RunStarted.create({
-        taskId: "session",
-        taskType: BOT_SESSION_TASK_TYPE,
+        runId: "session",
+        runType: BOT_SESSION_RUN_TYPE,
         input: { bot: "helper", chatId: "c-1", command: "true" },
       }),
-      { origin: "bot:helper", taskId: "session" },
+      { origin: "bot:helper", runId: "session" },
     );
-    await vi.waitFor(() => expect(taskBoard.get("session")).toBeDefined());
+    await vi.waitFor(() => expect(runBoard.get("session")).toBeDefined());
 
     const ids = async (query: string) =>
       (
-        (await (await fetch(`${base}/api/tasks${query}`)).json()) as { tasks: { taskId: string }[] }
-      ).tasks.map((task) => task.taskId);
+        (await (await fetch(`${base}/api/runs${query}`)).json()) as { runs: { runId: string }[] }
+      ).runs.map((run) => run.runId);
     expect(await ids("")).toEqual(["step", "session"]);
-    expect(await ids(`?type=${BOT_SESSION_TASK_TYPE}`)).toEqual(["session"]);
+    expect(await ids(`?type=${BOT_SESSION_RUN_TYPE}`)).toEqual(["session"]);
   });
 });
 
-describe("GET /api/tasks/:id/logs", () => {
+describe("GET /api/runs/:id/logs", () => {
   // A server of its own, composed with a store: the one above has none, which is
   // what the last case in each block here covers.
   let logged: StelisServer;
   let loggedBase: string;
-  let taskLogs: TaskLogStore;
+  let runLogs: RunLogStore;
 
   beforeEach(async () => {
-    taskLogs = new TaskLogStore(pool, { schema });
-    await taskLogs.ensureSchema();
+    runLogs = new RunLogStore(pool, { schema });
+    await runLogs.ensureSchema();
     logged = createStelisServer({
       log,
       events: registry,
-      taskService: new TaskService({ log, taskBoard }),
-      taskLogs,
+      runService: new RunService({ log, runBoard }),
+      runLogs,
     });
     loggedBase = `http://127.0.0.1:${await logged.listen(0)}`;
   });
@@ -934,37 +934,37 @@ describe("GET /api/tasks/:id/logs", () => {
   });
 
   test("returns what the session recorded, in the chunks it was recorded in", async () => {
-    await taskLogs.append("t-1", ["\x1b[2m$ claude\x1b[0m\r\n", "working…\r\n"]);
-    const res = await fetch(`${loggedBase}/api/tasks/t-1/logs`);
+    await runLogs.append("t-1", ["\x1b[2m$ claude\x1b[0m\r\n", "working…\r\n"]);
+    const res = await fetch(`${loggedBase}/api/runs/t-1/logs`);
     expect(await res.json()).toEqual({
       chunks: ["\x1b[2m$ claude\x1b[0m\r\n", "working…\r\n"],
     });
   });
 
-  test("answers with nothing recorded for a task no session ran for", async () => {
-    const res = await fetch(`${loggedBase}/api/tasks/never-worked/logs`);
+  test("answers with nothing recorded for a run that recorded nothing", async () => {
+    const res = await fetch(`${loggedBase}/api/runs/never-worked/logs`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ chunks: [] });
   });
 
   test("answers the same way when nothing recorded logs at all", async () => {
-    const res = await fetch(`${base}/api/tasks/t-1/logs`);
+    const res = await fetch(`${base}/api/runs/t-1/logs`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ chunks: [] });
   });
 
   test("timestamped output validates cursors and returns exact run scopes", async () => {
-    await taskLogs.append("t-1", ["first"]);
-    await taskLogs.append("t-10", ["other"]);
-    const response = await fetch(`${loggedBase}/api/logs/entries?task=t-1`);
+    await runLogs.append("t-1", ["first"]);
+    await runLogs.append("t-10", ["other"]);
+    const response = await fetch(`${loggedBase}/api/logs/entries?run=t-1`);
     const page = (await response.json()) as {
-      entries: { id: string; recordedAt: string; taskId: string }[];
+      entries: { id: string; recordedAt: string; runId: string }[];
     };
     expect(page.entries).toHaveLength(1);
     expect(page.entries[0]).toMatchObject({
       id: expect.any(String),
       recordedAt: expect.any(String),
-      taskId: "t-1",
+      runId: "t-1",
     });
     for (const query of [
       "before=-1",
@@ -982,26 +982,26 @@ describe("GET /api/tasks/:id/logs", () => {
   describe("the index at GET /api/logs", () => {
     const listed = async (query = "") => {
       const res = await fetch(`${loggedBase}/api/logs${query}`);
-      const { logs } = (await res.json()) as { logs: { taskId: string; bytes: number }[] };
+      const { logs } = (await res.json()) as { logs: { runId: string; bytes: number }[] };
       return logs;
     };
 
-    test("lists which tasks have a log, most recently written first", async () => {
-      await taskLogs.append("t-1", ["one"]);
-      await taskLogs.append("t-2", ["two", "more"]);
+    test("lists which runs have a log, most recently written first", async () => {
+      await runLogs.append("t-1", ["one"]);
+      await runLogs.append("t-2", ["two", "more"]);
 
       expect(await listed()).toEqual([
-        expect.objectContaining({ taskId: "t-2", bytes: 7 }),
-        expect.objectContaining({ taskId: "t-1", bytes: 3 }),
+        expect.objectContaining({ runId: "t-2", bytes: 7 }),
+        expect.objectContaining({ runId: "t-1", bytes: 3 }),
       ]);
     });
 
-    test("narrows to a task id substring", async () => {
-      await taskLogs.append("019fc754-aaaa", ["one"]);
-      await taskLogs.append("019fc999-bbbb", ["two"]);
+    test("narrows to a run id substring", async () => {
+      await runLogs.append("019fc754-aaaa", ["one"]);
+      await runLogs.append("019fc999-bbbb", ["two"]);
 
-      expect((await listed("?task=fc754")).map((log) => log.taskId)).toEqual(["019fc754-aaaa"]);
-      expect(await listed("?task=no-such-task")).toEqual([]);
+      expect((await listed("?run=fc754")).map((log) => log.runId)).toEqual(["019fc754-aaaa"]);
+      expect(await listed("?run=no-such-run")).toEqual([]);
     });
 
     test("is empty when nothing recorded logs at all", async () => {
@@ -1194,7 +1194,7 @@ describe("emitFromUi: false", () => {
     closed = createStelisServer({
       log,
       events: registry,
-      taskService: new TaskService({ log, taskBoard }),
+      runService: new RunService({ log, runBoard }),
       emitFromUi: false,
     });
     url = `http://127.0.0.1:${await closed.listen(0)}`;

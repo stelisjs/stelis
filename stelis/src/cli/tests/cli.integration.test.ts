@@ -5,8 +5,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
-import { TaskLogStore } from "../../logs/task-log-store.js";
-import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
+import { RunLogStore } from "../../logs/run-log-store.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
 import {
   killSpawned,
   runCli,
@@ -41,7 +41,7 @@ beforeAll(async () => {
 
 const dropTables = async () => {
   await pool.query(`drop table if exists "public"."events"`);
-  await pool.query(`drop table if exists "public"."task_logs"`);
+  await pool.query(`drop table if exists "public"."run_logs"`);
 };
 
 beforeEach(dropTables);
@@ -66,7 +66,7 @@ const tables = async (): Promise<string[]> =>
   (
     await pool.query<{ table_name: string }>(
       `select table_name from information_schema.tables
-       where table_schema = 'public' and table_name in ('events', 'task_logs')
+       where table_schema = 'public' and table_name in ('events', 'run_logs')
        order by table_name`,
     )
   ).rows.map((row) => row.table_name);
@@ -90,7 +90,7 @@ describe("integration: stelis start", () => {
 
     const cli = await startCli();
     // The log, and the table a run's output is recorded in beside it.
-    expect(await tables()).toEqual(["events", "task_logs"]);
+    expect(await tables()).toEqual(["events", "run_logs"]);
 
     const response = await fetch(`http://localhost:${cli.port}/api/health`);
     expect(response.status).toBe(200);
@@ -124,9 +124,9 @@ describe("integration: stelis start", () => {
   // project event the way `stelisEvents` keys `stelis.RunSucceeded`.
   test("registers Stelis's own events alongside the project's", async () => {
     const cli = await startCli();
-    const taskId = await startRebase(cli.port);
+    const runId = await startRebase(cli.port);
 
-    const succeeded = await fetch(`http://localhost:${cli.port}/api/tasks/${taskId}/success`, {
+    const succeeded = await fetch(`http://localhost:${cli.port}/api/runs/${runId}/success`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ data: { sha: "abc123" } }),
@@ -137,7 +137,7 @@ describe("integration: stelis start", () => {
   });
 
   test("a restart reuses the schema and fails the step the last process left running", async () => {
-    const taskId = await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, {
+    const runId = await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, {
       workflow: "rebase",
       command: "sleep 600",
     });
@@ -156,8 +156,8 @@ describe("integration: stelis start", () => {
       "stelis.RunFailed",
       "stelis.WorkflowStepFailed",
     ]);
-    const response = await fetch(`http://localhost:${second.port}/api/tasks/${taskId}`);
-    expect(((await response.json()) as { task: { status: string } }).task.status).toBe("failed");
+    const response = await fetch(`http://localhost:${second.port}/api/runs/${runId}`);
+    expect(((await response.json()) as { run: { status: string } }).run.status).toBe("failed");
 
     await stopCli(second);
   });
@@ -178,7 +178,7 @@ describe("integration: stelis start", () => {
 
     test("prints what the run wrote, escape sequences included", async () => {
       const cli = await startCli();
-      await new TaskLogStore(pool).append("t-1", RECORDED);
+      await new RunLogStore(pool).append("t-1", RECORDED);
 
       const run = await logs(["t-1"], cli);
       expect(run.code).toBe(0);
@@ -189,7 +189,7 @@ describe("integration: stelis start", () => {
 
     test("--plain strips them, for a pipe or a file", async () => {
       const cli = await startCli();
-      await new TaskLogStore(pool).append("t-1", RECORDED);
+      await new RunLogStore(pool).append("t-1", RECORDED);
 
       const run = await logs(["t-1", "--plain"], cli);
       expect(run.output).toBe("$ claude\nrebased and pushed\n");
@@ -197,23 +197,22 @@ describe("integration: stelis start", () => {
       await stopCli(cli);
     });
 
-    test("says so, without failing, when nothing was recorded for the task", async () => {
+    test("says so, without failing, when nothing was recorded for the run", async () => {
       const cli = await startCli();
 
       const run = await logs(["t-nothing"], cli);
-      // Not a failure: a task worked by a human has no run.
       expect(run.code).toBe(0);
-      expect(run.output).toContain('No run output recorded for task "t-nothing"');
+      expect(run.output).toContain('No run output recorded for run "t-nothing"');
 
       await stopCli(cli);
     });
 
-    test("without a task id it prints its usage", async () => {
+    test("without a run id it prints its usage", async () => {
       const cli = await startCli();
 
       const run = await logs([], cli);
       expect(run.code).toBe(1);
-      expect(run.output).toContain("Usage: stelis logs <task-id>");
+      expect(run.output).toContain("Usage: stelis logs <run-id>");
 
       await stopCli(cli);
     });

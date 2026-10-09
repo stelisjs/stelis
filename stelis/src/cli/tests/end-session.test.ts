@@ -7,7 +7,7 @@ let stub: StubServer;
 beforeEach(async () => {
   stub = await startStubServer();
   vi.stubEnv("STELIS_CHAT_ID", "");
-  vi.stubEnv("STELIS_TASK_ID", "");
+  vi.stubEnv("STELIS_RUN_ID", "");
 });
 
 afterEach(async () => {
@@ -18,7 +18,7 @@ afterEach(async () => {
 
 test("the hook ends its session using the host's environment", async () => {
   vi.stubEnv("STELIS_CHAT_ID", "chat");
-  vi.stubEnv("STELIS_TASK_ID", "run");
+  vi.stubEnv("STELIS_RUN_ID", "run");
   const printed = vi.spyOn(console, "log").mockImplementation(() => {});
   stub.reply({ status: 200, body: { done: true } });
   await endSession({ server: stub.url });
@@ -28,16 +28,16 @@ test("the hook ends its session using the host's environment", async () => {
 
 test("explicit session arguments override the environment", async () => {
   vi.stubEnv("STELIS_CHAT_ID", "other-chat");
-  vi.stubEnv("STELIS_TASK_ID", "other-run");
+  vi.stubEnv("STELIS_RUN_ID", "other-run");
   stub.reply({ status: 200, body: { done: true } });
-  await endSession({ chat: "chat", task: "run", server: stub.url });
+  await endSession({ chat: "chat", run: "run", server: stub.url });
   expect(stub.requests).toEqual(["POST /api/chats/chat/done"]);
 });
 
 test("missing session context is rejected before making a request", async () => {
-  await expect(endSession({ server: stub.url })).rejects.toThrow(/--chat and --task/);
-  await expect(endSession({ chat: "chat", server: stub.url })).rejects.toThrow(/--chat and --task/);
-  await expect(endSession({ task: "run", server: stub.url })).rejects.toThrow(/--chat and --task/);
+  await expect(endSession({ server: stub.url })).rejects.toThrow(/--chat and --run/);
+  await expect(endSession({ chat: "chat", server: stub.url })).rejects.toThrow(/--chat and --run/);
+  await expect(endSession({ run: "run", server: stub.url })).rejects.toThrow(/--chat and --run/);
   expect(stub.requests).toEqual([]);
 });
 
@@ -46,7 +46,7 @@ test("a completion failure reaches the hook", async () => {
     status: 400,
     body: { error: { code: "not_a_chat_session", message: "Wrong session" } },
   });
-  await expect(endSession({ chat: "chat", task: "run", server: stub.url })).rejects.toThrow(
+  await expect(endSession({ chat: "chat", run: "run", server: stub.url })).rejects.toThrow(
     "Wrong session",
   );
 });

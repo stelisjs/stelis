@@ -1,10 +1,10 @@
-import { RunStarted, RunSucceeded, WORKFLOW_STEP_TASK_TYPE, type Envelope } from "stelisjs/react";
+import { RunStarted, RunSucceeded, WORKFLOW_STEP_RUN_TYPE, type Envelope } from "stelisjs/react";
 import { Tick } from "../../events/events.ts";
 
 export interface Note {
   id: string;
   n: number;
-  taskId?: string;
+  runId?: string;
   line?: string;
 }
 
@@ -21,20 +21,20 @@ export function notes(state: State, e: Envelope): State {
   }
   if (
     RunStarted.is(e) &&
-    e.payload.taskType === WORKFLOW_STEP_TASK_TYPE &&
+    e.payload.runType === WORKFLOW_STEP_RUN_TYPE &&
     (e.payload.input as { workflow?: string }).workflow === "noteOnTick"
   ) {
-    const { taskId } = e.payload;
+    const { runId } = e.payload;
     return {
-      notes: state.notes.map((note) => (note.id === e.correlationId ? { ...note, taskId } : note)),
+      notes: state.notes.map((note) => (note.id === e.correlationId ? { ...note, runId } : note)),
     };
   }
   if (RunSucceeded.is(e)) {
-    const { taskId, data } = e.payload;
-    if (!state.notes.some((note) => note.taskId === taskId)) return state;
+    const { runId, data } = e.payload;
+    if (!state.notes.some((note) => note.runId === runId)) return state;
     const line = typeof data["line"] === "string" ? data["line"] : "";
     return {
-      notes: state.notes.map((note) => (note.taskId === taskId ? { ...note, line } : note)),
+      notes: state.notes.map((note) => (note.runId === runId ? { ...note, line } : note)),
     };
   }
   return state;

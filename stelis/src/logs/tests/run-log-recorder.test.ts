@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { TaskLogRecorder, type TaskLogSink } from "../task-log-recorder.js";
+import { RunLogRecorder, type RunLogSink } from "../run-log-recorder.js";
 
 // What the recorder wrote, in the order it wrote it, and the failures it can be
 // made to hit.
-class FakeStore implements TaskLogSink {
-  readonly appends: { taskId: string; chunks: string[] }[] = [];
+class FakeStore implements RunLogSink {
+  readonly appends: { runId: string; chunks: string[] }[] = [];
   fail: string | undefined;
   #blocked: { held: Promise<void>; release: () => void } | undefined;
 
@@ -24,14 +24,14 @@ class FakeStore implements TaskLogSink {
     blocked?.release();
   }
 
-  async append(taskId: string, chunks: readonly string[]): Promise<void> {
+  async append(runId: string, chunks: readonly string[]): Promise<void> {
     if (this.#blocked !== undefined) await this.#blocked.held;
     if (this.fail !== undefined) throw new Error(this.fail);
-    this.appends.push({ taskId, chunks: [...chunks] });
+    this.appends.push({ runId, chunks: [...chunks] });
   }
 
-  chunksFor(taskId: string): string[] {
-    return this.appends.filter((a) => a.taskId === taskId).flatMap((a) => a.chunks);
+  chunksFor(runId: string): string[] {
+    return this.appends.filter((a) => a.runId === runId).flatMap((a) => a.chunks);
   }
 }
 
@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 function recorder(options: { flushBytes?: number; maxBufferedBytes?: number } = {}) {
-  return new TaskLogRecorder({
+  return new RunLogRecorder({
     store,
     flushMs: 100,
     warn: (message) => warnings.push(message),
@@ -65,10 +65,10 @@ describe("record", () => {
     expect(store.appends).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(100);
-    expect(store.appends).toEqual([{ taskId: "t1", chunks: ["a", "b"] }]);
+    expect(store.appends).toEqual([{ runId: "t1", chunks: ["a", "b"] }]);
   });
 
-  test("keeps each task's output separate", async () => {
+  test("keeps each run's output separate", async () => {
     const log = recorder();
     log.record("t1", "one");
     log.record("t2", "two");
@@ -117,7 +117,7 @@ describe("a failing store", () => {
     log.record("t1", "lost");
     await expect(log.flush()).resolves.toBeUndefined();
     expect(warnings).toEqual([
-      'Session output for task "t1" could not be recorded: connection terminated',
+      'Session output for run "t1" could not be recorded: connection terminated',
     ]);
 
     // The next flush carries only what came after it: a dropped batch is not retried.

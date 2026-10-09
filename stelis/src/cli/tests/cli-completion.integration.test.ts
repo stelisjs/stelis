@@ -74,16 +74,16 @@ afterAll(async () => {
 describe("integration: stelis success / stelis fail", () => {
   test("rejects data the outcome schema refuses, and takes the corrected retry", async () => {
     await startWithServer();
-    const taskId = await rebaseStep();
+    const runId = await rebaseStep();
 
-    const rejected = await stelis(["success", "--task", taskId]);
+    const rejected = await stelis(["success", "--run", runId]);
     expect(rejected.code).not.toBe(0);
     // The field the script has to add, named as the schema names it.
     expect(rejected.output).toContain("sha");
 
-    const succeeded = await stelis(["success", "--task", taskId, "--data", `{"sha": "abc123"}`]);
+    const succeeded = await stelis(["success", "--run", runId, "--data", `{"sha": "abc123"}`]);
     expect(succeeded.code).toBe(0);
-    expect(succeeded.output).toContain(`${taskId} succeeded`);
+    expect(succeeded.output).toContain(`${runId} succeeded`);
 
     const types = await eventTypes();
     expect(types).toContain("stelis.RunCompletionRejected");
@@ -97,10 +97,10 @@ describe("integration: stelis success / stelis fail", () => {
 
   test("reports --data that is not JSON, without touching the run", async () => {
     await startWithServer();
-    const taskId = await rebaseStep();
+    const runId = await rebaseStep();
     const before = (await eventTypes()).length;
 
-    const mangled = await stelis(["success", "--task", taskId, "--data", "{sha: abc123}"]);
+    const mangled = await stelis(["success", "--run", runId, "--data", "{sha: abc123}"]);
 
     expect(mangled.code).not.toBe(0);
     expect(mangled.output).toContain("not valid JSON");
@@ -109,12 +109,12 @@ describe("integration: stelis success / stelis fail", () => {
 
   test("fails a run through its onFail event", async () => {
     await startWithServer();
-    const taskId = await rebaseStep();
+    const runId = await rebaseStep();
 
     const failed = await stelis([
       "fail",
-      "--task",
-      taskId,
+      "--run",
+      runId,
       "--data",
       `{"reason": "the branch is gone"}`,
     ]);
@@ -125,7 +125,7 @@ describe("integration: stelis success / stelis fail", () => {
     expect(types.slice(at, at + 2)).toEqual(["stelis.RunFailed", "stelis.WorkflowStepFailed"]);
 
     // No double completion, whichever way the second one is spelled.
-    const again = await stelis(["success", "--task", taskId, "--data", `{"sha": "abc123"}`]);
+    const again = await stelis(["success", "--run", runId, "--data", `{"sha": "abc123"}`]);
     expect(again.code).not.toBe(0);
   });
 });

@@ -4,7 +4,7 @@ import {
   RunStarted,
   WorkflowFailed,
   WorkflowSucceeded,
-  WORKFLOW_STEP_TASK_TYPE,
+  WORKFLOW_STEP_RUN_TYPE,
   type WorkflowContext,
   type Execute,
 } from "stelisjs";
@@ -172,8 +172,8 @@ describe("recipe status", () => {
     events.push(
       log(
         RunStarted.create({
-          taskId: "worker-1",
-          taskType: WORKFLOW_STEP_TASK_TYPE,
+          runId: "worker-1",
+          runType: WORKFLOW_STEP_RUN_TYPE,
           input: { workflow: "addRecipe" },
         }),
         { workflowId: "wf-1", correlationId: "chat-1" },
@@ -188,8 +188,8 @@ describe("recipe status", () => {
       ),
       log(
         RunStarted.create({
-          taskId: "worker-2",
-          taskType: WORKFLOW_STEP_TASK_TYPE,
+          runId: "worker-2",
+          runType: WORKFLOW_STEP_RUN_TYPE,
           input: { workflow: "editRecipe" },
         }),
         { workflowId: "wf-2", correlationId: "chat-1" },
@@ -206,11 +206,11 @@ describe("recipe status", () => {
       {
         workflowId: "wf-1",
         name: "addRecipe",
-        taskId: "worker-1",
+        runId: "worker-1",
         status: "failed",
         reason: "Missing Claude CLI",
       },
-      { workflowId: "wf-2", name: "editRecipe", taskId: "worker-2", status: "unfinished" },
+      { workflowId: "wf-2", name: "editRecipe", runId: "worker-2", status: "unfinished" },
     ]);
   });
 });

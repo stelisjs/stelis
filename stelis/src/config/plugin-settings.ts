@@ -3,8 +3,8 @@ import { z } from "zod";
 import { pluginTree, type StelisPlugin } from "./plugin.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { namesStoredSecret } from "../event-store/secret-ref.js";
-import { HttpError } from "../tasks/errors.js";
-import { inspectInputSchema, type JsonSchema } from "../tasks/schema-inspection.js";
+import { HttpError } from "../runs/errors.js";
+import { inspectInputSchema, type JsonSchema } from "../runs/schema-inspection.js";
 
 const settingsBody = z.object({ values: z.record(z.string(), z.unknown()) }).strict();
 

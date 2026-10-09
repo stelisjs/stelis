@@ -48,7 +48,7 @@ console.log(JSON.stringify(args));
       };
       const session: BotSessionContext = {
         chatId: "chat",
-        taskId: "first",
+        runId: "first",
         botName: bot.name,
         stelisUrl: "http://localhost:1234",
         message: firstMessage,
@@ -75,7 +75,7 @@ console.log(JSON.stringify(args));
       const queued = { ...firstMessage, messageId: "queued", content: "Also add a cake" };
       const second = await launch({
         ...session,
-        taskId: "second",
+        runId: "second",
         sessions: [],
         message: retry,
         history: async () => [firstMessage, retry, queued],
@@ -101,7 +101,7 @@ console.log(JSON.stringify(args));
       const answer = { ...firstMessage, messageId: "m4", content: "Carrots and potatoes" };
       const third = await launch({
         ...session,
-        taskId: "third",
+        runId: "third",
         sessions: ["second"],
         message: answer,
         history: async () => [firstMessage, retry, reply, answer],
@@ -143,7 +143,7 @@ test.each([cookbookBot])(
     const queued = message("queued for next turn", 0);
     const session: BotSessionContext = {
       chatId: request.chatId,
-      taskId: "run",
+      runId: "run",
       botName: bot.name,
       stelisUrl: "http://localhost:1234",
       message: request,

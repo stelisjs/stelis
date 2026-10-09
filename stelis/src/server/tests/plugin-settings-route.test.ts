@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { z } from "zod";
 import { EventLog } from "../../event-store/event-log.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import type { RunService } from "../../runs/run-service.js";
 import { PluginSettings } from "../../config/plugin-settings.js";
 import { createStelisServer } from "../server.js";
 import { event, buildEventRegistry } from "../../event-store/event.js";
@@ -24,7 +24,7 @@ test("plugin routes validate settings, redact credentials, and reject foreign-or
   const server = createStelisServer({
     log,
     events,
-    taskService: {} as TaskService,
+    runService: {} as RunService,
     pluginSettings,
   });
   const port = await server.listen(0);

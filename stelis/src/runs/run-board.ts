@@ -1,20 +1,20 @@
-// The live run board: the pure fold (see `task-fold.ts`) replayed at boot and
+// The live run board: the pure fold (see `run-fold.ts`) replayed at boot and
 // kept current from the log's live tail.
 
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { RUN_LIFECYCLE_EVENT_TYPES } from "../stelisEvents.js";
-import { foldTask, type TaskMap, type TaskState, type WarningHook } from "./task-fold.js";
+import { foldRun, type RunMap, type RunState, type WarningHook } from "./run-fold.js";
 import { reason } from "../client/http.js";
 
-// The fold every task view is built on, re-exported so a host that has a board
+// The fold every run view is built on, re-exported so a host that has a board
 // does not need both modules.
-export { foldTask, isTerminal } from "./task-fold.js";
-export type { TaskMap, TaskState, TaskStatus, WarningHook } from "./task-fold.js";
+export { foldRun, isTerminal } from "./run-fold.js";
+export type { RunMap, RunState, RunStatus, WarningHook } from "./run-fold.js";
 
 const noop: WarningHook = () => {};
 
-export interface TaskBoardOptions {
+export interface RunBoardOptions {
   log: EventLog;
   // Where fold warnings go. Defaults to a no-op.
   warn?: WarningHook;
@@ -24,16 +24,16 @@ export interface TaskBoardOptions {
  * The live run board: a fold over the log's lifecycle events. Replayed from
  * history at boot, then kept current from the log's live tail.
  */
-export class TaskBoard {
+export class RunBoard {
   readonly #log: EventLog;
   readonly #warn: WarningHook;
-  #tasks: TaskMap = new Map();
+  #runs: RunMap = new Map();
   // Highest position folded so far; guards the boot-replay/live-tail handover
   // against applying the same event twice.
   #position = 0;
   #controller: AbortController | undefined;
 
-  constructor(options: TaskBoardOptions) {
+  constructor(options: RunBoardOptions) {
     this.#log = options.log;
     this.#warn = options.warn ?? noop;
   }
@@ -43,7 +43,7 @@ export class TaskBoard {
   #apply(event: Envelope): void {
     if (event.position <= this.#position) return;
     this.#position = event.position;
-    this.#tasks = foldTask(this.#tasks, event, this.#warn);
+    this.#runs = foldRun(this.#runs, event, this.#warn);
   }
 
   /**
@@ -56,7 +56,7 @@ export class TaskBoard {
    */
   async start(signal?: AbortSignal): Promise<void> {
     if (this.#controller) {
-      throw new Error("TaskBoard is already started.");
+      throw new Error("RunBoard is already started.");
     }
     const controller = new AbortController();
     this.#controller = controller;
@@ -70,7 +70,7 @@ export class TaskBoard {
     }
 
     void this.#follow(controller.signal).catch((err: unknown) => {
-      this.#warn(`TaskBoard live tail stopped: ${reason(err)}`);
+      this.#warn(`RunBoard live tail stopped: ${reason(err)}`);
     });
   }
 
@@ -92,12 +92,12 @@ export class TaskBoard {
     this.#controller = undefined;
   }
 
-  get(taskId: string): TaskState | undefined {
-    return this.#tasks.get(taskId);
+  get(runId: string): RunState | undefined {
+    return this.#runs.get(runId);
   }
 
   // All runs in the order they started.
-  all(): TaskState[] {
-    return [...this.#tasks.values()].sort((a, b) => a.startedPosition - b.startedPosition);
+  all(): RunState[] {
+    return [...this.#runs.values()].sort((a, b) => a.startedPosition - b.startedPosition);
   }
 }

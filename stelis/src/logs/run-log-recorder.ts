@@ -1,4 +1,4 @@
-// What stands between a PTY and the `task_logs` table: a buffer that coalesces
+// What stands between a PTY and the `run_logs` table: a buffer that coalesces
 // output and flushes it on a timer.
 //
 // A run writes in whatever chunks its program happens to produce, a
@@ -9,12 +9,12 @@
 
 import { reason } from "../client/http.js";
 
-export interface TaskLogSink {
-  append(taskId: string, chunks: readonly string[]): Promise<void>;
+export interface RunLogSink {
+  append(runId: string, chunks: readonly string[]): Promise<void>;
 }
 
-export interface TaskLogRecorderOptions {
-  store: TaskLogSink;
+export interface RunLogRecorderOptions {
+  store: RunLogSink;
   // How long buffered output waits for company before it is written.
   flushMs?: number;
   // Buffered bytes that flush immediately rather than waiting out the interval, so
@@ -36,17 +36,17 @@ const DEFAULT_MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
  * into its caller: a failed write is warned about and dropped, because a log that
  * cannot be stored is a worse thing to fail a run over than to lose.
  */
-export class TaskLogRecorder {
-  readonly #store: TaskLogSink;
+export class RunLogRecorder {
+  readonly #store: RunLogSink;
   readonly #warn: (message: string) => void;
   readonly #flushMs: number;
   readonly #flushBytes: number;
   readonly #maxBufferedBytes: number;
-  // taskId → the chunks not yet written, oldest first.
+  // runId → the chunks not yet written, oldest first.
   #pending = new Map<string, string[]>();
   #bufferedBytes = 0;
   #timer: NodeJS.Timeout | undefined;
-  // The writes in flight, chained: a task's rows are ordered by the id its insert
+  // The writes in flight, chained: a run's rows are ordered by the id its insert
   // assigned, so two flushes must not overlap.
   #writing: Promise<void> = Promise.resolve();
   // Whether output is currently being dropped, so the warning is one per episode
@@ -54,7 +54,7 @@ export class TaskLogRecorder {
   #dropping = false;
   #closed = false;
 
-  constructor(options: TaskLogRecorderOptions) {
+  constructor(options: RunLogRecorderOptions) {
     this.#store = options.store;
     this.#warn = options.warn ?? (() => {});
     this.#flushMs = options.flushMs ?? DEFAULT_FLUSH_MS;
@@ -62,12 +62,12 @@ export class TaskLogRecorder {
     this.#maxBufferedBytes = options.maxBufferedBytes ?? DEFAULT_MAX_BUFFERED_BYTES;
   }
 
-  // Buffers a chunk of `taskId`'s output. Synchronous and total: it is called from
+  // Buffers a chunk of `runId`'s output. Synchronous and total: it is called from
   // a PTY's data handler.
-  record(taskId: string, chunk: string): void {
+  record(runId: string, chunk: string): void {
     if (this.#closed || chunk === "") return;
-    const chunks = this.#pending.get(taskId);
-    if (chunks === undefined) this.#pending.set(taskId, [chunk]);
+    const chunks = this.#pending.get(runId);
+    if (chunks === undefined) this.#pending.set(runId, [chunk]);
     else chunks.push(chunk);
     this.#bufferedBytes += Buffer.byteLength(chunk);
 
@@ -103,7 +103,7 @@ export class TaskLogRecorder {
     this.#timer = setTimeout(() => void this.flush(), this.#flushMs);
   }
 
-  // Takes the whole buffer and writes it a task at a time. A batch that cannot be
+  // Takes the whole buffer and writes it a run at a time. A batch that cannot be
   // written is dropped rather than retried: the next flush is already carrying
   // newer output, and a recorder that re-queues forever is the memory problem
   // `#dropOldest` exists to avoid.
@@ -113,15 +113,15 @@ export class TaskLogRecorder {
     this.#pending = new Map();
     this.#bufferedBytes = 0;
 
-    // One round trip per task rather than one after another: ordering matters
-    // within a task, and each batch is a different one.
+    // One round trip per run rather than one after another: ordering matters
+    // within a run, and each batch is a different one.
     await Promise.all(
-      [...batches].map(async ([taskId, chunks]) => {
+      [...batches].map(async ([runId, chunks]) => {
         try {
-          await this.#store.append(taskId, chunks);
+          await this.#store.append(runId, chunks);
           this.#dropping = false;
         } catch (err) {
-          this.#warn(`Session output for task "${taskId}" could not be recorded: ${reason(err)}`);
+          this.#warn(`Session output for run "${runId}" could not be recorded: ${reason(err)}`);
         }
       }),
     );
@@ -131,13 +131,13 @@ export class TaskLogRecorder {
   // explain whatever is going wrong right now.
   #dropOldest(): void {
     let dropped = 0;
-    for (const [taskId, chunks] of this.#pending) {
+    for (const [runId, chunks] of this.#pending) {
       while (chunks.length > 0 && this.#bufferedBytes > this.#maxBufferedBytes) {
         const chunk = chunks.shift()!;
         this.#bufferedBytes -= Buffer.byteLength(chunk);
         dropped += 1;
       }
-      if (chunks.length === 0) this.#pending.delete(taskId);
+      if (chunks.length === 0) this.#pending.delete(runId);
       if (this.#bufferedBytes <= this.#maxBufferedBytes) break;
     }
     if (dropped > 0 && !this.#dropping) {

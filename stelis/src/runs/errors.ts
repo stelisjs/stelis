@@ -2,7 +2,7 @@
 // map each to a status and a code without parsing messages.
 
 import type { z } from "zod";
-import type { TaskStatus } from "./task-board.js";
+import type { RunStatus } from "./run-board.js";
 
 // An error carrying the status the HTTP layer should report. Anything else a
 // handler throws is a 500.
@@ -20,34 +20,34 @@ export class HttpError extends Error {
   }
 }
 
-export class UnknownTask extends Error {
-  readonly taskId: string;
+export class UnknownRun extends Error {
+  readonly runId: string;
 
-  constructor(taskId: string) {
-    super(`Unknown task "${taskId}".`);
-    this.name = "UnknownTask";
-    this.taskId = taskId;
+  constructor(runId: string) {
+    super(`Unknown run "${runId}".`);
+    this.name = "UnknownRun";
+    this.runId = runId;
   }
 }
 
-export class UnregisteredTaskType extends Error {
-  readonly taskType: string;
+export class UnregisteredRunType extends Error {
+  readonly runType: string;
 
-  constructor(taskType: string) {
-    super(`Task type "${taskType}" is not registered.`);
-    this.name = "UnregisteredTaskType";
-    this.taskType = taskType;
+  constructor(runType: string) {
+    super(`Run type "${runType}" is not registered.`);
+    this.name = "UnregisteredRunType";
+    this.runType = runType;
   }
 }
 
-export class TaskAlreadyTerminal extends Error {
-  readonly taskId: string;
-  readonly status: TaskStatus;
+export class RunAlreadyTerminal extends Error {
+  readonly runId: string;
+  readonly status: RunStatus;
 
-  constructor(taskId: string, status: TaskStatus) {
-    super(`Task "${taskId}" is already ${status}.`);
-    this.name = "TaskAlreadyTerminal";
-    this.taskId = taskId;
+  constructor(runId: string, status: RunStatus) {
+    super(`Run "${runId}" is already ${status}.`);
+    this.name = "RunAlreadyTerminal";
+    this.runId = runId;
     this.status = status;
   }
 }
@@ -55,13 +55,13 @@ export class TaskAlreadyTerminal extends Error {
 // Completion data failed its outcome schema. Carries the zod issues; a matching
 // `stelis.RunCompletionRejected` is emitted before this is thrown.
 export class CompletionValidationError extends Error {
-  readonly taskId: string;
+  readonly runId: string;
   readonly issues: readonly z.core.$ZodIssue[];
 
-  constructor(taskId: string, issues: readonly z.core.$ZodIssue[]) {
-    super(`Completion data for task "${taskId}" is invalid.`);
+  constructor(runId: string, issues: readonly z.core.$ZodIssue[]) {
+    super(`Completion data for run "${runId}" is invalid.`);
     this.name = "CompletionValidationError";
-    this.taskId = taskId;
+    this.runId = runId;
     this.issues = issues;
   }
 }
@@ -103,16 +103,16 @@ export class UnknownWorkflow extends Error {
   }
 }
 
-// The task id a session named is not a session of this chat.
+// The run id a session named is not a session of this chat.
 export class NotAChatSession extends Error {
   readonly chatId: string;
-  readonly taskId: string;
+  readonly runId: string;
 
-  constructor(chatId: string, taskId: string) {
-    super(`Task "${taskId}" is not a session of chat "${chatId}".`);
+  constructor(chatId: string, runId: string) {
+    super(`Run "${runId}" is not a session of chat "${chatId}".`);
     this.name = "NotAChatSession";
     this.chatId = chatId;
-    this.taskId = taskId;
+    this.runId = runId;
   }
 }
 

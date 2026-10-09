@@ -3,7 +3,7 @@
 
 import type { Envelope } from "../event-store/event.js";
 import { parseFlags } from "./args.js";
-import { formatRows, inputSummary } from "./task-format.js";
+import { formatRows, inputSummary } from "./run-format.js";
 import { CliError, request, resolveBaseUrl } from "./shared.js";
 
 export interface EventsOptions {

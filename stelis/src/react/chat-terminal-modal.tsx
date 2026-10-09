@@ -57,7 +57,7 @@ export function ChatTerminalModal({
           <div>
             {session.workflow ? `${session.workflow} · ${session.workflowId}` : labels.botSession}
           </div>
-          <code>{session.taskId}</code>
+          <code>{session.runId}</code>
           {session.cwd ? (
             <div>
               <code>{session.cwd}</code>
@@ -65,7 +65,7 @@ export function ChatTerminalModal({
           ) : null}
           {session.command ? <pre>{session.command}</pre> : null}
         </details>
-        <SessionTerminal taskId={session.taskId} running={running} />
+        <SessionTerminal runId={session.runId} running={running} />
       </DialogContent>
     </Dialog>
   );

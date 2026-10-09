@@ -138,7 +138,7 @@ test("a command bot answers each message in a fresh session and can read the cha
   for (const sent of replies) {
     expect(commands.find((entry) => entry.id === sent.causationId)).toMatchObject({
       type: "stelis.SendBotReply",
-      taskId: sent.taskId,
+      runId: sent.runId,
       correlationId: chatId,
       payload: { chatId },
     });
@@ -161,11 +161,11 @@ test("a reopen bot continues one session across messages", async () => {
   expect(secondReply.content).toBe(`resumed ${firstSession}: carry on`);
   expect(second).toBeDefined();
   // The run records that it continued the conversation rather than starting one.
-  const tasks = await api<{
-    tasks: { taskId: string; taskType: string; input: Record<string, unknown> }[];
-  }>(`/api/tasks`);
-  const runs = tasks.tasks.filter((t) => t.taskType === "stelis.bot.session");
-  expect(runs.map((t) => t.input["reopen"])).toEqual([undefined, true]);
+  const listed = await api<{
+    runs: { runId: string; runType: string; input: Record<string, unknown> }[];
+  }>(`/api/runs`);
+  const sessions = listed.runs.filter((run) => run.runType === "stelis.bot.session");
+  expect(sessions.map((run) => run.input["reopen"])).toEqual([undefined, true]);
 }, 45_000);
 
 test("a session that waits receives the next message without exiting", async () => {
@@ -199,10 +199,10 @@ test("a session that says it is done is ended and its run succeeds", async () =>
   expect(reply.content).toBe("bye one");
   await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("idle");
 
-  const tasks = await api<{ tasks: { taskType: string; status: string; result?: unknown }[] }>(
-    `/api/tasks`,
+  const runs = await api<{ runs: { runType: string; status: string; result?: unknown }[] }>(
+    `/api/runs`,
   );
-  const sessions = tasks.tasks.filter((t) => t.taskType === "stelis.bot.session");
+  const sessions = runs.runs.filter((t) => t.runType === "stelis.bot.session");
   expect(sessions).toHaveLength(1);
   expect(sessions[0]!.status).toBe("succeeded");
   const succeeded = await api<{ events: { payload: Record<string, unknown> }[] }>(
@@ -226,7 +226,7 @@ test("a silent session succeeds, then its chat shows a completion notice", async
   expect(reply).toMatchObject({
     content: "Session finished",
     notice: "session-finished",
-    taskId: expect.any(String),
+    runId: expect.any(String),
   });
   expect((await messages(chatId)).filter((message) => message.from === "bot")).toEqual([reply]);
 }, 45_000);
@@ -257,8 +257,8 @@ test("messages queue while a session runs, and stopping it starts the next with 
   expect(summary.running).toBeDefined();
   expect(summary.running).not.toBe(firstRun);
   expect(summary.queued).toBe(0);
-  const tasks = await api<{ tasks: { taskId: string; status: string }[] }>(`/api/tasks`);
-  expect(tasks.tasks.find((t) => t.taskId === firstRun)?.status).toBe("failed");
+  const runs = await api<{ runs: { runId: string; status: string }[] }>(`/api/runs`);
+  expect(runs.runs.find((t) => t.runId === firstRun)?.status).toBe("failed");
 }, 45_000);
 
 test("a tool call returns a workflow id whose outcome carries the handler's result", async () => {
@@ -278,12 +278,12 @@ test("invalid tool input is refused with the zod issues", async () => {
   // its id: the bot's own session would correct the input rather than surface it.
   await send(chatId, "hold the chat");
   await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("running");
-  const taskId = (await chat(chatId)).running!;
+  const runId = (await chat(chatId)).running!;
 
   const response = await fetch(url(`/api/chats/${chatId}/tools`), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ taskId, tool: "rebaseFlow", input: { branch: 7 } }),
+    body: JSON.stringify({ runId, tool: "rebaseFlow", input: { branch: 7 } }),
   });
   expect(response.status).toBe(400);
   const body = (await response.json()) as {
@@ -311,12 +311,12 @@ test("a restart rebuilds chats and messages and abandons a session that was runn
   expect(all.map((m) => `${m.from}:${m.content}`)).toEqual(["user:outlives the restart"]);
 
   // The session that was running is failed, not left open on the board.
-  const failed = await api<{ events: { payload: { taskId: string } }[] }>(
+  const failed = await api<{ events: { payload: { runId: string } }[] }>(
     `/api/events?types=stelis.BotSessionFailed`,
   );
   expect(failed.events.length).toBeGreaterThanOrEqual(1);
-  const tasks = await api<{ tasks: { taskType: string; status: string }[] }>(`/api/tasks`);
-  const sessions = tasks.tasks.filter((t) => t.taskType === "stelis.bot.session");
+  const runs = await api<{ runs: { runType: string; status: string }[] }>(`/api/runs`);
+  const sessions = runs.runs.filter((t) => t.runType === "stelis.bot.session");
   expect(sessions).toHaveLength(1);
   expect(sessions[0]!.status).toBe("failed");
 }, 60_000);
@@ -354,12 +354,12 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
   await startBots();
   const chatId = await openChat("sleeper");
   await send(chatId, "ready");
-  let taskId: string | undefined;
-  for (let i = 0; i < 200 && !taskId; i++) {
-    taskId = (await chat(chatId)).running;
-    if (!taskId) await new Promise((resolve) => setTimeout(resolve, 10));
+  let runId: string | undefined;
+  for (let i = 0; i < 200 && !runId; i++) {
+    runId = (await chat(chatId)).running;
+    if (!runId) await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  expect(taskId).toBeDefined();
+  expect(runId).toBeDefined();
   const client = new Client(
     { name: "bot-command-test", version: "1" },
     {
@@ -369,7 +369,7 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
   try {
     await client.connect(
       new StreamableHTTPClientTransport(new URL(url("/mcp")), {
-        requestInit: { headers: { "X-Stelis-Chat-Id": chatId, "X-Stelis-Task-Id": taskId! } },
+        requestInit: { headers: { "X-Stelis-Chat-Id": chatId, "X-Stelis-Run-Id": runId! } },
       }),
     );
     const listed = (await client.listTools()).tools;
@@ -398,14 +398,12 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
     });
     expect((await call(7)).isError).toBe(true);
     const events = await api<{
-      events: Array<{ type: string; taskId?: string; correlationId: string; origin: string }>;
+      events: Array<{ type: string; runId?: string; correlationId: string; origin: string }>;
     }>("/api/events?types=SaveBranch&kinds=command");
     expect(
       events.events.some(
         (event) =>
-          event.taskId === taskId &&
-          event.correlationId === chatId &&
-          event.origin === "bot:sleeper",
+          event.runId === runId && event.correlationId === chatId && event.origin === "bot:sleeper",
       ),
     ).toBe(true);
 
@@ -419,7 +417,7 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
     try {
       await restricted.connect(
         new StreamableHTTPClientTransport(new URL(url("/mcp")), {
-          requestInit: { headers: { "X-Stelis-Chat-Id": otherChat, "X-Stelis-Task-Id": taskId! } },
+          requestInit: { headers: { "X-Stelis-Chat-Id": otherChat, "X-Stelis-Run-Id": runId! } },
         }),
       );
       expect((await restricted.listTools()).tools.map((tool) => tool.name)).not.toContain(

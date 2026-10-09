@@ -13,7 +13,7 @@ export async function botCommand(bot: BotDef, context: BotSessionContext): Promi
     prompt: renderBotPrompt(
       bot,
       context.chatId,
-      context.taskId,
+      context.runId,
       state,
       context.sessions.length > 0 && bot.reopenSession !== undefined,
     ),

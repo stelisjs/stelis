@@ -18,8 +18,8 @@ import {
   WorkflowSucceeded,
 } from "../stelisEvents.js";
 import { UnknownWorkflow } from "./errors.js";
-import { stelisTasks } from "../stelisTasks.js";
-import type { WarningHook } from "./task-board.js";
+import { stelisRuns } from "../stelisRuns.js";
+import type { WarningHook } from "./run-board.js";
 import {
   handlerOrigin,
   workflowTriggers,
@@ -49,7 +49,7 @@ export interface OrphanedOutcome {
   eventId: string;
   type: string;
   position: number;
-  taskId?: string;
+  runId?: string;
 }
 
 // The in-memory record of one instance. The handler's position between steps
@@ -59,7 +59,7 @@ export interface WorkflowInstance {
   name: string;
   status: WorkflowStatus;
   // The step in flight, while one is.
-  currentStepTaskId?: string;
+  currentStepRunId?: string;
   stepsCompleted: number;
   startedAtPosition: number;
   triggerEventId?: string;
@@ -194,9 +194,9 @@ export class WorkflowRouter {
       }
     }
 
-    for (const task of Object.values(stelisTasks)) {
-      this.#outcomeTypes.add(task.onSuccess.name);
-      this.#outcomeTypes.add(task.onFail.name);
+    for (const run of Object.values(stelisRuns)) {
+      this.#outcomeTypes.add(run.onSuccess.name);
+      this.#outcomeTypes.add(run.onFail.name);
     }
   }
 
@@ -580,7 +580,7 @@ export class WorkflowRouter {
     live: Live,
   ): Promise<void> {
     record.status = "cancelled";
-    record.currentStepTaskId = undefined;
+    record.currentStepRunId = undefined;
     record.error = why;
     record.endedAtPosition = this.#position;
     await this.#recordEnd(
@@ -719,7 +719,7 @@ export class WorkflowRouter {
         throw new Error(`Workflow "${def.name}" instance ${record.workflowId} is stopped.`);
       }
       live.appended = true;
-      const { taskId, outcome } = await this.#executor.run(
+      const { runId, outcome } = await this.#executor.run(
         {
           workflowId: record.workflowId,
           workflow: def.name,
@@ -731,14 +731,14 @@ export class WorkflowRouter {
         },
         {
           signal,
-          onStarted: (taskId) => {
-            record.currentStepTaskId = taskId;
+          onStarted: (runId) => {
+            record.currentStepRunId = runId;
           },
         },
       );
-      record.currentStepTaskId = undefined;
+      record.currentStepRunId = undefined;
       if (outcome.status === "failed") {
-        throw new WorkflowStepFailure(taskId, outcome.data);
+        throw new WorkflowStepFailure(runId, outcome.data);
       }
       record.stepsCompleted += 1;
       return outcome.data;
@@ -762,7 +762,7 @@ export class WorkflowRouter {
 
   #finish(record: WorkflowInstance, result: Record<string, unknown> | undefined): void {
     record.status = "done";
-    record.currentStepTaskId = undefined;
+    record.currentStepRunId = undefined;
     record.endedAtPosition = this.#position;
     record.result = result;
   }
@@ -791,7 +791,7 @@ export class WorkflowRouter {
 
   #fail(record: WorkflowInstance, why: string): void {
     record.status = "failed";
-    record.currentStepTaskId = undefined;
+    record.currentStepRunId = undefined;
     record.endedAtPosition = this.#position;
     record.error = why;
     this.#warn(`Workflow "${record.name}" instance ${record.workflowId} failed: ${why}`);
@@ -818,7 +818,7 @@ export class WorkflowRouter {
       eventId: event.id,
       type: event.type,
       position: event.position,
-      taskId: event.taskId,
+      runId: event.runId,
     });
   }
 }

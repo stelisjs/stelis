@@ -14,8 +14,8 @@ import {
 } from "../../stelisEvents.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
 import { createStelisServer } from "../../server/server.js";
-import { NotAChatSession } from "../../tasks/errors.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import { NotAChatSession } from "../../runs/errors.js";
+import type { RunService } from "../../runs/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../tools.js";
 
 describe("the MCP HTTP endpoint", () => {
@@ -27,7 +27,7 @@ describe("the MCP HTTP endpoint", () => {
     const server = createStelisServer({
       log: {} as EventLog,
       events: new Map(),
-      taskService: {} as TaskService,
+      runService: {} as RunService,
       chats: { say, wait, history, runTool, toolsForChat: () => [] } as unknown as ChatService,
     });
     const port = await server.listen(0);
@@ -46,30 +46,30 @@ describe("the MCP HTTP endpoint", () => {
       return client;
     };
     try {
-      const first = await connect({ "X-Stelis-Chat-Id": "chat", "X-Stelis-Task-Id": "run-1" });
-      const reopened = await connect({ "X-Stelis-Chat-Id": "chat", "X-Stelis-Task-Id": "run-2" });
-      const other = await connect({ "X-Stelis-Chat-Id": "other", "X-Stelis-Task-Id": "run-3" });
+      const first = await connect({ "X-Stelis-Chat-Id": "chat", "X-Stelis-Run-Id": "run-1" });
+      const reopened = await connect({ "X-Stelis-Chat-Id": "chat", "X-Stelis-Run-Id": "run-2" });
+      const other = await connect({ "X-Stelis-Chat-Id": "other", "X-Stelis-Run-Id": "run-3" });
       const listed = (await reopened.listTools()).tools;
       expect(listed.map((tool) => tool.name)).not.toContain("stelis_wait");
       expect(listed.map((tool) => tool.name)).not.toContain("stelis_ask");
       await expect(
         reopened.callTool({
           name: "stelis_ask",
-          arguments: { taskId: "run-2", questions: { base: "Which base?" } },
+          arguments: { runId: "run-2", questions: { base: "Which base?" } },
         }),
       ).rejects.toThrow(/not found/i);
       await expect(
-        reopened.callTool({ name: "stelis_wait", arguments: { taskId: "run-2" } }),
+        reopened.callTool({ name: "stelis_wait", arguments: { runId: "run-2" } }),
       ).rejects.toThrow(/not found/i);
       for (const name of ["stelis_say", "stelis_run_tool", "stelis_chat_history"]) {
         const required = listed.find((tool) => tool.name === name)!.inputSchema.required ?? [];
         expect(required).not.toContain("chatId");
-        expect(required).not.toContain("taskId");
+        expect(required).not.toContain("runId");
       }
-      expect(
-        listed.find((tool) => tool.name === "stelis_get_task")!.inputSchema.required,
-      ).toContain("taskId");
-      for (const [client, chatId, taskId] of [
+      expect(listed.find((tool) => tool.name === "stelis_get_run")!.inputSchema.required).toContain(
+        "runId",
+      );
+      for (const [client, chatId, runId] of [
         [first, "chat", "run-1"],
         [reopened, "chat", "run-2"],
         [other, "other", "run-3"],
@@ -82,7 +82,7 @@ describe("the MCP HTTP endpoint", () => {
         expect(say).toHaveBeenCalledTimes(1);
         expect(reply.isError).not.toBe(true);
         expect(reply.structuredContent).toEqual({ status: "accepted" });
-        expect(say).toHaveBeenLastCalledWith(chatId, taskId, "Hello");
+        expect(say).toHaveBeenLastCalledWith(chatId, runId, "Hello");
       }
       const pending = await reopened.callTool({
         name: "stelis_say",
@@ -99,12 +99,12 @@ describe("the MCP HTTP endpoint", () => {
         expect.objectContaining({ text: expect.stringContaining("not_a_session") }),
       ]);
       // Old IDs in resumed conversation history cannot redirect the current call.
-      const staleIds = { chatId: "old-chat", taskId: "old-run" };
+      const staleIds = { chatId: "old-chat", runId: "old-run" };
       expect(
         (await reopened.callTool({ name: "stelis_say", arguments: { ...staleIds, wait: true } }))
           .isError,
       ).not.toBe(true);
-      expect(wait).toHaveBeenLastCalledWith("chat", expect.objectContaining({ taskId: "run-2" }));
+      expect(wait).toHaveBeenLastCalledWith("chat", expect.objectContaining({ runId: "run-2" }));
       expect(
         (
           await reopened.callTool({
@@ -142,7 +142,7 @@ describe("the MCP HTTP endpoint", () => {
         (
           await unbound.callTool({
             name: "stelis_say",
-            arguments: { chatId: "manual-chat", taskId: "manual-run", content: "Hello" },
+            arguments: { chatId: "manual-chat", runId: "manual-run", content: "Hello" },
           })
         ).isError,
       ).not.toBe(true);
@@ -180,9 +180,9 @@ describe("the MCP HTTP endpoint", () => {
       board,
       bots: [],
       sessions: {} as ChatSessions,
-      taskBoard: { get: () => undefined },
+      runBoard: { get: () => undefined },
     });
-    const server = createStelisServer({ log, events, chats, taskService: {} as TaskService });
+    const server = createStelisServer({ log, events, chats, runService: {} as RunService });
     const port = await server.listen(0);
     const client = new Client(
       { name: "history-test", version: "1.0.0" },
@@ -231,7 +231,7 @@ describe("the MCP HTTP endpoint", () => {
     const server = createStelisServer({
       log: {} as EventLog,
       events: new Map(),
-      taskService: {} as TaskService,
+      runService: {} as RunService,
     });
     const port = await server.listen(0);
 
@@ -252,7 +252,7 @@ describe("the MCP HTTP endpoint", () => {
     const server = createStelisServer({
       log: {} as EventLog,
       events: new Map(),
-      taskService: {} as TaskService,
+      runService: {} as RunService,
     });
     const port = await server.listen(0);
 

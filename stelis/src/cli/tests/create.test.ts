@@ -71,13 +71,13 @@ describe("stelis create", () => {
       type: "http",
       url: "${STELIS_URL:-http://localhost:1234}/mcp",
       headers: {
-        "X-Stelis-Task-Id": "${STELIS_TASK_ID:-}",
+        "X-Stelis-Run-Id": "${STELIS_RUN_ID:-}",
         "X-Stelis-Chat-Id": "${STELIS_CHAT_ID:-}",
       },
     });
 
     const workflow = await read("demo", "workflows/noteOnTick.ts");
-    expect(workflow).toContain("stelis_get_task");
+    expect(workflow).toContain("stelis_get_run");
     expect(workflow).toContain("stelis_success");
     expect(workflow).toContain("claude --model sonnet --session-id");
     expect(workflow).toContain("claude --model sonnet --resume");

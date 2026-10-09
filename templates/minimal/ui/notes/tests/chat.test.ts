@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  BOT_SESSION_TASK_TYPE,
+  BOT_SESSION_RUN_TYPE,
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
@@ -57,29 +57,29 @@ test("a session started under the chat runs until its run ends", () => {
     open,
     log(
       RunStarted.create({
-        taskId: "s-1",
-        taskType: BOT_SESSION_TASK_TYPE,
+        runId: "s-1",
+        runType: BOT_SESSION_RUN_TYPE,
         input: { bot: BOT, chatId: "c-1", command: "claude ..." },
       }),
       { correlationId: "c-1" },
     ),
   ]);
-  expect(started.sessions).toEqual([{ taskId: "s-1", running: true }]);
+  expect(started.sessions).toEqual([{ runId: "s-1", running: true }]);
 
   const ended = fold([
     open,
     log(
       RunStarted.create({
-        taskId: "s-1",
-        taskType: BOT_SESSION_TASK_TYPE,
+        runId: "s-1",
+        runType: BOT_SESSION_RUN_TYPE,
         input: { bot: BOT, chatId: "c-1", command: "claude ..." },
       }),
       { correlationId: "c-1" },
     ),
-    log(RunSucceeded.create({ taskId: "s-1", data: { exitCode: 0 } })),
-    log(RunSucceeded.create({ taskId: "someone-else", data: {} })),
+    log(RunSucceeded.create({ runId: "s-1", data: { exitCode: 0 } })),
+    log(RunSucceeded.create({ runId: "someone-else", data: {} })),
   ]);
-  expect(ended.sessions).toEqual([{ taskId: "s-1", running: false }]);
+  expect(ended.sessions).toEqual([{ runId: "s-1", running: false }]);
 });
 
 test("a tool's outcome under the chat is a system line; another story's is not", () => {
@@ -115,17 +115,17 @@ test("completion metadata survives replay without synthesizing another entry or 
     opened(log, "c-1"),
     log(
       RunStarted.create({
-        taskId: "old",
-        taskType: BOT_SESSION_TASK_TYPE,
+        runId: "old",
+        runType: BOT_SESSION_RUN_TYPE,
         input: { bot: BOT, chatId: "c-1" },
       }),
       { correlationId: "c-1" },
     ),
-    log(RunSucceeded.create({ taskId: "old", data: {} })),
+    log(RunSucceeded.create({ runId: "old", data: {} })),
     log(
       RunStarted.create({
-        taskId: "new",
-        taskType: BOT_SESSION_TASK_TYPE,
+        runId: "new",
+        runType: BOT_SESSION_RUN_TYPE,
         input: { bot: BOT, chatId: "c-1" },
       }),
       { correlationId: "c-1" },
@@ -138,7 +138,7 @@ test("completion metadata survives replay without synthesizing another entry or 
         content: "Session finished",
         notice: "session-finished",
       }),
-      { taskId: "old" },
+      { runId: "old" },
     ),
   ]);
   expect(state.entries).toEqual([
@@ -147,11 +147,11 @@ test("completion metadata survives replay without synthesizing another entry or 
       from: "bot",
       text: "Session finished",
       notice: "session-finished",
-      taskId: "old",
+      runId: "old",
     }),
   ]);
   expect(state.sessions).toEqual([
-    { taskId: "old", running: false },
-    { taskId: "new", running: true },
+    { runId: "old", running: false },
+    { runId: "new", running: true },
   ]);
 });

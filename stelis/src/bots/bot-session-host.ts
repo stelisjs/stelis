@@ -10,9 +10,9 @@
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
 import type { AttachmentStore } from "./attachment-store.js";
-import { isTerminal, type TaskState } from "../tasks/task-fold.js";
-import type { Lineage } from "../tasks/workflow.js";
-import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
+import { isTerminal, type RunState } from "../runs/run-fold.js";
+import type { Lineage } from "../runs/workflow.js";
+import { BOT_SESSION_RUN_TYPE } from "../stelisRuns.js";
 import { loadNodePty, PtyError, PtyTerminal } from "../runs/pty-terminal.js";
 import { spawnEnv } from "../runs/spawn-env.js";
 import type { ReopenRefusal, SessionHealth } from "../runs/terminal.js";
@@ -33,7 +33,7 @@ import { reason } from "../client/http.js";
 export interface BotSessionLog {
   started(
     session: {
-      taskId: string;
+      runId: string;
       input: {
         bot: string;
         chatId: string;
@@ -46,8 +46,8 @@ export interface BotSessionLog {
     },
     lineage: Lineage,
   ): Promise<void>;
-  succeeded(taskId: string, data: Record<string, unknown>): Promise<void>;
-  failed(taskId: string, data: Record<string, unknown>): Promise<void>;
+  succeeded(runId: string, data: Record<string, unknown>): Promise<void>;
+  failed(runId: string, data: Record<string, unknown>): Promise<void>;
 }
 
 // What the host reads of the chats: the chat a message belongs to, its history,
@@ -58,8 +58,8 @@ export interface BotSessionChats {
 }
 
 export interface BotSessionBoard {
-  get(taskId: string): TaskState | undefined;
-  all(): TaskState[];
+  get(runId: string): RunState | undefined;
+  all(): RunState[];
 }
 
 export interface BotSessionHostOptions {
@@ -71,10 +71,10 @@ export interface BotSessionHostOptions {
     sessionGeneration?(name: string): number | undefined;
   };
   chats: BotSessionChats;
-  taskBoard: BotSessionBoard;
+  runBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
   // Called from the PTY's data handler, so it must be sync and must not throw.
-  recordOutput?(taskId: string, chunk: string): void;
+  recordOutput?(runId: string, chunk: string): void;
   warn?(message: string): void;
   // How long a session gets to exit after SIGTERM before SIGKILL.
   killTimeoutMs?: number;
@@ -92,7 +92,7 @@ export class BotSessionError extends PtyError {
 }
 
 export interface RunningSession {
-  taskId: string;
+  runId: string;
   chatId: string;
   bot: string;
   // The message the session most recently took: what its next append answers.
@@ -105,7 +105,7 @@ export interface NextMessageOptions {
 }
 
 interface Session {
-  taskId: string;
+  runId: string;
   chatId: string;
   bot: BotDef;
   botSessionGeneration?: number;
@@ -197,14 +197,14 @@ export class BotSessionHost {
    * process. Failed, and its message is not re-run.
    */
   async sweep(): Promise<void> {
-    for (const task of this.#options.taskBoard.all()) {
-      if (task.taskType !== BOT_SESSION_TASK_TYPE || isTerminal(task.status)) continue;
+    for (const run of this.#options.runBoard.all()) {
+      if (run.runType !== BOT_SESSION_RUN_TYPE || isTerminal(run.status)) continue;
       try {
-        await this.#options.sessionLog.failed(task.taskId, {
+        await this.#options.sessionLog.failed(run.runId, {
           reason: "The session did not survive the last `stelis start`.",
         });
       } catch (err) {
-        this.#warn(`Bot session "${task.taskId}" could not be failed at boot: ${reason(err)}`);
+        this.#warn(`Bot session "${run.runId}" could not be failed at boot: ${reason(err)}`);
       }
     }
   }
@@ -249,18 +249,18 @@ export class BotSessionHost {
   }
 
   /**
-   * The next user message for the running session `taskId`: the oldest queued
+   * The next user message for the running session `runId`: the oldest queued
    * one at once, otherwise the next to arrive. Resolves undefined when the wait
    * elapses, the signal fires, or the session ends.
    */
   nextMessage(
     chatId: string,
-    taskId: string,
+    runId: string,
     options: NextMessageOptions = {},
   ): Promise<ChatMessage | undefined> {
     const chat = this.#chats.get(chatId);
     const session = chat?.running;
-    if (chat === undefined || session === undefined || session.taskId !== taskId) {
+    if (chat === undefined || session === undefined || session.runId !== runId) {
       return Promise.resolve(undefined);
     }
     const queued = chat.queue.shift();
@@ -326,27 +326,27 @@ export class BotSessionHost {
   } {
     const chat = this.#chats.get(chatId);
     return {
-      running: chat?.running?.taskId,
+      running: chat?.running?.runId,
       queued: chat?.queue.length ?? 0,
       queuedMessageIds: chat?.queue.map((message) => message.messageId) ?? [],
       waitingForMessage: chat?.running?.waiter !== undefined,
     };
   }
 
-  // The running session with this task id, if any.
-  session(taskId: string): RunningSession | undefined {
-    const run = this.#runs.get(taskId);
+  // The running session with this run id, if any.
+  session(runId: string): RunningSession | undefined {
+    const run = this.#runs.get(runId);
     if (run === undefined || run.health.status !== "running" || run.reopened) return undefined;
     return {
-      taskId,
+      runId,
       chatId: run.chatId,
       bot: run.bot.id,
       lastMessageId: run.lastMessageId,
     };
   }
 
-  has(taskId: string): boolean {
-    return this.#runs.has(taskId);
+  has(runId: string): boolean {
+    return this.#runs.has(runId);
   }
 
   snapshot(): SessionHealth[] {
@@ -357,8 +357,8 @@ export class BotSessionHost {
     }));
   }
 
-  scrollback(taskId: string): readonly string[] {
-    return this.#existing(taskId).terminal.scrollback();
+  scrollback(runId: string): readonly string[] {
+    return this.#existing(runId).terminal.scrollback();
   }
 
   /**
@@ -366,28 +366,28 @@ export class BotSessionHost {
    * Returns why nothing was spawned, or undefined once it was. The process works
    * nothing and reports nothing: it closes when the human closes it.
    */
-  reopen(taskId: string): ReopenRefusal | undefined {
-    const task = this.#options.taskBoard.get(taskId);
-    if (task === undefined || task.taskType !== BOT_SESSION_TASK_TYPE) return "unknown-task";
-    let run = this.#runs.get(taskId);
-    const recorded = task.input["reopenTerminal"];
+  reopen(runId: string): ReopenRefusal | undefined {
+    const state = this.#options.runBoard.get(runId);
+    if (state === undefined || state.runType !== BOT_SESSION_RUN_TYPE) return "unknown-run";
+    let run = this.#runs.get(runId);
+    const recorded = state.input["reopenTerminal"];
     const command = run?.reopenTerminal ?? (typeof recorded === "string" ? recorded : undefined);
     if (command === undefined) return "not-declared";
-    if (!isTerminal(task.status)) return "not-finished";
+    if (!isTerminal(state.status)) return "not-finished";
     if (run?.health.status === "running") return "already-open";
     if (!this.#started || this.#stopping || this.#pty === undefined) return "unavailable";
 
     if (run === undefined) {
-      const botId = String(task.input["bot"]);
+      const botId = String(state.input["bot"]);
       const bot = this.#options.botRegistry?.get(botId) ?? this.#bots.get(botId);
       if (bot === undefined) return "unavailable";
-      const recordedCwd = task.input["cwd"];
+      const recordedCwd = state.input["cwd"];
       run = {
-        taskId,
-        chatId: String(task.input["chatId"]),
+        runId,
+        chatId: String(state.input["chatId"]),
         bot,
-        terminal: new PtyTerminal({ label: taskId, warn: this.#warn }),
-        health: { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "exited" },
+        terminal: new PtyTerminal({ label: runId, warn: this.#warn }),
+        health: { runId, runType: BOT_SESSION_RUN_TYPE, status: "exited" },
         cwd:
           typeof recordedCwd === "string"
             ? resolve(this.#options.projectRoot, recordedCwd)
@@ -397,14 +397,14 @@ export class BotSessionHost {
       };
       const { recordOutput } = this.#options;
       if (recordOutput !== undefined) {
-        run.terminal.subscribe((chunk) => recordOutput(taskId, chunk));
+        run.terminal.subscribe((chunk) => recordOutput(runId, chunk));
       }
-      this.#runs.set(taskId, run);
+      this.#runs.set(runId, run);
     }
 
     const session = run;
     session.reopened = true;
-    session.health = { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "running" };
+    session.health = { runId, runType: BOT_SESSION_RUN_TYPE, status: "running" };
     session.finishedAt = undefined;
     this.#notify();
 
@@ -416,14 +416,14 @@ export class BotSessionHost {
         // Blanked rather than left out: the inherited environment may hold another run's.
         env: spawnEnv({
           STELIS_URL: this.#stelisUrl,
-          STELIS_TASK_ID: "",
+          STELIS_RUN_ID: "",
           STELIS_CHAT_ID: "",
           STELIS_CORRELATION_ID: "",
         }),
       });
     } catch (err) {
-      this.#warn(`Reopen for bot session "${taskId}" could not start: ${reason(err)}`);
-      this.#options.recordOutput?.(taskId, note(`reopen could not start: ${reason(err)}`));
+      this.#warn(`Reopen for bot session "${runId}" could not start: ${reason(err)}`);
+      this.#options.recordOutput?.(runId, note(`reopen could not start: ${reason(err)}`));
       this.#finish(session, 1);
       this.#prune();
       this.#notify();
@@ -441,21 +441,21 @@ export class BotSessionHost {
     return undefined;
   }
 
-  subscribe(taskId: string, listener: (chunk: string) => void): () => void {
-    return this.#existing(taskId).terminal.subscribe(listener);
+  subscribe(runId: string, listener: (chunk: string) => void): () => void {
+    return this.#existing(runId).terminal.subscribe(listener);
   }
 
-  input(taskId: string, data: string): void {
-    this.#existing(taskId).terminal.input(data);
+  input(runId: string, data: string): void {
+    this.#existing(runId).terminal.input(data);
   }
 
-  resize(taskId: string, cols: number, rows: number): void {
-    this.#existing(taskId).terminal.resize(cols, rows);
+  resize(runId: string, cols: number, rows: number): void {
+    this.#existing(runId).terminal.resize(cols, rows);
   }
 
-  #existing(taskId: string): Session {
-    const run = this.#runs.get(taskId);
-    if (!run) throw new Error(`No bot session "${taskId}".`);
+  #existing(runId: string): Session {
+    const run = this.#runs.get(runId);
+    if (!run) throw new Error(`No bot session "${runId}".`);
     return run;
   }
 
@@ -474,13 +474,13 @@ export class BotSessionHost {
     }
     if (chat.sessions === undefined) {
       chat.sessions = [];
-      for (const task of this.#options.taskBoard.all()) {
-        if (task.taskType !== BOT_SESSION_TASK_TYPE || task.input["chatId"] !== chat.chatId) {
+      for (const run of this.#options.runBoard.all()) {
+        if (run.runType !== BOT_SESSION_RUN_TYPE || run.input["chatId"] !== chat.chatId) {
           continue;
         }
-        if (task.input["reopen"] !== true) chat.sessions = [];
-        if (task.status === "succeeded" && task.input["botSessionGeneration"] === generation)
-          chat.sessions.push(task.taskId);
+        if (run.input["reopen"] !== true) chat.sessions = [];
+        if (run.status === "succeeded" && run.input["botSessionGeneration"] === generation)
+          chat.sessions.push(run.runId);
       }
     }
     chat.botSessionGeneration = generation;
@@ -509,14 +509,14 @@ export class BotSessionHost {
       return;
     }
 
-    const taskId = uuidv7();
+    const runId = uuidv7();
     const session: Session = {
-      taskId,
+      runId,
       chatId: chat.chatId,
       bot,
       botSessionGeneration: this.#options.botRegistry?.sessionGeneration?.(bot.id),
-      terminal: new PtyTerminal({ label: taskId, warn: this.#warn }),
-      health: { taskId, taskType: BOT_SESSION_TASK_TYPE, status: "running" },
+      terminal: new PtyTerminal({ label: runId, warn: this.#warn }),
+      health: { runId, runType: BOT_SESSION_RUN_TYPE, status: "running" },
       cwd:
         bot.cwd === undefined
           ? this.#options.projectRoot
@@ -524,12 +524,12 @@ export class BotSessionHost {
       lastMessageId: message.messageId,
     };
     chat.running = session;
-    this.#runs.set(taskId, session);
+    this.#runs.set(runId, session);
     this.#notify();
 
     const execution = this.#execute(chat, session, messages)
       .catch((err: unknown) => {
-        this.#warn(`Bot session "${taskId}" for chat "${chat.chatId}" failed: ${reason(err)}`);
+        this.#warn(`Bot session "${runId}" for chat "${chat.chatId}" failed: ${reason(err)}`);
       })
       .finally(() => {
         if (chat.running === session) chat.running = undefined;
@@ -551,7 +551,7 @@ export class BotSessionHost {
   async #execute(chat: ChatRuntime, session: Session, messages: ChatMessage[]): Promise<void> {
     const forBot = (message: ChatMessage) => this.#attachments.forBot(message);
     const message = forBot(messages[messages.length - 1]!);
-    const { bot, taskId, chatId } = session;
+    const { bot, runId, chatId } = session;
     const sessions = this.#sessionsOf(chat, session.botSessionGeneration);
     const now = Date.now();
     const history = [...(this.#options.chats.get(chatId)?.messages ?? [])];
@@ -569,7 +569,7 @@ export class BotSessionHost {
     if (!reopen) chat.sessions = [];
     const context: BotSessionContext = {
       chatId,
-      taskId,
+      runId,
       botName: bot.name,
       stelisUrl: this.#stelisUrl,
       message,
@@ -584,12 +584,12 @@ export class BotSessionHost {
     try {
       const state = await resolveBotState(bot, context);
       if (session.end !== undefined || this.#stopping) {
-        this.#runs.delete(taskId);
+        this.#runs.delete(runId);
         return;
       }
       const botSession = {
         ...context,
-        prompt: renderBotPrompt(bot, chatId, taskId, state, reopen),
+        prompt: renderBotPrompt(bot, chatId, runId, state, reopen),
       };
       command = typeof shape === "function" ? shape(botSession, state) : shape;
       if (typeof command !== "string") {
@@ -608,7 +608,7 @@ export class BotSessionHost {
       preparationFailure = `The session could not be prepared: ${reason(err)}`;
     }
     if (session.end !== undefined || this.#stopping) {
-      this.#runs.delete(taskId);
+      this.#runs.delete(runId);
       return;
     }
 
@@ -619,7 +619,7 @@ export class BotSessionHost {
     };
     await this.#options.sessionLog.started(
       {
-        taskId,
+        runId,
         input: {
           bot: bot.id,
           chatId,
@@ -639,7 +639,7 @@ export class BotSessionHost {
 
     const { recordOutput } = this.#options;
     if (recordOutput !== undefined) {
-      session.terminal.subscribe((chunk) => recordOutput(taskId, chunk));
+      session.terminal.subscribe((chunk) => recordOutput(runId, chunk));
     }
 
     if (preparationFailure !== undefined) {
@@ -661,13 +661,13 @@ export class BotSessionHost {
         cwd: session.cwd,
         env: spawnEnv({
           STELIS_URL: this.#stelisUrl,
-          STELIS_TASK_ID: taskId,
+          STELIS_RUN_ID: runId,
           STELIS_CHAT_ID: chatId,
           STELIS_CORRELATION_ID: chatId,
         }),
       });
     } catch (err) {
-      recordOutput?.(taskId, note(`bot session could not start: ${reason(err)}`));
+      recordOutput?.(runId, note(`bot session could not start: ${reason(err)}`));
       this.#finish(session, 1);
       await this.#report(session, 1, `The session could not start: ${reason(err)}`);
       return;
@@ -682,26 +682,26 @@ export class BotSessionHost {
     const { sessionLog } = this.#options;
     try {
       if (session.end === "done") {
-        await sessionLog.succeeded(session.taskId, { exitCode, done: true });
+        await sessionLog.succeeded(session.runId, { exitCode, done: true });
       } else if (session.end === "stopped") {
-        await sessionLog.failed(session.taskId, {
+        await sessionLog.failed(session.runId, {
           exitCode,
           stopped: true,
           reason: "The session was stopped.",
         });
         return;
       } else if (exitCode === 0 && failure === undefined) {
-        await sessionLog.succeeded(session.taskId, { exitCode });
+        await sessionLog.succeeded(session.runId, { exitCode });
       } else {
         await sessionLog.failed(
-          session.taskId,
+          session.runId,
           failure === undefined ? { exitCode } : { exitCode, reason: failure },
         );
         return;
       }
-      this.#chat(session.chatId).sessions?.push(session.taskId);
+      this.#chat(session.chatId).sessions?.push(session.runId);
     } catch (err) {
-      this.#warn(`Bot session "${session.taskId}" could not record its outcome: ${reason(err)}`);
+      this.#warn(`Bot session "${session.runId}" could not record its outcome: ${reason(err)}`);
     }
   }
 
@@ -710,7 +710,7 @@ export class BotSessionHost {
     session.health.status = "exited";
     session.health.exitCode = exitCode;
     session.finishedAt = Date.now();
-    this.#options.recordOutput?.(session.taskId, note(`bot session exited with code ${exitCode}`));
+    this.#options.recordOutput?.(session.runId, note(`bot session exited with code ${exitCode}`));
   }
 
   #prune(): void {
@@ -720,7 +720,7 @@ export class BotSessionHost {
     let excess = finished.length - (this.#options.maxFinishedRuns ?? DEFAULT_MAX_FINISHED);
     for (const run of finished) {
       if (excess <= 0) break;
-      this.#runs.delete(run.taskId);
+      this.#runs.delete(run.runId);
       excess -= 1;
     }
   }

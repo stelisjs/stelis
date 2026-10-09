@@ -11,18 +11,18 @@ import { unmanagedSecrets } from "../event-store/secret-ref.js";
 import { EventStore } from "../event-store/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../event-store/event.js";
 import { buildCommandRegistry, type CommandRegistry } from "../event-store/command.js";
-import { TaskLogRecorder } from "../logs/task-log-recorder.js";
-import { TaskLogStore } from "../logs/task-log-store.js";
+import { RunLogRecorder } from "../logs/run-log-recorder.js";
+import { RunLogStore } from "../logs/run-log-store.js";
 import { PtyError } from "../runs/pty-terminal.js";
 import { WorkflowStepHost } from "../runs/workflow-step-host.js";
-import { WorkflowRouter } from "../tasks/workflow-router.js";
-import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
+import { WorkflowRouter } from "../runs/workflow-router.js";
+import type { HandlerDef, WorkflowDef } from "../runs/workflow.js";
 import { createStelisServer } from "../server/server.js";
 import { combineTerminals } from "../server/terminal-mux.js";
 import { RunStarted, stelisCommands, stelisEvents, Started } from "../stelisEvents.js";
-import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
-import { TaskBoard } from "../tasks/task-board.js";
-import { TaskService } from "../tasks/task-service.js";
+import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../stelisRuns.js";
+import { RunBoard } from "../runs/run-board.js";
+import { RunService } from "../runs/run-service.js";
 import { UiHost, type ServedUi } from "../ui-host/ui-host.js";
 import type { BotDef } from "../bots/bot.js";
 import { BotSessionHost } from "../bots/bot-session-host.js";
@@ -77,12 +77,12 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     const store = new EventStore(pool);
     await ensureSchemaOrExplain(store, config.db);
 
-    const taskLogs = new TaskLogStore(pool);
-    await ensureSchemaOrExplain(taskLogs, config.db);
-    const taskLogRecorder = new TaskLogRecorder({ store: taskLogs, warn });
+    const runLogs = new RunLogStore(pool);
+    await ensureSchemaOrExplain(runLogs, config.db);
+    const runLogRecorder = new RunLogRecorder({ store: runLogs, warn });
     // Pushed before the hosts that write through it, so the unwind flushes what
     // a run wrote on its way down, and before the pool it writes through is closed.
-    started.push(async () => await taskLogRecorder.close());
+    started.push(async () => await runLogRecorder.close());
 
     // The append registry is the project's events *plus* Stelis's own: an append
     // resolves its type here and throws on a miss, and every run lifecycle
@@ -117,50 +117,50 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     }
     const pluginSettings = new PluginSettings(config.plugins, log);
 
-    const taskBoard = new TaskBoard({ log, warn });
-    await taskBoard.start();
-    started.push(() => taskBoard.stop());
+    const runBoard = new RunBoard({ log, warn });
+    await runBoard.start();
+    started.push(() => runBoard.stop());
 
     // A workflow step's `result` schema, for as long as its run is open.
     const stepSchemas = new Map<string, z.ZodObject>();
-    const taskService = new TaskService({
+    const runService = new RunService({
       log,
-      taskBoard,
-      successSchemaOf: (taskId) => stepSchemas.get(taskId),
+      runBoard,
+      successSchemaOf: (runId) => stepSchemas.get(runId),
     });
 
     // Each `execute` step is a whole run recorded from here: either the exit code
     // or the process's own `stelis success` is the outcome.
     const stepHost = new WorkflowStepHost({
       projectRoot: cwd,
-      taskBoard,
+      runBoard,
       schemas: stepSchemas,
       stepLog: {
-        started: async ({ taskId, input }, lineage) => {
+        started: async ({ runId, input }, lineage) => {
           await log.append(
             RunStarted.create({
-              taskId,
-              taskType: WORKFLOW_STEP_TASK_TYPE,
+              runId,
+              runType: WORKFLOW_STEP_RUN_TYPE,
               input: { ...input },
             }),
             {
               origin: lineage.origin,
-              taskId,
+              runId,
               causationId: lineage.causationId,
               correlationId: lineage.correlationId,
               workflowId: lineage.workflowId,
             },
           );
         },
-        succeeded: async (taskId, data) => {
-          await taskService.succeed(taskId, data);
+        succeeded: async (runId, data) => {
+          await runService.succeed(runId, data);
         },
-        failed: async (taskId, data) => {
-          await taskService.fail(taskId, data);
+        failed: async (runId, data) => {
+          await runService.fail(runId, data);
         },
       },
-      waitForOutcome: (taskId, options) => taskService.waitForOutcome(taskId, options),
-      recordOutput: (taskId, chunk) => taskLogRecorder.record(taskId, chunk),
+      waitForOutcome: (runId, options) => runService.waitForOutcome(runId, options),
+      recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
       warn,
     });
 
@@ -185,7 +185,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       warn,
     });
 
-    // Chats are a fold like the task board, rebuilt at boot; the session host
+    // Chats are a fold like the run board, rebuilt at boot; the session host
     // and the service only react to what lands after that.
     const botRegistry = new DynamicBotRegistry({
       log,
@@ -209,27 +209,27 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       bots: config.bots,
       botRegistry,
       chats: chatBoard,
-      taskBoard,
+      runBoard,
       sessionLog: {
-        started: async ({ taskId, input }, lineage) => {
+        started: async ({ runId, input }, lineage) => {
           await log.append(
-            RunStarted.create({ taskId, taskType: BOT_SESSION_TASK_TYPE, input: { ...input } }),
+            RunStarted.create({ runId, runType: BOT_SESSION_RUN_TYPE, input: { ...input } }),
             {
               origin: lineage.origin,
-              taskId,
+              runId,
               causationId: lineage.causationId,
               correlationId: lineage.correlationId,
             },
           );
         },
-        succeeded: async (taskId, data) => {
-          await taskService.succeed(taskId, data);
+        succeeded: async (runId, data) => {
+          await runService.succeed(runId, data);
         },
-        failed: async (taskId, data) => {
-          await taskService.fail(taskId, data);
+        failed: async (runId, data) => {
+          await runService.fail(runId, data);
         },
       },
-      recordOutput: (taskId, chunk) => taskLogRecorder.record(taskId, chunk),
+      recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
       warn,
     });
 
@@ -240,7 +240,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       bots: config.bots,
       botRegistry,
       sessions: botHost,
-      taskBoard,
+      runBoard,
       workflows: workflowRouter,
       warn,
     });
@@ -261,15 +261,15 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       workflowRouter,
       emitFromUi: config.emitFromUi,
       mcp: config.mcp,
-      taskService,
+      runService,
       sessions: combineTerminals([stepHost, botHost]),
       reopens: {
-        reopen: (taskId) =>
-          taskBoard.get(taskId)?.taskType === BOT_SESSION_TASK_TYPE
-            ? botHost.reopen(taskId)
-            : stepHost.reopen(taskId),
+        reopen: (runId) =>
+          runBoard.get(runId)?.runType === BOT_SESSION_RUN_TYPE
+            ? botHost.reopen(runId)
+            : stepHost.reopen(runId),
       },
-      taskLogs,
+      runLogs,
       chats: hasBots ? chats : undefined,
       warn,
     });

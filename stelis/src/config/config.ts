@@ -23,7 +23,7 @@ import {
   workflowTriggers,
   type HandlerDef,
   type WorkflowDef,
-} from "../tasks/workflow.js";
+} from "../runs/workflow.js";
 import type { UiEntry } from "../ui-host/ui-host.js";
 import { isBotDef, isToolWorkflow, type BotDef } from "../bots/bot.js";
 import {

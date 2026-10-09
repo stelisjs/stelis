@@ -40,10 +40,10 @@ function scriptOrigin(): string {
   return entry === undefined || entry === "" ? "script" : `script:${basename(entry)}`;
 }
 
-// A run, as `STELIS_TASK_ID` and `STELIS_CORRELATION_ID` in a spawned script's
+// A run, as `STELIS_RUN_ID` and `STELIS_CORRELATION_ID` in a spawned script's
 // environment name it.
 export interface RunLineage {
-  taskId?: string;
+  runId?: string;
   correlationId?: string;
 }
 
@@ -66,7 +66,7 @@ function runLineage(run: RunLineage | null | undefined): RunLineage {
   if (run === null) return {};
   if (run !== undefined) return run;
   return {
-    taskId: fromEnv(process.env.STELIS_TASK_ID),
+    runId: fromEnv(process.env.STELIS_RUN_ID),
     correlationId: fromEnv(process.env.STELIS_CORRELATION_ID),
   };
 }

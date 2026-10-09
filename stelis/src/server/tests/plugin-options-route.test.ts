@@ -5,7 +5,7 @@ import { EventLog } from "../../event-store/event-log.js";
 import { event, buildEventRegistry } from "../../event-store/event.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
 import { createStelisServer } from "../server.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import type { RunService } from "../../runs/run-service.js";
 
 test("lookups read settings without appending events and keep provider failures off the wire", async () => {
   const Saved = event("demo.Saved", z.object({ token: z.string() }));
@@ -40,7 +40,7 @@ test("lookups read settings without appending events and keep provider failures 
     log,
     events,
     pluginOptions,
-    taskService: {} as TaskService,
+    runService: {} as RunService,
     warn: (message) => warnings.push(message),
   });
   const port = await server.listen(0);

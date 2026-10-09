@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { formatRows, inputSummary } from "../task-format.js";
+import { formatRows, inputSummary } from "../run-format.js";
 
 describe("inputSummary", () => {
-  test("shows the short scalars a reader tells two tasks apart by", () => {
+  test("shows the short scalars a reader tells two runs apart by", () => {
     expect(inputSummary({ repo: "web", attempt: 2, force: false })).toBe(
       `{ repo: "web", attempt: 2, force: false }`,
     );
@@ -26,9 +26,9 @@ describe("formatRows", () => {
   test("aligns every column but the last", () => {
     expect(
       formatRows([
-        ["TASK", "TYPE", "INPUT"],
+        ["RUN", "TYPE", "INPUT"],
         ["t-1", "rebase", "{}"],
       ]),
-    ).toEqual(["TASK  TYPE    INPUT", "t-1   rebase  {}"]);
+    ).toEqual(["RUN  TYPE    INPUT", "t-1  rebase  {}"]);
   });
 });

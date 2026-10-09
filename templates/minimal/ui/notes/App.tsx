@@ -5,31 +5,25 @@ import { Chat } from "./Chat.tsx";
 import { initial, notes } from "./projection.ts";
 
 interface Run {
-  taskId: string;
-  taskType: string;
+  runId: string;
+  runType: string;
   status: "running" | "exited";
   // Set per run: a step whose `execute` declared a `reopen` command.
   reopenable?: boolean;
 }
 
-interface Runs {
-  runs: Run[];
-}
-
-const noRuns: Runs = { runs: [] };
-
-function useRuns(): Runs {
+function useRuns(): Run[] {
   const client = useStelisClient();
-  const [snapshot, setSnapshot] = useState<Runs>(noRuns);
+  const [runs, setRuns] = useState<Run[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
       try {
-        const response = await fetch(`${client.url}/api/runs`, {
+        const response = await fetch(`${client.url}/api/terminals`, {
           signal: controller.signal,
         });
-        setSnapshot((await response.json()) as Runs);
+        setRuns(((await response.json()) as { terminals: Run[] }).terminals);
       } catch {
         // Keep the last answer; the next poll is a second away.
       }
@@ -43,15 +37,15 @@ function useRuns(): Runs {
     };
   }, [client]);
 
-  return snapshot;
+  return runs;
 }
 
 export function App() {
   const { state, catchingUp } = useProjection(notes, initial);
-  const { runs } = useRuns();
+  const runs = useRuns();
   const { send } = useStelis();
   const [watching, setWatching] = useState<string>();
-  const watched = runs.find((run) => run.taskId === watching);
+  const watched = runs.find((run) => run.runId === watching);
 
   return (
     <main>
@@ -60,12 +54,12 @@ export function App() {
       {catchingUp ? <p>Catching up…</p> : null}
       <ul>
         {state.notes.map((note) => {
-          const run = runs.find((entry) => entry.taskId === note.taskId);
+          const run = runs.find((entry) => entry.runId === note.runId);
           return (
             <li key={note.id}>
               tick {note.n}: {note.line ?? "waiting for a worker"}
               {run !== undefined ? (
-                <button onClick={() => setWatching(run.taskId)}>terminal ({run.status})</button>
+                <button onClick={() => setWatching(run.runId)}>terminal ({run.status})</button>
               ) : null}
             </li>
           );
@@ -79,7 +73,7 @@ export function App() {
         />
       ) : null}
       <Chat
-        hasTerminal={(taskId) => runs.some((run) => run.taskId === taskId)}
+        hasTerminal={(runId) => runs.some((run) => run.runId === runId)}
         onWatch={setWatching}
       />
     </main>
@@ -106,7 +100,7 @@ function TerminalPopup({
   // The poll is what brings the terminal back up, a second later, with the
   // resumed conversation in it.
   const reopen = async () => {
-    const path = `/api/runs/${encodeURIComponent(run.taskId)}/reopen`;
+    const path = `/api/runs/${encodeURIComponent(run.runId)}/reopen`;
     try {
       const response = await fetch(`${client.url}${path}`, { method: "POST" });
       setError(response.ok ? undefined : `reopen refused: ${response.status}`);
@@ -118,14 +112,14 @@ function TerminalPopup({
   return (
     <dialog ref={dialog} onClose={onClose}>
       <header>
-        run {run.taskId}: {run.status}
+        run {run.runId}: {run.status}
         {run.status === "exited" && reopenable ? (
           <button onClick={() => void reopen()}>reopen session</button>
         ) : null}
         <button onClick={() => dialog.current?.close()}>close</button>
         {error !== undefined ? <span>{error}</span> : null}
       </header>
-      <SessionTerminal taskId={run.taskId} running={run.status === "running"} />
+      <SessionTerminal runId={run.runId} running={run.status === "running"} />
     </dialog>
   );
 }

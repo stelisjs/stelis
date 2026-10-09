@@ -15,7 +15,7 @@ import {
 } from "../stelisEvents.js";
 import { foldTrigger } from "../triggers/trigger-fold.js";
 import type { TriggerList } from "../triggers/trigger-registry.js";
-import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
+import { BOT_SESSION_RUN_TYPE } from "../stelisRuns.js";
 import type { ChatBot, ChatEntry } from "./chat.js";
 import { useStelisClient } from "./provider.js";
 import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
@@ -156,17 +156,17 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
                 ...(ChatMessageReceived.is(event) && event.payload.attachments
                   ? { attachments: event.payload.attachments }
                   : {}),
-                ...(ChatMessageSent.is(event) && event.taskId !== undefined
-                  ? { taskId: event.taskId }
+                ...(ChatMessageSent.is(event) && event.runId !== undefined
+                  ? { runId: event.runId }
                   : {}),
               },
             ]);
         }
-        if (RunStarted.is(event) && event.payload.taskType === BOT_SESSION_TASK_TYPE) {
-          running.set(event.payload.taskId, String(event.payload.input.chatId));
+        if (RunStarted.is(event) && event.payload.runType === BOT_SESSION_RUN_TYPE) {
+          running.set(event.payload.runId, String(event.payload.input.chatId));
         }
         if (RunSucceeded.is(event) || RunFailed.is(event)) {
-          const chatId = running.get(event.payload.taskId);
+          const chatId = running.get(event.payload.runId);
           const entries = chatId === undefined ? undefined : chats.get(chatId);
           if (RunFailed.is(event) && chatId !== undefined && entries) {
             chats.set(chatId, [
@@ -174,7 +174,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
               { id: event.id, from: "system", text: "", status: "failed" },
             ]);
           }
-          running.delete(event.payload.taskId);
+          running.delete(event.payload.runId);
         }
       }
       setProjected(
@@ -187,7 +187,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
             entries: chatId ? (chats.get(chatId) ?? []) : [],
             catchingUp,
             thinking: active.length > 0,
-            terminalTaskId: active.at(-1),
+            terminalRunId: active.at(-1),
           };
         }),
       );

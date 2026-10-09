@@ -1,15 +1,15 @@
-import { WORKFLOW_STEP_TASK_TYPE, type Envelope, type TaskState } from "stelisjs/react";
+import { WORKFLOW_STEP_RUN_TYPE, type Envelope, type RunState } from "stelisjs/react";
 import type { DashboardState } from "./fold.ts";
 
 export interface TimelineEntry {
   id: string;
   timestamp: Date;
   lastAt: Date;
-  kind: "event" | "command" | "task";
+  kind: "event" | "command" | "run";
   title: string;
-  taskId?: string;
-  taskType?: string;
-  task?: TaskState;
+  runId?: string;
+  runType?: string;
+  run?: RunState;
   correlationId?: string;
   failure: boolean;
   completedAt?: Date;
@@ -35,13 +35,13 @@ const LIFECYCLE = new Set([
   "stelis.RunCompletionRejected",
 ]);
 
-export function eventTaskId(event: Envelope): string | undefined {
+export function eventRunId(event: Envelope): string | undefined {
   // A run can be started under another run's lineage. Its payload identifies the new run.
-  const payload = event.payload as { taskId?: unknown } | null;
-  if (LIFECYCLE.has(event.type) && typeof payload?.taskId === "string") {
-    return payload.taskId;
+  const payload = event.payload as { runId?: unknown } | null;
+  if (LIFECYCLE.has(event.type) && typeof payload?.runId === "string") {
+    return payload.runId;
   }
-  return event.taskId;
+  return event.runId;
 }
 
 // Every event and command has exactly one timeline row. Runs summarize their
@@ -49,41 +49,41 @@ export function eventTaskId(event: Envelope): string | undefined {
 export function timelineEntries(state: DashboardState): TimelineEntry[] {
   const rows: TimelineEntry[] = [];
   const byId = new Map(state.events.map((event) => [event.id, event]));
-  const runs = new Map<string, TimelineEntry>();
-  const run = (taskId: string, timestamp: Date): TimelineEntry => {
-    const existing = runs.get(taskId);
+  const runRows = new Map<string, TimelineEntry>();
+  const runRow = (runId: string, timestamp: Date): TimelineEntry => {
+    const existing = runRows.get(runId);
     if (existing) return existing;
-    const task = state.tasks.get(taskId);
+    const run = state.runs.get(runId);
     const row: TimelineEntry = {
-      id: `task-${taskId}`,
-      kind: "task",
-      taskId,
-      taskType: task?.taskType,
-      task,
+      id: `run-${runId}`,
+      kind: "run",
+      runId,
+      runType: run?.runType,
+      run,
       title:
-        task?.taskType === WORKFLOW_STEP_TASK_TYPE && typeof task.input.command === "string"
-          ? task.input.command
-          : (task?.taskType ?? taskId),
-      timestamp: task?.startedAt ?? timestamp,
+        run?.runType === WORKFLOW_STEP_RUN_TYPE && typeof run.input.command === "string"
+          ? run.input.command
+          : (run?.runType ?? runId),
+      timestamp: run?.startedAt ?? timestamp,
       lastAt: timestamp,
-      correlationId: task?.correlationId,
-      failure: task?.status === "failed",
+      correlationId: run?.correlationId,
+      failure: run?.status === "failed",
       events: [],
     };
-    runs.set(taskId, row);
+    runRows.set(runId, row);
     rows.push(row);
     return row;
   };
-  for (const task of state.tasks.values()) run(task.taskId, task.startedAt);
+  for (const run of state.runs.values()) runRow(run.runId, run.startedAt);
   for (const event of state.events) {
-    const taskId = eventTaskId(event);
-    if (taskId !== undefined && event.kind !== "command") {
-      const row = run(taskId, event.timestamp);
+    const runId = eventRunId(event);
+    if (runId !== undefined && event.kind !== "command") {
+      const row = runRow(runId, event.timestamp);
       row.events.push(event);
       row.correlationId ??= event.correlationId;
       row.failure ||= FAILURE_EVENTS.has(event.type);
       row.lastAt = new Date(Math.max(row.lastAt.getTime(), event.timestamp.getTime()));
-      if (!row.task && event.timestamp < row.timestamp) row.timestamp = event.timestamp;
+      if (!row.run && event.timestamp < row.timestamp) row.timestamp = event.timestamp;
     }
     rows.push({
       id: `event-${event.id}`,
@@ -91,7 +91,7 @@ export function timelineEntries(state: DashboardState): TimelineEntry[] {
       lastAt: event.timestamp,
       kind: event.kind ?? "event",
       title: event.type,
-      taskId,
+      runId,
       correlationId: event.correlationId,
       failure: FAILURE_EVENTS.has(event.type),
       event,
@@ -101,22 +101,22 @@ export function timelineEntries(state: DashboardState): TimelineEntry[] {
   for (const row of rows) {
     row.events.sort((a, b) => a.position - b.position);
     const start =
-      row.kind === "task"
+      row.kind === "run"
         ? row.events.find((event) => event.type === "stelis.RunStarted")
         : undefined;
     row.source = timelineSource((start ?? row.event)?.origin);
     row.workflowName =
-      row.task?.taskType === WORKFLOW_STEP_TASK_TYPE && typeof row.task.input.workflow === "string"
-        ? row.task.input.workflow
+      row.run?.runType === WORKFLOW_STEP_RUN_TYPE && typeof row.run.input.workflow === "string"
+        ? row.run.input.workflow
         : start?.origin.startsWith("workflow:")
           ? start.origin.slice("workflow:".length)
           : undefined;
     row.triggerId = (start ?? row.event)?.causationId;
     row.trigger = row.triggerId ? byId.get(row.triggerId) : undefined;
     const terminalType =
-      row.task?.status === "succeeded"
+      row.run?.status === "succeeded"
         ? "stelis.RunSucceeded"
-        : row.task?.status === "failed"
+        : row.run?.status === "failed"
           ? "stelis.RunFailed"
           : undefined;
     row.completedAt = terminalType
@@ -142,15 +142,15 @@ function timelineSource(origin?: string): TimelineEntry["source"] {
 }
 
 export function shellCommand(entry: TimelineEntry): string | undefined {
-  return entry.taskType === WORKFLOW_STEP_TASK_TYPE && typeof entry.task?.input.command === "string"
-    ? entry.task.input.command
+  return entry.runType === WORKFLOW_STEP_RUN_TYPE && typeof entry.run?.input.command === "string"
+    ? entry.run.input.command
     : undefined;
 }
 
 export function entryOutcome(entry: TimelineEntry): string {
   if (entry.kind === "command") return "sent";
   if (entry.kind === "event") return "recorded";
-  const status = entry.task?.status;
+  const status = entry.run?.status;
   return status === "running" ? "is running" : (status ?? "has no recorded status");
 }
 
@@ -166,7 +166,7 @@ export function cappedTitle(title: string): string {
 }
 
 export function entryKind(entry: TimelineEntry): string {
-  return entry.kind === "task" ? "Run" : entry.kind === "command" ? "Command" : "Event";
+  return entry.kind === "run" ? "Run" : entry.kind === "command" ? "Command" : "Event";
 }
 
 export function compareIds(a: string, b: string): number {

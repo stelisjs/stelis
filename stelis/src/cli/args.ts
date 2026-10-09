@@ -1,4 +1,4 @@
-// The `--<name> <value>` flags whose names are data rather than schema: a task's
+// The `--<name> <value>` flags whose names are data rather than schema: a run's
 // input fields. Commander cannot declare them, so the
 // tokens it could not classify are parsed here.
 

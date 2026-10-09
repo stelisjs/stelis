@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { TaskState } from "stelisjs/react";
+import type { RunState } from "stelisjs/react";
 import type { SessionHealth } from "./api.ts";
 import { TimelineSession } from "./timeline-session.tsx";
 import type { DashboardState } from "./fold.ts";
@@ -21,7 +21,7 @@ export function TimelineDrawer({
   entriesById,
   state,
   sessions,
-  liveTasks,
+  liveRuns,
   onNavigate,
   onClose,
 }: {
@@ -30,12 +30,12 @@ export function TimelineDrawer({
   entriesById: ReadonlyMap<string, TimelineEntry>;
   state: DashboardState;
   sessions: readonly SessionHealth[];
-  liveTasks: ReadonlyMap<string, TaskState>;
+  liveRuns: ReadonlyMap<string, RunState>;
   onNavigate: NavigateTimeline;
   onClose(): void;
 }) {
   const command = shellCommand(entry);
-  const session = sessions.find((run) => run.taskId === entry.taskId);
+  const session = sessions.find((run) => run.runId === entry.runId);
   const heading = useRef<HTMLHeadingElement>(null);
   const scroller = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -73,12 +73,8 @@ export function TimelineDrawer({
         </button>
       </header>
       <div className="timeline-drawer-body">
-        {entry.taskId && (
-          <TimelineSession
-            key={entry.taskId}
-            session={session}
-            task={liveTasks.get(entry.taskId)}
-          />
+        {entry.runId && (
+          <TimelineSession key={entry.runId} session={session} run={liveRuns.get(entry.runId)} />
         )}
         {command !== undefined && (
           <section className="timeline-detail-section timeline-command-section">

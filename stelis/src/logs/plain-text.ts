@@ -1,4 +1,4 @@
-// Recorded terminal output as text: what a task log reads like outside a terminal
+// Recorded terminal output as text: what a run log reads like outside a terminal
 // emulator: in a file, in a pipe, in a `<pre>`.
 //
 // Stored chunks are what the PTY produced, which is a stream of instructions as

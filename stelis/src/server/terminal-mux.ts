@@ -1,6 +1,6 @@
 // One `SessionTerminals` over several hosts. `stelis start` runs workflow steps
 // and bot sessions as separate hosts, and the terminal endpoint addresses them
-// all by task id. Which host owns an id is nobody's business but this file's.
+// all by run id. Which host owns an id is nobody's business but this file's.
 
 import type { SessionHealth } from "../runs/terminal.js";
 import type { SessionTerminals } from "./server.js";
@@ -10,7 +10,7 @@ export function combineTerminals(hosts: readonly SessionTerminals[]): SessionTer
     hosts.find((host) => host.has(name));
   const required = (name: string): SessionTerminals => {
     const host = owner(name);
-    if (host === undefined) throw new Error(`No terminal for task "${name}".`);
+    if (host === undefined) throw new Error(`No terminal for run "${name}".`);
     return host;
   };
 

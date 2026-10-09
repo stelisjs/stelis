@@ -4,7 +4,7 @@ import { useStelisClient } from "./provider.js";
 interface Snapshot {
   chatId: string;
   value: boolean;
-  taskId?: string;
+  runId?: string;
   queued: string[];
 }
 
@@ -32,7 +32,7 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
           setWaiting({
             chatId,
             value: snapshot.waitingForMessage === true,
-            taskId: snapshot.running,
+            runId: snapshot.running,
             queued: snapshot.queuedMessageIds ?? [],
           });
         }
@@ -50,23 +50,23 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
   }, [client, chatId, running]);
   const awaitingReply = running && waiting?.chatId === chatId && waiting?.value === true;
   // Stable identities: both are props of a subtree that polls and virtualises.
-  const waitingTaskIds = useMemo(() => {
+  const waitingRunIds = useMemo(() => {
     const ids = new Set<string>();
-    if (awaitingReply && waiting?.taskId) ids.add(waiting.taskId);
+    if (awaitingReply && waiting?.runId) ids.add(waiting.runId);
     return ids;
-  }, [awaitingReply, waiting?.taskId]);
+  }, [awaitingReply, waiting?.runId]);
   const queued: ReadonlySet<string> = useMemo(
     () =>
       new Set(running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : []),
     [running, waiting, chatId],
   );
-  const runningTaskId =
-    running && waiting !== undefined && waiting.chatId === chatId ? waiting.taskId : undefined;
+  const runningRunId =
+    running && waiting !== undefined && waiting.chatId === chatId ? waiting.runId : undefined;
   return {
     thinking: running && !awaitingReply,
     awaitingReply,
-    waitingTaskIds,
+    waitingRunIds,
     queued,
-    runningTaskId,
+    runningRunId,
   };
 }

@@ -11,21 +11,21 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { EventLog } from "../event-store/event-log.js";
 import { namesStoredSecret } from "../event-store/secret-ref.js";
-import type { TaskLogSummary, TaskLogQuery, TaskLogPage } from "../logs/task-log-store.js";
+import type { RunLogSummary, RunLogQuery, RunLogPage } from "../logs/run-log-store.js";
 import type { ReopenRefusal, SessionHealth } from "../runs/terminal.js";
 import {
   CompletionValidationError,
   HttpError,
   ChatNotReady,
   NotAChatSession,
-  TaskAlreadyTerminal,
+  RunAlreadyTerminal,
   ToolInputError,
   UnknownBot,
   UnknownChat,
-  UnknownTask,
+  UnknownRun,
   UnknownTool,
   UnknownWorkflow,
-} from "../tasks/errors.js";
+} from "../runs/errors.js";
 import type { ChatService } from "../bots/chat-service.js";
 import { DynamicBotError } from "../bots/dynamic-bot-registry.js";
 import {
@@ -36,13 +36,13 @@ import {
   type PendingEvent,
 } from "../event-store/event.js";
 import type { CommandOutcome, CommandRegistry, PendingCommand } from "../event-store/command.js";
-import type { WorkflowRouter } from "../tasks/workflow-router.js";
-import { HANDLER_ORIGIN_PREFIX, workflowNameFromOrigin } from "../tasks/workflow.js";
-import type { WarningHook } from "../tasks/task-board.js";
+import type { WorkflowRouter } from "../runs/workflow-router.js";
+import { HANDLER_ORIGIN_PREFIX, workflowNameFromOrigin } from "../runs/workflow.js";
+import type { WarningHook } from "../runs/run-board.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
-import type { TaskService } from "../tasks/task-service.js";
-import { reportCompletion } from "../tasks/completion-report.js";
-import { inspectInputSchema, type JsonSchema } from "../tasks/schema-inspection.js";
+import type { RunService } from "../runs/run-service.js";
+import { reportCompletion } from "../runs/completion-report.js";
+import { inspectInputSchema, type JsonSchema } from "../runs/schema-inspection.js";
 import { afterResponse } from "./after-response.js";
 import { createStelisMcpEndpoint } from "../mcp/server.js";
 import { runProjectTool, validateMcpTools, type StelisMcpConfig } from "../mcp/project-tools.js";
@@ -113,7 +113,7 @@ function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): 
         "mcp-protocol-version",
         "mcp-method",
         "mcp-name",
-        "mcp-param-taskid",
+        "mcp-param-runid",
         "mcp-param-timeoutms",
       ].join(", "),
     );
@@ -132,7 +132,7 @@ function isLoopbackOrigin(origin: string): boolean {
   }
 }
 
-// Bodies here are hand-written events and task completions; anything larger is a
+// Bodies here are hand-written events and run completions; anything larger is a
 // mistake or an attack, and buffering it would be unbounded memory.
 const MAX_BODY_SIZE = "1mb";
 
@@ -147,27 +147,27 @@ const emitBody = z.object({
   origin: z.string().optional(),
   // No `workflowId`: the router delivers an event carrying one into that
   // instance's handler, so an emit must not be able to name one.
-  taskId: z.string().optional(),
+  runId: z.string().optional(),
   correlationId: z.string().optional(),
 });
 
 const emitBatchBody = z.array(emitBody);
 
-const EMIT_SHAPE = "{ type, payload, origin?, taskId?, correlationId? }";
+const EMIT_SHAPE = "{ type, payload, origin?, runId?, correlationId? }";
 
-type RunLineage = Pick<z.infer<typeof emitBody>, "taskId" | "correlationId">;
+type RunLineage = Pick<z.infer<typeof emitBody>, "runId" | "correlationId">;
 
-function runOf({ taskId, correlationId }: RunLineage): RunLineage {
-  return { taskId, correlationId };
+function runOf({ runId, correlationId }: RunLineage): RunLineage {
+  return { runId, correlationId };
 }
 
 function namesRun(run: RunLineage): boolean {
   return Object.values(run).some((field) => field !== undefined);
 }
 
-function describeRun({ taskId, correlationId }: RunLineage): string {
+function describeRun({ runId, correlationId }: RunLineage): string {
   return [
-    taskId === undefined ? undefined : `task "${taskId}"`,
+    runId === undefined ? undefined : `run "${runId}"`,
     correlationId === undefined ? undefined : `correlation "${correlationId}"`,
   ]
     .filter((part) => part !== undefined)
@@ -177,10 +177,10 @@ function describeRun({ taskId, correlationId }: RunLineage): string {
 const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
 
 const chatMessageBody = z.object({ content: z.string() });
-const sayBody = z.strictObject({ taskId: z.string().min(1), content: z.string() });
-const doneBody = z.strictObject({ taskId: z.string().min(1) });
+const sayBody = z.strictObject({ runId: z.string().min(1), content: z.string() });
+const doneBody = z.strictObject({ runId: z.string().min(1) });
 const toolBody = z.object({
-  taskId: z.string().min(1),
+  runId: z.string().min(1),
   tool: z.string().min(1),
   input: z.unknown(),
 });
@@ -217,7 +217,7 @@ const logEntriesQuery = z
   .object({
     before: logCursor.optional(),
     after: logCursor.optional(),
-    task: z.union([z.string(), z.array(z.string())]).optional(),
+    run: z.union([z.string(), z.array(z.string())]).optional(),
   })
   .refine((value) => value.before === undefined || value.after === undefined);
 
@@ -244,7 +244,7 @@ const terminalMessage = z.union([
 ]);
 
 // What the terminal endpoint needs of a PTY host: one terminal per name, the
-// task id of the run it hosts.
+// run id of the run it hosts.
 export interface TerminalHost {
   has(name: string): boolean;
   scrollback(name: string): readonly string[];
@@ -261,15 +261,15 @@ export interface SessionTerminals extends TerminalHost {
 // Its own seam rather than part of `SessionTerminals`: the
 // terminal mux also serves bot sessions, which have no reopen command.
 export interface SessionReopens {
-  reopen(taskId: string): ReopenRefusal | undefined;
+  reopen(runId: string): ReopenRefusal | undefined;
 }
 
 // What the log endpoints need of the store: the index a reader finds a log in,
 // and the log itself.
-export interface TaskLogReads {
-  index(taskId?: string): Promise<readonly TaskLogSummary[]>;
-  entries?(query?: TaskLogQuery): Promise<TaskLogPage>;
-  read(taskId: string): Promise<readonly string[]>;
+export interface RunLogReads {
+  index(runId?: string): Promise<readonly RunLogSummary[]>;
+  entries?(query?: RunLogQuery): Promise<RunLogPage>;
+  read(runId: string): Promise<readonly string[]>;
 }
 
 export interface TriggerStore {
@@ -294,7 +294,7 @@ export interface StelisServerOptions {
   workflowRouter?: WorkflowRouter;
   // `false` refuses `POST /api/events` from a browser. Defaults to `true`.
   emitFromUi?: boolean;
-  taskService: TaskService;
+  runService: RunService;
   // The muxed bot session and step hosts, when this server has them; only `stelis
   // start` composes one. The wire contract the terminal endpoint needs, not the
   // class, so a test can stand in for it.
@@ -305,7 +305,7 @@ export interface StelisServerOptions {
   // Where a run's output was recorded, likewise. Without one the log
   // endpoints answer with nothing recorded rather than 404: a UI asks the same
   // question either way.
-  taskLogs?: TaskLogReads;
+  runLogs?: RunLogReads;
   // The chat operations, when this server hosts bots; only `stelis start`
   // composes one. Without it the chat routes answer 404 for every bot.
   chats?: ChatService;
@@ -336,7 +336,7 @@ export interface StelisServer {
  * auth: v0 is a localhost tool.
  */
 export function createStelisServer(options: StelisServerOptions): StelisServer {
-  const { log, events, workflowRouter, taskService, sessions, reopens, taskLogs, chats } = options;
+  const { log, events, workflowRouter, runService, sessions, reopens, runLogs, chats } = options;
   const commands = options.commands ?? new Map();
   const emitFromUi = options.emitFromUi ?? true;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
@@ -521,12 +521,12 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   validateMcpTools(options.mcp?.tools ?? []);
   const mcp = createStelisMcpEndpoint({
     mcp: options.mcp,
-    runProjectTool: (tool, input, signal, taskId) => {
+    runProjectTool: (tool, input, signal, runId) => {
       if (workflowRouter === undefined)
         throw new Error("This server has no command router for MCP tools.");
-      return runProjectTool(tool, input, log, workflowRouter, { origin: "mcp", taskId }, signal);
+      return runProjectTool(tool, input, log, workflowRouter, { origin: "mcp", runId }, signal);
     },
-    taskService,
+    runService,
     version,
     isWorkflowLive: (workflowId) => workflowRouter?.isLive(workflowId) ?? false,
     chats,
@@ -643,15 +643,15 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   // Run state lives in the host's memory, like a workflow instance's; a
   // server composed without one answers with an empty list, not a 404.
   // `reopenable` marks commands available from the step host's current runs.
-  app.get("/api/runs", (_req, res) => {
-    res.json({ runs: sessions?.snapshot() ?? [] });
+  app.get("/api/terminals", (_req, res) => {
+    res.json({ terminals: sessions?.snapshot() ?? [] });
   });
 
-  // 201 and done: the run lands in `GET /api/runs` and its terminal on the
+  // 201 and done: the run lands in `GET /api/terminals` and its terminal on the
   // socket, which is where the caller looks either way.
-  app.post("/api/runs/:taskId/reopen", (req, res) => {
-    const taskId = req.params.taskId;
-    const refusal = reopens === undefined ? "not-declared" : reopens.reopen(taskId);
+  app.post("/api/runs/:runId/reopen", (req, res) => {
+    const runId = req.params.runId;
+    const refusal = reopens === undefined ? "not-declared" : reopens.reopen(runId);
     if (refusal !== undefined) throw refusedReopen(refusal);
     res.status(201).json({});
   });
@@ -808,23 +808,23 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   });
 
   // Long poll for the next message from one side, or a status change. Naming
-  // the running session as `taskId` hands it the next queued user message.
+  // the running session as `runId` hands it the next queued user message.
   app.get("/api/chats/:id/wait", async (req, res) => {
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     const service = chatService();
-    const taskId = single(req.query.taskId);
+    const runId = single(req.query.runId);
     const result = await service.wait(req.params.id, {
       after: single(req.query.after),
       from: optionalEnum(messageSide, req.query.from, "from"),
-      taskId,
+      runId,
       status: optionalEnum(chatStatus, req.query.status, "status"),
       signal: controller.signal,
       timeoutMs: waitTimeout(req.query.timeoutMs),
     });
     if (res.closed) return;
     res.json(
-      taskId !== undefined && "message" in result
+      runId !== undefined && "message" in result
         ? { ...result, message: service.attachments.forBot(result.message) }
         : result,
     );
@@ -835,26 +835,26 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   });
 
   app.post("/api/chats/:id/say", async (req, res) => {
-    const { taskId, content } = parseBody(sayBody, req.body ?? {}, "{ taskId, content }");
-    await chatService().say(req.params.id, taskId, content);
+    const { runId, content } = parseBody(sayBody, req.body ?? {}, "{ runId, content }");
+    await chatService().say(req.params.id, runId, content);
     res.status(202).json({});
   });
 
   app.post("/api/chats/:id/done", async (req, res) => {
-    const { taskId } = parseBody(doneBody, req.body ?? {}, "{ taskId }");
+    const { runId } = parseBody(doneBody, req.body ?? {}, "{ runId }");
     res.json(
-      await chatService().done(req.params.id, taskId, (finish) => afterResponse(res, finish)),
+      await chatService().done(req.params.id, runId, (finish) => afterResponse(res, finish)),
     );
   });
 
   app.post("/api/chats/:id/tools", async (req, res) => {
-    const { taskId, tool, input } = parseBody(toolBody, req.body ?? {}, "{ taskId, tool, input }");
+    const { runId, tool, input } = parseBody(toolBody, req.body ?? {}, "{ runId, tool, input }");
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     const timer = setTimeout(() => controller.abort(), DEFAULT_WAIT_TIMEOUT_MS);
     let started;
     try {
-      started = await chatService().runTool(req.params.id, taskId, tool, input, controller.signal);
+      started = await chatService().runTool(req.params.id, runId, tool, input, controller.signal);
     } finally {
       clearTimeout(timer);
     }
@@ -862,24 +862,24 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.status("workflowId" in started || started.status === "pending" ? 202 : 200).json(started);
   });
 
-  app.get("/api/tasks", (req, res) => {
-    res.json({ tasks: taskService.list(single(req.query.type)) });
+  app.get("/api/runs", (req, res) => {
+    res.json({ runs: runService.list(single(req.query.type)) });
   });
 
-  app.get("/api/tasks/:id", (req, res) => {
-    res.json({ task: taskService.get(taskIdParam(req)) });
+  app.get("/api/runs/:id", (req, res) => {
+    res.json({ run: runService.get(runIdParam(req)) });
   });
 
   // Long poll. 204 means "ask again", not "no such outcome": the client re-enters
   // and a completion that lands in between is still waiting for it.
-  app.get("/api/tasks/:id/wait", async (req, res) => {
+  app.get("/api/runs/:id/wait", async (req, res) => {
     const requested = waitTimeout(req.query.timeoutMs);
     const controller = new AbortController();
     res.on("close", () => controller.abort());
 
     let result;
     try {
-      result = await taskService.waitForOutcome(taskIdParam(req), {
+      result = await runService.waitForOutcome(runIdParam(req), {
         signal: controller.signal,
         timeoutMs: requested,
       });
@@ -894,15 +894,15 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     else res.json(result);
   });
 
-  app.post("/api/tasks/:id/success", (req, res) => complete(req, res, "success"));
-  app.post("/api/tasks/:id/fail", (req, res) => complete(req, res, "fail"));
+  app.post("/api/runs/:id/success", (req, res) => complete(req, res, "success"));
+  app.post("/api/runs/:id/fail", (req, res) => complete(req, res, "fail"));
 
-  // Which tasks have a recorded log, most recent first. `?task=` narrows by task
+  // Which runs have a recorded log, most recent first. `?run=` narrows by run
   // id substring server-side: the answer is capped, so a filter has to reach the
   // whole table rather than what one page of it happened to hold.
   app.get("/api/logs", async (req, res) => {
-    const taskId = typeof req.query.task === "string" ? req.query.task : undefined;
-    res.json({ logs: (await taskLogs?.index(taskId)) ?? [] });
+    const runId = typeof req.query.run === "string" ? req.query.run : undefined;
+    res.json({ logs: (await runLogs?.index(runId)) ?? [] });
   });
 
   // Timestamped diagnostics for the dashboard timeline. Keep the existing
@@ -913,39 +913,38 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       throw new HttpError(
         400,
         "invalid_log_query",
-        "Use one bigint cursor, before or after, and optional task IDs.",
+        "Use one bigint cursor, before or after, and optional run IDs.",
       );
     }
-    const { before, after, task } = parsed.data;
-    const page = await taskLogs?.entries?.({
+    const { before, after, run } = parsed.data;
+    const page = await runLogs?.entries?.({
       before,
       after,
-      taskIds: typeof task === "string" ? [task] : task,
+      runIds: typeof run === "string" ? [run] : run,
     });
     res.json({
       ...(page ?? { entries: [], hasMore: false }),
-      available: taskLogs?.entries !== undefined,
+      available: runLogs?.entries !== undefined,
     });
   });
 
-  // Everything the run working this task wrote, in the chunks it was written
-  // in. Served per task because it outlives the run: after a restart the PTY
+  // Everything this run wrote, in the chunks it was written in. Served per run because it outlives the run: after a restart the PTY
   // and its scrollback are gone, and this is what is left of them. Output still
   // buffered in the recorder is not here yet. A read racing a live run trails
   // it by a flush, and that run has a terminal to watch instead.
-  app.get("/api/tasks/:id/logs", async (req, res) => {
-    res.json({ chunks: (await taskLogs?.read(taskIdParam(req))) ?? [] });
+  app.get("/api/runs/:id/logs", async (req, res) => {
+    res.json({ chunks: (await runLogs?.read(runIdParam(req))) ?? [] });
   });
 
   async function complete(req: Request, res: Response, kind: "success" | "fail") {
     const { data } = parseBody(completionBody, req.body ?? {}, "{ data? }");
-    const taskId = taskIdParam(req);
+    const runId = runIdParam(req);
     const completed =
       kind === "success"
-        ? await taskService.succeed(taskId, data ?? {})
-        : await taskService.fail(taskId, data ?? {});
+        ? await runService.succeed(runId, data ?? {})
+        : await runService.fail(runId, data ?? {});
     const reported = reportCompletion(
-      taskId,
+      runId,
       kind === "success" ? "succeeded" : "failed",
       completed,
       (workflowId) => workflowRouter?.isLive(workflowId) ?? false,
@@ -985,12 +984,12 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       refuseUpgrade(socket, "403 Forbidden");
       return;
     }
-    const taskId = terminalTaskId(req.url ?? "");
-    if (taskId === undefined || sessions === undefined || !sessions.has(taskId)) {
+    const runId = terminalRunId(req.url ?? "");
+    if (runId === undefined || sessions === undefined || !sessions.has(runId)) {
       refuseUpgrade(socket, "404 Not Found");
       return;
     }
-    terminals.handleUpgrade(req, socket, head, (ws) => attachTerminal(ws, taskId, sessions));
+    terminals.handleUpgrade(req, socket, head, (ws) => attachTerminal(ws, runId, sessions));
   });
 
   // Scrollback first, then live output; the client sends keystrokes and its
@@ -1061,7 +1060,7 @@ function refuseUpgrade(socket: Duplex, statusLine: string): void {
 // Which run's terminal an upgrade addresses.
 const TERMINAL_PATH = /^\/api\/runs\/([^/?#]+)\/terminal$/;
 
-function terminalTaskId(url: string): string | undefined {
+function terminalRunId(url: string): string | undefined {
   const match = TERMINAL_PATH.exec(url);
   if (match === null) return undefined;
   try {
@@ -1073,8 +1072,8 @@ function terminalTaskId(url: string): string | undefined {
 
 function refusedReopen(refusal: ReopenRefusal): HttpError {
   switch (refusal) {
-    case "unknown-task":
-      return new HttpError(404, "unknown_task", "No run with this task id.");
+    case "unknown-run":
+      return new HttpError(404, "unknown_run", "No run with this run id.");
     case "not-declared":
       return new HttpError(404, "not_reopenable", 'No "reopen" command is held for this run.');
     case "not-finished":
@@ -1135,7 +1134,7 @@ function matchesPayload(payload: unknown, filters: Record<string, string>): bool
   return fields.every(([field, value]) => record[field] === value);
 }
 
-function taskIdParam(req: Request): string {
+function runIdParam(req: Request): string {
   return req.params.id as string;
 }
 
@@ -1213,7 +1212,7 @@ function asHttpError(err: unknown): HttpError {
   if (err instanceof DynamicBotError) {
     return new HttpError(err.status, err.code, err.message, err.details);
   }
-  if (err instanceof UnknownTask) return new HttpError(404, "unknown_task", err.message);
+  if (err instanceof UnknownRun) return new HttpError(404, "unknown_run", err.message);
   if (err instanceof UnknownBot) return new HttpError(404, "unknown_bot", err.message);
   if (err instanceof UnknownChat) return new HttpError(404, "unknown_chat", err.message);
   if (err instanceof ChatNotReady) return new HttpError(503, "chat_not_ready", err.message);
@@ -1224,10 +1223,10 @@ function asHttpError(err: unknown): HttpError {
   if (err instanceof ToolInputError) {
     return new HttpError(400, "invalid_tool_input", err.message, err.issues);
   }
-  if (err instanceof TaskAlreadyTerminal) {
-    return new HttpError(409, "task_already_terminal", err.message);
+  if (err instanceof RunAlreadyTerminal) {
+    return new HttpError(409, "run_already_terminal", err.message);
   }
-  // The task is untouched, so the caller can correct the data and retry, which
+  // The run is untouched, so the caller can correct the data and retry, which
   // is what the issues are returned for.
   if (err instanceof CompletionValidationError) {
     return new HttpError(400, "invalid_completion_data", err.message, err.issues);

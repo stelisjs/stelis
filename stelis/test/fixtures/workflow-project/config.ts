@@ -16,9 +16,9 @@ const issueFlow = defineWorkflow({
     // The first report fails the result schema, so the CLI prints the zod issues
     // and the corrected one completes the step.
     const planned = await execute({
-      command: ({ taskId }) =>
-        `stelis success --task ${taskId} --data '{"plan": 42}'; ` +
-        `stelis success --task ${taskId} --data '{"plan": "plan for ${issue.payload.url}"}'`,
+      command: ({ runId }) =>
+        `stelis success --run ${runId} --data '{"plan": 42}'; ` +
+        `stelis success --run ${runId} --data '{"plan": "plan for ${issue.payload.url}"}'`,
       result: { plan: z.string() },
     });
     await execute({ command: `echo "consumed: ${planned.plan}"` });

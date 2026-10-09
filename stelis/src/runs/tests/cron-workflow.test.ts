@@ -14,7 +14,7 @@ let log: EventLog;
 let router: WorkflowRouter;
 const executor = {
   run: vi.fn(async () => ({
-    taskId: "step",
+    runId: "step",
     outcome: { status: "succeeded" as const, data: { exitCode: 0 } },
   })),
 };

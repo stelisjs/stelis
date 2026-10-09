@@ -4,10 +4,10 @@
 
 import { afterEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
-import type { TaskState } from "../../tasks/task-fold.js";
-import type { TaskOutcome, WaitOptions, WaitResult } from "../../tasks/task-service.js";
-import type { Lineage, StepRun } from "../../tasks/workflow.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
+import type { RunState } from "../../runs/run-fold.js";
+import type { RunOutcome, WaitOptions, WaitResult } from "../../runs/run-service.js";
+import type { Lineage, StepRun } from "../../runs/workflow.js";
 import { WorkflowStepHost, type WorkflowStepLog } from "../workflow-step-host.js";
 
 const STELIS_URL = "http://localhost:4242";
@@ -19,49 +19,49 @@ const LINEAGE: Lineage = {
   correlationId: "corr-1",
 };
 
-// Settles outcomes the way the task service would: a completion wakes its
-// waiters, and a second completion of the same task throws.
+// Settles outcomes the way the run service would: a completion wakes its
+// waiters, and a second completion of the same run throws.
 class FakeStepLog implements WorkflowStepLog {
-  readonly starts: { taskId: string; input: Record<string, unknown> }[] = [];
-  readonly outcomes = new Map<string, TaskOutcome>();
-  readonly #waiters = new Map<string, Set<(outcome: TaskOutcome) => void>>();
+  readonly starts: { runId: string; input: Record<string, unknown> }[] = [];
+  readonly outcomes = new Map<string, RunOutcome>();
+  readonly #waiters = new Map<string, Set<(outcome: RunOutcome) => void>>();
   failStarts = false;
 
   started(step: {
-    taskId: string;
+    runId: string;
     input: { workflow: string; command: string; cwd?: string; reopen?: string };
   }): Promise<void> {
     if (this.failStarts) return Promise.reject(new Error("log is down"));
-    this.starts.push({ taskId: step.taskId, input: { ...step.input } });
+    this.starts.push({ runId: step.runId, input: { ...step.input } });
     return Promise.resolve();
   }
 
-  succeeded(taskId: string, data: Record<string, unknown>): Promise<void> {
-    return this.settle(taskId, { status: "succeeded", data });
+  succeeded(runId: string, data: Record<string, unknown>): Promise<void> {
+    return this.settle(runId, { status: "succeeded", data });
   }
 
-  failed(taskId: string, data: Record<string, unknown>): Promise<void> {
-    return this.settle(taskId, { status: "failed", data });
+  failed(runId: string, data: Record<string, unknown>): Promise<void> {
+    return this.settle(runId, { status: "failed", data });
   }
 
-  settle(taskId: string, outcome: TaskOutcome): Promise<void> {
-    if (this.outcomes.has(taskId)) {
-      return Promise.reject(new Error(`Task "${taskId}" is already terminal.`));
+  settle(runId: string, outcome: RunOutcome): Promise<void> {
+    if (this.outcomes.has(runId)) {
+      return Promise.reject(new Error(`Run "${runId}" is already terminal.`));
     }
-    this.outcomes.set(taskId, outcome);
-    for (const waiter of this.#waiters.get(taskId) ?? []) waiter(outcome);
-    this.#waiters.delete(taskId);
+    this.outcomes.set(runId, outcome);
+    for (const waiter of this.#waiters.get(runId) ?? []) waiter(outcome);
+    this.#waiters.delete(runId);
     return Promise.resolve();
   }
 
-  wait(taskId: string, options: WaitOptions = {}): Promise<WaitResult> {
-    const settled = this.outcomes.get(taskId);
+  wait(runId: string, options: WaitOptions = {}): Promise<WaitResult> {
+    const settled = this.outcomes.get(runId);
     if (settled !== undefined) return Promise.resolve(settled);
     return new Promise<WaitResult>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const waiters = this.#waiters.get(taskId) ?? new Set();
-      this.#waiters.set(taskId, waiters);
-      const waiter = (outcome: TaskOutcome) => {
+      const waiters = this.#waiters.get(runId) ?? new Set();
+      this.#waiters.set(runId, waiters);
+      const waiter = (outcome: RunOutcome) => {
         if (timer !== undefined) clearTimeout(timer);
         resolve(outcome);
       };
@@ -86,13 +86,13 @@ class FakeStepLog implements WorkflowStepLog {
 }
 
 function stranded(
-  taskId: string,
-  status: TaskState["status"],
-  taskType = WORKFLOW_STEP_TASK_TYPE,
-): TaskState {
+  runId: string,
+  status: RunState["status"],
+  runType = WORKFLOW_STEP_RUN_TYPE,
+): RunState {
   return {
-    taskId,
-    taskType,
+    runId,
+    runType,
     input: { workflow: "issueFlow", command: "sleep 60" },
     correlationId: "corr",
     startedAt: new Date(),
@@ -106,12 +106,12 @@ describe("WorkflowStepHost", () => {
   let stepLog: FakeStepLog;
   let output: Map<string, string>;
   let schemas: Map<string, z.ZodObject>;
-  // Mutable, so a test can settle a task on the board after its run.
-  let boardTasks: TaskState[];
+  // Mutable, so a test can settle a run on the board after its process exits.
+  let boardRuns: RunState[];
 
   async function startHost(
     options: {
-      boardTasks?: TaskState[];
+      boardRuns?: RunState[];
       reportGraceMs?: number;
       completionGraceMs?: number;
       maxFinishedRuns?: number;
@@ -120,17 +120,17 @@ describe("WorkflowStepHost", () => {
     stepLog = new FakeStepLog();
     output = new Map();
     schemas = new Map();
-    boardTasks = options.boardTasks ?? [];
+    boardRuns = options.boardRuns ?? [];
     host = new WorkflowStepHost({
       projectRoot: process.cwd(),
-      taskBoard: {
-        get: (taskId) => boardTasks.find((task) => task.taskId === taskId),
-        all: () => boardTasks,
+      runBoard: {
+        get: (runId) => boardRuns.find((run) => run.runId === runId),
+        all: () => boardRuns,
       },
       stepLog,
-      waitForOutcome: (taskId, waitOptions) => stepLog.wait(taskId, waitOptions),
+      waitForOutcome: (runId, waitOptions) => stepLog.wait(runId, waitOptions),
       schemas,
-      recordOutput: (taskId, chunk) => output.set(taskId, (output.get(taskId) ?? "") + chunk),
+      recordOutput: (runId, chunk) => output.set(runId, (output.get(runId) ?? "") + chunk),
       reportGraceMs: options.reportGraceMs ?? 300,
       completionGraceMs: options.completionGraceMs ?? 300,
       killTimeoutMs: 1_000,
@@ -157,13 +157,13 @@ describe("WorkflowStepHost", () => {
 
   test("an exit-code step omits absent optional input and succeeds on 0", async () => {
     const running = await startHost();
-    const { taskId, outcome } = await running.run(step({ command: "true" }));
+    const { runId, outcome } = await running.run(step({ command: "true" }));
 
     expect(outcome).toEqual({ status: "succeeded", data: { exitCode: 0 } });
-    expect(stepLog.starts).toEqual([{ taskId, input: { workflow: "issueFlow", command: "true" } }]);
+    expect(stepLog.starts).toEqual([{ runId, input: { workflow: "issueFlow", command: "true" } }]);
     expect(stepLog.starts[0]).not.toHaveProperty("input.cwd");
     expect(stepLog.starts[0]).not.toHaveProperty("input.reopen");
-    expect(stepLog.outcomes.get(taskId)).toEqual(outcome);
+    expect(stepLog.outcomes.get(runId)).toEqual(outcome);
   });
 
   test("an exit-code step fails on anything else", async () => {
@@ -174,29 +174,29 @@ describe("WorkflowStepHost", () => {
 
   test("the spawned command sees the stelis env", async () => {
     const running = await startHost();
-    const { taskId } = await running.run(
+    const { runId } = await running.run(
       step({
-        command: 'echo "URL=$STELIS_URL ID=$STELIS_TASK_ID CORR=$STELIS_CORRELATION_ID"',
+        command: 'echo "URL=$STELIS_URL ID=$STELIS_RUN_ID CORR=$STELIS_CORRELATION_ID"',
       }),
     );
 
-    const written = output.get(taskId) ?? "";
+    const written = output.get(runId) ?? "";
     expect(written).toContain(`URL=${STELIS_URL}`);
-    expect(written).toContain(`ID=${taskId}`);
+    expect(written).toContain(`ID=${runId}`);
     expect(written).toContain("CORR=corr-1");
   });
 
-  test("command functions are resolved with the minted task id before the start", async () => {
+  test("command functions are resolved with the minted run id before the start", async () => {
     const running = await startHost();
-    const { taskId } = await running.run(
+    const { runId } = await running.run(
       step({
-        command: ({ taskId: id }) => `echo ${id}`,
-        reopen: ({ taskId: id }) => `echo resume-${id}`,
+        command: ({ runId: id }) => `echo ${id}`,
+        reopen: ({ runId: id }) => `echo resume-${id}`,
       }),
     );
     expect(stepLog.starts[0]?.input).toMatchObject({
-      command: `echo ${taskId}`,
-      reopen: `echo resume-${taskId}`,
+      command: `echo ${runId}`,
+      reopen: `echo resume-${runId}`,
     });
   });
 
@@ -204,44 +204,44 @@ describe("WorkflowStepHost", () => {
     const running = await startHost();
     const command = deferred<string>();
     const reopen = deferred<string>();
-    let commandTaskId: string | undefined;
-    let reopenTaskId: string | undefined;
+    let commandRunId: string | undefined;
+    let reopenRunId: string | undefined;
     const run = running.run(
       step({
-        command: async ({ taskId }) => {
-          commandTaskId = taskId;
+        command: async ({ runId }) => {
+          commandRunId = runId;
           return await command.promise;
         },
-        reopen: async ({ taskId }) => {
-          reopenTaskId = taskId;
+        reopen: async ({ runId }) => {
+          reopenRunId = runId;
           return await reopen.promise;
         },
       }),
     );
 
-    await expect.poll(() => commandTaskId).toBeDefined();
-    expect(reopenTaskId).toBeUndefined();
+    await expect.poll(() => commandRunId).toBeDefined();
+    expect(reopenRunId).toBeUndefined();
     expect(stepLog.starts).toEqual([]);
     expect(running.snapshot()).toEqual([]);
 
-    command.resolve(`echo command-${commandTaskId}`);
-    await expect.poll(() => reopenTaskId).toBeDefined();
-    expect(reopenTaskId).toBe(commandTaskId);
+    command.resolve(`echo command-${commandRunId}`);
+    await expect.poll(() => reopenRunId).toBeDefined();
+    expect(reopenRunId).toBe(commandRunId);
     expect(stepLog.starts).toEqual([]);
     expect(running.snapshot()).toEqual([]);
 
-    reopen.resolve(`echo reopen-${reopenTaskId}`);
-    const { taskId } = await run;
-    expect(taskId).toBe(commandTaskId);
+    reopen.resolve(`echo reopen-${reopenRunId}`);
+    const { runId } = await run;
+    expect(runId).toBe(commandRunId);
     expect(stepLog.starts[0]).toEqual({
-      taskId,
+      runId,
       input: {
         workflow: "issueFlow",
-        command: `echo command-${taskId}`,
-        reopen: `echo reopen-${taskId}`,
+        command: `echo command-${runId}`,
+        reopen: `echo reopen-${runId}`,
       },
     });
-    expect(output.get(taskId)).toContain(`command-${taskId}`);
+    expect(output.get(runId)).toContain(`command-${runId}`);
   });
 
   test("a rejected callback creates no step and releases its result schema", async () => {
@@ -393,7 +393,7 @@ describe("WorkflowStepHost", () => {
 
   test("a result step that exits without reporting fails after the grace", async () => {
     const running = await startHost({ reportGraceMs: 200 });
-    const { taskId, outcome } = await running.run(
+    const { runId, outcome } = await running.run(
       step({ command: "exit 0", result: z.object({ plan: z.string() }) }),
     );
 
@@ -402,7 +402,7 @@ describe("WorkflowStepHost", () => {
       exitCode: 0,
       reason: "The step exited with code 0 without reporting an outcome.",
     });
-    expect(stepLog.outcomes.get(taskId)).toEqual(outcome);
+    expect(stepLog.outcomes.get(runId)).toEqual(outcome);
   });
 
   test("a report that lands within the grace after exit wins", async () => {
@@ -453,7 +453,7 @@ describe("WorkflowStepHost", () => {
 
   test("boot sweep fails every step a previous process left running", async () => {
     await startHost({
-      boardTasks: [
+      boardRuns: [
         stranded("left-running", "running"),
         stranded("also-running", "running"),
         stranded("a-session", "running", "stelis.bot.session"),
@@ -472,15 +472,15 @@ describe("WorkflowStepHost", () => {
   // is loaded, and a stranded step is still closed.
   test("the sweep closes stranded steps without the host being started", async () => {
     stepLog = new FakeStepLog();
-    const tasks = [stranded("left-running", "running")];
+    const runs = [stranded("left-running", "running")];
     const unstarted = new WorkflowStepHost({
       projectRoot: process.cwd(),
-      taskBoard: {
-        get: (taskId) => tasks.find((task) => task.taskId === taskId),
-        all: () => tasks,
+      runBoard: {
+        get: (runId) => runs.find((run) => run.runId === runId),
+        all: () => runs,
       },
       stepLog,
-      waitForOutcome: (taskId, options) => stepLog.wait(taskId, options),
+      waitForOutcome: (runId, options) => stepLog.wait(runId, options),
       schemas: new Map(),
     });
 
@@ -494,21 +494,21 @@ describe("WorkflowStepHost", () => {
 
   test("reopen runs the step's reopen command in the kept terminal, and reports nothing", async () => {
     const running = await startHost();
-    const { taskId } = await running.run(
+    const { runId } = await running.run(
       step({
         command: "echo first-pass",
-        reopen: ({ taskId: id }) => `echo "again-${id}"`,
+        reopen: ({ runId: id }) => `echo "again-${id}"`,
       }),
     );
-    // The run's outcome settled the task, which is what makes it reopenable.
-    boardTasks.push(stranded(taskId, "succeeded"));
+    // The run's outcome settled the run, which is what makes it reopenable.
+    boardRuns.push(stranded(runId, "succeeded"));
 
-    expect(running.reopen(taskId)).toBeUndefined();
+    expect(running.reopen(runId)).toBeUndefined();
     await expect
-      .poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
-      .toContain(`again-${taskId}`);
+      .poll(() => output.get(runId) ?? "", { timeout: 5_000 })
+      .toContain(`again-${runId}`);
     // The step's own scrollback stays underneath what the reopen wrote.
-    expect(running.scrollback(taskId).join("")).toContain("first-pass");
+    expect(running.scrollback(runId).join("")).toContain("first-pass");
     // One outcome, from the run; the reopened terminal works nothing.
     expect(stepLog.outcomes.size).toBe(1);
   });
@@ -516,10 +516,10 @@ describe("WorkflowStepHost", () => {
   test("an async reopen function resolves once and its recorded string survives pruning", async () => {
     const running = await startHost({ maxFinishedRuns: 0 });
     let reopenCalls = 0;
-    const { taskId } = await running.run(
+    const { runId } = await running.run(
       step({
         command: "true",
-        reopen: async ({ taskId: id }) => {
+        reopen: async ({ runId: id }) => {
           reopenCalls += 1;
           await Promise.resolve();
           return `echo persisted-${id}`;
@@ -527,76 +527,76 @@ describe("WorkflowStepHost", () => {
       }),
     );
     const input = stepLog.starts[0]!.input;
-    boardTasks.push({
-      ...stranded(taskId, "succeeded"),
+    boardRuns.push({
+      ...stranded(runId, "succeeded"),
       input,
       data: { exitCode: 0 },
     });
 
     expect(running.snapshot()).toEqual([]);
-    expect(input["reopen"]).toBe(`echo persisted-${taskId}`);
-    expect(running.reopen(taskId)).toBeUndefined();
+    expect(input["reopen"]).toBe(`echo persisted-${runId}`);
+    expect(running.reopen(runId)).toBeUndefined();
     await expect
-      .poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
-      .toContain(`persisted-${taskId}`);
+      .poll(() => output.get(runId) ?? "", { timeout: 5_000 })
+      .toContain(`persisted-${runId}`);
     expect(reopenCalls).toBe(1);
   });
 
   test("reopen refuses what it cannot open", async () => {
     const running = await startHost();
-    const { taskId } = await running.run(step({ command: "true", reopen: "sleep 60" }));
-    const plain = (await running.run(step({ command: "true" }))).taskId;
+    const { runId } = await running.run(step({ command: "true", reopen: "sleep 60" }));
+    const plain = (await running.run(step({ command: "true" }))).runId;
 
-    expect(running.reopen("t-404")).toBe("unknown-task");
+    expect(running.reopen("t-404")).toBe("unknown-run");
 
-    boardTasks.push(stranded(plain, "succeeded"), stranded(taskId, "running"));
+    boardRuns.push(stranded(plain, "succeeded"), stranded(runId, "running"));
     expect(running.reopen(plain)).toBe("not-declared");
-    expect(running.reopen(taskId)).toBe("not-finished");
+    expect(running.reopen(runId)).toBe("not-finished");
 
-    boardTasks.splice(0, boardTasks.length, stranded(taskId, "succeeded"));
-    expect(running.reopen(taskId)).toBeUndefined();
-    expect(running.reopen(taskId)).toBe("already-open");
+    boardRuns.splice(0, boardRuns.length, stranded(runId, "succeeded"));
+    expect(running.reopen(runId)).toBeUndefined();
+    expect(running.reopen(runId)).toBe("already-open");
   });
 
   test("reopen restores a failed run from its recorded command after the terminal was lost", async () => {
-    const taskId = "failed-claude";
+    const runId = "failed-claude";
     const running = await startHost({
-      boardTasks: [
+      boardRuns: [
         {
-          ...stranded(taskId, "failed"),
+          ...stranded(runId, "failed"),
           input: {
             workflow: "issueFlow",
             command: "false",
-            reopen: `echo resumed-${taskId}`,
+            reopen: `echo resumed-${runId}`,
           },
         },
       ],
     });
 
     expect(running.snapshot()).toEqual([]);
-    expect(running.reopen(taskId)).toBeUndefined();
+    expect(running.reopen(runId)).toBeUndefined();
     await expect
-      .poll(() => output.get(taskId) ?? "", { timeout: 5_000 })
-      .toContain(`resumed-${taskId}`);
+      .poll(() => output.get(runId) ?? "", { timeout: 5_000 })
+      .toContain(`resumed-${runId}`);
   });
 
   test("the snapshot flags the runs holding a reopen command", async () => {
     const running = await startHost();
-    const { taskId } = await running.run(step({ command: "true", reopen: "echo again" }));
-    const plain = (await running.run(step({ command: "true" }))).taskId;
+    const { runId } = await running.run(step({ command: "true", reopen: "echo again" }));
+    const plain = (await running.run(step({ command: "true" }))).runId;
 
-    const byId = new Map(running.snapshot().map((health) => [health.taskId, health]));
-    expect(byId.get(taskId)?.reopenable).toBe(true);
+    const byId = new Map(running.snapshot().map((health) => [health.runId, health]));
+    expect(byId.get(runId)?.reopenable).toBe(true);
     expect(byId.get(plain)?.reopenable).toBeUndefined();
   });
 
   test("the terminal surface serves the step's scrollback", async () => {
     const running = await startHost();
-    const { taskId } = await running.run(step({ command: "echo hello-terminal" }));
-    expect(running.has(taskId)).toBe(true);
-    expect(running.scrollback(taskId).join("")).toContain("hello-terminal");
-    const health = running.snapshot().find((s) => s.taskId === taskId)!;
-    expect(health.taskType).toBe(WORKFLOW_STEP_TASK_TYPE);
+    const { runId } = await running.run(step({ command: "echo hello-terminal" }));
+    expect(running.has(runId)).toBe(true);
+    expect(running.scrollback(runId).join("")).toContain("hello-terminal");
+    const health = running.snapshot().find((s) => s.runId === runId)!;
+    expect(health.runType).toBe(WORKFLOW_STEP_RUN_TYPE);
     expect(health.status).toBe("exited");
     expect(health.exitCode).toBe(0);
   });

@@ -17,9 +17,9 @@ import {
   type StartedCli,
 } from "../../../test/helpers/cli.js";
 import type { Envelope } from "../../event-store/event.js";
-import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
-import type { TaskState } from "../../tasks/task-board.js";
-import type { WorkflowInstance } from "../../tasks/workflow-router.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
+import type { RunState } from "../../runs/run-board.js";
+import type { WorkflowInstance } from "../../runs/workflow-router.js";
 
 const { name: testDb, url: testUrl } = testDatabase("workflow_cli_test");
 
@@ -92,13 +92,13 @@ async function send(type: string, payload: Record<string, unknown>): Promise<Env
   return (await response.json()) as Envelope;
 }
 
-async function tasks(): Promise<TaskState[]> {
-  const response = await fetch(`http://localhost:${server!.port}/api/tasks`);
-  return ((await response.json()) as { tasks: TaskState[] }).tasks;
+async function runs(): Promise<RunState[]> {
+  const response = await fetch(`http://localhost:${server!.port}/api/runs`);
+  return ((await response.json()) as { runs: RunState[] }).runs;
 }
 
-async function taskLog(taskId: string): Promise<string> {
-  const response = await fetch(`http://localhost:${server!.port}/api/tasks/${taskId}/logs`);
+async function runLog(runId: string): Promise<string> {
+  const response = await fetch(`http://localhost:${server!.port}/api/runs/${runId}/logs`);
   return ((await response.json()) as { chunks: string[] }).chunks.join("");
 }
 
@@ -122,7 +122,7 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
   expect(instance.orphanedOutcomes).toEqual([]);
 
   // Every step is a Run of the reserved type, under the instance's id.
-  const steps = (await tasks()).filter((t) => t.taskType === WORKFLOW_STEP_TASK_TYPE);
+  const steps = (await runs()).filter((t) => t.runType === WORKFLOW_STEP_RUN_TYPE);
   expect(steps).toHaveLength(3);
   expect(steps.every((t) => t.status === "succeeded")).toBe(true);
   expect(steps.every((t) => t.workflowId === instance.workflowId)).toBe(true);
@@ -132,7 +132,7 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
     (t) =>
       typeof t.input["command"] === "string" && (t.input["command"] as string).includes("--data"),
   )!;
-  const log = await taskLog(planStep.taskId);
+  const log = await runLog(planStep.runId);
   expect(log).toMatch(/expected string/);
   expect(planStep.data).toEqual({ plan: "plan for https://issues/7" });
 
@@ -148,7 +148,7 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
   // Each step is one start and one completion, its outcome event caused by it.
   const events = await loggedEvents();
   for (const step of steps) {
-    const own = events.filter((e) => e.taskId === step.taskId).map((e) => e.type);
+    const own = events.filter((e) => e.runId === step.runId).map((e) => e.type);
     expect(own.filter((type) => type !== "stelis.RunCompletionRejected")).toEqual([
       "stelis.RunStarted",
       "stelis.RunSucceeded",
@@ -164,7 +164,7 @@ test("a restart abandons the in-flight instance and closes its step", async () =
   await expect
     .poll(
       async () =>
-        (await workflows()).find((w) => w.name === "slowFlow")?.currentStepTaskId !== undefined,
+        (await workflows()).find((w) => w.name === "slowFlow")?.currentStepRunId !== undefined,
       { timeout: 30_000 },
     )
     .toBe(true);
@@ -188,6 +188,6 @@ test("a restart abandons the in-flight instance and closes its step", async () =
   expect(abandoned?.status).toBe("abandoned");
 
   // Shutdown killed the process, so the run closed rather than waiting for a sweep.
-  const step = (await tasks()).find((t) => t.taskType === WORKFLOW_STEP_TASK_TYPE);
+  const step = (await runs()).find((t) => t.runType === WORKFLOW_STEP_RUN_TYPE);
   expect(step?.status).toBe("failed");
 }, 60_000);

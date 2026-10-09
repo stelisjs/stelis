@@ -20,13 +20,13 @@ import {
   type StelisServer,
   type SessionTerminals,
 } from "../../server/server.js";
-import { TaskBoard } from "../../tasks/task-board.js";
-import { TaskService } from "../../tasks/task-service.js";
+import { RunBoard } from "../../runs/run-board.js";
+import { RunService } from "../../runs/run-service.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
 import { mount, waitFor, type Mounted } from "../../../test/helpers/react.js";
 import { StelisProvider, SessionTerminal } from "../index.js";
 
-const TASK_ID = "019fc276-c32d-7572-854b-20c8da75d769";
+const RUN_ID = "019fc276-c32d-7572-854b-20c8da75d769";
 
 // A session host with one terminal, which is the one the component addresses.
 class StubSessions implements SessionTerminals {
@@ -35,7 +35,7 @@ class StubSessions implements SessionTerminals {
   inputs: string[] = [];
 
   has(name: string) {
-    return name === TASK_ID;
+    return name === RUN_ID;
   }
   scrollback() {
     return ["from-scrollback"];
@@ -54,7 +54,7 @@ class StubSessions implements SessionTerminals {
     for (const listener of this.#listeners) listener(chunk);
   }
   snapshot() {
-    return [{ taskId: TASK_ID, taskType: "implement", status: "running" as const }];
+    return [{ runId: RUN_ID, runType: "implement", status: "running" as const }];
   }
 }
 
@@ -66,13 +66,13 @@ let mounted: Mounted | undefined;
 beforeEach(async () => {
   const registry = buildEventRegistry(stelisEvents);
   const log = new EventLog({ store: new MemoryStore(), registry });
-  const taskBoard = new TaskBoard({ log });
-  await taskBoard.start();
+  const runBoard = new RunBoard({ log });
+  await runBoard.start();
   sessions = new StubSessions();
   server = createStelisServer({
     log,
     events: registry,
-    taskService: new TaskService({ log, taskBoard }),
+    runService: new RunService({ log, runBoard }),
     sessions,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -93,15 +93,15 @@ function rendered(node: Mounted, testId: string): string {
 test("a session terminal in a UI on another port connects and shows scrollback", async () => {
   mounted = await mount(
     <StelisProvider url={base} app="issues">
-      <SessionTerminal taskId={TASK_ID} />
+      <SessionTerminal runId={RUN_ID} />
     </StelisProvider>,
   );
 
-  await waitFor(() => rendered(mounted!, `terminal-${TASK_ID}`).includes("from-scrollback"));
+  await waitFor(() => rendered(mounted!, `terminal-${RUN_ID}`).includes("from-scrollback"));
 
   // And then live output, on the same socket.
   sessions.emit("still-working");
-  await waitFor(() => rendered(mounted!, `terminal-${TASK_ID}`).includes("still-working"));
+  await waitFor(() => rendered(mounted!, `terminal-${RUN_ID}`).includes("still-working"));
 
   // The size the PTY is told on connect: the write half of the protocol, from a
   // page the server never served.

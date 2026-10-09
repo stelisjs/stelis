@@ -6,7 +6,7 @@ import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
-import { BOT_SESSION_TASK_TYPE } from "../../stelisTasks.js";
+import { BOT_SESSION_RUN_TYPE } from "../../stelisRuns.js";
 import { Chat, StelisProvider } from "../index.js";
 
 let mounted: Mounted | undefined;
@@ -23,8 +23,8 @@ beforeEach(() => {
           ? { bots: [bot] }
           : url.endsWith("/api/dynamic-bot-templates")
             ? { templates: [] }
-            : url.endsWith("/api/runs")
-              ? { runs: [] }
+            : url.endsWith("/api/terminals")
+              ? { terminals: [] }
               : { status: "idle", queuedMessageIds: [] },
       ),
     ),
@@ -46,13 +46,13 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
       content: "Add soup",
     }),
     envelope(4, "stelis.RunStarted", {
-      taskId: "failed-run",
-      taskType: BOT_SESSION_TASK_TYPE,
+      runId: "failed-run",
+      runType: BOT_SESSION_RUN_TYPE,
       input: { chatId: "book" },
     }),
   ];
   const failure = envelope(5, "stelis.RunFailed", {
-    taskId: "failed-run",
+    runId: "failed-run",
     data: { reason: "Claude unavailable" },
   });
   const later = [
@@ -62,8 +62,8 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
       content: "Try again",
     }),
     envelope(7, "stelis.RunStarted", {
-      taskId: "success",
-      taskType: BOT_SESSION_TASK_TYPE,
+      runId: "success",
+      runType: BOT_SESSION_RUN_TYPE,
       input: { chatId: "book" },
     }),
     envelope(8, "stelis.ChatMessageSent", {
@@ -71,27 +71,27 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
       messageId: "reply",
       content: "Soup saved",
     }),
-    envelope(9, "stelis.RunSucceeded", { taskId: "success", data: {} }),
+    envelope(9, "stelis.RunSucceeded", { runId: "success", data: {} }),
     envelope(10, "stelis.ChatOpened", {
       chatId: "another-chat",
       bot: "another-bot",
     }),
     envelope(11, "stelis.RunStarted", {
-      taskId: "other-chat",
-      taskType: BOT_SESSION_TASK_TYPE,
+      runId: "other-chat",
+      runType: BOT_SESSION_RUN_TYPE,
       input: { chatId: "another-chat" },
     }),
-    envelope(12, "stelis.RunFailed", { taskId: "other-chat", data: {} }),
+    envelope(12, "stelis.RunFailed", { runId: "other-chat", data: {} }),
     {
       ...envelope(13, "stelis.RunStarted", {
-        taskId: "workflow-step",
-        taskType: "stelis.workflow.step",
+        runId: "workflow-step",
+        runType: "stelis.workflow.step",
         input: { chatId: "book" },
       }),
       correlationId: "book",
     },
     {
-      ...envelope(14, "stelis.RunFailed", { taskId: "workflow-step", data: {} }),
+      ...envelope(14, "stelis.RunFailed", { runId: "workflow-step", data: {} }),
       correlationId: "book",
     },
   ];
@@ -144,8 +144,8 @@ test.each([false, true])(
       envelope(1, "stelis.DynamicBotCreated", bot),
       envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
       envelope(3, "stelis.RunStarted", {
-        taskId: "old",
-        taskType: BOT_SESSION_TASK_TYPE,
+        runId: "old",
+        runType: BOT_SESSION_RUN_TYPE,
         input: { chatId: "book" },
       }),
       envelope(4, "stelis.ChatMessageSent", {
@@ -153,10 +153,10 @@ test.each([false, true])(
         messageId: "reply",
         content: "Final answer",
       }),
-      envelope(5, "stelis.RunSucceeded", { taskId: "old", data: {} }),
+      envelope(5, "stelis.RunSucceeded", { runId: "old", data: {} }),
       envelope(6, "stelis.RunStarted", {
-        taskId: "new",
-        taskType: BOT_SESSION_TASK_TYPE,
+        runId: "new",
+        runType: BOT_SESSION_RUN_TYPE,
         input: { chatId: "book" },
       }),
     ];
@@ -167,7 +167,7 @@ test.each([false, true])(
         content: "Session finished",
         notice: "session-finished",
       }),
-      taskId: "old",
+      runId: "old",
     };
     await act(async () => {
       MockEventSource.last.deliver(...history, ...(replay ? [completion] : []));

@@ -1,5 +1,5 @@
 import {
-  BOT_SESSION_TASK_TYPE,
+  BOT_SESSION_RUN_TYPE,
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
@@ -22,11 +22,11 @@ export interface ChatEntry {
   attachments?: Attachment[];
   at: string;
   // The session that sent a bot message.
-  taskId?: string;
+  runId?: string;
 }
 
 export interface Session {
-  taskId: string;
+  runId: string;
   running: boolean;
 }
 
@@ -68,24 +68,24 @@ export function chat(state: ChatState, e: Envelope): ChatState {
       from: "bot",
       text: content,
       at: e.timestamp.toISOString(),
-      taskId: e.taskId,
+      runId: e.runId,
       ...(e.payload.notice ? { notice: e.payload.notice } : {}),
     });
   }
   if (
     RunStarted.is(e) &&
-    e.payload.taskType === BOT_SESSION_TASK_TYPE &&
+    e.payload.runType === BOT_SESSION_RUN_TYPE &&
     e.correlationId === state.chatId
   ) {
-    return { ...state, sessions: [...state.sessions, { taskId: e.payload.taskId, running: true }] };
+    return { ...state, sessions: [...state.sessions, { runId: e.payload.runId, running: true }] };
   }
   if (RunSucceeded.is(e) || RunFailed.is(e)) {
-    const { taskId } = e.payload;
-    if (!state.sessions.some((session) => session.taskId === taskId)) return state;
+    const { runId } = e.payload;
+    if (!state.sessions.some((session) => session.runId === runId)) return state;
     return {
       ...state,
       sessions: state.sessions.map((session) =>
-        session.taskId === taskId ? { ...session, running: false } : session,
+        session.runId === runId ? { ...session, running: false } : session,
       ),
     };
   }

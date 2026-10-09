@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
-import { TaskLogStore } from "../task-log-store.js";
+import { RunLogStore } from "../run-log-store.js";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
@@ -9,13 +9,13 @@ const pool = new Pool({ connectionString });
 
 // Each test runs against its own Postgres schema so tables never collide.
 let schema: string;
-let store: TaskLogStore;
+let store: RunLogStore;
 let counter = 0;
 
 beforeEach(async () => {
   schema = `test_tl_${process.pid}_${counter++}`;
   await pool.query(`drop schema if exists "${schema}" cascade`);
-  store = new TaskLogStore(pool, { schema });
+  store = new RunLogStore(pool, { schema });
   await store.ensureSchema();
 });
 
@@ -34,7 +34,7 @@ describe("ensureSchema", () => {
   });
 
   test("refuses a schema name that would need quoting", () => {
-    expect(() => new TaskLogStore(pool, { schema: 'x"; drop table events; --' })).toThrow(
+    expect(() => new RunLogStore(pool, { schema: 'x"; drop table events; --' })).toThrow(
       /Unsafe SQL identifier/,
     );
   });
@@ -47,7 +47,7 @@ describe("append", () => {
     expect(await store.read("t1")).toEqual(["first", "second", "third"]);
   });
 
-  test("keeps tasks apart", async () => {
+  test("keeps runs apart", async () => {
     await store.append("t1", ["mine"]);
     await store.append("t2", ["yours"]);
     expect(await store.read("t1")).toEqual(["mine"]);
@@ -72,15 +72,15 @@ describe("append", () => {
 });
 
 describe("read", () => {
-  test("is empty for a task no run wrote for", async () => {
+  test("is empty for a run that wrote nothing", async () => {
     expect(await store.read("never-worked")).toEqual([]);
   });
 });
 
 describe("index", () => {
-  const ids = (summaries: { taskId: string }[]) => summaries.map((s) => s.taskId);
+  const ids = (summaries: { runId: string }[]) => summaries.map((s) => s.runId);
 
-  test("lists one row per task, most recently written first", async () => {
+  test("lists one row per run, most recently written first", async () => {
     await store.append("t-1", ["one"]);
     await store.append("t-2", ["two"]);
     await store.append("t-1", ["one again"]);
@@ -93,11 +93,11 @@ describe("index", () => {
     // Two bytes in UTF-8, so a length in characters would undercount it.
     await store.append("t-1", ["ab", "é"]);
     const [summary] = await store.index();
-    expect(summary).toMatchObject({ taskId: "t-1", bytes: 4 });
+    expect(summary).toMatchObject({ runId: "t-1", bytes: 4 });
     expect(summary!.lastAt).toBeInstanceOf(Date);
   });
 
-  test("filters by task id substring, case-insensitively", async () => {
+  test("filters by run id substring, case-insensitively", async () => {
     await store.append("019FC754-abcd", ["one"]);
     await store.append("019fc999-ffff", ["two"]);
 
@@ -107,7 +107,7 @@ describe("index", () => {
     expect(await store.index("nothing-like-it")).toEqual([]);
   });
 
-  // A task id can hold either character, and a filter is a substring, not a
+  // A run id can hold either character, and a filter is a substring, not a
   // pattern the reader is writing.
   test("treats % and _ in a filter as characters", async () => {
     await store.append("100%-done", ["one"]);
@@ -124,7 +124,7 @@ describe("index", () => {
 
 describe("timeline entries", () => {
   test("pages both ways without dropping tied timestamps, preserving bigint IDs", async () => {
-    await pool.query(`alter sequence "${schema}".task_logs_id_seq restart with 9007199254740992`);
+    await pool.query(`alter sequence "${schema}".run_logs_id_seq restart with 9007199254740992`);
     await store.append(
       "old-run",
       Array.from({ length: 205 }, (_, i) => `line ${i}`),
@@ -170,8 +170,8 @@ describe("timeline entries", () => {
       Array.from({ length: 201 }, () => "unrelated"),
     );
     expect(
-      (await store.entries({ taskIds: ["run%", "child"] })).entries.map((entry) => entry.chunk),
+      (await store.entries({ runIds: ["run%", "child"] })).entries.map((entry) => entry.chunk),
     ).toEqual(["child", "root"]);
-    expect((await store.entries({ taskIds: [] })).entries).toEqual([]);
+    expect((await store.entries({ runIds: [] })).entries).toEqual([]);
   });
 });

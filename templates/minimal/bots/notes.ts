@@ -17,14 +17,13 @@ Its result appears in the chat widget when it finishes. Say what you are about t
 Be brief.
 
 ${state.pendingMessages.toString()}`,
-  newSession: ({ taskId, prompt }) =>
-    `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${taskId} ${shellQuote(prompt)}`,
+  newSession: ({ runId, prompt }) =>
+    `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${runId} ${shellQuote(prompt)}`,
   reopenSession: {
     withinMs: 5 * 60_000,
     command: ({ sessions, prompt }) =>
       `claude --model sonnet --mcp-config .mcp.json --strict-mcp-config --allowedTools "Read,mcp__stelis" --permission-mode dontAsk --settings .claude/bot-hooks.json --resume ${sessions[0]} ${shellQuote(prompt)}`,
   },
-  reopenTerminal: ({ taskId, sessions }) =>
-    `claude --model sonnet --resume ${sessions[0] ?? taskId}`,
+  reopenTerminal: ({ runId, sessions }) => `claude --model sonnet --resume ${sessions[0] ?? runId}`,
   mcpTools: [summarizeNotes],
 });

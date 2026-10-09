@@ -75,8 +75,7 @@ const echo = defineBot({
 const resumer = defineBot({
   id: "resumer",
   name: "resumer",
-  newSession: ({ chatId, taskId }) =>
-    `stelis say --chat ${chatId} ${shellQuote(`first ${taskId}`)}`,
+  newSession: ({ chatId, runId }) => `stelis say --chat ${chatId} ${shellQuote(`first ${runId}`)}`,
   reopenSession: {
     withinMs: 5 * 60_000,
     command: ({ chatId, sessions, message }) =>

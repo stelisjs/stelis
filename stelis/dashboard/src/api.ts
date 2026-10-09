@@ -12,13 +12,13 @@ import { reason, useStelisClient } from "stelisjs/react";
 export { reason };
 
 export interface SessionHealth {
-  taskId: string;
-  taskType: string;
+  runId: string;
+  runType: string;
   status: "running" | "exited";
   exitCode?: number;
   uptimeMs?: number;
   // This run holds a `reopen` command of its own: a workflow step whose
-  // `execute` declared one. Task sessions are covered per type instead, by the
+  // `execute` declared one. Bot sessions are covered per type instead, by the
   // snapshot's `reopenable` list.
   reopenable?: boolean;
 }
@@ -45,10 +45,10 @@ export interface WorkflowSnapshot {
   workflows: WorkflowInstance[];
 }
 
-// One task's recorded session output as `GET /api/logs` lists it. `lastAt` is a
+// One run's recorded session output as `GET /api/logs` lists it. `lastAt` is a
 // date over JSON, so it arrives as a string.
-export interface TaskLogSummary {
-  taskId: string;
+export interface RunLogSummary {
+  runId: string;
   bytes: number;
   lastAt: string;
 }
@@ -129,21 +129,21 @@ function useFetchOnce<T>(path: string, extract: (body: unknown) => T): T | { err
   return state;
 }
 
-export interface TaskLog {
+export interface RunLog {
   // The recorded output, joined as it was written. Undefined while the fetch is
-  // still in flight; the empty string for a task with nothing recorded.
+  // still in flight; the empty string for a run with nothing recorded.
   output?: string;
   error?: string;
 }
 
 /**
- * One task's recorded session output. A session still writing has a live
+ * One run's recorded session output. A session still writing has a live
  * terminal on the runs tab.
  */
-export function useTaskLog(taskId: string): TaskLog {
-  return useFetchOnce(`/api/tasks/${encodeURIComponent(taskId)}/logs`, (body) => ({
+export function useRunLog(runId: string): RunLog {
+  return useFetchOnce(`/api/runs/${encodeURIComponent(runId)}/logs`, (body) => ({
     output: (body as { chunks: string[] }).chunks.join(""),
-  })) as TaskLog;
+  })) as RunLog;
 }
 
 // The server's own message where there is one, which "500 Internal Server

@@ -25,7 +25,7 @@ const mcpTools = [
 const cliTools = ["Read", "WebSearch", "WebFetch"];
 const cookbookTools = mcpTools.map((tool) => tool.name);
 const toolOptions = [...cliTools, ...cookbookTools] as [string, ...string[]];
-const sessionTools = ["stelis_get_task", "stelis_say", "stelis_chat_history"];
+const sessionTools = ["stelis_get_run", "stelis_say", "stelis_chat_history"];
 
 export const claudeTemplate = defineDynamicBotTemplate({
   name: "claude",
@@ -60,13 +60,13 @@ export const claudeTemplate = defineDynamicBotTemplate({
     ],
   }),
   newSession: (session, state, config) =>
-    `claude --model ${shellQuote(config.model)} --effort ${config.effort} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${session.taskId} ${shellQuote(session.prompt)}`,
+    `claude --model ${shellQuote(config.model)} --effort ${config.effort} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json --session-id ${session.runId} ${shellQuote(session.prompt)}`,
   reopenSession: {
     withinMs: 5 * 60_000,
     command: (session, state, config) =>
       `claude --model ${shellQuote(config.model)} --effort ${config.effort} --mcp-config .mcp.json --strict-mcp-config --allowedTools ${shellQuote(state.allowedTools.join(","))} --permission-mode dontAsk --settings .claude/bot-hooks.json --resume ${session.sessions[0]} ${shellQuote(session.prompt)}`,
   },
   reopenTerminal: (session, _state, config) =>
-    `claude --model ${shellQuote(config.model)} --effort ${config.effort} --resume ${session.sessions[0] ?? session.taskId}`,
+    `claude --model ${shellQuote(config.model)} --effort ${config.effort} --resume ${session.sessions[0] ?? session.runId}`,
   mcpTools,
 });

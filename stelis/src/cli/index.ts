@@ -13,7 +13,6 @@ import { run, type RunOptions } from "./run.js";
 import { runs, type RunsOptions } from "./runs.js";
 import { say, type SayOptions } from "./say.js";
 import { start } from "./start.js";
-import { task, type TaskOptions } from "./task.js";
 import { exitWithError, stelisVersion } from "./shared.js";
 
 const program = new Command();
@@ -75,11 +74,12 @@ function helpRequested(tokens: readonly string[]): boolean {
 
 program
   .command("runs")
-  .description("list runs: workflow steps and bot sessions")
-  .usage("[--type <type>]")
+  .description("list runs, workflow steps and bot sessions, or show one in full")
+  .usage("[run-id] [--type <type>]")
+  .argument("[run-id]", "the run to show: status, input, outcome, workflow")
   .option("--type <type>", "only runs of this type")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (options: RunsOptions) => await runs(options));
+  .action(async (runId: string | undefined, options: RunsOptions) => await runs(runId, options));
 
 dataCommand("events")
   .description("read the log: recent events, narrowed by type and payload field")
@@ -93,14 +93,6 @@ dataCommand("events")
     await events(command.args, options);
   });
 
-program
-  .command("task")
-  .description("show one run in full: status, input, outcome, workflow")
-  .usage("<task-id>")
-  .argument("[task-id]", "the run to show")
-  .option("--server <url>", SERVER_FLAG)
-  .action(async (taskId: string | undefined, options: TaskOptions) => await task(taskId, options));
-
 // Collects a repeated event-type filter in the order given.
 function collect(value: string, previous: string[] = []): string[] {
   return [...previous, value];
@@ -109,11 +101,11 @@ function collect(value: string, previous: string[] = []): string[] {
 program
   .command("logs")
   .description("print what a run wrote")
-  .usage("<task-id> [--plain]")
-  .argument("[task-id]", "the run whose output to print")
+  .usage("<run-id> [--plain]")
+  .argument("[run-id]", "the run whose output to print")
   .option("--plain", "strip the escape sequences, for a pipe or a file")
   .option("--server <url>", SERVER_FLAG)
-  .action(async (taskId: string | undefined, options: LogsOptions) => await logs(taskId, options));
+  .action(async (runId: string | undefined, options: LogsOptions) => await logs(runId, options));
 
 const chatCommand = program
   .command("chat")
@@ -150,7 +142,7 @@ program
   .usage('[--chat <id>] [--wait] "text"')
   .argument("[text]", "the message")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
-  .option("--task <id>", "the session (default: STELIS_TASK_ID)")
+  .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--wait", "block until the user's next message arrives, and print it")
   .option("--server <url>", SERVER_FLAG)
   .action(async (text: string | undefined, options: SayOptions) => await say(text, options));
@@ -158,9 +150,9 @@ program
 program
   .command("end-session")
   .description("finish the bot session successfully")
-  .usage("[--chat <id>] [--task <id>]")
+  .usage("[--chat <id>] [--run <id>]")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
-  .option("--task <id>", "the session (default: STELIS_TASK_ID)")
+  .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)
   .action(async (options: EndSessionOptions) => await endSession(options));
 
@@ -171,7 +163,7 @@ program
   .argument("[tool]", "the command or workflow tool name")
   .option("--input <json>", "the command's payload, as a JSON object")
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
-  .option("--task <id>", "the session (default: STELIS_TASK_ID)")
+  .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)
   .action(async (tool: string | undefined, options: RunOptions) => await run(tool, options));
 
@@ -179,8 +171,8 @@ for (const kind of ["success", "fail"] as const) {
   program
     .command(kind)
     .description(`complete a run through its ${kind === "success" ? "onSuccess" : "onFail"} event`)
-    .usage('--task <id> [--data \'{"…": "…"}\']')
-    .option("--task <id>", "the run being completed")
+    .usage('--run <id> [--data \'{"…": "…"}\']')
+    .option("--run <id>", "the run being completed")
     .option("--data <json>", "the outcome's fields, as a JSON object")
     .option("--server <url>", SERVER_FLAG)
     .action(async (options: CompleteOptions) => await complete(kind, options));

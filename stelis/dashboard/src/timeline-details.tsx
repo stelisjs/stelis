@@ -21,28 +21,28 @@ export function EntryDetails({
   onNavigate: NavigateTimeline;
 }) {
   const run =
-    entry.kind === "task" || !entry.taskId ? undefined : entriesById.get(`task-${entry.taskId}`);
+    entry.kind === "run" || !entry.runId ? undefined : entriesById.get(`run-${entry.runId}`);
   return (
     <div className="timeline-entry-details">
       {entry.event ? (
         <EventDetails event={entry.event} state={state} onNavigate={onNavigate} />
       ) : (
         <>
-          {entry.task && (
+          {entry.run && (
             <>
               <section className="timeline-detail-section">
                 <h3>Input</h3>
-                <JsonView value={entry.task.input} />
+                <JsonView value={entry.run.input} />
               </section>
-              {entry.task.data !== undefined && (
+              {entry.run.data !== undefined && (
                 <section className="timeline-detail-section">
                   <h3>Outcome</h3>
-                  <JsonView value={entry.task.data} />
+                  <JsonView value={entry.run.data} />
                 </section>
               )}
             </>
           )}
-          <RunLog key={entry.taskId} taskId={entry.taskId!} />
+          <RunLog key={entry.runId} runId={entry.runId!} />
           <RunEvents events={entry.events} onNavigate={onNavigate} />
         </>
       )}
@@ -71,7 +71,7 @@ function RecordedData({ entry }: { entry: TimelineEntry }) {
       <summary>All recorded data</summary>
       {open && (
         <JsonView
-          value={entry.event ?? entry.task ?? { taskId: entry.taskId }}
+          value={entry.event ?? entry.run ?? { runId: entry.runId }}
           testId={entry.event ? `timeline-envelope-${entry.event.id}` : undefined}
         />
       )}
@@ -168,7 +168,7 @@ function RunEvents({
   );
 }
 
-function RunLog({ taskId }: { taskId: string }) {
+function RunLog({ runId }: { runId: string }) {
   const [open, setOpen] = useState(true);
   return (
     <details
@@ -177,22 +177,22 @@ function RunLog({ taskId }: { taskId: string }) {
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>Recorded log</summary>
-      {open && <RunOutput taskId={taskId} />}
+      {open && <RunOutput runId={runId} />}
     </details>
   );
 }
 
 // The output remains one continuous log. Only pagination requests are buttons;
 // each disclosure opens within the section that owns its contents.
-function RunOutput({ taskId }: { taskId: string }) {
-  const output = useTimelineOutput(`/api/logs/entries?task=${encodeURIComponent(taskId)}`);
+function RunOutput({ runId }: { runId: string }) {
+  const output = useTimelineOutput(`/api/logs/entries?run=${encodeURIComponent(runId)}`);
   const chunks = useMemo(
     () => [...output.entries].sort((a, b) => compareIds(a.id, b.id)),
     [output.entries],
   );
   const text = useMemo(() => plainText(chunks.map((chunk) => chunk.chunk).join("")), [chunks]);
   return (
-    <section aria-label={`Recorded log for ${taskId}`}>
+    <section aria-label={`Recorded log for ${runId}`}>
       <p className="timeline-note">Output timestamps record database writes after buffering.</p>
       <>
         {output.error && <p role="alert">Log refresh failed: {output.error}</p>}
@@ -208,7 +208,7 @@ function RunOutput({ taskId }: { taskId: string }) {
             {output.hasMore ? " · Earlier output is available above." : ""}
           </p>
         )}
-        <pre className="log" data-testid={`timeline-log-${taskId}`}>
+        <pre className="log" data-testid={`timeline-log-${runId}`}>
           {text || (output.loading ? "Loading recorded log…" : "No output recorded yet.")}
         </pre>
       </>

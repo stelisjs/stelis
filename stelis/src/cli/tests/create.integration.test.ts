@@ -12,7 +12,7 @@ import {
   withAdmin,
 } from "../../../test/helpers/cli.js";
 import { installStelis, packStelis } from "../../../test/helpers/packed.js";
-import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
 
 /**
  * The golden smoke test: this package, packed and installed the way a user
@@ -182,7 +182,7 @@ test(
     const api = `http://localhost:${apiPort}`;
     // A `Tick` starts the template's loop, the way the `notes` UI's button does:
     // it spawns the workflow, which starts a step. The `tick` cron may add
-    // its own, so everything below selects by task type.
+    // its own, so everything below selects by run type.
     const ticked = await fetch(`${api}/api/events`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -191,31 +191,29 @@ test(
     expect(ticked.status, await ticked.text()).toBe(200);
 
     const listed = await waitForOutput(
-      spawnProcess(projectStelis, ["runs", "--server", api, "--type", WORKFLOW_STEP_TASK_TYPE], {
+      spawnProcess(projectStelis, ["runs", "--server", api, "--type", WORKFLOW_STEP_RUN_TYPE], {
         cwd: project,
       }),
-      new RegExp(WORKFLOW_STEP_TASK_TYPE),
+      new RegExp(WORKFLOW_STEP_RUN_TYPE),
     );
-    expect(listed[0]).toContain(WORKFLOW_STEP_TASK_TYPE);
+    expect(listed[0]).toContain(WORKFLOW_STEP_RUN_TYPE);
 
     // The workflow's step host started the run: health the dashboard reads.
     const step = await until("the step to start", async () => {
-      const { tasks } = (await (await get(`${api}/api/tasks`)).json()) as {
-        tasks: { taskId: string; taskType: string; status: string }[];
+      const { runs } = (await (await get(`${api}/api/runs`)).json()) as {
+        runs: { runId: string; runType: string; status: string }[];
       };
-      return tasks.find(
-        (task) => task.taskType === WORKFLOW_STEP_TASK_TYPE && task.status === "running",
-      );
+      return runs.find((run) => run.runType === WORKFLOW_STEP_RUN_TYPE && run.status === "running");
     });
 
-    const { runs } = (await (await get(`${api}/api/runs`)).json()) as {
-      runs: { taskId: string; taskType: string; status: string }[];
+    const { terminals } = (await (await get(`${api}/api/terminals`)).json()) as {
+      terminals: { runId: string; runType: string; status: string }[];
     };
     // Filtered: the snapshot also carries any `tick` cron runs that have fired.
-    expect(runs.filter((run) => run.taskType === WORKFLOW_STEP_TASK_TYPE)).toEqual([
+    expect(terminals.filter((run) => run.runType === WORKFLOW_STEP_RUN_TYPE)).toEqual([
       expect.objectContaining({
-        taskId: step.taskId,
-        taskType: WORKFLOW_STEP_TASK_TYPE,
+        runId: step.runId,
+        runType: WORKFLOW_STEP_RUN_TYPE,
         status: "running",
       }),
     ]);
@@ -227,8 +225,8 @@ test(
       projectStelis,
       [
         "success",
-        "--task",
-        step.taskId,
+        "--run",
+        step.runId,
         "--data",
         JSON.stringify({ line: "tick noted" }),
         "--server",

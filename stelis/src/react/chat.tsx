@@ -57,7 +57,7 @@ export interface ChatEntry {
   /** Localized system notice, rendered using the corresponding chat label. */
   status?: "failed";
   /** The bot session that sent this message, offered for attaching or reopening. */
-  taskId?: string;
+  runId?: string;
 }
 
 export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
@@ -351,8 +351,8 @@ export interface ChatBot {
   /** Override chat creation for apps that reuse a shared conversation. */
   openChat?(): Promise<string>;
   onWatch?(): void;
-  /** Task doing this bot's work. Offered beside the thinking dots once its run is available. */
-  terminalTaskId?: string;
+  /** The run doing this bot's work. Offered beside the thinking dots once it is available. */
+  terminalRunId?: string;
   /** A controlled draft lets app actions prepare a message. */
   draft?: string;
   onDraftChange?(draft: string): void;
@@ -734,7 +734,7 @@ function BotChat({
   labels: overrides,
   openChat: createChat,
   onWatch,
-  terminalTaskId,
+  terminalRunId,
   draft: controlledDraft,
   onDraftChange,
   suggestions = [],
@@ -749,8 +749,9 @@ function BotChat({
   onClose,
   onUnreadChange,
 }: BotChatProps) {
-  const entries = projectedEntries.filter((entry) =>
-    entry.from !== "bot" || entry.text.trim().length > 0 || (entry.attachments?.length ?? 0) > 0,
+  const entries = projectedEntries.filter(
+    (entry) =>
+      entry.from !== "bot" || entry.text.trim().length > 0 || (entry.attachments?.length ?? 0) > 0,
   );
   const bubbleClass = (entry: ChatEntry) =>
     `stelis-chat-bubble ${entry.from}${entry.notice === "session-finished" ? " stelis-chat-completion" : ""}`;
@@ -774,27 +775,27 @@ function BotChat({
   const [opened, setOpened] = useState<string>();
 
   const chatId = opened ?? projectedChatId;
-  const { thinking, awaitingReply, waitingTaskIds, queued, runningTaskId } = useChatStatus(
+  const { thinking, awaitingReply, waitingRunIds, queued, runningRunId } = useChatStatus(
     chatId,
     running,
   );
-  const workingTaskId = terminalTaskId ?? runningTaskId;
+  const workingRunId = terminalRunId ?? runningRunId;
   const sessions = useChatSessions(chatId);
   const workingCommand =
-    workingTaskId === undefined
+    workingRunId === undefined
       ? undefined
-      : sessions.get(workingTaskId)?.command?.replace(/\s+/g, " ").trim() || undefined;
+      : sessions.get(workingRunId)?.command?.replace(/\s+/g, " ").trim() || undefined;
   const [watching, setWatching] = useState<string>();
   const terminalTrigger = useRef<HTMLElement | null>(null);
-  const watch = (taskId: string, trigger: HTMLElement) => {
+  const watch = (runId: string, trigger: HTMLElement) => {
     terminalTrigger.current = trigger;
-    setWatching(taskId);
+    setWatching(runId);
   };
   const runs = useRuns(
     visible &&
-      (thinking || watching !== undefined || entries.some((entry) => entry.taskId !== undefined)),
+      (thinking || watching !== undefined || entries.some((entry) => entry.runId !== undefined)),
   );
-  const live = (taskId: string) => runs.get(taskId)?.status === "running";
+  const live = (runId: string) => runs.get(runId)?.status === "running";
   const attachmentCards = (entry: ChatEntry) =>
     entry.attachments?.map((file) => (
       <ChatAttachment
@@ -887,11 +888,11 @@ function BotChat({
     }
   };
 
-  const reopen = async (taskId: string, trigger: HTMLElement) => {
+  const reopen = async (runId: string, trigger: HTMLElement) => {
     try {
-      await request(`/api/runs/${encodeURIComponent(taskId)}/reopen`);
+      await request(`/api/runs/${encodeURIComponent(runId)}/reopen`);
       setError(undefined);
-      watch(taskId, trigger);
+      watch(runId, trigger);
     } catch (err) {
       failed(err);
     }
@@ -1005,21 +1006,21 @@ function BotChat({
                       ) : null}
                     </small>
                   </div>
-                ) : entry.from === "bot" && entry.taskId !== undefined ? (
+                ) : entry.from === "bot" && entry.runId !== undefined ? (
                   <div key={entry.id} className="stelis-chat-bot-message">
                     <div className={bubbleClass(entry)}>
                       {entryText(entry)}
                       {attachmentCards(entry)}
                     </div>
                     <SessionMenu
-                      live={live(entry.taskId)}
+                      live={live(entry.runId)}
                       reopenable={
-                        sessions.get(entry.taskId)?.reopenable === true ||
-                        runs.get(entry.taskId)?.reopenable === true
+                        sessions.get(entry.runId)?.reopenable === true ||
+                        runs.get(entry.runId)?.reopenable === true
                       }
                       labels={labels}
-                      onAttach={(trigger) => watch(entry.taskId!, trigger)}
-                      onReopen={(trigger) => void reopen(entry.taskId!, trigger)}
+                      onAttach={(trigger) => watch(entry.runId!, trigger)}
+                      onReopen={(trigger) => void reopen(entry.runId!, trigger)}
                     />
                   </div>
                 ) : (
@@ -1039,7 +1040,7 @@ function BotChat({
                     <span />
                     <span />
                   </div>
-                  {workingTaskId !== undefined ? (
+                  {workingRunId !== undefined ? (
                     <Button
                       variant="ghost"
                       type="button"
@@ -1047,8 +1048,8 @@ function BotChat({
                       aria-label={labels.watchSession}
                       title={workingCommand ?? labels.watchSession}
                       aria-haspopup="dialog"
-                      disabled={!live(workingTaskId)}
-                      onClick={(event) => watch(workingTaskId, event.currentTarget)}
+                      disabled={!live(workingRunId)}
+                      onClick={(event) => watch(workingRunId, event.currentTarget)}
                     >
                       <TerminalIcon />
                       {workingCommand ? <code>{workingCommand}</code> : null}
@@ -1156,9 +1157,9 @@ function BotChat({
           </div>
           {watching !== undefined && (
             <ChatTerminalModal
-              session={sessions.get(watching) ?? { taskId: watching }}
+              session={sessions.get(watching) ?? { runId: watching }}
               running={live(watching)}
-              waiting={live(watching) && waitingTaskIds.has(watching)}
+              waiting={live(watching) && waitingRunIds.has(watching)}
               labels={labels}
               returnFocus={terminalTrigger.current}
               onClose={() => setWatching(undefined)}

@@ -6,11 +6,11 @@ import { Storage } from "happy-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click as clickElement, mount, press, type Mounted } from "../../../test/helpers/react.js";
-import { BOT_SESSION_TASK_TYPE, Chat, StelisProvider, type ChatEntry } from "../index.js";
+import { BOT_SESSION_RUN_TYPE, Chat, StelisProvider, type ChatEntry } from "../index.js";
 
 vi.mock("../terminal.js", () => ({
-  SessionTerminal: ({ taskId, running }: { taskId: string; running: boolean }) => (
-    <div data-terminal={taskId} data-running={running} />
+  SessionTerminal: ({ runId, running }: { runId: string; running: boolean }) => (
+    <div data-terminal={runId} data-running={running} />
   ),
 }));
 
@@ -28,18 +28,18 @@ afterEach(async () => {
 });
 
 interface Run {
-  taskId: string;
+  runId: string;
   status: "running" | "exited";
   reopenable?: boolean;
 }
 
 function server(runs: Run[], chat: { running?: string; waitingForMessage?: boolean } = {}) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/api/runs")) return Response.json({ runs });
+    if (url.endsWith("/api/terminals")) return Response.json({ terminals: runs });
     if (url.endsWith("/reopen") && init?.method === "POST") {
-      const run = runs.find((entry) => url.includes(`/api/runs/${entry.taskId}/`));
+      const run = runs.find((entry) => url.includes(`/api/runs/${entry.runId}/`));
       if (run === undefined) {
-        return Response.json({ error: { message: "No run with this task id." } }, { status: 404 });
+        return Response.json({ error: { message: "No run with this run id." } }, { status: 404 });
       }
       run.status = "running";
       return Response.json({}, { status: 201 });
@@ -69,7 +69,7 @@ const menuItems = () =>
   ]);
 const botMessages = () => [...chatRoot().querySelectorAll(".stelis-chat-bot-message")];
 
-async function render(props: { entries?: ChatEntry[]; thinking?: boolean; taskId?: string }) {
+async function render(props: { entries?: ChatEntry[]; thinking?: boolean; runId?: string }) {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
       <Chat
@@ -78,7 +78,7 @@ async function render(props: { entries?: ChatEntry[]; thinking?: boolean; taskId
         entries={props.entries ?? []}
         catchingUp={false}
         thinking={props.thinking}
-        terminalTaskId={props.taskId}
+        terminalRunId={props.runId}
         open
       />
     </StelisProvider>,
@@ -89,7 +89,7 @@ async function render(props: { entries?: ChatEntry[]; thinking?: boolean; taskId
 test("puts the running session beside the thinking dots and opens its terminal", async () => {
   const runs: Run[] = [];
   server(runs);
-  await render({ thinking: true, taskId: "task" });
+  await render({ thinking: true, runId: "run" });
   expect(chatRoot().querySelector(".stelis-chat-workspace > aside")).toBeNull();
   const watch = () =>
     chatRoot().querySelector<HTMLButtonElement>(
@@ -97,13 +97,13 @@ test("puts the running session beside the thinking dots and opens its terminal",
     );
   expect(watch()?.getAttribute("aria-label")).toBe("Watch session");
   expect(watch()?.disabled).toBe(true);
-  runs.push({ taskId: "task", status: "running" });
+  runs.push({ runId: "run", status: "running" });
   await poll();
   expect(watch()?.disabled).toBe(false);
   await click(watch());
   expect(modal()?.hasAttribute("data-open")).toBe(true);
   expect(modal()?.querySelector("header")?.textContent).toContain("Bot session · running");
-  expect(terminal("data-terminal")).toBe("task");
+  expect(terminal("data-terminal")).toBe("run");
   expect(terminal("data-running")).toBe("true");
   runs[0]!.status = "exited";
   await poll();
@@ -116,7 +116,7 @@ test("puts the running session beside the thinking dots and opens its terminal",
 });
 
 test("finds the running session from the chat's status when the app names none", async () => {
-  server([{ taskId: "from-status", status: "running" }], { running: "from-status" });
+  server([{ runId: "from-status", status: "running" }], { running: "from-status" });
   await render({ thinking: true });
   await poll();
   await click(chatRoot().querySelector(".stelis-chat-session-button"));
@@ -124,8 +124,8 @@ test("finds the running session from the chat's status when the app names none",
 });
 
 test("a live session's reply can be attached to, not reopened", async () => {
-  server([{ taskId: "live", status: "running" }]);
-  await render({ entries: [{ id: "reply", from: "bot", text: "On it", taskId: "live" }] });
+  server([{ runId: "live", status: "running" }]);
+  await render({ entries: [{ id: "reply", from: "bot", text: "On it", runId: "live" }] });
   await poll();
   const [message] = botMessages();
   const options = message!.querySelector('[aria-label="Session options"]')!;
@@ -140,28 +140,28 @@ test("a live session's reply can be attached to, not reopened", async () => {
 });
 
 test("a finished session's reply reopens its terminal when the run declared how", async () => {
-  const fetch = server([{ taskId: "done", status: "exited" }]);
+  const fetch = server([{ runId: "done", status: "exited" }]);
   await render({
     entries: [
       { id: "question", from: "user", text: "Summarize" },
-      { id: "reply", from: "bot", text: "Done", taskId: "done" },
-      { id: "old", from: "bot", text: "Earlier", taskId: "pruned" },
+      { id: "reply", from: "bot", text: "Done", runId: "done" },
+      { id: "old", from: "bot", text: "Earlier", runId: "pruned" },
     ],
   });
   await act(async () => {
     MockEventSource.last.deliver(
       {
         ...envelope(1, "stelis.RunStarted", {
-          taskId: "done",
-          taskType: BOT_SESSION_TASK_TYPE,
+          runId: "done",
+          runType: BOT_SESSION_RUN_TYPE,
           input: { chatId: "chat", command: "claude", reopenTerminal: "claude --resume done" },
         }),
         correlationId: "chat",
       },
       {
         ...envelope(2, "stelis.RunStarted", {
-          taskId: "pruned",
-          taskType: BOT_SESSION_TASK_TYPE,
+          runId: "pruned",
+          runType: BOT_SESSION_RUN_TYPE,
           input: { chatId: "chat", command: "claude" },
         }),
         correlationId: "chat",
@@ -193,23 +193,23 @@ test("a finished session's reply reopens its terminal when the run declared how"
 });
 
 test("a refused reopen is reported in the chat", async () => {
-  const fetch = server([{ taskId: "gone", status: "exited", reopenable: true }]);
-  await render({ entries: [{ id: "reply", from: "bot", text: "Done", taskId: "gone" }] });
+  const fetch = server([{ runId: "gone", status: "exited", reopenable: true }]);
+  await render({ entries: [{ id: "reply", from: "bot", text: "Done", runId: "gone" }] });
   await poll();
   const [message] = botMessages();
   await click(message!.querySelector('[aria-label="Session options"]'));
   fetch.mockResolvedValueOnce(
-    Response.json({ error: { message: "No run with this task id." } }, { status: 404 }),
+    Response.json({ error: { message: "No run with this run id." } }, { status: 404 }),
   );
   await click(chatRoot().querySelectorAll('[role="menuitem"]')[1]!);
   await poll(20);
-  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe("No run with this task id.");
+  expect(chatRoot().querySelector('[role="alert"]')?.textContent).toBe("No run with this run id.");
   expect(modal()).toBeNull();
 });
 
 test("Escape closes the session menu without closing the chat", async () => {
-  server([{ taskId: "live", status: "running" }]);
-  await render({ entries: [{ id: "reply", from: "bot", text: "On it", taskId: "live" }] });
+  server([{ runId: "live", status: "running" }]);
+  await render({ entries: [{ id: "reply", from: "bot", text: "On it", runId: "live" }] });
   const [message] = botMessages();
   const options = message!.querySelector<HTMLElement>('[aria-label="Session options"]')!;
   await click(options);
@@ -238,8 +238,8 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
           ? { bots: [bot] }
           : url.endsWith("/api/dynamic-bot-templates")
             ? { templates: [] }
-            : url.endsWith("/api/runs")
-              ? { runs: [{ taskId: "session", status: "running" }] }
+            : url.endsWith("/api/terminals")
+              ? { terminals: [{ runId: "session", status: "running" }] }
               : { queuedMessageIds: [] },
       ),
     ),
@@ -256,7 +256,7 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
       envelope(3, "stelis.ChatMessageReceived", { chatId: "book", messageId: "q", content: "Hi" }),
       {
         ...envelope(4, "stelis.ChatMessageSent", { chatId: "book", messageId: "a", content: "Yo" }),
-        taskId: "session",
+        runId: "session",
       },
     );
     MockEventSource.last.caughtUp();
@@ -272,14 +272,14 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
 });
 
 test("a persisted completion offers reopening the completed Run", async () => {
-  const fetch = server([{ taskId: "done", status: "exited", reopenable: true }]);
+  const fetch = server([{ runId: "done", status: "exited", reopenable: true }]);
   await render({
     entries: [
       {
         id: "notice",
         from: "bot",
         text: "Session finished",
-        taskId: "done",
+        runId: "done",
         notice: "session-finished",
       },
     ],

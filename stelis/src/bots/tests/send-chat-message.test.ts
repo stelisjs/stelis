@@ -18,8 +18,8 @@ import {
   stelisCommands,
   stelisEvents,
 } from "../../stelisEvents.js";
-import type { TaskService } from "../../tasks/task-service.js";
-import { WorkflowRouter } from "../../tasks/workflow-router.js";
+import type { RunService } from "../../runs/run-service.js";
+import { WorkflowRouter } from "../../runs/workflow-router.js";
 import { ChatBoard } from "../chat-board.js";
 import { ChatService, type ChatSessions } from "../chat-service.js";
 import { defineDynamicBotTemplate } from "../dynamic-bot.js";
@@ -68,7 +68,7 @@ beforeEach(async () => {
     bots: [],
     botRegistry: registry,
     sessions,
-    taskBoard: { get: () => undefined },
+    runBoard: { get: () => undefined },
     workflows: {
       awaitCommand: (...args) => router.awaitCommand(...args),
       instanceFor: (...args) => router.instanceFor(...args),
@@ -79,10 +79,7 @@ beforeEach(async () => {
   router = new WorkflowRouter({
     log,
     workflows: [],
-    handlers: [
-      sendChatMessageHandler(() => service, warn),
-      sendBotReplyHandler(() => service),
-    ],
+    handlers: [sendChatMessageHandler(() => service, warn), sendBotReplyHandler(() => service)],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
     warn,
   });
@@ -145,10 +142,10 @@ test("bot-to-user commands reply in the named chat without feeding the session",
   const bot = await registry.create({ name: "cook", template: "plain" });
   const { chatId } = await service.open(bot.id);
   await service.open(bot.id);
-  vi.mocked(sessions.session).mockImplementation((taskId) =>
-    taskId === "run-1" ? { taskId, chatId, bot: bot.id } : undefined,
+  vi.mocked(sessions.session).mockImplementation((runId) =>
+    runId === "run-1" ? { runId, chatId, bot: bot.id } : undefined,
   );
-  const outcome = await send({ chatId, taskId: "run-1", content: "answer" }, SendBotReply.name);
+  const outcome = await send({ chatId, runId: "run-1", content: "answer" }, SendBotReply.name);
   expect(outcome).toMatchObject({
     status: "done",
     result: { chatId, messageId: expect.any(String) },
@@ -158,7 +155,7 @@ test("bot-to-user commands reply in the named chat without feeding the session",
       type: ChatMessageSent.name,
       causationId: outcome.command.id,
       correlationId: chatId,
-      taskId: "run-1",
+      runId: "run-1",
       origin: `bot:${bot.id}`,
     }),
   ]);
@@ -172,11 +169,11 @@ test("rejects replies for a session from another chat or an unknown chat", async
   const bot = await registry.create({ name: "cook", template: "plain" });
   const { chatId } = await service.open(bot.id);
   vi.mocked(sessions.session).mockReturnValue({
-    taskId: "run-1",
+    runId: "run-1",
     chatId: "another-chat",
     bot: bot.id,
   });
-  const payload = { chatId, taskId: "run-1", content: "answer" };
+  const payload = { chatId, runId: "run-1", content: "answer" };
   expect(await send(payload, SendBotReply.name)).toMatchObject({ status: "rejected" });
   expect(await send({ ...payload, chatId: "missing" }, SendBotReply.name)).toMatchObject({
     status: "rejected",
@@ -188,13 +185,11 @@ test("rejects replies for a session from another chat or an unknown chat", async
 test.each([
   {},
   { chatId: "chat" },
-  { taskId: "run" },
-  { chatId: "", taskId: "run" },
-  { chatId: "chat", taskId: "run", notice: "invalid" },
+  { runId: "run" },
+  { chatId: "", runId: "run" },
+  { chatId: "chat", runId: "run", notice: "invalid" },
 ])("refuses replies with invalid required fields: %j", async (fields) => {
-  await expect(
-    send({ content: "hi", ...fields }, SendBotReply.name),
-  ).rejects.toThrow();
+  await expect(send({ content: "hi", ...fields }, SendBotReply.name)).rejects.toThrow();
   expect(appended).toEqual([]);
 });
 
@@ -246,7 +241,7 @@ test("the bot's replies carry its id beside the chat's", async () => {
     bots: [],
     botRegistry: registry,
     sessions: sessionsWithRun as unknown as ChatSessions,
-    taskBoard: { get: () => undefined },
+    runBoard: { get: () => undefined },
     workflows: router,
     warn,
   });
@@ -256,9 +251,9 @@ test("the bot's replies carry its id beside the chat's", async () => {
   expect(status).toBe("done");
   const sent = appended.find((entry) => ChatMessageSent.is(entry))!;
   expect(sent.payload).toMatchObject({ chatId, bot: bot.id, content: "hello back" });
-  expect(command.payload).toMatchObject({ chatId, taskId: "run-1" });
+  expect(command.payload).toMatchObject({ chatId, runId: "run-1" });
   expect(sent.causationId).toBe(command.id);
-  expect(sent.taskId).toBe("run-1");
+  expect(sent.runId).toBe("run-1");
   expect(sessions.received).toHaveBeenCalledTimes(1);
 });
 
@@ -269,7 +264,7 @@ test("is listed by /api/registry and accepted by /api/commands", async () => {
     events: buildEventRegistry(stelisEvents),
     commands: buildCommandRegistry(stelisCommands),
     workflowRouter: router,
-    taskService: {} as TaskService,
+    runService: {} as RunService,
   });
   const port = await server.listen(0);
   try {
@@ -283,7 +278,7 @@ test("is listed by /api/registry and accepted by /api/commands", async () => {
       },
       {
         name: SendBotReply.name,
-        schema: expect.objectContaining({ required: ["chatId", "taskId", "content"] }),
+        schema: expect.objectContaining({ required: ["chatId", "runId", "content"] }),
       },
     ]);
     const response = await fetch(`http://127.0.0.1:${port}/api/commands?await=1`, {
@@ -327,11 +322,11 @@ test("incoming messages reject a chat belonging to another bot", async () => {
 test("reply notices reach history without feeding the bot", async () => {
   const bot = await registry.create({ name: "cook", template: "plain" });
   const { chatId } = await service.open(bot.id);
-  vi.mocked(sessions.session).mockReturnValue({ taskId: "run-1", chatId, bot: bot.id });
+  vi.mocked(sessions.session).mockReturnValue({ runId: "run-1", chatId, bot: bot.id });
   const outcome = await send(
     {
       chatId,
-      taskId: "run-1",
+      runId: "run-1",
       content: "Session finished",
       notice: "session-finished",
     },
@@ -346,7 +341,7 @@ test("reply notices reach history without feeding the bot", async () => {
     }),
   ]);
   expect(service.messages(chatId)).toEqual([
-    expect.objectContaining({ notice: "session-finished", taskId: "run-1" }),
+    expect.objectContaining({ notice: "session-finished", runId: "run-1" }),
   ]);
   expect(sessions.received).not.toHaveBeenCalled();
 });
@@ -354,12 +349,12 @@ test("reply notices reach history without feeding the bot", async () => {
 test("HTTP say answers 202 once the command is saved; a handler rejection stays in the log", async () => {
   const bot = await registry.create({ name: "cook", template: "plain" });
   const { chatId } = await service.open(bot.id);
-  vi.mocked(sessions.session).mockReturnValue({ taskId: "run-1", chatId, bot: bot.id });
+  vi.mocked(sessions.session).mockReturnValue({ runId: "run-1", chatId, bot: bot.id });
   const status = vi.spyOn(sessions, "status").mockReturnValue({ running: "run-1", queued: 0 });
   const server = createStelisServer({
     log,
     events: buildEventRegistry(stelisEvents),
-    taskService: {} as TaskService,
+    runService: {} as RunService,
     chats: service,
   });
   const port = await server.listen(0);
@@ -370,14 +365,14 @@ test("HTTP say answers 202 once the command is saved; a handler rejection stays 
       body: JSON.stringify(body),
     });
   try {
-    const done = await post("done", { taskId: "run-1" });
+    const done = await post("done", { runId: "run-1" });
     expect(await done.json()).toEqual({ done: true });
     await vi.waitFor(() => expect(appended.some((entry) => SendBotReply.is(entry))).toBe(true));
     expect((await delivered()).status).toBe("done");
     expect(service.messages(chatId)).toEqual([
       expect.objectContaining({ notice: "session-finished" }),
     ]);
-    const sent = await post("say", { taskId: "run-1", content: "late reply" });
+    const sent = await post("say", { runId: "run-1", content: "late reply" });
     expect(sent.status).toBe(202);
     expect(await sent.json()).toEqual({});
     expect((await delivered()).status).toBe("done");
@@ -386,7 +381,7 @@ test("HTTP say answers 202 once the command is saved; a handler rejection stays 
     validate.mockReturnValueOnce({}).mockImplementationOnce(() => {
       throw new Error("session rejected by handler");
     });
-    const refused = await post("say", { taskId: "run-1", content: "refused" });
+    const refused = await post("say", { runId: "run-1", content: "refused" });
     expect(refused.status).toBe(202);
     expect(await delivered()).toMatchObject({
       status: "rejected",

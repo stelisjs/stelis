@@ -53,7 +53,7 @@ export interface AppendOptions {
   causationId?: string;
   correlationId?: string;
   workflowId?: string;
-  taskId?: string;
+  runId?: string;
   // Stream to append to. Omitted targets the unversioned `$all` stream.
   streamId?: string;
   // Optimistic concurrency check against the stream's current version;
@@ -95,7 +95,7 @@ interface EnvelopeMetadata {
   causationId?: string;
   correlationId: string;
   workflowId?: string;
-  taskId?: string;
+  runId?: string;
   timestamp: string;
 }
 
@@ -110,7 +110,7 @@ function rowToEnvelope(row: StoredEventRow): Envelope {
     causationId: meta.causationId,
     correlationId: meta.correlationId,
     workflowId: meta.workflowId,
-    taskId: meta.taskId,
+    runId: meta.runId,
     origin: meta.origin,
     timestamp: new Date(meta.timestamp),
     position: row.globalPosition,
@@ -237,7 +237,7 @@ export class EventLog {
         causationId,
         correlationId,
         workflowId: opts.workflowId,
-        taskId: opts.taskId,
+        runId: opts.runId,
         origin: opts.origin,
         timestamp: now,
         position: 0,
@@ -255,7 +255,7 @@ export class EventLog {
         causationId: e.causationId,
         correlationId: e.correlationId,
         workflowId: e.workflowId,
-        taskId: e.taskId,
+        runId: e.runId,
         timestamp: e.timestamp.toISOString(),
       } satisfies EnvelopeMetadata,
     }));

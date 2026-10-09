@@ -1,10 +1,10 @@
-// `stelis success` and `stelis fail`: the two ways a session finishes a task,
+// `stelis success` and `stelis fail`: the two ways a session finishes a run,
 // and the rejected data it is expected to correct and send again.
 
 import { ApiError, CliError, issueLines, request, resolveBaseUrl } from "./shared.js";
 
 export interface CompleteOptions {
-  task?: string;
+  run?: string;
   // The outcome fields, as a JSON object.
   data?: string;
   server?: string;
@@ -12,14 +12,14 @@ export interface CompleteOptions {
 
 export type Completion = "success" | "fail";
 
-// A completion the outcome event's schema rejected. The task is untouched, so
+// A completion the outcome event's schema rejected. The run is untouched, so
 // the issues are what the caller needs to try again.
 const REJECTED = "invalid_completion_data";
 
 export async function complete(kind: Completion, options: CompleteOptions = {}): Promise<void> {
-  const taskId = options.task?.trim();
-  if (taskId === undefined || taskId === "") {
-    throw new CliError(`Usage: stelis ${kind} --task <id> [--data '{"…": "…"}']`);
+  const runId = options.run?.trim();
+  if (runId === undefined || runId === "") {
+    throw new CliError(`Usage: stelis ${kind} --run <id> [--data '{"…": "…"}']`);
   }
   const data = parseData(options.data);
 
@@ -27,7 +27,7 @@ export async function complete(kind: Completion, options: CompleteOptions = {}):
 
   let result: { orphaned?: boolean } | undefined;
   try {
-    result = await request(baseUrl, `/api/tasks/${encodeURIComponent(taskId)}/${kind}`, {
+    result = await request(baseUrl, `/api/runs/${encodeURIComponent(runId)}/${kind}`, {
       method: "POST",
       body: { data },
     });
@@ -38,7 +38,7 @@ export async function complete(kind: Completion, options: CompleteOptions = {}):
     throw err;
   }
 
-  console.log(`${taskId} ${kind === "success" ? "succeeded" : "failed"}`);
+  console.log(`${runId} ${kind === "success" ? "succeeded" : "failed"}`);
   if (result?.orphaned === true) {
     console.log(
       "orphaned outcome: the workflow instance that started this run is no longer " +
@@ -47,7 +47,7 @@ export async function complete(kind: Completion, options: CompleteOptions = {}):
   }
 }
 
-// The `--data` object. An outcome is a set of fields merged over the task's
+// The `--data` object. An outcome is a set of fields merged over the run's
 // input, so anything but an object is a mistake the server would only report
 // less clearly.
 export function parseData(json: string | undefined): Record<string, unknown> {

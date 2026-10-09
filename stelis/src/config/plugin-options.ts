@@ -1,8 +1,8 @@
 import { createLogFold } from "../event-store/fold.js";
 import { pluginTree, type StelisPlugin } from "./plugin.js";
 import type { EventLog } from "../event-store/event-log.js";
-import type { Fold } from "../tasks/workflow.js";
-import { HttpError } from "../tasks/errors.js";
+import type { Fold } from "../runs/workflow.js";
+import { HttpError } from "../runs/errors.js";
 
 export interface FieldOption {
   value: string;

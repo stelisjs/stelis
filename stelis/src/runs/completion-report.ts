@@ -1,19 +1,19 @@
-import type { CompletionResult } from "./task-service.js";
+import type { CompletionResult } from "./run-service.js";
 
 export interface ReportedCompletion {
-  taskId: string;
+  runId: string;
   status: "succeeded" | "failed";
   orphaned: boolean;
 }
 
 export function reportCompletion(
-  taskId: string,
+  runId: string,
   status: ReportedCompletion["status"],
   result: CompletionResult,
   isWorkflowLive: (workflowId: string) => boolean,
 ): ReportedCompletion {
   return {
-    taskId,
+    runId,
     status,
     orphaned: result.workflowId !== undefined && !isWorkflowLive(result.workflowId),
   };

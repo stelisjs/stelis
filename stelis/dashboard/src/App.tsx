@@ -20,7 +20,9 @@ export function App() {
     kinds: ["event", "command"],
   });
   const eventCount = state.events.length;
-  const runs = useSnapshot<{ runs: SessionHealth[] }>("/api/runs", { runs: [] });
+  const terminals = useSnapshot<{ terminals: SessionHealth[] }>("/api/terminals", {
+    terminals: [],
+  });
   const workflows = useSnapshot<WorkflowSnapshot>("/api/workflows", {
     definitions: [],
     workflows: [],
@@ -36,8 +38,8 @@ export function App() {
   };
   // And what the logs tab is filtered to, so a run can link to its own.
   const [logFilter, setLogFilter] = useState("");
-  const showLogs = (taskId: string) => {
-    setLogFilter(taskId);
+  const showLogs = (runId: string) => {
+    setLogFilter(runId);
     setTab("logs");
   };
   const [runFilter, setRunFilter] = useState("");
@@ -61,12 +63,12 @@ export function App() {
       </nav>
 
       {tab === "timeline" && (
-        <Timeline state={state} catchingUp={catchingUp} sessions={runs.value.runs} />
+        <Timeline state={state} catchingUp={catchingUp} sessions={terminals.value.terminals} />
       )}
       {tab === "runs" && (
         <RunList
           state={state}
-          sessions={runs.value.runs}
+          sessions={terminals.value.terminals}
           filter={runFilter}
           onFilter={setRunFilter}
           onShowEvents={showEvents}

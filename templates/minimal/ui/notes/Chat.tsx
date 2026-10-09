@@ -2,8 +2,8 @@ import { Chat as ChatUI, useProjection } from "stelisjs/react";
 import { BOT, chat, initial } from "./chat.ts";
 
 interface ChatProps {
-  hasTerminal(taskId: string): boolean;
-  onWatch(taskId: string): void;
+  hasTerminal(runId: string): boolean;
+  onWatch(runId: string): void;
 }
 
 export function Chat({ hasTerminal, onWatch }: ChatProps) {
@@ -18,7 +18,7 @@ export function Chat({ hasTerminal, onWatch }: ChatProps) {
       thinking={session?.running}
       emptyMessage="Ask about the notes, or ask for a summary."
       readStoragePrefix="notes.chat.read"
-      onWatch={session && hasTerminal(session.taskId) ? () => onWatch(session.taskId) : undefined}
+      onWatch={session && hasTerminal(session.runId) ? () => onWatch(session.runId) : undefined}
     />
   );
 }

@@ -1,11 +1,11 @@
-import { cron } from "../../tasks/cron.js";
+import { cron } from "../../runs/cron.js";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { resolveConfig, ConfigError } from "../config.js";
 import { definePlugin, type StelisPlugin } from "../plugin.js";
 import { event } from "../../event-store/event.js";
 import { command } from "../../event-store/command.js";
-import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
+import { defineHandler, defineWorkflow } from "../../runs/workflow.js";
 import { defineBot } from "../../bots/bot.js";
 import { testLog } from "../../testing/index.js";
 

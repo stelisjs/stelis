@@ -17,7 +17,7 @@ export function createStelisMcpEndpoint(options: StelisMcpEndpointOptions): Stel
       return createStelisMcpServer({
         ...options,
         session: {
-          taskId: requestInfo?.headers.get("X-Stelis-Task-Id")?.trim() || undefined,
+          runId: requestInfo?.headers.get("X-Stelis-Run-Id")?.trim() || undefined,
           chatId: requestInfo?.headers.get("X-Stelis-Chat-Id")?.trim() || undefined,
         },
       });

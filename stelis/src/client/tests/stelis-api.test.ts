@@ -157,7 +157,7 @@ describe("emit", () => {
   });
 
   test("belongs to the run the spawning host named in the environment", async () => {
-    vi.stubEnv("STELIS_TASK_ID", "t-1");
+    vi.stubEnv("STELIS_RUN_ID", "t-1");
     vi.stubEnv("STELIS_CORRELATION_ID", "c-1");
     stubFetch(() => json(200, envelope("Tick", { n: 1 })));
 
@@ -167,7 +167,7 @@ describe("emit", () => {
       type: "Tick",
       payload: { n: 1 },
       origin: "script:tick.ts",
-      taskId: "t-1",
+      runId: "t-1",
       correlationId: "c-1",
     });
   });
@@ -185,14 +185,14 @@ describe("emit", () => {
   });
 
   test("an explicit run wins, and `null` appends a story of its own", async () => {
-    vi.stubEnv("STELIS_TASK_ID", "t-1");
+    vi.stubEnv("STELIS_RUN_ID", "t-1");
     vi.stubEnv("STELIS_CORRELATION_ID", "c-1");
     stubFetch(() => json(200, envelope("Tick", { n: 1 })));
 
-    await emit(Tick.create({ n: 1 }), { run: { taskId: "t-2" } });
+    await emit(Tick.create({ n: 1 }), { run: { runId: "t-2" } });
     await emit(Tick.create({ n: 2 }), { run: null });
 
-    expect(calls[0]!.body).toMatchObject({ taskId: "t-2" });
+    expect(calls[0]!.body).toMatchObject({ runId: "t-2" });
     expect(calls[0]!.body).not.toHaveProperty("correlationId");
     expect(calls[1]!.body).toEqual({
       type: "Tick",
@@ -276,7 +276,7 @@ describe("emitAll", () => {
   });
 
   test("attributes every event in the batch to the run in the environment", async () => {
-    vi.stubEnv("STELIS_TASK_ID", "t-1");
+    vi.stubEnv("STELIS_RUN_ID", "t-1");
     vi.stubEnv("STELIS_CORRELATION_ID", "c-1");
     stubFetch(() =>
       json(200, [envelope("Tick", { n: 1 }, 4), envelope("Noted", { line: "hi" }, 5)]),
@@ -289,14 +289,14 @@ describe("emitAll", () => {
         type: "Tick",
         payload: { n: 1 },
         origin: "script:tick.ts",
-        taskId: "t-1",
+        runId: "t-1",
         correlationId: "c-1",
       },
       {
         type: "Noted",
         payload: { line: "hi" },
         origin: "script:tick.ts",
-        taskId: "t-1",
+        runId: "t-1",
         correlationId: "c-1",
       },
     ]);

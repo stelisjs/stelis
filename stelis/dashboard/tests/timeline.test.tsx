@@ -38,7 +38,7 @@ test("the TanStack table shows newest first and drawer links do not change its r
       type: "stelis.RunStarted",
       position: 2,
       timestamp: new Date(2000),
-      payload: { taskId: "run", taskType: "rebase", input: {} },
+      payload: { runId: "s1", runType: "rebase", input: {} },
     },
     {
       ...base,
@@ -63,7 +63,7 @@ test("the TanStack table shows newest first and drawer links do not change its r
   expect(before).toEqual([
     "timeline-event-unrelated",
     "timeline-event-start",
-    "timeline-task-run",
+    "timeline-run-s1",
     "timeline-event-command",
   ]);
   expect(node.querySelector('[data-testid="timeline-search"]')).toBeNull();
@@ -132,8 +132,8 @@ test("a compact run row names the command while its drawer organizes context and
       origin: "workflow:summarizeNotes",
       timestamp: new Date(1200),
       payload: {
-        taskId: "run",
-        taskType: "stelis.workflow.step",
+        runId: "s1",
+        runType: "stelis.workflow.step",
         input: { workflow: "summarizeNotes", command },
       },
     },
@@ -144,8 +144,8 @@ test("a compact run row names the command while its drawer organizes context and
       type: "stelis.RunSucceeded",
       position: 3,
       timestamp: new Date(2000),
-      taskId: "run",
-      payload: { taskId: "run", data: {} },
+      runId: "s1",
+      payload: { runId: "s1", data: {} },
     },
   ].reduce(foldDashboard, emptyDashboard);
   mounted = await mount(
@@ -153,7 +153,7 @@ test("a compact run row names the command while its drawer organizes context and
       <Timeline state={state} />
     </StelisProvider>,
   );
-  const row = mounted.container.querySelector('[data-testid="timeline-task-run"]')!;
+  const row = mounted.container.querySelector('[data-testid="timeline-run-s1"]')!;
   expect(row.querySelectorAll("td")[1].textContent).toBe("Run");
   expect(row.querySelector(".timeline-open")?.getAttribute("aria-label")).toBe(
     `Run "${command}" succeeded`,
@@ -173,7 +173,7 @@ test("a compact run row names the command while its drawer organizes context and
   expect(drawer.querySelector(".timeline-facts")?.textContent).toContain(
     "Completed1970-01-01T00:00:02.000Z",
   );
-  expect(drawer.querySelector('[data-testid="timeline-log-run"]')).not.toBeNull();
+  expect(drawer.querySelector('[data-testid="timeline-log-s1"]')).not.toBeNull();
   expect(drawer.querySelector('[data-testid="timeline-command"] code')?.textContent).toBe(command);
   await click(drawer.querySelector('[aria-label="Close details"]'));
   expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();

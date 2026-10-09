@@ -1,7 +1,7 @@
 // The table every panel renders through. A panel declares its columns and hands
 // over its rows; sorting, and which row is open, live in the table instance.
 //
-// Rows are keyed by the thing they show, a task id or an event id, rather than by
+// Rows are keyed by the thing they show, a run id or an event id, rather than by
 // position, so the row that is open stays open as the log grows and as the sort
 // changes under it.
 

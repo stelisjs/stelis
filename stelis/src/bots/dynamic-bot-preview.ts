@@ -38,7 +38,7 @@ export async function previewDynamicBot(
     };
     const context: BotSessionContext = {
       chatId: "{{chatId}}",
-      taskId: "{{taskId}}",
+      runId: "{{runId}}",
       botName: bot.name,
       stelisUrl,
       message: messages[0]!,

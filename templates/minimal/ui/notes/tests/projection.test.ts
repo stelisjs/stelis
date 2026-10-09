@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { RunStarted, RunSucceeded, WORKFLOW_STEP_TASK_TYPE, type Envelope } from "stelisjs/react";
+import { RunStarted, RunSucceeded, WORKFLOW_STEP_RUN_TYPE, type Envelope } from "stelisjs/react";
 import { testLog } from "stelisjs/testing";
 import { Tick } from "../../../events/events.ts";
 import { initial, notes } from "../projection.ts";
@@ -22,16 +22,16 @@ test("a worker's line lands on the note whose tick asked for it", () => {
     tick,
     log(
       RunStarted.create({
-        taskId: "t-1",
-        taskType: WORKFLOW_STEP_TASK_TYPE,
+        runId: "t-1",
+        runType: WORKFLOW_STEP_RUN_TYPE,
         input: { workflow: "noteOnTick", command: "claude ..." },
       }),
       { correlationId: tick.id },
     ),
-    log(RunSucceeded.create({ taskId: "t-1", data: { line: "noted" } })),
+    log(RunSucceeded.create({ runId: "t-1", data: { line: "noted" } })),
   ]);
 
-  expect(state.notes).toEqual([{ id: tick.id, n: 1, taskId: "t-1", line: "noted" }]);
+  expect(state.notes).toEqual([{ id: tick.id, n: 1, runId: "t-1", line: "noted" }]);
 });
 
 test("a step started by a different workflow leaves the notes alone", () => {
@@ -42,8 +42,8 @@ test("a step started by a different workflow leaves the notes alone", () => {
     tick,
     log(
       RunStarted.create({
-        taskId: "t-1",
-        taskType: WORKFLOW_STEP_TASK_TYPE,
+        runId: "t-1",
+        runType: WORKFLOW_STEP_RUN_TYPE,
         input: { workflow: "summarizeNotes", command: "claude ..." },
       }),
       { correlationId: tick.id },
@@ -59,7 +59,7 @@ test("a run nothing here started leaves the notes alone", () => {
 
   const state = fold([
     tick,
-    log(RunSucceeded.create({ taskId: "t-other", data: { line: "someone else's" } })),
+    log(RunSucceeded.create({ runId: "t-other", data: { line: "someone else's" } })),
   ]);
 
   expect(state.notes).toEqual([{ id: tick.id, n: 1 }]);

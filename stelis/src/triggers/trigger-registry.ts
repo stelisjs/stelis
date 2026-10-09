@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { ConcurrencyError } from "../event-store/event-store.js";
-import { HttpError } from "../tasks/errors.js";
+import { HttpError } from "../runs/errors.js";
 import {
   SendChatMessage,
   trigger,

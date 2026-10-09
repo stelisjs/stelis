@@ -8,7 +8,7 @@ import { buildCommandRegistry } from "../../../stelis/src/event-store/command.js
 import { buildEventRegistry } from "../../../stelis/src/event-store/event.js";
 import { EventLog } from "../../../stelis/src/event-store/event-log.js";
 import { stelisCommands, stelisEvents } from "../../../stelis/src/stelisEvents.js";
-import { WorkflowRouter } from "../../../stelis/src/tasks/workflow-router.js";
+import { WorkflowRouter } from "../../../stelis/src/runs/workflow-router.js";
 import { TriggerDispatcher } from "../../../stelis/src/triggers/trigger-dispatcher.js";
 import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
 import { createDiscordPlugin } from "../config.js";
@@ -44,7 +44,7 @@ test.each([undefined, "Here is the answer"])(
         return true;
       },
       status: () => ({ running, queued: 0 }),
-      session: () => ({ taskId: "session", chatId, bot: "helper" }),
+      session: () => ({ runId: "session", chatId, bot: "helper" }),
       onChange: () => () => {},
     };
     let service: ChatService;
@@ -63,7 +63,7 @@ test.each([undefined, "Here is the answer"])(
       board,
       bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],
       sessions,
-      taskBoard: { get: () => undefined },
+      runBoard: { get: () => undefined },
       workflows: router,
       attachments: new AttachmentStore(process.cwd()),
       sessionFinishedDelayMs: 0,

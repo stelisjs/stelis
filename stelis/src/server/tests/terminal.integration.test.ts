@@ -10,8 +10,8 @@ import WebSocket from "ws";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import { TaskBoard } from "../../tasks/task-board.js";
-import { TaskService } from "../../tasks/task-service.js";
+import { RunBoard } from "../../runs/run-board.js";
+import { RunService } from "../../runs/run-service.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
 import {
   createStelisServer,
@@ -28,7 +28,7 @@ class StubSessions implements SessionTerminals {
   listeners = new Set<(chunk: string) => void>();
 
   has(name: string) {
-    return name === "task-1";
+    return name === "run-1";
   }
   scrollback() {
     return ["scroll-1 ", "scroll-2 "];
@@ -47,7 +47,7 @@ class StubSessions implements SessionTerminals {
     for (const listener of this.listeners) listener(chunk);
   }
   snapshot() {
-    return [{ taskId: "task-1", taskType: "implement", status: "running" as const }];
+    return [{ runId: "run-1", runType: "implement", status: "running" as const }];
   }
 }
 
@@ -56,19 +56,19 @@ let server: StelisServer;
 let base: string;
 // The services this suite is not about, so a second server, one composed
 // without a PTY host, can be stood up from the same pieces.
-let services: Pick<Parameters<typeof createStelisServer>[0], "log" | "events" | "taskService">;
+let services: Pick<Parameters<typeof createStelisServer>[0], "log" | "events" | "runService">;
 
 beforeEach(async () => {
   const log = new EventLog({
     store: new MemoryStore(),
     registry: buildEventRegistry(stelisEvents),
   });
-  const taskBoard = new TaskBoard({ log });
-  await taskBoard.start();
+  const runBoard = new RunBoard({ log });
+  await runBoard.start();
   services = {
     log,
     events: buildEventRegistry(stelisEvents),
-    taskService: new TaskService({ log, taskBoard }),
+    runService: new RunService({ log, runBoard }),
   };
   stub = new StubSessions();
   server = createStelisServer({ ...services, sessions: stub });
@@ -80,7 +80,7 @@ afterEach(async () => {
 });
 
 const wsBase = () => base.replace(/^http/, "ws");
-const sessionUrl = () => `${wsBase()}/api/runs/task-1/terminal`;
+const sessionUrl = () => `${wsBase()}/api/runs/run-1/terminal`;
 
 // Collects everything the socket receives into one string.
 function record(socket: WebSocket): () => string {
@@ -99,11 +99,11 @@ const until = async (done: () => boolean): Promise<void> => {
   }
 };
 
-describe("GET /api/runs", () => {
+describe("GET /api/terminals", () => {
   test("serves the muxed hosts' snapshot", async () => {
-    const response = await fetch(`${base}/api/runs`);
+    const response = await fetch(`${base}/api/terminals`);
     expect(await response.json()).toEqual({
-      runs: [{ taskId: "task-1", taskType: "implement", status: "running" }],
+      terminals: [{ runId: "run-1", runType: "implement", status: "running" }],
     });
   });
 
@@ -111,8 +111,8 @@ describe("GET /api/runs", () => {
     const bare = createStelisServer(services);
     const barePort = await bare.listen(0);
     try {
-      const response = await fetch(`http://127.0.0.1:${barePort}/api/runs`);
-      expect(await response.json()).toEqual({ runs: [] });
+      const response = await fetch(`http://127.0.0.1:${barePort}/api/terminals`);
+      expect(await response.json()).toEqual({ terminals: [] });
     } finally {
       await bare.close();
     }
@@ -125,14 +125,14 @@ class StubReopens implements SessionReopens {
   reopened: string[] = [];
   refusal: ReopenRefusal | undefined;
 
-  reopen(taskId: string) {
+  reopen(runId: string) {
     if (this.refusal !== undefined) return this.refusal;
-    this.reopened.push(taskId);
+    this.reopened.push(runId);
     return undefined;
   }
 }
 
-describe("POST /api/runs/:taskId/reopen", () => {
+describe("POST /api/runs/:runId/reopen", () => {
   let reopens: StubReopens;
   let reopenBase: string;
   let reopenServer: StelisServer;
@@ -147,17 +147,17 @@ describe("POST /api/runs/:taskId/reopen", () => {
     await reopenServer.close();
   });
 
-  const reopen = (taskId = "task-1") =>
-    fetch(`${reopenBase}/api/runs/${taskId}/reopen`, { method: "POST" });
+  const reopen = (runId = "run-1") =>
+    fetch(`${reopenBase}/api/runs/${runId}/reopen`, { method: "POST" });
 
-  test("201 hands the task id to the host", async () => {
+  test("201 hands the run id to the host", async () => {
     const response = await reopen();
     expect(response.status).toBe(201);
-    expect(reopens.reopened).toEqual(["task-1"]);
+    expect(reopens.reopened).toEqual(["run-1"]);
   });
 
   test.each([
-    ["unknown-task", 404, "unknown_task"],
+    ["unknown-run", 404, "unknown_run"],
     ["not-declared", 404, "not_reopenable"],
     ["not-finished", 409, "run_not_finished"],
     ["already-open", 409, "terminal_open"],
@@ -170,7 +170,7 @@ describe("POST /api/runs/:taskId/reopen", () => {
   });
 
   test("404s when the server was composed without the reopen seam", async () => {
-    const response = await fetch(`${base}/api/runs/task-1/reopen`, { method: "POST" });
+    const response = await fetch(`${base}/api/runs/run-1/reopen`, { method: "POST" });
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ error: { code: "not_reopenable" } });
   });
@@ -216,8 +216,8 @@ describe("the terminal WebSocket", () => {
     expect(stub.listeners.size).toBe(0);
   });
 
-  test("answers 404 for a task with no run", async () => {
-    const socket = new WebSocket(`${wsBase()}/api/runs/task-99/terminal`, {
+  test("answers 404 for a run with no terminal", async () => {
+    const socket = new WebSocket(`${wsBase()}/api/runs/run-99/terminal`, {
       origin: "http://localhost:1235",
     });
     const [error] = (await once(socket, "error")) as [Error];

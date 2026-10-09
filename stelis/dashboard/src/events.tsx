@@ -123,7 +123,7 @@ function matches(event: Envelope, filter: string): boolean {
     event.correlationId,
     event.causationId,
     event.workflowId,
-    event.taskId,
+    event.runId,
     JSON.stringify(event.payload),
   ].some((field) => field?.toLowerCase().includes(needle));
 }

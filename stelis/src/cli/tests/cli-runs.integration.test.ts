@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
-import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
+import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
 import {
   killSpawned,
   runCli,
@@ -60,11 +60,11 @@ afterAll(async () => {
 
 describe("integration: stelis runs", () => {
   test("lists every run, and narrows on --type", async () => {
-    const stepId = await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, {
+    const stepId = await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, {
       workflow: "rebase",
       command: "git rebase main",
     });
-    const sessionId = await seedRun(pool, BOT_SESSION_TASK_TYPE, {
+    const sessionId = await seedRun(pool, BOT_SESSION_RUN_TYPE, {
       bot: "helper",
       chatId: "c-1",
       command: "claude",
@@ -76,12 +76,12 @@ describe("integration: stelis runs", () => {
     expect(all.output).toContain("RUN");
     expect(all.output).toMatch(
       new RegExp(
-        `${stepId}\\s+${WORKFLOW_STEP_TASK_TYPE}\\s+failed\\s+\\{ command: "git rebase main", workflow: "rebase" \\}`,
+        `${stepId}\\s+${WORKFLOW_STEP_RUN_TYPE}\\s+failed\\s+\\{ command: "git rebase main", workflow: "rebase" \\}`,
       ),
     );
     expect(all.output).toContain(sessionId);
 
-    const byType = await stelis(["runs", "--type", BOT_SESSION_TASK_TYPE]);
+    const byType = await stelis(["runs", "--type", BOT_SESSION_RUN_TYPE]);
     expect(byType.code).toBe(0);
     expect(byType.output).toContain(sessionId);
     expect(byType.output).not.toContain(stepId);
@@ -94,11 +94,11 @@ describe("integration: stelis runs", () => {
   // Nothing but the host that started a run ever finishes it, so a run the last
   // process left running is failed at boot, whichever host it belongs to.
   test("a restart fails every run the last process left running", async () => {
-    const stepId = await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, {
+    const stepId = await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, {
       workflow: "rebase",
       command: "sleep 600",
     });
-    const sessionId = await seedRun(pool, BOT_SESSION_TASK_TYPE, {
+    const sessionId = await seedRun(pool, BOT_SESSION_RUN_TYPE, {
       bot: "helper",
       chatId: "c-1",
       command: "claude",
@@ -111,14 +111,17 @@ describe("integration: stelis runs", () => {
     expect(listed.output).not.toContain("running");
   });
 
-  test("takes no field filters or arguments", async () => {
+  test("takes no field filters and one run id at most", async () => {
     await startWithServer();
 
     const filtered = await stelis(["runs", "--repo", "web"]);
     expect(filtered.code).not.toBe(0);
     expect(filtered.output).toContain("unknown option '--repo'");
 
-    const positional = await stelis(["runs", "some-task-id"]);
-    expect(positional.code).not.toBe(0);
+    const unknown = await stelis(["runs", "some-run-id"]);
+    expect(unknown.code).not.toBe(0);
+
+    const twoIds = await stelis(["runs", "a", "b"]);
+    expect(twoIds.code).not.toBe(0);
   });
 });

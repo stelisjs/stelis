@@ -16,7 +16,7 @@ import {
   type SavedTrigger,
   type Trigger,
 } from "../../stelisEvents.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import type { RunService } from "../../runs/run-service.js";
 import { TriggerRegistry, TRIGGERS_STREAM } from "../trigger-registry.js";
 
 const RecipeAdded = event("RecipeAdded", z.object({ title: z.string() }));
@@ -181,7 +181,7 @@ test("refuses unknown ids, unknown bots, malformed triggers and unknown types wi
     version: 1,
   });
   await invalid({
-    triggers: [{ on: { kind: "task", type: "RecipeAdded" }, dispatch: importing.dispatch }],
+    triggers: [{ on: { kind: "run", type: "RecipeAdded" }, dispatch: importing.dispatch }],
     version: 1,
   });
   await invalid({
@@ -220,7 +220,7 @@ test("GET and PUT /api/triggers read and save the list, diffing it into events",
     log,
     events: new Map(),
     triggers: registry,
-    taskService: {} as TaskService,
+    runService: {} as RunService,
   });
   const port = await server.listen(0);
   const request = async (method: string, body?: unknown) => {

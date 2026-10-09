@@ -11,7 +11,7 @@ import { defineBot } from "../../bots/bot.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import type { RunService } from "../../runs/run-service.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
 import { createStelisServer, type StelisServer } from "../server.js";
 
@@ -40,14 +40,14 @@ async function boot(maxFileSize = 8, uploadDir = "uploads") {
       received,
       status: () => ({ queued: 0 }),
     } as unknown as ChatSessions,
-    taskBoard: { get: () => undefined },
+    runBoard: { get: () => undefined },
   });
   chats.start();
   server = createStelisServer({
     log,
     events: buildEventRegistry(stelisEvents),
     chats,
-    taskService: {} as TaskService,
+    runService: {} as RunService,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
 }
@@ -285,7 +285,7 @@ test("HTTP waits add paths only for bot sessions", async () => {
   vi.spyOn(chats, "wait").mockResolvedValue({ message });
   const path = `${base}/api/chats/${chatId}/wait`;
   const ordinary = await (await fetch(path)).json();
-  const session = await (await fetch(`${path}?taskId=run`)).json();
+  const session = await (await fetch(`${path}?runId=run`)).json();
   expect(ordinary.message).toEqual(message);
   expect(ordinary.message.attachments[0]).not.toHaveProperty("path");
   const localPath = session.message.attachments[0].path;

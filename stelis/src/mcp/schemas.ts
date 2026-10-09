@@ -5,16 +5,16 @@ import { chatHistoryOptions } from "../bots/chat-history.js";
 const nonempty = z.string().trim().min(1);
 const jsonRecord = z.record(z.string(), z.json());
 
-export const getTaskInput = z.strictObject({
-  taskId: nonempty,
+export const getRunInput = z.strictObject({
+  runId: nonempty,
 });
 
 export const completionInput = z.strictObject({
-  taskId: nonempty,
+  runId: nonempty,
   data: jsonRecord,
 });
 
-const taskStatus = z.enum(["running", "succeeded", "failed"]);
+const runStatus = z.enum(["running", "succeeded", "failed"]);
 
 const completionContract = z.strictObject({
   outcome: z.enum(["success", "failure"]),
@@ -26,10 +26,10 @@ const completionContract = z.strictObject({
   limitations: z.array(z.string()),
 });
 
-export const getTaskOutput = z.strictObject({
-  taskId: z.string(),
-  taskType: z.string(),
-  status: taskStatus,
+export const getRunOutput = z.strictObject({
+  runId: z.string(),
+  runType: z.string(),
+  status: runStatus,
   input: jsonRecord,
   workflowId: z.string().optional(),
   correlationId: z.string(),
@@ -41,14 +41,14 @@ export const getTaskOutput = z.strictObject({
 });
 
 export const completionOutput = z.strictObject({
-  taskId: z.string(),
+  runId: z.string(),
   status: z.enum(["succeeded", "failed"]),
   orphaned: z.boolean(),
 });
 
 export const sayInput = z.strictObject({
   chatId: nonempty,
-  taskId: nonempty,
+  runId: nonempty,
   // Omitted with `wait` to only wait for the next message.
   content: z.string().optional(),
   wait: z.boolean().optional(),
@@ -61,7 +61,7 @@ const chatMessage = z.strictObject({
   from: z.enum(["user", "bot"]),
   content: z.string(),
   notice: z.literal("session-finished").optional(),
-  taskId: z.string().optional(),
+  runId: z.string().optional(),
   at: z.string(),
   attachments: z.array(botAttachmentSchema).optional(),
 });
@@ -82,7 +82,7 @@ export const chatHistoryOutput = z.strictObject({
 
 export const runToolInput = z.strictObject({
   chatId: nonempty,
-  taskId: nonempty,
+  runId: nonempty,
   tool: nonempty,
   input: z.unknown(),
 });

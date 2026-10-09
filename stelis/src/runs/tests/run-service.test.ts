@@ -3,9 +3,9 @@ import { z } from "zod";
 import { buildEventRegistry, type Envelope } from "../../event-store/event.js";
 import {
   CompletionValidationError,
-  TaskAlreadyTerminal,
-  UnknownTask,
-  UnregisteredTaskType,
+  RunAlreadyTerminal,
+  UnknownRun,
+  UnregisteredRunType,
 } from "../errors.js";
 import { EventLog } from "../../event-store/event-log.js";
 import {
@@ -16,9 +16,9 @@ import {
   WorkflowStepFailed,
   WorkflowStepSucceeded,
 } from "../../stelisEvents.js";
-import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
-import { TaskBoard } from "../task-board.js";
-import { TaskService } from "../task-service.js";
+import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
+import { RunBoard } from "../run-board.js";
+import { RunService } from "../run-service.js";
 import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 
 const registry = buildEventRegistry(stelisEvents);
@@ -26,22 +26,22 @@ const STEP_INPUT = { workflow: "rebase", command: "git rebase main" };
 // The `result` schema of the step under test.
 const stepResult = z.object({ sha: z.string() });
 
-describe("TaskService", () => {
+describe("RunService", () => {
   let log: EventLog;
-  let board: TaskBoard;
-  let service: TaskService;
+  let board: RunBoard;
+  let service: RunService;
 
   const start = (
-    taskId: string,
-    options: { taskType?: string; input?: Record<string, unknown>; workflowId?: string } = {},
+    runId: string,
+    options: { runType?: string; input?: Record<string, unknown>; workflowId?: string } = {},
   ) =>
     log.append(
       RunStarted.create({
-        taskId,
-        taskType: options.taskType ?? WORKFLOW_STEP_TASK_TYPE,
+        runId,
+        runType: options.runType ?? WORKFLOW_STEP_RUN_TYPE,
         input: options.input ?? STEP_INPUT,
       }),
-      { origin: "test", taskId, workflowId: options.workflowId },
+      { origin: "test", runId, workflowId: options.workflowId },
     );
 
   async function loggedEvents(): Promise<Envelope[]> {
@@ -52,11 +52,11 @@ describe("TaskService", () => {
 
   beforeEach(() => {
     log = new EventLog({ store: new MemoryStore(), registry });
-    board = new TaskBoard({ log });
-    service = new TaskService({
+    board = new RunBoard({ log });
+    service = new RunService({
       log,
-      taskBoard: board,
-      successSchemaOf: (taskId) => (taskId === "t-1" ? stepResult : undefined),
+      runBoard: board,
+      successSchemaOf: (runId) => (runId === "t-1" ? stepResult : undefined),
     });
   });
 
@@ -67,12 +67,12 @@ describe("TaskService", () => {
   describe("list", () => {
     test("lists every run in start order, or the runs of one type", async () => {
       await start("t-1");
-      await start("t-2", { taskType: BOT_SESSION_TASK_TYPE, input: { bot: "b", chatId: "c" } });
+      await start("t-2", { runType: BOT_SESSION_RUN_TYPE, input: { bot: "b", chatId: "c" } });
       await start("t-3");
       await board.start();
 
-      expect(service.list().map((t) => t.taskId)).toEqual(["t-1", "t-2", "t-3"]);
-      expect(service.list(WORKFLOW_STEP_TASK_TYPE).map((t) => t.taskId)).toEqual(["t-1", "t-3"]);
+      expect(service.list().map((t) => t.runId)).toEqual(["t-1", "t-2", "t-3"]);
+      expect(service.list(WORKFLOW_STEP_RUN_TYPE).map((t) => t.runId)).toEqual(["t-1", "t-3"]);
       expect(service.list("nothing")).toEqual([]);
     });
   });
@@ -86,8 +86,8 @@ describe("TaskService", () => {
 
     test("describes a per-run success schema as data-only", () => {
       expect(service.inspect("t-1")).toMatchObject({
-        taskId: "t-1",
-        taskType: WORKFLOW_STEP_TASK_TYPE,
+        runId: "t-1",
+        runType: WORKFLOW_STEP_RUN_TYPE,
         status: "running",
         input: STEP_INPUT,
         completion: {
@@ -114,8 +114,8 @@ describe("TaskService", () => {
       });
     });
 
-    test("throws UnknownTask for a run the log has never seen", () => {
-      expect(() => service.inspect("t-99")).toThrow(UnknownTask);
+    test("throws UnknownRun for a run the log has never seen", () => {
+      expect(() => service.inspect("t-99")).toThrow(UnknownRun);
     });
   });
 
@@ -161,8 +161,8 @@ describe("TaskService", () => {
       expect(service.waiterCount).toBe(0);
     });
 
-    test("an unknown run throws UnknownTask", async () => {
-      await expect(service.waitForOutcome("t-99")).rejects.toBeInstanceOf(UnknownTask);
+    test("an unknown run throws UnknownRun", async () => {
+      await expect(service.waitForOutcome("t-99")).rejects.toBeInstanceOf(UnknownRun);
     });
   });
 
@@ -182,7 +182,7 @@ describe("TaskService", () => {
         WorkflowStepSucceeded.name,
       ]);
       const [, succeeded, outcome] = events;
-      expect(succeeded!.payload).toEqual({ taskId: "t-1", data: { sha: "abc123" } });
+      expect(succeeded!.payload).toEqual({ runId: "t-1", data: { sha: "abc123" } });
       expect(outcome!.payload).toEqual({ sha: "abc123" });
       expect(outcome!.causationId).toBe(succeeded!.id);
       expect(outcome!.correlationId).toBe(succeeded!.correlationId);
@@ -205,7 +205,7 @@ describe("TaskService", () => {
       await service.succeed("t-1", { sha: "abc123" });
       await tick();
       await expect(service.succeed("t-1", { sha: "def456" })).rejects.toBeInstanceOf(
-        TaskAlreadyTerminal,
+        RunAlreadyTerminal,
       );
     });
 
@@ -226,7 +226,7 @@ describe("TaskService", () => {
       expect(events.some((e) => e.type === RunSucceeded.name)).toBe(false);
       const rejected = events.filter((e) => e.type === RunCompletionRejected.name);
       expect(rejected).toHaveLength(1);
-      expect(rejected[0]!.payload).toMatchObject({ taskId: "t-1" });
+      expect(rejected[0]!.payload).toMatchObject({ runId: "t-1" });
     });
 
     test("succeed racing fail completes once with a single lifecycle + outcome", async () => {
@@ -238,7 +238,7 @@ describe("TaskService", () => {
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
       const rejected = results.filter((r) => r.status === "rejected");
       expect(rejected).toHaveLength(1);
-      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(TaskAlreadyTerminal);
+      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(RunAlreadyTerminal);
 
       const events = await loggedEvents();
       expect(
@@ -247,9 +247,9 @@ describe("TaskService", () => {
     });
 
     test("a run of a type Stelis does not ship cannot be completed", async () => {
-      await start("t-2", { taskType: "rebase", input: {} });
+      await start("t-2", { runType: "rebase", input: {} });
       await tick();
-      await expect(service.succeed("t-2", {})).rejects.toBeInstanceOf(UnregisteredTaskType);
+      await expect(service.succeed("t-2", {})).rejects.toBeInstanceOf(UnregisteredRunType);
     });
   });
 });

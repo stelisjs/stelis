@@ -7,8 +7,8 @@ import { EventLog } from "../../event-store/event-log.js";
 import { ConcurrencyError, type AppendToStream } from "../../event-store/event-store.js";
 import { createStelisServer } from "../../server/server.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import type { TaskState } from "../../tasks/task-fold.js";
-import type { TaskService } from "../../tasks/task-service.js";
+import type { RunState } from "../../runs/run-fold.js";
+import type { RunService } from "../../runs/run-service.js";
 import { PtyTerminal } from "../../runs/pty-terminal.js";
 import { defineBot, renderBotPrompt, resolveBotState, type BotSessionContext } from "../bot.js";
 import { BotSessionHost } from "../bot-session-host.js";
@@ -262,7 +262,7 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
     bots: [],
     botRegistry: bots,
     chats: board,
-    taskBoard: { get: () => undefined, all: () => [] },
+    runBoard: { get: () => undefined, all: () => [] },
     sessionLog: {
       started: vi.fn(async () => {}),
       succeeded: vi.fn(async () => {}),
@@ -276,13 +276,13 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
     bots: [],
     botRegistry: bots,
     sessions: host,
-    taskBoard: { get: () => undefined },
+    runBoard: { get: () => undefined },
   });
   const server = createStelisServer({
     log,
     events: new Map(),
     chats,
-    taskService: {} as TaskService,
+    runService: {} as RunService,
   });
   const port = await server.listen(0);
   await host.start(`http://localhost:${port}`);
@@ -578,7 +578,7 @@ test.each([false, true])(
     let bots = registry(log, { templates: definitions });
     await bots.start();
     const created = await bots.create({ name: "helper", template: "first" });
-    const tasks: TaskState[] = [];
+    const runs: RunState[] = [];
     const messages: import("../bot.js").ChatMessage[] = [];
     const spawn = vi.spyOn(PtyTerminal.prototype, "spawn").mockResolvedValue(0);
     const makeHost = () =>
@@ -588,24 +588,24 @@ test.each([false, true])(
         bots: [],
         botRegistry: bots,
         chats: { get: () => ({ bot: created.id, messages }), eventIdOf: (id) => id },
-        taskBoard: { all: () => tasks },
+        runBoard: { all: () => runs },
         sessionLog: {
-          started: async ({ taskId, input }) => {
-            tasks.push({
-              taskId,
+          started: async ({ runId, input }) => {
+            runs.push({
+              runId,
               input,
-              taskType: "stelis.bot.session",
+              runType: "stelis.bot.session",
               status: "running",
               correlationId: "chat",
               startedAt: new Date(),
-              startedPosition: tasks.length + 1,
+              startedPosition: runs.length + 1,
             });
           },
           succeeded: async (id) => {
-            tasks.find((task) => task.taskId === id)!.status = "succeeded";
+            runs.find((run) => run.runId === id)!.status = "succeeded";
           },
           failed: async (id) => {
-            tasks.find((task) => task.taskId === id)!.status = "failed";
+            runs.find((run) => run.runId === id)!.status = "failed";
           },
         },
       });
@@ -641,14 +641,14 @@ test.each([false, true])(
       });
       if (restart) await reboot();
       await receive();
-      expect(spawn.mock.calls.at(-1)![1].command).toBe(`first resume ${tasks[0]!.taskId}`);
+      expect(spawn.mock.calls.at(-1)![1].command).toBe(`first resume ${runs[0]!.runId}`);
       await bots.update(created.id, { ...bots.instance(created.id)!, template: "second" });
       if (restart) await reboot();
       await receive();
       expect(spawn.mock.calls.at(-1)![1].command).toBe("second new");
       if (restart) await reboot();
       await receive();
-      expect(spawn.mock.calls.at(-1)![1].command).toBe(`second resume ${tasks[2]!.taskId}`);
+      expect(spawn.mock.calls.at(-1)![1].command).toBe(`second resume ${runs[2]!.runId}`);
       await bots.update(created.id, { ...bots.instance(created.id)!, template: "first" });
       if (restart) await reboot();
       await receive();
@@ -679,7 +679,7 @@ test("renames a bot by stable ID and replays its existing chat history", async (
     bots: [],
     botRegistry: bots,
     sessions: { received: vi.fn() } as any,
-    taskBoard: { get: () => undefined },
+    runBoard: { get: () => undefined },
   });
   chats.start();
   try {

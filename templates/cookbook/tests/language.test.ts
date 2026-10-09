@@ -29,7 +29,7 @@ test.each([cookbookBot])(
     };
     const session: BotSessionContext = {
       chatId: "chat",
-      taskId: "first",
+      runId: "first",
       botName: bot.name,
       stelisUrl: "http://localhost:43210",
       message,
@@ -41,7 +41,7 @@ test.each([cookbookBot])(
     const first = await botCommand(bot, session);
     expect(first).toContain("Saved language: en.");
     expect(first).not.toMatch(/English|Croatian/);
-    const next = await botCommand(bot, { ...session, taskId: "next" });
+    const next = await botCommand(bot, { ...session, runId: "next" });
     expect(next).toContain("Saved language: hr.");
     expect(next).toContain("--session-id next");
     expect(next).not.toMatch(/English|Croatian/);

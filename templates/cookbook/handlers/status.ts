@@ -3,7 +3,7 @@ import {
   RunStarted,
   WorkflowFailed,
   WorkflowSucceeded,
-  WORKFLOW_STEP_TASK_TYPE,
+  WORKFLOW_STEP_RUN_TYPE,
   type Envelope,
 } from "stelisjs";
 import { WorkflowStatus } from "../commands/commands.ts";
@@ -12,7 +12,7 @@ import { cookbook, initial } from "../events/projection.ts";
 interface Activity {
   workflowId: string;
   name: string;
-  taskId?: string;
+  runId?: string;
   status: "unfinished" | "succeeded" | "failed";
   reason?: string;
   result?: Record<string, unknown>;
@@ -26,7 +26,7 @@ export function workflowActivity(state: Activity[], event: Envelope): Activity[]
   let update: Activity;
   if (
     RunStarted.is(event) &&
-    event.payload.taskType === WORKFLOW_STEP_TASK_TYPE &&
+    event.payload.runType === WORKFLOW_STEP_RUN_TYPE &&
     event.workflowId &&
     typeof event.payload.input.workflow === "string" &&
     isCookbookWorkflow(event.payload.input.workflow)
@@ -34,7 +34,7 @@ export function workflowActivity(state: Activity[], event: Envelope): Activity[]
     update = {
       workflowId: event.workflowId,
       name: event.payload.input.workflow,
-      taskId: event.payload.taskId,
+      runId: event.payload.runId,
       status: "unfinished",
     };
   } else if (WorkflowFailed.is(event) && isCookbookWorkflow(event.payload.name)) {

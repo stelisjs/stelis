@@ -10,7 +10,7 @@ export function EntryContext({
 }) {
   return (
     <dl className="timeline-facts">
-      <dt>{entry.kind === "task" ? "Started" : "Recorded"}</dt>
+      <dt>{entry.kind === "run" ? "Started" : "Recorded"}</dt>
       <dd>
         <time dateTime={entry.timestamp.toISOString()}>{entry.timestamp.toISOString()}</time>
       </dd>
@@ -24,7 +24,7 @@ export function EntryContext({
           </dd>
         </>
       )}
-      {entry.kind === "task" && (
+      {entry.kind === "run" && (
         <>
           <dt>Last activity</dt>
           <dd>
@@ -52,7 +52,7 @@ export function EntryContext({
           </dd>
         </>
       ) : (
-        (entry.kind === "task" || entry.triggerId) && (
+        (entry.kind === "run" || entry.triggerId) && (
           <>
             <dt>Triggered by</dt>
             <dd>

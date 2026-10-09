@@ -12,7 +12,7 @@ describe("parseData", () => {
     expect(() => parseData(`{sha: abc123}`)).toThrow("not valid JSON");
   });
 
-  // An outcome is fields merged over the task's input, so anything else could
+  // An outcome is fields merged over the run's input, so anything else could
   // only be rejected less clearly by the schema.
   test("refuses data that is not an object of fields", () => {
     expect(() => parseData(`["abc123"]`)).toThrow("an array");
@@ -33,7 +33,7 @@ describe("complete", () => {
     vi.restoreAllMocks();
   });
 
-  const succeed = () => complete("success", { task: "t-1", server: stub.url });
+  const succeed = () => complete("success", { run: "t-1", server: stub.url });
 
   test("says when the outcome reached no live workflow instance", async () => {
     const printed = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -48,7 +48,7 @@ describe("complete", () => {
     expect(output).toContain("orphaned outcome");
   });
 
-  // The task is untouched by a rejected completion, so the issues are what the
+  // The run is untouched by a rejected completion, so the issues are what the
   // agent needs to correct its `--data` and try again.
   test("names the fields the outcome schema rejected", async () => {
     stub.reply({
@@ -56,7 +56,7 @@ describe("complete", () => {
       body: {
         error: {
           code: "invalid_completion_data",
-          message: `Completion data for task "t-1" is invalid.`,
+          message: `Completion data for run "t-1" is invalid.`,
           details: [{ path: ["sha"], message: "Invalid input: expected string" }],
         },
       },

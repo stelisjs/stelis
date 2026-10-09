@@ -1,4 +1,4 @@
-// `stelis logs`: what the run working a task wrote, printed to stdout, read
+// `stelis logs`: what a run wrote, printed to stdout, read
 // back from Postgres, so a run that ended a process ago still has one.
 
 import { plainText } from "../logs/plain-text.js";
@@ -10,24 +10,23 @@ export interface LogsOptions {
   plain?: boolean;
 }
 
-const USAGE = "stelis logs <task-id>";
+const USAGE = "stelis logs <run-id>";
 
-interface TaskLogs {
+interface RunLogs {
   chunks: string[];
 }
 
-export async function logs(taskId: string | undefined, options: LogsOptions = {}): Promise<void> {
-  const id = taskId?.trim();
+export async function logs(runId: string | undefined, options: LogsOptions = {}): Promise<void> {
+  const id = runId?.trim();
   if (id === undefined || id === "") throw new CliError(`Usage: ${USAGE}`);
 
   const baseUrl = await resolveBaseUrl(options.server);
-  const body = await request<TaskLogs>(baseUrl, `/api/tasks/${encodeURIComponent(id)}/logs`);
+  const body = await request<RunLogs>(baseUrl, `/api/runs/${encodeURIComponent(id)}/logs`);
   const output = (body?.chunks ?? []).join("");
 
   if (output === "") {
-    // Not a failure: a task worked by a human has no run and so nothing
-    // recorded.
-    console.error(`No run output recorded for task "${id}".`);
+    // Not a failure: a run that never spawned a process recorded nothing.
+    console.error(`No run output recorded for run "${id}".`);
     return;
   }
   // Written rather than logged: the chunks carry their own newlines, and a

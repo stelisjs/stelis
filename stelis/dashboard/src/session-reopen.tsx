@@ -5,11 +5,11 @@ import { failure, reason } from "./api.ts";
 // The run poll is what brings the terminal up, so success only keeps the
 // button disabled until the snapshot catches up and hides it.
 export function ReopenButton({
-  taskId,
+  runId,
   label = "reopen session",
   onReopened,
 }: {
-  taskId: string;
+  runId: string;
   label?: string;
   onReopened?(): void;
 }) {
@@ -21,7 +21,7 @@ export function ReopenButton({
     setBusy(true);
     setError(undefined);
     try {
-      const path = `/api/runs/${encodeURIComponent(taskId)}/reopen`;
+      const path = `/api/runs/${encodeURIComponent(runId)}/reopen`;
       const response = await fetch(`${client.url}${path}`, { method: "POST" });
       const body: unknown = await response.json().catch(() => undefined);
       if (!response.ok) throw new Error(failure(response, body));
@@ -35,7 +35,7 @@ export function ReopenButton({
   return (
     <>
       <button
-        data-testid={`reopen-${taskId}`}
+        data-testid={`reopen-${runId}`}
         className="session"
         disabled={busy}
         onClick={() => void reopen()}

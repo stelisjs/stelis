@@ -100,18 +100,18 @@ describe("append stamping", () => {
     expect(metaOf(0).causationId).toBeUndefined();
   });
 
-  test("carries opts causation, correlation, workflowId and taskId", async () => {
+  test("carries opts causation, correlation, workflowId and runId", async () => {
     const [e] = await log.append(OrderPlaced.create({ orderId: "o1", amount: 1 }), {
       origin: "workflow:x",
       causationId: "cause-1",
       correlationId: "corr-1",
       workflowId: "p1",
-      taskId: "t1",
+      runId: "t1",
     });
     expect(e!.causationId).toBe("cause-1");
     expect(e!.correlationId).toBe("corr-1");
     expect(e!.workflowId).toBe("p1");
-    expect(e!.taskId).toBe("t1");
+    expect(e!.runId).toBe("t1");
   });
 
   test("multi-append chains causation and inherits correlation", async () => {

@@ -12,7 +12,7 @@ import { EventLog } from "../../src/event-store/event-log.js";
 import { EventStore } from "../../src/event-store/event-store.js";
 import { randomUUID } from "node:crypto";
 import { CronTriggered, RunStarted, stelisEvents } from "../../src/stelisEvents.js";
-import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../../src/stelisTasks.js";
+import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../src/stelisRuns.js";
 // Through the package export, not the source beside it: the dashboard imports
 // the client that way, and two copies of it would be two React contexts.
 import { StelisProvider } from "stelisjs/react";
@@ -22,13 +22,13 @@ import {
   type SessionReopens,
   type SessionTerminals,
 } from "../../src/server/server.js";
-import { WorkflowRouter } from "../../src/tasks/workflow-router.js";
-import { defineWorkflow, workflowOrigin, type WorkflowDef } from "../../src/tasks/workflow.js";
-import { cron } from "../../src/tasks/cron.js";
-import { TaskLogStore } from "../../src/logs/task-log-store.js";
+import { WorkflowRouter } from "../../src/runs/workflow-router.js";
+import { defineWorkflow, workflowOrigin, type WorkflowDef } from "../../src/runs/workflow.js";
+import { cron } from "../../src/runs/cron.js";
+import { RunLogStore } from "../../src/logs/run-log-store.js";
 import type { SessionHealth } from "../../src/runs/terminal.js";
-import { TaskBoard } from "../../src/tasks/task-board.js";
-import { TaskService } from "../../src/tasks/task-service.js";
+import { RunBoard } from "../../src/runs/run-board.js";
+import { RunService } from "../../src/runs/run-service.js";
 import { FetchEventSource } from "../../test/helpers/fetch-event-source.js";
 import { click, mount, type, waitFor, type Mounted } from "../../test/helpers/react.js";
 import { App } from "../src/App.tsx";
@@ -44,12 +44,12 @@ const registry = buildEventRegistry({ ...stelisEvents, Rebased });
 
 let schema: string;
 let log: EventLog;
-let taskBoard: TaskBoard;
-let taskService: TaskService;
+let runBoard: RunBoard;
+let runService: RunService;
 let sessions: StubSessions;
 let reopens: StubReopens;
 let workflowRouter: WorkflowRouter;
-let taskLogs: TaskLogStore;
+let runLogs: RunLogStore;
 let server: StelisServer;
 let base: string;
 let counter = 0;
@@ -79,15 +79,15 @@ beforeEach(async () => {
   const store = new EventStore(pool, { schema });
   await store.ensureSchema();
   log = new EventLog({ store, registry });
-  taskBoard = new TaskBoard({ log });
+  runBoard = new RunBoard({ log });
 });
 
 // A terminal host with one run, so the runs tab has a terminal to render.
 class StubSessions implements SessionTerminals {
   #health: SessionHealth[] = [];
 
-  hosting(taskId: string): void {
-    this.#health = [{ taskId, taskType: WORKFLOW_STEP_TASK_TYPE, status: "running" }];
+  hosting(runId: string): void {
+    this.#health = [{ runId, runType: WORKFLOW_STEP_RUN_TYPE, status: "running" }];
   }
   finished(health: SessionHealth): void {
     this.#health = [health];
@@ -96,7 +96,7 @@ class StubSessions implements SessionTerminals {
     return this.#health;
   }
   has(name: string) {
-    return this.#health.some((session) => session.taskId === name);
+    return this.#health.some((session) => session.runId === name);
   }
   scrollback() {
     return ["working…"];
@@ -112,15 +112,15 @@ class StubSessions implements SessionTerminals {
 class StubReopens implements SessionReopens {
   reopened: string[] = [];
 
-  reopen(taskId: string) {
-    this.reopened.push(taskId);
+  reopen(runId: string) {
+    this.reopened.push(runId);
     return undefined;
   }
 }
 
 async function startStelis(workflows: WorkflowDef[] = []): Promise<void> {
-  await taskBoard.start();
-  taskService = new TaskService({ log, taskBoard });
+  await runBoard.start();
+  runService = new RunService({ log, runBoard });
   sessions = new StubSessions();
   reopens = new StubReopens();
   workflowRouter = new WorkflowRouter({
@@ -133,16 +133,16 @@ async function startStelis(workflows: WorkflowDef[] = []): Promise<void> {
     },
   });
   await workflowRouter.start();
-  taskLogs = new TaskLogStore(pool, { schema });
-  await taskLogs.ensureSchema();
+  runLogs = new RunLogStore(pool, { schema });
+  await runLogs.ensureSchema();
   server = createStelisServer({
     log,
     events: registry,
-    taskService,
+    runService,
     sessions,
     reopens,
     workflowRouter,
-    taskLogs,
+    runLogs,
     heartbeatMs: 50,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -152,7 +152,7 @@ afterEach(async () => {
   await mounted?.unmount();
   mounted = undefined;
   await workflowRouter.stop();
-  taskBoard.stop();
+  runBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
 });
@@ -187,51 +187,50 @@ async function show(node: Mounted, tab: string): Promise<void> {
 }
 
 // The run a test works with, started the way its host would.
-async function startRun(taskType = WORKFLOW_STEP_TASK_TYPE): Promise<string> {
-  const taskId = randomUUID();
+async function startRun(runType = WORKFLOW_STEP_RUN_TYPE): Promise<string> {
+  const runId = randomUUID();
   const input =
-    taskType === WORKFLOW_STEP_TASK_TYPE
+    runType === WORKFLOW_STEP_RUN_TYPE
       ? { workflow: "rebase", command: "git rebase main" }
       : { bot: "helper", chatId: "chat-1", command: "claude" };
-  await log.append(RunStarted.create({ taskId, taskType, input }), {
-    origin: taskType === WORKFLOW_STEP_TASK_TYPE ? workflowOrigin("rebase") : "bot:helper",
-    taskId,
+  await log.append(RunStarted.create({ runId, runType, input }), {
+    origin: runType === WORKFLOW_STEP_RUN_TYPE ? workflowOrigin("rebase") : "bot:helper",
+    runId,
   });
-  await waitFor(() => taskBoard.get(taskId) !== undefined);
-  return taskId;
+  await waitFor(() => runBoard.get(runId) !== undefined);
+  return runId;
 }
 
 // The run's row, opened onto its card, where everything a human reads about a
 // single run lives.
-async function openRun(node: Mounted, taskId: string): Promise<void> {
+async function openRun(node: Mounted, runId: string): Promise<void> {
   await show(node, "runs");
-  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
-  await click(find(node, `run-row-${taskId}`));
-  await waitFor(() => find(node, `task-${taskId}`) !== null);
+  await waitFor(() => find(node, `run-row-${runId}`) !== null);
+  await click(find(node, `run-row-${runId}`));
+  await waitFor(() => find(node, `run-${runId}`) !== null);
 }
 
 test("the runs tab lists every run flat, and a row follows it to its outcome", async () => {
   await startStelis();
-  const taskId = await startRun();
+  const runId = await startRun();
   const node = await openDashboard();
 
   await show(node, "runs");
-  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
-  expect(find(node, "tab-tasks")).toBeNull();
-  expect(text(node, `run-row-${taskId}`)).toContain("running");
-  expect(text(node, `run-row-${taskId}`)).toContain(WORKFLOW_STEP_TASK_TYPE);
-  await click(find(node, `run-row-${taskId}`));
-  await waitFor(() => find(node, `task-${taskId}`) !== null);
+  await waitFor(() => find(node, `run-row-${runId}`) !== null);
+  expect(text(node, `run-row-${runId}`)).toContain("running");
+  expect(text(node, `run-row-${runId}`)).toContain(WORKFLOW_STEP_RUN_TYPE);
+  await click(find(node, `run-row-${runId}`));
+  await waitFor(() => find(node, `run-${runId}`) !== null);
 
-  await taskService.succeed(taskId, { onto: "main" });
-  await waitFor(() => text(node, `run-row-${taskId}`).includes("succeeded"));
+  await runService.succeed(runId, { onto: "main" });
+  await waitFor(() => text(node, `run-row-${runId}`).includes("succeeded"));
 });
 
 test("a run's row counts the events it appended and opens the log on them", async () => {
   await startStelis();
   const quiet = await startRun();
-  const taskId = await startRun();
-  const { correlationId } = taskBoard.get(taskId)!;
+  const runId = await startRun();
+  const { correlationId } = runBoard.get(runId)!;
   // What `emit` sends from a script the step spawned.
   const appended = await fetch(`${base}/api/events`, {
     method: "POST",
@@ -240,22 +239,22 @@ test("a run's row counts the events it appended and opens the log on them", asyn
       type: "Rebased",
       payload: { branch: "feat", onto: "main" },
       origin: "script:rebase.ts",
-      taskId,
+      runId,
       correlationId,
     }),
   });
   const { id } = (await appended.json()) as { id: string };
-  await taskService.succeed(taskId, { onto: "main" });
+  await runService.succeed(runId, { onto: "main" });
 
   const node = await openDashboard();
   await show(node, "runs");
   // The script's event, not the run's lifecycle or its outcome.
-  await waitFor(() => text(node, `run-events-${taskId}`) === "1");
+  await waitFor(() => text(node, `run-events-${runId}`) === "1");
   expect(find(node, `run-events-${quiet}`)).toBeNull();
 
-  await click(find(node, `run-events-${taskId}`));
+  await click(find(node, `run-events-${runId}`));
   await waitFor(() => find(node, "event-log") !== null);
-  expect((find(node, "event-filter") as HTMLInputElement).value).toBe(taskId);
+  expect((find(node, "event-filter") as HTMLInputElement).value).toBe(runId);
   await waitFor(() => find(node, `event-${id}`) !== null);
 
   // The run's own story around it: they share a correlation.
@@ -302,155 +301,155 @@ test("the workflows tab lists multiple triggers and the overlap policy before th
 
 test("an expanded run row carries the run's terminal", async () => {
   await startStelis();
-  const taskId = await startRun();
-  sessions.hosting(taskId);
+  const runId = await startRun();
+  sessions.hosting(runId);
   const node = await openDashboard();
 
   await show(node, "runs");
-  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
-  await click(find(node, `run-row-${taskId}`));
+  await waitFor(() => find(node, `run-row-${runId}`) !== null);
+  await click(find(node, `run-row-${runId}`));
 
   // The snapshot is polled, so the terminal appears a beat after the row opens.
-  await waitFor(() => find(node, `session-${taskId}`) !== null);
-  expect(text(node, `session-${taskId}`)).toContain("running");
-  expect(text(node, `session-${taskId}`)).toContain("workflow step");
+  await waitFor(() => find(node, `session-${runId}`) !== null);
+  expect(text(node, `session-${runId}`)).toContain("running");
+  expect(text(node, `session-${runId}`)).toContain("workflow step");
   // Through `SessionTerminal` from the package, connected to the real endpoint:
   // what the row shows is the run's own scrollback.
-  await waitFor(() => rendered(node, `terminal-${taskId}`).includes("working…"));
+  await waitFor(() => rendered(node, `terminal-${runId}`).includes("working…"));
   // The terminal is right here, so there is nowhere else to send a reader.
-  expect(find(node, "task-session")).toBeNull();
+  expect(find(node, "run-session")).toBeNull();
 });
 
 // The run is gone, dropped from the host or lost with a restart, and the
 // row still has to be able to show what it wrote.
 test("a run whose terminal is gone shows the log it recorded", async () => {
   await startStelis();
-  const taskId = await startRun();
-  await taskLogs.append(taskId, ["\x1b[2m$ claude\x1b[0m\r\n", "rebased and pushed\r\n"]);
+  const runId = await startRun();
+  await runLogs.append(runId, ["\x1b[2m$ claude\x1b[0m\r\n", "rebased and pushed\r\n"]);
   const node = await openDashboard();
 
   await show(node, "runs");
-  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
-  await click(find(node, `run-row-${taskId}`));
+  await waitFor(() => find(node, `run-row-${runId}`) !== null);
+  await click(find(node, `run-row-${runId}`));
 
   // Text where the terminal would have been: no PTY, no terminal.
-  await waitFor(() => find(node, `session-log-${taskId}`) !== null);
-  await waitFor(() => text(node, `log-text-${taskId}`).includes("rebased and pushed"));
-  expect(text(node, `log-text-${taskId}`)).toBe("$ claude\nrebased and pushed\n");
-  expect(find(node, `session-${taskId}`)).toBeNull();
-  expect(find(node, `terminal-${taskId}`)).toBeNull();
+  await waitFor(() => find(node, `session-log-${runId}`) !== null);
+  await waitFor(() => text(node, `log-text-${runId}`).includes("rebased and pushed"));
+  expect(text(node, `log-text-${runId}`)).toBe("$ claude\nrebased and pushed\n");
+  expect(find(node, `session-${runId}`)).toBeNull();
+  expect(find(node, `terminal-${runId}`)).toBeNull();
 });
 
 // A workflow step's reopenability rides on its run's own flag, since every step
-// shares one task type.
+// shares one run type.
 test("a finished run whose snapshot entry is reopenable offers reopen", async () => {
   await startStelis();
-  const taskId = await startRun();
+  const runId = await startRun();
   const node = await openDashboard();
 
-  await taskService.succeed(taskId, { onto: "main" });
+  await runService.succeed(runId, { onto: "main" });
   sessions.finished({
-    taskId,
-    taskType: WORKFLOW_STEP_TASK_TYPE,
+    runId,
+    runType: WORKFLOW_STEP_RUN_TYPE,
     status: "exited",
     exitCode: 0,
     reopenable: true,
   });
   await show(node, "runs");
-  await waitFor(() => text(node, `run-row-${taskId}`).includes("succeeded"));
-  await click(find(node, `run-row-${taskId}`));
+  await waitFor(() => text(node, `run-row-${runId}`).includes("succeeded"));
+  await click(find(node, `run-row-${runId}`));
 
-  await waitFor(() => find(node, `reopen-${taskId}`) !== null);
-  await click(find(node, `reopen-${taskId}`));
+  await waitFor(() => find(node, `reopen-${runId}`) !== null);
+  await click(find(node, `reopen-${runId}`));
   await waitFor(() => reopens.reopened.length > 0);
-  expect(reopens.reopened).toEqual([taskId]);
+  expect(reopens.reopened).toEqual([runId]);
 });
 
 test("the timeline drawer resumes a finished session and connects its terminal", async () => {
   await startStelis();
-  const taskId = await startRun();
-  await taskService.succeed(taskId, { onto: "main" });
+  const runId = await startRun();
+  await runService.succeed(runId, { onto: "main" });
   sessions.finished({
-    taskId,
-    taskType: WORKFLOW_STEP_TASK_TYPE,
+    runId,
+    runType: WORKFLOW_STEP_RUN_TYPE,
     status: "exited",
     reopenable: true,
   });
   const node = await openDashboard();
-  await waitFor(() => find(node, `timeline-task-${taskId}`) !== null);
-  await click(find(node, `timeline-task-${taskId}`));
-  await waitFor(() => find(node, `reopen-${taskId}`) !== null);
-  expect(text(node, `reopen-${taskId}`)).toBe("Reattach session");
-  await click(find(node, `reopen-${taskId}`));
+  await waitFor(() => find(node, `timeline-run-${runId}`) !== null);
+  await click(find(node, `timeline-run-${runId}`));
+  await waitFor(() => find(node, `reopen-${runId}`) !== null);
+  expect(text(node, `reopen-${runId}`)).toBe("Reattach session");
+  await click(find(node, `reopen-${runId}`));
   await waitFor(() => reopens.reopened.length === 1);
-  expect(reopens.reopened).toEqual([taskId]);
-  sessions.hosting(taskId);
-  await waitFor(() => find(node, `terminal-${taskId}`)?.className === "terminal");
-  await waitFor(() => rendered(node, `terminal-${taskId}`).includes("working…"));
+  expect(reopens.reopened).toEqual([runId]);
+  sessions.hosting(runId);
+  await waitFor(() => find(node, `terminal-${runId}`)?.className === "terminal");
+  await waitFor(() => rendered(node, `terminal-${runId}`).includes("working…"));
   expect(
-    find(node, `terminal-${taskId}`)?.closest('[data-testid="timeline-drawer"]'),
+    find(node, `terminal-${runId}`)?.closest('[data-testid="timeline-drawer"]'),
   ).not.toBeNull();
 });
 
 // The tab exists because a run row cannot always show a log: a run pruned from
 // memory has no terminal at all, and the log is still there.
-test("the logs tab lists recorded logs, filters them by task id, and opens one", async () => {
+test("the logs tab lists recorded logs, filters them by run id, and opens one", async () => {
   await startStelis();
-  const taskId = await startRun();
-  await taskLogs.append(taskId, ["\x1b[2m$ claude\x1b[0m\r\n", "10%\r100%\r\ndone\r\n"]);
-  await taskLogs.append("some-other-task", ["not this one\r\n"]);
+  const runId = await startRun();
+  await runLogs.append(runId, ["\x1b[2m$ claude\x1b[0m\r\n", "10%\r100%\r\ndone\r\n"]);
+  await runLogs.append("some-other-run", ["not this one\r\n"]);
   const node = await openDashboard();
 
   await show(node, "logs");
-  // Both logs, and the task's type off the fold, which the other log has no task for.
-  await waitFor(() => find(node, `log-${taskId}`) !== null);
-  expect(text(node, "log-some-other-task")).toContain("no such task");
-  expect(text(node, `log-${taskId}`)).toContain(WORKFLOW_STEP_TASK_TYPE);
+  // Both logs, and the run's type off the fold, which has no run for the other log.
+  await waitFor(() => find(node, `log-${runId}`) !== null);
+  expect(text(node, "log-some-other-run")).toContain("no such run");
+  expect(text(node, `log-${runId}`)).toContain(WORKFLOW_STEP_RUN_TYPE);
 
   // Filtering runs server-side, so what comes back is the narrowed list.
-  await type(find(node, "log-filter"), taskId.slice(-6));
-  await waitFor(() => find(node, "log-some-other-task") === null);
-  expect(find(node, `log-${taskId}`)).not.toBeNull();
+  await type(find(node, "log-filter"), runId.slice(-6));
+  await waitFor(() => find(node, "log-some-other-run") === null);
+  expect(find(node, `log-${runId}`)).not.toBeNull();
 
   // Text out of the table, not a terminal: the escape sequences are gone and the
   // spinner's overwrites resolved to what the line ended up saying.
-  await click(find(node, `log-${taskId}`));
-  await waitFor(() => text(node, `log-text-${taskId}`) !== "loading…");
-  expect(text(node, `log-text-${taskId}`)).toBe("$ claude\n100%\ndone\n");
-  expect(find(node, `terminal-${taskId}`)).toBeNull();
+  await click(find(node, `log-${runId}`));
+  await waitFor(() => text(node, `log-text-${runId}`) !== "loading…");
+  expect(text(node, `log-text-${runId}`)).toBe("$ claude\n100%\ndone\n");
+  expect(find(node, `terminal-${runId}`)).toBeNull();
 });
 
 // The way in from the work itself: a step or bot session links to its log.
 test("a bot session run links to its terminal and to the logs tab, filtered to it", async () => {
   await startStelis();
-  const taskId = await startRun(BOT_SESSION_TASK_TYPE);
-  await taskLogs.append(taskId, ["rebased and pushed\r\n"]);
-  sessions.finished({ taskId, taskType: BOT_SESSION_TASK_TYPE, status: "exited", exitCode: 0 });
+  const runId = await startRun(BOT_SESSION_RUN_TYPE);
+  await runLogs.append(runId, ["rebased and pushed\r\n"]);
+  sessions.finished({ runId, runType: BOT_SESSION_RUN_TYPE, status: "exited", exitCode: 0 });
   const node = await openDashboard();
 
   await show(node, "runs");
-  await waitFor(() => find(node, `run-row-${taskId}`) !== null);
-  await click(find(node, `run-row-${taskId}`));
-  await waitFor(() => find(node, "task-logs") !== null);
-  await waitFor(() => find(node, `session-${taskId}`) !== null);
-  expect(text(node, `session-${taskId}`)).toContain("bot session");
+  await waitFor(() => find(node, `run-row-${runId}`) !== null);
+  await click(find(node, `run-row-${runId}`));
+  await waitFor(() => find(node, "run-logs") !== null);
+  await waitFor(() => find(node, `session-${runId}`) !== null);
+  expect(text(node, `session-${runId}`)).toContain("bot session");
 
-  await click(find(node, "task-logs"));
+  await click(find(node, "run-logs"));
   // On the logs tab, narrowed to the run that was open.
   await waitFor(() => find(node, "logs") !== null);
-  expect((find(node, "log-filter") as HTMLInputElement).value).toBe(taskId);
-  await waitFor(() => find(node, `log-${taskId}`) !== null);
+  expect((find(node, "log-filter") as HTMLInputElement).value).toBe(runId);
+  await waitFor(() => find(node, `log-${runId}`) !== null);
 });
 
 test("a completed run shows its outcome, which the log carries with its lineage", async () => {
   await startStelis();
-  const taskId = await startRun();
+  const runId = await startRun();
   const node = await openDashboard();
-  await openRun(node, taskId);
+  await openRun(node, runId);
 
-  await taskService.succeed(taskId, { onto: "main" });
+  await runService.succeed(runId, { onto: "main" });
 
-  await waitFor(() => text(node, `run-row-${taskId}`).includes("succeeded"));
+  await waitFor(() => text(node, `run-row-${runId}`).includes("succeeded"));
   expect(text(node, "outcome")).toContain("main");
 
   await show(node, "events");
@@ -474,33 +473,33 @@ test("a completed run shows its outcome, which the log carries with its lineage"
 
 test("run logs stay in the drawer and related links preserve the newest-first timeline", async () => {
   await startStelis();
-  const taskId = await startRun();
-  const correlationId = taskBoard.get(taskId)!.correlationId;
-  await taskLogs.append(taskId, ["before failure\r\n"]);
-  await taskService.fail(taskId, { reason: "merge conflict" });
+  const runId = await startRun();
+  const correlationId = runBoard.get(runId)!.correlationId;
+  await runLogs.append(runId, ["before failure\r\n"]);
+  await runService.fail(runId, { reason: "merge conflict" });
   await log.append(Rebased.create({ branch: "related branch", onto: "main" }), {
     origin: "test",
     correlationId,
   });
   const unrelated = await startRun();
-  await taskLogs.append(unrelated, ["unrelated output"]);
+  await runLogs.append(unrelated, ["unrelated output"]);
   const node = await openDashboard();
   const rows = () => [
     ...node.container.querySelectorAll(".timeline-table > tbody > tr[data-testid]"),
   ];
   const rowIds = () => rows().map((row) => row.getAttribute("data-testid"));
-  await waitFor(() => find(node, `timeline-task-${taskId}`) !== null);
+  await waitFor(() => find(node, `timeline-run-${runId}`) !== null);
   expect(rows()).toHaveLength(7);
   const times = rows().map((row) =>
     new Date(row.querySelector("time")!.getAttribute("datetime")!).getTime(),
   );
   expect(times).toEqual([...times].sort((a, b) => b - a));
   expect(node.container.querySelector('[data-testid^="timeline-output-"]')).toBeNull();
-  expect(find(node, `timeline-log-${taskId}`)).toBeNull();
+  expect(find(node, `timeline-log-${runId}`)).toBeNull();
 
-  const row = find(node, `timeline-task-${taskId}`)!;
+  const row = find(node, `timeline-run-${runId}`)!;
   await click(row.querySelector(".timeline-open"));
-  await waitFor(() => text(node, `timeline-log-${taskId}`).includes("before failure"));
+  await waitFor(() => text(node, `timeline-log-${runId}`).includes("before failure"));
   expect(text(node, "timeline")).toContain("stelis.RunFailed");
   expect(text(node, "timeline")).toContain("merge conflict");
   const before = rowIds();
@@ -515,37 +514,37 @@ test("run logs stay in the drawer and related links preserve the newest-first ti
   ).toBe(true);
   expect(rowIds()).toEqual(before);
   expect(node.container.querySelector(".timeline-scope")).toBeNull();
-  expect(find(node, `timeline-task-${unrelated}`)).not.toBeNull();
+  expect(find(node, `timeline-run-${unrelated}`)).not.toBeNull();
   expect(row.querySelector('[data-testid^="timeline-envelope-"]')).toBeNull();
   await click(node.container.querySelector(".timeline-navigation button"));
 
   await click(row);
-  await taskLogs.append(taskId, ["late diagnostic"]);
-  await waitFor(() => text(node, `timeline-log-${taskId}`).includes("late diagnostic"));
+  await runLogs.append(runId, ["late diagnostic"]);
+  await waitFor(() => text(node, `timeline-log-${runId}`).includes("late diagnostic"));
   expect(rowIds()).toEqual(before);
   expect(find(node, "timeline-search")).toBeNull();
   expect(find(node, "timeline-failures")).toBeNull();
-  expect(find(node, `timeline-task-${unrelated}`)).not.toBeNull();
+  expect(find(node, `timeline-run-${unrelated}`)).not.toBeNull();
 });
 
 test("earlier output loads inside a run and never adds timeline rows", async () => {
   await startStelis();
-  const taskId = await startRun();
-  await taskLogs.append(taskId, [
+  const runId = await startRun();
+  await runLogs.append(runId, [
     "earliest diagnostic\n",
     ...Array.from({ length: 200 }, (_, i) => `line ${i}\n`),
   ]);
   const node = await openDashboard();
-  await waitFor(() => find(node, `timeline-task-${taskId}`) !== null);
-  await click(find(node, `timeline-task-${taskId}`)!.querySelector(".timeline-open"));
-  await waitFor(() => text(node, `timeline-log-${taskId}`).includes("line 199"));
-  expect(text(node, `timeline-log-${taskId}`)).not.toContain("earliest diagnostic");
+  await waitFor(() => find(node, `timeline-run-${runId}`) !== null);
+  await click(find(node, `timeline-run-${runId}`)!.querySelector(".timeline-open"));
+  await waitFor(() => text(node, `timeline-log-${runId}`).includes("line 199"));
+  expect(text(node, `timeline-log-${runId}`)).not.toContain("earliest diagnostic");
   await click(
     [...node.container.querySelectorAll("button")].find(
       (button) => button.textContent === "Load earlier log",
     )!,
   );
-  await waitFor(() => text(node, `timeline-log-${taskId}`).includes("earliest diagnostic"));
+  await waitFor(() => text(node, `timeline-log-${runId}`).includes("earliest diagnostic"));
   expect(node.container.querySelectorAll(".timeline-table > tbody > tr[data-testid]")).toHaveLength(
     2,
   );

@@ -57,9 +57,9 @@ describe("testLog", () => {
   test("overrides win", () => {
     const log = testLog();
 
-    expect(log(Tick.create({ n: 1 }), { correlationId: "c-9", taskId: "t-1" })).toMatchObject({
+    expect(log(Tick.create({ n: 1 }), { correlationId: "c-9", runId: "t-1" })).toMatchObject({
       correlationId: "c-9",
-      taskId: "t-1",
+      runId: "t-1",
       position: 1,
     });
   });

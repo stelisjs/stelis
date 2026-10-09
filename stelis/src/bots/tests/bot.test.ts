@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { command } from "../../event-store/command.js";
 import { event } from "../../event-store/event.js";
-import { defineWorkflow } from "../../tasks/workflow.js";
+import { defineWorkflow } from "../../runs/workflow.js";
 import {
   botOrigin,
   defineBot,
@@ -125,13 +125,13 @@ describe("renderBotPrompt", () => {
     const [instructions, protocol, ...extra] = prompt.split("\n\n");
     expect(instructions).toBe("You are terse.");
     expect(protocol).toContain('bot "helper" in Stelis');
-    expect(protocol).not.toMatch(/chat-1|run-1|taskId|chatId/);
+    expect(protocol).not.toMatch(/chat-1|run-1|runId|chatId/);
     expect(protocol).toContain("stelis_say");
     expect(protocol).not.toMatch(/wait|done/);
     expect(protocol).toContain("stelis_chat_history");
     expect(extra).toEqual([]);
     expect(prompt).not.toContain("rebaseFlow");
-    expect(prompt).not.toMatch(/stelis (say|run|wait|chat)|STELIS_TASK_ID|CLI/);
+    expect(prompt).not.toMatch(/stelis (say|run|wait|chat)|STELIS_RUN_ID|CLI/);
   });
 
   test("reopens with its own prompt, falling back only when omitted", () => {

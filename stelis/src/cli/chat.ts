@@ -4,7 +4,7 @@
 import { createInterface } from "node:readline";
 import type { ChatMessage } from "../bots/bot.js";
 import type { ChatSummary } from "../bots/chat-service.js";
-import { formatRows } from "./task-format.js";
+import { formatRows } from "./run-format.js";
 import { CliError, request, resolveBaseUrl } from "./shared.js";
 
 export interface ChatOptions {

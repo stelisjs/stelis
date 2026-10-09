@@ -16,7 +16,7 @@ export interface StubServer {
   // Answers the next requests in order; the last reply repeats once the queue
   // runs out, so a poll that re-enters more often than expected still ends.
   reply(...replies: StubReply[]): void;
-  // "GET /api/tasks/t-1/wait", in the order received.
+  // "GET /api/runs/t-1/wait", in the order received.
   readonly requests: string[];
   close(): Promise<void>;
 }

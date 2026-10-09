@@ -1,10 +1,10 @@
 // Chats as a fold over the chat events: the pure fold, and the live board that
-// replays it at boot and keeps it current from the log's tail, the way the task
+// replays it at boot and keeps it current from the log's tail, the way the run
 // board does for runs.
 
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
-import type { WarningHook } from "../tasks/task-fold.js";
+import type { WarningHook } from "../runs/run-fold.js";
 import {
   CHAT_EVENT_TYPES,
   ChatMessageReceived,
@@ -73,7 +73,7 @@ export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = no
         from: "bot",
         content,
         ...(event.payload.notice ? { notice: event.payload.notice } : {}),
-        ...(event.taskId ? { taskId: event.taskId } : {}),
+        ...(event.runId ? { runId: event.runId } : {}),
         at: event.timestamp.toISOString(),
       },
       warn,

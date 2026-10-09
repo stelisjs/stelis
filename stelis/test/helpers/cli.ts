@@ -175,20 +175,20 @@ export async function runProcess(
  */
 export async function seedRun(
   pool: Pool,
-  taskType: string,
+  runType: string,
   input: Record<string, unknown>,
   workflowId?: string,
 ): Promise<string> {
   const store = new EventStore(pool);
   await store.ensureSchema();
   const log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
-  const taskId = uuidv7();
-  await log.append(RunStarted.create({ taskId, taskType, input }), {
+  const runId = uuidv7();
+  await log.append(RunStarted.create({ runId, runType, input }), {
     origin: "test",
-    taskId,
+    runId,
     workflowId,
   });
-  return taskId;
+  return runId;
 }
 
 // Sends the cli-project's `Rebase` and resolves with the id of the step it
@@ -203,10 +203,10 @@ export async function startRebase(port: number): Promise<string> {
   if (!sent.ok) throw new Error(`Rebase was refused: ${await sent.text()}`);
   const deadline = Date.now() + BOOT_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const response = await fetch(`${base}/api/tasks`);
-    const { tasks } = (await response.json()) as { tasks: { taskId: string; status: string }[] };
-    const running = tasks.find((task) => task.status === "running");
-    if (running !== undefined) return running.taskId;
+    const response = await fetch(`${base}/api/runs`);
+    const { runs } = (await response.json()) as { runs: { runId: string; status: string }[] };
+    const running = runs.find((run) => run.status === "running");
+    if (running !== undefined) return running.runId;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error("The Rebase step never started.");

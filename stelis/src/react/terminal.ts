@@ -13,30 +13,30 @@ import { useInChatShadow } from "./chat-portal.js";
 
 export interface TerminalProps {
   // A live PTY takes keystrokes; a dead one's scrollback stays readable.
-  // Liveness is `GET /api/runs`; a UI that does not read it gets a terminal
+  // Liveness is `GET /api/terminals`; a UI that does not read it gets a terminal
   // that accepts input the server drops.
   running?: boolean;
   // False hides the terminal without unmounting it, which is how scrollback
   // survives a tab switch. A terminal fitted while hidden has no dimensions to
   // fit to, so this is also what re-fits it on the way back in.
   visible?: boolean;
-  // Defaults to `terminal-<task id>`.
+  // Defaults to `terminal-<run id>`.
   testId?: string;
 }
 
 export interface SessionTerminalProps extends TerminalProps {
-  taskId: string;
+  runId: string;
 }
 
 /**
  * The terminal of a workflow step or bot session. Renders nothing until xterm
  * has loaded, and stays readable after the run exits.
  */
-export function SessionTerminal({ taskId, ...props }: SessionTerminalProps) {
+export function SessionTerminal({ runId, ...props }: SessionTerminalProps) {
   return createElement(TerminalPane, {
     ...props,
-    path: `/api/runs/${encodeURIComponent(taskId)}/terminal`,
-    name: taskId,
+    path: `/api/runs/${encodeURIComponent(runId)}/terminal`,
+    name: runId,
   });
 }
 

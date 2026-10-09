@@ -7,9 +7,9 @@ import { EventStore } from "../../event-store/event-store.js";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
 import { RunStarted, stelisEvents } from "../../stelisEvents.js";
-import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
-import { TaskBoard } from "../../tasks/task-board.js";
-import { TaskService } from "../../tasks/task-service.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
+import { RunBoard } from "../../runs/run-board.js";
+import { RunService } from "../../runs/run-service.js";
 import { STELIS_MCP_PROTOCOL_VERSION, STELIS_MCP_TOOL_NAMES } from "../tools.js";
 
 const connectionString =
@@ -22,8 +22,8 @@ const eventRegistry = buildEventRegistry(stelisEvents);
 
 let schema: string;
 let log: EventLog;
-let board: TaskBoard;
-let service: TaskService;
+let board: RunBoard;
+let service: RunService;
 let server: StelisServer;
 let baseUrl: string;
 let counter = 0;
@@ -35,10 +35,10 @@ beforeEach(async () => {
   const store = new EventStore(pool, { schema });
   await store.ensureSchema();
   log = new EventLog({ store, registry: eventRegistry });
-  board = new TaskBoard({ log });
+  board = new RunBoard({ log });
   await board.start();
-  service = new TaskService({ log, taskBoard: board, successSchemaOf: () => result });
-  server = createStelisServer({ log, events: eventRegistry, taskService: service });
+  service = new RunService({ log, runBoard: board, successSchemaOf: () => result });
+  server = createStelisServer({ log, events: eventRegistry, runService: service });
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 });
 
@@ -60,10 +60,10 @@ async function restartServer(): Promise<void> {
 
   const store = new EventStore(pool, { schema });
   log = new EventLog({ store, registry: eventRegistry });
-  board = new TaskBoard({ log });
+  board = new RunBoard({ log });
   await board.start();
-  service = new TaskService({ log, taskBoard: board, successSchemaOf: () => result });
-  server = createStelisServer({ log, events: eventRegistry, taskService: service });
+  service = new RunService({ log, runBoard: board, successSchemaOf: () => result });
+  server = createStelisServer({ log, events: eventRegistry, runService: service });
   baseUrl = `http://127.0.0.1:${await server.listen(0)}`;
 }
 
@@ -89,17 +89,17 @@ async function connectClient(onRequest?: (request: Request) => void): Promise<Cl
 }
 
 async function startStep(owner = "acme", workflowId?: string): Promise<string> {
-  const taskId = `step-${owner}-${counter++}`;
+  const runId = `step-${owner}-${counter++}`;
   await log.append(
     RunStarted.create({
-      taskId,
-      taskType: WORKFLOW_STEP_TASK_TYPE,
+      runId,
+      runType: WORKFLOW_STEP_RUN_TYPE,
       input: { workflow: "repo", command: `work ${owner}` },
     }),
-    { origin: "workflow:repo", taskId, workflowId },
+    { origin: "workflow:repo", runId, workflowId },
   );
-  await until(() => board.get(taskId) !== undefined, `run ${taskId} to fold`);
-  return taskId;
+  await until(() => board.get(runId) !== undefined, `run ${runId} to fold`);
+  return runId;
 }
 
 async function until(predicate: () => boolean, description: string): Promise<void> {
@@ -127,15 +127,15 @@ describe("the MCP client contract", () => {
   });
 
   test("inspects and succeeds a Run with structured and text results", async () => {
-    const taskId = await startStep();
+    const runId = await startStep();
     const client = await connectClient();
 
     const inspected = await client.callTool({
-      name: "stelis_get_task",
-      arguments: { taskId },
+      name: "stelis_get_run",
+      arguments: { runId },
     });
     expect(structured(inspected)).toMatchObject({
-      taskId,
+      runId,
       status: "running",
       input: { workflow: "repo", command: "work acme" },
       completion: {
@@ -155,10 +155,10 @@ describe("the MCP client contract", () => {
 
     const completed = await client.callTool({
       name: "stelis_success",
-      arguments: { taskId, data: { sha: "abc123" } },
+      arguments: { runId, data: { sha: "abc123" } },
     });
     expect(completed.isError).not.toBe(true);
-    expect(structured(completed)).toEqual({ taskId, status: "succeeded", orphaned: false });
+    expect(structured(completed)).toEqual({ runId, status: "succeeded", orphaned: false });
   });
 
   test("keeps interleaved Runs independent on one connection", async () => {
@@ -167,34 +167,32 @@ describe("the MCP client contract", () => {
     const client = await connectClient();
 
     const [first, second] = await Promise.all([
-      client.callTool({ name: "stelis_get_task", arguments: { taskId: firstId } }),
-      client.callTool({ name: "stelis_get_task", arguments: { taskId: secondId } }),
+      client.callTool({ name: "stelis_get_run", arguments: { runId: firstId } }),
+      client.callTool({ name: "stelis_get_run", arguments: { runId: secondId } }),
     ]);
-    expect(structured(first)).toMatchObject({ taskId: firstId, input: { command: "work first" } });
+    expect(structured(first)).toMatchObject({ runId: firstId, input: { command: "work first" } });
     expect(structured(second)).toMatchObject({
-      taskId: secondId,
+      runId: secondId,
       input: { command: "work second" },
     });
 
     await client.callTool({
       name: "stelis_success",
-      arguments: { taskId: firstId, data: { sha: "abc123" } },
+      arguments: { runId: firstId, data: { sha: "abc123" } },
     });
     expect(
-      structured(
-        await client.callTool({ name: "stelis_get_task", arguments: { taskId: secondId } }),
-      ),
-    ).toMatchObject({ taskId: secondId, status: "running" });
+      structured(await client.callTool({ name: "stelis_get_run", arguments: { runId: secondId } })),
+    ).toMatchObject({ runId: secondId, status: "running" });
   });
 
   test("reads persisted Run and Outcome state after Stelis restarts", async () => {
-    const taskId = await startStep();
-    await service.succeed(taskId, { sha: "abc123" });
+    const runId = await startStep();
+    await service.succeed(runId, { sha: "abc123" });
     await restartServer();
 
     const resumed = await connectClient();
     expect(
-      structured(await resumed.callTool({ name: "stelis_get_task", arguments: { taskId } })),
+      structured(await resumed.callTool({ name: "stelis_get_run", arguments: { runId } })),
     ).toMatchObject({
       status: "succeeded",
       data: { sha: "abc123" },
@@ -202,66 +200,66 @@ describe("the MCP client contract", () => {
   });
 
   test("returns invalid completion as a tool error and leaves the Run correctable", async () => {
-    const taskId = await startStep();
+    const runId = await startStep();
     const client = await connectClient();
 
     const rejected = await client.callTool({
       name: "stelis_success",
-      arguments: { taskId, data: {} },
+      arguments: { runId, data: {} },
     });
     expect(rejected.isError).toBe(true);
     expect((rejected.content[0] as { text: string }).text).toContain(
       '"code": "invalid_completion_data"',
     );
-    expect(board.get(taskId)?.status).toBe("running");
+    expect(board.get(runId)?.status).toBe("running");
 
     const corrected = await client.callTool({
       name: "stelis_success",
-      arguments: { taskId, data: { sha: "abc123" } },
+      arguments: { runId, data: { sha: "abc123" } },
     });
     expect(corrected.isError).not.toBe(true);
   });
 
   test("recording failure is a successful tool call and inspection returns its data", async () => {
-    const taskId = await startStep();
+    const runId = await startStep();
     const client = await connectClient();
 
     const failed = await client.callTool({
       name: "stelis_fail",
-      arguments: { taskId, data: { reason: "conflict" } },
+      arguments: { runId, data: { reason: "conflict" } },
     });
     expect(failed.isError).not.toBe(true);
-    expect(structured(failed)).toEqual({ taskId, status: "failed", orphaned: false });
-    await until(() => board.get(taskId)?.status === "failed", "failure to fold");
+    expect(structured(failed)).toEqual({ runId, status: "failed", orphaned: false });
+    await until(() => board.get(runId)?.status === "failed", "failure to fold");
     expect(
-      structured(await client.callTool({ name: "stelis_get_task", arguments: { taskId } })),
-    ).toMatchObject({ taskId, status: "failed", data: { reason: "conflict" } });
+      structured(await client.callTool({ name: "stelis_get_run", arguments: { runId } })),
+    ).toMatchObject({ runId, status: "failed", data: { reason: "conflict" } });
   });
 
   test("reports an Outcome addressed to a dead Workflow as orphaned", async () => {
-    const taskId = await startStep("acme", "dead-workflow");
+    const runId = await startStep("acme", "dead-workflow");
     const client = await connectClient();
 
     expect(
       structured(
         await client.callTool({
           name: "stelis_success",
-          arguments: { taskId, data: { sha: "abc123" } },
+          arguments: { runId, data: { sha: "abc123" } },
         }),
       ),
-    ).toEqual({ taskId, status: "succeeded", orphaned: true });
+    ).toEqual({ runId, status: "succeeded", orphaned: true });
   });
 
   test("REST and MCP completions share one concurrency guard", async () => {
-    const taskId = await startStep();
+    const runId = await startStep();
     const client = await connectClient();
 
     const [mcp, rest] = await Promise.all([
       client.callTool({
         name: "stelis_success",
-        arguments: { taskId, data: { sha: "abc123" } },
+        arguments: { runId, data: { sha: "abc123" } },
       }),
-      fetch(`${baseUrl}/api/tasks/${taskId}/fail`, {
+      fetch(`${baseUrl}/api/runs/${runId}/fail`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ data: { reason: "conflict" } }),
@@ -270,7 +268,7 @@ describe("the MCP client contract", () => {
 
     expect([mcp.isError === true, rest.status === 409].filter(Boolean)).toHaveLength(1);
     await until(
-      () => ["succeeded", "failed"].includes(board.get(taskId)?.status ?? ""),
+      () => ["succeeded", "failed"].includes(board.get(runId)?.status ?? ""),
       "terminal fold",
     );
     const lifecycle = [];
@@ -320,15 +318,15 @@ describe("the MCP protocol boundary", () => {
 
     const mismatch = await fetch(`${baseUrl}/mcp`, {
       method: "POST",
-      headers: modernHeaders("tools/call", "stelis_get_task"),
+      headers: modernHeaders("tools/call", "stelis_get_run"),
       body: JSON.stringify(body),
     });
     expect(mismatch.status).toBe(400);
     expect(await mismatch.json()).toMatchObject({ error: { code: -32020 } });
 
     const toolCall = modernRequest("tools/call", {
-      name: "stelis_get_task",
-      arguments: { taskId: "missing" },
+      name: "stelis_get_run",
+      arguments: { runId: "missing" },
     });
     const nameMismatch = await fetch(`${baseUrl}/mcp`, {
       method: "POST",
@@ -368,7 +366,7 @@ describe("the MCP protocol boundary", () => {
     const client = await connectClient();
     const invalid = await client.callTool({
       name: "stelis_success",
-      arguments: { taskId: "missing", data: [] },
+      arguments: { runId: "missing", data: [] },
     });
 
     expect(invalid.isError).toBe(true);
