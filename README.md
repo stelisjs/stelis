@@ -13,8 +13,6 @@ It records what happens in Postgres and uses that history to drive work and upda
   For example, `AddNote` requests a change; `NoteAdded` records it.
 - **Use workflows for multiple steps.** A workflow starts from a command, an
   event, or a schedule. Its steps can run shell commands or agent sessions.
-- **Give outside work a Task.** Each dispatch creates a Run. A script, agent,
-  or human claims it and reports success or failure.
 - **Build screens from events.** UIs replay events to calculate their current
   state, then receive live updates. This derived state is called a projection.
 
@@ -24,7 +22,7 @@ For example: click “Add note” → send a command → the handler records `No
 ## What runs
 
 - One Node process hosts the API, event delivery, handlers, and workflows.
-- Postgres stores the event history and task output.
+- Postgres stores the event history and run output.
 - The dashboard and your own UIs connect through HTTP and live event streams.
 - Optional bots run external agent sessions and use tools through MCP. Plugins add integrations such as Discord.
 
@@ -48,7 +46,7 @@ notes app at [localhost:1236](http://localhost:1236).
 ## Limitations
 
 - The API has no authentication and is intended for local use.
-- Events and task history survive restarts. In-flight workflows do not resume.
+- Events and run history survive restarts. In-flight workflows do not resume.
 - Event schema versioning and migration tooling are not built in.
 
 MIT license.

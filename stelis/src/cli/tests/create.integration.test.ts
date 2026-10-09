@@ -153,7 +153,7 @@ test(
     expect(tested.output).toContain("projection.test.ts");
 
     const projectStelis = join(project, "node_modules", ".bin", "stelis");
-    // The template's `noteOnTick` workflow claims the step and then runs `claude`;
+    // The template's `noteOnTick` workflow starts a step that runs `claude`;
     // the stub stands in for the binary, and the sleep keeps the run alive for
     // the whole smoke test.
     const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));
@@ -181,7 +181,7 @@ test(
 
     const api = `http://localhost:${apiPort}`;
     // A `Tick` starts the template's loop, the way the `notes` UI's button does:
-    // it spawns the workflow, which dispatches a step. The `tick` cron may add
+    // it spawns the workflow, which starts a step. The `tick` cron may add
     // its own, so everything below selects by task type.
     const ticked = await fetch(`${api}/api/events`, {
       method: "POST",
@@ -191,24 +191,22 @@ test(
     expect(ticked.status, await ticked.text()).toBe(200);
 
     const listed = await waitForOutput(
-      spawnProcess(projectStelis, ["tasks", "--server", api, "--type", WORKFLOW_STEP_TASK_TYPE], {
+      spawnProcess(projectStelis, ["runs", "--server", api, "--type", WORKFLOW_STEP_TASK_TYPE], {
         cwd: project,
       }),
       new RegExp(WORKFLOW_STEP_TASK_TYPE),
     );
     expect(listed[0]).toContain(WORKFLOW_STEP_TASK_TYPE);
 
-    // The workflow's step host claimed the task it dispatched: health the
-    // dashboard reads, and a claim origin naming the same task.
-    const claimed = await until("the step to claim its task", async () => {
+    // The workflow's step host started the run: health the dashboard reads.
+    const step = await until("the step to start", async () => {
       const { tasks } = (await (await get(`${api}/api/tasks`)).json()) as {
-        tasks: { taskId: string; taskType: string; status: string; claimedBy?: string }[];
+        tasks: { taskId: string; taskType: string; status: string }[];
       };
       return tasks.find(
         (task) => task.taskType === WORKFLOW_STEP_TASK_TYPE && task.status === "running",
       );
     });
-    expect(claimed.claimedBy).toBe(`step:${claimed.taskId}`);
 
     const { runs } = (await (await get(`${api}/api/runs`)).json()) as {
       runs: { taskId: string; taskType: string; status: string }[];
@@ -216,7 +214,7 @@ test(
     // Filtered: the snapshot also carries any `tick` cron runs that have fired.
     expect(runs.filter((run) => run.taskType === WORKFLOW_STEP_TASK_TYPE)).toEqual([
       expect.objectContaining({
-        taskId: claimed.taskId,
+        taskId: step.taskId,
         taskType: WORKFLOW_STEP_TASK_TYPE,
         status: "running",
       }),
@@ -230,7 +228,7 @@ test(
       [
         "success",
         "--task",
-        claimed.taskId,
+        step.taskId,
         "--data",
         JSON.stringify({ line: "tick noted" }),
         "--server",

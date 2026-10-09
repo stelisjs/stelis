@@ -3,7 +3,6 @@ import type { z } from "zod";
 import {
   CompletionValidationError,
   NotAChatSession,
-  PromptRenderError,
   TaskAlreadyTerminal,
   ToolInputError,
   UnknownBot,
@@ -81,16 +80,12 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_get_task",
     {
       description:
-        "Inspect one Stelis Run before acting. Returns its prompt, input, current state, and completion contracts.",
+        "Inspect one Stelis Run before acting. Returns its input, current state, and completion contracts.",
       inputSchema: getTaskInput,
       outputSchema: getTaskOutput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
-    ({ taskId }) =>
-      runTool(warn, () => {
-        const inspected = options.taskService.inspect(taskId);
-        return result({ ...inspected, prompt: inspected.prompt ?? null });
-      }),
+    ({ taskId }) => runTool(warn, () => result(options.taskService.inspect(taskId))),
   );
 
   server.registerTool(
@@ -330,9 +325,6 @@ function toolFailure(error: unknown): { code: string; message: string; details?:
       message: error.message,
       details: error.issues,
     };
-  }
-  if (error instanceof PromptRenderError) {
-    return { code: "prompt_render_failed", message: error.message };
   }
   if (isAbortError(error)) {
     return { code: "cancelled", message: "The tool call was cancelled." };

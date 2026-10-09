@@ -6,7 +6,6 @@ import { definePlugin, type StelisPlugin } from "../plugin.js";
 import { event } from "../../event-store/event.js";
 import { command } from "../../event-store/command.js";
 import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
-import { task } from "../../tasks/task.js";
 import { defineBot } from "../../bots/bot.js";
 import { testLog } from "../../testing/index.js";
 
@@ -48,7 +47,6 @@ describe("plugins", () => {
         throw new Error("Unexpected command");
       },
       fold: async (_, initial) => initial,
-      tasks: {},
       signal: new AbortController().signal,
     });
     expect(emitted).toEqual([{ type: "first.Happened", payload: { value: "hello" } }]);
@@ -61,11 +59,6 @@ describe("plugins", () => {
     const base = plugin();
     const Work = command("demo.Work", shape);
     const workflow = defineWorkflow({ name: "demo.work", trigger: Work, async handler() {} });
-    const worker = task({
-      input: shape,
-      onSuccess: base.events.Happened,
-      onFail: base.events.Happened,
-    });
     const bot = defineBot({
       id: "demo.bot",
       name: "Demo",
@@ -80,7 +73,6 @@ describe("plugins", () => {
     const spec: StelisPlugin = {
       ...base,
       commands: { ...base.commands, Work },
-      tasks: { "demo.worker": worker },
       workflows: [workflow, scheduled],
       bots: [bot],
       dynamicBotTemplates: [
@@ -115,7 +107,6 @@ describe("plugins", () => {
       mcpTools: [base.commands.Act],
     });
     const loaded = resolve([spec], { bots: [hostBot], port: 4321, emitFromUi: false });
-    expect(loaded.taskTypeOf(worker)).toBe("demo.worker");
     expect(loaded.config.workflows).toEqual([workflow, scheduled]);
     expect(loaded.config.bots).toEqual([hostBot, bot]);
     expect(loaded.config.dynamicBotTemplates[0].name).toBe("demo.template");
@@ -139,7 +130,7 @@ describe("plugins", () => {
     const ok = resolve([plugin()], {
       triggerTemplates: [
         template("act", "command", "demo.Act"),
-        template("failed", "event", "stelis.TaskFailed"),
+        template("failed", "event", "stelis.RunFailed"),
       ],
     });
     expect(ok.config.triggerTemplates.map((entry) => entry.name)).toEqual(["act", "failed"]);
@@ -276,16 +267,14 @@ describe("plugins", () => {
     expect(resolve([{ ...spec, handlers: [] }], { handlers: spec.handlers }).commands.size).toBe(1);
   });
 
-  test("rejects conflicting task keys, workflow names, and bot IDs", () => {
-    const spec = plugin();
-    const worker = task({
-      input: shape,
-      onSuccess: spec.events.Happened,
-      onFail: spec.events.Happened,
-    });
-    expect(() => resolve([{ ...spec, tasks: { worker } }], { tasks: { worker } })).toThrow(
-      /duplicates tasks entry/,
+  test("rejects a plugin still declaring the removed `tasks` key", () => {
+    expect(() => definePlugin({ ...plugin(), tasks: {} } as StelisPlugin)).toThrow(
+      /Plugin "demo" declares "tasks".*`execute` with a `result`/s,
     );
+  });
+
+  test("rejects conflicting workflow names and bot IDs", () => {
+    const spec = plugin();
     const flow = defineWorkflow({
       name: "flow",
       trigger: spec.events.Happened,

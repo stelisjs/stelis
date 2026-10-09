@@ -1,17 +1,16 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
+import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { buildEventRegistry, event } from "../../event-store/event.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { WorkflowRouter, type WorkflowInstance } from "../workflow-router.js";
 import { defineWorkflow } from "../workflow.js";
-import { bindTasks, buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
-import { stelisEvents } from "../../stelisEvents.js";
-import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
+import { RunStarted, stelisEvents } from "../../stelisEvents.js";
+import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import { TaskBoard, type TaskState } from "../task-board.js";
-import { task } from "../task.js";
 import { TaskService } from "../task-service.js";
 
 const connectionString =
@@ -19,43 +18,11 @@ const connectionString =
 
 const pool = new Pool({ connectionString });
 
-const Rebased = event("Rebased", z.object({ owner: z.string(), sha: z.string() }));
-const RebaseFailed = event("RebaseFailed", z.object({ owner: z.string(), reason: z.string() }));
 const Started = event("Started", z.object({}));
 
-const rebase = task({
-  input: z.object({ owner: z.string(), branch: z.string().optional() }),
-  onSuccess: Rebased,
-  onFail: RebaseFailed,
-  prompt: ({ taskId, input }) => `Rebase ${input.owner}. Finish task ${taskId}.`,
-});
+const registry = buildEventRegistry({ ...stelisEvents, Started });
 
-const groom = task({
-  input: z.object({ owner: z.string() }),
-  onSuccess: Rebased,
-  onFail: RebaseFailed,
-  prompt: ({ taskId, input }) => `Groom ${input.owner}, then finish ${taskId}.`,
-});
-
-// No prompt at all: a task whose type and input are the whole brief.
-const sweep = task({
-  input: z.object({ owner: z.string() }),
-  onSuccess: Rebased,
-  onFail: RebaseFailed,
-});
-
-// A prompt that throws: the project's bug, which a claim has to report as such.
-const brittle = task({
-  input: z.object({ owner: z.string() }),
-  onSuccess: Rebased,
-  onFail: RebaseFailed,
-  prompt: ({ input }) => (input as unknown as { missing: { deep: string } }).missing.deep,
-});
-
-const registry = buildEventRegistry({ ...stelisEvents, Rebased, RebaseFailed, Started });
-const taskRegistry = buildTaskRegistry({ rebase, groom, brittle, sweep });
-
-// A workflow that stays running: it exists so a task can carry the id of an
+// A workflow that stays running: it exists so a run can carry the id of an
 // instance that is still live, the case `orphaned: false` reports.
 const watched = defineWorkflow({
   name: "watched",
@@ -74,11 +41,8 @@ let workflowRouter: WorkflowRouter;
 let server: StelisServer;
 let base: string;
 let counter = 0;
-
-// Dispatch as a workflow handler would, so the dispatched task carries lineage.
-const tasks = bindTasks({ rebase, groom, brittle, sweep }, { origin: "test" });
-const tasksOfWorkflow = (workflowId: string) =>
-  bindTasks({ rebase }, { origin: "test", workflowId });
+// Each step's `result` schema, as the step host registers it while the run is open.
+let stepSchemas: Map<string, z.ZodObject>;
 
 beforeEach(async () => {
   schema = `test_tasks_${process.pid}_${counter++}`;
@@ -91,12 +55,15 @@ beforeEach(async () => {
   workflowRouter = new WorkflowRouter({
     log,
     workflows: [watched],
-    tasks: { rebase },
     executor: { run: () => Promise.reject(new Error("no steps here")) },
   });
   await workflowRouter.start();
-  installRuntime({ log, registry: taskRegistry });
-  taskService = new TaskService({ log, taskBoard, taskRegistry });
+  stepSchemas = new Map();
+  taskService = new TaskService({
+    log,
+    taskBoard,
+    successSchemaOf: (taskId) => stepSchemas.get(taskId),
+  });
   server = createStelisServer({
     log,
     events: registry,
@@ -108,7 +75,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await workflowRouter.stop();
-  uninstallRuntime();
   taskBoard.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
@@ -140,26 +106,25 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-// The board folds off the live tail, so a task exists on it a few ticks after the
-// append that dispatched it. Every request that names a task waits for that.
-const folded = (taskId: string) =>
-  until(() => taskBoard.get(taskId) !== undefined, `task ${taskId} to fold`);
-
-async function dispatched(
-  input: { owner: string; branch?: string },
-  workflowId?: string,
+// A step started the way the step host starts one, with a `result` schema
+// requiring a `sha`. The board folds off the live tail, so this waits for the
+// run to land on it.
+async function started(
+  options: { workflowId?: string; taskType?: string; input?: Record<string, unknown> } = {},
 ): Promise<string> {
-  const registryForDispatch = workflowId === undefined ? tasks : tasksOfWorkflow(workflowId);
-  const { taskId } = await registryForDispatch.rebase(input);
-  await folded(taskId);
+  const taskId = uuidv7();
+  const taskType = options.taskType ?? WORKFLOW_STEP_TASK_TYPE;
+  if (taskType === WORKFLOW_STEP_TASK_TYPE) stepSchemas.set(taskId, z.object({ sha: z.string() }));
+  await log.append(
+    RunStarted.create({
+      taskId,
+      taskType,
+      input: options.input ?? { workflow: "rebase", command: "git rebase main" },
+    }),
+    { origin: "test", taskId, workflowId: options.workflowId },
+  );
+  await until(() => taskBoard.get(taskId) !== undefined, `run ${taskId} to fold`);
   return taskId;
-}
-
-// Claims a task and returns its id, asserting the claim landed.
-async function claimed(body: unknown = {}): Promise<string> {
-  const res = await post("/api/tasks/claim", body);
-  expect(res.status).toBe(200);
-  return ((await res.json()) as { taskId: string }).taskId;
 }
 
 async function polling(
@@ -184,134 +149,15 @@ async function liveWorkflowId(): Promise<string> {
   throw new Error("no running workflow instance appeared");
 }
 
-test("the removed Ask endpoint returns 404 without dispatching a task", async () => {
-  const taskId = await dispatched({ owner: "acme" });
-  const before = taskService.list().length;
+test("the removed Ask endpoint returns 404", async () => {
+  const taskId = await started();
   const response = await post(`/api/tasks/${taskId}/ask`, { questions: { base: "Which base?" } });
   expect(response.status).toBe(404);
-  expect(taskService.list()).toHaveLength(before);
-});
-
-describe("POST /api/tasks/claim", () => {
-  test("gives one pending task to exactly one of two concurrent claims", async () => {
-    await dispatched({ owner: "acme" });
-
-    const [first, second] = await Promise.all([
-      post("/api/tasks/claim", {}),
-      post("/api/tasks/claim", {}),
-    ]);
-
-    expect([first.status, second.status].sort()).toEqual([200, 404]);
-    const loser = first.status === 404 ? first : second;
-    expect((await errorOf(loser)).code).toBe("no_pending_task");
-  });
-
-  test("reports no pending task when nothing matches the filters", async () => {
-    await dispatched({ owner: "acme" });
-
-    const res = await post("/api/tasks/claim", {
-      filters: { strict: { owner: "other" } },
-    });
-    expect(res.status).toBe(404);
-    expect((await errorOf(res)).code).toBe("no_pending_task");
-  });
-
-  test("skips a reserved task type unless the claim names it", async () => {
-    await dispatched({ owner: "acme" });
-    await claimed();
-    const stepId = "step";
-    await log.append(
-      stelisEvents.TaskDispatched.create({
-        taskId: stepId,
-        taskType: WORKFLOW_STEP_TASK_TYPE,
-        input: { workflow: "flow", command: "true" },
-      }),
-      { origin: "test" },
-    );
-    await folded(stepId);
-
-    const unfiltered = await post("/api/tasks/claim", {});
-    expect(unfiltered.status).toBe(404);
-
-    expect(await claimed({ type: WORKFLOW_STEP_TASK_TYPE })).toBe(stepId);
-  });
-
-  test("carries the prompt the task's definition writes", async () => {
-    const { taskId } = await tasks.groom({ owner: "acme" });
-    await folded(taskId);
-
-    const res = await post("/api/tasks/claim", { type: "groom" });
-
-    expect(res.status).toBe(200);
-    expect((await res.json()) as { prompt: string }).toMatchObject({
-      taskId,
-      prompt: `Groom acme, then finish ${taskId}.`,
-    });
-  });
-
-  test("runs the prompt over the claimed task's own input", async () => {
-    const taskId = await dispatched({ owner: "acme" });
-
-    const res = await post("/api/tasks/claim", {});
-    const { prompt } = (await res.json()) as { prompt: string };
-
-    expect(prompt).toBe(`Rebase acme. Finish task ${taskId}.`);
-  });
-
-  test("names the task type when its prompt throws, leaving the task pending", async () => {
-    const { taskId } = await tasks.brittle({ owner: "acme" });
-    await folded(taskId);
-
-    const res = await post("/api/tasks/claim", { type: "brittle" });
-
-    const error = await errorOf(res);
-    expect(error.code).toBe("prompt_render_failed");
-    expect(error.message).toContain('task type "brittle"');
-    expect(taskBoard.get(taskId)?.status).toBe("pending");
-  });
-});
-
-describe("GET /api/tasks/:id/prompt", () => {
-  test("matches what a claim of the same task would carry", async () => {
-    const { taskId } = await tasks.groom({ owner: "acme" });
-    await folded(taskId);
-
-    const shown = await fetch(`${base}/api/tasks/${taskId}/prompt`);
-    expect(shown.status).toBe(200);
-    const { prompt } = (await shown.json()) as { prompt: string };
-
-    const claim = await post("/api/tasks/claim", { taskId });
-    expect(((await claim.json()) as { prompt: string }).prompt).toBe(prompt);
-  });
-
-  test("is a 404 for a task the log has never seen", async () => {
-    const res = await fetch(`${base}/api/tasks/nope/prompt`);
-
-    expect(res.status).toBe(404);
-    expect((await errorOf(res)).code).toBe("unknown_task");
-  });
-
-  // `prompt` is optional on a definition, and nothing stands in for one it does
-  // not write: `null` is the answer, and a claim carries no prompt either.
-  test("is null for a task type that defines no prompt, which claims all the same", async () => {
-    const { taskId } = await tasks.sweep({ owner: "acme" });
-    await folded(taskId);
-
-    const shown = await fetch(`${base}/api/tasks/${taskId}/prompt`);
-    expect(shown.status).toBe(200);
-    expect(await shown.json()).toEqual({ prompt: null });
-
-    const claim = await post("/api/tasks/claim", { taskId });
-    expect(claim.status).toBe(200);
-    const claimed = (await claim.json()) as { taskId: string; prompt?: string };
-    expect(claimed.taskId).toBe(taskId);
-    expect(claimed.prompt).toBeUndefined();
-  });
 });
 
 describe("GET /api/tasks/:id/wait", () => {
   test("times out with 204 and picks up a later completion on the next poll", async () => {
-    const taskId = await dispatched({ owner: "acme" });
+    const taskId = await started();
 
     const timedOut = await fetch(`${base}/api/tasks/${taskId}/wait?timeoutMs=30`);
     expect(timedOut.status).toBe(204);
@@ -325,7 +171,7 @@ describe("GET /api/tasks/:id/wait", () => {
   });
 
   test("returns the outcome of an already-completed task without waiting", async () => {
-    const taskId = await dispatched({ owner: "acme" });
+    const taskId = await started();
     await post(`/api/tasks/${taskId}/fail`, { data: { reason: "no upstream" } });
 
     const res = await fetch(`${base}/api/tasks/${taskId}/wait?timeoutMs=10000`);
@@ -334,7 +180,7 @@ describe("GET /api/tasks/:id/wait", () => {
   });
 
   test("releases the waiter when the client disconnects", async () => {
-    const taskId = await dispatched({ owner: "acme" });
+    const taskId = await started();
 
     const controller = new AbortController();
     void fetch(`${base}/api/tasks/${taskId}/wait?timeoutMs=10000`, {
@@ -353,52 +199,24 @@ describe("GET /api/tasks/:id/wait", () => {
   });
 
   test("rejects an unparseable timeout rather than picking one", async () => {
-    const taskId = await dispatched({ owner: "acme" });
+    const taskId = await started();
     const res = await fetch(`${base}/api/tasks/${taskId}/wait?timeoutMs=soon`);
     expect(res.status).toBe(400);
     expect((await errorOf(res)).code).toBe("invalid_timeout");
   });
 });
 
-describe("GET /api/tasks/wait", () => {
-  const waitFor = (query: string) => fetch(`${base}/api/tasks/wait${query}`);
-  const taskOf = async (res: Response) => ((await res.json()) as { task: TaskState }).task;
-
-  test("returns a matching pending task without waiting", async () => {
-    await dispatched({ owner: "other" });
-    const taskId = await dispatched({ owner: "acme" });
-
-    const res = await waitFor("?owner=acme&strict=owner&timeoutMs=10000");
-    expect(res.status).toBe(200);
-    expect((await taskOf(res)).taskId).toBe(taskId);
-  });
-
-  test("resolves with a task dispatched while the poll is open", async () => {
-    const response = waitFor("?timeoutMs=10000");
-    const taskId = await dispatched({ owner: "acme" });
-
-    expect((await taskOf(await response)).taskId).toBe(taskId);
-  });
-
-  test("times out with 204 while the only task is already claimed", async () => {
-    const taskId = await dispatched({ owner: "acme" });
-    await claimed({ taskId });
-
-    expect((await waitFor("?timeoutMs=50")).status).toBe(204);
-  });
-});
-
 describe("completion endpoints", () => {
   test("rejects data that fails the outcome schema, then accepts the retry", async () => {
-    const taskId = await dispatched({ owner: "acme" });
+    const taskId = await started();
 
     const invalid = await post(`/api/tasks/${taskId}/success`, { data: {} });
     expect(invalid.status).toBe(400);
     const error = await errorOf(invalid);
     expect(error.code).toBe("invalid_completion_data");
     expect(error.details![0]!.path).toEqual(["sha"]);
-    // The rejection left the task open, which is what makes the retry possible.
-    expect(taskBoard.get(taskId)!.status).toBe("pending");
+    // The rejection left the run open, which is what makes the retry possible.
+    expect(taskBoard.get(taskId)!.status).toBe("running");
 
     const retried = await post(`/api/tasks/${taskId}/success`, { data: { sha: "abc123" } });
     expect(retried.status).toBe(200);
@@ -415,7 +233,7 @@ describe("completion endpoints", () => {
   });
 
   test("reports orphaned when the task's workflow instance is no longer live", async () => {
-    const taskId = await dispatched({ owner: "acme" }, "01900000-0000-7000-8000-000000000000");
+    const taskId = await started({ workflowId: "01900000-0000-7000-8000-000000000000" });
 
     const res = await post(`/api/tasks/${taskId}/success`, { data: { sha: "abc123" } });
     expect(res.status).toBe(200);
@@ -423,7 +241,7 @@ describe("completion endpoints", () => {
   });
 
   test("reports not orphaned when the instance is still running", async () => {
-    const taskId = await dispatched({ owner: "acme" }, await liveWorkflowId());
+    const taskId = await started({ workflowId: await liveWorkflowId() });
 
     const res = await post(`/api/tasks/${taskId}/fail`, { data: { reason: "no upstream" } });
     expect(res.status).toBe(200);
@@ -438,32 +256,23 @@ describe("GET /api/tasks", () => {
     return ((await res.json()) as { tasks: TaskState[] }).tasks;
   };
 
-  test("returns folded snapshots in dispatch order", async () => {
-    const first = await dispatched({ owner: "acme", branch: "main" });
-    const second = await dispatched({ owner: "other" });
-    await claimed({ taskId: first });
+  test("returns folded snapshots in start order", async () => {
+    const first = await started({ input: { workflow: "rebase", command: "true" } });
+    const second = await started();
+    await post(`/api/tasks/${first}/success`, { data: { sha: "abc123" } });
+    await until(() => taskBoard.get(first)!.status === "succeeded", "the completion to fold");
 
     const tasks = await list();
     expect(tasks.map((t) => t.taskId)).toEqual([first, second]);
-    expect(tasks[0]!.status).toBe("running");
-    expect(tasks[0]!.input).toEqual({ owner: "acme", branch: "main" });
-    expect(tasks[1]!.status).toBe("pending");
+    expect(tasks[0]!.status).toBe("succeeded");
+    expect(tasks[0]!.input).toEqual({ workflow: "rebase", command: "true" });
+    expect(tasks[1]!.status).toBe("running");
   });
 
-  test("matches leniently by default and strictly for the fields `strict` names", async () => {
-    const withBranch = await dispatched({ owner: "acme", branch: "main" });
-    const withoutBranch = await dispatched({ owner: "acme" });
-    await dispatched({ owner: "acme", branch: "other" });
+  test("filters by run type", async () => {
+    const step = await started();
+    await started({ taskType: BOT_SESSION_TASK_TYPE, input: { bot: "b", chatId: "c" } });
 
-    expect((await list("?branch=main")).map((t) => t.taskId)).toEqual([withBranch, withoutBranch]);
-    expect((await list("?branch=main&strict=branch")).map((t) => t.taskId)).toEqual([withBranch]);
-  });
-
-  test("filters by task type", async () => {
-    const taskId = await dispatched({ owner: "acme" });
-    const other = await tasks.groom({ owner: "other" });
-    await folded(other.taskId);
-
-    expect((await list("?type=rebase")).map((t) => t.taskId)).toEqual([taskId]);
+    expect((await list(`?type=${WORKFLOW_STEP_TASK_TYPE}`)).map((t) => t.taskId)).toEqual([step]);
   });
 });

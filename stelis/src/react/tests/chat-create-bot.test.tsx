@@ -159,7 +159,7 @@ function mockApi(names: string[] = []) {
               },
             },
           },
-          { name: "stelis.TaskFailed", schema: { type: "object" } },
+          { name: "stelis.RunFailed", schema: { type: "object" } },
         ],
         commands: [
           {
@@ -196,7 +196,7 @@ function mockApi(names: string[] = []) {
             name: "relay",
             title: "Relay failures",
             trigger: {
-              on: { kind: "event", type: "stelis.TaskFailed" },
+              on: { kind: "event", type: "stelis.RunFailed" },
               dispatch: { type: "AddRecipe", payload: { title: "Failed: {{payload.reason}}" } },
             },
           },

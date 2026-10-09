@@ -8,7 +8,7 @@ import { uuidv7 } from "uuidv7";
 import { EventLog } from "../../src/event-store/event-log.js";
 import { EventStore } from "../../src/event-store/event-store.js";
 import { buildEventRegistry } from "../../src/event-store/event.js";
-import { stelisEvents, TaskDispatched } from "../../src/stelisEvents.js";
+import { RunStarted, stelisEvents } from "../../src/stelisEvents.js";
 
 export const adminUrl =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
@@ -169,23 +169,45 @@ export async function runProcess(
 }
 
 /**
- * Appends a `TaskDispatched` straight to the log, the way a workflow's dispatch
- * would have before the process was last stopped: the task is pending, and only
- * the fold at boot can know it. Dispatch order is the FIFO order a claim selects
- * in, so seeds are appended in the order they are wanted.
+ * Appends a `RunStarted` straight to the log, the way a host records a run
+ * before spawning it: a run the last process left running, which the next
+ * boot's sweep fails.
  */
-export async function seedPendingTask(
+export async function seedRun(
   pool: Pool,
   taskType: string,
   input: Record<string, unknown>,
+  workflowId?: string,
 ): Promise<string> {
   const store = new EventStore(pool);
   await store.ensureSchema();
   const log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
   const taskId = uuidv7();
-  await log.append(TaskDispatched.create({ taskId, taskType, input }), {
+  await log.append(RunStarted.create({ taskId, taskType, input }), {
     origin: "test",
     taskId,
+    workflowId,
   });
   return taskId;
+}
+
+// Sends the cli-project's `Rebase` and resolves with the id of the step it
+// starts, once that step is running.
+export async function startRebase(port: number): Promise<string> {
+  const base = `http://localhost:${port}`;
+  const sent = await fetch(`${base}/api/commands`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "Rebase", payload: { repo: "web", branch: "feature-x" } }),
+  });
+  if (!sent.ok) throw new Error(`Rebase was refused: ${await sent.text()}`);
+  const deadline = Date.now() + BOOT_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const response = await fetch(`${base}/api/tasks`);
+    const { tasks } = (await response.json()) as { tasks: { taskId: string; status: string }[] };
+    const running = tasks.find((task) => task.status === "running");
+    if (running !== undefined) return running.taskId;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error("The Rebase step never started.");
 }

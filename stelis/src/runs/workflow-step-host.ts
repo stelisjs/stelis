@@ -1,39 +1,35 @@
-// Each `execute` call dispatches and claims a run before spawning its PTY.
+// Each `execute` call starts a run before spawning its PTY.
 // Without a `result` schema the exit code is the outcome; with one, the process
 // reports it, and exiting without reporting fails the step after a grace.
 
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
 import { isTerminal, type TaskState } from "../tasks/task-fold.js";
-import type { DispatchMetadata } from "../tasks/task.js";
 import type { TaskOutcome, WaitOptions, WaitResult } from "../tasks/task-service.js";
 import type { z } from "zod";
-import type { StepCommand, StepExecutor, StepRun, StepRunOptions } from "../tasks/workflow.js";
+import type {
+  Lineage,
+  StepCommand,
+  StepExecutor,
+  StepRun,
+  StepRunOptions,
+} from "../tasks/workflow.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { loadNodePty, PtyError, PtyTerminal } from "./pty-terminal.js";
 import { spawnEnv } from "./spawn-env.js";
 import type { ReopenRefusal, SessionHealth } from "./terminal.js";
 import { reason } from "../client/http.js";
 
-// The claim origin a step carries, so a dashboard can link the run to its
-// terminal and recorded log.
-export const STEP_ORIGIN_PREFIX = "step:";
-
-export function stepOrigin(taskId: string): string {
-  return `${STEP_ORIGIN_PREFIX}${taskId}`;
-}
-
 // The lifecycle facts a step leaves behind. The host does not append them
 // itself: what they mean on the log belongs to whoever composed it.
 export interface WorkflowStepLog {
-  dispatched(
+  started(
     step: {
       taskId: string;
       input: { workflow: string; command: string; cwd?: string; reopen?: string };
     },
-    lineage: DispatchMetadata,
+    lineage: Lineage,
   ): Promise<void>;
-  claimed(taskId: string, lineage: DispatchMetadata): Promise<void>;
   succeeded(taskId: string, data: Record<string, unknown>): Promise<void>;
   failed(taskId: string, data: Record<string, unknown>): Promise<void>;
 }
@@ -93,7 +89,7 @@ interface Run {
 }
 
 /**
- * Dispatches and supervises one PTY per workflow step. `run` rejects at its
+ * Starts and supervises one PTY per workflow step. `run` rejects at its
  * caller only when the step cannot be recorded at all; everything after that
  * resolves to an outcome.
  */
@@ -280,9 +276,8 @@ export class WorkflowStepHost implements StepExecutor {
   }
 
   /**
-   * A step still open on the board was left by whatever killed the last process.
-   * Failed rather than released: a release would leave it pending, and nothing
-   * ever claims a step but the host that dispatched it.
+   * A step still running on the board was left by whatever killed the last
+   * process, and nothing but the host that started it ever finishes it.
    *
    * Public because it needs no PTY, so it runs even for a project whose
    * workflows are gone from the config and whose steps nothing else would close.
@@ -290,9 +285,6 @@ export class WorkflowStepHost implements StepExecutor {
   async sweep(): Promise<void> {
     for (const task of this.#options.taskBoard.all()) {
       if (task.taskType !== WORKFLOW_STEP_TASK_TYPE || isTerminal(task.status)) continue;
-      if (task.status === "running" && !task.claimedBy?.startsWith(STEP_ORIGIN_PREFIX)) {
-        continue;
-      }
       try {
         await this.#options.stepLog.failed(task.taskId, {
           reason: "The step did not survive the last `stelis start`.",
@@ -315,7 +307,7 @@ export class WorkflowStepHost implements StepExecutor {
         : await this.#resolve(step.reopen, taskId, options.signal);
     this.#throwIfPreparationCancelled(taskId, options.signal);
 
-    await this.#options.stepLog.dispatched(
+    await this.#options.stepLog.started(
       {
         taskId,
         input: {
@@ -327,7 +319,7 @@ export class WorkflowStepHost implements StepExecutor {
       },
       step.lineage,
     );
-    options.onDispatched?.(taskId);
+    options.onStarted?.(taskId);
 
     const terminal = new PtyTerminal({ label: taskId, warn: this.#warn });
     const state: Run = {
@@ -347,15 +339,6 @@ export class WorkflowStepHost implements StepExecutor {
       terminal.subscribe((chunk) => recordOutput(taskId, chunk));
     }
 
-    try {
-      await this.#options.stepLog.claimed(taskId, step.lineage);
-    } catch (err) {
-      // The dispatch landed but the claim did not, so spawning would leave a
-      // process doing work nothing can record. The next boot's sweep fails it.
-      this.#finish(state, 1);
-      throw new Error(`Workflow step "${taskId}" could not be claimed: ${reason(err)}`);
-    }
-
     const onAbort = () => terminal.kill("SIGTERM");
     options.signal?.addEventListener("abort", onAbort, { once: true });
     try {
@@ -368,7 +351,6 @@ export class WorkflowStepHost implements StepExecutor {
             STELIS_URL: this.#stelisUrl,
             STELIS_TASK_ID: taskId,
             STELIS_CORRELATION_ID: step.lineage.correlationId,
-            STELIS_CLAIM_ORIGIN: stepOrigin(taskId),
           }),
         });
       } catch (err) {
@@ -523,5 +505,5 @@ function note(text: string): string {
 }
 
 function preparationCancelled(taskId: string): Error {
-  return new Error(`Workflow step "${taskId}" was cancelled before dispatch.`);
+  return new Error(`Workflow step "${taskId}" was cancelled before it started.`);
 }

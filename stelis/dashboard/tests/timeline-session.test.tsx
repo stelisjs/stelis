@@ -20,10 +20,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const dispatch: Envelope = {
-  id: "dispatch",
+const started: Envelope = {
+  id: "start",
   kind: "event",
-  type: "stelis.TaskDispatched",
+  type: "stelis.RunStarted",
   position: 1,
   timestamp: new Date(1000),
   correlationId: "corr",
@@ -36,9 +36,9 @@ const dispatch: Envelope = {
   },
 };
 const done: Envelope = {
-  ...dispatch,
+  ...started,
   id: "done",
-  type: "stelis.TaskSucceeded",
+  type: "stelis.RunSucceeded",
   position: 2,
   timestamp: new Date(2000),
   taskId: "run",
@@ -63,10 +63,10 @@ test("a session event can reattach its live terminal without restarting the proc
   vi.stubGlobal("fetch", fetcher);
   mounted = await mount(
     <StelisProvider url="http://test">
-      <Timeline state={foldDashboard(emptyDashboard, dispatch)} sessions={[session]} />
+      <Timeline state={foldDashboard(emptyDashboard, started)} sessions={[session]} />
     </StelisProvider>,
   );
-  await click(mounted.container.querySelector("#timeline-event-dispatch"));
+  await click(mounted.container.querySelector("#timeline-event-start"));
   expect(mounted.container.querySelector('[data-testid="terminal-run"]')).toBeNull();
   await click(button("Reattach session"));
   expect(
@@ -85,7 +85,7 @@ test("reattach uses current task status even while the timeline holds older rows
   let finish!: () => void;
   let resume!: () => void;
   function LiveTimeline() {
-    const [state, setState] = useState(foldDashboard(emptyDashboard, dispatch));
+    const [state, setState] = useState(foldDashboard(emptyDashboard, started));
     const [health, setHealth] = useState(session);
     finish = () => {
       setState((previous) => foldDashboard(previous, done));
@@ -127,7 +127,7 @@ test("a refused reopen reports the error and allows retry", async () => {
   mounted = await mount(
     <StelisProvider url="http://test">
       <Timeline
-        state={[dispatch, done].reduce(foldDashboard, emptyDashboard)}
+        state={[started, done].reduce(foldDashboard, emptyDashboard)}
         sessions={[{ ...session, status: "exited" }]}
       />
     </StelisProvider>,
@@ -147,7 +147,7 @@ test("a failed step with a recorded resume command offers reattachment after its
     vi.fn(async () => Response.json({ entries: [], hasMore: false, available: true })),
   );
   const failedDispatch: Envelope = {
-    ...dispatch,
+    ...started,
     payload: {
       taskId: "run",
       taskType: "stelis.workflow.step",
@@ -160,7 +160,7 @@ test("a failed step with a recorded resume command offers reattachment after its
   };
   const failed: Envelope = {
     ...done,
-    type: "stelis.TaskFailed",
+    type: "stelis.RunFailed",
     payload: { taskId: "run", data: { reason: "Claude reported failure" } },
   };
   mounted = await mount(
@@ -185,7 +185,7 @@ test.each([undefined, { ...session, status: "exited" as const, reopenable: false
     mounted = await mount(
       <StelisProvider url="http://test">
         <Timeline
-          state={[dispatch, done].reduce(foldDashboard, emptyDashboard)}
+          state={[started, done].reduce(foldDashboard, emptyDashboard)}
           sessions={health ? [health] : []}
         />
       </StelisProvider>,

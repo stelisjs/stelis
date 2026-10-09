@@ -1,10 +1,9 @@
 // Where a bot session lives: one PTY per session, one session at a time per chat,
 // streamed to the dashboard the way a workflow step is.
 //
-// Host-driven like a step: a received message dispatches and claims a
-// `stelis.bot.session` run, then spawns the bot's command. One session runs per
-// chat. A message arriving while one runs goes to it if it is waiting for one and
-// queues otherwise; when the session ends, by its own `done`, a stop, or exiting,
+// Host-driven like a step: a received message starts a `stelis.bot.session`
+// run, then spawns the bot's command. One session runs per chat. A message
+// arriving while one runs goes to it if it is waiting for one and queues otherwise; when the session ends, by its own `done`, a stop, or exiting,
 // the next session starts with every queued message. A session that said `done`
 // succeeds whatever its exit code; otherwise the exit code is the outcome.
 
@@ -12,7 +11,7 @@ import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
 import type { AttachmentStore } from "./attachment-store.js";
 import { isTerminal, type TaskState } from "../tasks/task-fold.js";
-import type { DispatchMetadata } from "../tasks/task.js";
+import type { Lineage } from "../tasks/workflow.js";
 import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
 import { loadNodePty, PtyError, PtyTerminal } from "../runs/pty-terminal.js";
 import { spawnEnv } from "../runs/spawn-env.js";
@@ -32,7 +31,7 @@ import { reason } from "../client/http.js";
 // The lifecycle facts a session leaves behind. The host does not append them
 // itself: what they mean on the log belongs to whoever composed it.
 export interface BotSessionLog {
-  dispatched(
+  started(
     session: {
       taskId: string;
       input: {
@@ -45,9 +44,8 @@ export interface BotSessionLog {
         botSessionGeneration?: number;
       };
     },
-    lineage: DispatchMetadata,
+    lineage: Lineage,
   ): Promise<void>;
-  claimed(taskId: string, lineage: DispatchMetadata): Promise<void>;
   succeeded(taskId: string, data: Record<string, unknown>): Promise<void>;
   failed(taskId: string, data: Record<string, unknown>): Promise<void>;
 }
@@ -195,14 +193,12 @@ export class BotSessionHost {
   }
 
   /**
-   * A session still open on the board was left by whatever killed the last
-   * process. Failed rather than released: nothing ever claims a session but the
-   * host that dispatched it, and its message is not re-run.
+   * A session still running on the board was left by whatever killed the last
+   * process. Failed, and its message is not re-run.
    */
   async sweep(): Promise<void> {
     for (const task of this.#options.taskBoard.all()) {
       if (task.taskType !== BOT_SESSION_TASK_TYPE || isTerminal(task.status)) continue;
-      if (task.status === "running" && !task.claimedBy?.startsWith(botOrigin(""))) continue;
       try {
         await this.#options.sessionLog.failed(task.taskId, {
           reason: "The session did not survive the last `stelis start`.",
@@ -616,12 +612,12 @@ export class BotSessionHost {
       return;
     }
 
-    const lineage: DispatchMetadata = {
+    const lineage: Lineage = {
       origin: botOrigin(bot.id),
       correlationId: chatId,
       causationId: this.#options.chats.eventIdOf(message.messageId),
     };
-    await this.#options.sessionLog.dispatched(
+    await this.#options.sessionLog.started(
       {
         taskId,
         input: {
@@ -650,13 +646,6 @@ export class BotSessionHost {
       this.#finish(session, 1);
       await this.#report(session, 1, preparationFailure);
       return;
-    }
-
-    try {
-      await this.#options.sessionLog.claimed(taskId, lineage);
-    } catch (err) {
-      this.#finish(session, 1);
-      throw new Error(`Bot session "${taskId}" could not be claimed: ${reason(err)}`);
     }
 
     if (session.end !== undefined) {

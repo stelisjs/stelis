@@ -13,7 +13,7 @@ export interface TimelineEntry {
   correlationId?: string;
   failure: boolean;
   completedAt?: Date;
-  source?: { label: string; runId?: string };
+  source?: { label: string };
   workflowName?: string;
   triggerId?: string;
   trigger?: Envelope;
@@ -23,21 +23,20 @@ export interface TimelineEntry {
 
 // Output has no severity. Only recorded failure facts flag a row.
 export const FAILURE_EVENTS = new Set([
-  "stelis.TaskFailed",
-  "stelis.TaskCompletionRejected",
+  "stelis.RunFailed",
+  "stelis.RunCompletionRejected",
   "stelis.CommandRejected",
   "stelis.WorkflowStepFailed",
 ]);
 const LIFECYCLE = new Set([
-  "stelis.TaskDispatched",
-  "stelis.TaskClaimed",
-  "stelis.TaskSucceeded",
-  "stelis.TaskFailed",
-  "stelis.TaskCompletionRejected",
+  "stelis.RunStarted",
+  "stelis.RunSucceeded",
+  "stelis.RunFailed",
+  "stelis.RunCompletionRejected",
 ]);
 
 export function eventTaskId(event: Envelope): string | undefined {
-  // A dispatch can be emitted by a parent task. Its payload identifies the new run.
+  // A run can be started under another run's lineage. Its payload identifies the new run.
   const payload = event.payload as { taskId?: unknown } | null;
   if (LIFECYCLE.has(event.type) && typeof payload?.taskId === "string") {
     return payload.taskId;
@@ -65,7 +64,7 @@ export function timelineEntries(state: DashboardState): TimelineEntry[] {
         task?.taskType === WORKFLOW_STEP_TASK_TYPE && typeof task.input.command === "string"
           ? task.input.command
           : (task?.taskType ?? taskId),
-      timestamp: task?.dispatchedAt ?? timestamp,
+      timestamp: task?.startedAt ?? timestamp,
       lastAt: timestamp,
       correlationId: task?.correlationId,
       failure: task?.status === "failed",
@@ -75,7 +74,7 @@ export function timelineEntries(state: DashboardState): TimelineEntry[] {
     rows.push(row);
     return row;
   };
-  for (const task of state.tasks.values()) run(task.taskId, task.dispatchedAt);
+  for (const task of state.tasks.values()) run(task.taskId, task.startedAt);
   for (const event of state.events) {
     const taskId = eventTaskId(event);
     if (taskId !== undefined && event.kind !== "command") {
@@ -101,25 +100,24 @@ export function timelineEntries(state: DashboardState): TimelineEntry[] {
   }
   for (const row of rows) {
     row.events.sort((a, b) => a.position - b.position);
-    const dispatch =
+    const start =
       row.kind === "task"
-        ? row.events.find((event) => event.type === "stelis.TaskDispatched")
+        ? row.events.find((event) => event.type === "stelis.RunStarted")
         : undefined;
-    const origin = (dispatch ?? row.event)?.origin;
-    row.source = timelineSource(state, runs, origin);
+    row.source = timelineSource((start ?? row.event)?.origin);
     row.workflowName =
       row.task?.taskType === WORKFLOW_STEP_TASK_TYPE && typeof row.task.input.workflow === "string"
         ? row.task.input.workflow
-        : dispatch?.origin.startsWith("workflow:")
-          ? dispatch.origin.slice("workflow:".length)
+        : start?.origin.startsWith("workflow:")
+          ? start.origin.slice("workflow:".length)
           : undefined;
-    row.triggerId = (dispatch ?? row.event)?.causationId;
+    row.triggerId = (start ?? row.event)?.causationId;
     row.trigger = row.triggerId ? byId.get(row.triggerId) : undefined;
     const terminalType =
       row.task?.status === "succeeded"
-        ? "stelis.TaskSucceeded"
+        ? "stelis.RunSucceeded"
         : row.task?.status === "failed"
-          ? "stelis.TaskFailed"
+          ? "stelis.RunFailed"
           : undefined;
     row.completedAt = terminalType
       ? row.events.find((event) => event.type === terminalType)?.timestamp
@@ -133,29 +131,13 @@ export function timelineEntries(state: DashboardState): TimelineEntry[] {
   );
 }
 
-// Internal writers are not useful source labels. Hosted writers identify the
-// actual run so their events can lead directly to its command and log.
-function timelineSource(
-  state: DashboardState,
-  runs: ReadonlyMap<string, TimelineEntry>,
-  origin?: string,
-): TimelineEntry["source"] {
+// Internal writers are not useful source labels.
+function timelineSource(origin?: string): TimelineEntry["source"] {
   if (!origin || origin === "server") return undefined;
   if (origin.startsWith("workflow:"))
     return { label: `Workflow ${origin.slice("workflow:".length)}` };
   if (origin.startsWith("bot:")) return { label: `Bot ${origin.slice("bot:".length)}` };
   if (origin.startsWith("trigger:")) return { label: `Trigger ${origin.slice("trigger:".length)}` };
-  const hosted = origin.startsWith("step:");
-  if (hosted) {
-    const runId = origin.slice(origin.indexOf(":") + 1);
-    const task = state.tasks.get(runId);
-    const name = task?.taskType === WORKFLOW_STEP_TASK_TYPE ? task.input.command : task?.taskType;
-    const label = typeof name === "string" && name.length > 0 ? `Run "${name}"` : `Run ${runId}`;
-    return {
-      label,
-      runId: task || runs.has(runId) ? runId : undefined,
-    };
-  }
   return { label: `Source ${origin}` };
 }
 
@@ -169,23 +151,12 @@ export function entryOutcome(entry: TimelineEntry): string {
   if (entry.kind === "command") return "sent";
   if (entry.kind === "event") return "recorded";
   const status = entry.task?.status;
-  return status === "pending"
-    ? "is waiting to start"
-    : status === "running"
-      ? "is running"
-      : (status ?? "has no recorded status");
+  return status === "running" ? "is running" : (status ?? "has no recorded status");
 }
 
 // Keep the subject attached to its outcome wherever a row is shown.
 export function entrySummary(entry: TimelineEntry): string {
-  const subject =
-    entry.kind === "command"
-      ? "Command"
-      : entry.kind === "event"
-        ? "Event"
-        : entry.taskType === WORKFLOW_STEP_TASK_TYPE
-          ? "Run"
-          : "Task";
+  const subject = entry.kind === "command" ? "Command" : entry.kind === "event" ? "Event" : "Run";
   return `${subject} "${entry.title}" ${entryOutcome(entry)}`;
 }
 
@@ -195,7 +166,7 @@ export function cappedTitle(title: string): string {
 }
 
 export function entryKind(entry: TimelineEntry): string {
-  return entry.kind === "task" ? "Task run" : entry.kind === "command" ? "Command" : "Event";
+  return entry.kind === "task" ? "Run" : entry.kind === "command" ? "Command" : "Event";
 }
 
 export function compareIds(a: string, b: string): number {

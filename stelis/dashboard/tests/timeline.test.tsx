@@ -33,9 +33,9 @@ test("the TanStack table shows newest first and drawer links do not change its r
     base,
     {
       ...base,
-      id: "dispatch",
+      id: "start",
       kind: "event" as const,
-      type: "stelis.TaskDispatched",
+      type: "stelis.RunStarted",
       position: 2,
       timestamp: new Date(2000),
       payload: { taskId: "run", taskType: "rebase", input: {} },
@@ -62,7 +62,7 @@ test("the TanStack table shows newest first and drawer links do not change its r
   const before = rows();
   expect(before).toEqual([
     "timeline-event-unrelated",
-    "timeline-event-dispatch",
+    "timeline-event-start",
     "timeline-task-run",
     "timeline-event-command",
   ]);
@@ -81,16 +81,16 @@ test("the TanStack table shows newest first and drawer links do not change its r
   expect(payload.querySelector(".json-number")?.textContent).toBe("2");
   expect(payload.querySelector(".json-boolean")?.textContent).toBe("false");
   await click(drawer.querySelector(".timeline-related-links summary"));
-  await click(drawer.querySelector('a[href="#timeline-event-dispatch"]'));
+  await click(drawer.querySelector('a[href="#timeline-event-start"]'));
   expect(
-    node.querySelector("#timeline-event-dispatch")?.classList.contains("timeline-highlighted"),
+    node.querySelector("#timeline-event-start")?.classList.contains("timeline-highlighted"),
   ).toBe(true);
   expect(drawer.querySelector("#timeline-drawer-title")?.textContent).toContain(
-    "stelis.TaskDispatched",
+    "stelis.RunStarted",
   );
   expect(rows()).toEqual(before);
   await click(drawer.querySelector(".timeline-recorded-data summary"));
-  expect(node.querySelectorAll('[data-testid="timeline-envelope-dispatch"]')).toHaveLength(1);
+  expect(node.querySelectorAll('[data-testid="timeline-envelope-start"]')).toHaveLength(1);
 
   await click(node.querySelector(".timeline-navigation button"));
   expect(node.querySelector(".timeline-navigation")).toBeNull();
@@ -99,9 +99,7 @@ test("the TanStack table shows newest first and drawer links do not change its r
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
   expect(node.querySelector('[role="dialog"]')).toBeNull();
-  expect(document.activeElement).toBe(
-    node.querySelector("#timeline-event-dispatch .timeline-open"),
-  );
+  expect(document.activeElement).toBe(node.querySelector("#timeline-event-start .timeline-open"));
 });
 
 test("a compact run row names the command while its drawer organizes context and output", async () => {
@@ -126,9 +124,9 @@ test("a compact run row names the command while its drawer organizes context and
     trigger,
     {
       ...trigger,
-      id: "dispatch",
+      id: "start",
       kind: "event" as const,
-      type: "stelis.TaskDispatched",
+      type: "stelis.RunStarted",
       position: 2,
       causationId: "trigger",
       origin: "workflow:summarizeNotes",
@@ -143,7 +141,7 @@ test("a compact run row names the command while its drawer organizes context and
       ...trigger,
       id: "done",
       kind: "event" as const,
-      type: "stelis.TaskSucceeded",
+      type: "stelis.RunSucceeded",
       position: 3,
       timestamp: new Date(2000),
       taskId: "run",
@@ -156,7 +154,7 @@ test("a compact run row names the command while its drawer organizes context and
     </StelisProvider>,
   );
   const row = mounted.container.querySelector('[data-testid="timeline-task-run"]')!;
-  expect(row.querySelectorAll("td")[1].textContent).toBe("Task run");
+  expect(row.querySelectorAll("td")[1].textContent).toBe("Run");
   expect(row.querySelector(".timeline-open")?.getAttribute("aria-label")).toBe(
     `Run "${command}" succeeded`,
   );

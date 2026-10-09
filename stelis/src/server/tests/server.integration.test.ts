@@ -7,10 +7,10 @@ import { EventStore } from "../../event-store/event-store.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { WorkflowRouter, type WorkflowInstance } from "../../tasks/workflow-router.js";
 import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
-import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskLogStore } from "../../logs/task-log-store.js";
 import { createStelisServer, type StelisServer } from "../server.js";
-import { stelisEvents, TaskClaimed, TaskDispatched, TaskSucceeded } from "../../stelisEvents.js";
+import { RunStarted, RunSucceeded, stelisEvents } from "../../stelisEvents.js";
+import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { SSE_CAUGHT_UP } from "../../client/sse.js";
@@ -103,8 +103,7 @@ beforeEach(async () => {
     events: registry,
     commands,
     workflowRouter,
-    taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
-    taskTypes: ["rebase", "groom"],
+    taskService: new TaskService({ log, taskBoard }),
     heartbeatMs: 20,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
@@ -344,11 +343,11 @@ describe("POST /api/events", () => {
   });
 
   test("rejects a system event even though it is registered", async () => {
-    expect(registry.has("stelis.TaskSucceeded")).toBe(true);
+    expect(registry.has("stelis.RunSucceeded")).toBe(true);
 
     const res = await post({
-      type: "stelis.TaskSucceeded",
-      payload: { taskId: "t1", taskType: "rebase", data: {} },
+      type: "stelis.RunSucceeded",
+      payload: { taskId: "t1", data: {} },
     });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { code: string } };
@@ -454,7 +453,7 @@ describe("POST /api/events", () => {
     test("a system event anywhere in it refuses the whole batch", async () => {
       const res = await post([
         { type: "Counted", payload: { n: 1 } },
-        { type: "stelis.TaskSucceeded", payload: { taskId: "t1", taskType: "rebase", data: {} } },
+        { type: "stelis.RunSucceeded", payload: { taskId: "t1", data: {} } },
       ]);
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: { code: string } };
@@ -822,11 +821,15 @@ describe("GET /api/tasks/:id", () => {
     });
   }
 
-  test("serves the fold for a pending task, with its workflow and correlation", async () => {
+  test("serves the fold for a running run, with its workflow and correlation", async () => {
     await log.append(
-      TaskDispatched.create({ taskId: "t-1", taskType: "rebase", input: { repo: "o/r" } }),
+      RunStarted.create({
+        taskId: "t-1",
+        taskType: WORKFLOW_STEP_TASK_TYPE,
+        input: { workflow: "flow", command: "true" },
+      }),
       {
-        origin: "workflow:flow:w-1",
+        origin: "workflow:flow",
         taskId: "t-1",
         correlationId: "corr-1",
         workflowId: "w-1",
@@ -840,28 +843,25 @@ describe("GET /api/tasks/:id", () => {
     expect(res.status).toBe(200);
     expect(task).toMatchObject({
       taskId: "t-1",
-      taskType: "rebase",
-      status: "pending",
-      input: { repo: "o/r" },
+      taskType: WORKFLOW_STEP_TASK_TYPE,
+      status: "running",
+      input: { workflow: "flow", command: "true" },
       workflowId: "w-1",
       correlationId: "corr-1",
     });
-    expect(typeof task.dispatchedAt).toBe("string");
-    expect(task.claimedBy).toBeUndefined();
+    expect(typeof task.startedAt).toBe("string");
   });
 
-  test("shows the claim origin and, once finished, the outcome payload", async () => {
-    await log.append(TaskDispatched.create({ taskId: "t-2", taskType: "groom", input: {} }), {
-      origin: "server",
-      taskId: "t-2",
-      correlationId: "corr-2",
-    });
-    await log.append(TaskClaimed.create({ taskId: "t-2" }), {
-      origin: "session:t-2",
-      taskId: "t-2",
-      correlationId: "corr-2",
-    });
-    await log.append(TaskSucceeded.create({ taskId: "t-2", data: { branch: "feature/x" } }), {
+  test("shows the outcome payload once the run finishes", async () => {
+    await log.append(
+      RunStarted.create({
+        taskId: "t-2",
+        taskType: WORKFLOW_STEP_TASK_TYPE,
+        input: { workflow: "flow", command: "true" },
+      }),
+      { origin: "workflow:flow", taskId: "t-2", correlationId: "corr-2" },
+    );
+    await log.append(RunSucceeded.create({ taskId: "t-2", data: { branch: "feature/x" } }), {
       origin: "server",
       taskId: "t-2",
       correlationId: "corr-2",
@@ -871,17 +871,42 @@ describe("GET /api/tasks/:id", () => {
     const res = await fetch(`${base}/api/tasks/t-2`);
     const { task } = (await res.json()) as { task: Record<string, unknown> };
 
-    expect(task).toMatchObject({
-      status: "succeeded",
-      claimedBy: "session:t-2",
-      data: { branch: "feature/x" },
-    });
+    expect(task).toMatchObject({ status: "succeeded", data: { branch: "feature/x" } });
   });
 
   test("answers 404 for a task the log has never seen", async () => {
     const res = await fetch(`${base}/api/tasks/no-such-task`);
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("unknown_task");
+  });
+});
+
+describe("GET /api/tasks", () => {
+  test("lists every run in start order, narrowed by ?type=", async () => {
+    await log.append(
+      RunStarted.create({
+        taskId: "step",
+        taskType: WORKFLOW_STEP_TASK_TYPE,
+        input: { workflow: "flow", command: "true" },
+      }),
+      { origin: "workflow:flow", taskId: "step" },
+    );
+    await log.append(
+      RunStarted.create({
+        taskId: "session",
+        taskType: BOT_SESSION_TASK_TYPE,
+        input: { bot: "helper", chatId: "c-1", command: "true" },
+      }),
+      { origin: "bot:helper", taskId: "session" },
+    );
+    await vi.waitFor(() => expect(taskBoard.get("session")).toBeDefined());
+
+    const ids = async (query: string) =>
+      (
+        (await (await fetch(`${base}/api/tasks${query}`)).json()) as { tasks: { taskId: string }[] }
+      ).tasks.map((task) => task.taskId);
+    expect(await ids("")).toEqual(["step", "session"]);
+    expect(await ids(`?type=${BOT_SESSION_TASK_TYPE}`)).toEqual(["session"]);
   });
 });
 
@@ -898,7 +923,7 @@ describe("GET /api/tasks/:id/logs", () => {
     logged = createStelisServer({
       log,
       events: registry,
-      taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
+      taskService: new TaskService({ log, taskBoard }),
       taskLogs,
     });
     loggedBase = `http://127.0.0.1:${await logged.listen(0)}`;
@@ -1116,14 +1141,6 @@ describe("SSE lifecycle", () => {
   });
 });
 
-describe("GET /api/task-types", () => {
-  test("lists the declared task types in declaration order", async () => {
-    const res = await fetch(`${base}/api/task-types`);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ taskTypes: ["rebase", "groom"] });
-  });
-});
-
 describe("GET /api/workflows", () => {
   test("reflects an instance spawned by an emitted trigger", async () => {
     await post({ type: "Started", payload: {} });
@@ -1177,7 +1194,7 @@ describe("emitFromUi: false", () => {
     closed = createStelisServer({
       log,
       events: registry,
-      taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
+      taskService: new TaskService({ log, taskBoard }),
       emitFromUi: false,
     });
     url = `http://127.0.0.1:${await closed.listen(0)}`;

@@ -30,8 +30,7 @@ const message = (content: string, at = new Date().toISOString()): ChatMessage =>
 
 async function start(bot: BotDef, history: ChatMessage[] = [], tasks: TaskState[] = []) {
   const sessionLog = {
-    dispatched: vi.fn<BotSessionLog["dispatched"]>(async () => {}),
-    claimed: vi.fn(async () => {}),
+    started: vi.fn<BotSessionLog["started"]>(async () => {}),
     succeeded: vi.fn(async () => {}),
     failed: vi.fn(async () => {}),
   };
@@ -251,7 +250,7 @@ describe("bot session preparation", () => {
         exitCode: 1,
         reason: "The session could not be prepared: preparation failed",
       });
-      expect(sessionLog.dispatched).toHaveBeenCalledTimes(2);
+      expect(sessionLog.started).toHaveBeenCalledTimes(2);
       expect(PtyTerminal.prototype.spawn).toHaveBeenCalledTimes(1);
     },
   );
@@ -290,7 +289,7 @@ describe("bot session reopen window", () => {
     await idle(host);
     receive(at("second", gap));
     await idle(host);
-    const [first, second] = sessionLog.dispatched.mock.calls.map(([run]) => run);
+    const [first, second] = sessionLog.started.mock.calls.map(([run]) => run);
     expect(second!.input.reopen).toBe(reopen ? true : undefined);
     expect(second!.input.command).toBe(
       reopen ? `resume ${first!.taskId}` : `new ${second!.taskId}`,
@@ -307,7 +306,7 @@ describe("bot session reopen window", () => {
       receive(at(id, offset));
       await idle(host);
     }
-    const runs = sessionLog.dispatched.mock.calls.map(([run]) => run);
+    const runs = sessionLog.started.mock.calls.map(([run]) => run);
     expect(runs.map((run) => run.input.reopen)).toEqual([undefined, undefined, true]);
     expect(runs[2]!.input.command).toBe(`resume ${runs[1]!.taskId}`);
   });
@@ -320,7 +319,7 @@ describe("bot session reopen window", () => {
     history.push({ ...at("reply", 300_000), from: "bot" });
     receive(at("follow-up", 300_001));
     await idle(host);
-    expect(sessionLog.dispatched.mock.calls[1]![0].input.reopen).toBe(true);
+    expect(sessionLog.started.mock.calls[1]![0].input.reopen).toBe(true);
   });
 
   test("uses the first queued arrival even when the process finishes after the window", async () => {
@@ -339,7 +338,7 @@ describe("bot session reopen window", () => {
     vi.spyOn(Date, "now").mockReturnValue(base + 900_000);
     finish(0);
     await vi.waitFor(() => expect(sessionLog.succeeded).toHaveBeenCalledTimes(2));
-    expect(sessionLog.dispatched.mock.calls[1]![0].input.reopen).toBe(true);
+    expect(sessionLog.started.mock.calls[1]![0].input.reopen).toBe(true);
   });
 
   test.each([undefined, { withinMs: 0, command: "resume" }])(
@@ -352,7 +351,7 @@ describe("bot session reopen window", () => {
       await idle(host);
       receive(at("second", 0));
       await idle(host);
-      expect(sessionLog.dispatched.mock.calls.map(([run]) => run.input.command)).toEqual([
+      expect(sessionLog.started.mock.calls.map(([run]) => run.input.command)).toEqual([
         "new",
         "new",
       ]);
@@ -370,7 +369,7 @@ describe("bot session reopen window", () => {
       receive(at(id, offset));
       await idle(host);
     }
-    expect(sessionLog.dispatched.mock.calls.map(([run]) => run.input.reopen)).toEqual([
+    expect(sessionLog.started.mock.calls.map(([run]) => run.input.reopen)).toEqual([
       undefined,
       undefined,
       undefined,
@@ -389,13 +388,13 @@ describe("bot session reopen window", () => {
         status: task.status as TaskState["status"],
         taskType: BOT_SESSION_TASK_TYPE,
         correlationId: "chat",
-        dispatchedAt: new Date(base),
-        dispatchPosition: index,
+        startedAt: new Date(base),
+        startedPosition: index,
       }));
       const { host, receive, sessionLog } = await start(bot, [at("previous", 0)], tasks);
       receive(at("next", 1));
       await idle(host);
-      const run = sessionLog.dispatched.mock.calls[0]![0];
+      const run = sessionLog.started.mock.calls[0]![0];
       expect(run.input.command).toBe(status === "succeeded" ? "resume new" : `new ${run.taskId}`);
     },
   );
@@ -408,11 +407,11 @@ describe("reopening a finished session's terminal", () => {
     status,
     input: { bot: "helper", chatId: "chat", ...input },
     correlationId: "chat",
-    dispatchedAt: new Date(),
-    dispatchPosition: 0,
+    startedAt: new Date(),
+    startedPosition: 0,
   });
 
-  test("records the command at dispatch and spawns it once the run is finished", async () => {
+  test("records the command at start and spawns it once the run is finished", async () => {
     const bot = defineBot({
       id: "helper",
       name: "helper",
@@ -423,7 +422,7 @@ describe("reopening a finished session's terminal", () => {
     const { host, receive, sessionLog } = await start(bot, [], tasks);
     receive(message("first"));
     await idle(host);
-    const { taskId, input } = sessionLog.dispatched.mock.calls[0]![0];
+    const { taskId, input } = sessionLog.started.mock.calls[0]![0];
     expect(input.reopenTerminal).toBe(`attach ${taskId} {}`);
     expect(host.snapshot()).toEqual([expect.objectContaining({ taskId, reopenable: true })]);
 

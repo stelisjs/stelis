@@ -3,9 +3,9 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
-  TaskDispatched,
-  TaskFailed,
-  TaskSucceeded,
+  RunStarted,
+  RunFailed,
+  RunSucceeded,
   WorkflowFailed,
   WorkflowSucceeded,
   type Envelope,
@@ -73,13 +73,13 @@ export function chat(state: ChatState, e: Envelope): ChatState {
     });
   }
   if (
-    TaskDispatched.is(e) &&
+    RunStarted.is(e) &&
     e.payload.taskType === BOT_SESSION_TASK_TYPE &&
     e.correlationId === state.chatId
   ) {
     return { ...state, sessions: [...state.sessions, { taskId: e.payload.taskId, running: true }] };
   }
-  if (TaskSucceeded.is(e) || TaskFailed.is(e)) {
+  if (RunSucceeded.is(e) || RunFailed.is(e)) {
     const { taskId } = e.payload;
     if (!state.sessions.some((session) => session.taskId === taskId)) return state;
     return {

@@ -1,5 +1,5 @@
 // Every event and command Stelis defines itself, under the reserved `stelis.*`
-// namespace: the task lifecycle transitions, each Stelis task's outcome events,
+// namespace: the run lifecycle transitions, each run type's outcome events,
 // and the built-in commands. Adding one means declaring it here and folding it
 // into `stelisEvents` or `stelisCommands`, so an append can resolve its type.
 // Nothing outside this file changes.
@@ -10,13 +10,14 @@ import { EVENT_KINDS, systemEvent } from "./event-store/event.js";
 import { systemCommand } from "./event-store/command.js";
 import { BOT_AVATAR_IDS } from "./bots/bot-avatars.js";
 
-// A task's arbitrary, already-validated input object.
+// A run's arbitrary, already-validated input object.
 const inputObject = z.record(z.string(), z.unknown());
 
 export const Started = systemEvent("stelis.Started", z.object({}));
 
-export const TaskDispatched = systemEvent(
-  "stelis.TaskDispatched",
+// Appended once by the host that runs it, before its process spawns.
+export const RunStarted = systemEvent(
+  "stelis.RunStarted",
   z.object({
     taskId: z.string(),
     taskType: z.string(),
@@ -24,42 +25,38 @@ export const TaskDispatched = systemEvent(
   }),
 );
 
-export const TaskClaimed = systemEvent("stelis.TaskClaimed", z.object({ taskId: z.string() }));
-
-export const TaskSucceeded = systemEvent(
-  "stelis.TaskSucceeded",
+export const RunSucceeded = systemEvent(
+  "stelis.RunSucceeded",
   z.object({ taskId: z.string(), data: inputObject }),
 );
 
-export const TaskFailed = systemEvent(
-  "stelis.TaskFailed",
+export const RunFailed = systemEvent(
+  "stelis.RunFailed",
   z.object({ taskId: z.string(), data: inputObject }),
 );
 
 // Diagnostic, not a state transition: recorded when a completion's data fails
 // its outcome schema so the rejection is visible on the bus. The board folds it
-// through as a no-op, leaving the task's state untouched.
-export const TaskCompletionRejected = systemEvent(
-  "stelis.TaskCompletionRejected",
+// through as a no-op, leaving the run's state untouched.
+export const RunCompletionRejected = systemEvent(
+  "stelis.RunCompletionRejected",
   z.object({ taskId: z.string(), issues: z.array(z.unknown()) }),
 );
 
-// Every lifecycle event, keyed. The task board is a fold over these, so it
+// Every lifecycle event, keyed. The run board is a fold over these, so it
 // survives restarts. `workflowId`/correlation live in the envelope, not the
 // payload.
-export const taskLifecycleEvents = {
-  TaskDispatched,
-  TaskClaimed,
-  TaskSucceeded,
-  TaskFailed,
-  TaskCompletionRejected,
+export const runLifecycleEvents = {
+  RunStarted,
+  RunSucceeded,
+  RunFailed,
+  RunCompletionRejected,
 } as const;
 
-// The names of the lifecycle events, and nothing else: exactly what the task
-// board folds, and the `types` filter for a board rebuild. A system task's
-// outcome events do not belong here. The board folds such a task's own
-// dispatch, claim and completion, like any task's, and never its outcome.
-export const TASK_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(taskLifecycleEvents).map(
+// The names of the lifecycle events, and nothing else: exactly what the run
+// board folds, and the `types` filter for a board rebuild. A run type's outcome
+// events do not belong here.
+export const RUN_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(runLifecycleEvents).map(
   (def) => def.name,
 );
 
@@ -72,7 +69,7 @@ export const WorkflowStepFailed = systemEvent(
   z.looseObject({ exitCode: z.number().optional(), reason: z.string().optional() }),
 );
 
-// Outcome events, so they stay out of `TASK_LIFECYCLE_EVENT_TYPES`.
+// Outcome events, so they stay out of `RUN_LIFECYCLE_EVENT_TYPES`.
 export const workflowStepEvents = { WorkflowStepSucceeded, WorkflowStepFailed } as const;
 
 // A command whose handler failed before appending anything, so the refusal sits
@@ -255,12 +252,12 @@ export const workflowEvents = {
 
 // Every `stelis.*` event definition, keyed for the append registry. An append
 // resolves its type here and throws on a miss, so every system event belongs in
-// this aggregate, including each system task's outcome events.
+// this aggregate, including each run type's outcome events.
 export const stelisEvents = {
   Started,
   DynamicBotCreated,
   DynamicBotUpdated,
-  ...taskLifecycleEvents,
+  ...runLifecycleEvents,
   ...workflowStepEvents,
   ...commandEvents,
   ...chatEvents,

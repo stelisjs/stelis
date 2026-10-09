@@ -14,8 +14,8 @@ export type { SendOptions, StelisClientOptions, StelisListener, StelisSnapshot }
 export { DEFAULT_STELIS_URL, StelisProvider, useStelisClient } from "./provider.js";
 export type { StelisProviderProps } from "./provider.js";
 
-// The terminal the server streams: what a UI shows behind a task claimed by a
-// session. A live PTY; a recorded log is text, which is what `plainText` below
+// The terminal the server streams: what a UI shows behind a workflow step or a
+// bot session. A live PTY; a recorded log is text, which is what `plainText` below
 // is for. xterm loads with the first terminal mounted, so a UI that renders none
 // never pays for it.
 export { Chat } from "./chat.js";
@@ -28,9 +28,6 @@ export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 // rather than reached for through `stelis`, whose barrel pulls in the
 // store and so `pg`: a browser gets the same fold and the same event definitions
 // the CLI works from, and nothing that cannot be bundled.
-//
-// A task's prompt is not among them; a UI fetches it from
-// `GET /api/tasks/:id/prompt`.
 export type { Envelope, EventKind, PendingEvent, EventDef } from "../event-store/event.js";
 export type { CommandDef, CommandOutcome, PendingCommand } from "../event-store/command.js";
 export { isReservedEventName } from "../event-store/event.js";
@@ -39,7 +36,6 @@ export type { TaskMap, TaskState, TaskStatus, WarningHook } from "../tasks/task-
 // Recorded session output as text, for a UI showing a task log rather than a
 // terminal.
 export { plainText } from "../logs/plain-text.js";
-export { commandHint } from "../tasks/task-view.js";
 export type { TaskView } from "../tasks/task-view.js";
 export { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 export * from "../stelisEvents.js";

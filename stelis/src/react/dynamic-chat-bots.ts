@@ -7,9 +7,9 @@ import {
   ChatOpened,
   DynamicBotCreated,
   DynamicBotUpdated,
-  TaskDispatched,
-  TaskFailed,
-  TaskSucceeded,
+  RunFailed,
+  RunStarted,
+  RunSucceeded,
   type SavedTrigger,
   type TriggerTemplate,
 } from "../stelisEvents.js";
@@ -162,13 +162,13 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
               },
             ]);
         }
-        if (TaskDispatched.is(event) && event.payload.taskType === BOT_SESSION_TASK_TYPE) {
+        if (RunStarted.is(event) && event.payload.taskType === BOT_SESSION_TASK_TYPE) {
           running.set(event.payload.taskId, String(event.payload.input.chatId));
         }
-        if (TaskSucceeded.is(event) || TaskFailed.is(event)) {
+        if (RunSucceeded.is(event) || RunFailed.is(event)) {
           const chatId = running.get(event.payload.taskId);
           const entries = chatId === undefined ? undefined : chats.get(chatId);
-          if (TaskFailed.is(event) && chatId !== undefined && entries) {
+          if (RunFailed.is(event) && chatId !== undefined && entries) {
             chats.set(chatId, [
               ...entries,
               { id: event.id, from: "system", text: "", status: "failed" },

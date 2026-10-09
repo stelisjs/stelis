@@ -14,7 +14,7 @@ export const completionInput = z.strictObject({
   data: jsonRecord,
 });
 
-const taskStatus = z.enum(["pending", "running", "succeeded", "failed"]);
+const taskStatus = z.enum(["running", "succeeded", "failed"]);
 
 const completionContract = z.strictObject({
   outcome: z.enum(["success", "failure"]),
@@ -31,10 +31,8 @@ export const getTaskOutput = z.strictObject({
   taskType: z.string(),
   status: taskStatus,
   input: jsonRecord,
-  prompt: z.string().nullable(),
   workflowId: z.string().optional(),
   correlationId: z.string(),
-  claimedBy: z.string().optional(),
   data: jsonRecord.optional(),
   completion: z.strictObject({
     success: completionContract,

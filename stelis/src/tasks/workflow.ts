@@ -1,13 +1,11 @@
 import type { AttachmentWriter } from "../bots/attachment-store.js";
 // `defineWorkflow`: steps as plain awaits rather than a state machine. Each
-// `execute` in the handler is a Run of the reserved `stelis.workflow.step` task.
+// `execute` in the handler is a Run of type `stelis.workflow.step`.
 
 import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
 import type { CommandOutcome, EntryDef, PendingCommand } from "../event-store/command.js";
-import type { BoundTasks } from "./runtime.js";
-import type { DispatchMetadata, TaskDef } from "./task.js";
 import type { TaskOutcome } from "./task-service.js";
 
 export type WorkflowTrigger = EntryDef | CronTrigger;
@@ -59,7 +57,16 @@ export function validateWorkflow(def: Pick<WorkflowDef, "name" | "trigger" | "co
     throw new TypeError(`Workflow "${def.name}" restart requires concurrency.limit: 1.`);
 }
 
-// The origin stamped on everything a workflow instance dispatches or emits.
+// What a handler or workflow instance stamps on everything it appends, and what
+// a host stamps on the run it starts.
+export interface Lineage {
+  origin: string;
+  workflowId?: string;
+  causationId?: string;
+  correlationId?: string;
+}
+
+// The origin stamped on everything a workflow instance starts or emits.
 export const WORKFLOW_ORIGIN_PREFIX = "workflow:";
 
 export function workflowOrigin(name: string): string {
@@ -74,7 +81,7 @@ export function workflowNameFromOrigin(origin: string): string | undefined {
 }
 
 // One shell string, or a function of the step's task id. The host mints the id
-// and resolves the function before dispatch.
+// and resolves the function before the run starts.
 export type StepCommand = string | ((step: { taskId: string }) => string | Promise<string>);
 
 export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends z.ZodRawShape
@@ -117,7 +124,7 @@ function describeFailure(data: Record<string, unknown>): string {
   return "";
 }
 
-// Appends an event carrying the instance's lineage, as the injected `tasks` do.
+// Appends an event carrying the instance's lineage.
 export type WorkflowEmit = (pending: PendingEvent) => Promise<Envelope>;
 
 export interface WorkflowSend {
@@ -147,17 +154,12 @@ export type Fold = <State>(
 // in memory; workflows also record it in `stelis.WorkflowSucceeded`.
 export type WorkflowResult = Record<string, unknown>;
 
-export interface WorkflowContext<
-  Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
-> extends HandlerContext<Tasks> {
+export interface WorkflowContext extends HandlerContext {
   execute: Execute;
   workflowId: string;
 }
 
-export interface WorkflowSpec<
-  Trigger extends WorkflowTriggers,
-  Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
-> {
+export interface WorkflowSpec<Trigger extends WorkflowTriggers> {
   name: string;
   // One or more events, commands, or schedules that start an instance.
   trigger: Trigger;
@@ -165,7 +167,7 @@ export interface WorkflowSpec<
   concurrency?: WorkflowConcurrency;
   handler: (
     event: Envelope<TriggerPayload<Trigger>>,
-    ctx: WorkflowContext<Tasks>,
+    ctx: WorkflowContext,
   ) => Promise<void | WorkflowResult>;
 }
 
@@ -180,10 +182,9 @@ export interface WorkflowDef {
  * Instances are memory-only: a restart abandons whatever was awaiting, and a
  * human re-triggers.
  */
-export function defineWorkflow<
-  Trigger extends WorkflowTriggers,
-  Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
->(spec: WorkflowSpec<Trigger, Tasks>): WorkflowDef {
+export function defineWorkflow<Trigger extends WorkflowTriggers>(
+  spec: WorkflowSpec<Trigger>,
+): WorkflowDef {
   validateWorkflow(spec);
   return {
     name: spec.name,
@@ -203,26 +204,21 @@ export function handlerOrigin(trigger: string): string {
   return `${HANDLER_ORIGIN_PREFIX}${trigger}`;
 }
 
-export interface HandlerContext<Tasks extends Record<string, TaskDef> = Record<string, TaskDef>> {
+export interface HandlerContext {
   attachments?: AttachmentWriter;
   fold: Fold;
   emit: WorkflowEmit;
   // Sends through the local router with the caller's lineage and shutdown signal.
   send: WorkflowSend;
-  // `config.tasks`, bound to the trigger's lineage.
-  tasks: BoundTasks<Tasks>;
   // Aborts on shutdown or workflow replacement; handlers must await cleanup before returning.
   signal: AbortSignal;
 }
 
-export interface HandlerSpec<
-  Trigger extends EntryDef,
-  Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
-> {
+export interface HandlerSpec<Trigger extends EntryDef> {
   trigger: Trigger;
   handler: (
     command: Envelope<z.infer<Trigger["schema"]>>,
-    ctx: HandlerContext<Tasks>,
+    ctx: HandlerContext,
   ) => Promise<void | WorkflowResult>;
 }
 
@@ -238,10 +234,7 @@ export interface HandlerDef {
  * one handler. On an event trigger several handlers may react to the same
  * event, and a throw records nothing, since there is no sender to answer.
  */
-export function defineHandler<
-  Trigger extends EntryDef,
-  Tasks extends Record<string, TaskDef> = Record<string, TaskDef>,
->(spec: HandlerSpec<Trigger, Tasks>): HandlerDef {
+export function defineHandler<Trigger extends EntryDef>(spec: HandlerSpec<Trigger>): HandlerDef {
   return { trigger: spec.trigger, handler: spec.handler as HandlerDef["handler"] };
 }
 
@@ -254,13 +247,13 @@ export interface StepRun {
   // Built from `ExecuteSpec.result`.
   result?: z.ZodObject;
   reopen?: StepCommand;
-  lineage: DispatchMetadata;
+  lineage: Lineage;
 }
 
 export interface StepRunOptions {
   // Aborting kills the step's process; the run is failed either way.
   signal?: AbortSignal;
-  onDispatched?(taskId: string): void;
+  onStarted?(taskId: string): void;
 }
 
 // The seam to the process side, so router tests need no PTY.

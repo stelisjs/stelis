@@ -3,7 +3,6 @@
 
 import type { z } from "zod";
 import type { TaskStatus } from "./task-board.js";
-import { reason } from "../client/http.js";
 
 // An error carrying the status the HTTP layer should report. Anything else a
 // handler throws is a 500.
@@ -18,20 +17,6 @@ export class HttpError extends Error {
     this.status = status;
     this.code = code;
     this.details = details;
-  }
-}
-
-export class NoPendingTask extends Error {
-  readonly taskId?: string;
-
-  constructor(taskId?: string) {
-    super(
-      taskId === undefined
-        ? "No pending task matches the claim."
-        : `Task "${taskId}" is not available to claim.`,
-    );
-    this.name = "NoPendingTask";
-    this.taskId = taskId;
   }
 }
 
@@ -67,18 +52,8 @@ export class TaskAlreadyTerminal extends Error {
   }
 }
 
-export class PromptRenderError extends Error {
-  readonly taskType: string;
-
-  constructor(taskType: string, cause: unknown) {
-    super(`The \`prompt\` of task type "${taskType}" threw: ` + `${reason(cause)}`, { cause });
-    this.name = "PromptRenderError";
-    this.taskType = taskType;
-  }
-}
-
 // Completion data failed its outcome schema. Carries the zod issues; a matching
-// `stelis.TaskCompletionRejected` is emitted before this is thrown.
+// `stelis.RunCompletionRejected` is emitted before this is thrown.
 export class CompletionValidationError extends Error {
   readonly taskId: string;
   readonly issues: readonly z.core.$ZodIssue[];

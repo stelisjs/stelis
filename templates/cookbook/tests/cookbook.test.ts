@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { testLog } from "stelisjs/testing";
 import {
-  TaskDispatched,
+  RunStarted,
   WorkflowFailed,
   WorkflowSucceeded,
   WORKFLOW_STEP_TASK_TYPE,
@@ -56,7 +56,6 @@ function kitchen() {
       throw new Error("Unexpected command");
     },
     execute: worker as Execute,
-    tasks: {},
     signal: new AbortController().signal,
     workflowId: "test",
   };
@@ -172,7 +171,7 @@ describe("recipe status", () => {
     const { log, events, context } = kitchen();
     events.push(
       log(
-        TaskDispatched.create({
+        RunStarted.create({
           taskId: "worker-1",
           taskType: WORKFLOW_STEP_TASK_TYPE,
           input: { workflow: "addRecipe" },
@@ -188,7 +187,7 @@ describe("recipe status", () => {
         { correlationId: "chat-1" },
       ),
       log(
-        TaskDispatched.create({
+        RunStarted.create({
           taskId: "worker-2",
           taskType: WORKFLOW_STEP_TASK_TYPE,
           input: { workflow: "editRecipe" },

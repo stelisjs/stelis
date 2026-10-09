@@ -4,17 +4,16 @@
 
 import { Command } from "commander";
 import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from "./chat.js";
-import { claim, type ClaimOptions } from "./claim.js";
 import { complete, type CompleteOptions } from "./complete.js";
 import { create, DEFAULT_TEMPLATE, type CreateOptions } from "./create.js";
 import { endSession, type EndSessionOptions } from "./end-session.js";
 import { events, type EventsOptions } from "./events.js";
 import { logs, type LogsOptions } from "./logs.js";
 import { run, type RunOptions } from "./run.js";
+import { runs, type RunsOptions } from "./runs.js";
 import { say, type SayOptions } from "./say.js";
 import { start } from "./start.js";
 import { task, type TaskOptions } from "./task.js";
-import { tasks, type TasksOptions } from "./tasks.js";
 import { exitWithError, stelisVersion } from "./shared.js";
 
 const program = new Command();
@@ -36,7 +35,7 @@ program
 
 program
   .command("start")
-  .description("run the composed server: event log, workflows, tasks, HTTP API")
+  .description("run the composed server: event log, workflows, bots, HTTP API")
   .action(async () => {
     const controller = new AbortController();
     const shutdown = onSignal(controller);
@@ -44,7 +43,7 @@ program
     await shutdown(running.stop);
   });
 
-// A field filter's name is the project's own task input field, so there is no
+// A field filter's name is the project's own payload field, so there is no
 // option schema to declare it in. The commands
 // below let those tokens through to `command.args` and parse them themselves;
 // commander still takes each declared flag wherever on the line it appears.
@@ -72,15 +71,13 @@ function helpRequested(tokens: readonly string[]): boolean {
   return tokens.length === 1 && HELP_FLAGS.includes(tokens[0]);
 }
 
-dataCommand("tasks")
-  .description("list tasks, with the command that takes each pending one")
-  .usage("[--type <type>] [--<field> <value> ...] [--wait]")
-  .option("--type <type>", "only tasks of this type")
-  .option("--wait", "block until a matching task is claimable, then print it")
-  .action(async (options: TasksOptions, command: Command) => {
-    if (helpRequested(command.args)) return void command.outputHelp();
-    await tasks(command.args, options);
-  });
+program
+  .command("runs")
+  .description("list runs: workflow steps and bot sessions")
+  .usage("[--type <type>]")
+  .option("--type <type>", "only runs of this type")
+  .option("--server <url>", SERVER_FLAG)
+  .action(async (options: RunsOptions) => await runs(options));
 
 dataCommand("events")
   .description("read the log: recent events, narrowed by type and payload field")
@@ -96,21 +93,11 @@ dataCommand("events")
 
 program
   .command("task")
-  .description("show one task in full: status, input, claim, outcome, workflow")
+  .description("show one run in full: status, input, outcome, workflow")
   .usage("<task-id>")
-  .argument("[task-id]", "the task to show")
+  .argument("[task-id]", "the run to show")
   .option("--server <url>", SERVER_FLAG)
   .action(async (taskId: string | undefined, options: TaskOptions) => await task(taskId, options));
-
-dataCommand("claim")
-  .description("claim a pending task and print its prompt to paste into a session")
-  .usage("[task-id] [--type <type>] [--<field> <value> ...] [--no-git-context]")
-  .option("--type <type>", "only tasks of this type")
-  .option("--no-git-context", "do not filter by the checkout's owner/repo/branch")
-  .action(async (options: ClaimOptions, command: Command) => {
-    if (helpRequested(command.args)) return void command.outputHelp();
-    await claim(command.args, options);
-  });
 
 // Collects a repeated event-type filter in the order given.
 function collect(value: string, previous: string[] = []): string[] {
@@ -119,9 +106,9 @@ function collect(value: string, previous: string[] = []): string[] {
 
 program
   .command("logs")
-  .description("print what the run working a task wrote")
+  .description("print what a run wrote")
   .usage("<task-id> [--plain]")
-  .argument("[task-id]", "the task whose session output to print")
+  .argument("[task-id]", "the run whose output to print")
   .option("--plain", "strip the escape sequences, for a pipe or a file")
   .option("--server <url>", SERVER_FLAG)
   .action(async (taskId: string | undefined, options: LogsOptions) => await logs(taskId, options));
@@ -189,9 +176,9 @@ program
 for (const kind of ["success", "fail"] as const) {
   program
     .command(kind)
-    .description(`complete a task through its ${kind === "success" ? "onSuccess" : "onFail"} event`)
+    .description(`complete a run through its ${kind === "success" ? "onSuccess" : "onFail"} event`)
     .usage('--task <id> [--data \'{"…": "…"}\']')
-    .option("--task <id>", "the task being completed")
+    .option("--task <id>", "the run being completed")
     .option("--data <json>", "the outcome's fields, as a JSON object")
     .option("--server <url>", SERVER_FLAG)
     .action(async (options: CompleteOptions) => await complete(kind, options));

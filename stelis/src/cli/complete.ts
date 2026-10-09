@@ -41,7 +41,7 @@ export async function complete(kind: Completion, options: CompleteOptions = {}):
   console.log(`${taskId} ${kind === "success" ? "succeeded" : "failed"}`);
   if (result?.orphaned === true) {
     console.log(
-      "orphaned outcome: the workflow instance that dispatched this task is no longer " +
+      "orphaned outcome: the workflow instance that started this run is no longer " +
         "live, so a human should re-trigger it. The work itself is recorded.",
     );
   }

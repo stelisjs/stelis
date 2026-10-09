@@ -104,13 +104,6 @@ export function useSnapshot<T>(path: string, initial: T): Snapshot<T> {
   return snapshot;
 }
 
-export interface TaskPrompt {
-  // The prompt, or `null` for a task type that defines none. Undefined while the
-  // fetch is still in flight.
-  prompt?: string | null;
-  error?: string;
-}
-
 // Fetched once rather than polled, and re-read when the row is reopened.
 function useFetchOnce<T>(path: string, extract: (body: unknown) => T): T | { error: string } | {} {
   const client = useStelisClient();
@@ -136,16 +129,6 @@ function useFetchOnce<T>(path: string, extract: (body: unknown) => T): T | { err
   return state;
 }
 
-/**
- * What a claim of this task would tell its worker. A task's input is fixed at
- * dispatch, so its prompt never changes.
- */
-export function useTaskPrompt(taskId: string): TaskPrompt {
-  return useFetchOnce(`/api/tasks/${encodeURIComponent(taskId)}/prompt`, (body) => ({
-    prompt: (body as { prompt: string | null }).prompt,
-  })) as TaskPrompt;
-}
-
 export interface TaskLog {
   // The recorded output, joined as it was written. Undefined while the fetch is
   // still in flight; the empty string for a task with nothing recorded.
@@ -163,8 +146,8 @@ export function useTaskLog(taskId: string): TaskLog {
   })) as TaskLog;
 }
 
-// The server's own message where there is one: a broken task `prompt` names the
-// definition at fault, and "500 Internal Server Error" would lose it.
+// The server's own message where there is one, which "500 Internal Server
+// Error" would lose.
 export function failure(response: Response, body: unknown): string {
   const message = (body as { error?: { message?: string } } | undefined)?.error?.message;
   return message ?? `${response.status} ${response.statusText}`;

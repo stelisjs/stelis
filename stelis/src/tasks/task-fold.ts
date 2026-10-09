@@ -1,37 +1,33 @@
-// Task state as a fold over the lifecycle events; there is no tasks table. The
+// Run state as a fold over the lifecycle events; there is no runs table. The
 // pure fold and nothing else: the live board that replays it lives beside this
 // file, and a browser folding the same log through `stelisjs/react` loads
 // this module alone.
 
 import type { Envelope } from "../event-store/event.js";
-import { TaskClaimed, TaskDispatched, TaskFailed, TaskSucceeded } from "../stelisEvents.js";
+import { RunFailed, RunStarted, RunSucceeded } from "../stelisEvents.js";
 
-export type TaskStatus = "pending" | "running" | "succeeded" | "failed";
+export type TaskStatus = "running" | "succeeded" | "failed";
 
-// The folded state of a single task: everything derivable from its lifecycle
-// events. Immutable: the fold replaces a task's entry rather than mutating it.
+// The folded state of a single run: everything derivable from its lifecycle
+// events. Immutable: the fold replaces a run's entry rather than mutating it.
 export interface TaskState {
   taskId: string;
   taskType: string;
   input: Record<string, unknown>;
   workflowId?: string;
   correlationId: string;
-  dispatchedAt: Date;
-  // Global log position of the dispatch event, the FIFO ordering key.
-  dispatchPosition: number;
+  startedAt: Date;
+  // Global log position of the start event, the board's ordering key.
+  startedPosition: number;
   status: TaskStatus;
-  // Origin of the claim event, present once the task has been claimed. A claim
-  // from a workflow step carries `step:<taskId>`,
-  // which is what lets a dashboard link the task to the terminal working it.
-  claimedBy?: string;
-  // Payload of the terminal event, present once the task is succeeded/failed.
+  // Payload of the terminal event, present once the run is succeeded/failed.
   data?: Record<string, unknown>;
 }
 
 // The whole board: taskId → state. The fold's accumulator.
 export type TaskMap = ReadonlyMap<string, TaskState>;
 
-// Called when the fold ignores an event it can't apply (unknown task, invalid
+// Called when the fold ignores an event it can't apply (unknown run, invalid
 // transition). Injected rather than hardcoded so hosts choose where warnings go.
 export type WarningHook = (message: string) => void;
 
@@ -42,14 +38,14 @@ export function isTerminal(status: TaskStatus): status is "succeeded" | "failed"
 }
 
 // Applies one lifecycle event to the board, returning the next board. Pure and
-// total: events for unknown tasks or invalid transitions are ignored (routed to
+// total: events for unknown runs or invalid transitions are ignored (routed to
 // `warn`) and non-lifecycle events pass through untouched, so a full replay
 // never throws.
 export function foldTask(state: TaskMap, event: Envelope, warn: WarningHook = noop): TaskMap {
-  if (TaskDispatched.is(event)) {
+  if (RunStarted.is(event)) {
     const { taskId } = event.payload;
     if (state.has(taskId)) {
-      warn(`Ignoring ${event.type} for already-dispatched task "${taskId}".`);
+      warn(`Ignoring ${event.type} for already-started run "${taskId}".`);
       return state;
     }
     return replace(state, {
@@ -58,25 +54,14 @@ export function foldTask(state: TaskMap, event: Envelope, warn: WarningHook = no
       input: event.payload.input,
       workflowId: event.workflowId,
       correlationId: event.correlationId,
-      dispatchedAt: event.timestamp,
-      dispatchPosition: event.position,
-      status: "pending",
+      startedAt: event.timestamp,
+      startedPosition: event.position,
+      status: "running",
     });
   }
 
-  if (TaskClaimed.is(event)) {
-    return transition(state, event, event.payload.taskId, warn, (task) => {
-      if (task.status !== "pending") {
-        warn(`Ignoring ${event.type} for task "${task.taskId}": not pending (${task.status}).`);
-        return task;
-      }
-      return { ...task, status: "running", claimedBy: event.origin };
-    });
-  }
-
-  // Terminal events fold from any non-terminal state; double completion is
-  // ignored.
-  if (TaskSucceeded.is(event)) {
+  // Double completion is ignored.
+  if (RunSucceeded.is(event)) {
     return transition(state, event, event.payload.taskId, warn, (task) => ({
       ...task,
       status: "succeeded",
@@ -84,7 +69,7 @@ export function foldTask(state: TaskMap, event: Envelope, warn: WarningHook = no
     }));
   }
 
-  if (TaskFailed.is(event)) {
+  if (RunFailed.is(event)) {
     return transition(state, event, event.payload.taskId, warn, (task) => ({
       ...task,
       status: "failed",
@@ -95,8 +80,8 @@ export function foldTask(state: TaskMap, event: Envelope, warn: WarningHook = no
   return state;
 }
 
-// Applies `update` to a known, non-terminal task. Unknown or already-terminal
-// tasks are ignored with a warning.
+// Applies `update` to a known, running run. Unknown or already-terminal runs
+// are ignored with a warning.
 function transition(
   state: TaskMap,
   event: Envelope,
@@ -106,11 +91,11 @@ function transition(
 ): TaskMap {
   const task = state.get(taskId);
   if (task === undefined) {
-    warn(`Ignoring ${event.type} for unknown task "${taskId}".`);
+    warn(`Ignoring ${event.type} for unknown run "${taskId}".`);
     return state;
   }
   if (isTerminal(task.status)) {
-    warn(`Ignoring ${event.type} for already-terminal task "${taskId}" (${task.status}).`);
+    warn(`Ignoring ${event.type} for already-terminal run "${taskId}" (${task.status}).`);
     return state;
   }
   const next = update(task);

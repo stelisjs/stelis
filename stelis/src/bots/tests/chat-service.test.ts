@@ -16,8 +16,8 @@ import {
   SendBotReply,
   stelisCommands,
   stelisEvents,
-  TaskDispatched,
-  TaskSucceeded,
+  RunStarted,
+  RunSucceeded,
 } from "../../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE } from "../../stelisTasks.js";
 import {
@@ -242,16 +242,16 @@ describe("ChatService", () => {
     expect(service.messages(chatId)).toHaveLength(1);
   });
 
-  async function dispatchSession(chatId: string, taskId: string): Promise<void> {
+  async function startSession(chatId: string, taskId: string): Promise<void> {
     await log.append(
-      TaskDispatched.create({
+      RunStarted.create({
         taskId,
         taskType: BOT_SESSION_TASK_TYPE,
         input: { bot: "helper", chatId },
       }),
       { origin: "test", taskId },
     );
-    await until(() => taskBoard.get(taskId) !== undefined, "session dispatch");
+    await until(() => taskBoard.get(taskId) !== undefined, "session start");
   }
 
   test("say sends a command under the session's lineage, caused by the message it answers", async () => {
@@ -335,7 +335,7 @@ describe("ChatService", () => {
 
   test("done ends a silent session, then appends one notice after the delay", async () => {
     const { chatId } = await service.open("helper");
-    await dispatchSession(chatId, "s1");
+    await startSession(chatId, "s1");
     sessions.run({ taskId: "s1", chatId, bot: "helper" });
     expect(await service.done(chatId, "s1")).toEqual({ done: true });
     expect(sessions.finished).toEqual([chatId]);
@@ -375,7 +375,7 @@ describe("ChatService", () => {
 
   test("a reply still in its handler when the session ends gets no notice", async () => {
     const { chatId } = await service.open("helper");
-    await dispatchSession(chatId, "s1");
+    await startSession(chatId, "s1");
     sessions.run({ taskId: "s1", chatId, bot: "helper" });
     const gate = Promise.withResolvers<void>();
     const handle = chatMessageHandler.handler;
@@ -403,7 +403,7 @@ describe("ChatService", () => {
     "done counts only replies from its own session: %s",
     async (replySession) => {
       const { chatId } = await service.open("helper");
-      await dispatchSession(chatId, "s1");
+      await startSession(chatId, "s1");
       sessions.run({ taskId: "s1", chatId, bot: "helper" });
       await log.append(
         ChatMessageSent.create({
@@ -447,7 +447,7 @@ describe("ChatService", () => {
 
   test("repeated deferred dones post one notice", async () => {
     const { chatId } = await service.open("helper");
-    await dispatchSession(chatId, "s1");
+    await startSession(chatId, "s1");
     sessions.run({ taskId: "s1", chatId, bot: "helper" });
     const deferDone = vi.fn();
     await service.done(chatId, "s1", deferDone);
@@ -462,7 +462,7 @@ describe("ChatService", () => {
 
   test("done from an older session does not end its replacement", async () => {
     const { chatId } = await service.open("helper");
-    await dispatchSession(chatId, "old");
+    await startSession(chatId, "old");
     sessions.run({ taskId: "new", chatId, bot: "helper" });
     expect(await service.done(chatId, "old")).toEqual({ done: false });
     expect(sessions.running?.taskId).toBe("new");
@@ -489,8 +489,8 @@ describe("ChatService", () => {
 
   test("a finished session of the chat may still say, known from the task board", async () => {
     const { chatId } = await service.open("helper");
-    await dispatchSession(chatId, "old");
-    await log.append(TaskSucceeded.create({ taskId: "old", data: { exitCode: 0 } }), {
+    await startSession(chatId, "old");
+    await log.append(RunSucceeded.create({ taskId: "old", data: { exitCode: 0 } }), {
       origin: "bot:helper",
       taskId: "old",
     });

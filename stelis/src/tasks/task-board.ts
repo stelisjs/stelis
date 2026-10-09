@@ -1,11 +1,9 @@
-// The live task board: the pure fold (see `task-fold.ts`) replayed at boot and
-// kept current from the log's live tail, plus the queries `stelis tasks` and
-// claim selection read it through.
+// The live run board: the pure fold (see `task-fold.ts`) replayed at boot and
+// kept current from the log's live tail.
 
-import { isDeepStrictEqual } from "node:util";
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
-import { TASK_LIFECYCLE_EVENT_TYPES } from "../stelisEvents.js";
+import { RUN_LIFECYCLE_EVENT_TYPES } from "../stelisEvents.js";
 import { foldTask, type TaskMap, type TaskState, type WarningHook } from "./task-fold.js";
 import { reason } from "../client/http.js";
 
@@ -16,33 +14,6 @@ export type { TaskMap, TaskState, TaskStatus, WarningHook } from "./task-fold.js
 
 const noop: WarningHook = () => {};
 
-// A query over the board. `fields` matches on task input; `taskType` on the
-// registry key recorded at dispatch.
-export interface TaskFilter {
-  taskType?: string;
-  fields?: Record<string, unknown>;
-  // strict (default): the task must declare each field with the matching value.
-  // lenient: a task passes unless it declares the field with a *different*
-  // value. A task whose input omits the field still matches.
-  mode?: "strict" | "lenient";
-}
-
-function matches(task: TaskState, filter: TaskFilter): boolean {
-  if (filter.taskType !== undefined && task.taskType !== filter.taskType) {
-    return false;
-  }
-  const lenient = filter.mode === "lenient";
-  for (const [field, value] of Object.entries(filter.fields ?? {})) {
-    const declared = Object.hasOwn(task.input, field);
-    if (lenient) {
-      if (declared && !isDeepStrictEqual(task.input[field], value)) return false;
-    } else if (!declared || !isDeepStrictEqual(task.input[field], value)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 export interface TaskBoardOptions {
   log: EventLog;
   // Where fold warnings go. Defaults to a no-op.
@@ -50,9 +21,8 @@ export interface TaskBoardOptions {
 }
 
 /**
- * The live task board: a fold over the log's lifecycle events. Replayed from
- * history at boot, then kept current from the log's live tail. Query helpers
- * back `stelis tasks` and atomic claim selection.
+ * The live run board: a fold over the log's lifecycle events. Replayed from
+ * history at boot, then kept current from the log's live tail.
  */
 export class TaskBoard {
   readonly #log: EventLog;
@@ -62,7 +32,6 @@ export class TaskBoard {
   // against applying the same event twice.
   #position = 0;
   #controller: AbortController | undefined;
-  readonly #listeners = new Set<() => void>();
 
   constructor(options: TaskBoardOptions) {
     this.#log = options.log;
@@ -75,27 +44,6 @@ export class TaskBoard {
     if (event.position <= this.#position) return;
     this.#position = event.position;
     this.#tasks = foldTask(this.#tasks, event, this.#warn);
-    this.#notify();
-  }
-
-  #notify(): void {
-    for (const listener of this.#listeners) {
-      try {
-        listener();
-      } catch (err) {
-        // A listener is a waiter's business, not the fold's: the live tail has to
-        // keep folding whatever one of them does.
-        this.#warn(`TaskBoard listener threw: ${reason(err)}`);
-      }
-    }
-  }
-
-  // Called after every folded event; the listener re-reads the board rather than
-  // being told what changed, so a query is the only thing that decides what it
-  // was waiting for. Returns the function that removes it.
-  onChange(listener: () => void): () => void {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
   }
 
   /**
@@ -117,7 +65,7 @@ export class TaskBoard {
       else signal.addEventListener("abort", () => controller.abort(), { once: true });
     }
 
-    for await (const event of this.#log.read({ types: [...TASK_LIFECYCLE_EVENT_TYPES] })) {
+    for await (const event of this.#log.read({ types: [...RUN_LIFECYCLE_EVENT_TYPES] })) {
       this.#apply(event);
     }
 
@@ -128,7 +76,7 @@ export class TaskBoard {
 
   async #follow(signal: AbortSignal): Promise<void> {
     const events = this.#log.readThenLive({
-      types: [...TASK_LIFECYCLE_EVENT_TYPES],
+      types: [...RUN_LIFECYCLE_EVENT_TYPES],
       fromPosition: this.#position,
       signal,
     });
@@ -148,14 +96,8 @@ export class TaskBoard {
     return this.#tasks.get(taskId);
   }
 
-  // All tasks in FIFO (dispatch) order.
+  // All runs in the order they started.
   all(): TaskState[] {
-    return [...this.#tasks.values()].sort((a, b) => a.dispatchPosition - b.dispatchPosition);
-  }
-
-  // Matching tasks in FIFO order. `stelis tasks` and claim selection both read
-  // from here; claim takes the first result.
-  query(filter: TaskFilter = {}): TaskState[] {
-    return this.all().filter((task) => matches(task, filter));
+    return [...this.#tasks.values()].sort((a, b) => a.startedPosition - b.startedPosition);
   }
 }

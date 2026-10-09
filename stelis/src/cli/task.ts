@@ -11,8 +11,8 @@ export interface TaskOptions {
 
 const USAGE = "stelis task <task-id>";
 
-// A TaskState as `GET /api/tasks/:id` serves it: JSON, so the dispatch time is
-// a string.
+// A TaskState as `GET /api/tasks/:id` serves it: JSON, so the start time is a
+// string.
 interface TaskDetail {
   taskId: string;
   taskType: string;
@@ -20,9 +20,8 @@ interface TaskDetail {
   input: Record<string, unknown>;
   workflowId?: string;
   correlationId: string;
-  dispatchedAt: string;
-  dispatchPosition: number;
-  claimedBy?: string;
+  startedAt: string;
+  startedPosition: number;
   data?: Record<string, unknown>;
 }
 
@@ -40,11 +39,10 @@ function print(detail: TaskDetail): void {
     ["task", detail.taskId],
     ["type", detail.taskType],
     ["status", detail.status],
-    ["dispatched", detail.dispatchedAt],
+    ["started", detail.startedAt],
     ["correlation", detail.correlationId],
   ];
   if (detail.workflowId !== undefined) rows.push(["workflow", detail.workflowId]);
-  if (detail.claimedBy !== undefined) rows.push(["claimed by", detail.claimedBy]);
   for (const line of formatRows(rows)) console.log(line);
 
   printJson("input", detail.input);

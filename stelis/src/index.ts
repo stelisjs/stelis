@@ -61,10 +61,10 @@ export type {
   PluginOptionsProvider,
   PluginOptionsContext,
 } from "./config/plugin-options.js";
-export { task, isReservedTaskType, RESERVED_TASK_PREFIX } from "./tasks/task.js";
-export type { TaskDef, TaskSpec, TaskSnapshot, PromptRenderer } from "./tasks/task.js";
-// The system events and tasks, plus the `stelisEvents`/`stelisTasks` aggregates
-// that register them.
+export { task, RESERVED_TASK_PREFIX } from "./tasks/task.js";
+export type { TaskDef, TaskSpec } from "./tasks/task.js";
+// The system events and run types, plus the `stelisEvents`/`stelisTasks`
+// aggregates that register them.
 export * from "./stelisEvents.js";
 export * from "./stelisTasks.js";
 export { foldTask, TaskBoard } from "./tasks/task-board.js";
@@ -72,7 +72,6 @@ export type {
   TaskState,
   TaskStatus,
   TaskMap,
-  TaskFilter,
   TaskBoardOptions,
   WarningHook,
 } from "./tasks/task-board.js";
@@ -110,6 +109,7 @@ export type {
   HandlerDef,
   HandlerSpec,
   HandlerContext,
+  Lineage,
   Execute,
   ExecuteSpec,
   StepCommand,
@@ -125,12 +125,7 @@ export type {
   WorkflowStatus,
   OrphanedOutcome,
 } from "./tasks/workflow-router.js";
-export {
-  WorkflowStepHost,
-  WorkflowStepError,
-  stepOrigin,
-  STEP_ORIGIN_PREFIX,
-} from "./runs/workflow-step-host.js";
+export { WorkflowStepHost, WorkflowStepError } from "./runs/workflow-step-host.js";
 export type {
   WorkflowStepHostOptions,
   WorkflowStepLog,
@@ -222,10 +217,6 @@ export type { ShellPtyOptions } from "./runs/shell-pty.js";
 export { TaskService } from "./tasks/task-service.js";
 export type {
   TaskServiceOptions,
-  TaskDefRegistry,
-  TaskQuery,
-  ClaimRequest,
-  ClaimedTask,
   CompletionResult,
   WaitOptions,
   WaitResult,
@@ -235,12 +226,10 @@ export { createStelisServer } from "./server/server.js";
 export type { StelisServer, StelisServerOptions, SessionReopens } from "./server/server.js";
 export {
   HttpError,
-  NoPendingTask,
   UnknownTask,
   UnregisteredTaskType,
   TaskAlreadyTerminal,
   CompletionValidationError,
-  PromptRenderError,
   UnknownBot,
   UnknownChat,
   UnknownWorkflow,

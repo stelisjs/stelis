@@ -4,8 +4,8 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
-  TaskDispatched,
-  TaskSucceeded,
+  RunStarted,
+  RunSucceeded,
   WorkflowFailed,
   WorkflowSucceeded,
   type Envelope,
@@ -49,14 +49,14 @@ test("a newer chat replaces the older one; other bots' chats are ignored", () =>
   expect(state.entries).toEqual([]);
 });
 
-test("a session dispatched under the chat runs until its task ends", () => {
+test("a session started under the chat runs until its run ends", () => {
   const log = testLog();
   const open = opened(log, "c-1");
 
-  const dispatched = fold([
+  const started = fold([
     open,
     log(
-      TaskDispatched.create({
+      RunStarted.create({
         taskId: "s-1",
         taskType: BOT_SESSION_TASK_TYPE,
         input: { bot: BOT, chatId: "c-1", command: "claude ..." },
@@ -64,20 +64,20 @@ test("a session dispatched under the chat runs until its task ends", () => {
       { correlationId: "c-1" },
     ),
   ]);
-  expect(dispatched.sessions).toEqual([{ taskId: "s-1", running: true }]);
+  expect(started.sessions).toEqual([{ taskId: "s-1", running: true }]);
 
   const ended = fold([
     open,
     log(
-      TaskDispatched.create({
+      RunStarted.create({
         taskId: "s-1",
         taskType: BOT_SESSION_TASK_TYPE,
         input: { bot: BOT, chatId: "c-1", command: "claude ..." },
       }),
       { correlationId: "c-1" },
     ),
-    log(TaskSucceeded.create({ taskId: "s-1", data: { exitCode: 0 } })),
-    log(TaskSucceeded.create({ taskId: "someone-else", data: {} })),
+    log(RunSucceeded.create({ taskId: "s-1", data: { exitCode: 0 } })),
+    log(RunSucceeded.create({ taskId: "someone-else", data: {} })),
   ]);
   expect(ended.sessions).toEqual([{ taskId: "s-1", running: false }]);
 });
@@ -114,16 +114,16 @@ test("completion metadata survives replay without synthesizing another entry or 
   const state = fold([
     opened(log, "c-1"),
     log(
-      TaskDispatched.create({
+      RunStarted.create({
         taskId: "old",
         taskType: BOT_SESSION_TASK_TYPE,
         input: { bot: BOT, chatId: "c-1" },
       }),
       { correlationId: "c-1" },
     ),
-    log(TaskSucceeded.create({ taskId: "old", data: {} })),
+    log(RunSucceeded.create({ taskId: "old", data: {} })),
     log(
-      TaskDispatched.create({
+      RunStarted.create({
         taskId: "new",
         taskType: BOT_SESSION_TASK_TYPE,
         input: { bot: BOT, chatId: "c-1" },

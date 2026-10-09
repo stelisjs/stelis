@@ -16,7 +16,7 @@ export type TestLog = <Payload>(
  * ```ts
  * const log = testLog();
  * const tick = log(Tick.create({ n: 1 }));
- * const done = log(TaskSucceeded.create({ taskId, data }), { correlationId: tick.correlationId });
+ * const done = log(RunSucceeded.create({ taskId, data }), { correlationId: tick.correlationId });
  * ```
  *
  * Positions, ids and timestamps count from the call that made the log, so a test

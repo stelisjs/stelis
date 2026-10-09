@@ -10,9 +10,8 @@ import { Logs } from "./logs.tsx";
 import { Workflows } from "./workflows.tsx";
 import { RunList } from "./runs.tsx";
 import { Timeline } from "./timeline.tsx";
-import { Tasks } from "./tasks.tsx";
 
-const TABS = ["timeline", "tasks", "runs", "workflows", "logs", "events"] as const;
+const TABS = ["timeline", "runs", "workflows", "logs", "events"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -22,9 +21,6 @@ export function App() {
   });
   const eventCount = state.events.length;
   const runs = useSnapshot<{ runs: SessionHealth[] }>("/api/runs", { runs: [] });
-  const taskTypes = useSnapshot<{ taskTypes: string[] }>("/api/task-types", {
-    taskTypes: [],
-  });
   const workflows = useSnapshot<WorkflowSnapshot>("/api/workflows", {
     definitions: [],
     workflows: [],
@@ -38,18 +34,13 @@ export function App() {
     setFilter(query);
     setTab("events");
   };
-  // And what the logs tab is filtered to, so a task can link to its own.
+  // And what the logs tab is filtered to, so a run can link to its own.
   const [logFilter, setLogFilter] = useState("");
   const showLogs = (taskId: string) => {
     setLogFilter(taskId);
     setTab("logs");
   };
-  // And what the runs tab is narrowed to, so a task links to its runs.
   const [runFilter, setRunFilter] = useState("");
-  const showRuns = (taskType: string) => {
-    setRunFilter(taskType);
-    setTab("runs");
-  };
 
   return (
     <main>
@@ -71,9 +62,6 @@ export function App() {
 
       {tab === "timeline" && (
         <Timeline state={state} catchingUp={catchingUp} sessions={runs.value.runs} />
-      )}
-      {tab === "tasks" && (
-        <Tasks state={state} taskTypes={taskTypes.value.taskTypes} onShowRuns={showRuns} />
       )}
       {tab === "runs" && (
         <RunList

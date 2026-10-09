@@ -9,7 +9,7 @@ import { Pool } from "pg";
 import {
   killSpawned,
   runCli,
-  seedPendingTask,
+  startRebase,
   startServer,
   testDatabase,
   withAdmin,
@@ -36,10 +36,10 @@ async function startWithServer(): Promise<StartedCli> {
   return server;
 }
 
-// A pending task of the fixture project's `rebase` type, whose success outcome
-// requires a `sha` the task's input does not carry.
-async function seedRebase(prompt = "Rebase web onto main."): Promise<string> {
-  return await seedPendingTask(pool, "rebase", { repo: "web", branch: "feature-x", prompt });
+// The fixture project's `rebase` step, running, whose `result` schema requires a
+// `sha`.
+async function rebaseStep(): Promise<string> {
+  return await startRebase(server!.port);
 }
 
 async function eventTypes(): Promise<string[]> {
@@ -73,9 +73,8 @@ afterAll(async () => {
 
 describe("integration: stelis success / stelis fail", () => {
   test("rejects data the outcome schema refuses, and takes the corrected retry", async () => {
-    const taskId = await seedRebase();
     await startWithServer();
-    expect((await stelis(["claim", taskId])).code).toBe(0);
+    const taskId = await rebaseStep();
 
     const rejected = await stelis(["success", "--task", taskId]);
     expect(rejected.code).not.toBe(0);
@@ -87,14 +86,18 @@ describe("integration: stelis success / stelis fail", () => {
     expect(succeeded.output).toContain(`${taskId} succeeded`);
 
     const types = await eventTypes();
-    expect(types).toContain("stelis.TaskCompletionRejected");
+    expect(types).toContain("stelis.RunCompletionRejected");
     // The completion and the outcome it produced, in that order.
-    expect(types.slice(-2)).toEqual(["stelis.TaskSucceeded", "BranchRebased"]);
+    const at = types.indexOf("stelis.RunSucceeded");
+    expect(types.slice(at, at + 2)).toEqual([
+      "stelis.RunSucceeded",
+      "stelis.WorkflowStepSucceeded",
+    ]);
   });
 
-  test("reports --data that is not JSON, without touching the task", async () => {
-    const taskId = await seedRebase();
+  test("reports --data that is not JSON, without touching the run", async () => {
     await startWithServer();
+    const taskId = await rebaseStep();
     const before = (await eventTypes()).length;
 
     const mangled = await stelis(["success", "--task", taskId, "--data", "{sha: abc123}"]);
@@ -104,9 +107,9 @@ describe("integration: stelis success / stelis fail", () => {
     expect((await eventTypes()).length).toBe(before);
   });
 
-  test("fails a task through its onFail event", async () => {
-    const taskId = await seedRebase();
+  test("fails a run through its onFail event", async () => {
     await startWithServer();
+    const taskId = await rebaseStep();
 
     const failed = await stelis([
       "fail",
@@ -117,7 +120,9 @@ describe("integration: stelis success / stelis fail", () => {
     ]);
 
     expect(failed.code).toBe(0);
-    expect((await eventTypes()).slice(-2)).toEqual(["stelis.TaskFailed", "RebaseFailed"]);
+    const types = await eventTypes();
+    const at = types.indexOf("stelis.RunFailed");
+    expect(types.slice(at, at + 2)).toEqual(["stelis.RunFailed", "stelis.WorkflowStepFailed"]);
 
     // No double completion, whichever way the second one is spelled.
     const again = await stelis(["success", "--task", taskId, "--data", `{"sha": "abc123"}`]);

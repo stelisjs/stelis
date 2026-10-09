@@ -10,7 +10,6 @@ import WebSocket from "ws";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import { buildTaskRegistry } from "../../tasks/runtime.js";
 import { TaskBoard } from "../../tasks/task-board.js";
 import { TaskService } from "../../tasks/task-service.js";
 import { MemoryStore } from "../../../test/helpers/memory-store.js";
@@ -69,7 +68,7 @@ beforeEach(async () => {
   services = {
     log,
     events: buildEventRegistry(stelisEvents),
-    taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
+    taskService: new TaskService({ log, taskBoard }),
   };
   stub = new StubSessions();
   server = createStelisServer({ ...services, sessions: stub });

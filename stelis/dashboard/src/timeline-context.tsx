@@ -1,5 +1,5 @@
 import type { TimelineEntry } from "./timeline-data.ts";
-import { EventLink, TimelineLink, type NavigateTimeline } from "./timeline-links.tsx";
+import { EventLink, type NavigateTimeline } from "./timeline-links.tsx";
 
 export function EntryContext({
   entry,
@@ -41,15 +41,7 @@ export function EntryContext({
       {entry.source && entry.source.label !== `Workflow ${entry.workflowName}` && (
         <>
           <dt>Source</dt>
-          <dd>
-            {entry.source.runId ? (
-              <TimelineLink id={`task-${entry.source.runId}`} onNavigate={onNavigate}>
-                {entry.source.label}
-              </TimelineLink>
-            ) : (
-              entry.source.label
-            )}
-          </dd>
+          <dd>{entry.source.label}</dd>
         </>
       )}
       {entry.trigger ? (

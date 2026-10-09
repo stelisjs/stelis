@@ -19,17 +19,17 @@ const event = (id: string, time: number, overrides: Partial<Envelope> = {}): Env
   streamId: "$all",
   ...overrides,
 });
-const dispatch = (id: string, time: number, taskId: string) =>
+const start = (id: string, time: number, taskId: string) =>
   event(id, time, {
-    type: "stelis.TaskDispatched",
-    payload: { taskId, taskType: "rebase", input: {} },
+    type: "stelis.RunStarted",
+    payload: { taskId, taskType: "stelis.bot.session", input: {} },
   });
 
 test("every event appears once while lifecycle events stay attached to their run", () => {
   const events = [
-    dispatch("1", 1000, "run"),
+    start("1", 1000, "run"),
     event("2", 3000, {
-      type: "stelis.TaskFailed",
+      type: "stelis.RunFailed",
       taskId: "run",
       payload: { taskId: "run", data: { reason: "conflict" } },
     }),
@@ -46,8 +46,8 @@ test("every event appears once while lifecycle events stay attached to their run
   expect(row.task?.status).toBe("failed");
 });
 
-test("a child's lifecycle attaches to the child, not the task that dispatched it", () => {
-  const child = { ...dispatch("1", 1000, "run"), taskId: "parent" };
+test("a run started under another run's lineage attaches to the new run", () => {
+  const child = { ...start("1", 1000, "run"), taskId: "parent" };
   const state = foldDashboard(emptyDashboard, child);
   const row = timelineEntries(state).find((entry) => entry.kind === "task")!;
   expect(eventTaskId(child)).toBe("run");
@@ -57,7 +57,7 @@ test("a child's lifecycle attaches to the child, not the task that dispatched it
 test("commands stay visible and their related runs can be read without replacing the list", () => {
   const events = [
     event("1", 1000, { kind: "command", taskId: "sender" }),
-    dispatch("2", 2000, "run"),
+    start("2", 2000, "run"),
     event("3", 3000, { correlationId: "other" }),
   ];
   const rows = timelineEntries(events.reduce(foldDashboard, emptyDashboard));
@@ -89,7 +89,7 @@ test("a workflow run names the executed command and links its exact trigger and 
   const trigger = event("1", 1000, { kind: "command", type: "SummarizeNotes" });
   const sibling = event("2", 1100, { type: "UnrelatedSibling" });
   const started = event("3", 1200, {
-    type: "stelis.TaskDispatched",
+    type: "stelis.RunStarted",
     causationId: "1",
     origin: "workflow:summarizeNotes",
     payload: {
@@ -99,7 +99,7 @@ test("a workflow run names the executed command and links its exact trigger and 
     },
   });
   const finished = event("4", 2000, {
-    type: "stelis.TaskSucceeded",
+    type: "stelis.RunSucceeded",
     taskId: "run",
     payload: { taskId: "run", data: {} },
   });
@@ -114,7 +114,7 @@ test("a workflow run names the executed command and links its exact trigger and 
 
 test("a shared correlation never invents a trigger when causation is absent or missing", () => {
   const command = event("1", 1000, { kind: "command" });
-  const started = dispatch("2", 2000, "run");
+  const started = start("2", 2000, "run");
   const state = [command, started].reduce(foldDashboard, emptyDashboard);
   expect(timelineEntries(state).find((row) => row.kind === "task")!.trigger).toBeUndefined();
   const missingState = [command, { ...started, causationId: "missing" }].reduce(

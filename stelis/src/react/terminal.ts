@@ -29,9 +29,8 @@ export interface SessionTerminalProps extends TerminalProps {
 }
 
 /**
- * The terminal of the run working a task, what `claimedBy` names as
- * `step:<taskId>`. Renders nothing until xterm has loaded,
- * and stays readable after the run exits.
+ * The terminal of a workflow step or bot session. Renders nothing until xterm
+ * has loaded, and stays readable after the run exits.
  */
 export function SessionTerminal({ taskId, ...props }: SessionTerminalProps) {
   return createElement(TerminalPane, {

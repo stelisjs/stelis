@@ -264,8 +264,7 @@ test("creates bots through HTTP and runs new and reopened sessions with their se
     chats: board,
     taskBoard: { get: () => undefined, all: () => [] },
     sessionLog: {
-      dispatched: vi.fn(async () => {}),
-      claimed: vi.fn(async () => {}),
+      started: vi.fn(async () => {}),
       succeeded: vi.fn(async () => {}),
       failed: vi.fn(async () => {}),
     },
@@ -591,18 +590,17 @@ test.each([false, true])(
         chats: { get: () => ({ bot: created.id, messages }), eventIdOf: (id) => id },
         taskBoard: { all: () => tasks },
         sessionLog: {
-          dispatched: async ({ taskId, input }) => {
+          started: async ({ taskId, input }) => {
             tasks.push({
               taskId,
               input,
               taskType: "stelis.bot.session",
-              status: "pending",
+              status: "running",
               correlationId: "chat",
-              dispatchedAt: new Date(),
-              dispatchPosition: tasks.length + 1,
+              startedAt: new Date(),
+              startedPosition: tasks.length + 1,
             });
           },
-          claimed: async () => {},
           succeeded: async (id) => {
             tasks.find((task) => task.taskId === id)!.status = "succeeded";
           },

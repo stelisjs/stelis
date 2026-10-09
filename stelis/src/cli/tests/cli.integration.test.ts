@@ -6,11 +6,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { TaskLogStore } from "../../logs/task-log-store.js";
+import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import {
   killSpawned,
   runCli,
-  seedPendingTask,
+  seedRun,
   spawnCli,
+  startRebase,
   startServer,
   stopCli,
   testDatabase,
@@ -70,13 +72,13 @@ const tables = async (): Promise<string[]> =>
   ).rows.map((row) => row.table_name);
 
 describe("integration: stelis start", () => {
-  test("keeps script completion commands and refuses removed ask, wait, and answer commands", async () => {
+  test("keeps script completion commands and refuses removed ask, wait, answer and claim commands", async () => {
     const help = await runCli(["--help"]);
     expect(help.code).toBe(0);
-    for (const command of ["success", "fail", "say", "run", "claim"]) {
+    for (const command of ["success", "fail", "say", "run", "runs"]) {
       expect(help.output).toMatch(new RegExp(`^  ${command}(?: |\\[|$)`, "m"));
     }
-    for (const command of ["ask", "wait", "answer"]) {
+    for (const command of ["ask", "wait", "answer", "claim"]) {
       const result = await runCli([command]);
       expect(result.code).not.toBe(0);
       expect(result.output).toContain(`unknown command '${command}'`);
@@ -116,64 +118,46 @@ describe("integration: stelis start", () => {
     }
   });
 
-  test("counts a pre-seeded pending task and points at the command that lists it", async () => {
-    await seedPendingTask(pool, "rebase", { repo: "overleaf/web", branch: "feat-x" });
-
-    const cli = await startCli();
-    // The pending line follows the line the start is detected by, so it has to
-    // arrive before the whole summary can be read.
-    await waitForOutput(cli, /pending tasks:/);
-    const summary = cli.output();
-
-    expect(summary).toContain("pending tasks: 1");
-    expect(summary).toContain("stelis tasks --status pending");
-
-    await stopCli(cli);
-  });
-
   // The append registry is assembled at boot and nowhere else, and a system
-  // event missing from it surfaces only when one is appended. A claim followed
-  // by a completion writes three of them, and the fixture deliberately keys a
-  // project event the way `stelisEvents` keys `stelis.TaskSucceeded`.
+  // event missing from it surfaces only when one is appended. A step's start
+  // and completion write three of them, and the fixture deliberately keys a
+  // project event the way `stelisEvents` keys `stelis.RunSucceeded`.
   test("registers Stelis's own events alongside the project's", async () => {
-    const taskId = await seedPendingTask(pool, "rebase", {
-      repo: "overleaf/web",
-      branch: "feat-x",
-    });
-
     const cli = await startCli();
-    const post = (path: string, body: unknown) =>
-      fetch(`http://localhost:${cli.port}${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
+    const taskId = await startRebase(cli.port);
 
-    const claimed = await post("/api/tasks/claim", { taskId });
-    expect(claimed.status).toBe(200);
-    expect(await claimed.json()).toMatchObject({ taskId, taskType: "rebase" });
-
-    const succeeded = await post(`/api/tasks/${taskId}/success`, { data: { sha: "abc123" } });
+    const succeeded = await fetch(`http://localhost:${cli.port}/api/tasks/${taskId}/success`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: { sha: "abc123" } }),
+    });
     expect(succeeded.status).toBe(200);
 
     await stopCli(cli);
   });
 
-  test("a restart reuses the schema and still counts the pending task", async () => {
-    await seedPendingTask(pool, "rebase", { repo: "overleaf/web", branch: "feat-x" });
+  test("a restart reuses the schema and fails the step the last process left running", async () => {
+    const taskId = await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, {
+      workflow: "rebase",
+      command: "sleep 600",
+    });
 
     const first = await startCli();
     await stopCli(first);
 
     const second = await startCli();
-    await waitForOutput(second, /pending tasks:/);
-    expect(second.output()).toContain("pending tasks: 1");
     // The fold, not the table, is what survived: a second `ensureSchema` on an
-    // existing table would have dropped the event if it were not idempotent.
-    const events = await pool.query(
-      `select count(*) from "public"."events" where type != 'stelis.Started'`,
+    // existing table would have dropped the events if it were not idempotent.
+    const { rows } = await pool.query<{ type: string }>(
+      `select type from "public"."events" where type != 'stelis.Started' order by global_position`,
     );
-    expect(Number(events.rows[0].count)).toBe(1);
+    expect(rows.map((row) => row.type)).toEqual([
+      "stelis.RunStarted",
+      "stelis.RunFailed",
+      "stelis.WorkflowStepFailed",
+    ]);
+    const response = await fetch(`http://localhost:${second.port}/api/tasks/${taskId}`);
+    expect(((await response.json()) as { task: { status: string } }).task.status).toBe("failed");
 
     await stopCli(second);
   });

@@ -1,10 +1,8 @@
-// The run list: every dispatch, a run of its task, as one flat table, in
-// dispatch order until a column header is clicked, dispatch order being the
-// order a claim would take them in. A row opens into a card carrying what
-// someone would need to pick the work up: the prompt an agent is given, the
-// command that starts it, and once it is done what it reported. Plus where
-// the work went: the terminal stelis spawned for a workflow step or bot session. The events column counts what the run appended and opens
-// the event log on it.
+// The run list: every workflow step and bot session as one flat table, in start
+// order until a column header is clicked. A row opens into a card carrying its
+// input and, once it is done, what it reported, plus the terminal stelis
+// spawned for it. The events column counts what the run appended and opens the
+// event log on it.
 
 import { useMemo, useState } from "react";
 import {
@@ -15,28 +13,29 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { commandHint, isTerminal, SessionTerminal, type TaskState } from "stelisjs/react";
-import { useTaskPrompt, type SessionHealth } from "./api.ts";
+import {
+  BOT_SESSION_TASK_TYPE,
+  isTerminal,
+  SessionTerminal,
+  WORKFLOW_STEP_TASK_TYPE,
+  type TaskState,
+} from "stelisjs/react";
+import type { SessionHealth } from "./api.ts";
 import { eventCountsByTask, listedTasks, type DashboardState } from "./fold.ts";
 import { ReopenButton } from "./session-reopen.tsx";
 import { LogText } from "./logs.tsx";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
-const STEP_ORIGIN = "step:";
-const BOT_ORIGIN = "bot:";
-
-const hostedTerminal = (claimedBy?: string) =>
-  claimedBy?.startsWith(STEP_ORIGIN) || claimedBy?.startsWith(BOT_ORIGIN);
-
-const terminalLabel = (claimedBy?: string) =>
-  claimedBy?.startsWith(BOT_ORIGIN) ? "bot session" : "workflow step";
+const TERMINAL_LABELS: Record<string, string> = {
+  [WORKFLOW_STEP_TASK_TYPE]: "workflow step",
+  [BOT_SESSION_TASK_TYPE]: "bot session",
+};
 
 export interface RunListProps {
   state: DashboardState;
   // Live runs, for the terminal an expanded row renders.
   sessions: readonly SessionHealth[];
-  // A task-type substring narrowing the table. Lifted into `App` so the tasks
-  // tab can send a task straight to its runs.
+  // A task-type substring narrowing the table.
   filter: string;
   onFilter(filter: string): void;
   // Sends the event log to the run.
@@ -108,10 +107,10 @@ export function RunList({
         meta: { className: "count" },
       },
       {
-        id: "dispatched",
-        header: "dispatched",
-        accessorFn: ({ task }) => task.dispatchedAt,
-        cell: ({ row }) => row.original.task.dispatchedAt.toLocaleString(),
+        id: "started",
+        header: "started",
+        accessorFn: ({ task }) => task.startedAt,
+        cell: ({ row }) => row.original.task.startedAt.toLocaleString(),
       },
     ],
     [onShowEvents],
@@ -143,7 +142,7 @@ export function RunList({
       {rows.length === 0 && (
         <p>
           {query === ""
-            ? "No run yet. Dispatching a task is what creates one."
+            ? "No run yet. A workflow step or a bot session is what creates one."
             : `No run has a task type matching "${query}".`}
         </p>
       )}
@@ -152,7 +151,7 @@ export function RunList({
         testId={(row) => `run-row-${row.original.task.taskId}`}
         expanded={({ original: { task } }) => (
           <>
-            <ClaimedBy taskId={task.taskId} claimedBy={task.claimedBy} onShowLogs={onShowLogs} />
+            <RecordedLog task={task} onShowLogs={onShowLogs} />
             <TaskCard task={task} />
             <Session task={task} session={sessions.find((s) => s.taskId === task.taskId)} />
           </>
@@ -176,13 +175,6 @@ function TaskCard({ task }: TaskCardProps) {
 
       <Copyable label="input" text={JSON.stringify(task.input, null, 2)} />
 
-      {task.status === "pending" && (
-        <>
-          <Prompt taskId={task.taskId} />
-          <Copyable label="command" text={commandHint(task)} testId="command" open />
-        </>
-      )}
-
       {task.data !== undefined && (
         <Copyable label="outcome" text={JSON.stringify(task.data, null, 2)} testId="outcome" />
       )}
@@ -190,32 +182,13 @@ function TaskCard({ task }: TaskCardProps) {
   );
 }
 
-function Prompt({ taskId }: { taskId: string }) {
-  const { prompt, error } = useTaskPrompt(taskId);
-  // `null` is an answer: this task type defines no prompt, and its input above is
-  // the whole brief. Distinct from the fetch not having landed yet.
-  const text =
-    prompt === null ? "no prompt, this task type defines none" : (prompt ?? error ?? "loading…");
-  return <Copyable label="prompt" text={text} testId="prompt" />;
-}
-
 // A block a human copies out: the button when the browser allows it, the text
 // itself either way, because a dashboard that hides what it would copy is no use when
 // the clipboard is unavailable, which it is over plain http on anything but
 // localhost.
-function Copyable({
-  label,
-  text,
-  testId,
-  open,
-}: {
-  label: string;
-  text: string;
-  testId?: string;
-  open?: boolean;
-}) {
+function Copyable({ label, text, testId }: { label: string; text: string; testId?: string }) {
   return (
-    <details className="copyable" open={open}>
+    <details className="copyable">
       <summary>
         {label}
         <button
@@ -237,12 +210,10 @@ function Copyable({
   );
 }
 
-// Driven by the run snapshot rather than by `claimedBy`: a run exists from the
-// moment it is spawned, before it has claimed anything, and is gone after a
-// restart even though its claim is still in the log.
+// Driven by the run snapshot rather than by the board: the terminal is gone after
+// a restart even though the run is still in the log.
 function Session({ task, session }: { task: TaskState; session?: SessionHealth }) {
-  // Hosted runs only: a human's claim has no terminal to reattach to. A step
-  // is reopenable when the runtime snapshot says so.
+  const label = TERMINAL_LABELS[task.taskType];
   const reopen =
     isTerminal(task.status) && session?.status !== "running" && session?.reopenable === true;
 
@@ -250,8 +221,7 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
     return (
       <div className="session-terminal" data-testid={`session-${session.taskId}`}>
         <p>
-          <span className={`flag ${session.status}`}>{session.status}</span>{" "}
-          {terminalLabel(task.claimedBy)}
+          <span className={`flag ${session.status}`}>{session.status}</span> {label}
           {session.status === "exited" && session.exitCode !== undefined
             ? `, exit ${session.exitCode}`
             : null}
@@ -262,15 +232,14 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
     );
   }
 
-  // No live run, but the claim says one worked this task. The PTY is gone,
-  // dropped to make room or lost with the process that hosted it, and what it
-  // wrote is in Postgres. Text where the terminal was; there is nothing to type into.
-  if (!hostedTerminal(task.claimedBy)) return null;
+  // The PTY is gone, dropped to make room or lost with the process that hosted
+  // it, and what it wrote is in Postgres. Text where the terminal was; there is
+  // nothing to type into.
+  if (label === undefined) return null;
   return (
     <div data-testid={`session-log-${task.taskId}`}>
       <p>
-        <span className="flag exited">recorded</span> {terminalLabel(task.claimedBy)}: output kept
-        after the run
+        <span className="flag exited">recorded</span> {label}: output kept after the run
         {reopen && <ReopenButton taskId={task.taskId} />}
       </p>
       <LogText taskId={task.taskId} />
@@ -278,26 +247,14 @@ function Session({ task, session }: { task: TaskState; session?: SessionHealth }
   );
 }
 
-// Where the claim came from, once there has been one, and the way into what it
-// wrote: the log a run left behind.
-function ClaimedBy({
-  taskId,
-  claimedBy,
-  onShowLogs,
-}: {
-  taskId: string;
-  claimedBy?: string;
-  onShowLogs(taskId: string): void;
-}) {
-  if (claimedBy === undefined) return null;
+// The way into what a hosted run wrote: the log it left behind.
+function RecordedLog({ task, onShowLogs }: { task: TaskState; onShowLogs(taskId: string): void }) {
+  if (TERMINAL_LABELS[task.taskType] === undefined) return null;
   return (
-    <p data-testid="claimed-by">
-      claimed by <code>{claimedBy}</code>
-      {hostedTerminal(claimedBy) && (
-        <button data-testid="task-logs" className="session" onClick={() => onShowLogs(taskId)}>
-          open recorded log
-        </button>
-      )}
+    <p>
+      <button data-testid="task-logs" className="session" onClick={() => onShowLogs(task.taskId)}>
+        open recorded log
+      </button>
     </p>
   );
 }

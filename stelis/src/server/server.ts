@@ -16,10 +16,8 @@ import type { ReopenRefusal, SessionHealth } from "../runs/terminal.js";
 import {
   CompletionValidationError,
   HttpError,
-  NoPendingTask,
   ChatNotReady,
   NotAChatSession,
-  PromptRenderError,
   TaskAlreadyTerminal,
   ToolInputError,
   UnknownBot,
@@ -42,7 +40,7 @@ import type { WorkflowRouter } from "../tasks/workflow-router.js";
 import { HANDLER_ORIGIN_PREFIX, workflowNameFromOrigin } from "../tasks/workflow.js";
 import type { WarningHook } from "../tasks/task-board.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
-import type { TaskQuery, TaskService } from "../tasks/task-service.js";
+import type { TaskService } from "../tasks/task-service.js";
 import { reportCompletion } from "../tasks/completion-report.js";
 import { inspectInputSchema, type JsonSchema } from "../tasks/schema-inspection.js";
 import { afterResponse } from "./after-response.js";
@@ -55,7 +53,7 @@ import type { TriggerTemplate } from "../stelisEvents.js";
 import type { TriggerList } from "../triggers/trigger-registry.js";
 
 // Loopback only: the API has no auth, and every event it accepts can spawn a
-// workflow instance and dispatch work.
+// workflow instance and start runs.
 const HOST = "127.0.0.1";
 
 // Comment frames keep proxies and idle-socket timeouts from dropping a stream
@@ -176,18 +174,6 @@ function describeRun({ taskId, correlationId }: RunLineage): string {
     .join(" ");
 }
 
-const claimBody = z.object({
-  taskId: z.string().optional(),
-  type: z.string().optional(),
-  origin: z.string().optional(),
-  filters: z
-    .object({
-      strict: z.record(z.string(), z.unknown()).optional(),
-      lenient: z.record(z.string(), z.unknown()).optional(),
-    })
-    .optional(),
-});
-
 const completionBody = z.object({ data: z.record(z.string(), z.unknown()).optional() });
 
 const chatMessageBody = z.object({ content: z.string() });
@@ -258,7 +244,7 @@ const terminalMessage = z.union([
 ]);
 
 // What the terminal endpoint needs of a PTY host: one terminal per name, the
-// task id a run is claimed under.
+// task id of the run it hosts.
 export interface TerminalHost {
   has(name: string): boolean;
   scrollback(name: string): readonly string[];
@@ -320,9 +306,6 @@ export interface StelisServerOptions {
   // endpoints answer with nothing recorded rather than 404: a UI asks the same
   // question either way.
   taskLogs?: TaskLogReads;
-  // The task types the config declares, in declaration order. System tasks are
-  // not among them, the same way they are not in `config.tasks`.
-  taskTypes?: readonly string[];
   // The chat operations, when this server hosts bots; only `stelis start`
   // composes one. Without it the chat routes answer 404 for every bot.
   chats?: ChatService;
@@ -349,7 +332,7 @@ export interface StelisServer {
 
 /**
  * The Stelis HTTP API: generic validated emit, the SSE event firehose, the
- * workflow snapshot, and the task endpoints used by scripts and operators. No
+ * workflow snapshot, and the run endpoints used by scripts and operators. No
  * auth: v0 is a localhost tool.
  */
 export function createStelisServer(options: StelisServerOptions): StelisServer {
@@ -358,7 +341,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   const emitFromUi = options.emitFromUi ?? true;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
-  const taskTypes = options.taskTypes ?? [];
 
   // One controller per open SSE stream. A stream never ends by itself, so
   // `close()` has to abort them or it would wait forever for the connections.
@@ -880,64 +862,12 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.status("workflowId" in started || started.status === "pending" ? 202 : 200).json(started);
   });
 
-  // The definition side of the board: the tasks a run can be a run of.
-  // `/api/tasks` only knows dispatches, so a task that has never been dispatched
-  // is invisible there. A dashboard listing the available tasks reads this.
-  app.get("/api/task-types", (_req, res) => {
-    res.json({ taskTypes });
-  });
-
   app.get("/api/tasks", (req, res) => {
-    res.json({ tasks: taskService.list(taskQuery(req.query)) });
-  });
-
-  // Long poll for work, like the outcome wait below: 204 means "ask again", so a
-  // worker loop blocks here instead of listing the board on a timer. `timeoutMs`
-  // is the CLI's own parameter, kept out of the filters the rest of the query is.
-  app.get("/api/tasks/wait", async (req, res) => {
-    const { timeoutMs, ...filters } = req.query;
-    const controller = new AbortController();
-    res.on("close", () => controller.abort());
-
-    let task;
-    try {
-      task = await taskService.waitForPending(taskQuery(filters), {
-        signal: controller.signal,
-        timeoutMs: waitTimeout(timeoutMs),
-      });
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      throw err;
-    }
-
-    if (task === undefined) res.status(204).end();
-    else res.json({ task });
+    res.json({ tasks: taskService.list(single(req.query.type)) });
   });
 
   app.get("/api/tasks/:id", (req, res) => {
     res.json({ task: taskService.get(taskIdParam(req)) });
-  });
-
-  app.post("/api/tasks/claim", async (req, res) => {
-    const body = parseBody(claimBody, req.body ?? {}, "{ taskId?, type?, filters? }");
-    res.json(
-      await taskService.claim({
-        taskId: body.taskId,
-        type: body.type,
-        origin: body.origin,
-        strictFilters: body.filters?.strict,
-        lenientFilters: body.filters?.lenient,
-      }),
-    );
-  });
-
-  // What a claim of this task would tell its worker, for a reader that is not
-  // claiming it. Run here rather than in the browser: only this process has the
-  // task definitions a prompt is written in.
-  // `null`, not a missing key, for a task type that defines no prompt: a reader
-  // has to be able to tell "nothing to say" from a response it failed to parse.
-  app.get("/api/tasks/:id/prompt", (req, res) => {
-    res.json({ prompt: taskService.promptOf(taskIdParam(req)) ?? null });
   });
 
   // Long poll. 204 means "ask again", not "no such outcome": the client re-enters
@@ -1209,33 +1139,6 @@ function taskIdParam(req: Request): string {
   return req.params.id as string;
 }
 
-// `?type=` and `?strict=` are the query's own parameters; every other one is a
-// filter on task input. Fields named by `strict`, repeated once per field because
-// a field name may contain any delimiter a single value would be split on, must
-// be declared with the value given, the rest only must not contradict it: the
-// same split a claim sends as `filters.strict` / `filters.lenient`, so a list and
-// a claim select alike.
-//
-// Query filters compare as strings, so `?n=1` never matches a numeric input
-// field; claim's JSON body is the typed alternative.
-function taskQuery(query: Request["query"]): TaskQuery {
-  const { type, strict, ...rest } = query;
-  const strictFields = new Set(many(strict, { splitCommas: false }));
-  const strictFilters: Record<string, unknown> = {};
-  const lenientFilters: Record<string, unknown> = {};
-  for (const [field, raw] of Object.entries(rest)) {
-    const value = single(raw);
-    if (value === undefined) continue;
-    if (strictFields.has(field)) strictFilters[field] = value;
-    else lenientFilters[field] = value;
-  }
-  return {
-    type: single(type),
-    strictFilters,
-    lenientFilters: Object.keys(lenientFilters).length > 0 ? lenientFilters : undefined,
-  };
-}
-
 function optionalEnum<T extends z.ZodEnum>(
   schema: T,
   raw: unknown,
@@ -1261,11 +1164,11 @@ function single(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function many(value: unknown, { splitCommas = true } = {}): string[] {
+function many(value: unknown): string[] {
   const values = Array.isArray(value) ? value : [value];
   return values
     .filter((entry): entry is string => typeof entry === "string")
-    .flatMap((entry) => (splitCommas ? entry.split(",") : [entry]))
+    .flatMap((entry) => entry.split(","))
     .filter((entry) => entry !== "");
 }
 
@@ -1310,11 +1213,6 @@ function asHttpError(err: unknown): HttpError {
   if (err instanceof DynamicBotError) {
     return new HttpError(err.status, err.code, err.message, err.details);
   }
-  // Nothing matched the claim. Its own code, because a CLI reports "no work" as
-  // an exit status rather than as an error.
-  if (err instanceof NoPendingTask) {
-    return new HttpError(404, "no_pending_task", err.message);
-  }
   if (err instanceof UnknownTask) return new HttpError(404, "unknown_task", err.message);
   if (err instanceof UnknownBot) return new HttpError(404, "unknown_bot", err.message);
   if (err instanceof UnknownChat) return new HttpError(404, "unknown_chat", err.message);
@@ -1328,11 +1226,6 @@ function asHttpError(err: unknown): HttpError {
   }
   if (err instanceof TaskAlreadyTerminal) {
     return new HttpError(409, "task_already_terminal", err.message);
-  }
-  // The project's bug, not the caller's, so the message says which task
-  // definition to go and fix rather than the nothing a generic 500 would say.
-  if (err instanceof PromptRenderError) {
-    return new HttpError(500, "prompt_render_failed", err.message);
   }
   // The task is untouched, so the caller can correct the data and retry, which
   // is what the issues are returned for.

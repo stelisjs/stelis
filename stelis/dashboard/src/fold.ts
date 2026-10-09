@@ -1,9 +1,9 @@
-// What the dashboard knows, as a fold over the log: the task board (the same
+// What the dashboard knows, as a fold over the log: the run board (the same
 // `foldTask` the server replays) and the events themselves, which the log view
 // tails and the lineage walk reads.
 //
 // Everything else a view shows is derived from this state rather than folded
-// into it: task counts and event lineage. Nothing here
+// into it: event counts and lineage. Nothing here
 // touches the network or React, so it is all testable as the pure function it is.
 
 import {
@@ -16,7 +16,7 @@ import {
 
 export interface DashboardState {
   tasks: TaskMap;
-  // In log order. Copied on each fold, like the task map is; a localhost log is
+  // In log order. Copied on each fold, like the run map is; a localhost log is
   // the bound, and a windowed tail is the way out if that stops being true.
   events: readonly Envelope[];
 }
@@ -33,32 +33,9 @@ export function foldDashboard(state: DashboardState, event: Envelope): Dashboard
   };
 }
 
-// Tasks in dispatch order, which is the order a claim would take them in.
+// Runs in the order they started.
 export function listedTasks(state: DashboardState): TaskState[] {
-  return [...state.tasks.values()].sort((a, b) => a.dispatchPosition - b.dispatchPosition);
-}
-
-// One task's runs, its dispatches, counted by where they stand. Queued is a
-// run still pending: dispatched, not yet claimed.
-export interface RunCounts {
-  total: number;
-  queued: number;
-  running: number;
-}
-
-export const zeroRunCounts: RunCounts = { total: 0, queued: 0, running: 0 };
-
-// Task type → the counts of its runs.
-export function runCountsByType(state: DashboardState): ReadonlyMap<string, RunCounts> {
-  const counts = new Map<string, RunCounts>();
-  for (const task of listedTasks(state)) {
-    const entry = counts.get(task.taskType) ?? { ...zeroRunCounts };
-    entry.total += 1;
-    if (task.status === "pending") entry.queued += 1;
-    if (task.status === "running") entry.running += 1;
-    counts.set(task.taskType, entry);
-  }
-  return counts;
+  return [...state.tasks.values()].sort((a, b) => a.startedPosition - b.startedPosition);
 }
 
 // Task id → how many events the run appended. Lifecycle events carry the same
@@ -74,7 +51,7 @@ export function eventCountsByTask(state: DashboardState): ReadonlyMap<string, nu
 
 // An event's story: the causation chain from the root down to it, then everything
 // else sharing its correlation. Both are what makes a lone outcome event
-// readable: the dispatch that caused it and the trigger that started it all.
+// readable: the run start that caused it and the trigger that started it all.
 export interface Lineage {
   causation: Envelope[];
   correlated: Envelope[];

@@ -129,7 +129,6 @@ async function system(
       const [command] = await log.append(pending, { origin: "test" });
       return options?.await ? router.awaitCommand(command!, context.signal) : command!;
     }) as WorkflowContext["send"],
-    tasks: {},
     signal: new AbortController().signal,
     workflowId: "test",
     execute: vi.fn(),

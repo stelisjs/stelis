@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { TaskDispatched } from "../stelisEvents.js";
+import { RunStarted } from "../stelisEvents.js";
 import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { workflowNameFromOrigin } from "../tasks/workflow.js";
 import { useStelisClient } from "./provider.js";
@@ -35,7 +35,7 @@ export function useChatSessions(chatId?: string): ReadonlyMap<string, ChatSessio
       for (; folded < events.length; folded++) {
         const event = events[folded]!;
         if (event.kind !== "event" || event.correlationId !== chatId) continue;
-        if (!TaskDispatched.is(event)) continue;
+        if (!RunStarted.is(event)) continue;
         const { taskId, taskType, input } = event.payload;
         if (
           sessions.has(taskId) ||

@@ -19,9 +19,7 @@ import {
 } from "../stelisEvents.js";
 import { UnknownWorkflow } from "./errors.js";
 import { stelisTasks } from "../stelisTasks.js";
-import { bindTasks } from "./runtime.js";
 import type { WarningHook } from "./task-board.js";
-import type { DispatchMetadata, TaskDef } from "./task.js";
 import {
   handlerOrigin,
   workflowTriggers,
@@ -33,6 +31,7 @@ import {
   type Fold,
   type HandlerContext,
   type HandlerDef,
+  type Lineage,
   type StepExecutor,
   type WorkflowContext,
   type WorkflowDef,
@@ -107,8 +106,6 @@ export interface WorkflowRouterOptions {
   attachments?: HandlerContext["attachments"];
   // The PTY host under `stelis start`; tests script outcomes instead.
   executor: StepExecutor;
-  // `config.tasks`: the registry each handler's `tasks` is bound from.
-  tasks?: Record<string, TaskDef>;
   warn?: WarningHook;
 }
 
@@ -125,7 +122,6 @@ export class WorkflowRouter {
   readonly #scheduler: WorkflowScheduler;
   readonly #scheduled = new Map<string, WorkflowDef>();
   readonly #executor: StepExecutor;
-  readonly #tasks: Record<string, TaskDef>;
   readonly #warn: WarningHook;
   readonly #byTrigger = new Map<string, WorkflowDef[]>();
   readonly #handlers = new Map<string, HandlerDef[]>();
@@ -163,7 +159,6 @@ export class WorkflowRouter {
     this.#fold = createLogFold(options.log);
     this.#attachments = options.attachments;
     this.#executor = options.executor;
-    this.#tasks = options.tasks ?? {};
     this.#warn = options.warn ?? noop;
 
     this.#workflows = options.workflows;
@@ -199,7 +194,7 @@ export class WorkflowRouter {
       }
     }
 
-    for (const task of [...Object.values(this.#tasks), ...Object.values(stelisTasks)]) {
+    for (const task of Object.values(stelisTasks)) {
       this.#outcomeTypes.add(task.onSuccess.name);
       this.#outcomeTypes.add(task.onFail.name);
     }
@@ -667,7 +662,7 @@ export class WorkflowRouter {
     }
   }
 
-  #base(metadata: DispatchMetadata, live: Live): HandlerContext {
+  #base(metadata: Lineage, live: Live): HandlerContext {
     return {
       attachments: this.#attachments,
       fold: this.#fold,
@@ -686,16 +681,13 @@ export class WorkflowRouter {
         );
         return { ...outcome, caused };
       }) as WorkflowSend,
-      tasks: bindTasks(this.#tasks, metadata, () => {
-        live.appended = true;
-      }),
       signal: live.controller.signal,
     };
   }
 
   // Fixed at spawn: a handler is one straight run, so every append shares the
   // trigger as its causation.
-  #lineage(origin: string, trigger: Envelope, workflowId?: string): DispatchMetadata {
+  #lineage(origin: string, trigger: Envelope, workflowId?: string): Lineage {
     return {
       origin,
       workflowId,
@@ -704,7 +696,7 @@ export class WorkflowRouter {
     };
   }
 
-  #emitter(metadata: DispatchMetadata, live: Live): WorkflowEmit {
+  #emitter(metadata: Lineage, live: Live): WorkflowEmit {
     return async (pending) => {
       live.appended = true;
       const [envelope] = await this.#log.append(pending, metadata);
@@ -739,7 +731,7 @@ export class WorkflowRouter {
         },
         {
           signal,
-          onDispatched: (taskId) => {
+          onStarted: (taskId) => {
             record.currentStepTaskId = taskId;
           },
         },
@@ -777,7 +769,7 @@ export class WorkflowRouter {
 
   // The durable end of the instance, under its lineage. A failed append is a
   // warning: the instance's memory record still says how it went.
-  async #recordEnd(pending: PendingEvent, lineage: DispatchMetadata): Promise<void> {
+  async #recordEnd(pending: PendingEvent, lineage: Lineage): Promise<void> {
     try {
       await this.#log.append(pending, lineage);
     } catch (err) {

@@ -59,7 +59,6 @@ function setup() {
         : command;
     }) as WorkflowContext["send"],
     execute: vi.fn(),
-    tasks: {},
     signal: controller.signal,
     workflowId: "test",
   };

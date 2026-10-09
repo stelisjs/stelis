@@ -144,6 +144,17 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
   expect(echoStep.input["command"]).toBe('echo "consumed: plan for https://issues/7"');
   const shipped = (await loggedEvents()).find((e) => e.type === "PlanShipped");
   expect(shipped?.payload).toEqual({ plan: "plan for https://issues/7" });
+
+  // Each step is one start and one completion, its outcome event caused by it.
+  const events = await loggedEvents();
+  for (const step of steps) {
+    const own = events.filter((e) => e.taskId === step.taskId).map((e) => e.type);
+    expect(own.filter((type) => type !== "stelis.RunCompletionRejected")).toEqual([
+      "stelis.RunStarted",
+      "stelis.RunSucceeded",
+      "stelis.WorkflowStepSucceeded",
+    ]);
+  }
 }, 60_000);
 
 test("a restart abandons the in-flight instance and closes its step", async () => {
@@ -164,7 +175,7 @@ test("a restart abandons the in-flight instance and closes its step", async () =
   const at = both.findIndex((e) => e.id === requested.id);
   expect(both[at]).toMatchObject({ kind: "command", type: "SlowRequested" });
   expect(both[at + 1]).toMatchObject({
-    type: "stelis.TaskDispatched",
+    type: "stelis.RunStarted",
     causationId: requested.id,
     correlationId: requested.correlationId,
   });

@@ -54,7 +54,6 @@ beforeEach(async () => {
   context = {
     attachments,
     signal: controller.signal,
-    tasks: {},
     send: vi.fn(),
     fold: async (reduce, initial) => events.reduce(reduce, initial),
     emit: async (pending) => {

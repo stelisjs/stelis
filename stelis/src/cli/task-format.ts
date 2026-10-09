@@ -1,16 +1,16 @@
-// How a task reads in a terminal: the one-line summary of its input, and the
-// grid it sits in. Shared by `stelis start`'s pending list and `stelis tasks`.
+// How a run reads in a terminal: the one-line summary of its input, and the
+// grid it sits in.
 
-// Enough of a value to tell two tasks apart. Long and multi-line values, a
-// task's `prompt` and `context` above all, are collapsed to one line and cut
-// rather than shown whole, which would bury the list.
+// Enough of a value to tell two runs apart. Long and multi-line values, a
+// step's `command` above all, are collapsed to one line and cut rather than
+// shown whole, which would bury the list.
 const SUMMARY_VALUE_LIMIT = 40;
 
 export function inputSummary(input: Record<string, unknown>): string {
   return summaryRecord(input) ?? "{}";
 }
 
-// Nested values are left out to keep each task on one line.
+// Nested values are left out to keep each run on one line.
 function summaryValue(value: unknown): string | undefined {
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (typeof value === "string") return summaryString(value);

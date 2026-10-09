@@ -45,13 +45,13 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
       messageId: "request",
       content: "Add soup",
     }),
-    envelope(4, "stelis.TaskDispatched", {
+    envelope(4, "stelis.RunStarted", {
       taskId: "failed-run",
       taskType: BOT_SESSION_TASK_TYPE,
       input: { chatId: "book" },
     }),
   ];
-  const failure = envelope(5, "stelis.TaskFailed", {
+  const failure = envelope(5, "stelis.RunFailed", {
     taskId: "failed-run",
     data: { reason: "Claude unavailable" },
   });
@@ -61,7 +61,7 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
       messageId: "retry",
       content: "Try again",
     }),
-    envelope(7, "stelis.TaskDispatched", {
+    envelope(7, "stelis.RunStarted", {
       taskId: "success",
       taskType: BOT_SESSION_TASK_TYPE,
       input: { chatId: "book" },
@@ -71,19 +71,19 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
       messageId: "reply",
       content: "Soup saved",
     }),
-    envelope(9, "stelis.TaskSucceeded", { taskId: "success", data: {} }),
+    envelope(9, "stelis.RunSucceeded", { taskId: "success", data: {} }),
     envelope(10, "stelis.ChatOpened", {
       chatId: "another-chat",
       bot: "another-bot",
     }),
-    envelope(11, "stelis.TaskDispatched", {
+    envelope(11, "stelis.RunStarted", {
       taskId: "other-chat",
       taskType: BOT_SESSION_TASK_TYPE,
       input: { chatId: "another-chat" },
     }),
-    envelope(12, "stelis.TaskFailed", { taskId: "other-chat", data: {} }),
+    envelope(12, "stelis.RunFailed", { taskId: "other-chat", data: {} }),
     {
-      ...envelope(13, "stelis.TaskDispatched", {
+      ...envelope(13, "stelis.RunStarted", {
         taskId: "workflow-step",
         taskType: "stelis.workflow.step",
         input: { chatId: "book" },
@@ -91,7 +91,7 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
       correlationId: "book",
     },
     {
-      ...envelope(14, "stelis.TaskFailed", { taskId: "workflow-step", data: {} }),
+      ...envelope(14, "stelis.RunFailed", { taskId: "workflow-step", data: {} }),
       correlationId: "book",
     },
   ];
@@ -132,27 +132,58 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
   expect(bubbles()).toEqual(["Add soup", translated, "Try again", "Soup saved"]);
 });
 
-test.each([false, true])("persisted completion stays in order and does not hide a newer Run, replay: %s", async (replay) => {
-  mounted = await mount(<StelisProvider url="http://stelis.test"><Chat dynamicBots open /></StelisProvider>);
-  const history = [
-    envelope(1, "stelis.DynamicBotCreated", bot),
-    envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
-    envelope(3, "stelis.TaskDispatched", { taskId: "old", taskType: BOT_SESSION_TASK_TYPE, input: { chatId: "book" } }),
-    envelope(4, "stelis.ChatMessageSent", { chatId: "book", messageId: "reply", content: "Final answer" }),
-    envelope(5, "stelis.TaskSucceeded", { taskId: "old", data: {} }),
-    envelope(6, "stelis.TaskDispatched", { taskId: "new", taskType: BOT_SESSION_TASK_TYPE, input: { chatId: "book" } }),
-  ];
-  const completion = { ...envelope(7, "stelis.ChatMessageSent", { chatId: "book", messageId: "notice", content: "Session finished", notice: "session-finished" }), taskId: "old" };
-  await act(async () => {
-    MockEventSource.last.deliver(...history, ...(replay ? [completion] : []));
-    MockEventSource.last.caughtUp();
-  });
-  await settle();
-  await click(chatRoot().querySelector(".stelis-chat-bot-row"));
-  if (!replay) await act(async () => MockEventSource.last.deliver(completion));
-  await settle();
-  expect(chatRoot().querySelectorAll(".stelis-chat-completion")).toHaveLength(1);
-  expect(chatRoot().querySelector(".stelis-chat-completion")?.textContent).toBe("Session finished");
-  expect(chatRoot().querySelector(".stelis-chat-typing")).not.toBeNull();
-  expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain("Final answerSession finished");
-});
+test.each([false, true])(
+  "persisted completion stays in order and does not hide a newer Run, replay: %s",
+  async (replay) => {
+    mounted = await mount(
+      <StelisProvider url="http://stelis.test">
+        <Chat dynamicBots open />
+      </StelisProvider>,
+    );
+    const history = [
+      envelope(1, "stelis.DynamicBotCreated", bot),
+      envelope(2, "stelis.ChatOpened", { chatId: "book", bot: bot.id }),
+      envelope(3, "stelis.RunStarted", {
+        taskId: "old",
+        taskType: BOT_SESSION_TASK_TYPE,
+        input: { chatId: "book" },
+      }),
+      envelope(4, "stelis.ChatMessageSent", {
+        chatId: "book",
+        messageId: "reply",
+        content: "Final answer",
+      }),
+      envelope(5, "stelis.RunSucceeded", { taskId: "old", data: {} }),
+      envelope(6, "stelis.RunStarted", {
+        taskId: "new",
+        taskType: BOT_SESSION_TASK_TYPE,
+        input: { chatId: "book" },
+      }),
+    ];
+    const completion = {
+      ...envelope(7, "stelis.ChatMessageSent", {
+        chatId: "book",
+        messageId: "notice",
+        content: "Session finished",
+        notice: "session-finished",
+      }),
+      taskId: "old",
+    };
+    await act(async () => {
+      MockEventSource.last.deliver(...history, ...(replay ? [completion] : []));
+      MockEventSource.last.caughtUp();
+    });
+    await settle();
+    await click(chatRoot().querySelector(".stelis-chat-bot-row"));
+    if (!replay) await act(async () => MockEventSource.last.deliver(completion));
+    await settle();
+    expect(chatRoot().querySelectorAll(".stelis-chat-completion")).toHaveLength(1);
+    expect(chatRoot().querySelector(".stelis-chat-completion")?.textContent).toBe(
+      "Session finished",
+    );
+    expect(chatRoot().querySelector(".stelis-chat-typing")).not.toBeNull();
+    expect(chatRoot().querySelector('[role="log"]')?.textContent).toContain(
+      "Final answerSession finished",
+    );
+  },
+);

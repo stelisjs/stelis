@@ -3,6 +3,7 @@ import { buildEventRegistry, isEventDef, type EventDef } from "../event-store/ev
 import { buildCommandRegistry } from "../event-store/command.js";
 import { z } from "zod";
 import type { PluginOptionsProvider } from "./plugin-options.js";
+import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 
 export type StelisPlugin = Omit<StelisConfig, HostOnlyKey> & {
   name: string;
@@ -17,6 +18,9 @@ export function definePlugin<const Config extends StelisPlugin>(config: Config):
     throw new TypeError(
       `Plugin name "${config.name}" must start with a letter, contain only letters, digits, underscores or hyphens, and cannot be "stelis".`,
     );
+  }
+  for (const [key, message] of Object.entries(REMOVED_CONFIG_KEYS)) {
+    if (key in config) throw new TypeError(`Plugin "${config.name}" declares "${key}": ${message}`);
   }
   if (config.userSettings !== undefined) {
     if (!isEventDef(config.userSettings) || !(config.userSettings.schema instanceof z.ZodObject)) {
@@ -61,7 +65,6 @@ export function mergePlugins(
     ...host,
     events: { ...host.events },
     commands: { ...host.commands },
-    tasks: { ...host.tasks },
     seedData: [...host.seedData],
     workflows: [...host.workflows],
     handlers: [...host.handlers],
@@ -85,10 +88,9 @@ export function mergePlugins(
     }
     names.add(plugin.name);
     for (const child of plugin.plugins) visit(child);
-    for (const section of ["events", "commands", "tasks"] as const) {
+    for (const section of ["events", "commands"] as const) {
       for (const [key, value] of Object.entries(plugin[section])) {
-        const targetKey =
-          section === "events" || section === "commands" ? `${plugin.name}.${key}` : key;
+        const targetKey = `${plugin.name}.${key}`;
         if (Object.hasOwn(merged[section], targetKey)) {
           throw new TypeError(
             `Plugin "${plugin.name}" duplicates ${section} entry "${targetKey}".`,

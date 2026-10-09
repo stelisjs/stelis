@@ -1,10 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  TaskDispatched,
-  TaskSucceeded,
-  WORKFLOW_STEP_TASK_TYPE,
-  type Envelope,
-} from "stelisjs/react";
+import { RunStarted, RunSucceeded, WORKFLOW_STEP_TASK_TYPE, type Envelope } from "stelisjs/react";
 import { testLog } from "stelisjs/testing";
 import { Tick } from "../../../events/events.ts";
 import { initial, notes } from "../projection.ts";
@@ -26,27 +21,27 @@ test("a worker's line lands on the note whose tick asked for it", () => {
   const state = fold([
     tick,
     log(
-      TaskDispatched.create({
+      RunStarted.create({
         taskId: "t-1",
         taskType: WORKFLOW_STEP_TASK_TYPE,
         input: { workflow: "noteOnTick", command: "claude ..." },
       }),
       { correlationId: tick.id },
     ),
-    log(TaskSucceeded.create({ taskId: "t-1", data: { line: "noted" } })),
+    log(RunSucceeded.create({ taskId: "t-1", data: { line: "noted" } })),
   ]);
 
   expect(state.notes).toEqual([{ id: tick.id, n: 1, taskId: "t-1", line: "noted" }]);
 });
 
-test("a step dispatched by a different workflow leaves the notes alone", () => {
+test("a step started by a different workflow leaves the notes alone", () => {
   const log = testLog();
   const tick = log(Tick.create({ n: 1 }));
 
   const state = fold([
     tick,
     log(
-      TaskDispatched.create({
+      RunStarted.create({
         taskId: "t-1",
         taskType: WORKFLOW_STEP_TASK_TYPE,
         input: { workflow: "summarizeNotes", command: "claude ..." },
@@ -58,13 +53,13 @@ test("a step dispatched by a different workflow leaves the notes alone", () => {
   expect(state.notes).toEqual([{ id: tick.id, n: 1 }]);
 });
 
-test("a task nothing here dispatched leaves the notes alone", () => {
+test("a run nothing here started leaves the notes alone", () => {
   const log = testLog();
   const tick = log(Tick.create({ n: 1 }));
 
   const state = fold([
     tick,
-    log(TaskSucceeded.create({ taskId: "t-other", data: { line: "someone else's" } })),
+    log(RunSucceeded.create({ taskId: "t-other", data: { line: "someone else's" } })),
   ]);
 
   expect(state.notes).toEqual([{ id: tick.id, n: 1 }]);

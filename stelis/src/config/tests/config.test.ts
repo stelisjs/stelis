@@ -6,7 +6,6 @@ import { event } from "../../event-store/event.js";
 import { assertOneHandlerPerCommand } from "../config.js";
 import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { defineHandler, defineWorkflow } from "../../tasks/workflow.js";
-import { task } from "../../tasks/task.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../index.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");
@@ -27,11 +26,10 @@ describe("loadConfig", () => {
     expect([...loaded.events.keys()]).toEqual(["OrderPlaced"]);
   });
 
-  test("defaults missing tasks and workflows", async () => {
+  test("defaults missing workflows", async () => {
     const loaded = await loadConfig(fixture("defaults"));
 
     expect(loaded.config.seedData).toEqual([]);
-    expect(loaded.config.tasks).toEqual({});
     expect(loaded.config.workflows).toEqual([]);
     expect(loaded.config.dynamicBotTemplates).toEqual([]);
     expect(loaded.config.mcp).toEqual({ tools: [] });
@@ -115,7 +113,7 @@ describe("loadConfig", () => {
     );
   });
 
-  test("allows display names shared with other bots and task types", async () => {
+  test("allows display names shared with other bots", async () => {
     const { config } = await loadConfig(fixture("bot-name-collision"));
     expect(config.bots.map((bot) => bot.id)).toEqual(["first", "second"]);
     expect(config.bots.map((bot) => bot.name)).toEqual(["helper", "helper"]);
@@ -124,6 +122,12 @@ describe("loadConfig", () => {
   test("rejects a config still declaring the removed `pipelines` key", async () => {
     await expect(loadConfig(fixture("removed-pipelines-key"))).rejects.toThrow(
       /declares "pipelines".*`workflows`.*`handlers`/s,
+    );
+  });
+
+  test("rejects a config still declaring the removed `tasks` key", async () => {
+    await expect(loadConfig(fixture("removed-tasks-key"))).rejects.toThrow(
+      /declares "tasks".*`execute` with a `result`/s,
     );
   });
 
@@ -176,21 +180,6 @@ describe("loadConfig", () => {
     await expect(loadConfig(fixture("bad-port"))).rejects.toThrow(
       /port: "port" must be a whole number between 0 and 65535/,
     );
-  });
-
-  test("maps task keys to their type names", async () => {
-    const loaded = await loadConfig(fixture("valid"));
-
-    expect(loaded.taskTypeOf(loaded.config.tasks.shipOrder)).toBe("shipOrder");
-    expect(loaded.taskTypeOf(loaded.config.tasks.cancelOrder)).toBe("cancelOrder");
-
-    const unregistered = task({
-      input: z.object({}),
-      prompt: () => "unregistered",
-      onSuccess: event("Unregistered", z.object({})),
-      onFail: event("UnregisteredFail", z.object({})),
-    });
-    expect(loaded.taskTypeOf(unregistered)).toBeUndefined();
   });
 
   test("rejects a missing default export", async () => {
@@ -264,20 +253,6 @@ describe("loadConfig", () => {
   test("rejects a config missing the required db field", async () => {
     await expect(loadConfig(fixture("missing-db"))).rejects.toThrow(ConfigError);
     await expect(loadConfig(fixture("missing-db"))).rejects.toThrow(/"db"/);
-  });
-
-  test("rejects two task keys sharing the same definition", async () => {
-    await expect(loadConfig(fixture("duplicate-task"))).rejects.toThrow(ConfigError);
-    await expect(loadConfig(fixture("duplicate-task"))).rejects.toThrow(
-      /shipOrder.*alsoShipOrder|alsoShipOrder.*shipOrder/,
-    );
-  });
-
-  test("rejects a task key in the reserved namespace", async () => {
-    await expect(loadConfig(fixture("reserved-task"))).rejects.toThrow(ConfigError);
-    await expect(loadConfig(fixture("reserved-task"))).rejects.toThrow(
-      /stelis\.workflow\.step.*reserved|reserved.*stelis\.workflow\.step/,
-    );
   });
 });
 

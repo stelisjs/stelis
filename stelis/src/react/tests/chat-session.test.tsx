@@ -151,7 +151,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
   await act(async () => {
     MockEventSource.last.deliver(
       {
-        ...envelope(1, "stelis.TaskDispatched", {
+        ...envelope(1, "stelis.RunStarted", {
           taskId: "done",
           taskType: BOT_SESSION_TASK_TYPE,
           input: { chatId: "chat", command: "claude", reopenTerminal: "claude --resume done" },
@@ -159,7 +159,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
         correlationId: "chat",
       },
       {
-        ...envelope(2, "stelis.TaskDispatched", {
+        ...envelope(2, "stelis.RunStarted", {
           taskId: "pruned",
           taskType: BOT_SESSION_TASK_TYPE,
           input: { chatId: "chat", command: "claude" },
@@ -273,11 +273,28 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
 
 test("a persisted completion offers reopening the completed Run", async () => {
   const fetch = server([{ taskId: "done", status: "exited", reopenable: true }]);
-  await render({ entries: [{ id: "notice", from: "bot", text: "Session finished", taskId: "done", notice: "session-finished" }] });
+  await render({
+    entries: [
+      {
+        id: "notice",
+        from: "bot",
+        text: "Session finished",
+        taskId: "done",
+        notice: "session-finished",
+      },
+    ],
+  });
   await poll();
   expect(chatRoot().querySelector(".stelis-chat-completion")?.textContent).toBe("Session finished");
   await click(botMessages()[0]!.querySelector('[aria-label="Session options"]'));
   expect(menuItems()).toContainEqual(["Reopen session", false]);
-  await click([...chatRoot().querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Reopen session")!);
-  expect(fetch).toHaveBeenCalledWith("http://stelis.test/api/runs/done/reopen", expect.objectContaining({ method: "POST" }));
+  await click(
+    [...chatRoot().querySelectorAll('[role="menuitem"]')].find(
+      (item) => item.textContent === "Reopen session",
+    )!,
+  );
+  expect(fetch).toHaveBeenCalledWith(
+    "http://stelis.test/api/runs/done/reopen",
+    expect.objectContaining({ method: "POST" }),
+  );
 });

@@ -7,16 +7,14 @@ import {
   CommandRejected,
   stelisEvents,
   Started,
-  TaskDispatched,
+  RunStarted,
   WorkflowFailed,
   WorkflowCancelled,
   WorkflowSucceeded,
 } from "../../stelisEvents.js";
 import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
-import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../runtime.js";
 import { TaskBoard } from "../task-board.js";
 import { TaskService } from "../task-service.js";
-import { task } from "../task.js";
 import { CompletionValidationError } from "../errors.js";
 import {
   defineHandler,
@@ -37,14 +35,7 @@ import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 const IssueAssigned = event("IssueAssigned", z.object({ url: z.string() }));
 const PlanReady = event("PlanReady", z.object({ url: z.string() }));
 const NoteAdded = event("NoteAdded", z.object({ note: z.string() }));
-const NoteFailed = event("NoteFailed", z.object({ reason: z.string() }));
 
-const addNote = task({
-  input: z.object({ note: z.string() }),
-  onSuccess: NoteAdded,
-  onFail: NoteFailed,
-});
-const tasks = { addNote };
 const Summarize = command("Summarize", z.object({ url: z.string() }));
 const commands = buildCommandRegistry({ Summarize });
 
@@ -53,9 +44,7 @@ const registry = buildEventRegistry({
   IssueAssigned,
   PlanReady,
   NoteAdded,
-  NoteFailed,
 });
-const taskRegistry = buildTaskRegistry(tasks);
 
 test("workflow origins round-trip and reject everything else", () => {
   expect(workflowOrigin("issueFlow")).toBe("workflow:issueFlow");
@@ -107,12 +96,7 @@ test("workflow definitions reject invalid concurrency and ambiguous triggers", (
   );
 });
 
-test("the step task type resolves without config and is skipped by unfiltered claims", () => {
-  expect(taskRegistry.taskDefOf(WORKFLOW_STEP_TASK_TYPE)).toBeDefined();
-  expect(WORKFLOW_STEP_TASK_TYPE.startsWith("stelis.")).toBe(true);
-});
-
-// Dispatches like the real step host and waits on the service, so the completion
+// Starts runs like the real step host and waits on the service, so the completion
 // gate and the log are real and only the PTY is gone.
 class ScriptedExecutor implements StepExecutor {
   readonly commands: string[] = [];
@@ -135,7 +119,7 @@ class ScriptedExecutor implements StepExecutor {
       const command = typeof step.command === "function" ? step.command({ taskId }) : step.command;
       this.commands.push(command);
       await this.deps.log.append(
-        TaskDispatched.create({
+        RunStarted.create({
           taskId,
           taskType: WORKFLOW_STEP_TASK_TYPE,
           input: { workflow: step.workflow, command, cwd: step.cwd },
@@ -148,7 +132,7 @@ class ScriptedExecutor implements StepExecutor {
           workflowId: step.lineage.workflowId,
         },
       );
-      options.onDispatched?.(taskId);
+      options.onStarted?.(taskId);
       const outcome = await this.deps.service.waitForOutcome(taskId, {
         signal: options.signal,
       });
@@ -188,7 +172,7 @@ describe("WorkflowRouter", () => {
     instances().find((i) => i.workflowId === workflowId)!;
 
   async function startRouter(workflows: WorkflowDef[], handlers?: HandlerDef[]): Promise<void> {
-    router = new WorkflowRouter({ log, workflows, handlers, executor, tasks, warn });
+    router = new WorkflowRouter({ log, workflows, handlers, executor, warn });
     await router.start();
   }
 
@@ -214,17 +198,14 @@ describe("WorkflowRouter", () => {
     service = new TaskService({
       log,
       taskBoard: board,
-      taskRegistry,
       successSchemaOf: (taskId) => schemas.get(taskId),
     });
     executor = new ScriptedExecutor({ log, service, schemas });
-    installRuntime({ log, registry: taskRegistry });
   });
 
   afterEach(async () => {
     await router?.stop();
     board.stop();
-    uninstallRuntime();
   });
 
   test("runs steps in sequence, feeding one result into the next command", async () => {
@@ -245,7 +226,7 @@ describe("WorkflowRouter", () => {
     const instance = await triggerIssue();
 
     await completeStep("step-1", { planMarkdown: "the plan" });
-    await until(() => executor.commands.length === 2, "the second step to dispatch");
+    await until(() => executor.commands.length === 2, "the second step to start");
     await completeStep("step-2", { exitCode: 0 });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
@@ -272,7 +253,7 @@ describe("WorkflowRouter", () => {
     expect(executor.steps[0]?.reopen).toBe("claude --resume abc");
   });
 
-  test("every step dispatch carries the instance's lineage", async () => {
+  test("every step's start carries the instance's lineage", async () => {
     const flow = defineWorkflow({
       name: "issueFlow",
       trigger: IssueAssigned,
@@ -285,12 +266,12 @@ describe("WorkflowRouter", () => {
     await completeStep("step-1", { exitCode: 0 });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
-    const dispatch = (await loggedEvents()).find((e) => TaskDispatched.is(e))!;
+    const started = (await loggedEvents()).find((e) => RunStarted.is(e))!;
     const triggerEvent = (await loggedEvents()).find((e) => IssueAssigned.is(e))!;
-    expect(dispatch.origin).toBe("workflow:issueFlow");
-    expect(dispatch.workflowId).toBe(instance.workflowId);
-    expect(dispatch.causationId).toBe(triggerEvent.id);
-    expect(dispatch.correlationId).toBe(triggerEvent.correlationId);
+    expect(started.origin).toBe("workflow:issueFlow");
+    expect(started.workflowId).toBe(instance.workflowId);
+    expect(started.causationId).toBe(triggerEvent.id);
+    expect(started.correlationId).toBe(triggerEvent.correlationId);
   });
 
   test("a completion that fails the step's result schema is rejected at the gate", async () => {
@@ -308,7 +289,7 @@ describe("WorkflowRouter", () => {
     await expect(service.succeed("step-1", { planMarkdown: 42 })).rejects.toBeInstanceOf(
       CompletionValidationError,
     );
-    const rejected = (await loggedEvents()).find((e) => e.type === "stelis.TaskCompletionRejected");
+    const rejected = (await loggedEvents()).find((e) => e.type === "stelis.RunCompletionRejected");
     expect(rejected).toBeDefined();
 
     // The step is untouched: a corrected completion still lands.
@@ -434,8 +415,8 @@ describe("WorkflowRouter", () => {
       const flow = defineWorkflow({
         name: "summarize",
         trigger: Summarize,
-        handler: async (sent, { emit, tasks }) => {
-          await tasks.addNote({ note: sent.payload.url });
+        handler: async (sent, { emit }) => {
+          await emit(NoteAdded.create({ note: sent.payload.url }));
           await emit(PlanReady.create({ url: sent.payload.url }));
         },
       });
@@ -449,7 +430,7 @@ describe("WorkflowRouter", () => {
       );
       const mine = (await loggedEvents()).filter((e) => e.workflowId === instance.workflowId);
       expect(mine.map((e) => e.type)).toEqual([
-        "stelis.TaskDispatched",
+        "NoteAdded",
         "PlanReady",
         "stelis.WorkflowSucceeded",
       ]);
@@ -566,12 +547,12 @@ describe("WorkflowRouter", () => {
       const seen: string[][] = [];
       const hide = defineHandler({
         trigger: Summarize,
-        handler: async (sent, { fold, emit, tasks }) => {
+        handler: async (sent, { fold, emit }) => {
           const known = await fold(urls, [] as string[]);
           seen.push(known);
           if (!known.includes(sent.payload.url)) throw new Error("unknown issue");
           await emit(PlanReady.create({ url: sent.payload.url }));
-          await tasks.addNote({ note: sent.payload.url });
+          await emit(NoteAdded.create({ note: sent.payload.url }));
         },
       });
       await log.append(IssueAssigned.create({ url: "https://issues/9" }), { origin: "test" });
@@ -580,12 +561,12 @@ describe("WorkflowRouter", () => {
 
       await until(async () => (await loggedEvents()).some((e) => PlanReady.is(e)), "the emit");
       await until(
-        async () => (await loggedEvents()).some((e) => TaskDispatched.is(e)),
-        "the dispatch",
+        async () => (await loggedEvents()).some((e) => NoteAdded.is(e)),
+        "the second emit",
       );
       expect(seen).toEqual([["https://issues/9"]]);
       const caused = (await loggedEvents()).filter((e) => e.causationId === sent.id);
-      expect(caused.map((e) => e.type)).toEqual(["PlanReady", "stelis.TaskDispatched"]);
+      expect(caused.map((e) => e.type)).toEqual(["PlanReady", "NoteAdded"]);
       for (const e of caused) {
         expect(e.origin).toBe("handler:Summarize");
         expect(e.correlationId).toBe(sent.correlationId);
@@ -660,8 +641,8 @@ describe("WorkflowRouter", () => {
     test("resolves `done` with what the handler appended, in log order", async () => {
       const hide = defineHandler({
         trigger: Summarize,
-        handler: async (sent, { emit, tasks }) => {
-          await tasks.addNote({ note: sent.payload.url });
+        handler: async (sent, { emit }) => {
+          await emit(NoteAdded.create({ note: sent.payload.url }));
           await emit(PlanReady.create({ url: sent.payload.url }));
         },
       });
@@ -671,7 +652,7 @@ describe("WorkflowRouter", () => {
       const outcome = await router.awaitCommand(sent, never);
       expect(outcome.status).toBe("done");
       expect(outcome.command).toBe(sent);
-      expect(outcome.caused.map((e) => e.type)).toEqual(["stelis.TaskDispatched", "PlanReady"]);
+      expect(outcome.caused.map((e) => e.type)).toEqual(["NoteAdded", "PlanReady"]);
       expect(outcome.reason).toBeUndefined();
     });
 
@@ -722,14 +703,14 @@ describe("WorkflowRouter", () => {
       });
       await startRouter([flow]);
       const sent = await send();
-      await until(() => executor.steps.length === 1, "the step to dispatch");
+      await until(() => executor.steps.length === 1, "the step to start");
       await completeStep("step-1", {});
 
       const outcome = await router.awaitCommand(sent, never);
       expect(outcome.status).toBe("failed");
       expect(outcome.reason).toBe("later on");
       expect(outcome.caused.map((e) => e.type)).toEqual([
-        "stelis.TaskDispatched",
+        "stelis.RunStarted",
         "stelis.WorkflowFailed",
       ]);
     });
@@ -792,13 +773,12 @@ describe("WorkflowRouter", () => {
     expect(folded).toEqual([3, 1, 2, 1]);
   });
 
-  test("ctx.emit and ctx.tasks stamp the workflow's origin and instance id", async () => {
+  test("ctx.emit stamps the workflow's origin and instance id", async () => {
     const flow = defineWorkflow({
       name: "issueFlow",
       trigger: IssueAssigned,
-      handler: async (issue, { emit, tasks }) => {
+      handler: async (issue, { emit }) => {
         await emit(PlanReady.create({ url: issue.payload.url }));
-        await tasks.addNote({ note: "hello" });
       },
     });
     await startRouter([flow]);
@@ -809,11 +789,6 @@ describe("WorkflowRouter", () => {
     const planReady = events.find((e) => PlanReady.is(e))!;
     expect(planReady.origin).toBe("workflow:issueFlow");
     expect(planReady.workflowId).toBe(instance.workflowId);
-    const noteDispatch = events.find(
-      (e) => TaskDispatched.is(e) && (e.payload as { taskType: string }).taskType === "addNote",
-    )!;
-    expect(noteDispatch.origin).toBe("workflow:issueFlow");
-    expect(noteDispatch.workflowId).toBe(instance.workflowId);
   });
 
   test("context.send routes commands locally and preserves the caller's lineage", async () => {
@@ -1229,7 +1204,6 @@ describe("WorkflowRouter", () => {
         log,
         workflows: [flow, failing],
         executor,
-        tasks,
         warn,
       });
       await replayed.start();
@@ -1541,13 +1515,13 @@ describe("WorkflowRouter", () => {
   describe("restart", () => {
     const OLD_WORKFLOW_ID = "w-old";
 
-    // A previous process's in-flight instance, its step still pending.
+    // A previous process's in-flight instance, its step still running.
     async function seedInFlight(): Promise<string> {
       const [triggerEvent] = await log.append(IssueAssigned.create({ url: "u" }), {
         origin: "test",
       });
       await log.append(
-        TaskDispatched.create({
+        RunStarted.create({
           taskId: "t-old",
           taskType: WORKFLOW_STEP_TASK_TYPE,
           input: { workflow: "issueFlow", command: "plan" },

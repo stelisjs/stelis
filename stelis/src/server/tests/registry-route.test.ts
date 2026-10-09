@@ -45,7 +45,7 @@ test("GET /api/registry lists project definitions before system ones, with input
       schema: { type: "object", properties: { title: { type: "string" } } },
     });
     expect(body.events.slice(1).every((entry) => entry.name.startsWith("stelis."))).toBe(true);
-    expect(body.events.map((entry) => entry.name)).toContain("stelis.TaskSucceeded");
+    expect(body.events.map((entry) => entry.name)).toContain("stelis.RunSucceeded");
     expect(body.commands).toEqual([
       {
         name: "AddRecipe",

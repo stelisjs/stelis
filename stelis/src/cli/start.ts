@@ -14,26 +14,16 @@ import { buildCommandRegistry, type CommandRegistry } from "../event-store/comma
 import { TaskLogRecorder } from "../logs/task-log-recorder.js";
 import { TaskLogStore } from "../logs/task-log-store.js";
 import { PtyError } from "../runs/pty-terminal.js";
-import { stepOrigin, WorkflowStepHost } from "../runs/workflow-step-host.js";
+import { WorkflowStepHost } from "../runs/workflow-step-host.js";
 import { WorkflowRouter } from "../tasks/workflow-router.js";
 import type { HandlerDef, WorkflowDef } from "../tasks/workflow.js";
-import { buildTaskRegistry, installRuntime, uninstallRuntime } from "../tasks/runtime.js";
 import { createStelisServer } from "../server/server.js";
 import { combineTerminals } from "../server/terminal-mux.js";
-import {
-  stelisCommands,
-  stelisEvents,
-  Started,
-  TaskClaimed,
-  TaskDispatched,
-  TaskFailed,
-  TaskSucceeded,
-} from "../stelisEvents.js";
-import { WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
+import { RunStarted, stelisCommands, stelisEvents, Started } from "../stelisEvents.js";
+import { BOT_SESSION_TASK_TYPE, WORKFLOW_STEP_TASK_TYPE } from "../stelisTasks.js";
 import { TaskBoard } from "../tasks/task-board.js";
 import { TaskService } from "../tasks/task-service.js";
 import { UiHost, type ServedUi } from "../ui-host/ui-host.js";
-import { BOT_SESSION_TASK_TYPE } from "../stelisTasks.js";
 import type { BotDef } from "../bots/bot.js";
 import { BotSessionHost } from "../bots/bot-session-host.js";
 import { ChatBoard } from "../bots/chat-board.js";
@@ -95,7 +85,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     started.push(async () => await taskLogRecorder.close());
 
     // The append registry is the project's events *plus* Stelis's own: an append
-    // resolves its type here and throws on a miss, and every task lifecycle
+    // resolves its type here and throws on a miss, and every run lifecycle
     // transition is an `stelis.*` event. Merged as registries, keyed by event
     // name: merging the source records instead would let a project's `events`
     // key shadow a system definition, since those keys are arbitrary while the
@@ -131,18 +121,11 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     await taskBoard.start();
     started.push(() => taskBoard.stop());
 
-    // The registry the runtime resolves a dispatch through, which must include
-    // the workflow-step and bot-session system tasks.
-    const taskRegistry = buildTaskRegistry(config.tasks);
-    installRuntime({ log, registry: taskRegistry });
-    started.push(() => uninstallRuntime());
-
     // A workflow step's `result` schema, for as long as its run is open.
     const stepSchemas = new Map<string, z.ZodObject>();
     const taskService = new TaskService({
       log,
       taskBoard,
-      taskRegistry,
       successSchemaOf: (taskId) => stepSchemas.get(taskId),
     });
 
@@ -153,9 +136,9 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       taskBoard,
       schemas: stepSchemas,
       stepLog: {
-        dispatched: async ({ taskId, input }, lineage) => {
+        started: async ({ taskId, input }, lineage) => {
           await log.append(
-            TaskDispatched.create({
+            RunStarted.create({
               taskId,
               taskType: WORKFLOW_STEP_TASK_TYPE,
               input: { ...input },
@@ -168,14 +151,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
               workflowId: lineage.workflowId,
             },
           );
-        },
-        claimed: async (taskId, lineage) => {
-          await log.append(TaskClaimed.create({ taskId }), {
-            origin: stepOrigin(taskId),
-            taskId,
-            correlationId: lineage.correlationId,
-            workflowId: lineage.workflowId,
-          });
         },
         succeeded: async (taskId, data) => {
           await taskService.succeed(taskId, data);
@@ -207,7 +182,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       workflows: config.workflows,
       handlers,
       executor: stepHost,
-      tasks: config.tasks,
       warn,
     });
 
@@ -228,7 +202,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     await attachments.sweep(chatBoard.all());
 
     // Each message to an idle chat is a whole run recorded from here: the
-    // message dispatches, the spawn claims, and the exit code is the outcome.
+    // message starts it, and the exit code is the outcome.
     const botHost = new BotSessionHost({
       attachments,
       projectRoot: cwd,
@@ -237,9 +211,9 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       chats: chatBoard,
       taskBoard,
       sessionLog: {
-        dispatched: async ({ taskId, input }, lineage) => {
+        started: async ({ taskId, input }, lineage) => {
           await log.append(
-            TaskDispatched.create({ taskId, taskType: BOT_SESSION_TASK_TYPE, input: { ...input } }),
+            RunStarted.create({ taskId, taskType: BOT_SESSION_TASK_TYPE, input: { ...input } }),
             {
               origin: lineage.origin,
               taskId,
@@ -247,13 +221,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
               correlationId: lineage.correlationId,
             },
           );
-        },
-        claimed: async (taskId, lineage) => {
-          await log.append(TaskClaimed.create({ taskId }), {
-            origin: lineage.origin,
-            taskId,
-            correlationId: lineage.correlationId,
-          });
         },
         succeeded: async (taskId, data) => {
           await taskService.succeed(taskId, data);
@@ -303,7 +270,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
             : stepHost.reopen(taskId),
       },
       taskLogs,
-      taskTypes: Object.keys(config.tasks),
       chats: hasBots ? chats : undefined,
       warn,
     });
@@ -361,7 +327,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
 
     await log.append(Started.create({}), { origin: "stelis" });
 
-    printSummary(port, uis, taskBoard, config);
+    printSummary(port, uis, config);
 
     return { port, stop: unwind };
   } catch (err) {
@@ -455,11 +421,10 @@ function redactUrl(db: string): string {
   }
 }
 
-// The startup printout: where the system is, then how much work is waiting.
+// The startup printout: where the system is and what it runs.
 function printSummary(
   port: number,
   uis: readonly ServedUi[],
-  taskBoard: TaskBoard,
   config: {
     workflows: readonly WorkflowDef[];
     handlers: readonly HandlerDef[];
@@ -480,8 +445,4 @@ function printSummary(
   for (const [label, values] of sections) {
     if (values.length > 0) console.log(`${label.padEnd(16)} ${values.join(", ")}`);
   }
-  console.log("");
-
-  const pending = taskBoard.query().filter((task) => task.status === "pending");
-  console.log(`pending tasks: ${pending.length}   (\`stelis tasks --status pending\`)`);
 }

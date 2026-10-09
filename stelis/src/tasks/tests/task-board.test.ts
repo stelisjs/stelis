@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { buildEventRegistry, type Envelope, type PendingEvent } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { DEFAULT_STREAM } from "../../event-store/event.js";
@@ -6,13 +6,13 @@ import type { ReadOptions, StoredEventRow } from "../../event-store/event-store.
 import {
   WorkflowStepFailed,
   WorkflowStepSucceeded,
-  taskLifecycleEvents,
-  TASK_LIFECYCLE_EVENT_TYPES,
+  runLifecycleEvents,
+  RUN_LIFECYCLE_EVENT_TYPES,
 } from "../../stelisEvents.js";
 import { foldTask, TaskBoard, type TaskMap } from "../task-board.js";
 import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 
-const registry = buildEventRegistry(taskLifecycleEvents);
+const registry = buildEventRegistry(runLifecycleEvents);
 
 // Builds an enveloped lifecycle event with a monotonically increasing position.
 // `overrides` sets envelope fields the fold reads (workflowId, correlationId,
@@ -37,17 +37,14 @@ beforeEach(() => {
   position = 0;
 });
 
-const dispatch = (taskId: string, overrides: Partial<Envelope> = {}) =>
+const { RunStarted, RunSucceeded, RunFailed } = runLifecycleEvents;
+
+const start = (taskId: string, overrides: Partial<Envelope> = {}) =>
   enveloped(
-    taskLifecycleEvents.TaskDispatched.create({
+    RunStarted.create({
       taskId,
-      taskType: "rebase",
-      input: {
-        owner: "acme",
-        repo: "web",
-        branch: "feat",
-        prompt: "rebase please",
-      },
+      taskType: "stelis.workflow.step",
+      input: { workflow: "rebase", command: "git rebase main" },
     }),
     overrides,
   );
@@ -58,72 +55,53 @@ function fold(events: Envelope[], warn?: (m: string) => void): TaskMap {
 }
 
 describe("foldTask lifecycle", () => {
-  test("full happy path Dispatched -> Claimed -> Succeeded", () => {
-    const events = [
-      dispatch("t-1", { workflowId: "p1" }),
-      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), {
-        origin: "worker-loop",
-      }),
-      enveloped(
-        taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: { summary: "done" } }),
-      ),
-    ];
+  test("a run is running from its start and succeeds with the completion's data", () => {
+    const started = fold([start("t-1", { workflowId: "p1" })]);
+    expect(started.get("t-1")!.status).toBe("running");
 
-    const task = fold(events).get("t-1")!;
+    const task = foldTask(
+      started,
+      enveloped(RunSucceeded.create({ taskId: "t-1", data: { summary: "done" } })),
+    ).get("t-1")!;
     expect(task.status).toBe("succeeded");
-    expect(task.claimedBy).toBe("worker-loop");
-    expect(task.taskType).toBe("rebase");
-    expect(task.input).toEqual({
-      owner: "acme",
-      repo: "web",
-      branch: "feat",
-      prompt: "rebase please",
-    });
+    expect(task.taskType).toBe("stelis.workflow.step");
+    expect(task.input).toEqual({ workflow: "rebase", command: "git rebase main" });
     expect(task.workflowId).toBe("p1");
     expect(task.correlationId).toBe("corr-1");
-    expect(task.dispatchedAt).toEqual(new Date(1000));
-    expect(task.dispatchPosition).toBe(1);
+    expect(task.startedAt).toEqual(new Date(1000));
+    expect(task.startedPosition).toBe(1);
     expect(task.data).toEqual({ summary: "done" });
   });
 
   test("a workflow step's outcome events are not lifecycle events, so the board ignores them", () => {
-    expect(TASK_LIFECYCLE_EVENT_TYPES).not.toContain(WorkflowStepSucceeded.name);
-    expect(TASK_LIFECYCLE_EVENT_TYPES).not.toContain(WorkflowStepFailed.name);
+    expect(RUN_LIFECYCLE_EVENT_TYPES).not.toContain(WorkflowStepSucceeded.name);
+    expect(RUN_LIFECYCLE_EVENT_TYPES).not.toContain(WorkflowStepFailed.name);
 
     const warn = vi.fn();
-    const state = fold([dispatch("t-1")]);
+    const state = fold([start("t-1")]);
     const completed = enveloped(WorkflowStepSucceeded.create({ sha: "abc123" }));
     expect(foldTask(state, completed, warn)).toBe(state);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  test("success from pending (never claimed) works", () => {
+  test("failure records the terminal data", () => {
     const task = fold([
-      dispatch("t-1"),
-      enveloped(taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: {} })),
-    ]).get("t-1")!;
-    expect(task.status).toBe("succeeded");
-  });
-
-  test("failure from running records the terminal data", () => {
-    const task = fold([
-      dispatch("t-1"),
-      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" })),
-      enveloped(taskLifecycleEvents.TaskFailed.create({ taskId: "t-1", data: { reason: "x" } })),
+      start("t-1"),
+      enveloped(RunFailed.create({ taskId: "t-1", data: { reason: "x" } })),
     ]).get("t-1")!;
     expect(task.status).toBe("failed");
     expect(task.data).toEqual({ reason: "x" });
   });
 
-  test("completion on an already-terminal task leaves state unchanged", () => {
+  test("completion on an already-terminal run leaves state unchanged", () => {
     const warn = vi.fn();
     const first = fold([
-      dispatch("t-1"),
-      enveloped(taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: { n: 1 } })),
+      start("t-1"),
+      enveloped(RunSucceeded.create({ taskId: "t-1", data: { n: 1 } })),
     ]);
     const after = foldTask(
       first,
-      enveloped(taskLifecycleEvents.TaskFailed.create({ taskId: "t-1", data: { n: 2 } })),
+      enveloped(RunFailed.create({ taskId: "t-1", data: { n: 2 } })),
       warn,
     );
     expect(after).toBe(first);
@@ -134,44 +112,29 @@ describe("foldTask lifecycle", () => {
 });
 
 describe("foldTask ignores bad events with a warning", () => {
-  test("never throws and leaves state unchanged for unknown tasks", () => {
+  test("never throws and leaves state unchanged for unknown runs", () => {
     const warn = vi.fn();
-    const state = fold([dispatch("t-1")]);
+    const state = fold([start("t-1")]);
     const after = foldTask(
       state,
-      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-99" })),
+      enveloped(RunSucceeded.create({ taskId: "t-99", data: {} })),
       warn,
     );
     expect(after).toBe(state);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/unknown task "t-99"/));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/unknown run "t-99"/));
   });
 
-  test("a claim on an already-running task is ignored", () => {
+  test("a duplicate start is ignored", () => {
     const warn = vi.fn();
-    const state = fold([
-      dispatch("t-1"),
-      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" })),
-    ]);
-    const after = foldTask(
-      state,
-      enveloped(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" })),
-      warn,
-    );
+    const state = fold([start("t-1")]);
+    const after = foldTask(state, start("t-1"), warn);
     expect(after).toBe(state);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/not pending \(running\)/));
-  });
-
-  test("duplicate dispatch is ignored", () => {
-    const warn = vi.fn();
-    const state = fold([dispatch("t-1")]);
-    const after = foldTask(state, dispatch("t-1"), warn);
-    expect(after).toBe(state);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/already-dispatched/));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/already-started/));
   });
 
   test("non-lifecycle events pass through untouched without warning", () => {
     const warn = vi.fn();
-    const state = fold([dispatch("t-1")]);
+    const state = fold([start("t-1")]);
     const other = enveloped({ type: "SomethingElse", payload: {} });
     const after = foldTask(state, other, warn);
     expect(after).toBe(state);
@@ -210,19 +173,14 @@ describe("TaskBoard", () => {
   const append = (pending: PendingEvent, taskId: string) =>
     log.append(pending, { origin: "test", taskId });
 
+  const started = (taskId: string, taskType = "stelis.workflow.step") =>
+    RunStarted.create({ taskId, taskType, input: { command: "true" } });
+
   test("folds live events from the log tail once started", async () => {
     const board = new TaskBoard({ log });
     await board.start();
 
-    await append(
-      taskLifecycleEvents.TaskDispatched.create({
-        taskId: "t-1",
-        taskType: "rebase",
-        input: { repo: "web" },
-      }),
-      "t-1",
-    );
-    await append(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), "t-1");
+    await append(started("t-1"), "t-1");
     await tick();
 
     expect(board.get("t-1")!.status).toBe("running");
@@ -233,27 +191,9 @@ describe("TaskBoard", () => {
     const live = new TaskBoard({ log });
     await live.start();
 
-    await append(
-      taskLifecycleEvents.TaskDispatched.create({
-        taskId: "t-1",
-        taskType: "rebase",
-        input: { repo: "web" },
-      }),
-      "t-1",
-    );
-    await append(
-      taskLifecycleEvents.TaskDispatched.create({
-        taskId: "t-2",
-        taskType: "lint",
-        input: { repo: "api" },
-      }),
-      "t-2",
-    );
-    await append(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), "t-1");
-    await append(
-      taskLifecycleEvents.TaskSucceeded.create({ taskId: "t-1", data: { ok: true } }),
-      "t-1",
-    );
+    await append(started("t-1"), "t-1");
+    await append(started("t-2", "stelis.bot.session"), "t-2");
+    await append(RunSucceeded.create({ taskId: "t-1", data: { ok: true } }), "t-1");
     await tick();
 
     const replayed = new TaskBoard({ log });
@@ -261,9 +201,20 @@ describe("TaskBoard", () => {
 
     expect(replayed.all()).toEqual(live.all());
     expect(replayed.get("t-1")!.status).toBe("succeeded");
-    expect(replayed.get("t-2")!.status).toBe("pending");
+    expect(replayed.get("t-2")!.status).toBe("running");
     live.stop();
     replayed.stop();
+  });
+
+  test("lists every run in the order they started", async () => {
+    await append(started("t-1"), "t-1");
+    await append(started("t-2", "stelis.bot.session"), "t-2");
+    await append(started("t-3"), "t-3");
+    const board = new TaskBoard({ log });
+    await board.start();
+
+    expect(board.all().map((t) => t.taskId)).toEqual(["t-1", "t-2", "t-3"]);
+    board.stop();
   });
 
   test("an event committed mid-replay is reflected, not lost", async () => {
@@ -272,14 +223,7 @@ describe("TaskBoard", () => {
     const gatedAppend = (pending: PendingEvent, taskId: string) =>
       gatedLog.append(pending, { origin: "test", taskId });
 
-    await gatedAppend(
-      taskLifecycleEvents.TaskDispatched.create({
-        taskId: "t-1",
-        taskType: "rebase",
-        input: { repo: "web" },
-      }),
-      "t-1",
-    );
+    await gatedAppend(started("t-1"), "t-1");
 
     // Pause the replay before it yields, commit a lifecycle event into that
     // window, then release. The boot-to-live handover must reflect it.
@@ -288,59 +232,12 @@ describe("TaskBoard", () => {
 
     const board = new TaskBoard({ log: gatedLog });
     const startPromise = board.start();
-    await gatedAppend(taskLifecycleEvents.TaskClaimed.create({ taskId: "t-1" }), "t-1");
+    await gatedAppend(RunFailed.create({ taskId: "t-1", data: {} }), "t-1");
     release();
     await startPromise;
     await tick();
 
-    expect(board.get("t-1")!.status).toBe("running");
+    expect(board.get("t-1")!.status).toBe("failed");
     board.stop();
-  });
-});
-
-describe("TaskBoard queries", () => {
-  let board: TaskBoard;
-
-  beforeEach(async () => {
-    const log = new EventLog({ store: new MemoryStore(), registry });
-    const dispatch = (taskId: string, taskType: string, input: Record<string, unknown>) =>
-      log.append(taskLifecycleEvents.TaskDispatched.create({ taskId, taskType, input }), {
-        origin: "test",
-        taskId,
-      });
-    await dispatch("t-1", "rebase", { owner: "acme", repo: "web" });
-    await dispatch("t-2", "lint", { owner: "acme", repo: "api" });
-    await dispatch("t-3", "rebase", { owner: "acme", repo: "web" });
-    await dispatch("t-4", "tick", {}); // no repo field
-
-    board = new TaskBoard({ log });
-    await board.start();
-  });
-
-  afterEach(() => {
-    board.stop();
-  });
-
-  test("FIFO ordering by dispatch position", () => {
-    expect(board.query().map((t) => t.taskId)).toEqual(["t-1", "t-2", "t-3", "t-4"]);
-    // FIFO selection: the first match is the oldest.
-    expect(board.query({ taskType: "rebase" })[0]!.taskId).toBe("t-1");
-  });
-
-  test("filters by taskType", () => {
-    expect(board.query({ taskType: "rebase" }).map((t) => t.taskId)).toEqual(["t-1", "t-3"]);
-  });
-
-  test("strict field filter requires the field to match", () => {
-    expect(board.query({ fields: { repo: "web" } }).map((t) => t.taskId)).toEqual(["t-1", "t-3"]);
-    // t-4 has no repo field, so it is excluded in strict mode.
-    expect(board.query({ fields: { repo: "web" } }).some((t) => t.taskId === "t-4")).toBe(false);
-  });
-
-  test("lenient field filter includes tasks that don't declare the field", () => {
-    const ids = board.query({ fields: { repo: "web" }, mode: "lenient" }).map((t) => t.taskId);
-    // t-1 and t-3 match on value; t-4 lacks the field so it matches; t-2
-    // declares repo:"api" (a different value) so it is excluded.
-    expect(ids).toEqual(["t-1", "t-3", "t-4"]);
   });
 });

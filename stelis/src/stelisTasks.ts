@@ -1,6 +1,5 @@
-// Every task Stelis defines and registers itself, under the reserved `stelis.*`
-// namespace, and that a user never declares in config. Adding one means
-// declaring it here and adding it to `stelisTasks`.
+// Every run type: what a Run's input is and which outcome events its completion
+// appends. Adding one means declaring it here and adding it to `stelisTasks`.
 
 import { z } from "zod";
 import {
@@ -14,8 +13,8 @@ import { RESERVED_TASK_PREFIX, task, type TaskDef } from "./tasks/task.js";
 export const WORKFLOW_STEP_TASK_TYPE = `${RESERVED_TASK_PREFIX}workflow.step`;
 
 /**
- * One Run per `execute` call. No `prompt`: the command carries its own
- * instructions. The success schema is per step, so the outcomes here are loose.
+ * One Run per `execute` call. The success schema is per step, so the outcomes
+ * here are loose.
  */
 export const workflowStepTask = task({
   input: z.object({
@@ -31,8 +30,8 @@ export const workflowStepTask = task({
 export const BOT_SESSION_TASK_TYPE = `${RESERVED_TASK_PREFIX}bot.session`;
 
 /**
- * One Run per bot session: the process a chat message starts. No `prompt`: the
- * rendered one is spliced into the command. The exit code is the outcome.
+ * One Run per bot session: the process a chat message starts. The exit code is
+ * the outcome.
  */
 export const botSessionTask = task({
   input: z.object({
@@ -47,8 +46,7 @@ export const botSessionTask = task({
   onFail: BotSessionFailed,
 });
 
-// Reserved task type → definition, for every system task. Resolvable without the
-// user declaring anything in `config.tasks`.
+// Run type → definition.
 export const stelisTasks: Record<string, TaskDef> = {
   [WORKFLOW_STEP_TASK_TYPE]: workflowStepTask,
   [BOT_SESSION_TASK_TYPE]: botSessionTask,

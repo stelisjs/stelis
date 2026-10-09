@@ -196,7 +196,7 @@ export function recentBotMessages(
   return [...earlier, ...messages];
 }
 
-// The claim origin of a bot session, and the origin of everything the chat
+// The origin of a bot session's run, and of everything the chat
 // appends on the bot's behalf.
 export const BOT_ORIGIN_PREFIX = "bot:";
 

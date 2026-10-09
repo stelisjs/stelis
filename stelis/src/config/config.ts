@@ -24,7 +24,6 @@ import {
   type HandlerDef,
   type WorkflowDef,
 } from "../tasks/workflow.js";
-import { isReservedTaskType, RESERVED_TASK_PREFIX, type TaskDef } from "../tasks/task.js";
 import type { UiEntry } from "../ui-host/ui-host.js";
 import { isBotDef, isToolWorkflow, type BotDef } from "../bots/bot.js";
 import {
@@ -38,6 +37,7 @@ import type { SecretManager } from "../event-store/secret-ref.js";
 import { secretFields } from "../event-store/secret.js";
 import type { PluginOptionsProvider } from "./plugin-options.js";
 import { mergePlugins, type StelisPlugin } from "./plugin.js";
+import { REMOVED_CONFIG_KEYS } from "./removed-keys.js";
 import { unknownTriggerType } from "../triggers/trigger-dispatcher.js";
 import {
   stelisCommands,
@@ -61,7 +61,6 @@ export interface StelisConfig {
   events: Record<string, EventDef>;
   // Each command is handled by exactly one handler or workflow.
   commands?: Record<string, CommandDef>;
-  tasks?: Record<string, TaskDef>;
   workflows?: WorkflowDef[];
   handlers?: HandlerDef[];
   // The bots `stelis start` hosts: each with state, a prompt, CLI commands for its
@@ -130,7 +129,6 @@ const configSchema = z.object({
     error: '"events" is required (a Record<string, EventDef>).',
   }),
   commands: z.record(z.string(), z.custom<CommandDef>()).default({}),
-  tasks: z.record(z.string(), z.custom<TaskDef>()).default({}),
   workflows: z.array(z.custom<WorkflowDef>()).default([]),
   handlers: z.array(z.custom<HandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
@@ -196,9 +194,6 @@ export interface LoadedConfig {
   config: ResolvedStelisConfig;
   events: EventRegistry;
   commands: CommandRegistry;
-  // A task definition's key in `config.tasks`, the CLI's `--type` name.
-  // Undefined if the definition is not registered.
-  taskTypeOf(def: TaskDef): string | undefined;
 }
 
 export class ConfigError extends Error {
@@ -268,24 +263,6 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   }
   validateTriggerTemplates(resolved.triggerTemplates, events, commands, configPath);
 
-  const taskTypes = new Map<TaskDef, string>();
-  for (const [type, def] of Object.entries(resolved.tasks)) {
-    if (isReservedTaskType(type)) {
-      throw new ConfigError(
-        `Task "${type}" in config at "${configPath}" uses the reserved ` +
-          `"${RESERVED_TASK_PREFIX}" namespace, which belongs to the tasks Stelis ships. ` +
-          `Rename the entry in \`tasks\`.`,
-      );
-    }
-    if (taskTypes.has(def)) {
-      throw new ConfigError(
-        `Task "${type}" in config at "${configPath}" reuses the same definition as ` +
-          `task "${taskTypes.get(def)}". Each entry in \`tasks\` must be a distinct definition.`,
-      );
-    }
-    taskTypes.set(def, type);
-  }
-
   const workflowNames = new Set<string>();
   for (const def of resolved.workflows) {
     if (workflowNames.has(def.name)) {
@@ -329,7 +306,6 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     config: resolved,
     events,
     commands,
-    taskTypeOf: (def) => taskTypes.get(def),
   };
 }
 
@@ -431,10 +407,9 @@ const STELIS_ROOT = resolve(fileURLToPath(new URL("../../../", import.meta.url))
 
 /**
  * Refuses to run a project's own code under a copy of Stelis other than the one
- * the project imports. Both copies work alone; mixed, they do not, because a
- * task's dispatch hook is installed in one copy's module state and read from
- * the other's, which fails at the first dispatch with an error naming none of
- * this. Called by the commands that load project modules into this process; a
+ * the project imports. Both copies work alone; mixed, the project's definitions
+ * come from one copy's modules and the runtime that reads them from the other's,
+ * so any module state the two should share is split. Called by the commands that load project modules into this process; a
  * command that only reads the config's port does not care whose copy wrote it.
  */
 export function assertSingleStelisCopy(dir: string): void {
@@ -446,7 +421,7 @@ export function assertSingleStelisCopy(dir: string): void {
       `is a different one:\n` +
       `  the project's:  ${project}\n` +
       `  this command's: ${STELIS_ROOT}\n` +
-      `A project's tasks and workflows and the runtime that starts them have to be the ` +
+      `A project's workflows and the runtime that starts them have to be the ` +
       `same copy. Run the project's own CLI, \`pnpm stelis\` or \`npx stelisjs\`, or drop ` +
       `the dependency and use a global install alone.`,
   );
@@ -505,18 +480,6 @@ function configLoadErrorMessage(configPath: string, cause: unknown): string {
 
   return `Config at "${configPath}" threw while loading: ${message}`;
 }
-
-// Keys a project may still declare from an older Stelis: refused by name with
-// what replaces them, rather than silently dropped by the schema.
-const REMOVED_CONFIG_KEYS: Record<string, string> = {
-  crons: "Use `workflows` with `trigger: cron(expression)` and a handler.",
-  pipelines:
-    "Pipelines are removed. Use `workflows` for steps as plain code, or `handlers` " +
-    "for a command with no instance.",
-  sessionConfig:
-    "`sessionConfig` is removed. Give the task its own workflow step instead: an " +
-    "`execute` whose `command` claims and works it.",
-};
 
 function validateTriggerTemplates(
   templates: readonly TriggerTemplate[],

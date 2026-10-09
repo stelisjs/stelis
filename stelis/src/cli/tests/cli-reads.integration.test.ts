@@ -7,15 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
-import { uuidv7 } from "uuidv7";
-import { EventLog } from "../../event-store/event-log.js";
-import { EventStore } from "../../event-store/event-store.js";
-import { buildEventRegistry, type Envelope } from "../../event-store/event.js";
-import { stelisEvents, TaskDispatched } from "../../stelisEvents.js";
+import type { Envelope } from "../../event-store/event.js";
+import { WORKFLOW_STEP_TASK_TYPE } from "../../stelisTasks.js";
 import {
   killSpawned,
   runCli,
-  seedPendingTask,
+  seedRun,
+  startRebase,
   startServer,
   testDatabase,
   withAdmin,
@@ -40,31 +38,12 @@ async function startWithServer(): Promise<StartedCli> {
   return server;
 }
 
-async function api(path: string, body?: unknown): Promise<Response> {
+async function post(path: string, body: unknown): Promise<Response> {
   return await fetch(`http://localhost:${server!.port}${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
   });
-}
-
-// A dispatch the way a workflow instance records one, which `seedPendingTask`
-// does not: the envelope carries the instance's id.
-async function seedWorkflowTask(
-  taskType: string,
-  input: Record<string, unknown>,
-  workflowId: string,
-): Promise<string> {
-  const store = new EventStore(pool);
-  await store.ensureSchema();
-  const log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
-  const taskId = uuidv7();
-  await log.append(TaskDispatched.create({ taskId, taskType, input }), {
-    origin: `workflow:flow:${workflowId}`,
-    taskId,
-    workflowId,
-  });
-  return taskId;
 }
 
 beforeAll(async () => {
@@ -91,23 +70,21 @@ afterAll(async () => {
 
 describe("integration: stelis events", () => {
   test("prints the recent log, and a type filter composes with a payload filter", async () => {
-    const rebaseId = await seedPendingTask(pool, "rebase", { repo: "acme/web", branch: "feat-x" });
-    await seedPendingTask(pool, "chore", { prompt: "Tidy the changelog." });
     await startWithServer();
-    await api("/api/tasks/claim", { taskId: rebaseId, origin: `session:${rebaseId}` });
-    await api(`/api/tasks/${rebaseId}/success`, { data: { sha: "abc123" } });
+    const rebaseId = await startRebase(server!.port);
+    await post(`/api/tasks/${rebaseId}/success`, { data: { sha: "abc123" } });
 
     const all = await stelis(["events"]);
     expect(all.code).toBe(0);
     expect(all.output).toContain("POSITION");
-    expect(all.output).toContain("stelis.TaskDispatched");
-    expect(all.output).toContain("stelis.TaskSucceeded");
-    expect(all.output).toContain("BranchRebased");
+    expect(all.output).toContain("stelis.RunStarted");
+    expect(all.output).toContain("stelis.RunSucceeded");
+    expect(all.output).toContain("stelis.WorkflowStepSucceeded");
 
     const filtered = await stelis([
       "events",
       "--type",
-      "stelis.TaskDispatched",
+      "stelis.RunStarted",
       "--taskId",
       rebaseId,
       "--json",
@@ -115,46 +92,52 @@ describe("integration: stelis events", () => {
     expect(filtered.code).toBe(0);
     const envelopes = JSON.parse(filtered.output) as Envelope[];
     expect(envelopes).toHaveLength(1);
-    expect(envelopes[0]!.payload).toMatchObject({ taskId: rebaseId, taskType: "rebase" });
+    expect(envelopes[0]!.payload).toMatchObject({
+      taskId: rebaseId,
+      taskType: WORKFLOW_STEP_TASK_TYPE,
+    });
   });
 
   test("--last keeps only the end of the log", async () => {
-    await seedPendingTask(pool, "rebase", { repo: "acme/web", branch: "one" });
-    await seedPendingTask(pool, "rebase", { repo: "acme/web", branch: "two" });
-    await seedPendingTask(pool, "rebase", { repo: "acme/web", branch: "three" });
+    await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, { workflow: "rebase", command: "one" });
+    await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, { workflow: "rebase", command: "two" });
+    await seedRun(pool, WORKFLOW_STEP_TASK_TYPE, { workflow: "rebase", command: "three" });
     await startWithServer();
 
-    const lastTwo = await stelis(["events", "--last", "2", "--json"]);
-    const envelopes = JSON.parse(lastTwo.output) as Envelope[];
-    expect(envelopes.map((envelope) => envelope.position)).toEqual([2, 3]);
+    const everything = JSON.parse((await stelis(["events", "--from", "0", "--json"])).output);
+    const lastTwo = JSON.parse((await stelis(["events", "--last", "2", "--json"])).output);
+    expect((lastTwo as Envelope[]).map((envelope) => envelope.position)).toEqual(
+      (everything as Envelope[]).slice(-2).map((envelope) => envelope.position),
+    );
+    expect(everything.length).toBeGreaterThan(2);
   });
 });
 
 describe("integration: stelis task", () => {
-  test("shows a pending, a claimed and a finished run", async () => {
-    const rebaseId = await seedPendingTask(pool, "rebase", { repo: "acme/web", branch: "feat-x" });
-    const choreId = await seedPendingTask(pool, "chore", { prompt: "Tidy the changelog." });
+  test("shows a running and a finished run", async () => {
     await startWithServer();
+    const rebaseId = await startRebase(server!.port);
 
-    const pending = await stelis(["task", choreId]);
-    expect(pending.code).toBe(0);
-    expect(pending.output).toContain("pending");
-    expect(pending.output).toContain("Tidy the changelog.");
+    const running = await stelis(["task", rebaseId]);
+    expect(running.code).toBe(0);
+    expect(running.output).toContain("running");
+    expect(running.output).toMatch(/started\s+\d{4}-\d{2}-\d{2}T/);
+    expect(running.output).toContain("sleep 600");
 
-    await api("/api/tasks/claim", { taskId: rebaseId, origin: `session:${rebaseId}` });
-    const claimed = await stelis(["task", rebaseId]);
-    expect(claimed.output).toContain("running");
-    expect(claimed.output).toContain(`session:${rebaseId}`);
-
-    await api(`/api/tasks/${rebaseId}/success`, { data: { sha: "abc123" } });
+    await post(`/api/tasks/${rebaseId}/success`, { data: { sha: "abc123" } });
     const finished = await stelis(["task", rebaseId]);
     expect(finished.output).toContain("succeeded");
     expect(finished.output).toContain("abc123");
     expect(finished.output).toContain(`stelis logs ${rebaseId}`);
   });
 
-  test("names the workflow instance that dispatched the task", async () => {
-    const taskId = await seedWorkflowTask("groom", { repo: "acme/web" }, "flow-1");
+  test("names the workflow instance that started the run", async () => {
+    const taskId = await seedRun(
+      pool,
+      WORKFLOW_STEP_TASK_TYPE,
+      { workflow: "flow", command: "true" },
+      "flow-1",
+    );
     await startWithServer();
 
     const detail = await stelis(["task", taskId]);
@@ -162,7 +145,7 @@ describe("integration: stelis task", () => {
     expect(detail.output).toContain("flow-1");
   });
 
-  test("says when there is no such task", async () => {
+  test("says when there is no such run", async () => {
     await startWithServer();
 
     const missing = await stelis(["task", "no-such-task"]);

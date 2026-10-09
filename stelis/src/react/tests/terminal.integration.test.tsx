@@ -15,7 +15,6 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { stelisEvents } from "../../stelisEvents.js";
-import { buildTaskRegistry } from "../../tasks/runtime.js";
 import {
   createStelisServer,
   type StelisServer,
@@ -73,7 +72,7 @@ beforeEach(async () => {
   server = createStelisServer({
     log,
     events: registry,
-    taskService: new TaskService({ log, taskBoard, taskRegistry: buildTaskRegistry() }),
+    taskService: new TaskService({ log, taskBoard }),
     sessions,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;

@@ -1,6 +1,6 @@
 import {
   defineHandler,
-  TaskDispatched,
+  RunStarted,
   WorkflowFailed,
   WorkflowSucceeded,
   WORKFLOW_STEP_TASK_TYPE,
@@ -25,7 +25,7 @@ const isCookbookWorkflow = (name: string) =>
 export function workflowActivity(state: Activity[], event: Envelope): Activity[] {
   let update: Activity;
   if (
-    TaskDispatched.is(event) &&
+    RunStarted.is(event) &&
     event.payload.taskType === WORKFLOW_STEP_TASK_TYPE &&
     event.workflowId &&
     typeof event.payload.input.workflow === "string" &&
