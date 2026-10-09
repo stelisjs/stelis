@@ -102,7 +102,7 @@ test("resolves a package-shipped UI's imports through the package tree", async (
   expect(stylesheet, entry.body).toBeDefined();
   const css = await get(ports.package, stylesheet!);
   expect(css.status).toBe(200);
-  expect(css.body).toContain(".stelis-chat-panel");
+  expect(css.body).toContain("Chat styles are bundled inside its shadow root.");
 
   const react = entry.body.match(/["']([^"']*deps\/react\.js[^"']*)["']/)?.[1];
   expect(react, entry.body).toBeDefined();

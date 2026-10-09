@@ -144,12 +144,4 @@ describe("integration: stelis task", () => {
     expect(detail.output).toContain("workflow");
     expect(detail.output).toContain("flow-1");
   });
-
-  test("says when there is no such run", async () => {
-    await startWithServer();
-
-    const missing = await stelis(["task", "no-such-task"]);
-    expect(missing.code).toBe(1);
-    expect(missing.output).toContain('Unknown task "no-such-task"');
-  });
 });

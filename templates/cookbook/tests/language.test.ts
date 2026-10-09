@@ -1,7 +1,7 @@
 import { botCommand, messageQuery } from "./bot-command.ts";
 import { afterEach, expect, test, vi } from "vitest";
 import { testLog } from "stelisjs/testing";
-import type { BotSessionContext, ChatMessage } from "stelisjs";
+import type { BotChatMessage, BotSessionContext } from "stelisjs";
 import { LanguageChanged } from "../events/events.ts";
 import { cookbookBot } from "./seeded-bot.ts";
 
@@ -20,7 +20,7 @@ test.each([cookbookBot])(
         }),
       );
     vi.stubGlobal("fetch", fetch);
-    const message: ChatMessage = {
+    const message: BotChatMessage = {
       chatId: "chat",
       messageId: "m",
       from: "user",

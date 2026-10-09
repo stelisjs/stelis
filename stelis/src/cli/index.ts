@@ -41,6 +41,8 @@ program
     const shutdown = onSignal(controller);
     const running = await start(process.cwd(), controller.signal);
     await shutdown(running.stop);
+    // Vite's file watchers and dependency bundler can hold the process open after their server closes.
+    process.exit();
   });
 
 // A field filter's name is the project's own payload field, so there is no

@@ -1,9 +1,9 @@
 import {
   resolveBotState,
   renderBotPrompt,
+  type BotChatMessage,
   type BotDef,
   type BotSessionContext,
-  type ChatMessage,
 } from "stelisjs";
 
 export async function botCommand(bot: BotDef, context: BotSessionContext): Promise<string> {
@@ -24,8 +24,8 @@ export async function botCommand(bot: BotDef, context: BotSessionContext): Promi
 }
 
 export function messageQuery(
-  pending: ChatMessage[],
-  recent: ChatMessage[] = [],
+  pending: BotChatMessage[],
+  recent: BotChatMessage[] = [],
 ): BotSessionContext["getPendingMessages"] {
   return () => {
     const messages = [...recent, ...pending];

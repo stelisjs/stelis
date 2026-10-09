@@ -210,7 +210,7 @@ const lastEventQuery = z.object({ type: z.string().min(1) }).strict();
 
 const logCursor = z
   .string()
-  .regex(/^[0-9]+$/)
+  .regex(/^[0-9]+$/, { abort: true })
   .refine((value) => BigInt(value) <= 9223372036854775807n);
 
 const logEntriesQuery = z
