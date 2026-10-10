@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { reason, useStelisClient } from "stelisjs/react";
 
 export { reason };
@@ -88,6 +88,7 @@ function useFetchOnce<T>(path: string, extract: (body: unknown) => T): T | { err
     setSource({ client, path });
     setState({});
   }
+  const parse = useEffectEvent(extract);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,7 +97,7 @@ function useFetchOnce<T>(path: string, extract: (body: unknown) => T): T | { err
         const response = await fetch(`${client.url}${path}`, { signal: controller.signal });
         const body: unknown = await response.json().catch(() => undefined);
         if (!response.ok) throw new Error(failure(response, body));
-        setState(extract(body));
+        setState(parse(body));
       } catch (err) {
         if (controller.signal.aborted) return;
         setState({ error: reason(err) });

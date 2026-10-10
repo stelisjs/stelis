@@ -168,7 +168,7 @@ export function Timeline({
     if (!body.current) return;
     const nextMargin = body.current.getBoundingClientRect().top + window.scrollY;
     setScrollMargin((current) => (current === nextMargin ? current : nextMargin));
-  });
+  }, [highlighted, pendingCount, entries.length, ready, selected]);
 
   const navigate = (id: string) => {
     setHighlightedId(id);

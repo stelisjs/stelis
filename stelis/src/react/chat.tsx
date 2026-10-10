@@ -424,6 +424,7 @@ function ChatWidget(props: ChatProps) {
   const [selected, setSelected] = useState<string>();
   const current = bots.find((bot) => bot.bot === selected) ?? bots[0];
   const active = creating || editing ? undefined : current;
+  const activeBot = active?.bot;
   const panel = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
@@ -470,7 +471,7 @@ function ChatWidget(props: ChatProps) {
           screen === "chat"
             ? creating || editing
               ? ".stelis-chat-create input"
-              : active === undefined
+              : activeBot === undefined
                 ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
                 : "textarea"
             : {
@@ -481,7 +482,7 @@ function ChatWidget(props: ChatProps) {
         ) ?? panel.current?.querySelector<HTMLElement>("button");
       target?.focus();
     }
-  }, [open, active?.bot, creating, editing, screen, workspace]);
+  }, [open, activeBot, creating, editing, screen, workspace]);
 
   const title =
     screen === "chat"

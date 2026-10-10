@@ -77,7 +77,7 @@ export function EventLog({ state, filter, onFilter }: EventLogProps) {
 }
 
 function Details({ event, state }: { event: Envelope; state: DashboardState }) {
-  const lineage = useMemo(() => lineageOf(state, event), [state.events, event]);
+  const lineage = useMemo(() => lineageOf(state, event), [state, event]);
   return (
     <div className="lineage" data-testid={`envelope-${event.id}`}>
       <pre>{JSON.stringify(event, null, 2)}</pre>
