@@ -1,3 +1,4 @@
+import { EllipsisIcon, SquareTerminalIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,23 +24,7 @@ export function describeSession(session: ChatSession, labels: ChatLabels): strin
 }
 
 export function TerminalIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="m7 9 3 3-3 3m6 0h4" />
-    </svg>
-  );
+  return <SquareTerminalIcon className="st:size-4" aria-hidden="true" focusable="false" />;
 }
 
 /** The runs the server holds, polled every second while `enabled`. */
@@ -102,11 +87,7 @@ export function SessionMenu({
           />
         }
       >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
-          <circle cx="5" cy="12" r="1.6" />
-          <circle cx="12" cy="12" r="1.6" />
-          <circle cx="19" cy="12" r="1.6" />
-        </svg>
+        <EllipsisIcon className="st:size-4" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" aria-label={labels.sessionOptions}>
         <DropdownMenuItem disabled={!live} onClick={() => onAttach(trigger.current!)}>
