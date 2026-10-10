@@ -12,9 +12,11 @@ import { sessionFromRun, type ChatSession } from "./run-session.js";
 
 export type ActivityStatus = "running" | "succeeded" | "failed" | "recorded" | "sent";
 
+export type ActivityKind = "event" | "command" | "run";
+
 export interface ActivityItem {
   id: string;
-  kind: "run" | "event" | "command";
+  kind: ActivityKind;
   entry: Envelope;
   status: ActivityStatus;
   failure: boolean;
@@ -25,11 +27,11 @@ export interface ActivityItem {
   eventCount?: number;
 }
 
-export type ActivityFilter = "all" | "runs" | "events" | "failures";
+export type ActivityFilter = Readonly<Record<ActivityKind, boolean>>;
 
 export interface MonitoringSnapshot {
   items: readonly ActivityItem[];
-  counts: Readonly<Record<ActivityFilter, number>>;
+  counts: Readonly<Record<ActivityKind, number>>;
   running: number;
 }
 
@@ -50,9 +52,7 @@ export function createMonitoring(): MonitoringFold {
   const items: ActivityItem[] = [];
   const rowsByRunId = new Map<string, { index: number; events: Envelope[] }>();
   const steps = new Map<string, number>();
-  let runs = 0;
-  let events = 0;
-  let failures = 0;
+  const counts: Record<ActivityKind, number> = { event: 0, command: 0, run: 0 };
   let running = 0;
 
   const fold = (event: Envelope) => {
@@ -73,35 +73,32 @@ export function createMonitoring(): MonitoringFold {
         events: own,
         eventCount: 1,
       });
-      runs++;
+      counts.run++;
       running++;
     } else if (row !== undefined) {
       row.events.push(event);
       const owner = items[row.index]!;
       const next = advanceRun(owner, event, row.events.length);
-      if (next.failure && !owner.failure) failures++;
       if (!isTerminal(owner.run!.status) && isTerminal(next.run!.status)) running--;
       items[row.index] = next;
     }
     if (HIDDEN_EVENT_TYPES.has(event.type)) return;
-    const command = event.kind === "command";
-    const failure = row === undefined && FAILURE_EVENT_TYPES.has(event.type);
+    const kind = event.kind === "command" ? "command" : "event";
     items.push({
       id: `${event.kind}-${event.id}`,
-      kind: command ? "command" : "event",
+      kind,
       entry: event,
-      status: command ? "sent" : "recorded",
-      failure,
+      status: kind === "command" ? "sent" : "recorded",
+      failure: row === undefined && FAILURE_EVENT_TYPES.has(event.type),
     });
-    events++;
-    if (failure) failures++;
+    counts[kind]++;
   };
 
   return {
     fold,
     snapshot: () => ({
       items: [...items],
-      counts: { all: runs + events, runs, events, failures },
+      counts: { ...counts },
       running,
     }),
   };
@@ -117,19 +114,6 @@ function advanceRun(owner: ActivityItem, event: Envelope, eventCount: number): A
     finishedAt: run !== owner.run && isTerminal(run.status) ? event.timestamp : owner.finishedAt,
     eventCount,
   };
-}
-
-export function matchesFilter(item: ActivityItem, filter: ActivityFilter): boolean {
-  switch (filter) {
-    case "all":
-      return true;
-    case "runs":
-      return item.kind === "run";
-    case "events":
-      return item.kind !== "run";
-    case "failures":
-      return item.failure;
-  }
 }
 
 export function activityTitle(item: ActivityItem): string {

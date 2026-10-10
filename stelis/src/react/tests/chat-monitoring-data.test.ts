@@ -5,7 +5,6 @@ import {
   activitySource,
   activityTitle,
   createMonitoring,
-  matchesFilter,
   type ActivityItem,
 } from "../chat-monitoring-data.js";
 
@@ -129,12 +128,9 @@ test("a failed run and failure events are flagged; a run's own failure events fl
     ["event-e-7", "recorded", true],
   ]);
   expect(items[1]!.finishedAt).toEqual(new Date(Date.UTC(2026, 9, 10, 12, 0, 4)));
-  expect(items.filter((item) => matchesFilter(item, "failures"))).toHaveLength(4);
-  expect(items.filter((item) => matchesFilter(item, "runs"))).toHaveLength(2);
-  expect(items.filter((item) => matchesFilter(item, "events"))).toHaveLength(3);
 });
 
-test("one failed step is one failure, and the counts follow the rows", () => {
+test("the counts follow the rows, one per kind", () => {
   const fold = createMonitoring();
   for (const entry of [
     event(
@@ -145,6 +141,7 @@ test("one failed step is one failure, and the counts follow the rows", () => {
     event("stelis.RunFailed", { runId: "x", data: { exitCode: 1 } }),
     event("stelis.WorkflowStepFailed", { exitCode: 1 }, { runId: "x", workflowId: "w-1" }),
     event("stelis.RunStarted", { runId: "y", runType: BOT_SESSION_RUN_TYPE, input: {} }),
+    event("notes.Write", {}, { kind: "command" }),
   ])
     fold.fold(entry);
   const { items, counts, running } = fold.snapshot();
@@ -152,8 +149,9 @@ test("one failed step is one failure, and the counts follow the rows", () => {
     ["run-x", "failed", true],
     ["event-e-3", "recorded", false],
     ["run-y", "running", false],
+    ["command-e-5", "sent", false],
   ]);
-  expect(counts).toEqual({ all: 3, runs: 2, events: 1, failures: 1 });
+  expect(counts).toEqual({ event: 1, command: 1, run: 2 });
   expect(running).toBe(1);
 });
 

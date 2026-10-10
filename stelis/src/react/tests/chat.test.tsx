@@ -478,7 +478,7 @@ test("opens Chat first and preserves the selected bot and draft through Settings
   const [chat, monitoring, settings] = navigation.querySelectorAll("button");
   expect([chat, monitoring, settings].map((button) => button.getAttribute("aria-label"))).toEqual([
     "Chat",
-    "Activity Timeline",
+    "History",
     "Settings",
   ]);
   expect(chat.getAttribute("aria-current")).toBe("page");

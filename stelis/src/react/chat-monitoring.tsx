@@ -1,13 +1,7 @@
-import { CircleAlertIcon, SendHorizontalIcon, ZapIcon } from "lucide-react";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { CircleAlertIcon, CircleCheckBigIcon, SquareChevronRightIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { requestJson, reason } from "../client/http.js";
+import { StelisClient } from "./client.js";
 import type { ChatLabels } from "./chat.js";
 import { ChatCloseButton } from "./chat-header-buttons.js";
 import {
@@ -15,9 +9,9 @@ import {
   activitySource,
   activityTitle,
   createMonitoring,
-  matchesFilter,
   type ActivityFilter,
   type ActivityItem,
+  type ActivityKind,
   type MonitoringSnapshot,
 } from "./chat-monitoring-data.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
@@ -25,23 +19,24 @@ import { TerminalIcon, useRuns } from "./chat-session.js";
 import { ChatTerminalModal } from "./chat-terminal-modal.js";
 import { useStelisClient } from "./provider.js";
 import { Button } from "./ui/button.js";
+import { Checkbox } from "./ui/checkbox.js";
+import { Label } from "./ui/label.js";
 
 export const monitoringLabels = {
-  monitoring: "Activity Timeline",
-  allActivity: "All activity",
-  activityRuns: "Runs",
+  monitoring: "History",
+  filterActivity: "Filter",
   activityEvents: "Events",
-  activityFailures: "Failures",
+  activityCommands: "Commands",
+  activityRuns: "Runs",
   noActivity: "Nothing has happened yet.",
+  noMatchingActivity: "Nothing matches these filters.",
   showEarlier: "Show earlier activity",
   newActivity: "{count} new",
   jumpToLatest: "Jump to latest",
   today: "Today",
   yesterday: "Yesterday",
-  succeeded: "succeeded",
+  justNow: "a few seconds ago",
   runFailed: "failed",
-  recorded: "recorded",
-  sent: "sent",
   showDetails: "Show details",
   hideDetails: "Hide details",
   startedAt: "Started",
@@ -73,13 +68,14 @@ interface Feed {
 const empty: Feed = { snapshot: createMonitoring().snapshot(), catchingUp: true };
 
 export function useMonitoring(): Feed {
-  const client = useStelisClient();
+  const { url } = useStelisClient();
   const [feed, setFeed] = useState(empty);
   useEffect(() => {
+    const client = new StelisClient({ url, kinds: ["event", "command"] });
     const fold = createMonitoring();
     let folded = 0;
     let last: Feed | undefined;
-    return client.subscribe(({ events, catchingUp }) => {
+    const unsubscribe = client.subscribe(({ events, catchingUp }) => {
       const from = folded;
       for (; folded < events.length; folded++) fold.fold(events[folded]!);
       if (last !== undefined && folded === from && last.catchingUp === catchingUp) return;
@@ -89,7 +85,11 @@ export function useMonitoring(): Feed {
       };
       setFeed(last);
     });
-  }, [client]);
+    return () => {
+      unsubscribe();
+      client.close();
+    };
+  }, [url]);
   return feed;
 }
 
@@ -98,42 +98,42 @@ export function ChatMonitoring({ labels, onClose }: { labels: ChatLabels; onClos
     snapshot: { items, counts, running },
     catchingUp,
   } = useMonitoring();
-  const [filter, setFilter] = useState<ActivityFilter>("all");
-  const filters: [ActivityFilter, string][] = [
-    ["all", labels.allActivity],
-    ["runs", labels.activityRuns],
-    ["events", labels.activityEvents],
-    ["failures", labels.activityFailures],
+  const [filter, setFilter] = useState<ActivityFilter>({ event: true, command: true, run: true });
+  const filters: [ActivityKind, string][] = [
+    ["event", labels.activityEvents],
+    ["command", labels.activityCommands],
+    ["run", labels.activityRuns],
   ];
-  const filtered = filter === "all" ? items : items.filter((item) => matchesFilter(item, filter));
-  const title = filters.find(([key]) => key === filter)![1];
+  const filtered = items.filter((item) => filter[item.kind]);
   return (
     <div className="stelis-chat-screen stelis-chat-monitoring">
-      <aside className="stelis-chat-sidebar" aria-label={labels.monitoring}>
+      <aside className="stelis-chat-sidebar" aria-label={labels.filterActivity}>
         <ChatResizeHandle label={labels.resizeBots} />
         <header className="stelis-chat-header stelis-chat-list-header">
-          <strong>{labels.monitoring}</strong>
+          <strong>{labels.filterActivity}</strong>
         </header>
-        <nav className="stelis-chat-bots" aria-label={labels.monitoring}>
+        <div className="stelis-chat-bots" role="group" aria-label={labels.filterActivity}>
           {filters.map(([key, label]) => (
-            <Button
+            <Label
               key={key}
-              variant="ghost"
-              type="button"
-              className="stelis-chat-bot-row stelis-chat-settings-section stelis-chat-monitoring-filter"
-              aria-current={filter === key ? "true" : undefined}
-              onClick={() => setFilter(key)}
+              className={`stelis-chat-bot-row stelis-chat-settings-section stelis-chat-monitoring-filter ${key}`}
             >
-              {label}
+              <Checkbox
+                checked={filter[key]}
+                onCheckedChange={(checked) =>
+                  setFilter((current) => ({ ...current, [key]: checked === true }))
+                }
+              />
+              <span className="stelis-chat-monitoring-filter-label">{label}</span>
               <span className="stelis-chat-monitoring-count">{counts[key]}</span>
-            </Button>
+            </Label>
           ))}
-        </nav>
+        </div>
       </aside>
       <div className="stelis-chat-workspace">
         <header className="stelis-chat-header stelis-chat-toolbar">
           <div className="stelis-chat-title">
-            <strong>{title}</strong>
+            <strong>{labels.monitoring}</strong>
             <small role="status">
               <span
                 className={`stelis-chat-dot${running > 0 ? " thinking" : ""}`}
@@ -148,7 +148,12 @@ export function ChatMonitoring({ labels, onClose }: { labels: ChatLabels; onClos
           </div>
           <ChatCloseButton label={labels.close} onClick={onClose} />
         </header>
-        <ActivityFeed key={filter} items={filtered} catchingUp={catchingUp} labels={labels} />
+        <ActivityFeed
+          items={filtered}
+          unfiltered={items.length}
+          catchingUp={catchingUp}
+          labels={labels}
+        />
       </div>
     </div>
   );
@@ -156,44 +161,35 @@ export function ChatMonitoring({ labels, onClose }: { labels: ChatLabels; onClos
 
 function ActivityFeed({
   items,
+  unfiltered,
   catchingUp,
   labels,
 }: {
   items: readonly ActivityItem[];
+  unfiltered: number;
   catchingUp: boolean;
   labels: ChatLabels;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  const [readUpTo, setReadUpTo] = useState(items.length);
-  const pending = items.length - readUpTo;
-  const [anchor, setAnchor] = useState<number>();
+  const [newest, setNewest] = useState<number>();
+  const [limit, setLimit] = useState(ROWS_PER_PAGE);
   const [expanded, setExpanded] = useState<string>();
-  const start =
-    anchor === undefined
-      ? Math.max(0, items.length - ROWS_PER_PAGE)
-      : firstAtOrAfter(items, anchor);
-  const shown = items.slice(start);
+  const now = useNow();
+  const end = newest === undefined ? items.length : firstAtOrAfter(items, newest) + 1;
+  const start = Math.max(0, end - limit);
+  const shown = items.slice(start, end).reverse();
+  const pending = items.length - end;
 
   const toggle = (id: string) => setExpanded((current) => (current === id ? undefined : id));
 
-  useLayoutEffect(() => {
-    const node = scroller.current;
-    if (node === null || !atBottom.current) return;
-    node.scrollTop = node.scrollHeight;
-    setReadUpTo(items.length);
-    setAnchor(undefined);
-  }, [items.length, anchor]);
-
   const latest = () => {
-    atBottom.current = true;
     const node = scroller.current;
-    if (node) node.scrollTop = node.scrollHeight;
-    setReadUpTo(items.length);
-    setAnchor(undefined);
+    if (node) node.scrollTop = 0;
+    setNewest(undefined);
+    setLimit(ROWS_PER_PAGE);
   };
 
-  const today = new Date();
+  const today = new Date(now);
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   const named: Record<string, string> = {
@@ -217,6 +213,7 @@ function ActivityFeed({
       <ActivityRow
         key={item.id}
         item={item}
+        now={now}
         open={expanded === item.id}
         onToggle={toggle}
         labels={labels}
@@ -229,55 +226,67 @@ function ActivityFeed({
       ref={scroller}
       className="stelis-chat-activity"
       onScroll={(event) => {
-        const node = event.currentTarget;
-        atBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 16;
-        if (atBottom.current) setReadUpTo(items.length);
-        else if (anchor === undefined && shown.length > 0) setAnchor(shown[0]!.entry.position);
+        if (event.currentTarget.scrollTop < 16) setNewest(undefined);
+        else if (newest === undefined && shown.length > 0) setNewest(shown[0]!.entry.position);
       }}
     >
+      {pending > 0 ? (
+        <div className="stelis-chat-activity-latest-bar">
+          <Button type="button" className="stelis-chat-activity-latest" onClick={latest}>
+            {labels.newActivity.replace("{count}", String(pending))} · {labels.jumpToLatest}
+          </Button>
+        </div>
+      ) : null}
       {items.length === 0 ? (
         <p className="stelis-chat-empty" role="status">
-          {catchingUp ? labels.loading : labels.noActivity}
+          {catchingUp
+            ? labels.loading
+            : unfiltered === 0
+              ? labels.noActivity
+              : labels.noMatchingActivity}
         </p>
       ) : null}
+      <ol className="stelis-chat-activity-list" aria-label={labels.monitoring}>
+        {rows}
+      </ol>
       {start > 0 ? (
         <Button
           variant="ghost"
           type="button"
           className="stelis-chat-activity-earlier"
-          onClick={() => {
-            atBottom.current = false;
-            setAnchor(items[Math.max(0, start - ROWS_PER_PAGE)]!.entry.position);
-          }}
+          onClick={() => setLimit((current) => current + ROWS_PER_PAGE)}
         >
           {labels.showEarlier}
-        </Button>
-      ) : null}
-      <ol className="stelis-chat-activity-list" aria-label={labels.monitoring}>
-        {rows}
-      </ol>
-      {pending > 0 ? (
-        <Button type="button" className="stelis-chat-activity-latest" onClick={latest}>
-          {labels.newActivity.replace("{count}", String(pending))} · {labels.jumpToLatest}
         </Button>
       ) : null}
     </div>
   );
 }
 
-const glyphs: Record<ActivityItem["kind"], ComponentType<{ strokeWidth?: number }>> = {
+function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+const glyphs: Record<ActivityKind, ComponentType<{ strokeWidth?: number }>> = {
   run: TerminalIcon,
-  command: SendHorizontalIcon,
-  event: ZapIcon,
+  command: SquareChevronRightIcon,
+  event: CircleCheckBigIcon,
 };
 
 function ActivityRow({
   item,
+  now,
   open,
   onToggle,
   labels,
 }: {
   item: ActivityItem;
+  now: number;
   open: boolean;
   onToggle(id: string): void;
   labels: ChatLabels;
@@ -295,7 +304,7 @@ function ActivityRow({
   return (
     <li
       ref={row}
-      className={`stelis-chat-activity-item ${item.status}${item.failure ? " flagged" : ""}`}
+      className={`stelis-chat-activity-item ${item.kind} ${item.status}${item.failure ? " flagged" : ""}`}
     >
       <span className="stelis-chat-activity-glyph" aria-hidden="true">
         <Glyph strokeWidth={1.7} />
@@ -314,8 +323,12 @@ function ActivityRow({
             {detail !== undefined ? <small>{detail}</small> : null}
           </span>
           <span className="stelis-chat-activity-meta">
-            <span className="stelis-chat-activity-status">{status}</span>
-            <time dateTime={at.toISOString()}>{timeFormat.format(at)}</time>
+            {status !== undefined ? (
+              <span className="stelis-chat-activity-status">{status}</span>
+            ) : null}
+            <time dateTime={at.toISOString()} title={dateTimeFormat.format(at)}>
+              {timeAgo(at, now, labels)}
+            </time>
           </span>
           {item.session?.command !== undefined ? <code>{item.session.command}</code> : null}
         </button>
@@ -512,18 +525,16 @@ function Json({ value }: { value: unknown }) {
   return <pre className="stelis-chat-activity-json">{JSON.stringify(value, null, 2)}</pre>;
 }
 
-function statusLabel(item: ActivityItem, labels: ChatLabels): string {
+function statusLabel(item: ActivityItem, labels: ChatLabels): string | undefined {
   switch (item.status) {
     case "running":
       return labels.running;
-    case "succeeded":
-      return labels.succeeded;
     case "failed":
       return labels.runFailed;
+    case "succeeded":
     case "recorded":
-      return labels.recorded;
     case "sent":
-      return labels.sent;
+      return undefined;
   }
 }
 
@@ -538,6 +549,21 @@ function subtitle(item: ActivityItem, labels: ChatLabels): string | undefined {
   return source === undefined ? undefined : sourceLabel(source, labels);
 }
 
+const relativeUnits: [Intl.RelativeTimeFormatUnit, number, number][] = [
+  ["minute", 60, 45],
+  ["hour", 60 * 60, 22],
+  ["day", 24 * 60 * 60, 26],
+  ["month", 30 * 24 * 60 * 60, 11],
+  ["year", 365 * 24 * 60 * 60, Infinity],
+];
+
+function timeAgo(at: Date, now: number, labels: ChatLabels): string {
+  const seconds = (now - at.getTime()) / 1000;
+  if (seconds < 45) return labels.justNow;
+  const [unit, size] = relativeUnits.find(([, size, below]) => Math.round(seconds / size) < below)!;
+  return relativeFormat.format(-Math.max(1, Math.round(seconds / size)), unit);
+}
+
 function sourceLabel(source: { kind: string; name?: string }, labels: ChatLabels): string {
   const kinds: Record<string, string> = {
     workflow: labels.sourceWorkflow,
@@ -550,6 +576,7 @@ function sourceLabel(source: { kind: string; name?: string }, labels: ChatLabels
   return source.name === undefined ? kind : `${kind} ${source.name}`;
 }
 
+const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const timeFormat = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",

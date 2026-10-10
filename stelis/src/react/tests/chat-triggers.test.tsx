@@ -183,7 +183,7 @@ const puts = (fetch: ReturnType<typeof vi.fn>) =>
 test("lists every trigger, moves one between bots, adds one without an id, and saves the list once", async () => {
   const fetch = mockApi();
   await render();
-  expect(navigation()).toEqual(["Chat", "Triggers", "Activity Timeline", "Settings"]);
+  expect(navigation()).toEqual(["Chat", "Triggers", "History", "Settings"]);
   await openTriggers();
   expect(chatRoot().querySelector(".stelis-chat-page strong")?.textContent).toBe("Triggers");
   expect(rows().map(sentence)).toEqual([
@@ -420,5 +420,5 @@ test("shows the empty state until a type exists and hides the page without dynam
     </StelisProvider>,
   );
   await settle();
-  expect(navigation()).toEqual(["Chat", "Activity Timeline", "Settings"]);
+  expect(navigation()).toEqual(["Chat", "History", "Settings"]);
 });

@@ -2,12 +2,12 @@ import { fieldOptionsLabels, type FieldOptionsLabels } from "./chat-field-option
 import filterVintageIcon from "@iconify-icons/ic/baseline-filter-vintage";
 import { Icon } from "@iconify/react";
 import {
-  LogsIcon,
-  MessageSquareTextIcon,
+  ArrowDownToDotIcon,
+  BotMessageSquareIcon,
   PaperclipIcon,
   PlusIcon,
+  RotateCcwClockIcon,
   SettingsIcon,
-  ZapIcon,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -408,9 +408,9 @@ function ChatWidget(props: ChatProps) {
   const [screen, setScreen] = useState<Screen>("chat");
   const screens = (
     [
-      ["chat", labels.chat, MessageSquareTextIcon],
-      ["triggers", labels.triggers, ZapIcon],
-      ["monitoring", labels.monitoring, LogsIcon],
+      ["chat", labels.chat, BotMessageSquareIcon],
+      ["triggers", labels.triggers, ArrowDownToDotIcon],
+      ["monitoring", labels.monitoring, RotateCcwClockIcon],
       ["settings", labels.settings, SettingsIcon],
     ] satisfies [Screen, string, LucideIcon][]
   ).filter(([key]) => key !== "triggers" || props.dynamicBots);
@@ -477,7 +477,7 @@ function ChatWidget(props: ChatProps) {
             : {
                 settings: ".stelis-chat-settings-section[aria-current]",
                 triggers: ".stelis-chat-triggers-page button:not([disabled])",
-                monitoring: ".stelis-chat-monitoring-filter[aria-current]",
+                monitoring: '.stelis-chat-monitoring-filter [role="checkbox"]',
               }[screen],
         ) ?? panel.current?.querySelector<HTMLElement>("button");
       target?.focus();
