@@ -28,6 +28,7 @@ import { DynamicBotError } from "../bots/dynamic-bot-registry.js";
 import {
   EVENT_KINDS,
   isReservedEventName,
+  type Envelope,
   type EventKind,
   type EventRegistry,
   type PendingEvent,
@@ -510,27 +511,21 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     const { from, types, kinds, limit, correlationId, causationId, streamId, origin, ...rest } =
       parseQuery(eventsQuery, req.query);
     const typeList = many(types);
-    const kindList = kindsOf(kinds);
-    const cause = single(causationId);
-    const stream = single(streamId);
-    const source = single(origin);
-    const filters: Record<string, string> = {};
-    for (const [field, raw] of Object.entries(rest)) {
-      const value = single(raw);
-      if (value !== undefined) filters[field] = value;
-    }
+    const matches = eventMatcher(
+      single(causationId),
+      single(streamId),
+      single(origin),
+      payloadFilters(rest),
+    );
 
     const collected = [];
     for await (const event of log.read({
       fromPosition: from ?? 0,
       types: typeList.length > 0 ? typeList : undefined,
-      kinds: kindList,
+      kinds: kindsOf(kinds),
       correlationId: single(correlationId),
     })) {
-      if (cause !== undefined && event.causationId !== cause) continue;
-      if (stream !== undefined && event.streamId !== stream) continue;
-      if (source !== undefined && event.origin !== source) continue;
-      if (!matchesPayload(event.payload, filters)) continue;
+      if (!matches(event)) continue;
       collected.push(event);
       if (limit !== undefined && collected.length > limit) collected.shift();
     }
@@ -832,7 +827,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     sendError(res, new HttpError(404, "not_found", `No route for ${req.method} ${req.path}.`));
   });
 
-  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    void next;
     const httpError = asHttpError(err);
     if (httpError.status >= 500) {
       warn(`${req.method} ${req.path} failed: ${reason(err)}`);
@@ -972,6 +968,28 @@ function parseQuery<T extends z.ZodType>(schema: T, query: unknown): z.infer<T> 
     );
   }
   return parsed.data as z.infer<T>;
+}
+
+function payloadFilters(raw: Record<string, unknown>): Record<string, string> {
+  const filters: Record<string, string> = {};
+  for (const [field, rawValue] of Object.entries(raw)) {
+    const value = single(rawValue);
+    if (value !== undefined) filters[field] = value;
+  }
+  return filters;
+}
+
+function eventMatcher(
+  causationId: string | undefined,
+  streamId: string | undefined,
+  origin: string | undefined,
+  filters: Record<string, string>,
+): (event: Envelope) => boolean {
+  return (event) =>
+    (causationId === undefined || event.causationId === causationId) &&
+    (streamId === undefined || event.streamId === streamId) &&
+    (origin === undefined || event.origin === origin) &&
+    matchesPayload(event.payload, filters);
 }
 
 function matchesPayload(payload: unknown, filters: Record<string, string>): boolean {

@@ -49,6 +49,35 @@ function validate(file: RemoteAttachment, channelId: string, maxFileSize: number
     throw new AttachmentImportError("invalid_url", file.id);
 }
 
+function downloadBody(
+  stream: ReadableStream<Uint8Array>,
+  requestSignal: AbortSignal,
+  id: string,
+): Readable {
+  const body = Readable.fromWeb(stream as Parameters<typeof Readable.fromWeb>[0], {
+    signal: requestSignal,
+  });
+  return Readable.from(
+    (async function* () {
+      try {
+        yield* body;
+      } catch {
+        throw new AttachmentImportError(
+          requestSignal.aborted ? "timeout" : "download_failed",
+          id,
+          !requestSignal.aborted,
+        );
+      }
+    })(),
+  );
+}
+
+function downloadFailure(status: number): Reason {
+  if (status >= 300 && status < 400) return "redirect";
+  if (status === 404) return "missing_file";
+  return "download_failed";
+}
+
 function retryAfter(response: Response): number {
   const value = response.headers.get("retry-after");
   if (value === null) return 1_000;
@@ -105,6 +134,12 @@ export async function downloadAttachments(
     return file;
   }
 
+  async function backoffAfterFetchError(id: string, requestSignal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    if (requestSignal.aborted) throw new AttachmentImportError("timeout", id);
+    if (!(await backoffOnce(id))) throw new AttachmentImportError("download_failed", id);
+  }
+
   async function open(original: RemoteAttachment): Promise<Readable> {
     currentId = original.id;
     let file = original;
@@ -116,30 +151,10 @@ export async function downloadAttachments(
       try {
         response = await fetch(file.url, { signal: requestSignal, redirect: "manual" });
       } catch {
-        signal.throwIfAborted();
-        if (requestSignal.aborted) throw new AttachmentImportError("timeout", file.id);
-        if (!(await backoffOnce(file.id)))
-          throw new AttachmentImportError("download_failed", file.id);
+        await backoffAfterFetchError(file.id, requestSignal);
         continue;
       }
-      if (response.ok && response.body) {
-        const body = Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0], {
-          signal: requestSignal,
-        });
-        return Readable.from(
-          (async function* () {
-            try {
-              yield* body;
-            } catch {
-              throw new AttachmentImportError(
-                requestSignal.aborted ? "timeout" : "download_failed",
-                file.id,
-                !requestSignal.aborted,
-              );
-            }
-          })(),
-        );
-      }
+      if (response.ok && response.body) return downloadBody(response.body, requestSignal, file.id);
       await response.body?.cancel();
       if ([401, 403].includes(response.status) && !refreshedFile) {
         file = await refresh(file.id);
@@ -151,14 +166,7 @@ export async function downloadAttachments(
         (await backoffOnce(file.id, Math.min(retryAfter(response), 120_000)))
       )
         continue;
-      throw new AttachmentImportError(
-        response.status >= 300 && response.status < 400
-          ? "redirect"
-          : response.status === 404
-            ? "missing_file"
-            : "download_failed",
-        file.id,
-      );
+      throw new AttachmentImportError(downloadFailure(response.status), file.id);
     }
   }
 

@@ -136,40 +136,38 @@ export class WorkflowRouter {
 
     this.#workflows = options.workflows;
     this.#scheduler = new WorkflowScheduler(this.#log, options.workflows, this.#warn);
+    this.#indexWorkflows(options.workflows);
+    this.#indexHandlers(options.handlers ?? []);
+
+    for (const run of Object.values(stelisRuns)) {
+      this.#runOutcomeTypes.add(run.onSuccess.name);
+      this.#runOutcomeTypes.add(run.onFail.name);
+    }
+  }
+
+  #indexWorkflows(workflows: readonly WorkflowDef[]): void {
     const names = new Set<string>();
-    for (const def of options.workflows) {
+    for (const def of workflows) {
       if (names.has(def.name)) {
         throw new Error(`Duplicate workflow name: "${def.name}".`);
       }
       names.add(def.name);
       for (const trigger of workflowTriggers(def)) {
-        if (trigger.kind === "cron") {
-          this.#scheduled.set(def.name, def);
-          continue;
-        }
-        const forTrigger = this.#byTrigger.get(trigger.name);
-        if (forTrigger === undefined) this.#byTrigger.set(trigger.name, [def]);
-        else forTrigger.push(def);
+        if (trigger.kind === "cron") this.#scheduled.set(def.name, def);
+        else appendTo(this.#byTrigger, trigger.name, def);
       }
     }
-    for (const def of options.handlers ?? []) {
+  }
+
+  #indexHandlers(handlers: readonly HandlerDef[]): void {
+    for (const def of handlers) {
       if (def.trigger.kind === "command") {
         if (this.#commandHandlers.has(def.trigger.name)) {
           throw new Error(`Command "${def.trigger.name}" has two handlers.`);
         }
         this.#commandHandlers.add(def.trigger.name);
       }
-      const forTrigger = this.#handlers.get(def.trigger.name);
-      if (forTrigger === undefined) {
-        this.#handlers.set(def.trigger.name, [def]);
-      } else {
-        forTrigger.push(def);
-      }
-    }
-
-    for (const run of Object.values(stelisRuns)) {
-      this.#runOutcomeTypes.add(run.onSuccess.name);
-      this.#runOutcomeTypes.add(run.onFail.name);
+      appendTo(this.#handlers, def.trigger.name, def);
     }
   }
 
@@ -762,6 +760,12 @@ export class WorkflowRouter {
       runId: event.runId,
     });
   }
+}
+
+function appendTo<T>(map: Map<string, T[]>, key: string, value: T): void {
+  const list = map.get(key);
+  if (list === undefined) map.set(key, [value]);
+  else list.push(value);
 }
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {

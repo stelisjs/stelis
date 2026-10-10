@@ -25,35 +25,11 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
 
   if (options.stop) {
     if (options.chat === undefined) throw new CliError("`--stop` needs the chat: --chat <id>.");
-    const stopped = await request<{ stopped: boolean }>(
-      baseUrl,
-      `/api/chats/${encodeURIComponent(options.chat)}/stop`,
-      { method: "POST" },
-    );
-    console.log(
-      stopped?.stopped
-        ? `stopped the running session of ${options.chat}`
-        : `${options.chat} has no running session`,
-    );
+    await stopChat(baseUrl, options.chat);
     return;
   }
 
-  let chatId = options.chat;
-  if (chatId === undefined) {
-    const name = bot?.trim();
-    if (name === undefined || name === "") throw new CliError(`Usage: ${USAGE}`);
-    const opened = await request<{ chatId: string }>(
-      baseUrl,
-      `/api/bots/${encodeURIComponent(name)}/chats`,
-      { method: "POST" },
-    );
-    if (opened === undefined) throw new CliError("The server opened the chat without an id.");
-    chatId = opened.chatId;
-    console.log(
-      `chat ${chatId} with ${name}. Continue it later with \`stelis chat ${name} --chat ${chatId}\`.`,
-    );
-  }
-
+  const chatId = options.chat ?? (await openChat(baseUrl, bot));
   const summary = await request<ChatSummary>(baseUrl, `/api/chats/${encodeURIComponent(chatId)}`);
   if (summary === undefined) throw new CliError(`No chat "${chatId}".`);
   const messages = await history(baseUrl, chatId);
@@ -84,6 +60,35 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
   await follow;
 }
 
+async function stopChat(baseUrl: string, chatId: string): Promise<void> {
+  const stopped = await request<{ stopped: boolean }>(
+    baseUrl,
+    `/api/chats/${encodeURIComponent(chatId)}/stop`,
+    { method: "POST" },
+  );
+  console.log(
+    stopped?.stopped
+      ? `stopped the running session of ${chatId}`
+      : `${chatId} has no running session`,
+  );
+}
+
+async function openChat(baseUrl: string, bot: string | undefined): Promise<string> {
+  const name = bot?.trim();
+  if (name === undefined || name === "") throw new CliError(`Usage: ${USAGE}`);
+  const opened = await request<{ chatId: string }>(
+    baseUrl,
+    `/api/bots/${encodeURIComponent(name)}/chats`,
+    { method: "POST" },
+  );
+  if (opened === undefined) throw new CliError("The server opened the chat without an id.");
+  const chatId = opened.chatId;
+  console.log(
+    `chat ${chatId} with ${name}. Continue it later with \`stelis chat ${name} --chat ${chatId}\`.`,
+  );
+  return chatId;
+}
+
 async function followChat(
   baseUrl: string,
   chatId: string,
@@ -93,19 +98,7 @@ async function followChat(
   let after = summary.lastMessageId;
   let status = summary.status;
   while (!signal.aborted) {
-    const query = new URLSearchParams({ from: "bot", status });
-    if (after !== undefined) query.set("after", after);
-    let result: WaitResult | undefined;
-    try {
-      result = await request<WaitResult>(
-        baseUrl,
-        `/api/chats/${encodeURIComponent(chatId)}/wait?${query}`,
-        { signal },
-      );
-    } catch (err) {
-      if (signal.aborted) return;
-      throw err;
-    }
+    const result = await waitForChat(baseUrl, chatId, status, after, signal);
     if (result === undefined || "pending" in result) continue;
     if ("message" in result) {
       after = result.message.messageId;
@@ -114,6 +107,27 @@ async function followChat(
       status = result.status;
       console.log(`[session ${status === "running" ? `started: ${result.running}` : "ended"}]`);
     }
+  }
+}
+
+async function waitForChat(
+  baseUrl: string,
+  chatId: string,
+  status: string,
+  after: string | undefined,
+  signal: AbortSignal,
+): Promise<WaitResult | undefined> {
+  const query = new URLSearchParams({ from: "bot", status });
+  if (after !== undefined) query.set("after", after);
+  try {
+    return await request<WaitResult>(
+      baseUrl,
+      `/api/chats/${encodeURIComponent(chatId)}/wait?${query}`,
+      { signal },
+    );
+  } catch (err) {
+    if (signal.aborted) return undefined;
+    throw err;
   }
 }
 

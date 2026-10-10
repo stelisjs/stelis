@@ -8,9 +8,9 @@ defineWorkflow({
   name: "single",
   trigger: First,
   async handler(event) {
-    const value: string = event.payload.value;
+    event.payload.value satisfies string;
     // @ts-expect-error A single trigger must retain its exact payload type.
-    const count: number = event.payload.count;
+    event.payload.count satisfies number;
   },
 });
 
@@ -19,14 +19,14 @@ const combined = defineWorkflow({
   trigger: [First, Second, cron("* * * * *")],
   concurrency: { limit: 1, onOverlap: "restart" },
   async handler(event) {
-    const payload:
+    event.payload satisfies
       | { value: string }
       | { count: number }
-      | { workflow: string; expression: string; scheduledAt: string } = event.payload;
+      | { workflow: string; expression: string; scheduledAt: string };
     // @ts-expect-error An array must infer a payload union rather than any.
-    const invalid: boolean = event.payload;
+    event.payload satisfies boolean;
     if (First.is(event)) {
-      const value: string = event.payload.value;
+      event.payload.value satisfies string;
     }
   },
 });

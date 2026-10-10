@@ -110,6 +110,30 @@ export interface ReadOptions {
   batchSize?: number;
 }
 
+function pushReadFilter(
+  params: unknown[],
+  { types, kinds, streamId, correlationId }: ReadOptions,
+): string {
+  let filter = "";
+  if (types && types.length > 0) {
+    params.push(types);
+    filter += ` and type = any($${params.length})`;
+  }
+  if (kinds && kinds.length > 0) {
+    params.push(kinds);
+    filter += ` and kind = any($${params.length})`;
+  }
+  if (streamId !== undefined) {
+    params.push(streamId);
+    filter += ` and stream_id = $${params.length}`;
+  }
+  if (correlationId !== undefined) {
+    params.push(correlationId);
+    filter += ` and metadata ->> 'correlationId' = $${params.length}`;
+  }
+  return filter;
+}
+
 export interface EventStoreOptions {
   schema?: string;
   batchSize?: number;
@@ -261,67 +285,72 @@ export class EventStore {
     let lastError: unknown;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const params: unknown[] = [streamId];
-      const tuples: string[] = [];
-      events.forEach((row, i) => {
-        tuples.push(`(${i}, ${pushRowParams(params, row)})`);
-      });
-
-      let expectedVersionGate = "";
-      if (typeof expectedVersion === "number") {
-        params.push(expectedVersion);
-        expectedVersionGate = `where coalesce((select max(version) from ${this.#table} where stream_id = $1), 0) = $${params.length}`;
-      }
-
-      const sql = `
-        insert into ${this.#table} (stream_id, version, kind, type, payload, metadata)
-        select
-          $1,
-          coalesce((select max(version) from ${this.#table} where stream_id = $1), 0)
-            + row_number() over (order by t.ord),
-          t.kind, t.type, t.payload, t.metadata
-        from (values ${tuples.join(", ")}) as t(ord, kind, type, payload, metadata)
-        ${expectedVersionGate}
-        returning global_position, version`;
-
       try {
-        const result = await this.#queryable.query<{
-          global_position: string;
-          version: string;
-        }>(sql, params);
-
-        if (result.rows.length === 0 && typeof expectedVersion === "number") {
-          throw new ConcurrencyError(
-            streamId,
-            expectedVersion,
-            await this.#streamVersion(this.#queryable, streamId),
-          );
-        }
-
-        return result.rows
-          .map((r) => ({
-            position: Number(r.global_position),
-            version: Number(r.version),
-          }))
-          .sort((a, b) => a.version - b.version);
+        return await this.#insertVersioned(streamId, expectedVersion, events);
       } catch (err) {
-        if (err instanceof ConcurrencyError) throw err;
-        if (isUniqueViolation(err)) {
-          if (expectedVersion === "any") {
-            lastError = err;
-            continue;
-          }
-          throw new ConcurrencyError(
-            streamId,
-            expectedVersion,
-            await this.#streamVersion(this.#queryable, streamId),
-          );
+        if (!isUniqueViolation(err)) throw err;
+        if (expectedVersion === "any") {
+          lastError = err;
+          continue;
         }
-        throw err;
+        throw new ConcurrencyError(
+          streamId,
+          expectedVersion,
+          await this.#streamVersion(this.#queryable, streamId),
+        );
       }
     }
 
     throw new AppendConflictError(streamId, maxAttempts, { cause: lastError });
+  }
+
+  async #insertVersioned(
+    streamId: string,
+    expectedVersion: ExpectedVersion,
+    events: NewEventRow[],
+  ): Promise<AppendResult[]> {
+    const params: unknown[] = [streamId];
+    const tuples: string[] = [];
+    events.forEach((row, i) => {
+      tuples.push(`(${i}, ${pushRowParams(params, row)})`);
+    });
+
+    let expectedVersionGate = "";
+    if (typeof expectedVersion === "number") {
+      params.push(expectedVersion);
+      expectedVersionGate = `where coalesce((select max(version) from ${this.#table} where stream_id = $1), 0) = $${params.length}`;
+    }
+
+    const sql = `
+      insert into ${this.#table} (stream_id, version, kind, type, payload, metadata)
+      select
+        $1,
+        coalesce((select max(version) from ${this.#table} where stream_id = $1), 0)
+          + row_number() over (order by t.ord),
+        t.kind, t.type, t.payload, t.metadata
+      from (values ${tuples.join(", ")}) as t(ord, kind, type, payload, metadata)
+      ${expectedVersionGate}
+      returning global_position, version`;
+
+    const result = await this.#queryable.query<{
+      global_position: string;
+      version: string;
+    }>(sql, params);
+
+    if (result.rows.length === 0 && typeof expectedVersion === "number") {
+      throw new ConcurrencyError(
+        streamId,
+        expectedVersion,
+        await this.#streamVersion(this.#queryable, streamId),
+      );
+    }
+
+    return result.rows
+      .map((r) => ({
+        position: Number(r.global_position),
+        version: Number(r.version),
+      }))
+      .sort((a, b) => a.version - b.version);
   }
 
   async #streamVersion(queryable: Pick<Pool, "query">, streamId: string): Promise<number> {
@@ -342,23 +371,7 @@ export class EventStore {
 
     while (true) {
       const params: unknown[] = [after];
-      let filter = "";
-      if (types && types.length > 0) {
-        params.push(types);
-        filter += ` and type = any($${params.length})`;
-      }
-      if (kinds && kinds.length > 0) {
-        params.push(kinds);
-        filter += ` and kind = any($${params.length})`;
-      }
-      if (streamId !== undefined) {
-        params.push(streamId);
-        filter += ` and stream_id = $${params.length}`;
-      }
-      if (correlationId !== undefined) {
-        params.push(correlationId);
-        filter += ` and metadata ->> 'correlationId' = $${params.length}`;
-      }
+      const filter = pushReadFilter(params, { types, kinds, streamId, correlationId });
       params.push(batchSize);
 
       const result = await this.#queryable.query<DatabaseEventRow>(

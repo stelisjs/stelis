@@ -20,7 +20,7 @@ const channel = (id: string, name: string, type = 0, parent_id?: string) => ({
 });
 
 function setup() {
-  const fetch = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
     const parsed = new URL(String(url));
     if (parsed.pathname === "/api/v10/users/@me/guilds")
       return Response.json([

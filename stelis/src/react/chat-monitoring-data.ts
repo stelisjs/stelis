@@ -76,22 +76,12 @@ export function createMonitoring(): MonitoringFold {
       runs++;
       running++;
     } else if (row !== undefined) {
-      const owner = items[row.index]!;
-      const run = foldRunState(owner.run, event)!;
-      const failure =
-        owner.failure || run.status === "failed" || FAILURE_EVENT_TYPES.has(event.type);
-      if (failure && !owner.failure) failures++;
-      if (!isTerminal(owner.run!.status) && isTerminal(run.status)) running--;
       row.events.push(event);
-      items[row.index] = {
-        ...owner,
-        run,
-        status: run.status,
-        failure,
-        finishedAt:
-          run !== owner.run && isTerminal(run.status) ? event.timestamp : owner.finishedAt,
-        eventCount: row.events.length,
-      };
+      const owner = items[row.index]!;
+      const next = advanceRun(owner, event, row.events.length);
+      if (next.failure && !owner.failure) failures++;
+      if (!isTerminal(owner.run!.status) && isTerminal(next.run!.status)) running--;
+      items[row.index] = next;
     }
     if (HIDDEN_EVENT_TYPES.has(event.type)) return;
     const command = event.kind === "command";
@@ -114,6 +104,18 @@ export function createMonitoring(): MonitoringFold {
       counts: { all: runs + events, runs, events, failures },
       running,
     }),
+  };
+}
+
+function advanceRun(owner: ActivityItem, event: Envelope, eventCount: number): ActivityItem {
+  const run = foldRunState(owner.run, event)!;
+  return {
+    ...owner,
+    run,
+    status: run.status,
+    failure: owner.failure || run.status === "failed" || FAILURE_EVENT_TYPES.has(event.type),
+    finishedAt: run !== owner.run && isTerminal(run.status) ? event.timestamp : owner.finishedAt,
+    eventCount,
   };
 }
 

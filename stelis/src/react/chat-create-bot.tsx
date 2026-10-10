@@ -142,38 +142,22 @@ export function ChatCreateBot({
     submitting.current = true;
     setSaving(true);
     try {
-      const saved = await requestJson<DynamicBotInstance>(
-        client.url,
-        instance ? `/api/bots/${encodeURIComponent(instance.id)}` : "/api/bots",
-        {
-          method: instance ? "PUT" : "POST",
-          body: JSON.stringify(instance ? { ...settings, version: instance.version } : settings),
-        },
-      );
-      onSaved(saved);
+      onSaved(await saveBot(client.url, settings, instance));
     } catch (failure) {
-      if (!mounted.current) return;
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : instance
-            ? labels.editBotFailed
-            : labels.createBotFailed,
-      );
-      if (failure instanceof StelisError && Array.isArray(failure.details)) {
-        for (const issue of failure.details) {
-          if (!Array.isArray(issue.path) || typeof issue.message !== "string") continue;
-          const key = issue.path[0] === "config" ? issue.path[1] : issue.path[0];
-          if (typeof key === "string") invalid[key] = issue.message;
-        }
-        setIssues(invalid);
-        const first = Object.keys(invalid)[0];
-        if (first !== undefined) setTab(tabFor(first));
-      }
+      if (mounted.current) rejected(failure);
     } finally {
       submitting.current = false;
       if (mounted.current) setSaving(false);
     }
+  };
+  const rejected = (failure: unknown) => {
+    const fallback = instance ? labels.editBotFailed : labels.createBotFailed;
+    setError(failure instanceof Error ? failure.message : fallback);
+    if (!(failure instanceof StelisError) || !Array.isArray(failure.details)) return;
+    const invalid = detailIssues(failure.details);
+    setIssues(invalid);
+    const first = Object.keys(invalid)[0];
+    if (first !== undefined) setTab(tabFor(first));
   };
   return (
     <>
@@ -301,7 +285,11 @@ export function ChatCreateBot({
                             setPerMessage(checked === true);
                             if (!checked && !reuseMinutes.trim())
                               setReuseMinutes(minutesLabel(template.withinMs ?? 0));
-                            setIssues(({ withinMs: _, ...rest }) => rest);
+                            setIssues((previous) =>
+                              Object.fromEntries(
+                                Object.entries(previous).filter(([key]) => key !== "withinMs"),
+                              ),
+                            );
                           }}
                         />
                         <span>{labels.newSessionPerMessage}</span>
@@ -385,6 +373,27 @@ export function ChatCreateBot({
       </div>
     </>
   );
+}
+
+function saveBot(url: string, settings: Record<string, unknown>, instance?: DynamicBotInstance) {
+  return requestJson<DynamicBotInstance>(
+    url,
+    instance ? `/api/bots/${encodeURIComponent(instance.id)}` : "/api/bots",
+    {
+      method: instance ? "PUT" : "POST",
+      body: JSON.stringify(instance ? { ...settings, version: instance.version } : settings),
+    },
+  );
+}
+
+function detailIssues(details: readonly { path?: unknown; message?: unknown }[]) {
+  const issues: Record<string, string> = {};
+  for (const issue of details) {
+    if (!Array.isArray(issue.path) || typeof issue.message !== "string") continue;
+    const key = issue.path[0] === "config" ? issue.path[1] : issue.path[0];
+    if (typeof key === "string") issues[key] = issue.message;
+  }
+  return issues;
 }
 
 function minutesLabel(withinMs: number) {

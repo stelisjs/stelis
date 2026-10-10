@@ -49,6 +49,7 @@ import {
   pluginNeedsSettings,
   pluginSettingsLabels,
   usePluginList,
+  type PluginList,
   type PluginSettingsLabels,
 } from "./chat-plugin-settings.js";
 import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
@@ -396,7 +397,7 @@ export function Chat(props: ChatProps) {
 }
 
 function ChatWidget(props: ChatProps) {
-  const configuredBots = "bots" in props ? props.bots : "bot" in props ? [props] : [];
+  const configuredBots = configuredBotsOf(props);
   const labels = { ...defaultLabels, ...props.labels };
   const [localOpen, setLocalOpen] = useState(false);
   const open = props.open ?? localOpen;
@@ -496,69 +497,28 @@ function ChatWidget(props: ChatProps) {
           aria-label={title}
         >
           <DialogTitle render={<span className="st:sr-only" />}>{title}</DialogTitle>
-          <nav className="stelis-chat-navigation" aria-label={labels.navigation}>
-            {screens.map(([key, label, Icon]) => {
-              const badge = key === "settings" ? attention : 0;
-              return (
-                <Tooltip key={key}>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        aria-label={
-                          badge > 0 ? `${label}, ${badge} ${labels.pluginsNeedingSettings}` : label
-                        }
-                        aria-current={screen === key ? "page" : undefined}
-                        onClick={() => setScreen(key)}
-                      />
-                    }
-                  >
-                    <Icon strokeWidth={1.7} aria-hidden="true" />
-                    {badge > 0 ? <span className="stelis-chat-attention" /> : null}
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{label}</TooltipContent>
-                </Tooltip>
-              );
-            })}
-          </nav>
+          <ChatNavigation
+            screens={screens}
+            screen={screen}
+            attention={attention}
+            labels={labels}
+            onSelect={setScreen}
+          />
           <div className="stelis-chat-screen" hidden={screen !== "chat"}>
-            <aside className="stelis-chat-sidebar" aria-label={labels.bots}>
-              <ChatResizeHandle label={labels.resizeBots} />
-              <header className="stelis-chat-header stelis-chat-list-header">
-                <strong>{labels.bots}</strong>
-                {props.dynamicBots && dynamic.templates.length > 0 ? (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    className="stelis-chat-new-bot"
-                    aria-label={labels.newBot}
-                    title={labels.newBot}
-                    onClick={() => {
-                      setCreating(true);
-                      setEditing(undefined);
-                      setSelected(undefined);
-                    }}
-                  >
-                    <PlusIcon strokeWidth={1.7} aria-hidden="true" />
-                  </Button>
-                ) : null}
-              </header>
-              {props.dynamicBots && dynamic.error ? (
-                <div className="stelis-chat-discovery-error" role="alert">
-                  <p>{labels.botTemplatesFailed}</p>
-                  <Button variant="ghost" type="button" onClick={dynamic.retry}>
-                    {labels.retryBotTemplates}
-                  </Button>
-                </div>
-              ) : null}
-              <div ref={setSidebar} className="stelis-chat-bots" />
-              {bots.length === 0 ? (
-                <p className="stelis-chat-empty" role="status">
-                  {props.dynamicBots && dynamic.loading ? labels.loading : labels.noBots}
-                </p>
-              ) : null}
-            </aside>
+            <ChatBotsSidebar
+              labels={labels}
+              canCreate={props.dynamicBots === true && dynamic.templates.length > 0}
+              failed={props.dynamicBots === true && dynamic.error}
+              loading={props.dynamicBots === true && dynamic.loading}
+              empty={bots.length === 0}
+              list={setSidebar}
+              onCreate={() => {
+                setCreating(true);
+                setEditing(undefined);
+                setSelected(undefined);
+              }}
+              onRetry={dynamic.retry}
+            />
             <div ref={setWorkspace} className="stelis-chat-workspace">
               {creating || editing ? (
                 <ChatCreateBot
@@ -610,61 +570,25 @@ function ChatWidget(props: ChatProps) {
             <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />
           ) : null}
           {screen === "settings" ? (
-            <div className="stelis-chat-screen stelis-chat-settings">
-              <aside className="stelis-chat-sidebar" aria-label={labels.settings}>
-                <ChatResizeHandle label={labels.resizeBots} />
-                <header className="stelis-chat-header stelis-chat-list-header">
-                  <strong>{labels.settings}</strong>
-                </header>
-                <nav className="stelis-chat-bots" aria-label={labels.settings}>
-                  {sections.map(([key, label]) => (
-                    <Button
-                      key={key}
-                      variant="ghost"
-                      type="button"
-                      className="stelis-chat-bot-row stelis-chat-settings-section"
-                      aria-current={section === key ? "true" : undefined}
-                      onClick={() => {
-                        setSection(key);
-                        setPlugin(undefined);
-                      }}
-                    >
-                      {label}
-                    </Button>
-                  ))}
-                </nav>
-              </aside>
-              <div className="stelis-chat-workspace">
-                <header className="stelis-chat-header stelis-chat-toolbar">
-                  {plugin ? (
-                    <ChatBackButton label={labels.back} onClick={() => setPlugin(undefined)} />
-                  ) : null}
-                  <div className="stelis-chat-title">
-                    <strong>
-                      {sections.find(([key]) => key === section)?.[1]}
-                      {plugin ? ` › ${plugin}` : ""}
-                    </strong>
-                  </div>
-                  <ChatCloseButton label={labels.close} onClick={() => setOpen(false)} />
-                </header>
-                <ChatPluginSettings
-                  list={pluginList}
-                  labels={labels}
-                  selected={plugin}
-                  onSelect={setPlugin}
-                />
-              </div>
-            </div>
+            <ChatSettings
+              sections={sections}
+              section={section}
+              plugin={plugin}
+              pluginList={pluginList}
+              labels={labels}
+              onSection={(key) => {
+                setSection(key);
+                setPlugin(undefined);
+              }}
+              onPlugin={setPlugin}
+              onClose={() => setOpen(false)}
+            />
           ) : null}
         </DialogContent>
         <DialogTrigger
           ref={launcher}
           className="stelis-chat-launcher"
-          aria-label={
-            open
-              ? labels.close
-              : `${labels.open}${unread > 0 ? `, ${unread} ${labels.unread}` : ""}`
-          }
+          aria-label={launcherLabel(labels, open, unread)}
           aria-expanded={open}
         >
           <Icon
@@ -675,9 +599,7 @@ function ChatWidget(props: ChatProps) {
             aria-hidden="true"
             focusable="false"
           />
-          {!open && unread > 0 ? (
-            <span className="stelis-chat-badge">{unread > 99 ? "99+" : unread}</span>
-          ) : null}
+          {open ? null : <UnreadBadge className="stelis-chat-badge" unread={unread} />}
         </DialogTrigger>
         {bots.map((bot) => (
           <BotChat
@@ -705,6 +627,197 @@ function ChatWidget(props: ChatProps) {
         ))}
       </Dialog>
     </TooltipProvider>
+  );
+}
+
+function configuredBotsOf(props: ChatProps): readonly ChatBot[] {
+  if ("bots" in props) return props.bots;
+  if ("bot" in props) return [props];
+  return [];
+}
+
+function launcherLabel(labels: ChatLabels, open: boolean, unread: number) {
+  if (open) return labels.close;
+  return unread > 0 ? `${labels.open}, ${unread} ${labels.unread}` : labels.open;
+}
+
+function UnreadBadge({
+  className,
+  unread,
+  label,
+}: {
+  className: string;
+  unread: number;
+  label?: string;
+}) {
+  if (unread <= 0) return null;
+  return (
+    <span className={className} aria-label={label}>
+      {unread > 99 ? "99+" : unread}
+    </span>
+  );
+}
+
+function ChatNavigation({
+  screens,
+  screen,
+  attention,
+  labels,
+  onSelect,
+}: {
+  screens: [Screen, string, LucideIcon][];
+  screen: Screen;
+  attention: number;
+  labels: ChatLabels;
+  onSelect(screen: Screen): void;
+}) {
+  return (
+    <nav className="stelis-chat-navigation" aria-label={labels.navigation}>
+      {screens.map(([key, label, Icon]) => {
+        const badge = key === "settings" ? attention : 0;
+        return (
+          <Tooltip key={key}>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  type="button"
+                  aria-label={
+                    badge > 0 ? `${label}, ${badge} ${labels.pluginsNeedingSettings}` : label
+                  }
+                  aria-current={screen === key ? "page" : undefined}
+                  onClick={() => onSelect(key)}
+                />
+              }
+            >
+              <Icon strokeWidth={1.7} aria-hidden="true" />
+              {badge > 0 ? <span className="stelis-chat-attention" /> : null}
+            </TooltipTrigger>
+            <TooltipContent side="right">{label}</TooltipContent>
+          </Tooltip>
+        );
+      })}
+    </nav>
+  );
+}
+
+function ChatBotsSidebar({
+  labels,
+  canCreate,
+  failed,
+  loading,
+  empty,
+  list,
+  onCreate,
+  onRetry,
+}: {
+  labels: ChatLabels;
+  canCreate: boolean;
+  failed: boolean;
+  loading: boolean;
+  empty: boolean;
+  list(element: HTMLDivElement | null): void;
+  onCreate(): void;
+  onRetry(): void;
+}) {
+  return (
+    <aside className="stelis-chat-sidebar" aria-label={labels.bots}>
+      <ChatResizeHandle label={labels.resizeBots} />
+      <header className="stelis-chat-header stelis-chat-list-header">
+        <strong>{labels.bots}</strong>
+        {canCreate ? (
+          <Button
+            variant="ghost"
+            type="button"
+            className="stelis-chat-new-bot"
+            aria-label={labels.newBot}
+            title={labels.newBot}
+            onClick={onCreate}
+          >
+            <PlusIcon strokeWidth={1.7} aria-hidden="true" />
+          </Button>
+        ) : null}
+      </header>
+      {failed ? (
+        <div className="stelis-chat-discovery-error" role="alert">
+          <p>{labels.botTemplatesFailed}</p>
+          <Button variant="ghost" type="button" onClick={onRetry}>
+            {labels.retryBotTemplates}
+          </Button>
+        </div>
+      ) : null}
+      <div ref={list} className="stelis-chat-bots" />
+      {empty ? (
+        <p className="stelis-chat-empty" role="status">
+          {loading ? labels.loading : labels.noBots}
+        </p>
+      ) : null}
+    </aside>
+  );
+}
+
+function ChatSettings({
+  sections,
+  section,
+  plugin,
+  pluginList,
+  labels,
+  onSection,
+  onPlugin,
+  onClose,
+}: {
+  sections: [SettingsSection, string][];
+  section: SettingsSection;
+  plugin?: string;
+  pluginList: PluginList;
+  labels: ChatLabels;
+  onSection(section: SettingsSection): void;
+  onPlugin(plugin: string | undefined): void;
+  onClose(): void;
+}) {
+  return (
+    <div className="stelis-chat-screen stelis-chat-settings">
+      <aside className="stelis-chat-sidebar" aria-label={labels.settings}>
+        <ChatResizeHandle label={labels.resizeBots} />
+        <header className="stelis-chat-header stelis-chat-list-header">
+          <strong>{labels.settings}</strong>
+        </header>
+        <nav className="stelis-chat-bots" aria-label={labels.settings}>
+          {sections.map(([key, label]) => (
+            <Button
+              key={key}
+              variant="ghost"
+              type="button"
+              className="stelis-chat-bot-row stelis-chat-settings-section"
+              aria-current={section === key ? "true" : undefined}
+              onClick={() => onSection(key)}
+            >
+              {label}
+            </Button>
+          ))}
+        </nav>
+      </aside>
+      <div className="stelis-chat-workspace">
+        <header className="stelis-chat-header stelis-chat-toolbar">
+          {plugin ? (
+            <ChatBackButton label={labels.back} onClick={() => onPlugin(undefined)} />
+          ) : null}
+          <div className="stelis-chat-title">
+            <strong>
+              {sections.find(([key]) => key === section)?.[1]}
+              {plugin ? ` › ${plugin}` : ""}
+            </strong>
+          </div>
+          <ChatCloseButton label={labels.close} onClick={onClose} />
+        </header>
+        <ChatPluginSettings
+          list={pluginList}
+          labels={labels}
+          selected={plugin}
+          onSelect={onPlugin}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -802,9 +915,7 @@ function BotChat({
   const workingRunId = terminalRunId ?? runningRunId;
   const sessions = useChatSessions(chatId);
   const workingCommand =
-    workingRunId === undefined
-      ? undefined
-      : sessions.get(workingRunId)?.command?.replace(/\s+/g, " ").trim() || undefined;
+    workingRunId === undefined ? undefined : sessionCommand(sessions.get(workingRunId));
   const [watching, setWatching] = useState<string>();
   const terminalTrigger = useRef<HTMLElement | null>(null);
   const watch = (runId: string, trigger: HTMLElement) => {
@@ -923,13 +1034,7 @@ function BotChat({
     }
   };
 
-  const activity = catchingUp
-    ? labels.loading
-    : awaitingReply
-      ? labels.awaitingReply
-      : thinking
-        ? labels.thinking
-        : undefined;
+  const activity = chatActivity(labels, catchingUp, awaitingReply, thinking);
 
   const row =
     sidebar &&
@@ -940,20 +1045,18 @@ function BotChat({
         aria-current={selected ? "true" : undefined}
         onClick={onSelect}
       >
-        <span className="stelis-chat-avatar" aria-hidden="true">
-          {avatar ? <img src={avatar} alt="" /> : title.trim().slice(0, 2).toLocaleUpperCase()}
-        </span>
+        <ChatAvatar avatar={avatar} title={title} />
         <span className="stelis-chat-bot-summary">
           <strong>{title}</strong>
           <span className={thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"}>
             {activity ?? (entryText(entries.at(-1)) || emptyMessage)}
           </span>
         </span>
-        {unread > 0 ? (
-          <span className="stelis-chat-row-unread" aria-label={`${unread} ${labels.unread}`}>
-            {unread > 99 ? "99+" : unread}
-          </span>
-        ) : null}
+        <UnreadBadge
+          className="stelis-chat-row-unread"
+          unread={unread}
+          label={`${unread} ${labels.unread}`}
+        />
       </Button>,
       sidebar,
     );
@@ -965,9 +1068,7 @@ function BotChat({
       {createPortal(
         <>
           <header className="stelis-chat-header stelis-chat-toolbar">
-            <span className="stelis-chat-avatar" aria-hidden="true">
-              {avatar ? <img src={avatar} alt="" /> : title.trim().slice(0, 2).toLocaleUpperCase()}
-            </span>
+            <ChatAvatar avatar={avatar} title={title} />
             <div className="stelis-chat-title">
               <strong>{title}</strong>
               <small role="status">
@@ -1047,31 +1148,13 @@ function BotChat({
                 ),
               )}
               {thinking ? (
-                <div className="stelis-chat-bot-message">
-                  <div
-                    className="stelis-chat-bubble bot stelis-chat-typing"
-                    aria-label={labels.thinking}
-                  >
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                  {workingRunId !== undefined ? (
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      className={`stelis-chat-session-button${workingCommand ? " with-command" : ""}`}
-                      aria-label={labels.watchSession}
-                      title={workingCommand ?? labels.watchSession}
-                      aria-haspopup="dialog"
-                      disabled={!live(workingRunId)}
-                      onClick={(event) => watch(workingRunId, event.currentTarget)}
-                    >
-                      <TerminalIcon />
-                      {workingCommand ? <code>{workingCommand}</code> : null}
-                    </Button>
-                  ) : null}
-                </div>
+                <ChatTyping
+                  labels={labels}
+                  runId={workingRunId}
+                  command={workingCommand}
+                  live={workingRunId !== undefined && live(workingRunId)}
+                  onWatch={watch}
+                />
               ) : null}
             </div>
 
@@ -1096,28 +1179,12 @@ function BotChat({
                 void send();
               }}
             >
-              {files.length > 0 && (
-                <ul className="stelis-chat-pending-files" aria-label={labels.attachFiles}>
-                  {files.map((file, index) => (
-                    <li key={index}>
-                      <span>
-                        {file.name} <small>{fileSize(file.size)}</small>
-                      </span>
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        disabled={sending}
-                        aria-label={`${labels.removeFile}: ${file.name}`}
-                        onClick={() =>
-                          setFiles((previous) => previous.filter((_, i) => i !== index))
-                        }
-                      >
-                        ×
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <PendingFiles
+                files={files}
+                disabled={sending}
+                labels={labels}
+                onRemove={(index) => setFiles((previous) => previous.filter((_, i) => i !== index))}
+              />
               <input
                 type="file"
                 multiple
@@ -1185,6 +1252,102 @@ function BotChat({
         workspace,
       )}
     </>
+  );
+}
+
+function chatActivity(
+  labels: ChatLabels,
+  catchingUp: boolean,
+  awaitingReply: boolean,
+  thinking: boolean,
+): string | undefined {
+  if (catchingUp) return labels.loading;
+  if (awaitingReply) return labels.awaitingReply;
+  return thinking ? labels.thinking : undefined;
+}
+
+function sessionCommand(session?: { command?: string }): string | undefined {
+  return session?.command?.replace(/\s+/g, " ").trim() || undefined;
+}
+
+function ChatAvatar({ avatar, title }: { avatar?: string; title: string }) {
+  return (
+    <span className="stelis-chat-avatar" aria-hidden="true">
+      {avatar ? <img src={avatar} alt="" /> : title.trim().slice(0, 2).toLocaleUpperCase()}
+    </span>
+  );
+}
+
+function ChatTyping({
+  labels,
+  runId,
+  command,
+  live,
+  onWatch,
+}: {
+  labels: ChatLabels;
+  runId?: string;
+  command?: string;
+  live: boolean;
+  onWatch(runId: string, trigger: HTMLElement): void;
+}) {
+  return (
+    <div className="stelis-chat-bot-message">
+      <div className="stelis-chat-bubble bot stelis-chat-typing" aria-label={labels.thinking}>
+        <span />
+        <span />
+        <span />
+      </div>
+      {runId !== undefined ? (
+        <Button
+          variant="ghost"
+          type="button"
+          className={`stelis-chat-session-button${command ? " with-command" : ""}`}
+          aria-label={labels.watchSession}
+          title={command ?? labels.watchSession}
+          aria-haspopup="dialog"
+          disabled={!live}
+          onClick={(event) => onWatch(runId, event.currentTarget)}
+        >
+          <TerminalIcon />
+          {command ? <code>{command}</code> : null}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function PendingFiles({
+  files,
+  disabled,
+  labels,
+  onRemove,
+}: {
+  files: readonly File[];
+  disabled: boolean;
+  labels: ChatLabels;
+  onRemove(index: number): void;
+}) {
+  if (files.length === 0) return null;
+  return (
+    <ul className="stelis-chat-pending-files" aria-label={labels.attachFiles}>
+      {files.map((file, index) => (
+        <li key={index}>
+          <span>
+            {file.name} <small>{fileSize(file.size)}</small>
+          </span>
+          <Button
+            variant="ghost"
+            type="button"
+            disabled={disabled}
+            aria-label={`${labels.removeFile}: ${file.name}`}
+            onClick={() => onRemove(index)}
+          >
+            ×
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

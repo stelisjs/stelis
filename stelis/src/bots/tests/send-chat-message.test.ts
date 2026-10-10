@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AttachmentStore } from "../attachment-store.js";
-import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
+import { MemoryStore } from "../../../test/helpers/memory-store.js";
 import { buildCommandRegistry } from "../../event-store/command.js";
 import { buildEventRegistry, type Envelope } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";

@@ -57,7 +57,7 @@ const button = (label: string) =>
   ) ?? null;
 
 test("a session event can reattach its live terminal without restarting the process", async () => {
-  const fetcher = vi.fn(async (_url: string, _init?: RequestInit) =>
+  const fetcher = vi.fn<typeof fetch>(async () =>
     Response.json({ entries: [], hasMore: false, available: true }),
   );
   vi.stubGlobal("fetch", fetcher);

@@ -349,13 +349,11 @@ function ActivityDetails({
   const [error, setError] = useState<string>();
   const trigger = useRef<HTMLButtonElement>(null);
   const runId = activityRunId(item);
-  const at = item.entry.timestamp;
   const live = runId !== undefined && runs.get(runId)?.status === "running";
   const reopenable =
     !live &&
     item.status !== "running" &&
     (item.session?.reopenable === true || runs.get(runId ?? "")?.reopenable === true);
-  const source = activitySource(item.entry.origin);
   const reopen = async () => {
     try {
       await requestJson(client.url, `/api/runs/${encodeURIComponent(runId!)}/reopen`, {
@@ -388,69 +386,9 @@ function ActivityDetails({
           ) : null}
         </div>
       ) : null}
-      <dl className="stelis-chat-activity-facts">
-        <dt>{item.kind === "run" ? labels.startedAt : labels.recordedAt}</dt>
-        <dd>
-          <time dateTime={at.toISOString()}>{dateTimeFormat.format(at)}</time>
-        </dd>
-        {item.finishedAt !== undefined ? (
-          <>
-            <dt>{labels.finishedAt}</dt>
-            <dd>
-              <time dateTime={item.finishedAt.toISOString()}>
-                {dateTimeFormat.format(item.finishedAt)}
-              </time>
-            </dd>
-          </>
-        ) : null}
-        {source !== undefined ? (
-          <>
-            <dt>{labels.activitySource}</dt>
-            <dd>{sourceLabel(source, labels)}</dd>
-          </>
-        ) : null}
-        {runId !== undefined ? (
-          <>
-            <dt>{labels.activityRun}</dt>
-            <dd>
-              <code>{runId}</code>
-            </dd>
-          </>
-        ) : null}
-        <dt>{labels.activityStory}</dt>
-        <dd>
-          <code>{item.entry.correlationId}</code>
-        </dd>
-      </dl>
+      <ActivityFacts item={item} runId={runId} labels={labels} />
       {item.run !== undefined ? (
-        <>
-          {item.session?.command !== undefined ? (
-            <pre className="stelis-chat-activity-json">
-              {item.session.cwd !== undefined ? `${item.session.cwd}\n` : ""}${" "}
-              {item.session.command}
-            </pre>
-          ) : null}
-          <Section title={labels.activityInput}>
-            <Json value={item.run.input} />
-          </Section>
-          {item.run.data !== undefined ? (
-            <Section title={labels.activityOutcome}>
-              <Json value={item.run.data} />
-            </Section>
-          ) : null}
-          <Section title={labels.eventsInRun}>
-            <ul className="stelis-chat-activity-events">
-              {item.events?.slice(0, item.eventCount).map((event) => (
-                <li key={event.id}>
-                  <span>{event.type}</span>
-                  <time dateTime={event.timestamp.toISOString()}>
-                    {timeFormat.format(event.timestamp)}
-                  </time>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        </>
+        <RunDetails item={item} run={item.run} labels={labels} />
       ) : (
         <Section title={labels.activityPayload}>
           <Json value={item.entry.payload} />
@@ -467,6 +405,95 @@ function ActivityDetails({
         />
       ) : null}
     </div>
+  );
+}
+
+function ActivityFacts({
+  item,
+  runId,
+  labels,
+}: {
+  item: ActivityItem;
+  runId: string | undefined;
+  labels: ChatLabels;
+}) {
+  const at = item.entry.timestamp;
+  const source = activitySource(item.entry.origin);
+  return (
+    <dl className="stelis-chat-activity-facts">
+      <dt>{item.kind === "run" ? labels.startedAt : labels.recordedAt}</dt>
+      <dd>
+        <time dateTime={at.toISOString()}>{dateTimeFormat.format(at)}</time>
+      </dd>
+      {item.finishedAt !== undefined ? (
+        <>
+          <dt>{labels.finishedAt}</dt>
+          <dd>
+            <time dateTime={item.finishedAt.toISOString()}>
+              {dateTimeFormat.format(item.finishedAt)}
+            </time>
+          </dd>
+        </>
+      ) : null}
+      {source !== undefined ? (
+        <>
+          <dt>{labels.activitySource}</dt>
+          <dd>{sourceLabel(source, labels)}</dd>
+        </>
+      ) : null}
+      {runId !== undefined ? (
+        <>
+          <dt>{labels.activityRun}</dt>
+          <dd>
+            <code>{runId}</code>
+          </dd>
+        </>
+      ) : null}
+      <dt>{labels.activityStory}</dt>
+      <dd>
+        <code>{item.entry.correlationId}</code>
+      </dd>
+    </dl>
+  );
+}
+
+function RunDetails({
+  item,
+  run,
+  labels,
+}: {
+  item: ActivityItem;
+  run: NonNullable<ActivityItem["run"]>;
+  labels: ChatLabels;
+}) {
+  return (
+    <>
+      {item.session?.command !== undefined ? (
+        <pre className="stelis-chat-activity-json">
+          {item.session.cwd !== undefined ? `${item.session.cwd}\n` : ""}$ {item.session.command}
+        </pre>
+      ) : null}
+      <Section title={labels.activityInput}>
+        <Json value={run.input} />
+      </Section>
+      {run.data !== undefined ? (
+        <Section title={labels.activityOutcome}>
+          <Json value={run.data} />
+        </Section>
+      ) : null}
+      <Section title={labels.eventsInRun}>
+        <ul className="stelis-chat-activity-events">
+          {item.events?.slice(0, item.eventCount).map((event) => (
+            <li key={event.id}>
+              <span>{event.type}</span>
+              <time dateTime={event.timestamp.toISOString()}>
+                {timeFormat.format(event.timestamp)}
+              </time>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </>
   );
 }
 

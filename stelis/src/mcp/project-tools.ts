@@ -2,7 +2,7 @@ import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import type { BotTool as McpTool } from "../bots/bot.js";
 import { isToolWorkflow, parseToolInput, toolCommand } from "../bots/bot.js";
 import type { BotToolResult, ChatWorkflows } from "../bots/chat-service.js";
-import { isCommandDef } from "../event-store/command.js";
+import { commandReply, isCommandDef } from "../event-store/command.js";
 import type { AppendOptions, EventLog } from "../event-store/event-log.js";
 import { inspectInputSchema } from "../runs/schema-inspection.js";
 import { ToolInputError } from "../runs/errors.js";
@@ -67,8 +67,7 @@ export async function runProjectTool(
   const cancelled = AbortSignal.any([signal, controller.signal]);
   try {
     if (isCommandDef(tool)) {
-      const { command: _, ...outcome } = await router.awaitCommand(command!, cancelled);
-      return { commandId: command!.id, ...outcome };
+      return commandReply(command!.id, await router.awaitCommand(command!, cancelled));
     }
     const instance = await router.instanceFor(command!.id, cancelled);
     if (instance === undefined)

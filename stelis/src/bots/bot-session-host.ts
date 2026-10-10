@@ -13,9 +13,12 @@ import {
   renderBotPrompt,
   resolveBotState,
   recentBotMessages,
+  type BotCli,
   type BotDef,
+  type BotSession,
   type BotSessionContext,
   type ChatMessage,
+  type ResolvedBotState,
 } from "./bot.js";
 import { reason } from "../client/http.js";
 
@@ -521,14 +524,7 @@ export class BotSessionHost {
     const sessions = this.#sessionsOf(chat, session.botSessionGeneration);
     const now = Date.now();
     const history = [...(this.#options.chats.get(chatId)?.messages ?? [])];
-    const firstPending = history.findIndex((entry) => entry.messageId === messages[0]!.messageId);
-    const previous = firstPending > 0 ? history[firstPending - 1] : undefined;
-    const arrivalGap = Date.parse(messages[0]!.at) - Date.parse(previous?.at ?? "");
-    const reopen =
-      bot.reopenSession !== undefined &&
-      sessions.length > 0 &&
-      arrivalGap >= 0 &&
-      arrivalGap < bot.reopenSession.withinMs;
+    const reopen = sessions.length > 0 && arrivedWithinReopenWindow(bot, history, messages[0]!);
     const shape = reopen ? bot.reopenSession!.command : bot.newSession;
     if (!reopen) chat.sessions = [];
     const context: BotSessionContext = {
@@ -555,19 +551,8 @@ export class BotSessionHost {
         ...context,
         prompt: renderBotPrompt(bot, chatId, runId, state, reopen),
       };
-      command = typeof shape === "function" ? shape(botSession, state) : shape;
-      if (typeof command !== "string") {
-        command = "";
-        throw new TypeError(`Bot "${bot.name}" CLI must return a shell string.`);
-      }
-      const reopenTerminal =
-        typeof bot.reopenTerminal === "function"
-          ? bot.reopenTerminal(botSession, state)
-          : bot.reopenTerminal;
-      if (reopenTerminal !== undefined && typeof reopenTerminal !== "string") {
-        throw new TypeError(`Bot "${bot.name}" reopenTerminal must return a shell string.`);
-      }
-      session.reopenTerminal = reopenTerminal;
+      command = renderSessionCommand(bot, shape, botSession, state);
+      session.reopenTerminal = renderReopenTerminal(bot, botSession, state);
     } catch (err) {
       preparationFailure = `The session could not be prepared: ${reason(err)}`;
     }
@@ -688,6 +673,46 @@ export class BotSessionHost {
       excess -= 1;
     }
   }
+}
+
+function arrivedWithinReopenWindow(
+  bot: BotDef,
+  history: readonly ChatMessage[],
+  first: ChatMessage,
+): boolean {
+  if (bot.reopenSession === undefined) return false;
+  const firstPending = history.findIndex((entry) => entry.messageId === first.messageId);
+  const previous = firstPending > 0 ? history[firstPending - 1] : undefined;
+  const arrivalGap = Date.parse(first.at) - Date.parse(previous?.at ?? "");
+  return arrivalGap >= 0 && arrivalGap < bot.reopenSession.withinMs;
+}
+
+function renderSessionCommand<State>(
+  bot: BotDef,
+  shape: BotCli<State>,
+  botSession: BotSession,
+  state: State,
+): string {
+  const command = typeof shape === "function" ? shape(botSession, state) : shape;
+  if (typeof command !== "string") {
+    throw new TypeError(`Bot "${bot.name}" CLI must return a shell string.`);
+  }
+  return command;
+}
+
+function renderReopenTerminal<State extends Record<string, unknown>>(
+  bot: BotDef<State>,
+  botSession: BotSession,
+  state: ResolvedBotState<State>,
+): string | undefined {
+  const reopenTerminal =
+    typeof bot.reopenTerminal === "function"
+      ? bot.reopenTerminal(botSession, state)
+      : bot.reopenTerminal;
+  if (reopenTerminal !== undefined && typeof reopenTerminal !== "string") {
+    throw new TypeError(`Bot "${bot.name}" reopenTerminal must return a shell string.`);
+  }
+  return reopenTerminal;
 }
 
 function note(text: string): string {

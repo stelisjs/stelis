@@ -1,17 +1,15 @@
 import { Fragment, useState, type ReactNode } from "react";
 import {
   flexRender,
+  type Cell,
   type ExpandedState,
   type OnChangeFn,
   type Row,
-  type RowData,
   type Table,
 } from "@tanstack/react-table";
 
-declare module "@tanstack/react-table" {
-  interface ColumnMeta<TData extends RowData, TValue> {
-    className?: string;
-  }
+export function cellClassName<T>(cell: Cell<T, unknown>): string | undefined {
+  return (cell.column.columnDef.meta as { className?: string } | undefined)?.className;
 }
 
 export interface DataTableProps<T> {
@@ -49,7 +47,7 @@ export function DataTable<T>({ table, testId, expanded }: DataTableProps<T>) {
               onClick={expanded ? () => row.toggleExpanded() : undefined}
             >
               {row.getVisibleCells().map((cell) => (
-                <td key={cell.id} className={cell.column.columnDef.meta?.className}>
+                <td key={cell.id} className={cellClassName(cell)}>
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </td>
               ))}

@@ -11,6 +11,7 @@ import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tan
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import type { SessionHealth } from "./api.ts";
 import type { DashboardState } from "./fold.ts";
+import { cellClassName } from "./table.tsx";
 import { TimelineDrawer } from "./timeline-drawer.tsx";
 import {
   cappedTitle,
@@ -275,7 +276,7 @@ export function Timeline({
                   {row.getVisibleCells().map((cell) => (
                     <td
                       key={cell.id}
-                      className={cell.column.columnDef.meta?.className}
+                      className={cellClassName(cell)}
                       style={columnStyle(cell.column.id, cell.column.getSize())}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}

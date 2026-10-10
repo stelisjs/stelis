@@ -105,6 +105,21 @@ function notifyIgnoringFailure(handler: Subscriber, envelope: Envelope): void {
   new Promise<void>((resolve) => resolve(handler(envelope))).catch(() => {});
 }
 
+function liveEventFilter(
+  kinds: EventKind[],
+  types: string[] | undefined,
+  streamId: string | undefined,
+  from: number,
+): (event: Envelope) => boolean {
+  const kindSet = new Set(kinds);
+  const typeSet = types ? new Set(types) : undefined;
+  return (event) =>
+    kindSet.has(event.kind) &&
+    (typeSet === undefined || typeSet.has(event.type)) &&
+    (streamId === undefined || event.streamId === streamId) &&
+    event.position > from;
+}
+
 export class EventLog {
   readonly #store: EventLogStore;
   readonly #registry: EventRegistry;
@@ -293,20 +308,16 @@ export class EventLog {
 
     const { fromPosition, types, streamId, signal } = options;
     const kinds = options.kinds ?? DEFAULT_KINDS;
-    const kindSet = new Set(kinds);
-    const typeSet = types ? new Set(types) : undefined;
     const from = fromPosition ?? 0;
     const liveBufferLimit = options.liveBufferLimit ?? DEFAULT_LIVE_BUFFER_LIMIT;
+    const matches = liveEventFilter(kinds, types, streamId, from);
 
     const buffer: Envelope[] = [];
     let overflowed = false;
     let wake: (() => void) | undefined;
 
     const unsubscribe = this.subscribe((event) => {
-      if (!kindSet.has(event.kind)) return;
-      if (typeSet && !typeSet.has(event.type)) return;
-      if (streamId !== undefined && event.streamId !== streamId) return;
-      if (event.position <= from) return;
+      if (!matches(event)) return;
       if (buffer.length >= liveBufferLimit) {
         overflowed = true;
       } else {

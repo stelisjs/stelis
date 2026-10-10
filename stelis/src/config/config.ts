@@ -305,32 +305,41 @@ function validateBots(
       );
     }
     names.add(identity);
-    const toolNames = new Set<string>();
-    for (const tool of bot.mcpTools) {
-      if (toolNames.has(tool.name)) {
+    validateBotTools(bot, configPath, commands, declared);
+  }
+}
+
+function validateBotTools(
+  bot: BotDef | DynamicBotTemplateDef,
+  configPath: string,
+  commands: Set<CommandDef>,
+  declared: Set<WorkflowDef>,
+): void {
+  const toolNames = new Set<string>();
+  for (const tool of bot.mcpTools) {
+    if (toolNames.has(tool.name)) {
+      throw new ConfigError(
+        `Bot "${bot.name}" lists tool name "${tool.name}" twice. Tool names must be unique.`,
+      );
+    }
+    toolNames.add(tool.name);
+    if (isCommandDef(tool)) {
+      if (!commands.has(tool)) {
         throw new ConfigError(
-          `Bot "${bot.name}" lists tool name "${tool.name}" twice. Tool names must be unique.`,
+          `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`commands\`.`,
         );
       }
-      toolNames.add(tool.name);
-      if (isCommandDef(tool)) {
-        if (!commands.has(tool)) {
-          throw new ConfigError(
-            `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`commands\`.`,
-          );
-        }
-        continue;
-      }
-      if (!declared.has(tool)) {
-        throw new ConfigError(
-          `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`workflows\`.`,
-        );
-      }
-      if (!isToolWorkflow(tool)) {
-        throw new ConfigError(
-          `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}". Workflow tools need exactly one command trigger.`,
-        );
-      }
+      continue;
+    }
+    if (!declared.has(tool)) {
+      throw new ConfigError(
+        `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`workflows\`.`,
+      );
+    }
+    if (!isToolWorkflow(tool)) {
+      throw new ConfigError(
+        `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}". Workflow tools need exactly one command trigger.`,
+      );
     }
   }
 }

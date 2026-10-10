@@ -74,12 +74,7 @@ export function timelineEntries(state: DashboardState): TimelineEntry[] {
   for (const event of state.events) {
     const runId = eventRunId(event);
     if (runId !== undefined && event.kind !== "command") {
-      const row = runRow(runId, event.timestamp);
-      row.events.push(event);
-      row.correlationId ??= event.correlationId;
-      row.failure ||= FAILURE_EVENTS.has(event.type);
-      row.lastAt = new Date(Math.max(row.lastAt.getTime(), event.timestamp.getTime()));
-      if (!row.run && event.timestamp < row.timestamp) row.timestamp = event.timestamp;
+      addRunEvent(runRow(runId, event.timestamp), event);
     }
     rows.push({
       id: `event-${event.id}`,
@@ -94,37 +89,47 @@ export function timelineEntries(state: DashboardState): TimelineEntry[] {
       events: [event],
     });
   }
-  for (const row of rows) {
-    row.events.sort((a, b) => a.position - b.position);
-    const start =
-      row.kind === "run"
-        ? row.events.find((event) => event.type === "stelis.RunStarted")
-        : undefined;
-    row.source = timelineSource((start ?? row.event)?.origin);
-    row.workflowName =
-      row.run?.runType === WORKFLOW_STEP_RUN_TYPE && typeof row.run.input.workflow === "string"
-        ? row.run.input.workflow
-        : start?.origin.startsWith("workflow:")
-          ? start.origin.slice("workflow:".length)
-          : undefined;
-    row.triggerId = (start ?? row.event)?.causationId;
-    row.trigger = row.triggerId ? byId.get(row.triggerId) : undefined;
-    const terminalType =
-      row.run?.status === "succeeded"
-        ? "stelis.RunSucceeded"
-        : row.run?.status === "failed"
-          ? "stelis.RunFailed"
-          : undefined;
-    row.completedAt = terminalType
-      ? row.events.find((event) => event.type === terminalType)?.timestamp
-      : undefined;
-  }
+  for (const row of rows) resolveRow(row, byId);
   return rows.sort(
     (a, b) =>
       b.timestamp.getTime() - a.timestamp.getTime() ||
       (b.events[0]?.position ?? -Infinity) - (a.events[0]?.position ?? -Infinity) ||
       a.id.localeCompare(b.id),
   );
+}
+
+function addRunEvent(row: TimelineEntry, event: Envelope): void {
+  row.events.push(event);
+  row.correlationId ??= event.correlationId;
+  row.failure ||= FAILURE_EVENTS.has(event.type);
+  row.lastAt = new Date(Math.max(row.lastAt.getTime(), event.timestamp.getTime()));
+  if (!row.run && event.timestamp < row.timestamp) row.timestamp = event.timestamp;
+}
+
+function resolveRow(row: TimelineEntry, byId: ReadonlyMap<string, Envelope>): void {
+  row.events.sort((a, b) => a.position - b.position);
+  const start =
+    row.kind === "run" ? row.events.find((event) => event.type === "stelis.RunStarted") : undefined;
+  row.source = timelineSource((start ?? row.event)?.origin);
+  row.workflowName = rowWorkflowName(row, start);
+  row.triggerId = (start ?? row.event)?.causationId;
+  row.trigger = row.triggerId ? byId.get(row.triggerId) : undefined;
+  const terminalType = runTerminalType(row.run);
+  row.completedAt = terminalType
+    ? row.events.find((event) => event.type === terminalType)?.timestamp
+    : undefined;
+}
+
+function rowWorkflowName(row: TimelineEntry, start: Envelope | undefined): string | undefined {
+  if (row.run?.runType === WORKFLOW_STEP_RUN_TYPE && typeof row.run.input.workflow === "string")
+    return row.run.input.workflow;
+  return start?.origin.startsWith("workflow:") ? start.origin.slice("workflow:".length) : undefined;
+}
+
+function runTerminalType(run: RunState | undefined): string | undefined {
+  if (run?.status === "succeeded") return "stelis.RunSucceeded";
+  if (run?.status === "failed") return "stelis.RunFailed";
+  return undefined;
 }
 
 function timelineSource(origin?: string): TimelineEntry["source"] {

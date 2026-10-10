@@ -18,7 +18,7 @@ import {
   ScanRecipe,
   UpdatePantry,
 } from "../commands/commands.ts";
-import { IngredientImagesUpdated, LanguageChanged, RecipeSaved } from "../events/events.ts";
+import { IngredientImagesUpdated, RecipeSaved } from "../events/events.ts";
 import { Recipe } from "../events/schema.ts";
 import { cookbook, ingredientCatalog, initial, pantryToggle } from "../events/projection.ts";
 import { changeLanguage, scanRecipe, updatePantry } from "../handlers/tools.ts";

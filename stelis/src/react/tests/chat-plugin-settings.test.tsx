@@ -80,11 +80,10 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
     if (url.endsWith("/api/plugins/demo/settings")) {
       const { values } = JSON.parse(String(options?.body));
       writes.push(values);
-      const { token, ...visible } = values;
       current = {
         ...current,
         configured: true,
-        values: visible,
+        values: Object.fromEntries(Object.entries(values).filter(([key]) => key !== "token")),
         savedSecrets: { token: "2026-10-08T20:15:00.000Z" },
       };
       return json(current);

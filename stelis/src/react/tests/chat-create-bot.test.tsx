@@ -1,15 +1,6 @@
 // @vitest-environment happy-dom
 
-import {
-  chatRoot,
-  clickMenuItem,
-  control,
-  menuAction,
-  menuItem,
-  options,
-  pick,
-  popup,
-} from "./chat-test-root.js";
+import { chatRoot, clickMenuItem, control, menuAction, menuItem, pick } from "./chat-test-root.js";
 import { Storage } from "happy-dom";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -135,6 +126,22 @@ const watcherTrigger = {
   },
 };
 
+function preview(input: { template: string; config: { model?: string } }) {
+  const command = { newSession: `claude --model ${input.config.model} {{newSessionPrompt}}` };
+  if (input.template === "plain")
+    return { ...command, stateVariables: [], stateValues: {}, reopenSession: null };
+  return {
+    ...command,
+    stateVariables: ["model", "pendingMessages", "recentMessages"],
+    stateValues: {
+      model: { value: input.config.model },
+      pendingMessages: { source: "pendingMessages" },
+      recentMessages: { source: "recentMessages", withinMs: 300000 },
+    },
+    reopenSession: `claude --resume {{resumeSessionId}} {{reopenedSessionPrompt}}`,
+  };
+}
+
 function mockApi(names: string[] = []) {
   let triggers: { triggers: Record<string, unknown>[]; version: number } = {
     triggers: [relayTrigger, importTrigger, watcherTrigger],
@@ -202,26 +209,7 @@ function mockApi(names: string[] = []) {
           },
         ],
       });
-    if (url.endsWith("/api/bots/preview")) {
-      const input = JSON.parse(String(options?.body));
-      return json({
-        newSession: `claude --model ${input.config.model} {{newSessionPrompt}}`,
-        stateVariables:
-          input.template === "plain" ? [] : ["model", "pendingMessages", "recentMessages"],
-        stateValues:
-          input.template === "plain"
-            ? {}
-            : {
-                model: { value: input.config.model },
-                pendingMessages: { source: "pendingMessages" },
-                recentMessages: { source: "recentMessages", withinMs: 300000 },
-              },
-        reopenSession:
-          input.template === "plain"
-            ? null
-            : `claude --resume {{resumeSessionId}} {{reopenedSessionPrompt}}`,
-      });
-    }
+    if (url.endsWith("/api/bots/preview")) return json(preview(JSON.parse(String(options?.body))));
     if (url.endsWith("/api/bots") && options?.method === "POST") {
       const input = JSON.parse(String(options.body));
       names.push(input.name);

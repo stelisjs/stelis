@@ -135,6 +135,10 @@ function parseScalar(text: string, schema: BotConfigSchema | undefined): WhereVa
   return text;
 }
 
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
+}
+
 function joinWith(nodes: ReactNode[], separator: string): ReactNode {
   return nodes.map((node, index) => (
     <Fragment key={index}>
@@ -564,7 +568,7 @@ function PayloadFields({
                 disabled={disabled}
                 labels={labels}
                 onChange={(text) => {
-                  const { [name]: _, ...rest } = dispatch.payload;
+                  const rest = withoutKey(dispatch.payload, name);
                   onChange({
                     type: dispatch.type,
                     payload:
@@ -725,10 +729,7 @@ function WhereClause({
               <RemoveClause
                 label={`${labels.removeTriggerFilter}: ${field}`}
                 disabled={disabled}
-                onClick={() => {
-                  const { [field]: _, ...rest } = where;
-                  onChange(rest);
-                }}
+                onClick={() => onChange(withoutKey(where, field))}
               />
             </span>
           );
@@ -737,6 +738,19 @@ function WhereClause({
       )}
     </>
   );
+}
+
+function clauseAdditions(
+  labels: ChatLabels,
+  can: { where: boolean; message: boolean; dispatch: boolean; firstFilter: boolean },
+): SelectChoice[] {
+  return [
+    ...(can.where
+      ? [{ value: "where", label: can.firstFilter ? labels.triggerAddWhere : labels.triggerAddAnd }]
+      : []),
+    ...(can.message ? [{ value: "message", label: labels.triggerAddMessage }] : []),
+    ...(can.dispatch ? [{ value: "dispatch", label: labels.triggerAddDispatch }] : []),
+  ];
 }
 
 function TriggerSentence({
@@ -796,17 +810,14 @@ function TriggerSentence({
   const hasAction = trigger.dispatch.type !== "";
   const canAddClause =
     !("" in where) && (Object.keys(properties).length === 0 || unused.length > 0);
-  const additions: SelectChoice[] = [];
-  if (!hasAction) {
-    if (canAddClause)
-      additions.push({
-        value: "where",
-        label: filterCount === 0 ? labels.triggerAddWhere : labels.triggerAddAnd,
+  const additions = hasAction
+    ? []
+    : clauseAdditions(labels, {
+        where: canAddClause,
+        message: canMessage,
+        dispatch: firstCommand !== undefined,
+        firstFilter: filterCount === 0,
       });
-    if (canMessage) additions.push({ value: "message", label: labels.triggerAddMessage });
-    if (firstCommand !== undefined)
-      additions.push({ value: "dispatch", label: labels.triggerAddDispatch });
-  }
   const addTo = (what: string) => {
     if (what === "where") setWhere({ ...where, "": "" });
     else setAction(what);

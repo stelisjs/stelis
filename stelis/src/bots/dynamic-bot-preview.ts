@@ -52,16 +52,7 @@ export async function previewDynamicBot(
       stateVariables.add(key);
       if (Object.hasOwn(stateValues, key)) continue;
       const source = value !== null && typeof value === "object" ? sources.get(value) : undefined;
-      if (source) stateValues[key] = source;
-      else {
-        let text: string;
-        try {
-          text = typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
-        } catch {
-          text = String(value);
-        }
-        stateValues[key] = { value: text };
-      }
+      stateValues[key] = source ?? { value: previewText(value) };
     }
     const session = {
       ...context,
@@ -80,4 +71,12 @@ export async function previewDynamicBot(
     stateValues,
     ...(bot.cwd === undefined ? {} : { cwd: bot.cwd }),
   };
+}
+
+function previewText(value: unknown): string {
+  try {
+    return typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
+  } catch {
+    return String(value);
+  }
 }

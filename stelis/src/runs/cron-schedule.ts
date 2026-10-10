@@ -75,29 +75,26 @@ export class CronSchedule {
 
     let day = new Date(start.getFullYear(), start.getMonth(), start.getDate());
     for (let scanned = 0; scanned < SCAN_LIMIT_DAYS; scanned++) {
-      if (this.#dayMatches(day)) {
-        for (const hour of this.#hours) {
-          for (const minute of this.#minutes) {
-            const candidate = new Date(
-              day.getFullYear(),
-              day.getMonth(),
-              day.getDate(),
-              hour,
-              minute,
-            );
-            if (candidate < start) continue;
-            const shiftedByDstGap =
-              candidate.getHours() !== hour || candidate.getMinutes() !== minute;
-            if (shiftedByDstGap) continue;
-            return candidate;
-          }
-        }
-      }
+      const match = this.#dayMatches(day) ? this.#firstTimeOn(day, start) : undefined;
+      if (match) return match;
       day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
     }
     throw new CronParseError(
       `"${this.#expression}" never matches a date (day-of-month and month name no real day).`,
     );
+  }
+
+  #firstTimeOn(day: Date, start: Date): Date | undefined {
+    for (const hour of this.#hours) {
+      for (const minute of this.#minutes) {
+        const candidate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
+        if (candidate < start) continue;
+        const shiftedByDstGap = candidate.getHours() !== hour || candidate.getMinutes() !== minute;
+        if (shiftedByDstGap) continue;
+        return candidate;
+      }
+    }
+    return undefined;
   }
 
   #dayMatches(day: Date): boolean {
@@ -124,28 +121,32 @@ function parseField(text: string, spec: FieldSpec, expression: string): Field {
     const step = stepText === undefined ? 1 : parseNumber(stepText, spec, fail);
     if (step < 1) fail("a step must be 1 or more");
 
-    let low: number;
-    let high: number;
-    if (rangeText === "*") {
-      low = spec.min;
-      high = spec.max;
-    } else if (rangeText!.includes("-")) {
-      const bounds = rangeText!.split("-");
-      if (bounds.length !== 2) fail(`"${rangeText}" is not a range`);
-      low = parseNumber(bounds[0]!, spec, fail);
-      high = parseNumber(bounds[1]!, spec, fail);
-      if (low > high) fail(`the range "${rangeText}" runs backwards`);
-    } else {
-      low = parseNumber(rangeText!, spec, fail);
-      high = stepText === undefined ? low : spec.max;
-    }
-
+    const [low, high] = parseRange(rangeText!, stepText !== undefined, spec, fail);
     for (let value = low; value <= high; value += step) {
       values.add(spec.name === "day-of-week" && value === 7 ? SUNDAY : value);
     }
   }
 
   return { values, restricted: text !== "*" };
+}
+
+function parseRange(
+  rangeText: string,
+  stepped: boolean,
+  spec: FieldSpec,
+  fail: (why: string) => never,
+): [number, number] {
+  if (rangeText === "*") return [spec.min, spec.max];
+  if (!rangeText.includes("-")) {
+    const low = parseNumber(rangeText, spec, fail);
+    return [low, stepped ? spec.max : low];
+  }
+  const bounds = rangeText.split("-");
+  if (bounds.length !== 2) fail(`"${rangeText}" is not a range`);
+  const low = parseNumber(bounds[0]!, spec, fail);
+  const high = parseNumber(bounds[1]!, spec, fail);
+  if (low > high) fail(`the range "${rangeText}" runs backwards`);
+  return [low, high];
 }
 
 function parseNumber(text: string, spec: FieldSpec, fail: (why: string) => never): number {

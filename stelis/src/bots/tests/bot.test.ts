@@ -45,8 +45,7 @@ describe("defineBot", () => {
     const renamed = defineBot({ ...first, name: "Renamed" });
     expect(renamed.id).toBe(first.id);
     expect(renamed.name).toBe("Renamed");
-    const { id, ...withoutId } = renamed;
-    expect(isBotDef(withoutId)).toBe(false);
+    expect(isBotDef({ ...renamed, id: undefined })).toBe(false);
   });
 
   test("refuses an empty name or a missing command", () => {

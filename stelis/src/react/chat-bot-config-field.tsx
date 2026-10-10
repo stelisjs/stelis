@@ -61,127 +61,29 @@ export function ChatBotConfigField({
   moreLabel: string;
 }) {
   const id = useId();
-  const title =
-    schema.title ??
-    name.charAt(0).toUpperCase() +
-      name
-        .slice(1)
-        .replace(/([a-z])([A-Z])/g, "$1 $2")
-        .toLowerCase();
-  const kind = configFieldKind(schema);
   const describedBy =
     [note ? `${id}-note` : "", schema.description ? `${id}-help` : "", error ? `${id}-error` : ""]
       .filter(Boolean)
       .join(" ") || undefined;
   const common = { "aria-describedby": describedBy, "aria-invalid": Boolean(error) };
-  const heading = (
-    <>
-      {title}
-      {!required && schema.default === undefined && schema.const === undefined && (
-        <small>{optionalLabel}</small>
-      )}
-    </>
-  );
-  let control;
-  if (kind === "enum") {
-    control = (
-      <>
-        <Label htmlFor={id}>{heading}</Label>
-        <ChatBotSelect
-          id={id}
-          choices={schema.enum!}
-          value={value}
-          onChange={onChange}
-          required={required}
-          {...common}
-        />
-      </>
-    );
-  } else if (kind === "multi") {
-    control = (
-      <>
-        <Label htmlFor={id}>{heading}</Label>
-        <ChatBotSelect
-          id={id}
-          choices={schema.items!.enum!}
-          value={value}
-          onChange={onChange}
-          required={required}
-          multiple
-          moreLabel={moreLabel}
-          {...common}
-        />
-      </>
-    );
-  } else if (kind === "boolean") {
-    control = (
-      <>
-        <Label htmlFor={id}>{heading}</Label>
-        <Checkbox
-          id={id}
-          className="stelis-chat-config-toggle"
-          checked={value === true}
-          onCheckedChange={(checked) => onChange(checked === true)}
-          {...common}
-        />
-      </>
-    );
-  } else {
-    control = (
-      <>
-        <Label htmlFor={id}>{heading}</Label>
-        {kind === "json" ? (
-          <>
-            <Textarea
-              id={id}
-              className="stelis-chat-config-json"
-              value={typeof value === "string" ? value : ""}
-              required={required}
-              rows={4}
-              placeholder={jsonLabel}
-              onChange={(event) => onChange(event.target.value)}
-              {...common}
-            />
-            <small>{jsonLabel}</small>
-          </>
-        ) : (
-          <Input
-            id={id}
-            type={
-              kind === "number"
-                ? "number"
-                : schema.writeOnly || schema.format === "password"
-                  ? "password"
-                  : "text"
-            }
-            autoComplete={
-              schema.writeOnly || schema.format === "password" ? "new-password" : undefined
-            }
-            value={typeof value === "string" || typeof value === "number" ? value : ""}
-            required={required}
-            minLength={schema.minLength}
-            maxLength={schema.maxLength}
-            min={schema.minimum}
-            max={schema.maximum}
-            step={schema.type === "integer" ? 1 : "any"}
-            onChange={(event) =>
-              onChange(
-                kind === "number"
-                  ? event.target.value === ""
-                    ? undefined
-                    : event.target.valueAsNumber
-                  : event.target.value,
-              )
-            }
-            {...common}
-          />
-        )}
-      </>
-    );
-  }
   return (
     <div className="stelis-chat-config-field">
-      {control}
+      <Label htmlFor={id}>
+        {fieldTitle(name, schema)}
+        {!required && schema.default === undefined && schema.const === undefined && (
+          <small>{optionalLabel}</small>
+        )}
+      </Label>
+      <ConfigControl
+        id={id}
+        schema={schema}
+        required={required}
+        value={value}
+        onChange={onChange}
+        jsonLabel={jsonLabel}
+        moreLabel={moreLabel}
+        common={common}
+      />
       {note && (
         <p id={`${id}-note`} className="stelis-chat-config-note">
           {note}
@@ -199,6 +101,112 @@ export function ChatBotConfigField({
       )}
     </div>
   );
+}
+
+function fieldTitle(name: string, schema: BotConfigSchema): string {
+  return (
+    schema.title ??
+    name.charAt(0).toUpperCase() +
+      name
+        .slice(1)
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .toLowerCase()
+  );
+}
+
+function ConfigControl({
+  id,
+  schema,
+  required,
+  value,
+  onChange,
+  jsonLabel,
+  moreLabel,
+  common,
+}: {
+  id: string;
+  schema: BotConfigSchema;
+  required: boolean;
+  value: unknown;
+  onChange(value: unknown): void;
+  jsonLabel: string;
+  moreLabel: string;
+  common: { "aria-describedby": string | undefined; "aria-invalid": boolean };
+}) {
+  const kind = configFieldKind(schema);
+  if (kind === "enum")
+    return (
+      <ChatBotSelect
+        id={id}
+        choices={schema.enum!}
+        value={value}
+        onChange={onChange}
+        required={required}
+        {...common}
+      />
+    );
+  if (kind === "multi")
+    return (
+      <ChatBotSelect
+        id={id}
+        choices={schema.items!.enum!}
+        value={value}
+        onChange={onChange}
+        required={required}
+        multiple
+        moreLabel={moreLabel}
+        {...common}
+      />
+    );
+  if (kind === "boolean")
+    return (
+      <Checkbox
+        id={id}
+        className="stelis-chat-config-toggle"
+        checked={value === true}
+        onCheckedChange={(checked) => onChange(checked === true)}
+        {...common}
+      />
+    );
+  if (kind === "json")
+    return (
+      <>
+        <Textarea
+          id={id}
+          className="stelis-chat-config-json"
+          value={typeof value === "string" ? value : ""}
+          required={required}
+          rows={4}
+          placeholder={jsonLabel}
+          onChange={(event) => onChange(event.target.value)}
+          {...common}
+        />
+        <small>{jsonLabel}</small>
+      </>
+    );
+  const secret = schema.writeOnly || schema.format === "password";
+  const numeric = kind === "number";
+  return (
+    <Input
+      id={id}
+      type={numeric ? "number" : secret ? "password" : "text"}
+      autoComplete={secret ? "new-password" : undefined}
+      value={typeof value === "string" || typeof value === "number" ? value : ""}
+      required={required}
+      minLength={schema.minLength}
+      maxLength={schema.maxLength}
+      min={schema.minimum}
+      max={schema.maximum}
+      step={schema.type === "integer" ? 1 : "any"}
+      onChange={(event) => onChange(inputValue(event.target, numeric))}
+      {...common}
+    />
+  );
+}
+
+function inputValue(input: HTMLInputElement, numeric: boolean): unknown {
+  if (!numeric) return input.value;
+  return input.value === "" ? undefined : input.valueAsNumber;
 }
 
 function descriptionLinks(description: string): ReactNode[] {

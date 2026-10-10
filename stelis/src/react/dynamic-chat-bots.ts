@@ -1,4 +1,5 @@
 import type { FieldOptionsSource } from "../config/plugin-options.js";
+import type { Envelope } from "../event-store/event.js";
 import { useEffect, useMemo, useState } from "react";
 import { requestJson } from "../client/http.js";
 import {
@@ -75,6 +76,82 @@ export interface ChatBotTemplate {
   configurable: BotConfigSchema;
 }
 
+interface ChatProjection {
+  chats: Map<string, ChatEntry[]>;
+  ids: Set<string>;
+  latest: Map<string, string>;
+  running: Map<string, string>;
+}
+
+function chatMessage(event: Envelope): { chatId: string; entry: ChatEntry } | undefined {
+  if (ChatMessageReceived.is(event)) {
+    const { chatId, messageId, content, attachments } = event.payload;
+    return {
+      chatId,
+      entry: {
+        id: messageId,
+        from: "user",
+        text: content,
+        ...(attachments ? { attachments } : {}),
+      },
+    };
+  }
+  if (ChatMessageSent.is(event)) {
+    const { chatId, messageId, content, notice } = event.payload;
+    return {
+      chatId,
+      entry: {
+        id: messageId,
+        from: "bot",
+        text: content,
+        ...(notice ? { notice } : {}),
+        ...(event.runId !== undefined ? { runId: event.runId } : {}),
+      },
+    };
+  }
+  return undefined;
+}
+
+function appendEntry(chats: Map<string, ChatEntry[]>, chatId: string, entry: ChatEntry) {
+  const entries = chats.get(chatId);
+  if (entries) chats.set(chatId, [...entries, entry]);
+}
+
+function foldChatEvent({ chats, latest, running }: ChatProjection, event: Envelope) {
+  if (ChatOpened.is(event)) {
+    const { chatId, bot } = event.payload;
+    if (!chats.has(chatId)) chats.set(chatId, []);
+    latest.set(bot, chatId);
+  }
+  const message = chatMessage(event);
+  if (message) appendEntry(chats, message.chatId, message.entry);
+  if (RunStarted.is(event) && event.payload.runType === BOT_SESSION_RUN_TYPE) {
+    running.set(event.payload.runId, String(event.payload.input.chatId));
+  }
+  if (RunSucceeded.is(event) || RunFailed.is(event)) {
+    const chatId = running.get(event.payload.runId);
+    if (RunFailed.is(event) && chatId !== undefined) {
+      appendEntry(chats, chatId, { id: event.id, from: "system", text: "", status: "failed" });
+    }
+    running.delete(event.payload.runId);
+  }
+}
+
+function projectBots({ chats, ids, latest, running }: ChatProjection, catchingUp: boolean) {
+  return [...ids].map((id): ChatBot => {
+    const chatId = latest.get(id);
+    const active = [...running].filter(([, id]) => id === chatId).map(([id]) => id);
+    return {
+      bot: id,
+      chatId,
+      entries: chatId ? (chats.get(chatId) ?? []) : [],
+      catchingUp,
+      thinking: active.length > 0,
+      terminalRunId: active.at(-1),
+    };
+  });
+}
+
 export function useDynamicChatBots(enabled: boolean, open: boolean) {
   const client = useStelisClient();
   const [projected, setProjected] = useState<ChatBot[]>([]);
@@ -102,10 +179,12 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     let folded = 0;
     const saved = new Map<string, SavedTrigger>();
     let savedVersion = 0;
-    const chats = new Map<string, ChatEntry[]>();
-    const ids = new Set<string>();
-    const latest = new Map<string, string>();
-    const running = new Map<string, string>();
+    const projection: ChatProjection = {
+      chats: new Map(),
+      ids: new Set(),
+      latest: new Map(),
+      running: new Map(),
+    };
     const versions = new Map<string, number>();
     return client.subscribe(({ events, catchingUp }) => {
       setCatchingUp(catchingUp);
@@ -116,7 +195,7 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
         if (event.kind !== "event") continue;
         if (DynamicBotCreated.is(event) || DynamicBotUpdated.is(event)) {
           const id = event.payload.id;
-          ids.add(id);
+          projection.ids.add(id);
           const version = event.version ?? (versions.get(id) ?? 0) + 1;
           versions.set(id, version);
           const instance = { ...event.payload, id, version };
@@ -132,62 +211,9 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
           savedVersion = triggerVersion;
           triggersChanged = true;
         }
-        if (ChatOpened.is(event)) {
-          const { chatId, bot } = event.payload;
-          if (!chats.has(chatId)) chats.set(chatId, []);
-          latest.set(bot, chatId);
-        }
-        if (ChatMessageReceived.is(event) || ChatMessageSent.is(event)) {
-          const { chatId, messageId, content } = event.payload;
-          const entries = chats.get(chatId);
-          if (entries)
-            chats.set(chatId, [
-              ...entries,
-              {
-                id: messageId,
-                from: ChatMessageReceived.is(event) ? "user" : "bot",
-                text: content,
-                ...(ChatMessageSent.is(event) && event.payload.notice
-                  ? { notice: event.payload.notice }
-                  : {}),
-                ...(ChatMessageReceived.is(event) && event.payload.attachments
-                  ? { attachments: event.payload.attachments }
-                  : {}),
-                ...(ChatMessageSent.is(event) && event.runId !== undefined
-                  ? { runId: event.runId }
-                  : {}),
-              },
-            ]);
-        }
-        if (RunStarted.is(event) && event.payload.runType === BOT_SESSION_RUN_TYPE) {
-          running.set(event.payload.runId, String(event.payload.input.chatId));
-        }
-        if (RunSucceeded.is(event) || RunFailed.is(event)) {
-          const chatId = running.get(event.payload.runId);
-          const entries = chatId === undefined ? undefined : chats.get(chatId);
-          if (RunFailed.is(event) && chatId !== undefined && entries) {
-            chats.set(chatId, [
-              ...entries,
-              { id: event.id, from: "system", text: "", status: "failed" },
-            ]);
-          }
-          running.delete(event.payload.runId);
-        }
+        foldChatEvent(projection, event);
       }
-      setProjected(
-        [...ids].map((id) => {
-          const chatId = latest.get(id);
-          const active = [...running].filter(([, id]) => id === chatId).map(([id]) => id);
-          return {
-            bot: id,
-            chatId,
-            entries: chatId ? (chats.get(chatId) ?? []) : [],
-            catchingUp,
-            thinking: active.length > 0,
-            terminalRunId: active.at(-1),
-          };
-        }),
-      );
+      setProjected(projectBots(projection, catchingUp));
       if (triggersChanged) {
         const next = { triggers: [...saved.values()], version: savedVersion };
         setTriggers((previous) => newer(previous, next));

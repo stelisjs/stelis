@@ -100,9 +100,12 @@ test("startup initializes an editable bot before serving the API and preserves i
     const initial = (await request("/api/bots")).body.bots;
     expect(initial).toHaveLength(1);
     expect(initial[0]).toMatchObject({ id: "seeded", name: "Seeded helper", version: 1 });
-    const { tools: _tools, ...settings } = initial[0];
     expect(
-      await request("/api/bots/seeded", { ...settings, name: "Edited helper" }, "PUT"),
+      await request(
+        "/api/bots/seeded",
+        { ...initial[0], tools: undefined, name: "Edited helper" },
+        "PUT",
+      ),
     ).toMatchObject({ status: 200, body: { version: 2 } });
     const opened = await request("/api/bots/seeded/chats", {});
     expect(opened.status).toBe(201);

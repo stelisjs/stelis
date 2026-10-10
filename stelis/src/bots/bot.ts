@@ -102,26 +102,25 @@ export function validateBotSpec<State extends Record<string, unknown>>(
       throw new TypeError(`Bot "${spec.name}" needs a \`${key}\`: a string or a function.`);
     }
   }
-  if (spec.reopenSession !== undefined) {
-    const reopen = spec.reopenSession;
-    if (
-      reopen === null ||
-      typeof reopen !== "object" ||
-      !Number.isFinite(reopen.withinMs) ||
-      reopen.withinMs < 0
-    ) {
-      throw new TypeError(
-        `Bot "${spec.name}" reopenSession.withinMs must be a finite, non-negative number.`,
-      );
-    }
-    if (typeof reopen.command !== "string" && typeof reopen.command !== "function") {
-      throw new TypeError(
-        `Bot "${spec.name}" needs a \`reopenSession.command\`: a string or a function.`,
-      );
-    }
-  }
+  if (spec.reopenSession !== undefined) validateReopenSession(spec.name, spec.reopenSession);
   if (spec.state !== undefined && typeof spec.state !== "function") {
     throw new TypeError(`Bot "${spec.name}" state must be a function.`);
+  }
+}
+
+function validateReopenSession(name: string, reopen: { withinMs: number; command: unknown }): void {
+  if (
+    reopen === null ||
+    typeof reopen !== "object" ||
+    !Number.isFinite(reopen.withinMs) ||
+    reopen.withinMs < 0
+  ) {
+    throw new TypeError(
+      `Bot "${name}" reopenSession.withinMs must be a finite, non-negative number.`,
+    );
+  }
+  if (typeof reopen.command !== "string" && typeof reopen.command !== "function") {
+    throw new TypeError(`Bot "${name}" needs a \`reopenSession.command\`: a string or a function.`);
   }
 }
 

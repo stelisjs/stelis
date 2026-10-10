@@ -327,7 +327,7 @@ describe("bot session reopen window", () => {
           finish = resolve;
         }),
     );
-    const { host, receive, sessionLog } = await start(bot);
+    const { receive, sessionLog } = await start(bot);
     receive(at("first", 0));
     await vi.waitFor(() => expect(finish).toBeDefined());
     receive(at("queued", 1));

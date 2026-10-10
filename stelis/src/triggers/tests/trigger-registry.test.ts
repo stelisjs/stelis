@@ -69,7 +69,7 @@ beforeEach(async () => {
 afterEach(() => registry.stop());
 
 const stripped = (triggers: readonly SavedTrigger[]) =>
-  triggers.map(({ id: _, ...trigger }) => trigger);
+  triggers.map((trigger) => ({ ...trigger, id: undefined }));
 
 test("saves and lists triggers, replaying them through all three events", async () => {
   expect(registry.list()).toEqual([]);

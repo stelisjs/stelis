@@ -7,6 +7,14 @@ import type {
   StoredEventRow,
 } from "../../src/event-store/event-store.js";
 
+function inStreamAndCorrelation(row: StoredEventRow, options: ReadOptions): boolean {
+  if (options.streamId !== undefined && row.streamId !== options.streamId) return false;
+  return (
+    options.correlationId === undefined ||
+    (row.metadata as { correlationId?: string }).correlationId === options.correlationId
+  );
+}
+
 export class MemoryStore implements EventLogStore {
   committed: StoredEventRow[] = [];
   next = 1;
@@ -41,12 +49,7 @@ export class MemoryStore implements EventLogStore {
       if (row.globalPosition <= from) continue;
       if (types && !types.has(row.type)) continue;
       if (kinds && !kinds.has(row.kind)) continue;
-      if (options.streamId !== undefined && row.streamId !== options.streamId) continue;
-      if (
-        options.correlationId !== undefined &&
-        (row.metadata as { correlationId?: string }).correlationId !== options.correlationId
-      )
-        continue;
+      if (!inStreamAndCorrelation(row, options)) continue;
       yield row;
     }
   }

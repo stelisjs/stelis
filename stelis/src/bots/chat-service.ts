@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { AttachmentStore } from "./attachment-store.js";
 import { reason } from "../client/http.js";
 import type { Attachment } from "./attachment.js";
-import { isCommandDef, type CommandOutcome } from "../event-store/command.js";
+import { commandReply, isCommandDef, type CommandOutcome } from "../event-store/command.js";
 import type { Envelope } from "../event-store/event.js";
 import type { AppendOptions, EventLog } from "../event-store/event-log.js";
 import {
@@ -461,11 +461,11 @@ export class ChatService {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 25_000);
       try {
-        const { command: _, ...outcome } = await this.#workflows.awaitCommand(
+        const outcome = await this.#workflows.awaitCommand(
           command!,
           AbortSignal.any([signal, controller.signal]),
         );
-        return { commandId: command!.id, ...outcome };
+        return commandReply(command!.id, outcome);
       } finally {
         clearTimeout(timer);
       }

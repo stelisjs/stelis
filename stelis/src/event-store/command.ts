@@ -103,3 +103,15 @@ export interface CommandOutcome {
   result?: Record<string, unknown>;
   reason?: string;
 }
+
+export function commandReply(
+  commandId: string,
+  outcome: CommandOutcome,
+): { commandId: string } & Omit<CommandOutcome, "command"> {
+  const reply: { commandId: string; command?: Envelope } & Omit<CommandOutcome, "command"> = {
+    commandId,
+    ...outcome,
+  };
+  delete reply.command;
+  return reply;
+}

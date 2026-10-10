@@ -22,6 +22,8 @@ const saveInput = z.object({
   version: z.number().int().nonnegative(),
 });
 
+type Candidate = z.infer<typeof saveInput>["triggers"][number];
+
 export interface TriggerList {
   triggers: SavedTrigger[];
   version: number;
@@ -99,43 +101,9 @@ export class TriggerRegistry {
     const { triggers, version } = parsed.data;
     if (version !== this.#version) throw this.#conflict();
     const seen = new Set<string>();
-    for (const candidate of triggers) {
-      const issue =
-        unknownTriggerType(candidate, (kind, type) => this.#log.has(kind, type)) ??
-        checkDispatchPayload(
-          candidate.dispatch.payload,
-          this.#log.definition("command", candidate.dispatch.type)!.schema,
-        );
-      if (issue) throw this.#invalid(`A trigger ${issue}.`);
-      if (candidate.id !== undefined) {
-        if (!this.#triggers.has(candidate.id))
-          throw this.#invalid(`Trigger "${candidate.id}" is not saved.`);
-        if (seen.has(candidate.id))
-          throw this.#invalid(`Trigger "${candidate.id}" is listed twice.`);
-        seen.add(candidate.id);
-      }
-      if (candidate.dispatch.type === SendChatMessage.name) {
-        const bot = candidate.dispatch.payload["bot"];
-        if (typeof bot !== "string" || !(this.#bots?.knows(bot) ?? false))
-          throw this.#invalid(
-            `A trigger sends a chat message to ${typeof bot === "string" ? `unknown bot "${bot}"` : "no bot"}.`,
-          );
-      }
-    }
+    for (const candidate of triggers) this.#check(candidate, seen);
 
-    const events = [];
-    for (const id of this.#triggers.keys()) {
-      if (!seen.has(id)) events.push(TriggerRemoved.create({ id }));
-    }
-    for (const candidate of triggers) {
-      const { id, on, dispatch } = candidate;
-      if (id === undefined) {
-        events.push(TriggerAdded.create({ id: uuidv7(), on, dispatch }));
-        continue;
-      }
-      if (!sameTrigger(this.#triggers.get(id)!, candidate))
-        events.push(TriggerChanged.create({ id, on, dispatch }));
-    }
+    const events = this.#changes(triggers, seen);
     if (events.length === 0) return this.snapshot();
 
     let appended: Envelope[];
@@ -151,6 +119,45 @@ export class TriggerRegistry {
     }
     for (const event of appended) this.#apply(event);
     return this.snapshot();
+  }
+
+  #check(candidate: Candidate, seen: Set<string>): void {
+    const issue =
+      unknownTriggerType(candidate, (kind, type) => this.#log.has(kind, type)) ??
+      checkDispatchPayload(
+        candidate.dispatch.payload,
+        this.#log.definition("command", candidate.dispatch.type)!.schema,
+      );
+    if (issue) throw this.#invalid(`A trigger ${issue}.`);
+    if (candidate.id !== undefined) {
+      if (!this.#triggers.has(candidate.id))
+        throw this.#invalid(`Trigger "${candidate.id}" is not saved.`);
+      if (seen.has(candidate.id)) throw this.#invalid(`Trigger "${candidate.id}" is listed twice.`);
+      seen.add(candidate.id);
+    }
+    if (candidate.dispatch.type !== SendChatMessage.name) return;
+    const bot = candidate.dispatch.payload["bot"];
+    if (typeof bot !== "string" || !(this.#bots?.knows(bot) ?? false))
+      throw this.#invalid(
+        `A trigger sends a chat message to ${typeof bot === "string" ? `unknown bot "${bot}"` : "no bot"}.`,
+      );
+  }
+
+  #changes(triggers: Candidate[], kept: Set<string>) {
+    const events = [];
+    for (const id of this.#triggers.keys()) {
+      if (!kept.has(id)) events.push(TriggerRemoved.create({ id }));
+    }
+    for (const candidate of triggers) {
+      const { id, on, dispatch } = candidate;
+      if (id === undefined) {
+        events.push(TriggerAdded.create({ id: uuidv7(), on, dispatch }));
+        continue;
+      }
+      if (!sameTrigger(this.#triggers.get(id)!, candidate))
+        events.push(TriggerChanged.create({ id, on, dispatch }));
+    }
+    return events;
   }
 
   #apply(event: Envelope): void {

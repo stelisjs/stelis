@@ -62,11 +62,13 @@ test("execute infers the result type from the shape, or the exit code without on
       reopen: async ({ runId }) => `resume ${runId}`,
     }),
   });
-  expectTypeOf<ReturnType<typeof calls>["plan"]>().toEqualTypeOf<
-    Promise<{ planMarkdown: string }>
-  >();
-  expectTypeOf<ReturnType<typeof calls>["exit"]>().toEqualTypeOf<Promise<{ exitCode: number }>>();
-  expectTypeOf<ReturnType<typeof calls>["async"]>().toEqualTypeOf<Promise<{ exitCode: number }>>();
+  expectTypeOf(calls)
+    .returns.toHaveProperty("plan")
+    .toEqualTypeOf<Promise<{ planMarkdown: string }>>();
+  expectTypeOf(calls).returns.toHaveProperty("exit").toEqualTypeOf<Promise<{ exitCode: number }>>();
+  expectTypeOf(calls)
+    .returns.toHaveProperty("async")
+    .toEqualTypeOf<Promise<{ exitCode: number }>>();
 });
 
 test("multiple triggers infer a union of payloads", () => {
