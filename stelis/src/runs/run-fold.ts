@@ -4,7 +4,7 @@
 // this module alone.
 
 import type { Envelope } from "../event-store/event.js";
-import { RunFailed, RunStarted, RunSucceeded } from "../stelisEvents.js";
+import { RUN_LIFECYCLE_EVENT_TYPES, RunFailed, RunStarted, RunSucceeded } from "../stelisEvents.js";
 
 export type RunStatus = "running" | "succeeded" | "failed";
 
@@ -42,14 +42,34 @@ export function isTerminal(status: RunStatus): status is "succeeded" | "failed" 
 // `warn`) and non-lifecycle events pass through untouched, so a full replay
 // never throws.
 export function foldRun(state: RunMap, event: Envelope, warn: WarningHook = noop): RunMap {
+  const runId = lifecycleRunId(event);
+  if (runId === undefined) return state;
+  const run = state.get(runId);
+  const next = foldRunState(run, event, warn);
+  return next === run || next === undefined ? state : replace(state, next);
+}
+
+// The run a lifecycle event is about, or undefined for any other event.
+export function lifecycleRunId(event: Envelope): string | undefined {
+  if (!RUN_LIFECYCLE_EVENT_TYPES.includes(event.type)) return undefined;
+  const runId = (event.payload as { runId?: unknown } | null)?.runId;
+  return typeof runId === "string" ? runId : undefined;
+}
+
+// One run's slice of `foldRun`: `run` is undefined until its start. Returns
+// `run` itself when the event doesn't apply.
+export function foldRunState(
+  run: RunState | undefined,
+  event: Envelope,
+  warn: WarningHook = noop,
+): RunState | undefined {
   if (RunStarted.is(event)) {
-    const { runId } = event.payload;
-    if (state.has(runId)) {
-      warn(`Ignoring ${event.type} for already-started run "${runId}".`);
-      return state;
+    if (run !== undefined) {
+      warn(`Ignoring ${event.type} for already-started run "${run.runId}".`);
+      return run;
     }
-    return replace(state, {
-      runId,
+    return {
+      runId: event.payload.runId,
       runType: event.payload.runType,
       input: event.payload.input,
       workflowId: event.workflowId,
@@ -57,49 +77,45 @@ export function foldRun(state: RunMap, event: Envelope, warn: WarningHook = noop
       startedAt: event.timestamp,
       startedPosition: event.position,
       status: "running",
-    });
+    };
   }
 
   // Double completion is ignored.
   if (RunSucceeded.is(event)) {
-    return transition(state, event, event.payload.runId, warn, (run) => ({
-      ...run,
+    return transition(run, event, event.payload.runId, warn, {
       status: "succeeded",
       data: event.payload.data,
-    }));
+    });
   }
 
   if (RunFailed.is(event)) {
-    return transition(state, event, event.payload.runId, warn, (run) => ({
-      ...run,
+    return transition(run, event, event.payload.runId, warn, {
       status: "failed",
       data: event.payload.data,
-    }));
+    });
   }
 
-  return state;
+  return run;
 }
 
 // Applies `update` to a known, running run. Unknown or already-terminal runs
 // are ignored with a warning.
 function transition(
-  state: RunMap,
+  run: RunState | undefined,
   event: Envelope,
   runId: string,
   warn: WarningHook,
-  update: (run: RunState) => RunState,
-): RunMap {
-  const run = state.get(runId);
+  update: Pick<RunState, "status" | "data">,
+): RunState | undefined {
   if (run === undefined) {
     warn(`Ignoring ${event.type} for unknown run "${runId}".`);
-    return state;
+    return run;
   }
   if (isTerminal(run.status)) {
     warn(`Ignoring ${event.type} for already-terminal run "${runId}" (${run.status}).`);
-    return state;
+    return run;
   }
-  const next = update(run);
-  return next === run ? state : replace(state, next);
+  return { ...run, ...update };
 }
 
 function replace(state: RunMap, run: RunState): RunMap {

@@ -477,9 +477,10 @@ test("opens Chat first and preserves the selected bot and draft through Settings
   const container = await render();
   await click(container.querySelector(".stelis-chat-launcher"));
   const navigation = container.querySelector(".stelis-chat-navigation")!;
-  const [chat, settings] = navigation.querySelectorAll("button");
-  expect([chat.getAttribute("aria-label"), settings.getAttribute("aria-label")]).toEqual([
+  const [chat, monitoring, settings] = navigation.querySelectorAll("button");
+  expect([chat, monitoring, settings].map((button) => button.getAttribute("aria-label"))).toEqual([
     "Chat",
+    "Activity Timeline",
     "Settings",
   ]);
   expect(chat.getAttribute("aria-current")).toBe("page");

@@ -2,7 +2,7 @@ import { Button } from "./ui/button.js";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog.js";
 import type { ChatLabels } from "./chat.js";
 import { describeSession } from "./chat-session.js";
-import type { ChatSession } from "./chat-sessions.js";
+import type { ChatSession } from "./run-session.js";
 import { SessionTerminal } from "./terminal.js";
 
 export function ChatTerminalModal({

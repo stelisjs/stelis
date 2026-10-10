@@ -7,7 +7,7 @@ import {
 import { Button } from "./ui/button.js";
 import { useEffect, useRef, useState } from "react";
 import type { ChatLabels } from "./chat.js";
-import type { ChatSession } from "./chat-sessions.js";
+import type { ChatSession } from "./run-session.js";
 import { useStelisClient } from "./provider.js";
 
 export interface Run {

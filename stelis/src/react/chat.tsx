@@ -1,5 +1,6 @@
 import { fieldOptionsLabels, type FieldOptionsLabels } from "./chat-field-options.js";
 import {
+  LogsIcon,
   MessageSquareTextIcon,
   PaperclipIcon,
   PlusIcon,
@@ -40,6 +41,7 @@ import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
 import { ChatTriggers } from "./chat-triggers.js";
+import { ChatMonitoring, monitoringLabels, type MonitoringLabels } from "./chat-monitoring.js";
 import {
   ChatPluginSettings,
   pluginNeedsSettings,
@@ -62,7 +64,7 @@ export interface ChatEntry {
   runId?: string;
 }
 
-export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels {
+export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels, MonitoringLabels {
   chat: string;
   settings: string;
   navigation: string;
@@ -203,6 +205,7 @@ const defaultLabels: ChatLabels = {
   settings: "Settings",
   ...pluginSettingsLabels,
   ...fieldOptionsLabels,
+  ...monitoringLabels,
   navigation: "Stelis",
   botAvatar: "Avatar",
   editBot: "Settings",
@@ -378,7 +381,7 @@ export interface ChatWidgetProps {
 export type ChatProps = ChatWidgetProps &
   (ChatBot | { bots: readonly ChatBot[] } | { dynamicBots: true });
 
-type Screen = "chat" | "triggers" | "settings";
+type Screen = "chat" | "triggers" | "monitoring" | "settings";
 type SettingsSection = "plugins";
 
 /** Chat includes its own styles and isolates all content in a shadow root. */
@@ -405,6 +408,7 @@ function ChatWidget(props: ChatProps) {
     [
       ["chat", labels.chat, MessageSquareTextIcon],
       ["triggers", labels.triggers, ZapIcon],
+      ["monitoring", labels.monitoring, LogsIcon],
       ["settings", labels.settings, SettingsIcon],
     ] satisfies [Screen, string, LucideIcon][]
   ).filter(([key]) => key !== "triggers" || props.dynamicBots);
@@ -460,15 +464,17 @@ function ChatWidget(props: ChatProps) {
     if (open) {
       const target =
         panel.current?.querySelector<HTMLElement>(
-          screen === "settings"
-            ? ".stelis-chat-settings-section[aria-current]"
-            : screen === "triggers"
-              ? ".stelis-chat-triggers-page button:not([disabled])"
-              : creating || editing
-                ? ".stelis-chat-create input"
-                : active === undefined
-                  ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
-                  : "textarea",
+          screen === "chat"
+            ? creating || editing
+              ? ".stelis-chat-create input"
+              : active === undefined
+                ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
+                : "textarea"
+            : {
+                settings: ".stelis-chat-settings-section[aria-current]",
+                triggers: ".stelis-chat-triggers-page button:not([disabled])",
+                monitoring: ".stelis-chat-monitoring-filter[aria-current]",
+              }[screen],
         ) ?? panel.current?.querySelector<HTMLElement>("button");
       target?.focus();
     }
@@ -598,6 +604,9 @@ function ChatWidget(props: ChatProps) {
                 onSaved={dynamic.triggersSaved}
               />
             </ChatPage>
+          ) : null}
+          {screen === "monitoring" ? (
+            <ChatMonitoring labels={labels} onClose={() => setOpen(false)} />
           ) : null}
           {screen === "settings" ? (
             <div className="stelis-chat-screen stelis-chat-settings">
