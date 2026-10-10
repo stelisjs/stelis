@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-// Prunes after emitting instead of clearing `dist` first: the integration suite
-// spawns the CLI from `dist` while a pack may be rebuilding it.
 import postcss from "postcss";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
+import { build } from "vite";
 
 const root = resolve(import.meta.dirname, "../..");
 const require = createRequire(import.meta.url);
@@ -31,7 +30,6 @@ const cssBuild = spawnSync(
   },
 );
 if (cssBuild.status !== 0) process.exit(cssBuild.status ?? 1);
-// Resolve rem and theme tokens against the widget, not the host page.
 const stylesheet = postcss.parse(cssBuild.stdout);
 const localUnits = (value) =>
   value.replace(/(-?\d*\.?\d+)rem\b/g, (_, amount) => Number(amount) * 16 + "px");
@@ -45,7 +43,7 @@ stylesheet.walkRules((rule) => {
   if (rule.selectors.includes(":host"))
     rule.selectors = [...rule.selectors, "[data-stelis-chat-root]"];
 });
-// Shadow roots ignore @property, so declare its non-inheriting defaults locally.
+
 const defaults = postcss.rule({ selector: "*,::before,::after" });
 stylesheet.walkAtRules("property", (rule) => {
   const declarations = Object.fromEntries(rule.nodes.map((node) => [node.prop, node.value]));
@@ -63,11 +61,13 @@ writeFileSync(
 export const chatStyles: string = ${JSON.stringify(compiledCss + "\n" + terminalCss)};
 `,
 );
-for (const project of ["stelis", "stelis/tsconfig.react.json", "plugins"]) {
+for (const project of ["stelis", "plugins"]) {
   for (const file of tsc(["-p", project, "--listEmittedFiles"])) emitted.add(file);
 }
+const reactProject = ["-p", "stelis/tsconfig.react.json", "--listEmittedFiles"];
+for (const file of tsc([...reactProject, "--emitDeclarationOnly"])) emitted.add(file);
+for (const file of await buildReact()) emitted.add(file);
 tsc(["-p", "stelis/tsconfig.dashboard.json"]);
-// `stelisjs/react/chat.css` is importable but empty; styles live in the shadow root.
 const compatibilityCss = join(root, "stelis/dist/react/chat.css");
 writeFileSync(compatibilityCss, "/* Chat styles are bundled inside its shadow root. */\n");
 emitted.add(compatibilityCss);
@@ -75,15 +75,6 @@ emitted.add(compatibilityCss);
 const uiLicense = join(root, "stelis/dist/react/ui/LICENSE.md");
 copyFileSync(join(root, "stelis/src/react/ui/LICENSE.md"), uiLicense);
 emitted.add(uiLicense);
-const avatarSource = join(root, "stelis/src/react/avatars");
-const avatarOutput = join(root, "stelis/dist/react/avatars");
-mkdirSync(avatarOutput, { recursive: true });
-for (const file of readdirSync(avatarSource)) {
-  if (!file.endsWith(".svg")) continue;
-  const destination = join(avatarOutput, file);
-  copyFileSync(join(avatarSource, file), destination);
-  emitted.add(destination);
-}
 prune(join(root, "stelis/dist"));
 
 function tsc(args) {
@@ -99,6 +90,19 @@ function tsc(args) {
   }
   if (run.status !== 0) process.exit(run.status ?? 1);
   return files;
+}
+
+async function buildReact() {
+  const outDir = join(root, "stelis/dist/react");
+  const result = await build({ configFile: join(root, "stelis/vite.config.ts"), logLevel: "warn" });
+  return [result]
+    .flat()
+    .flatMap(({ output }) => output)
+    .flatMap((chunk) => [
+      chunk.fileName,
+      ...(chunk.sourcemapFileName ? [chunk.sourcemapFileName] : []),
+    ])
+    .map((file) => join(outDir, file));
 }
 
 function prune(directory) {
