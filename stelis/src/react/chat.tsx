@@ -42,7 +42,9 @@ import { ChatCreateBot } from "./chat-create-bot.js";
 import { ChatTriggers } from "./chat-triggers.js";
 import {
   ChatPluginSettings,
+  pluginNeedsSettings,
   pluginSettingsLabels,
+  usePluginList,
   type PluginSettingsLabels,
 } from "./chat-plugin-settings.js";
 import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
@@ -408,6 +410,8 @@ function ChatWidget(props: ChatProps) {
   ).filter(([key]) => key !== "triggers" || props.dynamicBots);
   const [section, setSection] = useState<SettingsSection>("plugins");
   const sections: [SettingsSection, string][] = [["plugins", labels.plugins]];
+  const pluginList = usePluginList(open);
+  const attention = pluginList.plugins?.filter(pluginNeedsSettings).length ?? 0;
   const [plugin, setPlugin] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<DynamicBotInstance>();
@@ -486,24 +490,30 @@ function ChatWidget(props: ChatProps) {
         >
           <DialogTitle render={<span className="st:sr-only" />}>{title}</DialogTitle>
           <nav className="stelis-chat-navigation" aria-label={labels.navigation}>
-            {screens.map(([key, label, Icon]) => (
-              <Tooltip key={key}>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      aria-label={label}
-                      aria-current={screen === key ? "page" : undefined}
-                      onClick={() => setScreen(key)}
-                    />
-                  }
-                >
-                  <Icon strokeWidth={1.7} aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipContent side="right">{label}</TooltipContent>
-              </Tooltip>
-            ))}
+            {screens.map(([key, label, Icon]) => {
+              const badge = key === "settings" ? attention : 0;
+              return (
+                <Tooltip key={key}>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        aria-label={
+                          badge > 0 ? `${label}, ${badge} ${labels.pluginsNeedingSettings}` : label
+                        }
+                        aria-current={screen === key ? "page" : undefined}
+                        onClick={() => setScreen(key)}
+                      />
+                    }
+                  >
+                    <Icon strokeWidth={1.7} aria-hidden="true" />
+                    {badge > 0 ? <span className="stelis-chat-attention" /> : null}
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{label}</TooltipContent>
+                </Tooltip>
+              );
+            })}
           </nav>
           <div className="stelis-chat-screen" hidden={screen !== "chat"}>
             <aside className="stelis-chat-sidebar" aria-label={labels.bots}>
@@ -627,7 +637,12 @@ function ChatWidget(props: ChatProps) {
                   </div>
                   <ChatCloseButton label={labels.close} onClick={() => setOpen(false)} />
                 </header>
-                <ChatPluginSettings labels={labels} selected={plugin} onSelect={setPlugin} />
+                <ChatPluginSettings
+                  list={pluginList}
+                  labels={labels}
+                  selected={plugin}
+                  onSelect={setPlugin}
+                />
               </div>
             </div>
           ) : null}

@@ -16,6 +16,7 @@ export const pluginSettingsLabels = {
   noPlugins: "No plugins are installed.",
   noPluginSettings: "This plugin has no settings.",
   pluginNeedsSettings: "Needs configuration",
+  pluginsNeedingSettings: "needing configuration",
   pluginSaved: "Settings saved.",
   pluginSave: "Save settings",
   pluginSaving: "Saving…",
@@ -32,7 +33,7 @@ type Labels = PluginSettingsLabels & {
   retryBotTemplates: string;
 };
 
-interface PluginView {
+export interface PluginView {
   name: string;
   description?: string;
   icon?: string;
@@ -42,23 +43,26 @@ interface PluginView {
   configured: boolean;
 }
 
-export function ChatPluginSettings({
-  labels,
-  selected,
-  onSelect,
-}: {
-  labels: Labels;
-  selected?: string;
-  onSelect(plugin: string | undefined): void;
-}) {
+export const pluginNeedsSettings = (plugin: PluginView) =>
+  plugin.schema !== null && !plugin.configured;
+
+export interface PluginList {
+  plugins?: PluginView[];
+  error: string;
+  retry(): void;
+  saved(plugin: PluginView): void;
+}
+
+/** Loads the plugin list each time the chat opens, so attention badges show before Settings is visited. */
+export function usePluginList(open: boolean): PluginList {
   const client = useStelisClient();
   const [plugins, setPlugins] = useState<PluginView[]>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   useEffect(() => {
+    if (!open) return;
     let current = true;
     setError("");
-    setPlugins(undefined);
     requestJson<{ plugins: PluginView[] }>(client.url, "/api/plugins")
       .then(({ plugins }) => {
         if (current) setPlugins(plugins);
@@ -69,31 +73,41 @@ export function ChatPluginSettings({
     return () => {
       current = false;
     };
-  }, [client, revision]);
+  }, [client, open, revision]);
+  return {
+    plugins,
+    error,
+    retry: () => setRevision((value) => value + 1),
+    saved: (updated) =>
+      setPlugins((previous) =>
+        previous?.map((item) => (item.name === updated.name ? updated : item)),
+      ),
+  };
+}
+
+export function ChatPluginSettings({
+  list,
+  labels,
+  selected,
+  onSelect,
+}: {
+  list: PluginList;
+  labels: Labels;
+  selected?: string;
+  onSelect(plugin: string | undefined): void;
+}) {
+  const { plugins, error } = list;
   const plugin = plugins?.find((entry) => entry.name === selected);
   return (
     <div className="stelis-chat-plugin-settings">
       {plugin ? (
-        <PluginForm
-          key={plugin.name}
-          plugin={plugin}
-          labels={labels}
-          onSaved={(updated) =>
-            setPlugins((previous) =>
-              previous?.map((item) => (item.name === updated.name ? updated : item)),
-            )
-          }
-        />
+        <PluginForm key={plugin.name} plugin={plugin} labels={labels} onSaved={list.saved} />
       ) : (
         <div className="stelis-chat-plugin-scroll">
           {error ? (
             <div role="alert">
               {error}{" "}
-              <Button
-                variant="ghost"
-                type="button"
-                onClick={() => setRevision((value) => value + 1)}
-              >
+              <Button variant="ghost" type="button" onClick={list.retry}>
                 {labels.retryBotTemplates}
               </Button>
             </div>
@@ -103,32 +117,32 @@ export function ChatPluginSettings({
             <p>{labels.noPlugins}</p>
           ) : (
             <ul className="stelis-chat-plugin-grid" aria-label={labels.plugins}>
-              {plugins.map((entry) => (
-                <li key={entry.name}>
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    className="stelis-chat-plugin-row stelis-chat-plugin-card"
-                    aria-label={entry.name}
-                    onClick={() => onSelect(entry.name)}
-                  >
-                    <PluginIcon name={entry.name} icon={entry.icon} />
-                    <span className="stelis-chat-plugin-copy">
-                      <span className="stelis-chat-plugin-name">{entry.name}</span>
-                      {(entry.description || !entry.schema) && (
-                        <span className="stelis-chat-plugin-description">
-                          {entry.description ?? labels.noPluginSettings}
-                        </span>
-                      )}
-                      {entry.schema && !entry.configured && (
-                        <span className="stelis-chat-plugin-status">
-                          {labels.pluginNeedsSettings}
-                        </span>
-                      )}
-                    </span>
-                  </Button>
-                </li>
-              ))}
+              {plugins.map((entry) => {
+                const attention = pluginNeedsSettings(entry);
+                return (
+                  <li key={entry.name}>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      className="stelis-chat-plugin-row stelis-chat-plugin-card"
+                      aria-label={
+                        attention ? `${entry.name}, ${labels.pluginNeedsSettings}` : entry.name
+                      }
+                      onClick={() => onSelect(entry.name)}
+                    >
+                      <PluginIcon name={entry.name} icon={entry.icon} attention={attention} />
+                      <span className="stelis-chat-plugin-copy">
+                        <span className="stelis-chat-plugin-name">{entry.name}</span>
+                        {(entry.description || !entry.schema) && (
+                          <span className="stelis-chat-plugin-description">
+                            {entry.description ?? labels.noPluginSettings}
+                          </span>
+                        )}
+                      </span>
+                    </Button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -137,7 +151,15 @@ export function ChatPluginSettings({
   );
 }
 
-function PluginIcon({ name, icon }: { name: string; icon?: string }) {
+function PluginIcon({
+  name,
+  icon,
+  attention,
+}: {
+  name: string;
+  icon?: string;
+  attention: boolean;
+}) {
   const [failed, setFailed] = useState<string>();
   return (
     <span className="stelis-chat-plugin-icon" aria-hidden="true">
@@ -152,6 +174,7 @@ function PluginIcon({ name, icon }: { name: string; icon?: string }) {
       ) : (
         name.charAt(0).toUpperCase()
       )}
+      {attention ? <span className="stelis-chat-attention" /> : null}
     </span>
   );
 }

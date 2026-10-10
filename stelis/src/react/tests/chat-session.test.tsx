@@ -224,7 +224,7 @@ test("does not poll runs for a chat with no sessions", async () => {
   const fetch = server([]);
   await render({ entries: [{ id: "greeting", from: "bot", text: "Hi" }] });
   await poll();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/api/terminals"))).toBe(false);
   expect(chatRoot().querySelector('[aria-label="Session options"]')).toBeNull();
 });
 

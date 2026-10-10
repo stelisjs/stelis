@@ -21,6 +21,10 @@ beforeEach(() => {
   MockEventSource.install();
   vi.stubGlobal("localStorage", new Storage());
   localStorage.clear();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ plugins: [] })),
+  );
 });
 afterEach(async () => {
   await mounted?.unmount();
@@ -41,6 +45,9 @@ const typeMessage = (container: ParentNode, value: string) =>
   type(container.querySelector("textarea"), value);
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+// Opening the chat loads the plugin list; these are the requests the conversation itself made.
+const chatCalls = (fetch: ReturnType<typeof vi.fn>) =>
+  fetch.mock.calls.filter(([url]) => !String(url).endsWith("/api/plugins"));
 
 test("shows a configured avatar in the bot list and conversation header", async () => {
   const container = await render({ open: true, bot: "Guesteau", avatar: "/chef.svg" });
@@ -116,32 +123,34 @@ test("marks queued messages while the bot works, and interrupt stops the running
 });
 
 test("opens once and reuses the returned id before the event projection catches up", async () => {
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(json({ chatId: "new/chat" }))
-    .mockResolvedValue(json({}));
+  const fetch = vi.fn(async (url: string) =>
+    url.endsWith("/chats") ? json({ chatId: "new/chat" }) : json({}),
+  );
   vi.stubGlobal("fetch", fetch);
   const container = await render();
   await click(container.querySelector(".stelis-chat-launcher"));
   await click(container.querySelector(".stelis-chat-bot-row"));
   await typeMessage(container, "  Hello  ");
   await submit(container.querySelector("form"));
-  expect(fetch.mock.calls[0][0]).toBe("http://stelis.test/api/bots/notes/chats");
-  expect(fetch.mock.calls[1][0]).toBe("http://stelis.test/api/chats/new%2Fchat/messages");
-  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ content: "Hello" });
+  const calls = () => chatCalls(fetch);
+  expect(calls()[0][0]).toBe("http://stelis.test/api/bots/notes/chats");
+  expect(calls()[1][0]).toBe("http://stelis.test/api/chats/new%2Fchat/messages");
+  expect(JSON.parse(calls()[1][1].body)).toEqual({ content: "Hello" });
   expect(container.querySelector("textarea")?.value).toBe("");
   await typeMessage(container, "Again");
   await submit(container.querySelector("form"));
-  expect(fetch).toHaveBeenCalledTimes(3);
-  expect(fetch.mock.calls[2][0]).toBe("http://stelis.test/api/chats/new%2Fchat/messages");
+  expect(calls()).toHaveLength(3);
+  expect(calls()[2][0]).toBe("http://stelis.test/api/chats/new%2Fchat/messages");
 });
 
 test("preserves the draft on failure and retries against the app's shared conversation", async () => {
   const openChat = vi.fn().mockResolvedValue("shared");
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(json({ error: { message: "Rejected" } }, 500))
-    .mockResolvedValue(json({}));
+  let rejected = false;
+  const fetch = vi.fn(async (url: string) => {
+    if (!url.endsWith("/messages") || rejected) return json({});
+    rejected = true;
+    return json({ error: { message: "Rejected" } }, 500);
+  });
   vi.stubGlobal("fetch", fetch);
   const container = await render({ openChat, sendError: "Try again" });
   await click(container.querySelector(".stelis-chat-launcher"));
@@ -153,7 +162,7 @@ test("preserves the draft on failure and retries against the app's shared conver
   await submit(container.querySelector("form"));
   expect(openChat).toHaveBeenCalledOnce();
   expect(
-    fetch.mock.calls.every((call) => call[0] === "http://stelis.test/api/chats/shared/messages"),
+    chatCalls(fetch).every((call) => call[0] === "http://stelis.test/api/chats/shared/messages"),
   ).toBe(true);
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
@@ -163,20 +172,20 @@ test("blocks sends during replay and while a request is pending", async () => {
   vi.stubGlobal("fetch", fetch);
   const loading = await render({ open: true, draft: "Wait", catchingUp: true });
   await submit(loading.querySelector("form"));
-  expect(fetch).not.toHaveBeenCalled();
+  expect(chatCalls(fetch)).toHaveLength(0);
   await mounted!.unmount();
   mounted = undefined;
   let finish!: (response: Response) => void;
   fetch.mockImplementation(
-    () =>
+    (url: string) =>
       new Promise((resolve) => {
-        finish = resolve;
+        if (url.endsWith("/messages")) finish = resolve;
       }),
   );
   const container = await render({ open: true, draft: "Send", chatId: "one" });
   await submit(container.querySelector("form"));
   await submit(container.querySelector("form"));
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(chatCalls(fetch)).toHaveLength(1);
   expect(container.querySelector("textarea")?.disabled).toBe(true);
   await act(async () => {
     finish(json({}));
@@ -232,9 +241,9 @@ test("Enter sends, while Shift+Enter and IME composition keep editing", async ()
   for (const options of [{ shiftKey: true }, { isComposing: true }]) {
     await press(textarea, "Enter", options);
   }
-  expect(fetch).not.toHaveBeenCalled();
+  expect(chatCalls(fetch)).toHaveLength(0);
   await press(textarea, "Enter");
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(chatCalls(fetch)).toHaveLength(1);
 });
 
 test("opens the first bot and only marks its conversation as read", async () => {
@@ -271,7 +280,7 @@ test("opens the first bot and only marks its conversation as read", async () => 
   expect(localStorage.getItem("stelis.chat.cookbook.read:cookbook-chat")).toBeNull();
   await click(container.querySelector('[title="close chat"]'));
   expect(container.querySelector(".stelis-chat-badge")?.textContent).toBe("1");
-  expect(fetch).not.toHaveBeenCalled();
+  expect(chatCalls(fetch)).toHaveLength(0);
 });
 
 test("shows an empty bot list without a composer", async () => {
@@ -319,11 +328,11 @@ test.each([false, true])(
 );
 
 test("keeps each bot's draft and newly opened chat through navigation and closing", async () => {
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(json({ chatId: "notes-new" }))
-    .mockResolvedValue(json({}));
+  const fetch = vi.fn(async (url: string) =>
+    url.endsWith("/chats") ? json({ chatId: "notes-new" }) : json({}),
+  );
   vi.stubGlobal("fetch", fetch);
+  const calls = () => chatCalls(fetch);
   const container = await render({
     bots: [
       { bot: "notes", catchingUp: false, entries: [] },
@@ -339,28 +348,28 @@ test("keeps each bot's draft and newly opened chat through navigation and closin
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("Notes draft");
   await submit(container.querySelector("form"));
-  expect(fetch.mock.calls[0][0]).toBe("http://stelis.test/api/bots/notes/chats");
-  expect(fetch.mock.calls[1][0]).toBe("http://stelis.test/api/chats/notes-new/messages");
+  expect(calls()[0][0]).toBe("http://stelis.test/api/bots/notes/chats");
+  expect(calls()[1][0]).toBe("http://stelis.test/api/chats/notes-new/messages");
   await click(container.querySelectorAll(".stelis-chat-bot-row")[1]);
   expect(container.querySelector("textarea")?.value).toBe("Cookbook draft");
   await submit(container.querySelector("form"));
-  expect(fetch.mock.calls[2][0]).toBe("http://stelis.test/api/chats/cookbook-shared/messages");
+  expect(calls()[2][0]).toBe("http://stelis.test/api/chats/cookbook-shared/messages");
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   await typeMessage(container, "Again");
   await click(container.querySelector('[title="close chat"]'));
   await click(container.querySelector(".stelis-chat-launcher"));
   expect(container.querySelector("textarea")?.value).toBe("Again");
   await submit(container.querySelector("form"));
-  expect(fetch).toHaveBeenCalledTimes(4);
-  expect(fetch.mock.calls[3][0]).toBe("http://stelis.test/api/chats/notes-new/messages");
+  expect(calls()).toHaveLength(4);
+  expect(calls()[3][0]).toBe("http://stelis.test/api/chats/notes-new/messages");
 });
 
 test("finishing a send after switching bots leaves the other bot's draft untouched", async () => {
   let finish!: (response: Response) => void;
   const fetch = vi.fn(
-    () =>
+    (url: string) =>
       new Promise<Response>((resolve) => {
-        finish = resolve;
+        if (url.endsWith("/messages")) finish = resolve;
       }),
   );
   vi.stubGlobal("fetch", fetch);
@@ -383,7 +392,7 @@ test("finishing a send after switching bots leaves the other bot's draft untouch
   expect(container.querySelector("textarea")?.disabled).toBe(false);
   await click(container.querySelectorAll(".stelis-chat-bot-row")[0]);
   expect(container.querySelector("textarea")?.value).toBe("");
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(chatCalls(fetch)).toHaveLength(1);
 });
 
 test("keeps the bot list visible while switching conversations directly", async () => {
@@ -666,8 +675,20 @@ test("completion metadata controls styling, previews and unread counts; blank bo
   const entries = [
     { id: "ordinary", from: "bot" as const, text: "Session finished" },
     { id: "empty", from: "bot" as const, text: "" },
-    { id: "attachment", from: "bot" as const, text: "", attachments: [{ attachmentId: "file", filename: "notes.txt", mediaType: "text/plain", size: 1 }] },
-    { id: "notice", from: "bot" as const, text: "Session finished", notice: "session-finished" as const },
+    {
+      id: "attachment",
+      from: "bot" as const,
+      text: "",
+      attachments: [
+        { attachmentId: "file", filename: "notes.txt", mediaType: "text/plain", size: 1 },
+      ],
+    },
+    {
+      id: "notice",
+      from: "bot" as const,
+      text: "Session finished",
+      notice: "session-finished" as const,
+    },
     { id: "whitespace", from: "bot" as const, text: " \n " },
   ];
   const props = { chatId: "notice-chat", entries };

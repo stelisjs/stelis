@@ -61,6 +61,8 @@ const demo = {
     },
   },
 };
+const settingsNav = () =>
+  chatRoot().querySelector('.stelis-chat-navigation button[aria-label^="Settings"]');
 async function openPlugins() {
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
@@ -68,7 +70,7 @@ async function openPlugins() {
     </StelisProvider>,
   );
   await click(chatRoot().querySelector(".stelis-chat-launcher"));
-  await click(button("Settings"));
+  await click(settingsNav());
 }
 
 test("opens plugin settings from the launcher, renders typed defaults, saves, and retains a masked token", async () => {
@@ -92,6 +94,9 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
   });
   vi.stubGlobal("fetch", fetch);
   await openPlugins();
+  const settingsBadge = () => settingsNav()?.querySelector(".stelis-chat-attention");
+  expect(settingsBadge()).not.toBeNull();
+  expect(settingsNav()?.getAttribute("aria-label")).toBe("Settings, 1 needing configuration");
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
   expect(input("Bot token")?.getAttribute("type")).toBe("password");
   const help = chatRoot().getElementById(input("Bot token")!.getAttribute("aria-describedby")!);
@@ -119,6 +124,8 @@ test("opens plugin settings from the launcher, renders typed defaults, saves, an
     `Value saved (${savedAt})`,
   );
   expect(chatRoot().textContent).toContain("Settings saved.");
+  expect(settingsBadge()).toBeNull();
+  expect(settingsNav()?.getAttribute("aria-label")).toBe("Settings");
   const footer = form()!.querySelector("footer")!;
   expect(footer.parentElement!.className).toBe("stelis-chat-plugin-form");
   expect(footer.previousElementSibling!.className).toBe("stelis-chat-plugin-scroll");
@@ -205,9 +212,10 @@ test("offers retry after a load failure, and handles plugins without settings an
   await click(chatRoot().querySelector(".stelis-chat-plugin-row"));
   expect(chatRoot().textContent).toContain("This plugin has no settings.");
   await click(button("Back"));
-  await click(button("Chat"));
   plugins = [];
-  await click(button("Settings"));
+  await click(button("close chat"));
+  await click(chatRoot().querySelector(".stelis-chat-launcher"));
+  await click(settingsNav());
   expect(chatRoot().textContent).toContain("No plugins are installed.");
 });
 
@@ -227,12 +235,14 @@ test("lists plugins directly in settings without search and opens the selected p
   );
   await openPlugins();
   const rows = () => [...chatRoot().querySelectorAll(".stelis-chat-plugin-card")];
-  expect(rows().map((row) => row.getAttribute("aria-label"))).toEqual(["discord", "calendar"]);
+  expect(rows().map((row) => row.getAttribute("aria-label"))).toEqual([
+    "discord, Needs configuration",
+    "calendar",
+  ]);
   expect(rows()[0].textContent).toContain("Send and receive Discord messages");
-  expect(rows()[0].querySelector(".stelis-chat-plugin-status")?.textContent).toBe(
-    "Needs configuration",
-  );
-  expect(rows()[1].querySelector(".stelis-chat-plugin-status")).toBeNull();
+  expect(rows()[0].textContent).not.toContain("Needs configuration");
+  expect(rows()[0].querySelector(".stelis-chat-plugin-icon .stelis-chat-attention")).not.toBeNull();
+  expect(rows()[1].querySelector(".stelis-chat-attention")).toBeNull();
   expect(rows()[0].querySelector("img")?.getAttribute("src")).toBe(
     "https://example.com/discord.svg",
   );
@@ -247,14 +257,17 @@ test("lists plugins directly in settings without search and opens the selected p
   expect(chatRoot().querySelector("h2")).toBeNull();
   expect(chatRoot().querySelector('input[type="search"]')).toBeNull();
   expect(button("Back")).toBeNull();
-  await click(button("discord"));
+  await click(rows()[0]);
   expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe(
     "Plugins › discord",
   );
   expect(chatRoot().querySelector("h2")).toBeNull();
   expect(form()).not.toBeNull();
   await click(button("Back"));
-  expect(rows().map((row) => row.getAttribute("aria-label"))).toEqual(["discord", "calendar"]);
+  expect(rows().map((row) => row.getAttribute("aria-label"))).toEqual([
+    "discord, Needs configuration",
+    "calendar",
+  ]);
   expect(chatRoot().querySelector(".stelis-chat-toolbar strong")?.textContent).toBe("Plugins");
   expect(button("Back")).toBeNull();
 });
