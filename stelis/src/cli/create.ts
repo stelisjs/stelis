@@ -7,7 +7,7 @@ export interface CreateOptions {
   template?: string;
 }
 
-export const DEFAULT_TEMPLATE = "minimal";
+export const DEFAULT_TEMPLATE = "cookbook";
 
 const TEMPLATES_DIR = fileURLToPath(new URL("../../../templates", import.meta.url));
 

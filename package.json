@@ -54,8 +54,7 @@
     "stelis/LICENSE",
     "templates",
     "README.md",
-    "!templates/*/node_modules",
-    "!templates/*/NOTES.md"
+    "!templates/*/node_modules"
   ],
   "scripts": {
     "format": "prettier --write .",

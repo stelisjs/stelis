@@ -1,8 +1,0 @@
-import { event } from "stelisjs/events";
-import { z } from "zod";
-
-export const Tick = event("Tick", z.object({ n: z.number() }));
-
-export const NoteAppended = event("NoteAppended", z.object({ n: z.number(), line: z.string() }));
-
-export const NotesSummarized = event("NotesSummarized", z.object({ summary: z.string() }));

@@ -29,7 +29,7 @@ For example: click “Add note” → send a command → the handler records `No
 ## Try it
 
 You need Node 24+, pnpm, and Postgres. The starter includes Docker Compose for
-Postgres. Its agent workflows and chat bot also need an authenticated Claude CLI.
+Postgres. Its recipe assistant also needs an authenticated Claude CLI.
 
 ```bash
 npm install -g stelisjs
@@ -41,7 +41,7 @@ pnpm stelis start
 ```
 
 Open the dashboard at [localhost:1235](http://localhost:1235) or the starter's
-notes app at [localhost:1236](http://localhost:1236).
+cookbook app at [localhost:1236](http://localhost:1236).
 
 ## Limitations
 

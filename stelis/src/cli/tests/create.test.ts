@@ -27,10 +27,9 @@ const LAYOUT = [
   ".mcp.json",
   "events/events.ts",
   "commands/commands.ts",
-  "handlers/tickOnRequest.ts",
-  "workflows/noteOnTick.ts",
-  "workflows/tick.ts",
-  join("ui", "notes", "index.html"),
+  "handlers/recipes.ts",
+  "bots/claude-template.ts",
+  join("ui", "cookbook", "index.html"),
 ];
 
 async function read(project: string, file: string): Promise<string> {
@@ -58,7 +57,7 @@ describe("stelis create", () => {
     expect(await read("demo", "README.md")).toContain("# demo");
   });
 
-  test("configures Claude to report workflow outcomes through MCP", async () => {
+  test("configures Claude to reach the stelis MCP endpoint", async () => {
     await create("demo", {}, cwd);
 
     const mcp = JSON.parse(await read("demo", ".mcp.json")) as {
@@ -72,15 +71,6 @@ describe("stelis create", () => {
         "X-Stelis-Chat-Id": "${STELIS_CHAT_ID:-}",
       },
     });
-
-    const workflow = await read("demo", "workflows/noteOnTick.ts");
-    expect(workflow).toContain("stelis_get_run");
-    expect(workflow).toContain("stelis_success");
-    expect(workflow).toContain("claude --model sonnet --session-id");
-    expect(workflow).toContain("claude --model sonnet --resume");
-    expect(workflow).toContain("--mcp-config .mcp.json --strict-mcp-config");
-    expect(workflow).toContain("mcp__stelis");
-    expect(workflow).not.toContain("Bash(stelis:*)");
   });
 
   test("leaves the repo's own link to the library behind", async () => {

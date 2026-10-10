@@ -12,16 +12,14 @@ import {
   withAdmin,
 } from "../../../test/helpers/cli.js";
 import { installStelis, packStelis } from "../../../test/helpers/packed.js";
-import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
 
 const SMOKE_TIMEOUT_MS = 300_000;
 const UI_TIMEOUT_MS = 90_000;
-const POLL_TIMEOUT_MS = 20_000;
 
 const database = testDatabase("create");
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const staleOutput = join(repoRoot, "stelis", "dist", "removed-long-ago.js");
-const templateCache = join(repoRoot, "templates", "minimal", "node_modules", ".vite");
+const templateCache = join(repoRoot, "templates", "cookbook", "node_modules", ".vite");
 let workspace: string;
 let tarball: string;
 
@@ -49,20 +47,10 @@ test("the tarball holds the build of the current sources and nothing installed u
   const entries = listed.output.trim().split("\n");
 
   expect(entries).toContain("package/stelis/dist/cli/index.js");
-  expect(entries).toContain("package/templates/minimal/package.json");
+  expect(entries).toContain("package/templates/cookbook/package.json");
   expect(entries).not.toContain("package/stelis/dist/removed-long-ago.js");
   expect(entries.filter((entry) => entry.includes("/node_modules/"))).toEqual([]);
 });
-
-async function until<T>(what: string, read: () => Promise<T | undefined>): Promise<T> {
-  const deadline = Date.now() + POLL_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    const found = await read();
-    if (found !== undefined) return found;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`Timed out waiting for ${what}.`);
-}
 
 async function get(url: string): Promise<Response> {
   const deadline = Date.now() + UI_TIMEOUT_MS;
@@ -103,9 +91,11 @@ test(
       "handlers",
       "package.json",
       "pnpm-workspace.yaml",
+      "secrets.ts",
+      "seedData.ts",
+      "tests",
       "tsconfig.json",
       "ui",
-      "workflows",
     ]);
 
     const manifest = join(project, "package.json");
@@ -127,7 +117,7 @@ test(
 
     const tested = await runProcess("pnpm", ["test"], { cwd: project });
     expect(tested.code, tested.output).toBe(0);
-    expect(tested.output).toContain("projection.test.ts");
+    expect(tested.output).toContain("cookbook.test.ts");
 
     const projectStelis = join(project, "node_modules", ".bin", "stelis");
     const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));
@@ -142,80 +132,18 @@ test(
     });
     const summary = await waitForOutput(
       server,
-      /stelis server\s+http:\/\/localhost:(\d+)[\s\S]*?dashboard\s+http:\/\/localhost:(\d+)[\s\S]*?notes\s+http:\/\/localhost:(\d+)/,
+      /stelis server\s+http:\/\/localhost:(\d+)[\s\S]*?dashboard\s+http:\/\/localhost:(\d+)[\s\S]*?cookbook\s+http:\/\/localhost:(\d+)/,
     );
-    const [, apiPort, dashboardPort, notesPort] = summary;
+    const [, apiPort, dashboardPort, cookbookPort] = summary;
 
-    for (const port of [dashboardPort, notesPort]) {
+    for (const port of [dashboardPort, cookbookPort]) {
       const page = await get(`http://localhost:${port}/`);
       expect(await page.text()).toContain(`<div id="root">`);
     }
 
     const api = `http://localhost:${apiPort}`;
-    const ticked = await fetch(`${api}/api/events`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "Tick", payload: { n: 1 }, origin: "ui:notes" }),
-    });
-    expect(ticked.status, await ticked.text()).toBe(200);
-
-    const listed = await waitForOutput(
-      spawnProcess(projectStelis, ["runs", "--server", api, "--type", WORKFLOW_STEP_RUN_TYPE], {
-        cwd: project,
-      }),
-      new RegExp(WORKFLOW_STEP_RUN_TYPE),
-    );
-    expect(listed[0]).toContain(WORKFLOW_STEP_RUN_TYPE);
-
-    const step = await until("the step to start", async () => {
-      const { runs } = (await (await get(`${api}/api/runs`)).json()) as {
-        runs: { runId: string; runType: string; status: string }[];
-      };
-      return runs.find((run) => run.runType === WORKFLOW_STEP_RUN_TYPE && run.status === "running");
-    });
-
-    const { terminals } = (await (await get(`${api}/api/terminals`)).json()) as {
-      terminals: { runId: string; runType: string; status: string }[];
-    };
-    expect(terminals.filter((run) => run.runType === WORKFLOW_STEP_RUN_TYPE)).toEqual([
-      expect.objectContaining({
-        runId: step.runId,
-        runType: WORKFLOW_STEP_RUN_TYPE,
-        status: "running",
-      }),
-    ]);
-
-    const reported = await runProcess(
-      projectStelis,
-      [
-        "success",
-        "--run",
-        step.runId,
-        "--data",
-        JSON.stringify({ line: "tick noted" }),
-        "--server",
-        api,
-      ],
-      { cwd: project },
-    );
-    expect(reported.code, reported.output).toBe(0);
-
-    const finished = await until("the workflow instance to finish", async () => {
-      const { workflows } = (await (await get(`${api}/api/workflows`)).json()) as {
-        workflows: { name: string; status: string }[];
-      };
-      return workflows.find(
-        (instance) => instance.name === "noteOnTick" && instance.status !== "running",
-      );
-    });
-    expect(finished.status).toBe("done");
-
-    const scheduled = await (await get(`${api}/api/workflows`)).json();
-    expect(scheduled.definitions).toContainEqual({
-      name: "tick",
-      triggers: [{ kind: "cron", expression: "* * * * *", nextAt: expect.any(Number) }],
-      concurrency: { limit: 1, onOverlap: "queue" },
-    });
+    const health = await get(`${api}/api/health`);
+    expect(await health.json()).toMatchObject({ ok: true });
 
     const again = await runProcess(stelis, ["create", "demo"], { cwd: host });
     expect(again.code).not.toBe(0);
