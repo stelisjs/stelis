@@ -49,7 +49,6 @@ export const completionOutput = z.strictObject({
 export const sayInput = z.strictObject({
   chatId: nonempty,
   runId: nonempty,
-  // Omitted with `wait` to only wait for the next message.
   content: z.string().optional(),
   wait: z.boolean().optional(),
   timeoutMs: z.number().int().min(0).max(25_000).optional(),

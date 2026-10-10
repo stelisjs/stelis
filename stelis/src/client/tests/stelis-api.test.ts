@@ -16,7 +16,6 @@ const Noted = event("Noted", z.object({ line: z.string() }));
 const realFetch = globalThis.fetch;
 const realEntry = process.argv[1];
 
-// Every request the calls under test make, and the answer each one got.
 interface Call {
   url: string;
   method: string;

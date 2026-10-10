@@ -1,6 +1,3 @@
-// The command contract: a request for exactly one handler to act, recorded in
-// the same log as events under `kind: "command"`.
-
 import type { z } from "zod";
 import {
   type Envelope,
@@ -26,7 +23,6 @@ export interface CommandDef<Name extends string = string, Schema extends z.ZodTy
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
 
-// An event or command definition: what a handler, workflow or saved trigger reacts to.
 export type EntryDef = EventDef | CommandDef;
 
 function makeCommandDef<Name extends string, Schema extends z.ZodType>(
@@ -58,8 +54,6 @@ export function command<Name extends string, Schema extends z.ZodType>(
   return makeCommandDef(name, schema);
 }
 
-// Bypasses the reserved-namespace guard. Not part of the public API: used only
-// to define Stelis's own commands.
 export function systemCommand<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
@@ -102,17 +96,10 @@ export function buildCommandRegistry(commands: Record<string, CommandDef>): Comm
   return registry;
 }
 
-// What `send(command, { await: true })` resolves with: the command, and what its
-// handler had done by the time it returned.
 export interface CommandOutcome {
   command: Envelope;
-  // `done`: the handler returned. `rejected`: it threw before appending anything,
-  // and `reason` is what `stelis.CommandRejected` recorded. `failed`: it threw
-  // after appending. `pending`: not settled within the wait.
   status: "done" | "rejected" | "failed" | "pending";
-  // Every envelope appended with the command as its causation, in log order.
   caused: Envelope[];
-  // The handler's JSON return value, retained in memory with this outcome.
   result?: Record<string, unknown>;
   reason?: string;
 }

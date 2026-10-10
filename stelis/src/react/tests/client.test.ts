@@ -4,7 +4,6 @@ import { StelisClient, StelisError, type StelisSnapshot } from "../client.js";
 
 const realFetch = globalThis.fetch;
 
-// Every response the client's two writes have to handle, keyed by path.
 function stubFetch(responder: (path: string, body: unknown) => Response): void {
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
@@ -19,8 +18,6 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-// The client batches with a microtask under Node (no `requestAnimationFrame`),
-// so one turn of the event loop is a flush.
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 let client: StelisClient;
@@ -68,7 +65,6 @@ describe("the shared stream", () => {
     MockEventSource.last.deliver(...Array.from({ length: 50 }, (_, i) => envelope(i + 1, "A")));
     await flush();
 
-    // The subscribe-time snapshot, then exactly one for the whole burst.
     expect(snapshots).toHaveLength(2);
     expect(snapshots[1]!.events).toHaveLength(50);
   });
@@ -105,7 +101,6 @@ describe("the shared stream", () => {
     MockEventSource.last.deliver(envelope(1, "A"), envelope(2, "B"));
     await flush();
 
-    // What a reconnect whose `Last-Event-ID` did not take effect would send.
     MockEventSource.last.deliver(envelope(1, "A"), envelope(2, "B"), envelope(3, "C"));
     await flush();
 
@@ -129,8 +124,6 @@ describe("the shared stream", () => {
     expect(source.closed).toBe(true);
   });
 
-  // React's development double-mount closes the provider's client and then
-  // subscribes to the same instance again.
   test("subscribing after close reopens, keeping what was already folded", async () => {
     client.subscribe(() => {});
     MockEventSource.last.deliver(envelope(1, "A"));
@@ -141,7 +134,6 @@ describe("the shared stream", () => {
     expect(MockEventSource.instances).toHaveLength(2);
     expect(snapshots[0]!.events.map((e) => e.type)).toEqual(["A"]);
 
-    // The reopened stream replays from the start; the overlap is still dropped.
     MockEventSource.last.deliver(envelope(1, "A"), envelope(2, "B"));
     await flush();
     expect(snapshots.at(-1)!.events.map((e) => e.type)).toEqual(["A", "B"]);

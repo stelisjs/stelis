@@ -1,7 +1,3 @@
-// Each `execute` call starts a run before spawning its PTY.
-// Without a `result` schema the exit code is the outcome; with one, the process
-// reports it, and exiting without reporting fails the step after a grace.
-
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
 import { isTerminal, type RunState } from "../runs/run-fold.js";
@@ -20,8 +16,6 @@ import { spawnEnv } from "./spawn-env.js";
 import type { ReopenRefusal, SessionHealth } from "./terminal.js";
 import { reason } from "../client/http.js";
 
-// The lifecycle facts a step leaves behind. The host does not append them
-// itself: what they mean on the log belongs to whoever composed it.
 export interface WorkflowStepLog {
   started(
     step: {
@@ -34,34 +28,21 @@ export interface WorkflowStepLog {
   failed(runId: string, data: Record<string, unknown>): Promise<void>;
 }
 
-// What the host needs of the live board: the boot sweep reads it all, and a
-// reopen asks after the one run it is about.
 export interface WorkflowStepBoard {
   get(runId: string): RunState | undefined;
   all(): RunState[];
 }
 
 export interface WorkflowStepHostOptions {
-  // What a relative step `cwd` resolves against.
   projectRoot: string;
   runBoard: WorkflowStepBoard;
   stepLog: WorkflowStepLog;
-  // How the host learns a step reported its own outcome.
   waitForOutcome(runId: string, options?: WaitOptions): Promise<WaitResult>;
-  // A step's `result` schema while its run is open, for completion validation to
-  // find. In memory because the instance is: a report landing after its workflow
-  // died finds nothing here and validates against the type's loose schema.
   schemas: Map<string, z.ZodObject>;
-  // Everything a step writes, for a store that keeps it past the run's terminal.
-  // Called from the PTY's data handler, so it must be sync and must not throw.
   recordOutput?(runId: string, chunk: string): void;
   warn?(message: string): void;
-  // How long a step gets to exit after SIGTERM at shutdown before SIGKILL.
   killTimeoutMs?: number;
-  // How long after exit a report may still land before the exit is the outcome.
   reportGraceMs?: number;
-  // How long a process that reported gets to exit before SIGTERM: an interactive
-  // `claude` returns to its prompt instead of exiting.
   completionGraceMs?: number;
   maxFinishedRuns?: number;
 }
@@ -70,6 +51,11 @@ const DEFAULT_KILL_TIMEOUT_MS = 3_000;
 const DEFAULT_REPORT_GRACE_MS = 2_000;
 const DEFAULT_COMPLETION_GRACE_MS = 10_000;
 const DEFAULT_MAX_FINISHED = 20;
+
+const BLANK_INHERITED_RUN_ENV = {
+  STELIS_RUN_ID: "",
+  STELIS_CORRELATION_ID: "",
+};
 
 export class WorkflowStepError extends PtyError {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -81,9 +67,7 @@ export class WorkflowStepError extends PtyError {
 interface Run {
   health: SessionHealth;
   terminal: PtyTerminal;
-  // Where the step ran, resolved, which is where a reopen runs too.
   cwd: string;
-  // Also recorded in run input so this run can be rebuilt after pruning.
   reopen?: string;
   finishedAt?: number;
 }
@@ -97,8 +81,6 @@ export class WorkflowStepHost implements StepExecutor {
   readonly #options: WorkflowStepHostOptions;
   readonly #warn: (message: string) => void;
   readonly #runs = new Map<string, Run>();
-  // The executions still in flight. Each drops itself when it finishes, so this
-  // is what is left to wait for at shutdown and nothing more.
   readonly #inFlight = new Set<Promise<unknown>>();
   readonly #shutdown = new AbortController();
   #pty: typeof import("node-pty") | undefined;
@@ -111,8 +93,6 @@ export class WorkflowStepHost implements StepExecutor {
     this.#warn = options.warn ?? (() => {});
   }
 
-  // `stelisUrl` is injected as STELIS_URL, so a step's CLI or MCP client finds
-  // this server.
   async start(stelisUrl: string): Promise<void> {
     if (this.#started) {
       throw new Error("WorkflowStepHost is already started.");
@@ -129,8 +109,6 @@ export class WorkflowStepHost implements StepExecutor {
     await this.sweep();
   }
 
-  // SIGTERM every process group, SIGKILL whatever remains, and wait for the
-  // outcomes to be recorded.
   async stop(): Promise<void> {
     this.#stopping = true;
     this.#shutdown.abort();
@@ -150,8 +128,6 @@ export class WorkflowStepHost implements StepExecutor {
     return this.#runs.has(runId);
   }
 
-  // Copies, so a reader cannot mutate host state. `reopenable` is per run, since
-  // every workflow step shares one run type.
   snapshot(): SessionHealth[] {
     return [...this.#runs.values()].map(({ health, terminal, reopen }) => ({
       ...health,
@@ -160,7 +136,6 @@ export class WorkflowStepHost implements StepExecutor {
     }));
   }
 
-  // A finished step's scrollback is kept: it is what says how the run went.
   scrollback(runId: string): readonly string[] {
     return this.#existing(runId).terminal.scrollback();
   }
@@ -249,13 +224,7 @@ export class WorkflowStepHost implements StepExecutor {
       exited = run.terminal.spawn(this.#pty, {
         command: reopen,
         cwd: run.cwd,
-        // A reopened terminal works nothing. Blanked rather than left out: the
-        // inherited environment may hold another run's.
-        env: spawnEnv({
-          STELIS_URL: this.#stelisUrl,
-          STELIS_RUN_ID: "",
-          STELIS_CORRELATION_ID: "",
-        }),
+        env: spawnEnv({ STELIS_URL: this.#stelisUrl, ...BLANK_INHERITED_RUN_ENV }),
       });
     } catch (err) {
       this.#warn(`Reopen for step "${runId}" could not start: ${reason(err)}`);
@@ -333,7 +302,6 @@ export class WorkflowStepHost implements StepExecutor {
     };
     this.#runs.set(runId, state);
 
-    // Before the spawn, so the log opens with the command's echo.
     const { recordOutput } = this.#options;
     if (recordOutput !== undefined) {
       terminal.subscribe((chunk) => recordOutput(runId, chunk));
@@ -385,8 +353,6 @@ export class WorkflowStepHost implements StepExecutor {
     this.#throwIfPreparationCancelled(runId, signal);
     const result = typeof command === "function" ? command({ runId }) : command;
     const work = Promise.resolve(result);
-    // The callback may have cancelled synchronously. Observe its rejection even
-    // if the cancellation check below throws before we reach Promise.race.
     void work.catch(() => {});
     const onCancelled = () => rejectCancelled?.(preparationCancelled(runId));
     let rejectCancelled: ((error: Error) => void) | undefined;
@@ -409,19 +375,16 @@ export class WorkflowStepHost implements StepExecutor {
     if (this.#stopping || signal?.aborted) throw preparationCancelled(runId);
   }
 
-  // The process may report and stay up (ended after a grace) or exit first (its
-  // report gets a grace to land before the exit is the outcome).
   async #settle(runId: string, state: Run, exited: Promise<number>): Promise<RunOutcome> {
     const waiting = new AbortController();
     const reported = this.#options
       .waitForOutcome(runId, { signal: waiting.signal })
       .catch(() => ({ status: "timeout" }) as WaitResult);
     try {
-      // The outcome if the process reported, nothing if it exited first.
-      const outcome = await Promise.race([reported, exited.then(() => undefined)]);
-      if (outcome !== undefined && outcome.status !== "timeout") {
+      const reportedBeforeExit = await Promise.race([reported, exited.then(() => undefined)]);
+      if (reportedBeforeExit !== undefined && reportedBeforeExit.status !== "timeout") {
         this.#endCompleted(state, exited);
-        return outcome;
+        return reportedBeforeExit;
       }
       const exitCode = await exited;
       this.#finish(state, exitCode);
@@ -439,7 +402,6 @@ export class WorkflowStepHost implements StepExecutor {
     }
   }
 
-  // A report the process already made wins: the recorded outcome is the outcome.
   async #report(
     runId: string,
     status: RunOutcome["status"],
@@ -458,8 +420,6 @@ export class WorkflowStepHost implements StepExecutor {
     }
   }
 
-  // An interactive command returns to its prompt rather than exiting once it has
-  // reported, and would hold its terminal forever, so it is ended after a grace.
   #endCompleted(state: Run, exited: Promise<number>): void {
     const grace = this.#options.completionGraceMs ?? DEFAULT_COMPLETION_GRACE_MS;
     const timer = setTimeout(() => state.terminal.kill("SIGTERM"), grace);
@@ -483,8 +443,6 @@ export class WorkflowStepHost implements StepExecutor {
     );
   }
 
-  // Drops the oldest finished runs over the cap: the outcome is already recorded,
-  // so only the terminal goes.
   #prune(): void {
     const finished = [...this.#runs.values()]
       .filter((run) => run.finishedAt !== undefined)
@@ -499,7 +457,6 @@ export class WorkflowStepHost implements StepExecutor {
   }
 }
 
-// Dim and bracketed so it does not read as something the step printed.
 function note(text: string): string {
   return `\x1b[2m[stelis] ${text}\x1b[0m\r\n`;
 }

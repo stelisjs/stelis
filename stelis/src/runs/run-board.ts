@@ -1,14 +1,9 @@
-// The live run board: the pure fold (see `run-fold.ts`) replayed at boot and
-// kept current from the log's live tail.
-
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
 import { RUN_LIFECYCLE_EVENT_TYPES } from "../stelisEvents.js";
 import { foldRun, type RunMap, type RunState, type WarningHook } from "./run-fold.js";
 import { reason } from "../client/http.js";
 
-// The fold every run view is built on, re-exported so a host that has a board
-// does not need both modules.
 export { foldRun, isTerminal } from "./run-fold.js";
 export type { RunMap, RunState, RunStatus, WarningHook } from "./run-fold.js";
 
@@ -16,7 +11,6 @@ const noop: WarningHook = () => {};
 
 export interface RunBoardOptions {
   log: EventLog;
-  // Where fold warnings go. Defaults to a no-op.
   warn?: WarningHook;
 }
 
@@ -28,9 +22,7 @@ export class RunBoard {
   readonly #log: EventLog;
   readonly #warn: WarningHook;
   #runs: RunMap = new Map();
-  // Highest position folded so far; guards the boot-replay/live-tail handover
-  // against applying the same event twice.
-  #position = 0;
+  #lastFoldedPosition = 0;
   #controller: AbortController | undefined;
 
   constructor(options: RunBoardOptions) {
@@ -38,11 +30,9 @@ export class RunBoard {
     this.#warn = options.warn ?? noop;
   }
 
-  // Folds a single event, ignoring anything at or before the last folded
-  // position so the replay and the live tail can safely overlap.
   #apply(event: Envelope): void {
-    if (event.position <= this.#position) return;
-    this.#position = event.position;
+    if (event.position <= this.#lastFoldedPosition) return;
+    this.#lastFoldedPosition = event.position;
     this.#runs = foldRun(this.#runs, event, this.#warn);
   }
 
@@ -77,7 +67,7 @@ export class RunBoard {
   async #follow(signal: AbortSignal): Promise<void> {
     const events = this.#log.readThenLive({
       types: [...RUN_LIFECYCLE_EVENT_TYPES],
-      fromPosition: this.#position,
+      fromPosition: this.#lastFoldedPosition,
       signal,
     });
     for await (const event of events) {
@@ -85,8 +75,6 @@ export class RunBoard {
     }
   }
 
-  // Stops following the live tail; folded state is retained. The board can be
-  // started again afterwards.
   stop(): void {
     this.#controller?.abort();
     this.#controller = undefined;
@@ -96,7 +84,6 @@ export class RunBoard {
     return this.#runs.get(runId);
   }
 
-  // All runs in the order they started.
   all(): RunState[] {
     return [...this.#runs.values()].sort((a, b) => a.startedPosition - b.startedPosition);
   }

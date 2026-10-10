@@ -14,23 +14,12 @@ import {
 import { installStelis, packStelis } from "../../../test/helpers/packed.js";
 import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
 
-/**
- * The golden smoke test: this package, packed and installed the way a user
- * installs it, scaffolding a project that then boots. Nothing here reaches into
- * the repo: the CLI, the template and the library all come out of the tarball, so
- * a file missing from `files` fails here rather than after a publish.
- */
-
-// A pack, a `pnpm install` of a whole project, a Postgres schema and a Vite dev
-// server per UI. Minutes, not seconds, and all of it once in this one test.
 const SMOKE_TIMEOUT_MS = 300_000;
-// A UI's port answers 503 until its Vite server has finished coming up behind it.
 const UI_TIMEOUT_MS = 90_000;
 const POLL_TIMEOUT_MS = 20_000;
 
 const database = testDatabase("create");
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
-// What a working copy accumulates: output of a deleted source, and a Vite cache in the template.
 const staleOutput = join(repoRoot, "stelis", "dist", "removed-long-ago.js");
 const templateCache = join(repoRoot, "templates", "minimal", "node_modules", ".vite");
 let workspace: string;
@@ -65,8 +54,6 @@ test("the tarball holds the build of the current sources and nothing installed u
   expect(entries.filter((entry) => entry.includes("/node_modules/"))).toEqual([]);
 });
 
-// Polls until `read` answers with something: an outcome reaches a workflow instance
-// through the bus, which the caller only sees once it has.
 async function until<T>(what: string, read: () => Promise<T | undefined>): Promise<T> {
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   while (Date.now() < deadline) {
@@ -77,7 +64,6 @@ async function until<T>(what: string, read: () => Promise<T | undefined>): Promi
   throw new Error(`Timed out waiting for ${what}.`);
 }
 
-// Retries until the UI's Vite server is behind its port.
 async function get(url: string): Promise<Response> {
   const deadline = Date.now() + UI_TIMEOUT_MS;
   let last = "";
@@ -96,8 +82,6 @@ async function get(url: string): Promise<Response> {
 test(
   "`stelis create` scaffolds a project that installs and boots",
   async () => {
-    // A directory with the package installed, and nothing else: the CLI that
-    // scaffolds is the published one.
     const host = join(workspace, "host");
     const stelis = await installStelis(host, tarball);
 
@@ -106,7 +90,6 @@ test(
     expect(created.output).toContain("cd demo");
 
     const project = join(host, "demo");
-    // The layout from the tarball's `templates/`.
     expect((await readdir(project)).sort()).toEqual([
       ".claude",
       ".gitignore",
@@ -125,8 +108,6 @@ test(
       "workflows",
     ]);
 
-    // The template pins the library to the version that scaffolded it, which is
-    // unpublished here; the tarball is that version.
     const manifest = join(project, "package.json");
     const pkg = JSON.parse(await readFile(manifest, "utf8")) as {
       dependencies: Record<string, string>;
@@ -135,8 +116,6 @@ test(
     pkg.dependencies["stelisjs"] = `file:${tarball}`;
     await writeFile(manifest, JSON.stringify(pkg, null, 2));
 
-    // Ports the developer's own `stelis start` may already hold are no use to a
-    // test; 0 means "any free one", which the summary then reports.
     const configPath = join(project, "config.ts");
     const config = await readFile(configPath, "utf8");
     await writeFile(configPath, config.replace(/port: 123\d/g, "port: 0"));
@@ -146,16 +125,11 @@ test(
     });
     expect(projectInstall.code, projectInstall.output).toBe(0);
 
-    // The template's own suite, folding its projection, and the first thing to
-    // resolve `stelisjs/testing` out of the tarball rather than the repo.
     const tested = await runProcess("pnpm", ["test"], { cwd: project });
     expect(tested.code, tested.output).toBe(0);
     expect(tested.output).toContain("projection.test.ts");
 
     const projectStelis = join(project, "node_modules", ".bin", "stelis");
-    // The template's `noteOnTick` workflow starts a step that runs `claude`;
-    // the stub stands in for the binary, and the sleep keeps the run alive for
-    // the whole smoke test.
     const stubDir = fileURLToPath(new URL("../../../test/fixtures/claude-stub", import.meta.url));
     const server = spawnProcess(projectStelis, ["start"], {
       cwd: project,
@@ -172,17 +146,12 @@ test(
     );
     const [, apiPort, dashboardPort, notesPort] = summary;
 
-    // Both UIs are served in-process by the project's own stelis: the dashboard
-    // out of the installed package, `notes` out of the project.
     for (const port of [dashboardPort, notesPort]) {
       const page = await get(`http://localhost:${port}/`);
       expect(await page.text()).toContain(`<div id="root">`);
     }
 
     const api = `http://localhost:${apiPort}`;
-    // A `Tick` starts the template's loop, the way the `notes` UI's button does:
-    // it spawns the workflow, which starts a step. The `tick` cron may add
-    // its own, so everything below selects by run type.
     const ticked = await fetch(`${api}/api/events`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -198,7 +167,6 @@ test(
     );
     expect(listed[0]).toContain(WORKFLOW_STEP_RUN_TYPE);
 
-    // The workflow's step host started the run: health the dashboard reads.
     const step = await until("the step to start", async () => {
       const { runs } = (await (await get(`${api}/api/runs`)).json()) as {
         runs: { runId: string; runType: string; status: string }[];
@@ -209,7 +177,6 @@ test(
     const { terminals } = (await (await get(`${api}/api/terminals`)).json()) as {
       terminals: { runId: string; runType: string; status: string }[];
     };
-    // Filtered: the snapshot also carries any `tick` cron runs that have fired.
     expect(terminals.filter((run) => run.runType === WORKFLOW_STEP_RUN_TYPE)).toEqual([
       expect.objectContaining({
         runId: step.runId,
@@ -218,9 +185,6 @@ test(
       }),
     ]);
 
-    // The rest of the loop: the outcome is reported, here by
-    // the test standing in for the agent, and the workflow instance waiting on
-    // it finishes.
     const reported = await runProcess(
       projectStelis,
       [
@@ -253,7 +217,6 @@ test(
       concurrency: { limit: 1, onOverlap: "queue" },
     });
 
-    // Scaffolding again, over a project that is now anything but empty.
     const again = await runProcess(stelis, ["create", "demo"], { cwd: host });
     expect(again.code).not.toBe(0);
     expect(again.output).toMatch(/already exists and is not empty/);

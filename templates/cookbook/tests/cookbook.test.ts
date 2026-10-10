@@ -148,7 +148,6 @@ describe("recipe command handlers", () => {
     async (handler) => {
       const { log, events, context, worker } = kitchen();
       const event = log(handler.trigger.create({ recipeId, expectedRevision: 1, recipe }));
-      // Bypass command creation to check the handler's validation too.
       event.payload = { recipeId, expectedRevision: 1, recipe: { ...recipe, ingredients: [] } };
       await expect(handler.handler(event, context)).rejects.toThrow();
       expect(events).toHaveLength(0);

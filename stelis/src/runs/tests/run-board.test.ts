@@ -14,9 +14,6 @@ import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 
 const registry = buildEventRegistry(runLifecycleEvents);
 
-// Builds an enveloped lifecycle event with a monotonically increasing position.
-// `overrides` sets envelope fields the fold reads (workflowId, correlationId,
-// timestamp).
 let position = 0;
 function enveloped(pending: PendingEvent, overrides: Partial<Envelope> = {}): Envelope {
   position += 1;
@@ -49,7 +46,6 @@ const start = (runId: string, overrides: Partial<Envelope> = {}) =>
     overrides,
   );
 
-// Folds a sequence from empty state.
 function fold(events: Envelope[], warn?: (m: string) => void): RunMap {
   return events.reduce((state, e) => foldRun(state, e, warn), new Map() as RunMap);
 }
@@ -138,9 +134,7 @@ describe("foldRun ignores bad events with a warning", () => {
   });
 });
 
-// A store whose replay pauses before its first matching row, so a test can
-// commit a lifecycle event while the boot replay is mid-flight.
-class GatedStore extends MemoryStore {
+class ReplayGatedStore extends MemoryStore {
   gate: Promise<void> | undefined;
 
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
@@ -214,15 +208,13 @@ describe("RunBoard", () => {
   });
 
   test("an event committed mid-replay is reflected, not lost", async () => {
-    const store = new GatedStore();
+    const store = new ReplayGatedStore();
     const gatedLog = new EventLog({ store, registry });
     const gatedAppend = (pending: PendingEvent, runId: string) =>
       gatedLog.append(pending, { origin: "test", runId });
 
     await gatedAppend(started("t-1"), "t-1");
 
-    // Pause the replay before it yields, commit a lifecycle event into that
-    // window, then release. The boot-to-live handover must reflect it.
     let release!: () => void;
     store.gate = new Promise<void>((resolve) => (release = resolve));
 

@@ -1,7 +1,4 @@
 import type { AttachmentWriter } from "../bots/attachment-store.js";
-// `defineWorkflow`: steps as plain awaits rather than a state machine. Each
-// `execute` in the handler is a Run of type `stelis.workflow.step`.
-
 import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
@@ -33,7 +30,6 @@ export function validateWorkflow(def: Pick<WorkflowDef, "name" | "trigger" | "co
   const triggers = workflowTriggers(def);
   if (triggers.length === 0)
     throw new TypeError(`Workflow "${def.name}" needs at least one trigger.`);
-  // An import cycle leaves a trigger undefined at definition time.
   const missing = triggers.findIndex((trigger) => typeof trigger?.kind !== "string");
   if (missing !== -1)
     throw new TypeError(
@@ -57,8 +53,6 @@ export function validateWorkflow(def: Pick<WorkflowDef, "name" | "trigger" | "co
     throw new TypeError(`Workflow "${def.name}" restart requires concurrency.limit: 1.`);
 }
 
-// What a handler or workflow instance stamps on everything it appends, and what
-// a host stamps on the run it starts.
 export interface Lineage {
   origin: string;
   workflowId?: string;
@@ -66,22 +60,18 @@ export interface Lineage {
   correlationId?: string;
 }
 
-// The origin stamped on everything a workflow instance starts or emits.
 export const WORKFLOW_ORIGIN_PREFIX = "workflow:";
 
 export function workflowOrigin(name: string): string {
   return `${WORKFLOW_ORIGIN_PREFIX}${name}`;
 }
 
-// The only place a dead instance's name survives in the log.
 export function workflowNameFromOrigin(origin: string): string | undefined {
   return origin.startsWith(WORKFLOW_ORIGIN_PREFIX)
     ? origin.slice(WORKFLOW_ORIGIN_PREFIX.length)
     : undefined;
 }
 
-// One shell string, or a function of the step's run id. The host mints the id
-// and resolves the function before the run starts.
 export type StepCommand = string | ((step: { runId: string }) => string | Promise<string>);
 
 export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends z.ZodRawShape
@@ -90,14 +80,8 @@ export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends 
 
 export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined> {
   command: StepCommand;
-  // Relative to the project root, or absolute.
   cwd?: string;
-  // Present: the process reports `stelis success --data` matching this shape, and
-  // exiting without reporting fails the step. Absent: the exit code is the outcome.
   result?: Shape;
-  // Reopens the finished step for a human (`claude --resume` against the session
-  // id `command` assigned), in the step's own terminal and cwd. The resolved
-  // command is recorded with the step so it survives pruning and restarts.
   reopen?: StepCommand;
 }
 
@@ -105,7 +89,6 @@ export type Execute = <Shape extends z.ZodRawShape | undefined = undefined>(
   spec: ExecuteSpec<Shape>,
 ) => Promise<StepResult<Shape>>;
 
-// What a rejected `await execute(...)` throws; uncaught, it fails the instance.
 export class WorkflowStepFailure extends Error {
   readonly runId: string;
   readonly data: Record<string, unknown>;
@@ -124,7 +107,6 @@ function describeFailure(data: Record<string, unknown>): string {
   return "";
 }
 
-// Appends an event carrying the instance's lineage.
 export type WorkflowEmit = (pending: PendingEvent) => Promise<Envelope>;
 
 export interface WorkflowSend {
@@ -136,22 +118,16 @@ export interface WorkflowSend {
 }
 
 export interface FoldOptions {
-  // Defaults to every type.
   types?: readonly (EntryDef | string)[];
-  // Defaults to events only.
   kinds?: EventKind[];
 }
 
-// Folds the server's own log through a reducer, the one a UI's `useProjection`
-// folds with, so a handler decides on the state the UI shows.
 export type Fold = <State>(
   reducer: (state: State, event: Envelope) => State,
   initial: State,
   options?: FoldOptions,
 ) => Promise<State>;
 
-// A JSON object returned by a handler or workflow. Command outcomes retain it
-// in memory; workflows also record it in `stelis.WorkflowSucceeded`.
 export type WorkflowResult = Record<string, unknown>;
 
 export interface WorkflowContext extends HandlerContext {
@@ -161,9 +137,7 @@ export interface WorkflowContext extends HandlerContext {
 
 export interface WorkflowSpec<Trigger extends WorkflowTriggers> {
   name: string;
-  // One or more events, commands, or schedules that start an instance.
   trigger: Trigger;
-  // Defaults to one running instance and queued overlapping triggers.
   concurrency?: WorkflowConcurrency;
   handler: (
     event: Envelope<TriggerPayload<Trigger>>,
@@ -197,7 +171,6 @@ export function defineWorkflow<Trigger extends WorkflowTriggers>(
   };
 }
 
-// The origin stamped on everything a handler appends.
 export const HANDLER_ORIGIN_PREFIX = "handler:";
 
 export function handlerOrigin(trigger: string): string {
@@ -208,9 +181,7 @@ export interface HandlerContext {
   attachments?: AttachmentWriter;
   fold: Fold;
   emit: WorkflowEmit;
-  // Sends through the local router with the caller's lineage and shutdown signal.
   send: WorkflowSend;
-  // Aborts on shutdown or workflow replacement; handlers must await cleanup before returning.
   signal: AbortSignal;
 }
 
@@ -238,25 +209,21 @@ export function defineHandler<Trigger extends EntryDef>(spec: HandlerSpec<Trigge
   return { trigger: spec.trigger, handler: spec.handler as HandlerDef["handler"] };
 }
 
-// One step, as the router hands it to the process side.
 export interface StepRun {
   workflowId: string;
   workflow: string;
   command: StepCommand;
   cwd?: string;
-  // Built from `ExecuteSpec.result`.
   result?: z.ZodObject;
   reopen?: StepCommand;
   lineage: Lineage;
 }
 
 export interface StepRunOptions {
-  // Aborting kills the step's process; the run is failed either way.
   signal?: AbortSignal;
   onStarted?(runId: string): void;
 }
 
-// The seam to the process side, so router tests need no PTY.
 export interface StepExecutor {
   run(step: StepRun, options?: StepRunOptions): Promise<{ runId: string; outcome: RunOutcome }>;
 }

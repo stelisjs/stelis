@@ -1,6 +1,3 @@
-// Bots under a real `stelis start`, worked by shell sessions that speak through
-// the real CLI. Port and db come from the environment so the test can bind an
-// ephemeral port and its own Postgres.
 import { z } from "zod";
 import {
   command,
@@ -58,8 +55,6 @@ const rebaseFlow = defineWorkflow({
   },
 });
 
-// Answers each message in a fresh session, prefixed with how many messages the
-// chat holds so far, which is what `history()` gives it.
 const echo = defineBot({
   id: "echo",
   name: "echo",
@@ -70,8 +65,6 @@ const echo = defineBot({
   mcpTools: [rebaseFlow],
 });
 
-// Continues one shell across a chat: the first session announces itself, later
-// messages arrive through `reopen`, which names the first session.
 const resumer = defineBot({
   id: "resumer",
   name: "resumer",
@@ -83,8 +76,6 @@ const resumer = defineBot({
   },
 });
 
-// Stays up: answers, then waits for the next message and answers that too,
-// twice, before exiting.
 const waiter = defineBot({
   id: "waiter",
   name: "waiter",
@@ -93,7 +84,6 @@ const waiter = defineBot({
     `stelis say --chat ${chatId} "then $next"`,
 });
 
-// Runs a tool with the input it is told, then reports the tool's result.
 const runner = defineBot({
   id: "runner",
   name: "runner",
@@ -111,8 +101,6 @@ const sleeper = defineBot({
   mcpTools: [rebaseFlow, SaveBranch],
 });
 
-// Ignores SIGTERM, then answers with every message it was started for, so
-// messages arriving while it is being ended pile up for the next session.
 const stubborn = defineBot({
   id: "stubborn",
   name: "stubborn",
@@ -124,8 +112,6 @@ const stubborn = defineBot({
     )}; sleep 600`,
 });
 
-// Would stay up forever, like an interactive agent, but says it is done first,
-// the way an agent's end-of-turn hook does: chat and session from the environment.
 const finisher = defineBot({
   id: "finisher",
   name: "finisher",

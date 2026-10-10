@@ -2,7 +2,6 @@ import { z } from "zod";
 
 export const Language = z.enum(["en", "hr"]);
 export type Language = z.infer<typeof Language>;
-// English is the fallback for recipe content as well as the interface.
 export const Text = z.object({
   en: z.string().trim().min(1),
   hr: z.string().trim().min(1).optional(),

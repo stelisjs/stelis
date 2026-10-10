@@ -1,10 +1,6 @@
-// Mounting a component and waiting for it, without a testing library: React's
-// own `act` plus `createRoot` is all these tests need.
-
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-// React only batches and flushes effects inside `act` when this is set.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 export interface Mounted {
@@ -29,7 +25,6 @@ export async function mount(element: ReactNode): Promise<Mounted> {
   };
 }
 
-// A click React sees as one update rather than as a stray state change.
 export async function click(target: Element | null): Promise<void> {
   if (target === null) throw new Error("Nothing to click: no such element.");
   const options = { bubbles: true, composed: true, cancelable: true, button: 0, detail: 1 };
@@ -45,8 +40,6 @@ export async function click(target: Element | null): Promise<void> {
   });
 }
 
-// Types into a controlled input the way a user does: React tracks the DOM node's
-// value itself, so setting the property directly is a change it would not see.
 export async function type(target: Element | null, value: string): Promise<void> {
   if (target === null) throw new Error("Nothing to type into: no such element.");
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), "value")!.set!;
@@ -75,8 +68,6 @@ export async function press(
   });
 }
 
-// Submits a form as pressing enter in it would, without the navigation a real
-// submit button click would attempt.
 export async function submit(form: Element | null): Promise<void> {
   if (form === null) throw new Error("Nothing to submit: no such form.");
   await act(async () => {
@@ -84,8 +75,6 @@ export async function submit(form: Element | null): Promise<void> {
   });
 }
 
-// Lets a scheduled frame (the client's batched flush) run and React commit what
-// it produced.
 export async function settle(times = 2): Promise<void> {
   for (let i = 0; i < times; i++) {
     await act(async () => {

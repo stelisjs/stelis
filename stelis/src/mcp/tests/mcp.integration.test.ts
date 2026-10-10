@@ -16,7 +16,6 @@ const connectionString =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
 const pool = new Pool({ connectionString });
 
-// The `result` schema each step reports against, as `execute` would register it.
 const result = z.object({ sha: z.string().describe("Commit the work landed as") });
 const eventRegistry = buildEventRegistry(stelisEvents);
 

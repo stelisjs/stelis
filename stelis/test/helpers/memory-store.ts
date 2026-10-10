@@ -7,10 +7,6 @@ import type {
   StoredEventRow,
 } from "../../src/event-store/event-store.js";
 
-// Replays committed rows in memory so a real EventLog (and RunBoard) can be
-// exercised end to end without a database. Growing `committed` mid-iteration is
-// visible to an in-progress `read`, which lets tests deterministically interleave
-// a live append with an in-progress replay.
 export class MemoryStore implements EventLogStore {
   committed: StoredEventRow[] = [];
   next = 1;
@@ -56,6 +52,4 @@ export class MemoryStore implements EventLogStore {
   }
 }
 
-// Lets events fanned out by `append` drain into asynchronous consumers (a live
-// subscription, a board's live tail) before assertions.
 export const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));

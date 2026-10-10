@@ -12,19 +12,15 @@ import { sessionFromRun, type ChatSession } from "./run-session.js";
 
 export type ActivityStatus = "running" | "succeeded" | "failed" | "recorded" | "sent";
 
-/** One line of the activity feed: a run summarised from its lifecycle, or a single event or command. */
 export interface ActivityItem {
   id: string;
   kind: "run" | "event" | "command";
-  // The row's own entry: a run's start, or the event or command itself.
   entry: Envelope;
   status: ActivityStatus;
   failure: boolean;
   run?: RunState;
   session?: ChatSession;
   finishedAt?: Date;
-  // A run's events in log order, lifecycle included. Shared and appended to, so
-  // only the first `eventCount` belong to this version of the row.
   events?: readonly Envelope[];
   eventCount?: number;
 }
@@ -32,13 +28,11 @@ export interface ActivityItem {
 export type ActivityFilter = "all" | "runs" | "events" | "failures";
 
 export interface MonitoringSnapshot {
-  // Oldest first.
   items: readonly ActivityItem[];
   counts: Readonly<Record<ActivityFilter, number>>;
   running: number;
 }
 
-// Failures no run row stands for; a run's own failures show on its row.
 const FAILURE_EVENT_TYPES: ReadonlySet<string> = new Set(
   [RunCompletionRejected, CommandRejected, WorkflowFailed].map((def) => def.name),
 );
@@ -47,11 +41,6 @@ const HIDDEN_EVENT_TYPES: ReadonlySet<string> = new Set(
   [RunStarted, RunSucceeded, RunFailed].map((def) => def.name),
 );
 
-/**
- * Folds the log into the feed, one event at a time. Mutable because the feed is
- * appended to in batches; `snapshot` hands out a fresh array so React sees each
- * batch as a change, and a row that changes is replaced, never edited.
- */
 export interface MonitoringFold {
   fold(event: Envelope): void;
   snapshot(): MonitoringSnapshot;
@@ -59,8 +48,7 @@ export interface MonitoringFold {
 
 export function createMonitoring(): MonitoringFold {
   const items: ActivityItem[] = [];
-  // runId → the run's row in `items`, and its events.
-  const rows = new Map<string, { index: number; events: Envelope[] }>();
+  const rowsByRunId = new Map<string, { index: number; events: Envelope[] }>();
   const steps = new Map<string, number>();
   let runs = 0;
   let events = 0;
@@ -69,11 +57,11 @@ export function createMonitoring(): MonitoringFold {
 
   const fold = (event: Envelope) => {
     const runId = lifecycleRunId(event) ?? event.runId;
-    const row = runId === undefined ? undefined : rows.get(runId);
+    const row = runId === undefined ? undefined : rowsByRunId.get(runId);
     if (row === undefined && RunStarted.is(event)) {
       const run = foldRunState(undefined, event)!;
       const own = [event];
-      rows.set(run.runId, { index: items.length, events: own });
+      rowsByRunId.set(run.runId, { index: items.length, events: own });
       items.push({
         id: `run-${run.runId}`,
         kind: "run",
@@ -147,12 +135,10 @@ export function activityTitle(item: ActivityItem): string {
   return item.session?.bot ?? item.session?.workflow ?? item.run.runType;
 }
 
-/** The run a row is, or belongs to. */
 export function activityRunId(item: ActivityItem): string | undefined {
   return item.run?.runId ?? item.entry.runId;
 }
 
-/** Who wrote the entry, split from the origin's `kind:name` shape. Internal writers have no source. */
 export function activitySource(origin: string): { kind: string; name?: string } | undefined {
   if (origin === "" || origin === "server") return undefined;
   const colon = origin.indexOf(":");

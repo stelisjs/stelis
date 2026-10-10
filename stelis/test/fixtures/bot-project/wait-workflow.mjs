@@ -1,4 +1,3 @@
-// Scripted bots can collect their tool's outcome through the HTTP API.
 const workflowId = process.argv[2];
 const url = `${process.env.STELIS_URL}/api/workflows/${encodeURIComponent(workflowId)}/wait`;
 for (;;) {

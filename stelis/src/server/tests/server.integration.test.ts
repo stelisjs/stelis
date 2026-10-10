@@ -24,12 +24,9 @@ const pool = new Pool({ connectionString });
 const Counted = event("Counted", z.object({ n: z.number() }));
 const Started = event("Started", z.object({}));
 const Keyed = event("Keyed", z.object({ key: z.string() }));
-// The append registry the server sees: user events plus Stelis's own.
 const registry = buildEventRegistry({ ...stelisEvents, Counted, Started, Keyed });
 const Summarize = command("Summarize", z.object({ n: z.number() }));
-// Handled by a handler that folds `Counted` and refuses a count already announced.
 const Count = command("Count", z.object({ n: z.number() }));
-// Handled by a handler that never returns.
 const Stall = command("Stall", z.object({}));
 const commands = buildCommandRegistry({ Summarize, Count, Stall });
 
@@ -53,8 +50,6 @@ const staller = defineHandler({
     }),
 });
 
-// Stays running until the process stops it, so an instance shows up in
-// `GET /api/workflows` as "running" the way a pipeline's machine state did.
 const watched = defineWorkflow({
   name: "watched",
   trigger: Started,
@@ -64,8 +59,6 @@ const watched = defineWorkflow({
     }),
 });
 
-// Handles `Summarize` by announcing a count, so the chain from command to event
-// can be read back.
 const summarizer = defineWorkflow({
   name: "summarizer",
   trigger: Summarize,
@@ -141,8 +134,6 @@ interface Frame {
   event: Envelope;
 }
 
-// Parses the SSE byte stream into frames, skipping heartbeat comments. Driven by
-// `next()` rather than `for await` so a partial read leaves the stream open.
 async function* frames(res: Response): AsyncGenerator<Frame> {
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
@@ -189,8 +180,6 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-// The router routes off the live bus, so an instance appears a few ticks after
-// the append that triggered it.
 async function workflows(
   until: (list: WorkflowInstance[]) => boolean,
 ): Promise<WorkflowInstance[]> {
@@ -211,9 +200,6 @@ describe("GET /api/health", () => {
   });
 });
 
-// A UI is served on its own port, so it reaches the API cross-origin. Only a
-// loopback origin may: a page on the open web must not be able to read the log of
-// whatever stelis the developer happens to be running.
 describe("cross-origin access", () => {
   test("answers a UI's preflight and names its origin on the response", async () => {
     const origin = "http://localhost:1236";
@@ -250,10 +236,7 @@ describe("cross-origin access", () => {
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
   });
 
-  test("refuses a write from a foreign origin outright", async () => {
-    // A multipart upload is a simple request: no preflight to withhold, so the
-    // browser sends it. The page cannot read the answer either way. What has to
-    // be refused is the write.
+  test("refuses a write from a foreign origin even when it needs no preflight", async () => {
     const res = await fetch(`${base}/api/runs/t-1/success`, {
       method: "POST",
       headers: { origin: "https://evil.example", "content-type": "multipart/form-data" },
@@ -527,16 +510,13 @@ describe("POST /api/commands", () => {
         causationId: sent.id,
         correlationId: sent.correlationId,
       });
-    // The workflow records its end after the event, so wait for it before reading.
     await expect
       .poll(async () => (await history()).some((e) => e.type === "stelis.WorkflowSucceeded"))
       .toBe(true);
 
-    // Events-only reads leave the command out; asking for both puts it first.
     expect((await history()).some((e) => e.id === sent.id)).toBe(false);
     const both: Envelope[] = [];
     for await (const e of log.read({ kinds: ["event", "command"] })) both.push(e);
-    // The workflow records its own end after the event it emitted.
     expect(both.map((e) => e.type)).toEqual(["Summarize", "Counted", "stelis.WorkflowSucceeded"]);
   });
 
@@ -706,7 +686,6 @@ describe("GET /api/events", () => {
 
   test("?kinds= selects commands, and refuses anything else", async () => {
     await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
-    // The workflow emits a count and then records its end, so two events follow.
     await expect.poll(async () => (await history()).length).toBe(2);
 
     const only = await fetch(`${base}/api/events?kinds=command`);
@@ -806,7 +785,6 @@ describe("GET /api/events/last", () => {
 });
 
 describe("GET /api/runs/:id", () => {
-  // Board state is a fold over the live tail, which trails the append by a tick.
   async function folded(runId: string): Promise<void> {
     await vi.waitFor(() => {
       if (runBoard.get(runId) === undefined) throw new Error(`run "${runId}" not folded`);
@@ -911,8 +889,6 @@ describe("GET /api/runs", () => {
 });
 
 describe("GET /api/runs/:id/logs", () => {
-  // A server of its own, composed with a store: the one above has none, which is
-  // what the last case in each block here covers.
   let logged: StelisServer;
   let loggedBase: string;
   let runLogs: RunLogStore;
@@ -1015,7 +991,6 @@ describe("GET /api/runs/:id/logs", () => {
 describe("GET /api/events/stream", () => {
   test("carries commands only when ?kinds= asks for them", async () => {
     await log.append(Summarize.create({ n: 1 }), { origin: "cli" });
-    // A count, then the workflow's own recorded end.
     await expect.poll(async () => (await history()).length).toBe(2);
 
     const controller = new AbortController();
@@ -1043,8 +1018,6 @@ describe("GET /api/events/stream", () => {
     expect(replayed.map((f) => f.id)).toEqual([1, 2]);
     expect(replayed.map((f) => f.event.payload)).toEqual([{ n: 0 }, { n: 1 }]);
 
-    // Appended only after the replay has been consumed, so this one can only
-    // arrive over the live tail.
     await post({ type: "Counted", payload: { n: 2 } });
 
     const live = await take(iter, 1);
@@ -1073,8 +1046,6 @@ describe("GET /api/events/stream", () => {
     expect(replayed.map((f) => f.id)).toEqual([1, 2]);
   });
 
-  // A client folding the log shows a loading state until this arrives; the
-  // replay-to-live bridge is otherwise invisible.
   test("marks the switch from history to live", async () => {
     await log.append([Counted.create({ n: 0 }), Counted.create({ n: 1 })], { origin: "cli" });
 
@@ -1088,7 +1059,6 @@ describe("GET /api/events/stream", () => {
       written += decoder.decode(value, { stream: true });
     }
 
-    // After both history events, not before them.
     expect(written.indexOf('"n":1')).toBeLessThan(written.indexOf(`event: ${SSE_CAUGHT_UP}`));
   });
 
@@ -1105,22 +1075,16 @@ describe("SSE lifecycle", () => {
     const res = await openStream();
     const reader = res.body!.getReader();
     const decoder = new TextDecoder();
-    // The catch-up marker is written first; the heartbeat is what follows on a
-    // stream with nothing to send.
     let written = "";
     while (!written.includes("\n: ping")) {
       const { value, done } = await reader.read();
       if (done) throw new Error("the stream ended before a heartbeat");
       written += decoder.decode(value, { stream: true });
     }
-    // Not `startsWith`: a cold pool connection can be slower than the 20ms
-    // heartbeat this server is configured with, and which came first is not what
-    // this test is about.
     expect(written).toContain(`event: ${SSE_CAUGHT_UP}\ndata: {}\n\n`);
   });
 
   test("detaches the log subscriber when the client disconnects", async () => {
-    // The workflow router follows the live tail too, so it holds one already.
     const baseline = log.subscriberCount;
 
     const controller = new AbortController();
@@ -1163,7 +1127,6 @@ describe("GET /api/workflows", () => {
       workflowId: instance.workflowId,
     });
 
-    // A second trigger, so the wait below cannot race the emit.
     await post({ type: "Started", payload: {} });
     const list = await workflows((seen) => seen.length > 1);
 

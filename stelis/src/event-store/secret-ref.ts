@@ -8,7 +8,6 @@ export interface SecretRef {
 
 export interface Secret {
   get(options: { version?: number }): Promise<string>;
-  // May return a version already stored for the same value.
   set?(value: string): Promise<{ version?: number } | void>;
 }
 
@@ -53,7 +52,6 @@ export function namesStoredSecret(schema: z.ZodType, payload: unknown): boolean 
   return storedSecrets(schema, payload).length > 0;
 }
 
-// The keys whose secret fields refuse every value, for want of a manager entry.
 export function unmanagedSecrets(schemas: Iterable<z.ZodType>, secrets: SecretManager): string[] {
   const keys = new Set<string>();
   for (const schema of schemas) {
@@ -62,7 +60,6 @@ export function unmanagedSecrets(schemas: Iterable<z.ZodType>, secrets: SecretMa
   return [...keys];
 }
 
-// A reference is validated by the value it resolves to, and stays a reference.
 export async function parseWithSecrets(
   schema: z.ZodType,
   payload: unknown,
@@ -95,7 +92,6 @@ export async function parseWithSecrets(
   return { success: true, data };
 }
 
-// One `set` at a time, so setters that share a store never race.
 export async function storeSecrets(
   schema: z.ZodType,
   payload: unknown,
@@ -117,7 +113,6 @@ export async function storeSecrets(
   return stored;
 }
 
-// Synchronous when the payload names no stored secret.
 export function resolveSecrets(
   schema: z.ZodType,
   payload: unknown,
@@ -135,7 +130,6 @@ export function resolveSecrets(
   });
 }
 
-// Fetches only the references `state` still holds, each checked by its field's schema.
 export async function resolveHeldSecrets<T>(
   state: T,
   refs: ReadonlyMap<object, z.ZodType>,
@@ -162,7 +156,6 @@ export async function resolveHeldSecrets<T>(
   return substitute(state, (node) => values.get(node), new Set()) as T;
 }
 
-// Rebuilds arrays, plain objects and maps only where `replace` changes something below them.
 function substitute(
   value: unknown,
   replace: (node: object) => unknown,
@@ -197,7 +190,6 @@ function substitute(
   }
 }
 
-// The stored rest of the payload passed its schema when appended, so only the value is checked.
 async function readField(
   secrets: SecretManager,
   ref: unknown,

@@ -4,6 +4,8 @@ import { CronTriggered } from "../stelisEvents.js";
 import { workflowTriggers, type WorkflowDef } from "./workflow.js";
 import { reason } from "../client/http.js";
 
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
+
 interface ScheduledWorkflow {
   name: string;
   expression: string;
@@ -65,7 +67,6 @@ export class WorkflowScheduler {
 
   #arm(entry: ScheduledWorkflow, signal: AbortSignal): void {
     if (signal.aborted || entry.nextAt === undefined) return;
-    // Node clamps delays larger than a signed 32-bit integer to one millisecond.
     entry.timer = setTimeout(
       () => {
         if (signal.aborted || entry.nextAt === undefined) return;
@@ -99,7 +100,7 @@ export class WorkflowScheduler {
           });
         this.#pending.add(pending);
       },
-      Math.min(Math.max(0, entry.nextAt - Date.now()), 2 ** 31 - 1),
+      Math.min(Math.max(0, entry.nextAt - Date.now()), MAX_TIMER_DELAY_MS),
     );
     entry.timer.unref?.();
   }

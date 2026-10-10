@@ -45,7 +45,6 @@ const typeMessage = (container: ParentNode, value: string) =>
   type(container.querySelector("textarea"), value);
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
-// Opening the chat loads the plugin list; these are the requests the conversation itself made.
 const chatCalls = (fetch: ReturnType<typeof vi.fn>) =>
   fetch.mock.calls.filter(([url]) => !String(url).endsWith("/api/plugins"));
 
@@ -293,7 +292,6 @@ test("shows an empty bot list without a composer", async () => {
 test.each([false, true])(
   "scrolls to the latest message when opening bots (initially open: %s)",
   async (initiallyOpen) => {
-    // Happy DOM has no layout, so give the conversation a scrollable height.
     const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1200);
     try {
       const container = await render({

@@ -1,7 +1,3 @@
-// `stelisjs/testing`: envelopes for a test to fold. A projection is a pure
-// function of the log, so testing one is a matter of handing it events; these are
-// the fields the server would have stamped, which a projection rarely reads.
-
 import type { Pending } from "../event-store/command.js";
 import { DEFAULT_STREAM, type Envelope } from "../event-store/event.js";
 

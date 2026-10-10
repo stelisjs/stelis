@@ -98,11 +98,14 @@ describe("the MCP HTTP endpoint", () => {
       expect(rejected.content).toEqual([
         expect.objectContaining({ text: expect.stringContaining("not_a_session") }),
       ]);
-      // Old IDs in resumed conversation history cannot redirect the current call.
-      const staleIds = { chatId: "old-chat", runId: "old-run" };
+      const idsFromResumedHistory = { chatId: "old-chat", runId: "old-run" };
       expect(
-        (await reopened.callTool({ name: "stelis_say", arguments: { ...staleIds, wait: true } }))
-          .isError,
+        (
+          await reopened.callTool({
+            name: "stelis_say",
+            arguments: { ...idsFromResumedHistory, wait: true },
+          })
+        ).isError,
       ).not.toBe(true);
       expect(wait).toHaveBeenLastCalledWith("chat", expect.objectContaining({ runId: "run-2" }));
       expect(

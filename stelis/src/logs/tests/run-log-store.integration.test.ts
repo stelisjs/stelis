@@ -7,7 +7,6 @@ const connectionString =
 
 const pool = new Pool({ connectionString });
 
-// Each test runs against its own Postgres schema so tables never collide.
 let schema: string;
 let store: RunLogStore;
 let counter = 0;
@@ -85,12 +84,10 @@ describe("index", () => {
     await store.append("t-2", ["two"]);
     await store.append("t-1", ["one again"]);
 
-    // t-1 wrote last, so it is first, and it is one row rather than two.
     expect(ids(await store.index())).toEqual(["t-1", "t-2"]);
   });
 
-  test("sizes a log by the bytes stored", async () => {
-    // Two bytes in UTF-8, so a length in characters would undercount it.
+  test("sizes a log by the bytes stored, not the characters", async () => {
     await store.append("t-1", ["ab", "é"]);
     const [summary] = await store.index();
     expect(summary).toMatchObject({ runId: "t-1", bytes: 4 });
@@ -107,9 +104,7 @@ describe("index", () => {
     expect(await store.index("nothing-like-it")).toEqual([]);
   });
 
-  // A run id can hold either character, and a filter is a substring, not a
-  // pattern the reader is writing.
-  test("treats % and _ in a filter as characters", async () => {
+  test("treats % and _ in a filter as literal characters, not wildcards", async () => {
     await store.append("100%-done", ["one"]);
     await store.append("anything-at-all", ["two"]);
 

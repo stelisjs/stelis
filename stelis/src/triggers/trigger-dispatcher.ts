@@ -1,6 +1,3 @@
-// Fires saved triggers on live entries: match `on`, render `dispatch`, append the
-// command under the trigger's origin. History never fires a trigger.
-
 import { z } from "zod";
 import { reason } from "../client/http.js";
 import type { Envelope, EventKind } from "../event-store/event.js";
@@ -14,19 +11,13 @@ export function triggerOrigin(id: string): string {
   return `${TRIGGER_ORIGIN_PREFIX}${id}`;
 }
 
-// How many trigger dispatches one causation chain may hold before an entry on
-// it fires no trigger: a trigger that messages the bot whose replies it reacts
-// to would otherwise run forever.
 export const TRIGGER_HOP_LIMIT = 10;
 
-// How many live entries keep their hop count. A chain only grows while live, so
-// an entry that has aged out counting as zero is the same as a fresh start.
 const HOPS_KEPT = 10_000;
 
 export interface TriggerDispatcherOptions {
   log: EventLog;
   triggers: { list(): readonly SavedTrigger[] };
-  // Whether a bot `stelis.SendChatMessage` names can take the message now.
   bots?: { get(id: string): unknown };
   warn?(message: string): void;
   hopsKept?: number;
@@ -74,7 +65,6 @@ export class TriggerDispatcher {
     this.#unsubscribe = undefined;
   }
 
-  // Every live entry is counted before any matching, since any entry can sit in a chain.
   #count(entry: Envelope): number {
     const inherited =
       entry.causationId === undefined ? 0 : (this.#hops.get(entry.causationId) ?? 0);
@@ -164,8 +154,6 @@ const holdsPlaceholder = (value: unknown): boolean =>
       ? value.some(holdsPlaceholder)
       : value !== null && typeof value === "object" && Object.values(value).some(holdsPlaceholder);
 
-// The top-level fields a command's schema declares as strings, where a
-// whole-value placeholder renders as text rather than passing the raw value on.
 const stringFields = new WeakMap<z.ZodType, ReadonlySet<string>>();
 
 function stringFieldsOf(schema: z.ZodType | undefined): ReadonlySet<string> {
@@ -184,11 +172,6 @@ function stringFieldsOf(schema: z.ZodType | undefined): ReadonlySet<string> {
   return fields;
 }
 
-/**
- * What a dispatch payload gets wrong before any entry fires: a required field
- * of the command it never sets, or a value with no placeholder in it that the
- * command's schema refuses. Placeholders are only known once an entry arrives.
- */
 export function checkDispatchPayload(
   payload: Record<string, unknown>,
   schema: z.ZodType,
@@ -207,7 +190,6 @@ export function checkDispatchPayload(
   return `sets "${issue.path.join(".")}" to a value the command refuses: ${issue.message}`;
 }
 
-// A field or item whose whole-value placeholder resolves to nothing is left out.
 const OMITTED = Symbol("omitted");
 
 /**

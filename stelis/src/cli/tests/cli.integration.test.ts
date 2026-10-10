@@ -1,7 +1,3 @@
-// `stelis start` end to end: the built binary, a fixture project, a real
-// Postgres. Everything here goes through a spawned process, because the boot
-// sequence, the printout and the signal handling are the thing under test.
-
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
@@ -25,8 +21,6 @@ const { name: testDb, url: testUrl } = testDatabase("cli_start_test");
 
 let pool!: Pool;
 
-// The environment a spawned `stelis start` boots against: this suite's database,
-// and an ephemeral port.
 const serverEnv = (env: Record<string, string> = {}) => ({
   DATABASE_URL: testUrl,
   STELIS_PORT: "0",
@@ -53,15 +47,12 @@ afterEach(async () => {
 
 afterAll(async () => {
   await pool.end();
-  // `force` because Postgres refuses to drop a database anything is still
-  // connected to, and a killed `stelis start` may not have closed its pool yet.
   await withAdmin(`drop database if exists "${testDb}" with (force)`);
 });
 
 const startCli = (env: Record<string, string> = {}): Promise<StartedCli> =>
   startServer(serverEnv(env));
 
-// Which of the tables a start creates are there.
 const tables = async (): Promise<string[]> =>
   (
     await pool.query<{ table_name: string }>(
@@ -89,7 +80,6 @@ describe("integration: stelis start", () => {
     expect(await tables()).toEqual([]);
 
     const cli = await startCli();
-    // The log, and the table a run's output is recorded in beside it.
     expect(await tables()).toEqual(["events", "run_logs"]);
 
     const response = await fetch(`http://localhost:${cli.port}/api/health`);
@@ -118,10 +108,6 @@ describe("integration: stelis start", () => {
     }
   });
 
-  // The append registry is assembled at boot and nowhere else, and a system
-  // event missing from it surfaces only when one is appended. A step's start
-  // and completion write three of them, and the fixture deliberately keys a
-  // project event the way `stelisEvents` keys `stelis.RunSucceeded`.
   test("registers Stelis's own events alongside the project's", async () => {
     const cli = await startCli();
     const runId = await startRebase(cli.port);
@@ -146,8 +132,6 @@ describe("integration: stelis start", () => {
     await stopCli(first);
 
     const second = await startCli();
-    // The fold, not the table, is what survived: a second `ensureSchema` on an
-    // existing table would have dropped the events if it were not idempotent.
     const { rows } = await pool.query<{ type: string }>(
       `select type from "public"."events" where type != 'stelis.Started' order by global_position`,
     );
@@ -167,7 +151,6 @@ describe("integration: stelis start", () => {
     expect(await stopCli(cli, "SIGTERM")).toBe(0);
   });
 
-  // `stelis logs` reads through the API, so it needs a start to talk to.
   describe("stelis logs", () => {
     const RECORDED = ["\x1b[2m$ claude\x1b[0m\r\n", "rebased and pushed\r\n"];
 
@@ -219,16 +202,14 @@ describe("integration: stelis start", () => {
   });
 
   test("without Postgres it prints the docker-compose hint and exits non-zero", async () => {
-    // Port 1 is privileged and unbound: the connection is refused rather than
-    // hanging, which is exactly the "Postgres is not running" case.
+    const refusedPostgresUrl = "postgres://stelis:stelis@127.0.0.1:1/stelis";
     const cli = spawnCli(["start"], {
-      env: serverEnv({ DATABASE_URL: "postgres://stelis:stelis@127.0.0.1:1/stelis" }),
+      env: serverEnv({ DATABASE_URL: refusedPostgresUrl }),
     });
     const code = await cli.exited;
 
     expect(code).not.toBe(0);
     expect(cli.output()).toContain("docker compose up -d");
-    // The password must not travel into a terminal along with it.
     expect(cli.output()).not.toContain("stelis:stelis@");
   });
 });

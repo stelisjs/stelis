@@ -12,7 +12,6 @@ const connectionString =
 
 const pool = new Pool({ connectionString });
 
-// Each test runs against its own Postgres schema so tables never collide.
 let schema: string;
 let store: EventStore;
 let counter = 0;
@@ -164,7 +163,6 @@ describe("append", () => {
     expect(rows.map((r) => r.payload)).toEqual([{ n: 0 }, { n: 1 }, { n: 2 }]);
     expect(rows.map((r) => r.metadata)).toEqual([{ seq: 0 }, { seq: 1 }, { seq: 2 }]);
     expect(rows.every((r) => r.streamId === "$all")).toBe(true);
-    // Returned positions match the positions read back for the same rows.
     expect(rows.map((r) => r.globalPosition)).toEqual(positions);
   });
 
@@ -183,7 +181,6 @@ describe("append", () => {
   test("a failing row rolls back the whole batch", async () => {
     await store.append({ events: [newRow("first", 0)] });
 
-    // Force a constraint violation mid-batch: NOT NULL on type.
     const bad = [
       newRow("ok", 1),
       { type: null as unknown as string, payload: {}, metadata: {} },
@@ -298,11 +295,9 @@ describe("stream versioning", () => {
   });
 
   test('a numeric expectedVersion targeting "$all" is rejected', async () => {
-    // No streamId defaults to the unversioned "$all" stream.
     await expect(
       store.append({ expectedVersion: 0, events: [newRow("a", 0)] }),
     ).rejects.toBeInstanceOf(TypeError);
-    // Explicitly naming "$all" is the same stream, so it's rejected too.
     await expect(
       store.append({
         streamId: "$all",
@@ -310,7 +305,6 @@ describe("stream versioning", () => {
         events: [newRow("b", 1)],
       }),
     ).rejects.toBeInstanceOf(TypeError);
-    // Neither attempt wrote anything.
     expect(await drain(store.read())).toEqual([]);
   });
 
@@ -398,7 +392,6 @@ describe("read", () => {
     expect(read.map((r) => (r.payload as { n: number }).n)).toEqual(
       Array.from({ length: total }, (_, n) => n),
     );
-    // Positions strictly increasing.
     for (let i = 1; i < read.length; i++) {
       expect(read[i]!.globalPosition).toBeGreaterThan(read[i - 1]!.globalPosition);
     }
@@ -422,7 +415,6 @@ describe("readLast", () => {
     await store.append({ events: [newRow("keep", 1), newRow("keep", 2)] });
     const [latest] = await store.append({ streamId: "another", events: [newRow("keep", 3)] });
     await store.append({ events: [newRow("other", 4), { ...newRow("keep", 5), kind: "command" }] });
-    // Timestamp order must not affect which event is last.
     await pool.query(
       `update "${schema}".events set created_at = '2000-01-01' where global_position = $1`,
       [latest!.position],

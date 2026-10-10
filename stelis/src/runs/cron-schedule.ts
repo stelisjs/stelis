@@ -1,13 +1,3 @@
-// A five-field cron expression, minute and hour and day of month and month and
-// day of week, parsed once, then asked one question: the next local minute it
-// matches.
-//
-// The dialect is the classic one: numbers, `*`, ranges (`1-5`), steps (`*/15`,
-// `10-40/5`) and lists (`0,30`), with day-of-week 0–7 where both 0 and 7 are
-// Sunday. Names (`mon`, `jan`) are not accepted. As in classic cron, when both
-// day fields are restricted a day matches either of them; otherwise it must
-// match both.
-
 export class CronParseError extends Error {
   constructor(message: string) {
     super(message);
@@ -31,15 +21,12 @@ const FIELDS: readonly FieldSpec[] = [
 
 const FIVE_FIELDS = "minute hour day-of-month month day-of-week";
 
-// How far `next` scans before declaring the expression unmatchable. Anything
-// that matches at all matches within this window, a leap-day schedule
-// included.
 const SCAN_LIMIT_DAYS = 366 * 5;
+
+const SUNDAY = 0;
 
 interface Field {
   values: ReadonlySet<number>;
-  // Whether the field is anything but a bare `*`. What the two day fields'
-  // either-or rule turns on.
   restricted: boolean;
 }
 
@@ -81,7 +68,6 @@ export class CronSchedule {
     this.#dayOfWeek = dayOfWeek;
   }
 
-  // The first matching minute strictly after `after`, in local time.
   next(after: Date): Date {
     const start = new Date(after.getTime());
     start.setSeconds(0, 0);
@@ -100,10 +86,9 @@ export class CronSchedule {
               minute,
             );
             if (candidate < start) continue;
-            // A DST gap normalises a nonexistent local time into the next
-            // hour; that shifted instant is not what the expression names, so
-            // it is skipped like the rest of the gap.
-            if (candidate.getHours() !== hour || candidate.getMinutes() !== minute) continue;
+            const shiftedByDstGap =
+              candidate.getHours() !== hour || candidate.getMinutes() !== minute;
+            if (shiftedByDstGap) continue;
             return candidate;
           }
         }
@@ -152,13 +137,11 @@ function parseField(text: string, spec: FieldSpec, expression: string): Field {
       if (low > high) fail(`the range "${rangeText}" runs backwards`);
     } else {
       low = parseNumber(rangeText!, spec, fail);
-      // As in classic cron, `n/step` means "from n to the top of the field".
       high = stepText === undefined ? low : spec.max;
     }
 
     for (let value = low; value <= high; value += step) {
-      // Both 0 and 7 are Sunday.
-      values.add(spec.name === "day-of-week" && value === 7 ? 0 : value);
+      values.add(spec.name === "day-of-week" && value === 7 ? SUNDAY : value);
     }
   }
 

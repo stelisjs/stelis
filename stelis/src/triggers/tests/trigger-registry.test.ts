@@ -121,7 +121,6 @@ test("a save that adds, changes and removes is one append that bumps the version
     TriggerChanged.name,
     TriggerAdded.name,
   ]);
-  // One append: the batch shares a correlation and chains its causation.
   expect(new Set(batch.map((entry) => entry.correlationId)).size).toBe(1);
   expect(batch[1]!.causationId).toBe(batch[0]!.id);
   expect(result.version).toBe(6);

@@ -1,4 +1,3 @@
-// A project still declaring the removed `sessionConfig` key.
 import { event } from "stelisjs";
 import { z } from "zod";
 

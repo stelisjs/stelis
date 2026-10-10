@@ -1,7 +1,3 @@
-// The live tail of the log, newest first, and what one event turns into when it
-// is opened: the envelope as stored, and its lineage, the causation chain that
-// led to it and everything else in its correlation.
-
 import { useMemo, useState } from "react";
 import {
   getCoreRowModel,
@@ -15,10 +11,8 @@ import type { Envelope } from "stelisjs/react";
 import { lineageOf, type DashboardState } from "./fold.ts";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
-// Enough of a payload to tell two events of the same type apart in a row.
 const PREVIEW_LIMIT = 90;
 
-// Newest first: the log is read as a tail.
 const NEWEST_FIRST: SortingState = [{ id: "position", desc: true }];
 
 const COLUMNS: ColumnDef<Envelope>[] = [
@@ -41,15 +35,11 @@ const COLUMNS: ColumnDef<Envelope>[] = [
 
 export interface EventLogProps {
   state: DashboardState;
-  // A substring matched against the fields a reader would search by. Lifted so
-  // a run row's events count can link into this view.
   filter: string;
   onFilter(filter: string): void;
 }
 
 export function EventLog({ state, filter, onFilter }: EventLogProps) {
-  // Filtered before the table sees it: the match runs over the whole envelope,
-  // payload included, rather than over the columns on show.
   const matching = useMemo(
     () => state.events.filter((event) => matches(event, filter)),
     [state.events, filter],
@@ -86,8 +76,6 @@ export function EventLog({ state, filter, onFilter }: EventLogProps) {
   );
 }
 
-// The lineage walk reads the whole log twice, so it runs for the one row that is
-// open and only when that log has grown.
 function Details({ event, state }: { event: Envelope; state: DashboardState }) {
   const lineage = useMemo(() => lineageOf(state, event), [state.events, event]);
   return (

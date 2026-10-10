@@ -1,4 +1,3 @@
-// Public API barrel for `stelis`.
 export {
   event,
   buildEventRegistry,
@@ -63,8 +62,6 @@ export type {
 } from "./config/plugin-options.js";
 export { defineRunType, RESERVED_RUN_PREFIX } from "./runs/run.js";
 export type { RunDef, RunSpec } from "./runs/run.js";
-// The system events and run types, plus the `stelisEvents`/`stelisRuns`
-// aggregates that register them.
 export * from "./stelisEvents.js";
 export * from "./stelisRuns.js";
 export { foldRun, RunBoard } from "./runs/run-board.js";
@@ -197,8 +194,6 @@ export type { CronTrigger } from "./runs/cron.js";
 export { parseCron, CronSchedule, CronParseError } from "./runs/cron-schedule.js";
 export { combineTerminals } from "./server/terminal-mux.js";
 export type { SessionHealth, SessionStatus, ReopenRefusal } from "./runs/terminal.js";
-// Where a run's output is kept once the process that hosted it is gone: the
-// table, and the buffer that writes into it.
 export { RunLogStore } from "./logs/run-log-store.js";
 export type {
   RunLogStoreOptions,

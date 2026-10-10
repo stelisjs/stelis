@@ -1,6 +1,3 @@
-// `stelis events`: the Log through the CLI, the recent past by default or the
-// history a set of filters selects.
-
 import type { Envelope } from "../event-store/event.js";
 import { parseFlags } from "./args.js";
 import { formatRows, inputSummary } from "./run-format.js";
@@ -14,11 +11,8 @@ export interface EventsOptions {
   server?: string;
 }
 
-// How far back `stelis events` reaches when nobody says: enough to see what
-// happened lately without burying the terminal.
 const DEFAULT_LAST = 20;
 
-// An Envelope as `/api/events` serves it: JSON, so the timestamp is a string.
 type WireEnvelope = Omit<Envelope, "timestamp"> & { timestamp: string };
 
 export async function events(
@@ -34,8 +28,6 @@ export async function events(
   }
 
   const from = parseCount(options.from, "--from", 0);
-  // `--from` reads forward from a cursor, so the default cap would cut off
-  // exactly what was asked for.
   const last =
     options.last === undefined
       ? from === undefined
@@ -62,12 +54,12 @@ export interface EventsQuery {
   fields: ReadonlyMap<string, string>;
 }
 
-// Parameters `GET /api/events` reads as its own, so a payload field of these
-// names cannot travel as a filter beside them.
-const QUERY_PARAMETERS = ["from", "types", "limit"];
+const RESERVED_QUERY_PARAMETERS = ["from", "types", "limit"];
 
 export function eventsQueryString(query: EventsQuery): string {
-  const collision = [...query.fields.keys()].find((field) => QUERY_PARAMETERS.includes(field));
+  const collision = [...query.fields.keys()].find((field) =>
+    RESERVED_QUERY_PARAMETERS.includes(field),
+  );
   if (collision !== undefined) {
     throw new CliError(
       `\`stelis events\` cannot filter on a payload field named "${collision}". ` +

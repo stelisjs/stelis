@@ -1,6 +1,3 @@
-// Loading a project's `config.ts`: what a project declares to Stelis, and the
-// validation and defaulting that turns it into the registries the runtime uses.
-
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -46,42 +43,27 @@ import {
   type TriggerTemplate,
 } from "../stelisEvents.js";
 
-// The port `stelis start` serves the API on when a project omits `port`.
 export const DEFAULT_PORT = 1234;
 
-// The contract a project's config default-exports. Only `events` and `db` are
-// required; `loadConfig` defaults the rest.
 export interface StelisConfig {
   plugins?: StelisPlugin[];
-  // Defaults to `DEFAULT_PORT`.
   port?: number;
   db: string;
   uploads?: UploadOptions;
   seedData?: readonly (PendingEvent & { streamId?: string })[];
   events: Record<string, EventDef>;
-  // Each command is handled by exactly one handler or workflow.
   commands?: Record<string, CommandDef>;
   workflows?: WorkflowDef[];
   handlers?: HandlerDef[];
-  // The bots `stelis start` hosts: each with state, a prompt, CLI commands for its
-  // session, and the commands and workflows it may use.
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
-  // Presets the chat's Triggers page offers when adding a trigger.
   triggerTemplates?: TriggerTemplate[];
-  // Named command and workflow tools added to the main MCP endpoint.
   mcp?: StelisMcpConfig;
-  // The UIs `stelis start` serves, each on its own port. The dashboard is one of
-  // these and nothing more: `{ port: 1235, entrypoint: "stelisjs/dashboard" }`.
   ui?: UiEntry[];
-  // `false` makes `POST /api/events` refuse a browser, so a UI writes through
-  // `send` alone. Defaults to `true`.
   emitFromUi?: boolean;
-  // Stores and resolves the values of `secret(key)` fields, by key.
   secretManager?: SecretManager;
 }
 
-// An `StelisConfig` with every default filled in.
 export type ResolvedStelisConfig = Omit<
   Required<StelisConfig>,
   "dynamicBotTemplates" | "uploads"
@@ -92,11 +74,6 @@ export type ResolvedStelisConfig = Omit<
 
 const PORT_RANGE_ERROR = '"port" must be a whole number between 0 and 65535.';
 
-// Validates shape and applies defaults. Definitions stay opaque (`z.custom`);
-// events are further validated by `buildEventRegistry`.
-// Bounded so an out-of-range port is a config error the loader explains, rather
-// than a raw `ERR_SOCKET_BAD_PORT` out of the listen call. 0 is allowed and means
-// "any free port".
 const portNumber = z
   .number()
   .int()
@@ -137,8 +114,6 @@ const configSchema = z.object({
   mcp: z
     .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
     .default({ tools: [] }),
-  // Entrypoints are resolved when they are served, not here: an entry that points
-  // nowhere costs that UI its port, not the boot.
   ui: z
     .array(
       z.object({
@@ -203,9 +178,6 @@ export class ConfigError extends Error {
   }
 }
 
-// Imports and validates the config in `dir` (`config.ts`, preferred, or
-// `config.js`). The ESM cache pins the first import per path, so repeated calls
-// for the same `dir` return the already-resolved config.
 export async function loadConfig(dir: string): Promise<LoadedConfig> {
   const configPath = resolveConfigPath(dir);
 
@@ -363,8 +335,6 @@ function validateBots(
   }
 }
 
-// A command is a request to one handler, so a second one is refused, and a
-// command nothing handles would be recorded and then ignored.
 export function assertOneHandlerPerCommand(
   declared: Pick<ResolvedStelisConfig, "workflows" | "handlers">,
   commands: CommandRegistry,
@@ -401,34 +371,23 @@ export function assertOneHandlerPerCommand(
   }
 }
 
-// This copy of the library, from `<package>/stelis/dist/config/config.js`. The
-// package root, so it compares against what `projectStelisRoot` resolves.
-const STELIS_ROOT = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
+const RUNNING_STELIS_ROOT = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 
-/**
- * Refuses to run a project's own code under a copy of Stelis other than the one
- * the project imports. Both copies work alone; mixed, the project's definitions
- * come from one copy's modules and the runtime that reads them from the other's,
- * so any module state the two should share is split. Called by the commands that load project modules into this process; a
- * command that only reads the config's port does not care whose copy wrote it.
- */
 export function assertSingleStelisCopy(dir: string): void {
   const project = projectStelisRoot(dir);
-  if (project === undefined || project === realpathSync(STELIS_ROOT)) return;
+  if (project === undefined || project === realpathSync(RUNNING_STELIS_ROOT)) return;
 
   throw new ConfigError(
     `This project imports its own copy of stelis, and the \`stelis\` running here ` +
       `is a different one:\n` +
       `  the project's:  ${project}\n` +
-      `  this command's: ${STELIS_ROOT}\n` +
+      `  this command's: ${RUNNING_STELIS_ROOT}\n` +
       `A project's workflows and the runtime that starts them have to be the ` +
       `same copy. Run the project's own CLI, \`pnpm stelis\` or \`npx stelisjs\`, or drop ` +
       `the dependency and use a global install alone.`,
   );
 }
 
-// The copy a bare `stelisjs` import resolves to from `dir`, found the way Node
-// finds it: the nearest `node_modules/stelisjs` at or above it.
 function projectStelisRoot(dir: string): string | undefined {
   let at = resolve(dir);
   for (;;) {
@@ -452,15 +411,8 @@ function resolveConfigPath(dir: string): string {
   throw new ConfigError(`No config.ts or config.js found in "${dir}".`);
 }
 
-// The Node-version hint is earned only by the two error codes that actually mean
-// type stripping failed. A plain `SyntaxError` does not: Node also raises one for a
-// missing export anywhere in the config's import graph, and blaming type stripping
-// for that hides the module and name that are really wrong. The underlying message
-// rides along either way.
 const TYPE_STRIPPING_CODES = new Set([
-  // Node < 24, which will not load a `.ts` file at all.
   "ERR_UNKNOWN_FILE_EXTENSION",
-  // Syntax that needs a transform rather than erasure, e.g. an enum.
   "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
 ]);
 

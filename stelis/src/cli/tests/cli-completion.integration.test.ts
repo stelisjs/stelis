@@ -1,6 +1,3 @@
-// Script completion through `stelis success` and `stelis fail` as spawned
-// processes against a live server, including validation and exit codes.
-
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -19,7 +16,6 @@ import {
 const { name: testDb, url: testUrl } = testDatabase("cli_completion_test");
 
 let pool!: Pool;
-// A directory in no git repository: nothing here is about git inference.
 let neutralDir!: string;
 let server: StartedCli | undefined;
 
@@ -36,8 +32,6 @@ async function startWithServer(): Promise<StartedCli> {
   return server;
 }
 
-// The fixture project's `rebase` step, running, whose `result` schema requires a
-// `sha`.
 async function rebaseStep(): Promise<string> {
   return await startRebase(server!.port);
 }
@@ -78,7 +72,6 @@ describe("integration: stelis success / stelis fail", () => {
 
     const rejected = await stelis(["success", "--run", runId]);
     expect(rejected.code).not.toBe(0);
-    // The field the script has to add, named as the schema names it.
     expect(rejected.output).toContain("sha");
 
     const succeeded = await stelis(["success", "--run", runId, "--data", `{"sha": "abc123"}`]);
@@ -87,7 +80,6 @@ describe("integration: stelis success / stelis fail", () => {
 
     const types = await eventTypes();
     expect(types).toContain("stelis.RunCompletionRejected");
-    // The completion and the outcome it produced, in that order.
     const at = types.indexOf("stelis.RunSucceeded");
     expect(types.slice(at, at + 2)).toEqual([
       "stelis.RunSucceeded",
@@ -124,8 +116,13 @@ describe("integration: stelis success / stelis fail", () => {
     const at = types.indexOf("stelis.RunFailed");
     expect(types.slice(at, at + 2)).toEqual(["stelis.RunFailed", "stelis.WorkflowStepFailed"]);
 
-    // No double completion, whichever way the second one is spelled.
-    const again = await stelis(["success", "--run", runId, "--data", `{"sha": "abc123"}`]);
-    expect(again.code).not.toBe(0);
+    const doubleCompletion = await stelis([
+      "success",
+      "--run",
+      runId,
+      "--data",
+      `{"sha": "abc123"}`,
+    ]);
+    expect(doubleCompletion.code).not.toBe(0);
   });
 });

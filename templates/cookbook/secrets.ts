@@ -12,7 +12,6 @@ async function readAll(): Promise<Record<string, string[]>> {
   }
 }
 
-// The latest version when `version` is omitted.
 export async function readSecret(name: string, version?: number): Promise<string> {
   const versions = (await readAll())[name] ?? [];
   const value = versions[(version ?? versions.length) - 1];
@@ -20,7 +19,6 @@ export async function readSecret(name: string, version?: number): Promise<string
   return value;
 }
 
-// Returns the version already holding `value`, or appends one.
 export async function writeSecret(name: string, value: string): Promise<number> {
   const all = await readAll();
   const existing = (all[name] ?? []).indexOf(value);

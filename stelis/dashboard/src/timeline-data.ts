@@ -21,7 +21,6 @@ export interface TimelineEntry {
   events: Envelope[];
 }
 
-// Output has no severity. Only recorded failure facts flag a row.
 export const FAILURE_EVENTS = new Set([
   "stelis.RunFailed",
   "stelis.RunCompletionRejected",
@@ -36,7 +35,6 @@ const LIFECYCLE = new Set([
 ]);
 
 export function eventRunId(event: Envelope): string | undefined {
-  // A run can be started under another run's lineage. Its payload identifies the new run.
   const payload = event.payload as { runId?: unknown } | null;
   if (LIFECYCLE.has(event.type) && typeof payload?.runId === "string") {
     return payload.runId;
@@ -44,8 +42,6 @@ export function eventRunId(event: Envelope): string | undefined {
   return event.runId;
 }
 
-// Every event and command has exactly one timeline row. Runs summarize their
-// work, while references to their events link to those rows.
 export function timelineEntries(state: DashboardState): TimelineEntry[] {
   const rows: TimelineEntry[] = [];
   const byId = new Map(state.events.map((event) => [event.id, event]));
@@ -131,7 +127,6 @@ export function timelineEntries(state: DashboardState): TimelineEntry[] {
   );
 }
 
-// Internal writers are not useful source labels.
 function timelineSource(origin?: string): TimelineEntry["source"] {
   if (!origin || origin === "server") return undefined;
   if (origin.startsWith("workflow:"))
@@ -154,7 +149,6 @@ export function entryOutcome(entry: TimelineEntry): string {
   return status === "running" ? "is running" : (status ?? "has no recorded status");
 }
 
-// Keep the subject attached to its outcome wherever a row is shown.
 export function entrySummary(entry: TimelineEntry): string {
   const subject = entry.kind === "command" ? "Command" : entry.kind === "event" ? "Event" : "Run";
   return `${subject} "${entry.title}" ${entryOutcome(entry)}`;

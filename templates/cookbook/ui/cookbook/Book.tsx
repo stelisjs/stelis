@@ -239,8 +239,6 @@ export function RecipeSpread({
   );
 }
 
-// Constructing a formatter is expensive enough to be worth keeping one per
-// language rather than one per render.
 const coverDates = new Map<Language, Intl.DateTimeFormat>();
 
 function coverDate(language: Language): Intl.DateTimeFormat {

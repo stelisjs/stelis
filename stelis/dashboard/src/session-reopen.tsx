@@ -2,8 +2,6 @@ import { useState } from "react";
 import { useStelisClient } from "stelisjs/react";
 import { failure, reason } from "./api.ts";
 
-// The run poll is what brings the terminal up, so success only keeps the
-// button disabled until the snapshot catches up and hides it.
 export function ReopenButton({
   runId,
   label = "reopen session",

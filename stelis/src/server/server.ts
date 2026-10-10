@@ -1,6 +1,3 @@
-// The HTTP layer: every route, the shape of an error response, and the query
-// and body parsing in front of the services that do the work.
-
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -52,27 +49,14 @@ import type { PluginSettings } from "../config/plugin-settings.js";
 import type { TriggerTemplate } from "../stelisEvents.js";
 import type { TriggerList } from "../triggers/trigger-registry.js";
 
-// Loopback only: the API has no auth, and every event it accepts can spawn a
-// workflow instance and start runs.
-const HOST = "127.0.0.1";
+const LOOPBACK_HOST = "127.0.0.1";
 
-// Comment frames keep proxies and idle-socket timeouts from dropping a stream
-// that has no events to send.
 const DEFAULT_HEARTBEAT_MS = 15_000;
 
-// The origin recorded for an emit that does not name one.
 const DEFAULT_ORIGIN = "http";
 
-// A UI is served on a port of its own, so every call it makes to the API is
-// cross-origin and the browser needs to be told the API accepts it. Only loopback
-// origins are told that: there is no auth here, and a page on the open web must
-// not be able to read the log or emit into it just because a developer has stelis
-// running.
 const ALLOWED_ORIGIN_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-// The methods a browser sends without asking first. Everything else is
-// preflighted, and a preflight this middleware does not answer is never followed
-// by the real request.
 const UNPREFLIGHTED_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): void {
@@ -82,10 +66,6 @@ function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): 
     return;
   }
   if (!isLoopbackOrigin(origin)) {
-    // A refused preflight is enough for a JSON body, but not for every write: a
-    // multipart upload is a simple request, which a browser sends without asking.
-    // Its response is unreadable to the page either way. The write is what has
-    // to be refused.
     if (UNPREFLIGHTED_METHODS.has(req.method)) {
       next();
       return;
@@ -96,15 +76,11 @@ function allowLoopbackOrigins(req: Request, res: Response, next: NextFunction): 
     );
     return;
   }
-  // Echoed rather than `*`, so a response is attributable to the origin that
-  // asked for it and a cache cannot serve one origin's response to another.
   res.setHeader("access-control-allow-origin", origin);
   res.setHeader("vary", "origin");
 
   if (req.method === "OPTIONS") {
     res.setHeader("access-control-allow-methods", "GET, POST, PUT, OPTIONS");
-    // What an emit and a resumed stream send. A JSON body is what makes a POST
-    // preflighted in the first place.
     res.setHeader(
       "access-control-allow-headers",
       [
@@ -132,21 +108,14 @@ function isLoopbackOrigin(origin: string): boolean {
   }
 }
 
-// Bodies here are hand-written events and run completions; anything larger is a
-// mistake or an attack, and buffering it would be unbounded memory.
 const MAX_BODY_SIZE = "1mb";
 
-// How long a `wait` holds a connection before answering 204. Kept under the
-// timeouts of what sits in front of it, a proxy or an agent's tool call, so
-// the client, not the middle, decides whether to re-enter.
 const DEFAULT_WAIT_TIMEOUT_MS = 25_000;
 
 const emitBody = z.object({
   type: z.string(),
   payload: z.unknown(),
   origin: z.string().optional(),
-  // No `workflowId`: the router delivers an event carrying one into that
-  // instance's handler, so an emit must not be able to name one.
   runId: z.string().optional(),
   correlationId: z.string().optional(),
 });
@@ -221,7 +190,6 @@ const logEntriesQuery = z
   })
   .refine((value) => value.before === undefined || value.after === undefined);
 
-// Absent means the log's default, events only.
 function kindsOf(raw: unknown): EventKind[] | undefined {
   const values = many(raw);
   if (values.length === 0) return undefined;
@@ -237,14 +205,11 @@ function kindsOf(raw: unknown): EventKind[] | undefined {
   return values as EventKind[];
 }
 
-// What a dashboard terminal is allowed to send: keystrokes and its size.
 const terminalMessage = z.union([
   z.object({ type: z.literal("input"), data: z.string() }),
   z.object({ type: z.literal("resize"), cols: z.number(), rows: z.number() }),
 ]);
 
-// What the terminal endpoint needs of a PTY host: one terminal per name, the
-// run id of the run it hosts.
 export interface TerminalHost {
   has(name: string): boolean;
   scrollback(name: string): readonly string[];
@@ -257,15 +222,10 @@ export interface SessionTerminals extends TerminalHost {
   snapshot(): SessionHealth[];
 }
 
-// What the reopen endpoint needs: starting a step's recorded `reopen` command.
-// Its own seam rather than part of `SessionTerminals`: the
-// terminal mux also serves bot sessions, which have no reopen command.
 export interface SessionReopens {
   reopen(runId: string): ReopenRefusal | undefined;
 }
 
-// What the log endpoints need of the store: the index a reader finds a log in,
-// and the log itself.
 export interface RunLogReads {
   index(runId?: string): Promise<readonly RunLogSummary[]>;
   entries?(query?: RunLogQuery): Promise<RunLogPage>;
@@ -281,38 +241,19 @@ export interface StelisServerOptions {
   pluginSettings?: PluginSettings;
   pluginOptions?: PluginOptions;
   log: EventLog;
-  // The append registry: `config.events` plus Stelis's own system events.
   events: EventRegistry;
   triggerTemplates?: readonly TriggerTemplate[];
-  // Only `stelis start` composes one.
   triggers?: TriggerStore;
-  // The command registry: `config.commands` plus Stelis's own; what
-  // `POST /api/commands` validates against.
   commands?: CommandRegistry;
   mcp?: StelisMcpConfig;
-  // Only `stelis start` composes one.
   workflowRouter?: WorkflowRouter;
-  // `false` refuses `POST /api/events` from a browser. Defaults to `true`.
   emitFromUi?: boolean;
   runService: RunService;
-  // The muxed bot session and step hosts, when this server has them; only `stelis
-  // start` composes one. The wire contract the terminal endpoint needs, not the
-  // class, so a test can stand in for it.
   sessions?: SessionTerminals;
-  // The reopen seam over the workflow-step host, apart from the mux above
-  // because that mux cannot reopen.
   reopens?: SessionReopens;
-  // Where a run's output was recorded, likewise. Without one the log
-  // endpoints answer with nothing recorded rather than 404: a UI asks the same
-  // question either way.
   runLogs?: RunLogReads;
-  // The chat operations, when this server hosts bots; only `stelis start`
-  // composes one. Without it the chat routes answer 404 for every bot.
   chats?: ChatService;
-  // Interval between SSE heartbeat comments. Tests shorten it.
   heartbeatMs?: number;
-  // Where a request that failed with a 500 reports its real cause, which the
-  // response body deliberately withholds. Defaults to a no-op.
   warn?: WarningHook;
 }
 
@@ -325,7 +266,6 @@ function registryView(
 }
 
 export interface StelisServer {
-  // Binds the port and resolves with the port actually bound (0 = ephemeral).
   listen(port?: number): Promise<number>;
   close(): Promise<void>;
 }
@@ -342,11 +282,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
 
-  // One controller per open SSE stream. A stream never ends by itself, so
-  // `close()` has to abort them or it would wait forever for the connections.
   const streams = new Set<AbortController>();
 
-  // `at` is the index within a batch, so a rejection names which one was refused.
   function validateAgainst(
     registry: ReadonlyMap<string, { schema: z.ZodType }>,
     noun: EventKind,
@@ -357,9 +294,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     const where = at === undefined ? "" : ` at index ${at}`;
     const Noun = noun === "event" ? "Event" : "Command";
 
-    // The `stelis.` namespace is never accepted over HTTP, except for the
-    // commands Stelis registers itself: an agent or a UI must not be able to
-    // fake a lifecycle transition.
     if (isReservedEventName(type) && !(noun === "command" && registry.has(type))) {
       throw new HttpError(
         400,
@@ -375,7 +309,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
         `${Noun} type "${type}"${where} is not in the registry.`,
       );
     }
-    // A caller may store a secret, but reading one back is for handlers alone.
     if (namesStoredSecret(def.schema, payload)) {
       throw new HttpError(
         400,
@@ -403,8 +336,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     return { kind: "command", ...validateAgainst(commands, "command", body) };
   }
 
-  // Those origins are the only place a dead instance's name survives in the log,
-  // so a caller must not be able to stamp one.
   function validateOrigin(origin: string | undefined): void {
     if (origin === undefined) return;
     if (workflowNameFromOrigin(origin) !== undefined) {
@@ -433,8 +364,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   const emit = (body: unknown) => append(body, validateEmit);
   const send = (body: unknown) => append(body, validateSend);
 
-  // A batch is one fact, so every event is validated before any of them is
-  // appended: one the registry refuses leaves nothing of the batch in the log.
   async function emitBatch(body: unknown) {
     const bodies = parseBody(emitBatchBody, body, `an array of ${EMIT_SHAPE}`);
     const named = new Set(bodies.flatMap((one) => (one.origin === undefined ? [] : [one.origin])));
@@ -470,15 +399,12 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     return await log.append(pending, { origin: origin ?? DEFAULT_ORIGIN, ...run, external: true });
   }
 
-  // History from `from` (exclusive), then live. `id:` is the global position, so
-  // a reconnecting client's `Last-Event-ID` resumes exactly where it left off.
   async function stream(req: Request, res: Response): Promise<void> {
     const fromPosition = fromQuery(req.query.from) ?? position(req.header("last-event-id")) ?? 0;
 
     const controller = new AbortController();
     streams.add(controller);
     res.on("close", () => controller.abort());
-    // A client that vanishes mid-write must not take the process down.
     res.on("error", () => controller.abort());
 
     res.writeHead(200, {
@@ -486,8 +412,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       "cache-control": "no-cache",
       connection: "keep-alive",
     });
-    // Nothing is written until the first event, which may never come, and the
-    // client's request only resolves once the headers are out.
     res.flushHeaders();
 
     const heartbeat = setInterval(() => res.write(": ping\n\n"), heartbeatMs);
@@ -496,15 +420,9 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
         fromPosition,
         kinds: kindsOf(req.query.kinds),
         signal: controller.signal,
-        // A named frame rather than a `data:` one: a client's message handler
-        // parses every `data:` as an event, and this is not one.
         onCaughtUp: () => res.write(`event: ${SSE_CAUGHT_UP}\ndata: {}\n\n`),
       })) {
         const frame = `id: ${event.position}\ndata: ${JSON.stringify(event)}\n\n`;
-        // Waiting for `drain` is what makes a slow client slow: without it the
-        // frames pile up in the response buffer instead, unbounded. The wait ends
-        // with the stream, so an abort resolves it rather than hanging on a dead
-        // socket.
         if (!res.write(frame)) {
           await once(res, "drain", { signal: controller.signal }).catch(() => {});
         }
@@ -532,21 +450,12 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     chats,
     warn,
   });
-  // Ahead of the body parser: a body it rejects goes straight to the error
-  // handler, skipping every middleware after it, and a 413 without the CORS
-  // header reaches a UI as an unexplained network failure.
   app.use(allowLoopbackOrigins);
-  // Keep malformed JSON in the MCP adapter so it can return a JSON-RPC parse
-  // error, but cap the raw bytes before that adapter buffers and parses them.
   app.all("/mcp", express.raw({ limit: MAX_BODY_SIZE, type: "application/json" }), (req, res) =>
     mcp.handle(req, res),
   );
   app.use(express.json({ limit: MAX_BODY_SIZE }));
 
-  // Every answer under `/api` is the state of a running process at the moment it
-  // was asked. Express stamps an ETag on each of them, and without this a client
-  // polling for a change, a dashboard watching a workflow instance, is handed
-  // its own earlier answer by its cache instead.
   app.use("/api", (_req, res, next) => {
     res.setHeader("cache-control", "no-store");
     next();
@@ -556,11 +465,9 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({ ok: true, version });
   });
 
-  // An array answers with one envelope per event, in the order they were sent; a
-  // single object with a single envelope.
   app.post("/api/events", async (req, res) => {
-    // A browser sends `Origin` on every POST; a script or a worker sends none.
-    if (!emitFromUi && req.headers.origin !== undefined) {
+    const fromBrowser = req.headers.origin !== undefined;
+    if (!emitFromUi && fromBrowser) {
       throw new HttpError(
         403,
         "emit_from_ui_off",
@@ -572,8 +479,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json(Array.isArray(body) ? await emitBatch(body) : await emit(body));
   });
 
-  // One command per request: a command is one request to one handler. The
-  // await is capped so a slow handler cannot hold the request open.
   app.post("/api/commands", async (req, res) => {
     const body: unknown = req.body;
     if (Array.isArray(body)) {
@@ -639,16 +544,10 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   app.get("/api/events/stream", stream);
 
-  // One entry per run this process has spawned, live and finished alike.
-  // Run state lives in the host's memory, like a workflow instance's; a
-  // server composed without one answers with an empty list, not a 404.
-  // `reopenable` marks commands available from the step host's current runs.
   app.get("/api/terminals", (_req, res) => {
     res.json({ terminals: sessions?.snapshot() ?? [] });
   });
 
-  // 201 and done: the run lands in `GET /api/terminals` and its terminal on the
-  // socket, which is where the caller looks either way.
   app.post("/api/runs/:runId/reopen", (req, res) => {
     const runId = req.params.runId;
     const refusal = reopens === undefined ? "not-declared" : reopens.reopen(runId);
@@ -656,8 +555,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.status(201).json({});
   });
 
-  // Held only in the router's memory, never in the log, so the dashboard reads
-  // it here rather than folding it.
   app.get("/api/workflows", (_req, res) => {
     res.json({
       workflows: workflowRouter?.snapshot() ?? [],
@@ -665,8 +562,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     });
   });
 
-  // Long poll for how an instance ended. `{ pending: true }` means "ask again":
-  // the instance is known and still running.
   app.get("/api/workflows/:id/wait", async (req, res) => {
     const workflowId = req.params.id;
     if (workflowRouter === undefined) throw new UnknownWorkflow(workflowId);
@@ -683,8 +578,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json(outcome ?? { pending: true });
   });
 
-  // The chat surface. A bot's chats are minted here; a message in either
-  // direction is an event before it is anything else.
   function chatService(): ChatService {
     if (chats === undefined) throw new HttpError(404, "no_bots", "This server hosts no bots.");
     return chats;
@@ -771,7 +664,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({ messages: chatService().messages(req.params.id, single(req.query.after), from) });
   });
 
-  // 202: the reply comes later, through `wait`.
   app.post("/api/chats/:id/messages", async (req, res) => {
     const service = chatService();
     if (!req.is("multipart/form-data")) {
@@ -794,7 +686,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.download(
       service.attachments.path(attachment.attachmentId),
       attachment.filename,
-      // The default store lives under .stelis; ownership and the UUID path are checked above.
       { dotfiles: "allow" },
       (error) => {
         if (error)
@@ -807,8 +698,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     );
   });
 
-  // Long poll for the next message from one side, or a status change. Naming
-  // the running session as `runId` hands it the next queued user message.
   app.get("/api/chats/:id/wait", async (req, res) => {
     const controller = new AbortController();
     res.on("close", () => controller.abort());
@@ -870,8 +759,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({ run: runService.get(runIdParam(req)) });
   });
 
-  // Long poll. 204 means "ask again", not "no such outcome": the client re-enters
-  // and a completion that lands in between is still waiting for it.
   app.get("/api/runs/:id/wait", async (req, res) => {
     const requested = waitTimeout(req.query.timeoutMs);
     const controller = new AbortController();
@@ -884,8 +771,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
         timeoutMs: requested,
       });
     } catch (err) {
-      // The client hung up: the waiter is already released, and there is nobody
-      // left to send a status to.
       if (controller.signal.aborted) return;
       throw err;
     }
@@ -897,16 +782,11 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   app.post("/api/runs/:id/success", (req, res) => complete(req, res, "success"));
   app.post("/api/runs/:id/fail", (req, res) => complete(req, res, "fail"));
 
-  // Which runs have a recorded log, most recent first. `?run=` narrows by run
-  // id substring server-side: the answer is capped, so a filter has to reach the
-  // whole table rather than what one page of it happened to hold.
   app.get("/api/logs", async (req, res) => {
     const runId = typeof req.query.run === "string" ? req.query.run : undefined;
     res.json({ logs: (await runLogs?.index(runId)) ?? [] });
   });
 
-  // Timestamped diagnostics for the dashboard timeline. Keep the existing
-  // joined-output endpoint unchanged for CLI and terminal readers.
   app.get("/api/logs/entries", async (req, res) => {
     const parsed = logEntriesQuery.safeParse(req.query);
     if (!parsed.success) {
@@ -928,10 +808,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     });
   });
 
-  // Everything this run wrote, in the chunks it was written in. Served per run because it outlives the run: after a restart the PTY
-  // and its scrollback are gone, and this is what is left of them. Output still
-  // buffered in the recorder is not here yet. A read racing a live run trails
-  // it by a flush, and that run has a terminal to watch instead.
   app.get("/api/runs/:id/logs", async (req, res) => {
     res.json({ chunks: (await runLogs?.read(runIdParam(req))) ?? [] });
   });
@@ -952,7 +828,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     res.json({ orphaned: reported.orphaned });
   }
 
-  // Express would answer an unrouted path with HTML; every client here reads JSON.
   app.use((req: Request, res: Response) => {
     sendError(res, new HttpError(404, "not_found", `No route for ${req.method} ${req.path}.`));
   });
@@ -971,12 +846,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   const server = createServer(app);
 
-  // The bot session and step hosts' terminals. A real PTY reachable over HTTP is arbitrary
-  // command execution as whoever ran `stelis start`, and a WebSocket upgrade is
-  // not subject to CORS, since `allowLoopbackOrigins` is express middleware and never
-  // runs for one, so the origin is checked here, before the socket is accepted.
-  // A missing origin is refused too: nothing legitimate reaches this endpoint
-  // without one, unlike the HTTP path where it means a non-browser client.
   const terminals = new WebSocketServer({ noServer: true });
   server.on("upgrade", (req, socket, head) => {
     const origin = req.headers.origin;
@@ -992,17 +861,10 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     terminals.handleUpgrade(req, socket, head, (ws) => attachTerminal(ws, runId, sessions));
   });
 
-  // Scrollback first, then live output; the client sends keystrokes and its
-  // size back as JSON. The socket outlives the run's process: what an exited
-  // run wrote stays readable on it.
   function attachTerminal(ws: WebSocket, name: string, host: TerminalHost): void {
     for (const chunk of host.scrollback(name)) ws.send(chunk);
-    // No backpressure: a slow client buffers in ws. Drop it via bufferedAmount
-    // if terminal output ever outruns a local browser.
     const unsubscribe = host.subscribe(name, (chunk) => ws.send(chunk));
     ws.on("close", unsubscribe);
-    // A socket error surfaces as `close` too; the handler only has to exist so
-    // it does not take the process down.
     ws.on("error", () => {});
     ws.on("message", (raw) => {
       const message = parseTerminalMessage(raw);
@@ -1016,7 +878,7 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     async listen(port = 0) {
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
-        server.listen(port, HOST, () => {
+        server.listen(port, LOOPBACK_HOST, () => {
           server.removeListener("error", reject);
           resolve();
         });
@@ -1024,8 +886,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
       return (server.address() as AddressInfo).port;
     },
 
-    // Safe to call twice: shutdown can be re-entered (a second interrupt), and a
-    // server that is already down is closed enough.
     async close() {
       for (const controller of streams) controller.abort();
       await mcp.close();
@@ -1039,25 +899,17 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
           }
         });
       });
-      // Destroys every socket, in-flight requests included: an ended SSE response
-      // otherwise holds `close()` open for the whole keep-alive timeout.
-      // An already-committed POST reads to its client as a retryable network
-      // failure; an idempotency key on append would allow the gentler
-      // `closeIdleConnections()` instead.
       server.closeAllConnections();
       await closed;
     },
   };
 }
 
-// A refused upgrade is answered on the raw socket: no request ever reaches
-// express, so there is no `Response` to send an error through.
 function refuseUpgrade(socket: Duplex, statusLine: string): void {
   socket.write(`HTTP/1.1 ${statusLine}\r\nconnection: close\r\n\r\n`);
   socket.destroy();
 }
 
-// Which run's terminal an upgrade addresses.
 const TERMINAL_PATH = /^\/api\/runs\/([^/?#]+)\/terminal$/;
 
 function terminalRunId(url: string): string | undefined {
@@ -1089,8 +941,6 @@ function refusedReopen(refusal: ReopenRefusal): HttpError {
   }
 }
 
-// A frame that is not valid JSON in the declared shape is dropped: it came off
-// an open socket, and a 400 has nowhere to go.
 function parseTerminalMessage(raw: unknown): z.infer<typeof terminalMessage> | undefined {
   let body: unknown;
   try {
@@ -1156,8 +1006,6 @@ function optionalEnum<T extends z.ZodEnum>(
   return parsed.data as z.infer<T>;
 }
 
-// A repeated query parameter arrives as an array; the last one wins, as it would
-// in a shell.
 function single(value: unknown): string | undefined {
   if (Array.isArray(value)) return single(value.at(-1));
   return typeof value === "string" ? value : undefined;
@@ -1178,8 +1026,6 @@ function awaitFlag(value: unknown): boolean {
   throw new HttpError(400, "invalid_await", "Query parameter `await` is `1` or `true`.");
 }
 
-// Capped here rather than at each caller: no client may hold a connection for
-// longer than the default, whatever it asks for.
 function waitTimeout(value: unknown): number {
   if (value === undefined) return DEFAULT_WAIT_TIMEOUT_MS;
   const parsed = position(single(value));
@@ -1194,8 +1040,6 @@ function waitTimeout(value: unknown): number {
 }
 
 function sendError(res: Response, err: HttpError): void {
-  // A handler that already started writing (a stream that failed mid-flight) can
-  // only be cut off; the status is long gone.
   if (res.headersSent) {
     if (!res.writableEnded) res.end();
     return;
@@ -1205,8 +1049,6 @@ function sendError(res: Response, err: HttpError): void {
   });
 }
 
-// Body-parser failures arrive as generic errors carrying a status and a `type`;
-// they are the client's fault, not a 500.
 function asHttpError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
   if (err instanceof DynamicBotError) {
@@ -1219,15 +1061,12 @@ function asHttpError(err: unknown): HttpError {
   if (err instanceof UnknownWorkflow) return new HttpError(404, "unknown_workflow", err.message);
   if (err instanceof UnknownTool) return new HttpError(404, "unknown_tool", err.message);
   if (err instanceof NotAChatSession) return new HttpError(409, "not_a_session", err.message);
-  // The command was not sent, so the session corrects the input and tries again.
   if (err instanceof ToolInputError) {
     return new HttpError(400, "invalid_tool_input", err.message, err.issues);
   }
   if (err instanceof RunAlreadyTerminal) {
     return new HttpError(409, "run_already_terminal", err.message);
   }
-  // The run is untouched, so the caller can correct the data and retry, which
-  // is what the issues are returned for.
   if (err instanceof CompletionValidationError) {
     return new HttpError(400, "invalid_completion_data", err.message, err.issues);
   }
@@ -1239,14 +1078,9 @@ function asHttpError(err: unknown): HttpError {
   if (type === "entity.parse.failed") {
     return new HttpError(400, "invalid_json", `Request body is not valid JSON: ${message}`);
   }
-  // The cause of a 500 goes to the warning hook, not to the caller: it is a
-  // database error as often as not, and those quote credentials and SQL.
   return new HttpError(500, "internal", "The request failed.");
 }
 
-// Read on request rather than at import: a bundled build, or any layout that does
-// not keep this file one level below package.json, must not fail to load the
-// library over a version string.
 function packageVersion(): string {
   try {
     const pkg = JSON.parse(
@@ -1258,9 +1092,6 @@ function packageVersion(): string {
   }
 }
 
-// An unparseable `?from` is an error, not an absent cursor: silently replaying the
-// whole log is the opposite of what a client with a bad cursor wants. Express
-// hands over an array when the parameter is repeated.
 function fromQuery(value: unknown): number | undefined {
   if (value === undefined) return undefined;
   const parsed = position(value);

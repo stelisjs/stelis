@@ -12,9 +12,6 @@ const registry = buildEventRegistry({ OrderPlaced, OrderShipped });
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-// Records appended batches and hands back contiguous positions, mirroring the
-// real store's argument-order guarantee. A batch naming a stream is assigned
-// sequential versions; the default `$all` stream stays unversioned.
 class StubStore implements EventLogStore {
   rows: NewEventRow[] = [];
   lastBatch?: AppendToStream;
@@ -36,9 +33,7 @@ class StubStore implements EventLogStore {
     return undefined;
   }
 
-  async *read(): AsyncGenerator<StoredEventRow> {
-    // Unused by these unit tests.
-  }
+  async *read(): AsyncGenerator<StoredEventRow> {}
 }
 
 let store: StubStore;
@@ -282,13 +277,9 @@ describe("subscribe", () => {
         return undefined;
       }
 
-      async *read(): AsyncGenerator<StoredEventRow> {
-        // Unused by this test.
-      }
+      async *read(): AsyncGenerator<StoredEventRow> {}
     }
 
-    // The first append's store round trip is slower than the second's, so
-    // without serialization the second append would commit and fan out first.
     const raceStore = new OutOfOrderStore([20, 0]);
     const raceLog = new EventLog({ store: raceStore, registry });
     const seen: number[] = [];
@@ -314,9 +305,7 @@ describe("readThenLive", () => {
       readLast: () => store.readLast(),
       read: () => {
         readCalls++;
-        return (async function* (): AsyncGenerator<StoredEventRow> {
-          // Unreachable if the abort short-circuit works.
-        })();
+        return (async function* (): AsyncGenerator<StoredEventRow> {})();
       },
     };
     const trackingLog = new EventLog({ store: trackingStore, registry });
@@ -342,7 +331,6 @@ describe("readThenLive", () => {
     });
 
     order.push(`replayed ${(await iter.next()).value!.position}`);
-    // Only the pull past the end of history reaches the switchover.
     expect(order).toEqual(["replayed 1"]);
 
     const pending = iter.next();
@@ -363,15 +351,9 @@ describe("readThenLive", () => {
     const controller = new AbortController();
     const iter = memLog.readThenLive({ signal: controller.signal });
 
-    // First value comes from replay: the pre-existing history row.
     const r1 = await iter.next();
     expect(r1.value!.position).toBe(1);
 
-    // Append while replay is still iterating: this both lands in the live
-    // buffer (subscribe-before-read means it's already subscribed) AND, since
-    // MemoryStore's `read` walks its backing array live, shows up as the next
-    // row of the *same* replay pass, the scenario the position-based dedup
-    // guards against.
     await memLog.append(OrderShipped.create({ orderId: "o1", carrier: "dhl" }), {
       origin: "cli",
     });
@@ -379,8 +361,6 @@ describe("readThenLive", () => {
     const r2 = await iter.next();
     expect(r2.value!.position).toBe(2);
 
-    // The buffered duplicate of position 2 must be silently dropped, and
-    // delivery of subsequent live events must keep working afterwards.
     const r3Promise = iter.next();
     await memLog.append(OrderShipped.create({ orderId: "o1", carrier: "ups" }), {
       origin: "cli",
@@ -401,11 +381,9 @@ describe("readThenLive", () => {
     const before = memLog.subscriberCount;
     const iter = memLog.readThenLive({ liveBufferLimit: 2 });
 
-    // Drain the one history row, leaving the generator suspended mid-replay.
     const r1 = await iter.next();
     expect(r1.value!.position).toBe(1);
 
-    // Fan out more live events than the buffer can hold while suspended.
     for (const orderId of ["o2", "o3", "o4"]) {
       await memLog.append(OrderPlaced.create({ orderId, amount: 1 }), {
         origin: "cli",

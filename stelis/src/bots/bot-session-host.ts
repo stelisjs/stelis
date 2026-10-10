@@ -1,12 +1,3 @@
-// Where a bot session lives: one PTY per session, one session at a time per chat,
-// streamed to the dashboard the way a workflow step is.
-//
-// Host-driven like a step: a received message starts a `stelis.bot.session`
-// run, then spawns the bot's command. One session runs per chat. A message
-// arriving while one runs goes to it if it is waiting for one and queues otherwise; when the session ends, by its own `done`, a stop, or exiting,
-// the next session starts with every queued message. A session that said `done`
-// succeeds whatever its exit code; otherwise the exit code is the outcome.
-
 import { resolve } from "node:path";
 import { uuidv7 } from "uuidv7";
 import type { AttachmentStore } from "./attachment-store.js";
@@ -28,8 +19,6 @@ import {
 } from "./bot.js";
 import { reason } from "../client/http.js";
 
-// The lifecycle facts a session leaves behind. The host does not append them
-// itself: what they mean on the log belongs to whoever composed it.
 export interface BotSessionLog {
   started(
     session: {
@@ -50,8 +39,6 @@ export interface BotSessionLog {
   failed(runId: string, data: Record<string, unknown>): Promise<void>;
 }
 
-// What the host reads of the chats: the chat a message belongs to, its history,
-// and the envelope id a message was appended under.
 export interface BotSessionChats {
   get(chatId: string): { bot: string; messages: readonly ChatMessage[] } | undefined;
   eventIdOf(messageId: string): string | undefined;
@@ -73,16 +60,19 @@ export interface BotSessionHostOptions {
   chats: BotSessionChats;
   runBoard: BotSessionBoard;
   sessionLog: BotSessionLog;
-  // Called from the PTY's data handler, so it must be sync and must not throw.
   recordOutput?(runId: string, chunk: string): void;
   warn?(message: string): void;
-  // How long a session gets to exit after SIGTERM before SIGKILL.
   killTimeoutMs?: number;
   maxFinishedRuns?: number;
 }
 
 const DEFAULT_KILL_TIMEOUT_MS = 3_000;
 const DEFAULT_MAX_FINISHED = 20;
+const BLANK_INHERITED_RUN_ENV = {
+  STELIS_RUN_ID: "",
+  STELIS_CHAT_ID: "",
+  STELIS_CORRELATION_ID: "",
+};
 
 export class BotSessionError extends PtyError {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -95,7 +85,6 @@ export interface RunningSession {
   runId: string;
   chatId: string;
   bot: string;
-  // The message the session most recently took: what its next append answers.
   lastMessageId: string;
 }
 
@@ -114,10 +103,8 @@ interface Session {
   cwd: string;
   lastMessageId: string;
   reopenTerminal?: string;
-  // A human's terminal on the finished session, not the chat's session.
   reopened?: true;
   waiter?: (message: ChatMessage | undefined) => void;
-  // Why the host ended the process, once it has; how the run is then recorded.
   end?: "done" | "stopped";
   killTimer?: ReturnType<typeof setTimeout>;
   finishedAt?: number;
@@ -126,11 +113,7 @@ interface Session {
 interface ChatRuntime {
   chatId: string;
   running?: Session;
-  // Received while a session was running, in log order; the next session
-  // starts with all of them.
   queue: ChatMessage[];
-  // Successful run ids since the latest new conversation, oldest first.
-  // Seeded from the board on first use, then extended as sessions are recorded.
   sessions?: string[];
   botSessionGeneration?: number;
 }
@@ -163,8 +146,6 @@ export class BotSessionHost {
     }
   }
 
-  // `stelisUrl` is injected as STELIS_URL, so a session's CLI or MCP client finds
-  // this server.
   async start(stelisUrl: string): Promise<void> {
     if (this.#started) throw new Error("BotSessionHost is already started.");
     this.#started = true;
@@ -209,7 +190,6 @@ export class BotSessionHost {
     }
   }
 
-  // Session starts and ends, for a wait that watches a chat's status.
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -279,7 +259,6 @@ export class BotSessionHost {
         resolve(message);
       };
       const onAbort = () => settle(undefined);
-      // One waiter per session: a second wait supersedes the first.
       session.waiter?.(undefined);
       session.waiter = settle;
       options.signal?.addEventListener("abort", onAbort, { once: true });
@@ -289,8 +268,6 @@ export class BotSessionHost {
     });
   }
 
-  // Kills the chat's running session and fails its run; queued messages start
-  // the next. Returns whether there was one to kill.
   stopSession(chatId: string): boolean {
     const session = this.#chats.get(chatId)?.running;
     if (session === undefined) return false;
@@ -299,8 +276,6 @@ export class BotSessionHost {
     return true;
   }
 
-  // The chat's running session has said it is done: its process is ended and
-  // its run succeeds whatever exit code that produces. Returns whether one ran.
   done(chatId: string): boolean {
     const session = this.#chats.get(chatId)?.running;
     if (session === undefined) return false;
@@ -333,7 +308,6 @@ export class BotSessionHost {
     };
   }
 
-  // The running session with this run id, if any.
   session(runId: string): RunningSession | undefined {
     const run = this.#runs.get(runId);
     if (run === undefined || run.health.status !== "running" || run.reopened) return undefined;
@@ -413,13 +387,7 @@ export class BotSessionHost {
       exited = session.terminal.spawn(this.#pty, {
         command,
         cwd: session.cwd,
-        // Blanked rather than left out: the inherited environment may hold another run's.
-        env: spawnEnv({
-          STELIS_URL: this.#stelisUrl,
-          STELIS_RUN_ID: "",
-          STELIS_CHAT_ID: "",
-          STELIS_CORRELATION_ID: "",
-        }),
+        env: spawnEnv({ STELIS_URL: this.#stelisUrl, ...BLANK_INHERITED_RUN_ENV }),
       });
     } catch (err) {
       this.#warn(`Reopen for bot session "${runId}" could not start: ${reason(err)}`);
@@ -487,8 +455,6 @@ export class BotSessionHost {
     return chat.sessions;
   }
 
-  // Marks the chat busy synchronously, so a message arriving during preparation
-  // queues rather than starting a second session.
   #start(chat: ChatRuntime, messages: ChatMessage[]): void {
     const message = messages[messages.length - 1]!;
     if (!this.#started || this.#stopping || this.#pty === undefined) {
@@ -555,16 +521,14 @@ export class BotSessionHost {
     const sessions = this.#sessionsOf(chat, session.botSessionGeneration);
     const now = Date.now();
     const history = [...(this.#options.chats.get(chatId)?.messages ?? [])];
-    // Measure arrival times, so queued messages and slow preparation do not age
-    // a message out of the reopen window. The first pending message starts it.
-    const first = history.findIndex((entry) => entry.messageId === messages[0]!.messageId);
-    const previous = first > 0 ? history[first - 1] : undefined;
-    const gap = Date.parse(messages[0]!.at) - Date.parse(previous?.at ?? "");
+    const firstPending = history.findIndex((entry) => entry.messageId === messages[0]!.messageId);
+    const previous = firstPending > 0 ? history[firstPending - 1] : undefined;
+    const arrivalGap = Date.parse(messages[0]!.at) - Date.parse(previous?.at ?? "");
     const reopen =
       bot.reopenSession !== undefined &&
       sessions.length > 0 &&
-      gap >= 0 &&
-      gap < bot.reopenSession.withinMs;
+      arrivalGap >= 0 &&
+      arrivalGap < bot.reopenSession.withinMs;
     const shape = reopen ? bot.reopenSession!.command : bot.newSession;
     if (!reopen) chat.sessions = [];
     const context: BotSessionContext = {

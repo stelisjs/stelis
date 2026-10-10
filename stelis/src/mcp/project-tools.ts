@@ -13,7 +13,6 @@ export interface StelisMcpConfig {
   tools: readonly McpTool[];
 }
 
-// These names share the endpoint with Stelis's built-in tools.
 export function validateMcpTools(tools: readonly McpTool[]): void {
   const names = new Set<string>();
   for (const tool of tools) {
@@ -38,13 +37,12 @@ export function validateMcpTools(tools: readonly McpTool[]): void {
 export function mcpToolInput(tool: McpTool): StandardSchemaWithJSON {
   const command = toolCommand(tool);
   const { schema } = inspectInputSchema(command.schema);
+  const deferToCommandValidation = (value: unknown) => ({ value });
   return {
     "~standard": {
       version: 1,
       vendor: "stelis",
-      // The command execution path validates the original input. Do not apply
-      // Zod transforms here and then validate their output a second time.
-      validate: (value) => ({ value }),
+      validate: deferToCommandValidation,
       jsonSchema: { input: () => schema, output: () => schema },
     },
   };

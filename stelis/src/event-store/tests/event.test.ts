@@ -119,8 +119,6 @@ describe("type inference", () => {
   });
 });
 
-// `stelisjs/events` is the barrel over this module and `command.ts`, which a
-// project's registry imports and a browser therefore bundles.
 describe("the events entry point", () => {
   test("package.json exports the events barrel", async () => {
     const manifest = fileURLToPath(new URL("../../../../package.json", import.meta.url));

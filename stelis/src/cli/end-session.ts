@@ -1,5 +1,3 @@
-// Called by an agent's end-of-turn hook to finish the session successfully.
-
 import { CliError, fromEnv, request, resolveBaseUrl } from "./shared.js";
 
 export interface EndSessionOptions {

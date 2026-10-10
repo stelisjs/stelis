@@ -6,7 +6,6 @@ import { sessionFromRun, type ChatSession } from "./run-session.js";
 
 const none: ReadonlyMap<string, ChatSession> = new Map();
 
-/** Discover a chat's terminals from the shared event stream, including completed workflow steps. */
 export function useChatSessions(chatId?: string): ReadonlyMap<string, ChatSession> {
   const client = useStelisClient();
   const [snapshot, setSnapshot] = useState<{

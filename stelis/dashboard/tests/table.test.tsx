@@ -1,8 +1,5 @@
 // @vitest-environment happy-dom
 
-// What every panel's table does, on a table of nothing in particular: a header
-// that sorts, and a row that opens, one at a time.
-
 import { useState } from "react";
 import {
   getCoreRowModel,
@@ -83,7 +80,7 @@ function cards(node: Mounted): string[] {
   );
 }
 
-test("rows keep the order they arrive in until a header sorts them", async () => {
+test("rows keep the order they arrive in until a header sorts them, one column at a time", async () => {
   mounted = await mount(<Panel />);
   expect(headers(mounted).map((header) => header.textContent)).toEqual(["name", "count", ""]);
   expect(order(mounted)).toEqual(["beta", "alpha", "gamma"]);
@@ -94,7 +91,6 @@ test("rows keep the order they arrive in until a header sorts them", async () =>
   await click(headers(mounted)[0]!);
   expect(order(mounted)).toEqual(["gamma", "beta", "alpha"]);
 
-  // Sorting on a second column replaces the first: one sort at a time.
   await click(headers(mounted)[1]!);
   expect(order(mounted)).toEqual(["alpha", "beta", "gamma"]);
 });

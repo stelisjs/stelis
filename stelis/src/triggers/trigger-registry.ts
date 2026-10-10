@@ -1,7 +1,3 @@
-// The saved triggers: a fold over the `triggers` stream, replayed at boot and
-// kept current from the live tail, and the one save that diffs a whole list
-// into the events it takes to reach it.
-
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Envelope } from "../event-store/event.js";
@@ -33,7 +29,6 @@ export interface TriggerList {
 
 export interface TriggerRegistryOptions {
   log: EventLog;
-  // Who `stelis.SendChatMessage` may name.
   bots?: { knows(id: string): boolean };
 }
 
@@ -81,7 +76,6 @@ export class TriggerRegistry {
     return { triggers: this.list(), version: this.#version };
   }
 
-  // The dispatcher reads this on every live entry, so it is derived once per change.
   list(): SavedTrigger[] {
     return (this.#list ??= [...this.#triggers.values()]);
   }

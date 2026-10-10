@@ -1,12 +1,3 @@
-// What stands between a PTY and the `run_logs` table: a buffer that coalesces
-// output and flushes it on a timer.
-//
-// A run writes in whatever chunks its program happens to produce, a
-// keystroke's echo or a spinner frame, which is one insert per few bytes if each
-// goes straight to Postgres. Buffering makes a flush a row instead, and keeps the
-// data path synchronous: recording is a push onto an array, so storing a log
-// cannot slow down or fail the terminal producing it.
-
 import { reason } from "../client/http.js";
 
 export interface RunLogSink {
@@ -15,14 +6,8 @@ export interface RunLogSink {
 
 export interface RunLogRecorderOptions {
   store: RunLogSink;
-  // How long buffered output waits for company before it is written.
   flushMs?: number;
-  // Buffered bytes that flush immediately rather than waiting out the interval, so
-  // a run producing a lot of output writes in steady batches.
   flushBytes?: number;
-  // The ceiling on what is held in memory. Reached only when flushes are not
-  // draining, against an unreachable database, and then the oldest output is dropped:
-  // a recorder must not grow until it takes the process down with it.
   maxBufferedBytes?: number;
   warn?(message: string): void;
 }
@@ -42,15 +27,10 @@ export class RunLogRecorder {
   readonly #flushMs: number;
   readonly #flushBytes: number;
   readonly #maxBufferedBytes: number;
-  // runId → the chunks not yet written, oldest first.
-  #pending = new Map<string, string[]>();
+  #pendingByRunId = new Map<string, string[]>();
   #bufferedBytes = 0;
   #timer: NodeJS.Timeout | undefined;
-  // The writes in flight, chained: a run's rows are ordered by the id its insert
-  // assigned, so two flushes must not overlap.
-  #writing: Promise<void> = Promise.resolve();
-  // Whether output is currently being dropped, so the warning is one per episode
-  // rather than one per chunk.
+  #writeChain: Promise<void> = Promise.resolve();
   #dropping = false;
   #closed = false;
 
@@ -62,12 +42,10 @@ export class RunLogRecorder {
     this.#maxBufferedBytes = options.maxBufferedBytes ?? DEFAULT_MAX_BUFFERED_BYTES;
   }
 
-  // Buffers a chunk of `runId`'s output. Synchronous and total: it is called from
-  // a PTY's data handler.
   record(runId: string, chunk: string): void {
     if (this.#closed || chunk === "") return;
-    const chunks = this.#pending.get(runId);
-    if (chunks === undefined) this.#pending.set(runId, [chunk]);
+    const chunks = this.#pendingByRunId.get(runId);
+    if (chunks === undefined) this.#pendingByRunId.set(runId, [chunk]);
     else chunks.push(chunk);
     this.#bufferedBytes += Buffer.byteLength(chunk);
 
@@ -76,23 +54,17 @@ export class RunLogRecorder {
     else this.#schedule();
   }
 
-  // Writes everything buffered and waits for it. Called on the interval, and by
-  // `close`.
   async flush(): Promise<void> {
     clearTimeout(this.#timer);
     this.#timer = undefined;
-    // The catch keeps the chain usable: a rejection left in it would fail every
-    // later flush too, and these are started by a timer with nobody to catch them.
-    this.#writing = this.#writing
+    this.#writeChain = this.#writeChain
       .then(() => this.#drain())
       .catch((err: unknown) => {
         this.#warn(`Recording run output failed unexpectedly: ${reason(err)}`);
       });
-    await this.#writing;
+    await this.#writeChain;
   }
 
-  // Stops recording and writes what is left. After this a `record` is a no-op: the
-  // runs are down, and the pool this writes through is about to close.
   async close(): Promise<void> {
     this.#closed = true;
     await this.flush();
@@ -103,18 +75,12 @@ export class RunLogRecorder {
     this.#timer = setTimeout(() => void this.flush(), this.#flushMs);
   }
 
-  // Takes the whole buffer and writes it a run at a time. A batch that cannot be
-  // written is dropped rather than retried: the next flush is already carrying
-  // newer output, and a recorder that re-queues forever is the memory problem
-  // `#dropOldest` exists to avoid.
   async #drain(): Promise<void> {
-    if (this.#pending.size === 0) return;
-    const batches = this.#pending;
-    this.#pending = new Map();
+    if (this.#pendingByRunId.size === 0) return;
+    const batches = this.#pendingByRunId;
+    this.#pendingByRunId = new Map();
     this.#bufferedBytes = 0;
 
-    // One round trip per run rather than one after another: ordering matters
-    // within a run, and each batch is a different one.
     await Promise.all(
       [...batches].map(async ([runId, chunks]) => {
         try {
@@ -127,17 +93,15 @@ export class RunLogRecorder {
     );
   }
 
-  // Drops from the front: the oldest output, which is also the least likely to
-  // explain whatever is going wrong right now.
   #dropOldest(): void {
     let dropped = 0;
-    for (const [runId, chunks] of this.#pending) {
+    for (const [runId, chunks] of this.#pendingByRunId) {
       while (chunks.length > 0 && this.#bufferedBytes > this.#maxBufferedBytes) {
         const chunk = chunks.shift()!;
         this.#bufferedBytes -= Buffer.byteLength(chunk);
         dropped += 1;
       }
-      if (chunks.length === 0) this.#pending.delete(runId);
+      if (chunks.length === 0) this.#pendingByRunId.delete(runId);
       if (this.#bufferedBytes <= this.#maxBufferedBytes) break;
     }
     if (dropped > 0 && !this.#dropping) {

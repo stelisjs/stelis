@@ -1,21 +1,13 @@
-// Every event and command Stelis defines itself, under the reserved `stelis.*`
-// namespace: the run lifecycle transitions, each run type's outcome events,
-// and the built-in commands. Adding one means declaring it here and folding it
-// into `stelisEvents` or `stelisCommands`, so an append can resolve its type.
-// Nothing outside this file changes.
-
 import { z } from "zod";
 import { attachmentSchema } from "./bots/attachment.js";
 import { EVENT_KINDS, systemEvent } from "./event-store/event.js";
 import { systemCommand } from "./event-store/command.js";
 import { BOT_AVATAR_IDS } from "./bots/bot-avatars.js";
 
-// A run's arbitrary, already-validated input object.
 const inputObject = z.record(z.string(), z.unknown());
 
 export const Started = systemEvent("stelis.Started", z.object({}));
 
-// Appended once by the host that runs it, before its process spawns.
 export const RunStarted = systemEvent(
   "stelis.RunStarted",
   z.object({
@@ -35,17 +27,11 @@ export const RunFailed = systemEvent(
   z.object({ runId: z.string(), data: inputObject }),
 );
 
-// Diagnostic, not a state transition: recorded when a completion's data fails
-// its outcome schema so the rejection is visible on the bus. The board folds it
-// through as a no-op, leaving the run's state untouched.
 export const RunCompletionRejected = systemEvent(
   "stelis.RunCompletionRejected",
   z.object({ runId: z.string(), issues: z.array(z.unknown()) }),
 );
 
-// Every lifecycle event, keyed. The run board is a fold over these, so it
-// survives restarts. `workflowId`/correlation live in the envelope, not the
-// payload.
 export const runLifecycleEvents = {
   RunStarted,
   RunSucceeded,
@@ -53,15 +39,10 @@ export const runLifecycleEvents = {
   RunCompletionRejected,
 } as const;
 
-// The names of the lifecycle events, and nothing else: exactly what the run
-// board folds, and the `types` filter for a board rebuild. A run type's outcome
-// events do not belong here.
 export const RUN_LIFECYCLE_EVENT_TYPES: readonly string[] = Object.values(runLifecycleEvents).map(
   (def) => def.name,
 );
 
-// The real success shape is per step, from `execute({ result })`. Loose here, so
-// the append registry admits whatever that schema accepted.
 export const WorkflowStepSucceeded = systemEvent("stelis.WorkflowStepSucceeded", z.looseObject({}));
 
 export const WorkflowStepFailed = systemEvent(
@@ -69,11 +50,8 @@ export const WorkflowStepFailed = systemEvent(
   z.looseObject({ exitCode: z.number().optional(), reason: z.string().optional() }),
 );
 
-// Outcome events, so they stay out of `RUN_LIFECYCLE_EVENT_TYPES`.
 export const workflowStepEvents = { WorkflowStepSucceeded, WorkflowStepFailed } as const;
 
-// A command whose handler failed before appending anything, so the refusal sits
-// in the log beside the command it answers.
 export const CommandRejected = systemEvent(
   "stelis.CommandRejected",
   z.object({ commandId: z.string(), command: z.string(), reason: z.string() }),
@@ -110,10 +88,8 @@ export const ChatMessageSent = systemEvent(
 
 export const chatEvents = { ChatOpened, ChatMessageReceived, ChatMessageSent } as const;
 
-// What the chat board folds, and the `types` filter for its rebuild.
 export const CHAT_EVENT_TYPES: readonly string[] = Object.values(chatEvents).map((def) => def.name);
 
-// A bot session's outcome is its exit code, so both shapes are loose.
 export const BotSessionSucceeded = systemEvent(
   "stelis.BotSessionSucceeded",
   z.looseObject({ exitCode: z.number().optional() }),
@@ -132,16 +108,12 @@ export const botSessionEvents = { BotSessionSucceeded, BotSessionFailed } as con
 
 const triggerScalar = z.union([z.string(), z.number(), z.boolean()]);
 
-// What starts a reaction: an entry of one kind and type, narrowed by `where`,
-// whose keys are dotted payload paths compared for equality, a list matching any.
 export const triggerOn = z.object({
   kind: z.enum(EVENT_KINDS),
   type: z.string().min(1),
   where: z.record(z.string().min(1), z.union([triggerScalar, z.array(triggerScalar)])).optional(),
 });
 
-// The command a trigger appends. Strings interpolate the firing envelope with
-// `{{type}}`, `{{payload}}`, `{{payload.field}}`.
 export const triggerDispatch = z.object({
   type: z.string().min(1),
   payload: z.record(z.string(), z.json()),
@@ -155,7 +127,6 @@ export const savedTrigger = trigger.extend({ id: z.string().min(1) });
 
 export type SavedTrigger = z.infer<typeof savedTrigger>;
 
-// Empty `where` and `dispatch.payload` values are blanks the user fills in before saving.
 export const triggerTemplate = z.object({
   name: z.string().min(1),
   title: z.string().min(1),
@@ -196,8 +167,6 @@ export const SendBotReply = systemCommand(
   }),
 );
 
-// Every `stelis.*` command definition, merged into the command registry beside
-// the project's own.
 export const stelisCommands = { SendChatMessage, SendBotReply } as const;
 
 export const DynamicBotCreated = systemEvent(
@@ -216,9 +185,6 @@ export const DynamicBotCreated = systemEvent(
 
 export const DynamicBotUpdated = systemEvent("stelis.DynamicBotUpdated", DynamicBotCreated.schema);
 
-// How a workflow instance ended, durable so a caller can wait on it after the
-// instance itself is gone from memory. `result` is the handler's return value
-// when that is a JSON object.
 export const WorkflowSucceeded = systemEvent(
   "stelis.WorkflowSucceeded",
   z.object({
@@ -250,9 +216,6 @@ export const workflowEvents = {
   CronTriggered,
 } as const;
 
-// Every `stelis.*` event definition, keyed for the append registry. An append
-// resolves its type here and throws on a miss, so every system event belongs in
-// this aggregate, including each run type's outcome events.
 export const stelisEvents = {
   Started,
   DynamicBotCreated,

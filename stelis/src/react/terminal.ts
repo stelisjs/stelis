@@ -1,10 +1,3 @@
-// One real terminal, rendered through xterm over the WebSocket the server
-// exposes for it.
-//
-// The socket URL comes from the provider's base URL, not from the page's own
-// origin: a UI is served on a port of its own, next to the server rather than by
-// it.
-
 import { createElement, useEffect, useRef } from "react";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
@@ -12,15 +5,8 @@ import { useStelisClient } from "./provider.js";
 import { useInChatShadow } from "./chat-portal.js";
 
 export interface TerminalProps {
-  // A live PTY takes keystrokes; a dead one's scrollback stays readable.
-  // Liveness is `GET /api/terminals`; a UI that does not read it gets a terminal
-  // that accepts input the server drops.
   running?: boolean;
-  // False hides the terminal without unmounting it, which is how scrollback
-  // survives a tab switch. A terminal fitted while hidden has no dimensions to
-  // fit to, so this is also what re-fits it on the way back in.
   visible?: boolean;
-  // Defaults to `terminal-<run id>`.
   testId?: string;
 }
 
@@ -41,9 +27,7 @@ export function SessionTerminal({ runId, ...props }: SessionTerminalProps) {
 }
 
 interface TerminalPaneProps extends TerminalProps {
-  // The WebSocket path, e.g. `/api/runs/t-91/terminal`.
   path: string;
-  // What the terminal addresses, for the default test id.
   name: string;
 }
 
@@ -63,14 +47,10 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
     let onWindowResize: (() => void) | undefined;
     let observer: ResizeObserver | undefined;
 
-    // Imported here rather than at the top: xterm needs a real browser, and this
-    // only runs once there is something to render, so a UI that renders no
-    // terminal loads none of it.
     void (async () => {
       const [{ Terminal }, { FitAddon }] = await Promise.all([
         import("@xterm/xterm"),
         import("@xterm/addon-fit"),
-        // Chat embeds xterm's CSS in its shadow root.
         inChatShadow ? Promise.resolve() : import("@xterm/xterm/css/xterm.css"),
       ]);
       if (cancelled || holder.current === null) return;
@@ -86,9 +66,7 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
       const send = (message: object) => {
         if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
       };
-      // Scrollback, then live output.
       socket.onmessage = (event) => opened?.write(String(event.data));
-      // The PTY has to be told the size or anything full-screen wraps wrong.
       socket.onopen = () => send({ type: "resize", cols: opened!.cols, rows: opened!.rows });
       opened.onData((data) => send({ type: "input", data }));
       opened.onResize(({ cols, rows }) => send({ type: "resize", cols, rows }));

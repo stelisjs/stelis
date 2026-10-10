@@ -182,8 +182,6 @@ function RunLog({ runId }: { runId: string }) {
   );
 }
 
-// The output remains one continuous log. Only pagination requests are buttons;
-// each disclosure opens within the section that owns its contents.
 function RunOutput({ runId }: { runId: string }) {
   const output = useTimelineOutput(`/api/logs/entries?run=${encodeURIComponent(runId)}`);
   const chunks = useMemo(

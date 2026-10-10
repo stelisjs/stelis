@@ -1,8 +1,3 @@
-// The dashboard as a project declares it: `{ entrypoint: "stelisjs/dashboard" }`
-// resolved out of `node_modules` and served by a spawned `stelis start`, through
-// the same path as any other UI. What matters here is what a browser would get,
-// so every assertion is an HTTP request.
-
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
@@ -49,13 +44,9 @@ test("serves the package-shipped dashboard on its own port", async () => {
 test("its module graph resolves through the package tree", async () => {
   const entry = await get("/src/main.tsx");
   expect(entry.status).toBe(200);
-  // Injected by the host: which stelis to talk to, and the name of the entry it
-  // was mounted under.
   expect(entry.body).toContain(`http://localhost:${cli.port}`);
   expect(entry.body).toContain('"dashboard"');
 
-  // `stelisjs/react` is the client of the stelis that is serving, and React
-  // comes from that package's own tree; the project depends on neither.
   const client = entry.body.match(/["']([^"']*dist\/react\/index\.js[^"']*)["']/)?.[1];
   expect(client, entry.body).toBeDefined();
   expect((await get(client!)).status).toBe(200);
@@ -64,8 +55,6 @@ test("its module graph resolves through the package tree", async () => {
   expect(react, entry.body).toBeDefined();
   expect((await get(react!)).status).toBe(200);
 
-  // So does a dependency only the panels use: what the dashboard imports is a
-  // dependency of stelis, and the project installing it declares none of them.
   const panels = await get("/src/table.tsx");
   expect(panels.status).toBe(200);
   const tanstack = panels.body.match(/["']([^"']*tanstack[^"']*)["']/)?.[1];
@@ -73,9 +62,6 @@ test("its module graph resolves through the package tree", async () => {
   expect((await get(tanstack!)).status).toBe(200);
 });
 
-// The terminal component loads xterm and its stylesheet only once a terminal is
-// mounted, which is a request no other test makes: these are the specifiers Vite
-// rewrote for the browser to follow, and every one has to be reachable.
 test("the terminal component's lazy imports are served, stylesheet included", async () => {
   const entry = await get("/src/main.tsx");
   const client = entry.body.match(/["']([^"']*dist\/react\/index\.js[^"']*)["']/)![1]!;
@@ -95,17 +81,14 @@ test("the terminal component's lazy imports are served, stylesheet included", as
   for (const url of lazy) expect((await get(url)).status, url).toBe(200);
 });
 
-test("nothing in the serving path is special-cased for it", async () => {
-  // The dashboard is a `ui` entry like any other, so its failures are the same
-  // ones: an unknown path inside a Vite root falls back to the SPA entry.
+test("an unknown path falls back to the SPA entry, as for any other ui entry", async () => {
   const missing = await get("/no/such/page");
   expect(missing.status).toBe(200);
   expect(missing.body).toContain("<title>stelis dashboard</title>");
   expect(cli.output()).not.toContain("unavailable");
 });
 
-// Last: it takes down the server the tests above share, and boots a second one.
-test("a project that declares no dashboard boots without one", async () => {
+test("after the shared server stops, a project that declares no dashboard boots without one", async () => {
   expect(await stopCli(cli)).toBe(0);
 
   const plain = await startServer(

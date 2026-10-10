@@ -1,14 +1,3 @@
-// The logs panel: every run that recorded anything, newest first, and the log
-// itself as text when a row is opened.
-//
-// Its list comes from `GET /api/logs` rather than from the folded run state,
-// which is what makes it the place to look once a run's terminal is gone: a
-// restart, or the finished-run cap, drops it from memory, but its log is still
-// in Postgres.
-//
-// Text, not a terminal: terminals are live things to type into, and the runs tab
-// is where those are.
-
 import { useMemo, useState } from "react";
 import {
   getCoreRowModel,
@@ -23,20 +12,14 @@ import { useSnapshot, useRunLog, type RunLogSummary } from "./api.ts";
 import type { DashboardState } from "./fold.ts";
 import { DataTable, useOneExpanded } from "./table.tsx";
 
-// The session that just wrote is the one being debugged.
 const NEWEST_FIRST: SortingState = [{ id: "lastAt", desc: true }];
 
 export interface LogsProps {
   state: DashboardState;
-  // A run id substring, sent to the server rather than applied here: the index is
-  // capped, so a filter has to narrow the query and not the page. Lifted into `App`
-  // so a run row can link into this view.
   filter: string;
   onFilter(filter: string): void;
 }
 
-// A recorded log and what the board still knows about the run it belongs to. The
-// run can be gone from the fold entirely; the log outlives it.
 interface ListedLog extends RunLogSummary {
   run?: RunState;
 }
@@ -73,7 +56,6 @@ export function Logs({ state, filter, onFilter }: LogsProps) {
         accessorFn: ({ run }) => run?.status ?? "",
         cell: ({ row }) => {
           const { run } = row.original;
-          // A log outliving its run's place in the fold: said, not left blank.
           if (run === undefined) return <span className="count">no such run</span>;
           return <span className={`flag ${run.status}`}>{run.status}</span>;
         },
@@ -137,14 +119,8 @@ export function Logs({ state, filter, onFilter }: LogsProps) {
   );
 }
 
-/**
- * A run's recorded output as text. Rendered here and on the runs tab, which shows
- * the same log where a live session's terminal would have been.
- */
 export function LogText({ runId }: { runId: string }) {
   const { output, error } = useRunLog(runId);
-  // Flattened here rather than on the server: the chunks are stored as the session
-  // wrote them, and `stelis logs` still hands them over whole.
   const text = useMemo(() => (output === undefined ? undefined : plainText(output)), [output]);
 
   return (
@@ -154,7 +130,6 @@ export function LogText({ runId }: { runId: string }) {
   );
 }
 
-// Sizes as a reader compares them: whether a session wrote a line or a megabyte.
 function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;

@@ -1,9 +1,3 @@
-// `stelis create`: a template bundled in this package, copied into a new
-// directory with the project's name and this stelis's version substituted in.
-// The templates ship as sources rather than as a fetched starter, so scaffolding
-// works offline and a created project can only ever depend on the library it was
-// created by.
-
 import { cp, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,32 +9,18 @@ export interface CreateOptions {
 
 export const DEFAULT_TEMPLATE = "minimal";
 
-// `<package>/templates`, from `<package>/stelis/dist/cli/create.js`.
 const TEMPLATES_DIR = fileURLToPath(new URL("../../../templates", import.meta.url));
 
-// npm leaves a file named `.gitignore` out of a published tarball, so a template
-// carries it under a name that survives packing and gets its real one here.
 const PACKED_GITIGNORE = "_gitignore";
 
-// The files a template writes the project's own details into. Substitution is
-// textual so a template file stays a valid file of its kind in this repo, where
-// the typecheck test reads it.
 const SUBSTITUTED = ["package.json", "README.md"];
 
-/**
- * Scaffolds `name` from `options.template` into `<cwd>/<name>`. Refuses a target
- * that already has anything in it: this writes a whole project, and there is no
- * way to merge one into a directory someone else is using.
- */
 export async function create(
   name: string,
   options: CreateOptions = {},
   cwd = process.cwd(),
 ): Promise<void> {
   const template = options.template ?? DEFAULT_TEMPLATE;
-  // A template is named, not pathed: it has to be one of the names this package
-  // ships. Anything else is no template at all: `../src`, or a `..` that names a
-  // directory and would copy this whole package out as a project.
   const available = await templates();
   if (!available.includes(template)) {
     throw new CliError(`There is no "${template}" template. Available: ${available.join(", ")}.`);
@@ -49,9 +29,6 @@ export async function create(
 
   const target = resolve(cwd, name);
   const existing = await readdir(target).catch((err: NodeJS.ErrnoException) => {
-    // Nothing there yet is the normal case. Anything else, a file under that
-    // name or a directory that cannot be read, is a reason a human can act on,
-    // and would otherwise surface as a stack trace out of the copy below.
     if (err.code === "ENOENT") return [];
     throw new CliError(`Cannot create "${target}": ${err.message}`);
   });
@@ -63,8 +40,6 @@ export async function create(
 
   await cp(source, target, {
     recursive: true,
-    // A template is typechecked in this repo, which needs the library resolvable
-    // from inside it, and that link is the repo's business, not the project's.
     filter: (path) => basename(path) !== "node_modules",
   });
 
@@ -89,8 +64,6 @@ export async function create(
   console.log("  pnpm stelis start");
 }
 
-// The template names this package ships, for the error above and for the repo's
-// own test that typechecks each of them.
 export async function templates(): Promise<string[]> {
   const entries = await readdir(TEMPLATES_DIR, { withFileTypes: true });
   return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);

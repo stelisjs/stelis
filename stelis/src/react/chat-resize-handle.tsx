@@ -7,10 +7,8 @@ interface Metrics {
 }
 
 const MIN_WIDTH = 180;
-// What the conversation keeps beside the bots panel.
-const CONVERSATION_WIDTH = 280;
+const MIN_CONVERSATION_WIDTH = 280;
 
-/** Resize the bots sidebar without remounting any bot or chat state. */
 export function ChatResizeHandle({ label }: { label: string }) {
   const handle = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointerId: number; start: number; size: number } | undefined>(undefined);
@@ -20,7 +18,7 @@ export function ChatResizeHandle({ label }: { label: string }) {
     const pane = handle.current!.parentElement!;
     const size = Math.round(pane.getBoundingClientRect().width);
     const available = pane.parentElement!.clientWidth;
-    return { size, min: MIN_WIDTH, max: Math.max(MIN_WIDTH, available - CONVERSATION_WIDTH) };
+    return { size, min: MIN_WIDTH, max: Math.max(MIN_WIDTH, available - MIN_CONVERSATION_WIDTH) };
   };
 
   useEffect(() => {

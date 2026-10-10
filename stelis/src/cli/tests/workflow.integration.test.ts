@@ -1,6 +1,3 @@
-// Workflows under a real `stelis start`: steps as real PTY runs, a structured
-// result reported through the real CLI, and what a restart leaves behind.
-
 import { mkdtemp, writeFile, chmod } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -28,7 +25,6 @@ const projectDir = fileURLToPath(
 );
 
 let pool!: Pool;
-// This repo's built `stelis`, so a step command resolves it without an install.
 let binDir!: string;
 let server: StartedCli | undefined;
 
@@ -121,13 +117,11 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
   expect(instance.stepsCompleted).toBe(3);
   expect(instance.orphanedOutcomes).toEqual([]);
 
-  // Every step is a Run of the reserved type, under the instance's id.
   const steps = (await runs()).filter((t) => t.runType === WORKFLOW_STEP_RUN_TYPE);
   expect(steps).toHaveLength(3);
   expect(steps.every((t) => t.status === "succeeded")).toBe(true);
   expect(steps.every((t) => t.workflowId === instance.workflowId)).toBe(true);
 
-  // The rejected report printed its zod issues; the corrected one carried the plan.
   const planStep = steps.find(
     (t) =>
       typeof t.input["command"] === "string" && (t.input["command"] as string).includes("--data"),
@@ -136,7 +130,6 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
   expect(log).toMatch(/expected string/);
   expect(planStep.data).toEqual({ plan: "plan for https://issues/7" });
 
-  // The third step consumed the plan, and the handler's emit landed.
   const echoStep = steps.find(
     (t) =>
       typeof t.input["command"] === "string" && (t.input["command"] as string).startsWith("echo"),
@@ -145,7 +138,6 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
   const shipped = (await loggedEvents()).find((e) => e.type === "PlanShipped");
   expect(shipped?.payload).toEqual({ plan: "plan for https://issues/7" });
 
-  // Each step is one start and one completion, its outcome event caused by it.
   const events = await loggedEvents();
   for (const step of steps) {
     const own = events.filter((e) => e.runId === step.runId).map((e) => e.type);
@@ -169,12 +161,10 @@ test("a restart abandons the in-flight instance and closes its step", async () =
     )
     .toBe(true);
 
-  // The command sits in the log immediately before the step it caused, and only
-  // a reader asking for commands sees it.
-  const both = await loggedEvents("?kinds=event&kinds=command");
-  const at = both.findIndex((e) => e.id === requested.id);
-  expect(both[at]).toMatchObject({ kind: "command", type: "SlowRequested" });
-  expect(both[at + 1]).toMatchObject({
+  const eventsAndCommands = await loggedEvents("?kinds=event&kinds=command");
+  const at = eventsAndCommands.findIndex((e) => e.id === requested.id);
+  expect(eventsAndCommands[at]).toMatchObject({ kind: "command", type: "SlowRequested" });
+  expect(eventsAndCommands[at + 1]).toMatchObject({
     type: "stelis.RunStarted",
     causationId: requested.id,
     correlationId: requested.correlationId,
@@ -187,7 +177,6 @@ test("a restart abandons the in-flight instance and closes its step", async () =
   const abandoned = (await workflows()).find((w) => w.name === "slowFlow");
   expect(abandoned?.status).toBe("abandoned");
 
-  // Shutdown killed the process, so the run closed rather than waiting for a sweep.
   const step = (await runs()).find((t) => t.runType === WORKFLOW_STEP_RUN_TYPE);
   expect(step?.status).toBe("failed");
 }, 60_000);

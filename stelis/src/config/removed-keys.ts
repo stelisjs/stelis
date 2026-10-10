@@ -1,5 +1,3 @@
-// Keys a project may still declare from an older Stelis: refused by name with
-// what replaces them, rather than silently dropped by the schema.
 export const REMOVED_CONFIG_KEYS: Record<string, string> = {
   crons: "Use `workflows` with `trigger: cron(expression)` and a handler.",
   pipelines:

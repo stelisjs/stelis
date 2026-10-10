@@ -1,6 +1,3 @@
-// The parser and the one question a schedule answers. Every date is built from
-// local components, so the expectations hold in any timezone.
-
 import { describe, expect, test } from "vitest";
 import { CronParseError, parseCron } from "../cron-schedule.js";
 
@@ -59,9 +56,7 @@ describe("next", () => {
   });
 
   test("a stepped range and the open-ended n/step", () => {
-    // 10-40/15 is {10, 25, 40}.
     expect(next("10-40/15 * * * *", at(2026, 1, 15, 10, 26))).toEqual(at(2026, 1, 15, 10, 40));
-    // 20/10 runs from 20 to the top of the field: {20, 30, 40, 50}.
     expect(next("20/10 * * * *", at(2026, 1, 15, 10, 51))).toEqual(at(2026, 1, 15, 11, 20));
   });
 
@@ -71,17 +66,16 @@ describe("next", () => {
   });
 
   test("day-of-week, with 7 as Sunday like 0", () => {
-    // 2026-01-02 is a Friday; the Monday after is the 5th, the Sunday the 4th.
-    expect(next("0 0 * * 1", at(2026, 1, 2))).toEqual(at(2026, 1, 5));
-    expect(next("0 0 * * 7", at(2026, 1, 2))).toEqual(at(2026, 1, 4));
-    expect(next("0 0 * * 0", at(2026, 1, 2))).toEqual(at(2026, 1, 4));
+    const friday = at(2026, 1, 2);
+    const nextSunday = at(2026, 1, 4);
+    const nextMonday = at(2026, 1, 5);
+    expect(next("0 0 * * 1", friday)).toEqual(nextMonday);
+    expect(next("0 0 * * 7", friday)).toEqual(nextSunday);
+    expect(next("0 0 * * 0", friday)).toEqual(nextSunday);
   });
 
   test("restricted day-of-month and day-of-week match on either, as classic cron does", () => {
-    // The 13th or a Friday: from New Year 2026 (a Thursday), Friday the 2nd
-    // comes first.
     expect(next("0 0 13 * 5", at(2026, 1, 1, 0, 30))).toEqual(at(2026, 1, 2));
-    // With only day-of-month restricted, the 13th alone matches.
     expect(next("0 0 13 * *", at(2026, 1, 1, 0, 30))).toEqual(at(2026, 1, 13));
   });
 

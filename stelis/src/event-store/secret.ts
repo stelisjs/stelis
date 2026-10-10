@@ -1,5 +1,3 @@
-// Located from the schema, so a payload is only inspected where a secret is declared.
-
 import { z } from "zod";
 
 export function secret(key: string) {
@@ -54,7 +52,6 @@ function defOf(schema: z.ZodType): Def {
   return schema._zod.def as unknown as Def;
 }
 
-// Throws for a mark the walk cannot place: inside a union, a pipe, a lazy schema, a tuple.
 export function secretFields(schema: z.ZodType): readonly SecretField[] {
   let fields = fieldsBySchema.get(schema);
   if (fields === undefined) {
@@ -123,8 +120,6 @@ function describe(step: Step): string {
   return step === EACH ? "*" : step;
 }
 
-// Where each field sits in this payload: one entry per array element or record
-// value. A value of the wrong shape is skipped, for the schema to refuse.
 export function locateSecrets(fields: readonly SecretField[], payload: unknown): LocatedSecret[] {
   const located: LocatedSecret[] = [];
   for (const field of fields) expand(payload, field.path, [], field, located);
@@ -156,7 +151,6 @@ function expand(
   }
 }
 
-// Copies along `path` only, leaving the original payload untouched.
 export function replaceAt(root: unknown, path: readonly PropertyKey[], value: unknown): unknown {
   if (path.length === 0) return value;
   const [step, ...rest] = path;

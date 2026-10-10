@@ -1,6 +1,5 @@
 import type { BotAvatarId } from "../bots/bot-avatars.js";
 
-// Cookbook-style portraits. IDs stay stable so saved bot selections still resolve.
 export const CHAT_BOT_AVATARS = [
   { id: "orbit", name: "Cook", src: new URL("./avatars/cook.svg", import.meta.url).href },
   {

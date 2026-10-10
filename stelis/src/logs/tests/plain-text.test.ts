@@ -27,13 +27,15 @@ describe("plainText", () => {
     expect(plainText("\x1bP+q544e\x1b\\visible")).toBe("visible");
   });
 
-  // A spinner is one line rewritten many times; the log should say what it ended
-  // up saying, not show every frame.
-  test("resolves a carriage-return overwrite to the line's final state", () => {
+  test("resolves a spinner's carriage-return overwrites to the line's final state", () => {
     expect(plainText("10%\r50%\r100%\n")).toBe("100%\n");
-    // What the overwrite does not reach survives underneath it, as on a terminal.
+  });
+
+  test("keeps what a shorter overwrite does not reach, as a terminal does", () => {
     expect(plainText("abcdef\rxy")).toBe("xycdef");
-    // A trailing return moves the cursor and writes nothing, so nothing is lost.
+  });
+
+  test("keeps a line whose trailing carriage return writes nothing after it", () => {
     expect(plainText("abc\r")).toBe("abc");
   });
 

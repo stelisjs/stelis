@@ -38,10 +38,6 @@ export function createStelisMcpEndpoint(options: StelisMcpEndpointOptions): Stel
   };
 }
 
-// The route's bounded raw parser has already consumed application/json bodies.
-// Give the adapter their parsed value, while leaving other media types untouched
-// so the SDK can reject them itself. A malformed body remains undefined and the
-// adapter reports the same JSON-RPC parse error it would report from the stream.
 function parsedJsonBody(body: unknown): unknown {
   if (!Buffer.isBuffer(body)) return body;
   if (body.length === 0) return undefined;

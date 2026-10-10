@@ -1,7 +1,3 @@
-// `stelis start`: the whole declared system in one process. Composes the pieces
-// each in the order the next one needs, prints what a human has to know, and
-// takes it all down again on a signal.
-
 import { Pool } from "pg";
 import type { z } from "zod";
 import { AttachmentStore } from "../bots/attachment-store.js";
@@ -38,7 +34,6 @@ import { reason } from "../client/http.js";
 import { PluginOptions } from "../config/plugin-options.js";
 import { PluginSettings } from "../config/plugin-settings.js";
 
-// A started system and the one call that takes it down.
 export interface RunningStelis {
   port: number;
   stop(): Promise<void>;
@@ -52,11 +47,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
   } = await loadConfigOrExplain(cwd);
 
   const pool = new Pool({ connectionString: config.db });
-  // Every failure from here on has to undo what already came up, or a partial
-  // boot leaves the pool (and possibly the port) held by a process that then
-  // exits reporting something unrelated.
-  // Popped rather than iterated, so shutdown is safe to re-enter: a second
-  // interrupt arriving mid-teardown must not close everything twice.
   const started: (() => void | Promise<void>)[] = [async () => await pool.end()];
   const unwind = async () => {
     while (started.length > 0) {
@@ -64,10 +54,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       try {
         await undo();
       } catch (err) {
-        // Everything still on the stack, the pool above all, has to come down
-        // regardless, so a failing step does not stop the unwind. It does not
-        // pass silently either: on the boot-failure path it would otherwise
-        // replace the error that caused the shutdown.
         warn(`Shutdown step failed: ${reason(err)}`);
       }
     }
@@ -80,16 +66,8 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     const runLogs = new RunLogStore(pool);
     await ensureSchemaOrExplain(runLogs, config.db);
     const runLogRecorder = new RunLogRecorder({ store: runLogs, warn });
-    // Pushed before the hosts that write through it, so the unwind flushes what
-    // a run wrote on its way down, and before the pool it writes through is closed.
     started.push(async () => await runLogRecorder.close());
 
-    // The append registry is the project's events *plus* Stelis's own: an append
-    // resolves its type here and throws on a miss, and every run lifecycle
-    // transition is an `stelis.*` event. Merged as registries, keyed by event
-    // name: merging the source records instead would let a project's `events`
-    // key shadow a system definition, since those keys are arbitrary while the
-    // `stelis.` prefix a system event's *name* carries is closed to projects.
     const events: EventRegistry = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
     const commands: CommandRegistry = new Map([
       ...buildCommandRegistry(stelisCommands),
@@ -121,20 +99,17 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     await runBoard.start();
     started.push(() => runBoard.stop());
 
-    // A workflow step's `result` schema, for as long as its run is open.
-    const stepSchemas = new Map<string, z.ZodObject>();
+    const stepResultSchemas = new Map<string, z.ZodObject>();
     const runService = new RunService({
       log,
       runBoard,
-      successSchemaOf: (runId) => stepSchemas.get(runId),
+      successSchemaOf: (runId) => stepResultSchemas.get(runId),
     });
 
-    // Each `execute` step is a whole run recorded from here: either the exit code
-    // or the process's own `stelis success` is the outcome.
     const stepHost = new WorkflowStepHost({
       projectRoot: cwd,
       runBoard,
-      schemas: stepSchemas,
+      schemas: stepResultSchemas,
       stepLog: {
         started: async ({ runId, input }, lineage) => {
           await log.append(
@@ -165,8 +140,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     });
 
     const attachments = new AttachmentStore(cwd, config.uploads);
-    // Assigned below: the router is composed before the service its built-in
-    // handler delivers to.
     let chatService: ChatService | undefined;
     const hasBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
     const handlers = hasBots
@@ -185,8 +158,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       warn,
     });
 
-    // Chats are a fold like the run board, rebuilt at boot; the session host
-    // and the service only react to what lands after that.
     const botRegistry = new DynamicBotRegistry({
       log,
       bots: config.bots,
@@ -201,8 +172,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
 
     await attachments.sweep(chatBoard.all());
 
-    // Each message to an idle chat is a whole run recorded from here: the
-    // message starts it, and the exit code is the outcome.
     const botHost = new BotSessionHost({
       attachments,
       projectRoot: cwd,
@@ -277,25 +246,17 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     attachments.serveAt(`http://localhost:${port}`);
     started.push(async () => await server.close());
 
-    // The host before the router that hands it steps, so a live trigger never
-    // races an unstarted host; unwound the other way round.
     if (config.workflows.length > 0) {
       await ptyHostOrExplain(() => stepHost.start(`http://localhost:${port}`));
       started.push(async () => await stepHost.stop());
     } else {
-      // Only the spawning side needs the workflows and their PTY; a stranded step
-      // is closed either way, since nothing but this host works one.
       await stepHost.sweep();
     }
-    // Handlers run no steps, so they need the router alone. Boot replay: a
-    // handler's continuation is not in the log, so anything in flight when the
-    // last process died is marked abandoned here.
     if (config.workflows.length > 0 || handlers.length > 0) {
       await workflowRouter.start();
       started.push(() => workflowRouter.stop());
     }
 
-    // Start the host before the service can hand it messages.
     if (hasBots) {
       await ptyHostOrExplain(() => botHost.start(`http://localhost:${port}`));
       started.push(async () => await botHost.stop());
@@ -314,9 +275,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     triggerDispatcher.start();
     started.push(() => triggerDispatcher.stop());
 
-    // The config-declared UIs start here, after the API is up and before the
-    // summary that lists their URLs. Pushed last, so the unwind takes them down
-    // before the log and server they talk to.
     const uiHost = new UiHost({
       uis: config.ui,
       projectRoot: cwd,
@@ -337,15 +295,12 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
   }
 }
 
-// Warnings from the fold, the router and the server: diagnostics a human running
-// the process should see, but which are nobody's failure to handle.
 function warn(message: string): void {
   console.warn(message);
 }
 
 async function loadConfigOrExplain(cwd: string) {
   try {
-    // Before the import below, which is where a mismatched copy would come in.
     assertSingleStelisCopy(cwd);
     return await loadConfig(cwd);
   } catch (err) {
@@ -390,8 +345,6 @@ async function listenOrExplain(
   }
 }
 
-// A PtyError's message is already written for a human, the missing node-pty
-// above all, and the unwind in `start` takes down what already came up.
 async function ptyHostOrExplain(startHost: () => Promise<void>): Promise<void> {
   try {
     await startHost();
@@ -403,15 +356,11 @@ async function ptyHostOrExplain(startHost: () => Promise<void>): Promise<void> {
   }
 }
 
-// `pg` reports an unreachable server as the socket error it saw, and a DNS miss
-// looks the same to a user: nothing is listening where the config points.
 function isConnectionRefused(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException | undefined)?.code;
   return code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "EHOSTUNREACH";
 }
 
-// The connection URL carries the password, and this string is going to a
-// terminal that may be shared or pasted.
 function redactUrl(db: string): string {
   try {
     const url = new URL(db);
@@ -422,7 +371,6 @@ function redactUrl(db: string): string {
   }
 }
 
-// The startup printout: where the system is and what it runs.
 function printSummary(
   port: number,
   uis: readonly ServedUi[],

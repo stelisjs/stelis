@@ -561,7 +561,7 @@ test("rejects a stale editor save without overwriting intervening settings", asy
 });
 
 test.each([false, true])(
-  "starts fresh after template changes, including switching back; restart: %s",
+  "resumes across settings-only edits and starts fresh after template changes, including switching back; restart: %s",
   async (restart) => {
     const log = makeLog();
     const definitions = ["first", "second"].map((name) =>
@@ -633,7 +633,6 @@ test.each([false, true])(
     };
     try {
       await receive();
-      // Settings-only edits must preserve a compatible conversation.
       await bots.update(created.id, {
         ...bots.instance(created.id)!,
         avatar: "cloud",
@@ -653,7 +652,6 @@ test.each([false, true])(
       if (restart) await reboot();
       await receive();
       expect(spawn.mock.calls.at(-1)![1].command).toBe("first new");
-      // Switching away and back without sending must still retire the old session.
       await bots.update(created.id, { ...bots.instance(created.id)!, template: "second" });
       await bots.update(created.id, { ...bots.instance(created.id)!, template: "first" });
       if (restart) await reboot();

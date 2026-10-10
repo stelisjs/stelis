@@ -1,6 +1,3 @@
-// The dashboard shares one projection over the Log. HTTP hooks supply runtime
-// snapshots and recorded output, which are not part of that projection.
-
 import { useState } from "react";
 import { useProjection } from "stelisjs/react";
 import { emptyDashboard, foldDashboard, type DashboardState } from "./fold.ts";
@@ -29,14 +26,11 @@ export function App() {
   });
 
   const [tab, setTab] = useState<Tab>("timeline");
-  // What the event log is filtered to. Set from here so a run can link to the
-  // events it produced.
-  const [filter, setFilter] = useState("");
+  const [eventFilter, setEventFilter] = useState("");
   const showEvents = (query: string) => {
-    setFilter(query);
+    setEventFilter(query);
     setTab("events");
   };
-  // And what the logs tab is filtered to, so a run can link to its own.
   const [logFilter, setLogFilter] = useState("");
   const showLogs = (runId: string) => {
     setLogFilter(runId);
@@ -77,7 +71,9 @@ export function App() {
       )}
       {tab === "workflows" && <Workflows snapshot={workflows} onShowEvents={showEvents} />}
       {tab === "logs" && <Logs state={state} filter={logFilter} onFilter={setLogFilter} />}
-      {tab === "events" && <EventLog state={state} filter={filter} onFilter={setFilter} />}
+      {tab === "events" && (
+        <EventLog state={state} filter={eventFilter} onFilter={setEventFilter} />
+      )}
     </main>
   );
 }

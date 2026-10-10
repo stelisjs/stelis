@@ -96,8 +96,6 @@ test("workflow definitions reject invalid concurrency and ambiguous triggers", (
   );
 });
 
-// Starts runs like the real step host and waits on the service, so the completion
-// gate and the log are real and only the PTY is gone.
 class ScriptedExecutor implements StepExecutor {
   readonly commands: string[] = [];
   readonly steps: StepRun[] = [];
@@ -183,7 +181,6 @@ describe("WorkflowRouter", () => {
     return instances().find((i) => !before.has(i.workflowId))!;
   }
 
-  // Folded onto the board before the service can complete it.
   async function completeStep(runId: string, data: Record<string, unknown>): Promise<void> {
     await until(() => board.get(runId) !== undefined, `run ${runId} on the board`);
     await service.succeed(runId, data);
@@ -292,7 +289,6 @@ describe("WorkflowRouter", () => {
     const rejected = (await loggedEvents()).find((e) => e.type === "stelis.RunCompletionRejected");
     expect(rejected).toBeDefined();
 
-    // The step is untouched: a corrected completion still lands.
     await service.succeed("step-1", { planMarkdown: "fixed" });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
   });
@@ -334,8 +330,6 @@ describe("WorkflowRouter", () => {
     expect(resolved).toEqual({ count: 5, retries: 0 });
   });
 
-  // The step's input is bookkeeping: its `command` must not satisfy a `command`
-  // the process was supposed to report.
   test("a result field is not satisfied by the step's input", async () => {
     const flow = defineWorkflow({
       name: "issueFlow",
@@ -688,7 +682,6 @@ describe("WorkflowRouter", () => {
         reason: "still being extracted",
         caused: [],
       });
-      // The refusal is in the log by the time the outcome is answered.
       expect((await loggedEvents()).filter((e) => CommandRejected.is(e))).toHaveLength(1);
     });
 
@@ -1166,7 +1159,6 @@ describe("WorkflowRouter", () => {
       expect(spawned?.triggerEventId).toBe(first!.id);
       expect(spawned?.status).toBe("running");
 
-      // The second is over the cap, so it is queued: still an instance with an id.
       const [second] = await log.append(Summarize.create({ url: "b" }), { origin: "test" });
       const queued = await router.instanceFor(second!.id, never);
       expect(queued?.status).toBe("queued");
@@ -1515,7 +1507,6 @@ describe("WorkflowRouter", () => {
   describe("restart", () => {
     const OLD_WORKFLOW_ID = "w-old";
 
-    // A previous process's in-flight instance, its step still running.
     async function seedInFlight(): Promise<string> {
       const [triggerEvent] = await log.append(IssueAssigned.create({ url: "u" }), {
         origin: "test",
@@ -1540,7 +1531,6 @@ describe("WorkflowRouter", () => {
 
     test("boot replay marks a workflow id from history abandoned, not respawned", async () => {
       const triggerId = await seedInFlight();
-      // Nothing registered for the trigger, and replay never routes anyway.
       await startRouter([]);
 
       const abandoned = recorded(OLD_WORKFLOW_ID);

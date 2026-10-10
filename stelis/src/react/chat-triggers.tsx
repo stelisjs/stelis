@@ -28,12 +28,6 @@ export function triggerBots(instances: Record<string, DynamicBotInstance>): Trig
     }));
 }
 
-/**
- * Edits a slice of the saved list and saves the whole list in one `PUT`,
- * carrying the version the edits started from. `slice` picks what is shown;
- * `compose` puts the edited slice back into the saved list; `frame` lays out
- * the list and its actions footer.
- */
 function TriggerEditor({
   saved,
   slice = (triggers) => [...triggers],
@@ -66,8 +60,6 @@ function TriggerEditor({
 }) {
   const client = useStelisClient();
   const shown = slice(saved.triggers);
-  // The version is taken at the first edit, so a save answers for the list
-  // the edits were made against.
   const [edits, setEdits] = useState<{ items: EditableTrigger[]; version: number }>();
   const [saving, setSaving] = useState(false);
   const [issue, setIssue] = useState<string>();
@@ -143,7 +135,6 @@ function TriggerEditor({
   );
 }
 
-/** Every saved trigger in list order; saving sends the full list once. */
 export function ChatTriggers({
   triggers,
   instances,
@@ -181,10 +172,6 @@ export function ChatTriggers({
   );
 }
 
-/**
- * The bot editor's panel: the triggers that mention the bot, saved back into
- * the full list in place, with additions at the end.
- */
 export function ChatBotTriggers({
   bot,
   triggers,

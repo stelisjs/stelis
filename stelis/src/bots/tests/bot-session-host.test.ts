@@ -188,7 +188,6 @@ describe("bot session preparation", () => {
     const prompts: string[] = [];
     const factory = vi.fn(async (session: BotSessionContext) => {
       await gate;
-      // Time elapsed and another message arrived while the loader was waiting.
       return {
         recent: session.getMessages({ withinMs: 10 * 60_000 }),
         messages: session.getPendingMessages(),

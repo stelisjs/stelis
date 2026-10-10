@@ -1,5 +1,3 @@
-// Routing only: the mux owns no terminal, it just finds the host that does.
-
 import { describe, expect, test } from "vitest";
 import type { SessionHealth } from "../../runs/terminal.js";
 import type { SessionTerminals } from "../server.js";

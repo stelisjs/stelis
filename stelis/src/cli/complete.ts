@@ -1,19 +1,13 @@
-// `stelis success` and `stelis fail`: the two ways a session finishes a run,
-// and the rejected data it is expected to correct and send again.
-
 import { ApiError, CliError, issueLines, request, resolveBaseUrl } from "./shared.js";
 
 export interface CompleteOptions {
   run?: string;
-  // The outcome fields, as a JSON object.
   data?: string;
   server?: string;
 }
 
 export type Completion = "success" | "fail";
 
-// A completion the outcome event's schema rejected. The run is untouched, so
-// the issues are what the caller needs to try again.
 const REJECTED = "invalid_completion_data";
 
 export async function complete(kind: Completion, options: CompleteOptions = {}): Promise<void> {
@@ -47,9 +41,6 @@ export async function complete(kind: Completion, options: CompleteOptions = {}):
   }
 }
 
-// The `--data` object. An outcome is a set of fields merged over the run's
-// input, so anything but an object is a mistake the server would only report
-// less clearly.
 export function parseData(json: string | undefined): Record<string, unknown> {
   if (json === undefined) return {};
 

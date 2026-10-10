@@ -1,8 +1,5 @@
 // @vitest-environment happy-dom
 
-// The fixture app against a real server: real SSE frames off a real log, real
-// appends, real validation failures. Everything the unit tests fake.
-
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -38,10 +35,6 @@ let restoreEventSource: () => void;
 
 beforeAll(() => {
   restoreEventSource = FetchEventSource.install();
-  // The server is on a port of its own, which happy-dom's fetch treats as a
-  // cross-origin request and refuses without the CORS exchange a browser would
-  // make. A real UI is cross-origin too, and the API allows loopback origins for
-  // exactly that reason; here there is no browser to run the exchange.
   const happyDom = (
     globalThis as { happyDOM?: { settings: { fetch: { disableSameOriginPolicy: boolean } } } }
   ).happyDOM;
@@ -88,8 +81,6 @@ function items(node: Mounted): string[] {
   );
 }
 
-// Every non-empty SSE line the stream produces before the caught-up marker,
-// which is where a resumed stream stops having anything more to say.
 async function readFrames(response: Response, controller: AbortController): Promise<string[]> {
   const lines: string[] = [];
   const decoder = new TextDecoder();
@@ -112,7 +103,6 @@ async function readFrames(response: Response, controller: AbortController): Prom
   return lines;
 }
 
-// The events the log holds, for asserting what the UI wrote.
 async function logged(): Promise<Envelope[]> {
   const collected: Envelope[] = [];
   for await (const envelope of log.read()) collected.push(envelope);
@@ -124,19 +114,15 @@ test("the fixture app renders history, then live events, then its own", async ()
   await added("second");
 
   mounted = await mount(<App url={base} />);
-  // Until the server says it has caught up, the app shows a loading state
-  // rather than a list that is only briefly wrong.
   expect(mounted.container.textContent).toBe("Loading…");
 
   await waitFor(() => items(mounted!).length === 2);
   expect(items(mounted)).toEqual(["first", "second"]);
 
-  // Live: an append by anyone else reaches the open stream.
   await added("third");
   await waitFor(() => items(mounted!).length === 3);
   expect(items(mounted)).toEqual(["first", "second", "third"]);
 
-  // The write path, through the app's own button.
   await click(mounted.container.querySelector("button"));
   await waitFor(() => items(mounted!).length === 4);
   expect(items(mounted)).toEqual(["first", "second", "third", "from ui"]);
@@ -177,9 +163,6 @@ test("a projection mounted after catch-up still folds the whole log", async () =
   }
 });
 
-// What the browser sends when it reconnects a dropped stream. The client folds no
-// duplicate because the server replays none, the half of reconnect resume that
-// does not live in the client.
 test("a stream resumed with Last-Event-ID replays nothing already seen", async () => {
   await added("first");
   await added("second");
@@ -191,7 +174,6 @@ test("a stream resumed with Last-Event-ID replays nothing already seen", async (
   });
   const frames = await readFrames(response, controller);
 
-  // Only an event frame carries an `id:`; the marker itself does not.
   expect(frames.filter((frame) => frame.startsWith("id:"))).toEqual([]);
   expect(frames).toContain(`event: ${SSE_CAUGHT_UP}`);
 });

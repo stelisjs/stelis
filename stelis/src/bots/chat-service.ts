@@ -36,7 +36,6 @@ import {
   type DynamicBotInstance,
 } from "./dynamic-bot-registry.js";
 
-// What the service needs of the session host.
 export interface ChatSessions {
   received(message: ChatMessage): void;
   nextMessage(
@@ -56,8 +55,6 @@ export interface ChatSessions {
   onChange(listener: () => void): () => void;
 }
 
-// What the service needs of the router: a command outcome or the workflow
-// instance a command spawned.
 export interface ChatWorkflows {
   awaitCommand(command: Envelope, signal: AbortSignal): Promise<CommandOutcome>;
   instanceFor(triggerEventId: string, signal: AbortSignal): Promise<WorkflowInstance | undefined>;
@@ -73,11 +70,7 @@ export interface ChatServiceOptions {
   runBoard: { get(runId: string): RunState | undefined };
   workflows?: ChatWorkflows;
   warn?(message: string): void;
-  // How long an append gets to fold into the board before the call reports
-  // it anyway.
   foldTimeoutMs?: number;
-  // How long an ended session's reply gets to land before the chat shows
-  // "Session finished" instead.
   sessionFinishedDelayMs?: number;
 }
 
@@ -92,25 +85,19 @@ export interface ChatSummary {
   bot: string;
   openedAt: string;
   status: ChatStatus;
-  // The running session's run id, while one runs.
   running?: string;
   /** The running bot is listening for the next user message. */
   waitingForMessage: boolean;
   queued: number;
-  // Received while the session runs; the next session starts with them.
   queuedMessageIds: string[];
   messages: number;
   lastMessageId?: string;
 }
 
 export interface ChatWaitOptions {
-  // The message the caller already has; the wait resolves on the one after it.
   after?: string;
   from?: ChatMessage["from"];
-  // Names the running session asking for its next message, which takes the
-  // message off the chat's queue rather than merely observing it.
   runId?: string;
-  // The status the caller last saw; the wait also resolves when it changes.
   status?: ChatStatus;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -219,7 +206,6 @@ export class ChatService {
     this.#pendingNotices.clear();
   }
 
-  // Mints the chat id and records the open; resolves once the board shows it.
   async open(botId: string): Promise<{ chatId: string }> {
     const bot = this.#bot(botId);
     if (bot === undefined) throw new UnknownBot(botId);
@@ -280,15 +266,12 @@ export class ChatService {
     }
   }
 
-  // `causationId` links a message to the event or command that prompted it.
   async receive(
     chatId: string,
     content: string,
     causationId?: string,
     attachments?: Attachment[],
   ): Promise<{ messageId: string }> {
-    // A message appended before the listener exists would be in the log with
-    // nobody to run it.
     if (this.#unsubscribe === undefined) throw new ChatNotReady();
     const chat = this.#chat(chatId);
     if (this.#bot(chat.bot) === undefined) throw new UnknownBot(chat.bot);
@@ -307,7 +290,6 @@ export class ChatService {
     return { messageId };
   }
 
-  // Returns once the command is saved; a handler rejection is only in the log.
   async say(chatId: string, runId: string, content: string): Promise<void> {
     const lineage = this.#sessionLineage(this.#chat(chatId), runId);
     await this.#log.append(SendBotReply.create({ chatId, runId, content }), lineage);
@@ -332,7 +314,6 @@ export class ChatService {
     return { chatId, messageId };
   }
 
-  // Ends the running session; a notice follows if it has not replied by the delay.
   async done(
     chatId: string,
     runId: string,
@@ -352,8 +333,6 @@ export class ChatService {
     return { done: this.#sessions.done(chatId) };
   }
 
-  // A reply said just before the end may still be in its handler, so the
-  // check waits for it rather than reading the board now.
   #noticeIfSilent(chatId: string, runId: string, lineage: AppendOptions): void {
     if (this.#pendingNotices.has(runId)) return;
     const timer = setTimeout(() => {
@@ -434,14 +413,11 @@ export class ChatService {
     });
   }
 
-  // Kills the running session. The queue stays; its next message starts another.
   stopChat(chatId: string): { stopped: boolean } {
     this.#chat(chatId);
     return { stopped: this.#sessions.stopSession(chatId) };
   }
 
-  // Discovery lists only the tools the chat's bot may call. runTool also checks
-  // the session and tool on every invocation.
   toolsForChat(chatId: string): readonly BotTool[] {
     const chat = this.#chat(chatId);
     const bot = this.#bot(chat.bot);
@@ -507,9 +483,6 @@ export class ChatService {
     return chat;
   }
 
-  // The running session first; a finished one is still a session of this chat,
-  // so a message racing its exit, or a resumed conversation still naming its
-  // first run, is taken rather than refused and caused by the latest user message.
   sessionForChat(chatId: string, runId: string): { lastMessageId?: string } {
     const chat = this.#chat(chatId);
     const running = this.#sessions.session(runId);
@@ -522,7 +495,6 @@ export class ChatService {
     throw new NotAChatSession(chat.chatId, runId);
   }
 
-  // What the session appends is attributed to it and caused by the message it answers.
   #sessionLineage(chat: ChatState, runId: string) {
     const { lastMessageId } = this.sessionForChat(chat.chatId, runId);
     return {
@@ -556,9 +528,6 @@ export class ChatService {
     };
   }
 
-  // Resolves once the board reflects an append this service just made, so the
-  // caller's next read sees it. Bounded: a tail that has stalled is warned
-  // about rather than waited on forever.
   #folded(predicate: () => boolean): Promise<void> {
     if (predicate()) return Promise.resolve();
     return new Promise((resolve) => {

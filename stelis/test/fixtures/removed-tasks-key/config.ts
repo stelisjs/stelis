@@ -1,4 +1,3 @@
-// A project still declaring the removed `tasks` key.
 import { event } from "stelisjs";
 import { z } from "zod";
 

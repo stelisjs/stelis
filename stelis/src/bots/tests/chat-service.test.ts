@@ -1,7 +1,3 @@
-// The service against a real log, board and router, with the session host
-// replaced by a fake that records what it is handed: everything here is about
-// what lands on the log and what comes back, not about PTYs.
-
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { AttachmentStore } from "../attachment-store.js";

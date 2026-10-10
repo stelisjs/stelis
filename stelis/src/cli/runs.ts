@@ -1,7 +1,3 @@
-// `stelis runs [run-id]`: every run, whatever its status, or one run in full,
-// the folded state behind a list's summary line, and where to read what its
-// session wrote.
-
 import { formatRows, inputSummary } from "./run-format.js";
 import type { RunStatus } from "../runs/run-fold.js";
 import type { RunView } from "../runs/run-view.js";
@@ -12,8 +8,6 @@ export interface RunsOptions {
   server?: string;
 }
 
-// A RunState as `GET /api/runs/:id` serves it: JSON, so the start time is a
-// string.
 interface RunDetail {
   runId: string;
   runType: string;

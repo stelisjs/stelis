@@ -1,9 +1,3 @@
-// Vitest transpiles fixture config.ts files via vite-node, which masks a real
-// failure mode: under plain Node, "config.ts" specifiers are resolved by
-// Node's own ESM loader with no extension rewriting, so an import that only
-// works under vitest can still be broken for the actual `stelis start` path.
-// This test spawns a real `node` process, with no vitest and no transpilation, to
-// prove the built package loads a fixture project's config.ts end to end.
 import { execFileSync, execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -84,8 +78,6 @@ describe("loadConfig under native Node", () => {
     },
   );
 
-  // Only native Node raises this: vite-node resolves the import graph itself, so
-  // under vitest the missing export never reaches the loader as a `SyntaxError`.
   test("a missing export in the import graph is reported instead of blamed on type stripping", () => {
     const stderr = loadFailureStderr(resolve(fixtures, "missing-export"));
 

@@ -10,11 +10,9 @@ export interface ChatSession {
   step?: number;
   command?: string;
   cwd?: string;
-  // A finished run declared a command for reopening its terminal.
   reopenable?: boolean;
 }
 
-/** A started run as a terminal session; `steps` numbers each workflow's steps in start order. */
 export function sessionFromRun(
   run: Pick<RunState, "runId" | "runType" | "input" | "workflowId">,
   origin: string,

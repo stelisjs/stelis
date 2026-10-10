@@ -1,10 +1,5 @@
-// The event contract: the envelope Stelis stamps, the `event()` helper users
-// define name + payload with, and the registry every append is validated against.
-
 import type { z } from "zod";
 
-// The framework-owned envelope wrapping every stored event. Users define name +
-// payload only (via `event()`); these fields are stamped at append time.
 export const EVENT_KINDS = ["event", "command"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -21,14 +16,11 @@ export interface Envelope<Payload = unknown> {
   timestamp: Date;
   position: number;
   streamId: string;
-  // Per-stream sequence number (1-based). Undefined for events on the default
-  // `$all` stream, which is unversioned.
   version?: number;
 }
 
 export const DEFAULT_STREAM = "$all";
 
-// A constructed but not-yet-appended event: name + validated payload, no envelope.
 export interface PendingEvent<Payload = unknown> {
   kind?: "event";
   type: string;
@@ -60,8 +52,6 @@ function makeEventDef<Name extends string, Schema extends z.ZodType>(
   };
 }
 
-// The event-name namespace Stelis owns: the lifecycle transitions it announces
-// itself. A user event may not use it, and it is never accepted over generic emit.
 export const RESERVED_EVENT_PREFIX = "stelis.";
 
 export function isReservedEventName(name: string): boolean {
@@ -80,8 +70,6 @@ export function event<Name extends string, Schema extends z.ZodType>(
   return makeEventDef(name, schema);
 }
 
-// Bypasses the reserved-namespace guard. Not part of the public API: used only
-// to define Stelis's own system events.
 export function systemEvent<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,

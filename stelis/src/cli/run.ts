@@ -1,6 +1,3 @@
-// `stelis run`: a scripted bot session starting one of its tools. Sends the
-// command through the chat and prints its outcome, or a workflow id to wait on.
-
 import type { BotToolResult } from "../bots/chat-service.js";
 import { parseData } from "./complete.js";
 import { ApiError, CliError, fromEnv, issueLines, request, resolveBaseUrl } from "./shared.js";

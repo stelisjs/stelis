@@ -1,11 +1,3 @@
-// What the dashboard knows, as a fold over the log: the run board (the same
-// `foldRun` the server replays) and the events themselves, which the log view
-// tails and the lineage walk reads.
-//
-// Everything else a view shows is derived from this state rather than folded
-// into it: event counts and lineage. Nothing here
-// touches the network or React, so it is all testable as the pure function it is.
-
 import {
   foldRun,
   isReservedEventName,
@@ -16,8 +8,6 @@ import {
 
 export interface DashboardState {
   runs: RunMap;
-  // In log order. Copied on each fold, like the run map is; a localhost log is
-  // the bound, and a windowed tail is the way out if that stops being true.
   events: readonly Envelope[];
 }
 
@@ -33,13 +23,10 @@ export function foldDashboard(state: DashboardState, event: Envelope): Dashboard
   };
 }
 
-// Runs in the order they started.
 export function listedRuns(state: DashboardState): RunState[] {
   return [...state.runs.values()].sort((a, b) => a.startedPosition - b.startedPosition);
 }
 
-// Run id → how many events the run appended. Lifecycle events carry the same
-// run id and are not the run's work.
 export function eventCountsByRun(state: DashboardState): ReadonlyMap<string, number> {
   const counts = new Map<string, number>();
   for (const event of state.events) {
@@ -49,9 +36,6 @@ export function eventCountsByRun(state: DashboardState): ReadonlyMap<string, num
   return counts;
 }
 
-// An event's story: the causation chain from the root down to it, then everything
-// else sharing its correlation. Both are what makes a lone outcome event
-// readable: the run start that caused it and the trigger that started it all.
 export interface Lineage {
   causation: Envelope[];
   correlated: Envelope[];
@@ -61,9 +45,6 @@ export function causationOf(state: DashboardState, event: Envelope): Envelope[] 
   const byId = new Map(state.events.map((e) => [e.id, e]));
   const causation: Envelope[] = [];
   let current: Envelope | undefined = event;
-  // A cycle cannot happen in a log that only ever cites earlier events, but a
-  // truncated or hand-seeded history can repeat an id, and this walk runs on
-  // every expand.
   const seen = new Set<string>();
   while (current !== undefined && !seen.has(current.id)) {
     seen.add(current.id);

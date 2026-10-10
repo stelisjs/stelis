@@ -17,7 +17,6 @@ export default {
   events,
   seedData,
   secretManager: {
-    // kept in .stelis/secrets.json
     "discord.token": {
       get: async ({ version }) => readSecret("discord.token", version),
       set: async (value) => ({ version: await writeSecret("discord.token", value) }),

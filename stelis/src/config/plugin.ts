@@ -113,7 +113,6 @@ export function mergePlugins(
       "triggerTemplates",
       "ui",
     ] as const) {
-      // Each section keeps its own element type; the loop never mixes sections.
       (merged[section] as unknown[]).push(...plugin[section]);
     }
     merged.mcp.tools.push(...plugin.mcp.tools);
@@ -124,7 +123,6 @@ export function mergePlugins(
   return merged;
 }
 
-/** Children before their parent. */
 export function* pluginTree(plugins: readonly StelisPlugin[]): Generator<StelisPlugin> {
   for (const plugin of plugins) {
     yield* pluginTree(plugin.plugins ?? []);

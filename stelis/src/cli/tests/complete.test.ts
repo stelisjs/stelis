@@ -12,8 +12,6 @@ describe("parseData", () => {
     expect(() => parseData(`{sha: abc123}`)).toThrow("not valid JSON");
   });
 
-  // An outcome is fields merged over the run's input, so anything else could
-  // only be rejected less clearly by the schema.
   test("refuses data that is not an object of fields", () => {
     expect(() => parseData(`["abc123"]`)).toThrow("an array");
     expect(() => parseData(`"abc123"`)).toThrow("a string");
@@ -43,13 +41,9 @@ describe("complete", () => {
 
     const output = printed.mock.calls.flat().join("\n");
     expect(output).toContain("t-1 succeeded");
-    // The work is recorded either way. What is lost is the instance that was
-    // waiting for it.
     expect(output).toContain("orphaned outcome");
   });
 
-  // The run is untouched by a rejected completion, so the issues are what the
-  // agent needs to correct its `--data` and try again.
   test("names the fields the outcome schema rejected", async () => {
     stub.reply({
       status: 400,

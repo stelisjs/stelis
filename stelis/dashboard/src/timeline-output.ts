@@ -24,8 +24,6 @@ interface OutputState {
 }
 const EMPTY: OutputState = { entries: [], loading: true, hasMore: false, available: true };
 
-// The newest page on entry, incremental catch-up while live, and older pages on
-// demand. Switching filters cancels both requests and discards the old scope.
 export function useTimelineOutput(path: string) {
   const client = useStelisClient();
   const [state, setState] = useState<OutputState>(EMPTY);
@@ -89,7 +87,6 @@ export function useTimelineOutput(path: string) {
         } else {
           catchUp = page.hasMore;
         }
-        // Drain a burst page by page before returning to the polling interval.
       } catch (err) {
         failed(err);
         if (!controller.signal.aborted) setState((previous) => ({ ...previous, loading: false }));

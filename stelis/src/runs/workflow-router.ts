@@ -1,10 +1,5 @@
 import { createLogFold } from "../event-store/fold.js";
 import type { SecretMemo } from "../event-store/secret-ref.js";
-// Where workflows and handlers actually run: any number of handlers per event
-// but exactly one per command, a workflow's awaited steps handed to the
-// executor, and the in-memory instance registry the dashboard reads. Every
-// instance id in the log is stamped on the envelope's `workflowId` field.
-
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Envelope, PendingEvent } from "../event-store/event.js";
@@ -43,8 +38,6 @@ import { WorkflowScheduler } from "./workflow-scheduler.js";
 
 export type WorkflowStatus = "running" | "queued" | "done" | "failed" | "cancelled" | "abandoned";
 
-// An outcome that landed with no live instance to receive it. The work is
-// kept; a human re-triggers.
 export interface OrphanedOutcome {
   eventId: string;
   type: string;
@@ -52,28 +45,20 @@ export interface OrphanedOutcome {
   runId?: string;
 }
 
-// The in-memory record of one instance. The handler's position between steps
-// lives only on the JS heap, so a restart abandons whatever was awaiting.
 export interface WorkflowInstance {
   workflowId: string;
   name: string;
   status: WorkflowStatus;
-  // The step in flight, while one is.
   currentStepRunId?: string;
   stepsCompleted: number;
   startedAtPosition: number;
   triggerEventId?: string;
   endedAtPosition?: number;
-  // For the dashboard; the step's own outcome event is the durable fact.
   error?: string;
-  // The handler's return value when it was a JSON object.
   result?: Record<string, unknown>;
   orphanedOutcomes: OrphanedOutcome[];
 }
 
-// How an instance ended, as `awaitInstance` reports it: from memory while the
-// instance is known here, from `stelis.WorkflowSucceeded`/`WorkflowFailed`
-// after a restart.
 export interface WorkflowOutcome {
   workflowId: string;
   name: string;
@@ -82,12 +67,9 @@ export interface WorkflowOutcome {
   reason?: string;
 }
 
-// A replay only learns a name from a `workflow:<name>` origin in the log.
 export const UNKNOWN_WORKFLOW_NAME = "unknown";
 
-// How many settled commands are kept for an `awaitCommand` that arrives after
-// the handler already returned.
-const SETTLED_KEPT = 100;
+const SETTLED_COMMANDS_KEPT = 100;
 
 const noop: WarningHook = () => {};
 
@@ -104,7 +86,6 @@ export interface WorkflowRouterOptions {
   workflows: readonly WorkflowDef[];
   handlers?: readonly HandlerDef[];
   attachments?: HandlerContext["attachments"];
-  // The PTY host under `stelis start`; tests script outcomes instead.
   executor: StepExecutor;
   warn?: WarningHook;
 }
@@ -125,19 +106,13 @@ export class WorkflowRouter {
   readonly #warn: WarningHook;
   readonly #byTrigger = new Map<string, WorkflowDef[]>();
   readonly #handlers = new Map<string, HandlerDef[]>();
-  // Command names claimed by a handler, to keep the one-per-command rule; an
-  // event's name may be shared by any number of handlers.
   readonly #commandHandlers = new Set<string>();
-  // Which of an instance's events count as an orphan once its handler is gone.
-  readonly #outcomeTypes = new Set<string>();
+  readonly #runOutcomeTypes = new Set<string>();
   readonly #instances = new Map<string, WorkflowInstance>();
   readonly #live = new Map<string, Live>();
   readonly #handling = new Set<AbortController>();
-  // Handler runs for one command are chained, so a fold sees the emit before it.
   readonly #queues = new Map<string, Promise<void>>();
-  // Instances running per workflow name, to weigh against its `concurrency.limit`.
   readonly #liveByName = new Map<string, Set<Live>>();
-  // Triggers held past `concurrency.limit`, in arrival order, per workflow name.
   readonly #pending = new Map<
     string,
     { def: WorkflowDef; trigger: Envelope; record: WorkflowInstance }[]
@@ -145,9 +120,7 @@ export class WorkflowRouter {
   readonly #running = new Set<Promise<void>>();
   readonly #settled = new Map<string, Settled>();
   readonly #waiters = new Map<string, Set<(settled: Settled | undefined) => void>>();
-  // Callers of `instanceFor`, keyed by the trigger event they wait on.
   readonly #spawnWaiters = new Map<string, Set<(instance: WorkflowInstance | undefined) => void>>();
-  // Callers of `awaitInstance`, keyed by workflow id.
   readonly #outcomeWaiters = new Map<string, Set<(outcome: WorkflowOutcome | undefined) => void>>();
   #position = 0;
   #controller: AbortController | undefined;
@@ -195,8 +168,8 @@ export class WorkflowRouter {
     }
 
     for (const run of Object.values(stelisRuns)) {
-      this.#outcomeTypes.add(run.onSuccess.name);
-      this.#outcomeTypes.add(run.onFail.name);
+      this.#runOutcomeTypes.add(run.onSuccess.name);
+      this.#runOutcomeTypes.add(run.onFail.name);
     }
   }
 
@@ -240,8 +213,6 @@ export class WorkflowRouter {
     }
   }
 
-  // Stops routing, aborts active workflows and handlers, and awaits their cleanup.
-  // Queued triggers are dropped.
   stop(): Promise<void> {
     if (this.#stopping) return this.#stopping;
     this.#controller?.abort();
@@ -300,12 +271,10 @@ export class WorkflowRouter {
     return this.#instances.has(workflowId);
   }
 
-  // An outcome addressed to an instance that is not live is orphaned.
   isLive(workflowId: string): boolean {
     return this.#live.has(workflowId);
   }
 
-  // Whether a command sent here settles: a workflow or handler takes it.
   handles(command: string): boolean {
     return this.#commandHandlers.has(command) || this.#byTrigger.has(command);
   }
@@ -345,7 +314,6 @@ export class WorkflowRouter {
     }));
   }
 
-  // In spawn order, as copies: a reader cannot mutate the registry.
   snapshot(): WorkflowInstance[] {
     return [...this.#instances.values()]
       .sort((a, b) => a.startedAtPosition - b.startedAtPosition)
@@ -363,14 +331,13 @@ export class WorkflowRouter {
   #settle(trigger: Envelope, settled: Settled): void {
     if (trigger.kind !== "command") return;
     this.#settled.set(trigger.id, settled);
-    if (this.#settled.size > SETTLED_KEPT) {
+    if (this.#settled.size > SETTLED_COMMANDS_KEPT) {
       const [oldest] = this.#settled.keys();
       this.#settled.delete(oldest!);
     }
     for (const waiter of this.#waiters.get(trigger.id) ?? []) waiter(settled);
   }
 
-  // Records the instance a historical id belonged to as abandoned.
   #abandon(event: Envelope): void {
     this.#position = Math.max(this.#position, event.position);
     const workflowId = event.workflowId;
@@ -391,8 +358,6 @@ export class WorkflowRouter {
     } else if (known.name === UNKNOWN_WORKFLOW_NAME) {
       known.name = workflowNameFromOrigin(event.origin) ?? known.name;
     }
-    // The durable end of an instance outlives its memory, so a replay knows how
-    // it went.
     if (WorkflowSucceeded.is(event)) {
       known.status = "done";
       known.endedAtPosition = event.position;
@@ -404,8 +369,6 @@ export class WorkflowRouter {
     }
   }
 
-  // A live instance gets its outcomes through the executor's wait, not the bus,
-  // so routing only orphans what no handler is left to receive, then spawns.
   #route(event: Envelope): void {
     if (!this.#controller || this.#controller.signal.aborted) return;
     if (event.position <= this.#position) return;
@@ -440,7 +403,6 @@ export class WorkflowRouter {
     }
   }
 
-  // At capacity, apply the workflow's overlap policy before admitting another instance.
   #trigger(def: WorkflowDef, trigger: Envelope): void {
     if (this.#atCapacity(def)) {
       const policy = def.concurrency?.onOverlap ?? "queue";
@@ -468,8 +430,6 @@ export class WorkflowRouter {
     this.#spawn(def, trigger);
   }
 
-  // Recorded from the trigger, not the spawn: a queued instance has an id and a
-  // position before its handler ever runs.
   #enqueue(def: WorkflowDef, trigger: Envelope): void {
     const record = this.#newRecord(def, trigger, "queued");
     const queue = this.#pending.get(def.name) ?? [];
@@ -533,7 +493,6 @@ export class WorkflowRouter {
     this.#running.add(run);
   }
 
-  // Aborted without a restart reason means the router itself stopped.
   async #stopped(record: WorkflowInstance, trigger: Envelope, live: Live): Promise<void> {
     if (live.cancellationReason !== undefined) {
       await this.#cancel(record, trigger, live.cancellationReason, live);
@@ -562,8 +521,6 @@ export class WorkflowRouter {
     return record;
   }
 
-  // A trigger that never ran leaves nothing durable but a command's refusal, so
-  // the log grows with work done rather than with triggers turned away.
   #drop(def: WorkflowDef, trigger: Envelope, why: string): void {
     for (const waiter of this.#spawnWaiters.get(trigger.id) ?? []) waiter(undefined);
     if (trigger.kind !== "command") return;
@@ -595,8 +552,6 @@ export class WorkflowRouter {
     this.#ended(record);
   }
 
-  // Spawns the next queued trigger for this workflow, if the cap allows it and
-  // the router has not been stopped in the meantime.
   #dequeue(def: WorkflowDef): void {
     if (this.#controller === undefined) return;
     if (this.#atCapacity(def)) return;
@@ -606,8 +561,6 @@ export class WorkflowRouter {
     this.#spawn(next.def, next.trigger, next.record);
   }
 
-  // No instance and no `workflowId`: the command's lineage is what ties the
-  // appends to it.
   #handle(def: HandlerDef, command: Envelope): void {
     const live: Live = { controller: new AbortController(), appended: false };
     this.#handling.add(live.controller);
@@ -644,14 +597,11 @@ export class WorkflowRouter {
     this.#running.add(run);
   }
 
-  // Synchronous without references, so a handler starts in its trigger's tick.
   #withSecrets<R>(trigger: Envelope, run: (trigger: Envelope) => Promise<R>): Promise<R> {
     const resolved = this.#log.resolveSecrets(trigger);
     return resolved instanceof Promise ? resolved.then(run) : run(resolved);
   }
 
-  // How a thrown handler answers a command: a refusal if nothing landed, a
-  // failure otherwise. An event trigger has no sender to answer.
   async #conclude(origin: string, trigger: Envelope, live: Live, why: string): Promise<void> {
     if (trigger.kind !== "command") return;
     if (live.appended) {
@@ -685,8 +635,6 @@ export class WorkflowRouter {
     };
   }
 
-  // Fixed at spawn: a handler is one straight run, so every append shares the
-  // trigger as its causation.
   #lineage(origin: string, trigger: Envelope, workflowId?: string): Lineage {
     return {
       origin,
@@ -747,8 +695,6 @@ export class WorkflowRouter {
     return { ...this.#base(metadata, live), execute, workflowId: record.workflowId };
   }
 
-  // No `workflowId`: the instance produced nothing, and an id here would make the
-  // boot replay record an abandoned instance for every past refusal.
   async #reject(origin: string, trigger: Envelope, why: string): Promise<void> {
     try {
       await this.#log.append(
@@ -767,8 +713,6 @@ export class WorkflowRouter {
     record.result = result;
   }
 
-  // The durable end of the instance, under its lineage. A failed append is a
-  // warning: the instance's memory record still says how it went.
   async #recordEnd(pending: PendingEvent, lineage: Lineage): Promise<void> {
     try {
       await this.#log.append(pending, lineage);
@@ -797,11 +741,8 @@ export class WorkflowRouter {
     this.#warn(`Workflow "${record.name}" instance ${record.workflowId} failed: ${why}`);
   }
 
-  // An outcome for an instance with no live handler. Its record may not exist
-  // at all when the outcome predates anything else the log holds for it, so one
-  // is created rather than dropping the fact that the work landed.
   #recordOrphaned(workflowId: string, event: Envelope): void {
-    if (!this.#outcomeTypes.has(event.type)) return;
+    if (!this.#runOutcomeTypes.has(event.type)) return;
     let record = this.#instances.get(workflowId);
     if (record === undefined) {
       record = {
@@ -855,8 +796,6 @@ function outcomeOf(record: WorkflowInstance): WorkflowOutcome | undefined {
   }
 }
 
-// One waiter on `key` until it is called or `signal` fires, which resolves it
-// with undefined.
 function awaitKeyed<T>(
   waiters: Map<string, Set<(value: T | undefined) => void>>,
   key: string,

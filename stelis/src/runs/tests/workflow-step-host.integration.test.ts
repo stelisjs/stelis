@@ -1,7 +1,3 @@
-// Real PTYs against real commands: integration for the processes a step spawns,
-// not for any store. The step log and the outcome wait are fakes, driven by hand,
-// so a test settles a report at the exact moment it wants one.
-
 import { afterEach, describe, expect, test } from "vitest";
 import { z } from "zod";
 import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
@@ -19,8 +15,6 @@ const LINEAGE: Lineage = {
   correlationId: "corr-1",
 };
 
-// Settles outcomes the way the run service would: a completion wakes its
-// waiters, and a second completion of the same run throws.
 class FakeStepLog implements WorkflowStepLog {
   readonly starts: { runId: string; input: Record<string, unknown> }[] = [];
   readonly outcomes = new Map<string, RunOutcome>();
@@ -106,7 +100,6 @@ describe("WorkflowStepHost", () => {
   let stepLog: FakeStepLog;
   let output: Map<string, string>;
   let schemas: Map<string, z.ZodObject>;
-  // Mutable, so a test can settle a run on the board after its process exits.
   let boardRuns: RunState[];
 
   async function startHost(
@@ -385,7 +378,6 @@ describe("WorkflowStepHost", () => {
 
     const { outcome } = await run;
     expect(outcome).toEqual({ status: "succeeded", data: { plan: "the plan" } });
-    // Ended after the completion grace rather than holding its terminal.
     await expect
       .poll(() => output.get(started!) ?? "", { timeout: 5_000 })
       .toContain("[exited: 143]");
@@ -468,8 +460,6 @@ describe("WorkflowStepHost", () => {
     });
   });
 
-  // What `stelis start` calls when the workflows are gone from the config: no PTY
-  // is loaded, and a stranded step is still closed.
   test("the sweep closes stranded steps without the host being started", async () => {
     stepLog = new FakeStepLog();
     const runs = [stranded("left-running", "running")];
@@ -500,16 +490,13 @@ describe("WorkflowStepHost", () => {
         reopen: ({ runId: id }) => `echo "again-${id}"`,
       }),
     );
-    // The run's outcome settled the run, which is what makes it reopenable.
     boardRuns.push(stranded(runId, "succeeded"));
 
     expect(running.reopen(runId)).toBeUndefined();
     await expect
       .poll(() => output.get(runId) ?? "", { timeout: 5_000 })
       .toContain(`again-${runId}`);
-    // The step's own scrollback stays underneath what the reopen wrote.
     expect(running.scrollback(runId).join("")).toContain("first-pass");
-    // One outcome, from the run; the reopened terminal works nothing.
     expect(stepLog.outcomes.size).toBe(1);
   });
 

@@ -1,6 +1,3 @@
-// The built `stelis` binary, run the way a user runs it: a spawned process, its
-// output, and its exit code. Shared by the CLI integration suites.
-
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
@@ -16,18 +13,9 @@ export const adminUrl =
 export const cliPath = fileURLToPath(new URL("../../dist/cli/index.js", import.meta.url));
 export const projectDir = fileURLToPath(new URL("../fixtures/cli-project", import.meta.url));
 
-// A boot has a schema to create and a log to replay; a signal has actors and
-// sockets to unwind. Generous enough not to flake, short enough to fail fast.
 const BOOT_TIMEOUT_MS = 20_000;
 const EXIT_TIMEOUT_MS = 10_000;
 
-/**
- * A database of this suite's own. Every other integration suite isolates in a
- * generated schema, but the CLI has no schema option: it boots against `public`.
- * So a CLI suite isolates a level up rather than dropping tables in whatever
- * database the developer also runs `stelis start` against. The pid keeps two
- * concurrent runs apart.
- */
 export function testDatabase(name: string): { name: string; url: string } {
   const database = `stelis_${name}_${process.pid}`;
   return {
@@ -47,7 +35,6 @@ export async function withAdmin(sql: string): Promise<void> {
 
 export interface SpawnedCli {
   child: ChildProcessWithoutNullStreams;
-  // stdout and stderr interleaved, as a terminal would show them.
   output(): string;
   exited: Promise<number | null>;
 }
@@ -70,8 +57,6 @@ export function spawnCli(args: string[], options: SpawnOptions = {}): SpawnedCli
   });
 }
 
-// Any command, captured the way a CLI run is: `pnpm`, `git`, or the `stelis`
-// binary out of an installed package rather than this repo's `dist`.
 export function spawnProcess(
   command: string,
   args: string[],
@@ -96,12 +81,10 @@ export function spawnProcess(
   return { child, exited, output: () => output };
 }
 
-// Kills whatever a test left running. For `afterEach`.
 export function killSpawned(): void {
   for (const child of running.splice(0)) child.kill("SIGKILL");
 }
 
-// Resolves once the summary names the port the server actually bound.
 export async function startServer(
   env: Record<string, string>,
   cwd = projectDir,
@@ -111,8 +94,6 @@ export async function startServer(
   return { ...cli, port: Number(match[1]) };
 }
 
-// Rejects with whatever the process printed if it dies first, so a failed boot
-// shows its own error rather than a timeout.
 export async function waitForOutput(cli: SpawnedCli, pattern: RegExp): Promise<RegExpMatchArray> {
   const deadline = Date.now() + BOOT_TIMEOUT_MS;
   let exitCode: number | null | undefined;
@@ -152,13 +133,11 @@ export interface CliRun {
   output: string;
 }
 
-// One `stelis` command, run to completion.
 export async function runCli(args: string[], options: SpawnOptions = {}): Promise<CliRun> {
   const cli = spawnCli(args, options);
   return { code: await cli.exited, output: cli.output() };
 }
 
-// One command of any kind, run to completion.
 export async function runProcess(
   command: string,
   args: string[],
@@ -168,11 +147,6 @@ export async function runProcess(
   return { code: await spawned.exited, output: spawned.output() };
 }
 
-/**
- * Appends a `RunStarted` straight to the log, the way a host records a run
- * before spawning it: a run the last process left running, which the next
- * boot's sweep fails.
- */
 export async function seedRun(
   pool: Pool,
   runType: string,
@@ -191,8 +165,6 @@ export async function seedRun(
   return runId;
 }
 
-// Sends the cli-project's `Rebase` and resolves with the id of the step it
-// starts, once that step is running.
 export async function startRebase(port: number): Promise<string> {
   const base = `http://localhost:${port}`;
   const sent = await fetch(`${base}/api/commands`, {

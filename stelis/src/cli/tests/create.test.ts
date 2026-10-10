@@ -5,9 +5,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { create, DEFAULT_TEMPLATE, templates } from "../create.js";
 import { stelisVersion } from "../shared.js";
 
-// `create` copies the templates this package ships, so these read the real ones
-// rather than a fixture: what a template is missing, a created project is missing.
-
 let cwd: string;
 
 beforeEach(async () => {
@@ -116,7 +113,6 @@ describe("stelis create", () => {
     await writeFile(join(cwd, "demo", "notes.txt"), "mine");
 
     await expect(create("demo", {}, cwd)).rejects.toThrow(/already exists and is not empty/);
-    // And left it alone.
     await expect(read("demo", "notes.txt")).resolves.toBe("mine");
   });
 
@@ -126,9 +122,6 @@ describe("stelis create", () => {
     await expect(create("demo", {}, cwd)).rejects.toThrow(/Cannot create/);
   });
 
-  // Every one of these names a real directory, so a check that only asked whether
-  // the path exists would copy this package, or its `templates/`, out as a
-  // project instead of refusing.
   test.each(["../src", "..", "."])(
     "takes a template name, not a path out of the package: %j",
     async (template) => {

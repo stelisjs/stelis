@@ -1,9 +1,3 @@
-// The terminal endpoint and its security boundary. A WebSocket upgrade is not
-// subject to CORS and the express middleware never runs for one, so the origin
-// check in the upgrade handler is all there is, and these tests are what hold it.
-//
-// The store is in memory: what is under test is the HTTP layer, not the log.
-
 import { once } from "node:events";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import WebSocket from "ws";
@@ -21,7 +15,6 @@ import {
 } from "../server.js";
 import type { ReopenRefusal } from "../../runs/terminal.js";
 
-// A terminal host with one run, recording everything the endpoint forwards.
 class StubSessions implements SessionTerminals {
   inputs: string[] = [];
   resizes: { cols: number; rows: number }[] = [];
@@ -54,8 +47,6 @@ class StubSessions implements SessionTerminals {
 let stub: StubSessions;
 let server: StelisServer;
 let base: string;
-// The services this suite is not about, so a second server, one composed
-// without a PTY host, can be stood up from the same pieces.
 let services: Pick<Parameters<typeof createStelisServer>[0], "log" | "events" | "runService">;
 
 beforeEach(async () => {
@@ -82,7 +73,6 @@ afterEach(async () => {
 const wsBase = () => base.replace(/^http/, "ws");
 const sessionUrl = () => `${wsBase()}/api/runs/run-1/terminal`;
 
-// Collects everything the socket receives into one string.
 function record(socket: WebSocket): () => string {
   let received = "";
   socket.on("message", (raw) => {
@@ -119,8 +109,6 @@ describe("GET /api/terminals", () => {
   });
 });
 
-// The reopen seam answered by hand: what is under test is the mapping of each
-// refusal to its status, not the host that decides them.
 class StubReopens implements SessionReopens {
   reopened: string[] = [];
   refusal: ReopenRefusal | undefined;
@@ -177,7 +165,7 @@ describe("POST /api/runs/:runId/reopen", () => {
 });
 
 describe("the terminal WebSocket", () => {
-  test("sends scrollback, then live output, and forwards input and resize", async () => {
+  test("sends scrollback, then live output, and forwards input and resize but drops malformed frames", async () => {
     const socket = new WebSocket(sessionUrl(), { origin: "http://localhost:1235" });
     const received = record(socket);
     await once(socket, "open");
@@ -188,7 +176,6 @@ describe("the terminal WebSocket", () => {
 
     socket.send(JSON.stringify({ type: "input", data: "y\r" }));
     socket.send(JSON.stringify({ type: "resize", cols: 120, rows: 40 }));
-    // Neither valid JSON nor the declared shape may reach the PTY.
     socket.send("not json");
     socket.send(JSON.stringify({ type: "input", data: 42 }));
 

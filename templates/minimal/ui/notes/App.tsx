@@ -8,7 +8,6 @@ interface Run {
   runId: string;
   runType: string;
   status: "running" | "exited";
-  // Set per run: a step whose `execute` declared a `reopen` command.
   reopenable?: boolean;
 }
 
@@ -25,7 +24,7 @@ function useRuns(): Run[] {
         });
         setRuns(((await response.json()) as { terminals: Run[] }).terminals);
       } catch {
-        // Keep the last answer; the next poll is a second away.
+        return;
       }
     };
 
@@ -97,8 +96,6 @@ function TerminalPopup({
     dialog.current?.showModal();
   }, []);
 
-  // The poll is what brings the terminal back up, a second later, with the
-  // resumed conversation in it.
   const reopen = async () => {
     const path = `/api/runs/${encodeURIComponent(run.runId)}/reopen`;
     try {

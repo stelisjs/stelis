@@ -1,7 +1,3 @@
-// The smallest complete Stelis UI: fold the log into a list, emit an event back.
-// A fixture rather than a test so both the React client's tests and the UI
-// serving tests render the same app.
-
 import { StelisProvider, useStelis, useProjection } from "../../../src/react/index.js";
 import type { Envelope } from "../../../src/event-store/event.js";
 

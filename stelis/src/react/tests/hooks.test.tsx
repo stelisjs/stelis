@@ -181,7 +181,6 @@ test("an inline reducer survives an unrelated re-render without refolding", asyn
   MockEventSource.last.deliver(item(1, "a"));
   await settle();
 
-  // A new reducer identity every render: the fold must not start over.
   await click(mounted.container.querySelector('[data-testid="nudge"]'));
   MockEventSource.last.deliver(item(2, "b"));
   await settle();
@@ -201,9 +200,6 @@ test("unmounting the provider closes the connection", async () => {
   expect(source.closed).toBe(true);
 });
 
-// Development's double-mount tears the provider's effects down and sets them up
-// again. A client that treated `close()` as terminal would leave every UI stuck
-// on its loading state for the whole dev session.
 test("survives React's development double-mount", async () => {
   mounted = await mount(
     <StrictMode>
@@ -244,12 +240,10 @@ test("a new provider url restarts the fold instead of appending to it", async ()
   MockEventSource.last.deliver(item(1, "x"));
   await settle();
 
-  // Only what the second server has, not the first server's events plus it.
   expect(text(mounted, "items")).toBe("catching-up:x");
 });
 
 test("a hook outside the provider says so", async () => {
-  // React logs the thrown error itself; the assertion is on the message.
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(mount(<Items />)).rejects.toThrow(/inside an <StelisProvider>/);
   errors.mockRestore();

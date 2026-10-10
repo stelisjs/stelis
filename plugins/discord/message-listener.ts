@@ -30,7 +30,7 @@ export async function listenForMessages(
       GatewayIntentBits.DirectMessages |
       GatewayIntentBits.MessageContent,
   });
-  const shards: ListenerConnection[] = [];
+  const shards: SingleShutdownShard[] = [];
   const stopped = new AbortController();
   const active = AbortSignal.any([signal, stopped.signal]);
   let finish!: () => void;
@@ -100,7 +100,6 @@ export async function listenForMessages(
   signal.addEventListener("abort", onAbort, { once: true });
   try {
     signal.throwIfAborted();
-    // Finish discovery before connecting so cancellation cannot leave a late connection.
     const settings = await managerToFetchingStrategyOptions(connection);
     const ids = await connection.getShardIds();
     signal.throwIfAborted();
@@ -108,7 +107,7 @@ export async function listenForMessages(
       throw new Error("Discord session start limit reached; retry after the session limit resets.");
     }
     for (const id of ids) {
-      const shard = new ListenerConnection(
+      const shard = new SingleShutdownShard(
         new SimpleContextFetchingStrategy(connection, settings),
         id,
       );
@@ -137,9 +136,7 @@ export async function listenForMessages(
   }
 }
 
-// @discordjs/ws 2.x may request reconnection while destroy aborts its ready wait.
-// Share terminal shutdown so the nested destroy cannot replace the close callback.
-class ListenerConnection extends WebSocketShard {
+class SingleShutdownShard extends WebSocketShard {
   #shutdown: Promise<void> | undefined;
   #recoveries = new Set<Promise<void>>();
 
@@ -154,11 +151,11 @@ class ListenerConnection extends WebSocketShard {
       void recovery.then(finished, finished);
       return recovery;
     }
+    const closeSocketOpenedByPendingReconnect = () => super.destroy(options);
     this.#shutdown = Promise.resolve().then(async () => {
       await super.destroy(options);
       await Promise.allSettled([...this.#recoveries]);
-      // A reconnect already waiting on its backoff may have opened another socket.
-      await super.destroy(options);
+      await closeSocketOpenedByPendingReconnect();
       this.removeAllListeners();
     });
     return this.#shutdown;

@@ -22,8 +22,6 @@ const Started = event("Started", z.object({}));
 
 const registry = buildEventRegistry({ ...stelisEvents, Started });
 
-// A workflow that stays running: it exists so a run can carry the id of an
-// instance that is still live, the case `orphaned: false` reports.
 const watched = defineWorkflow({
   name: "watched",
   trigger: Started,
@@ -41,7 +39,6 @@ let workflowRouter: WorkflowRouter;
 let server: StelisServer;
 let base: string;
 let counter = 0;
-// Each step's `result` schema, as the step host registers it while the run is open.
 let stepSchemas: Map<string, z.ZodObject>;
 
 beforeEach(async () => {
@@ -106,9 +103,6 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-// A step started the way the step host starts one, with a `result` schema
-// requiring a `sha`. The board folds off the live tail, so this waits for the
-// run to land on it.
 async function started(
   options: { workflowId?: string; runType?: string; input?: Record<string, unknown> } = {},
 ): Promise<string> {
@@ -215,7 +209,6 @@ describe("completion endpoints", () => {
     const error = await errorOf(invalid);
     expect(error.code).toBe("invalid_completion_data");
     expect(error.details![0]!.path).toEqual(["sha"]);
-    // The rejection left the run open, which is what makes the retry possible.
     expect(runBoard.get(runId)!.status).toBe("running");
 
     const retried = await post(`/api/runs/${runId}/success`, { data: { sha: "abc123" } });

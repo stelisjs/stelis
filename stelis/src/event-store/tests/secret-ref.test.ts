@@ -46,7 +46,6 @@ async function readAll(log: EventLog, types: string[]): Promise<Envelope[]> {
   return out;
 }
 
-// Returns the version already holding a value rather than storing it twice.
 function memorySecret() {
   const versions: string[] = [];
   return {

@@ -3,8 +3,6 @@ import { z } from "zod";
 import { SummarizeNotes } from "../commands/commands.ts";
 import { NotesSummarized } from "../events/events.ts";
 
-// The first step has no `result`, so a missing NOTES.md fails the workflow on
-// the exit code, before an agent is spawned.
 export const summarizeNotes = defineWorkflow({
   name: "summarizeNotes",
   trigger: SummarizeNotes,
@@ -24,7 +22,6 @@ data {"reason": "…"}.`;
         `--mcp-config .mcp.json --strict-mcp-config ` +
         `--allowedTools "Read,mcp__stelis" --permission-mode dontAsk`,
       result: { summary: z.string() },
-      // The dashboard's reopen button resumes the session `command` named.
       reopen: ({ runId }) =>
         `claude --model sonnet --resume ${runId} ` +
         `--mcp-config .mcp.json --strict-mcp-config ` +

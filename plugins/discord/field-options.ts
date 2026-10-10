@@ -2,9 +2,6 @@ import { ChannelType, type API } from "@discordjs/core";
 import type { PluginOptionsProvider } from "stelisjs";
 import { authenticate, type DiscordOptions } from "./options.js";
 
-// channels returns a list of channels for the current user in the format
-// [{ value: "123456789012345678", label: "My Server / Ops / #alerts" }, ...]
-
 export function createFieldOptions(
   api: API,
   options: DiscordOptions,

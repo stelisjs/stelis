@@ -66,8 +66,7 @@ export const monitoringLabels = {
 
 export type MonitoringLabels = { [Key in keyof typeof monitoringLabels]: string };
 
-// Rows rendered at once; older ones arrive a page at a time on request.
-const PAGE = 200;
+const ROWS_PER_PAGE = 200;
 
 interface Feed {
   snapshot: MonitoringSnapshot;
@@ -76,7 +75,6 @@ interface Feed {
 
 const empty: Feed = { snapshot: createMonitoring().snapshot(), catchingUp: true };
 
-/** The whole log as a feed. */
 export function useMonitoring(): Feed {
   const client = useStelisClient();
   const [feed, setFeed] = useState(empty);
@@ -172,16 +170,15 @@ function ActivityFeed({
   labels: ChatLabels;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  // Whether the reader is at the bottom, where new rows should keep them.
-  const stuck = useRef(true);
-  // Rows there were when the reader was last at the bottom; the rest are new to them.
+  const atBottom = useRef(true);
   const [readUpTo, setReadUpTo] = useState(items.length);
   const pending = items.length - readUpTo;
-  // Log position of the first rendered row while reading back; unset follows the newest page.
   const [anchor, setAnchor] = useState<number>();
   const [expanded, setExpanded] = useState<string>();
   const start =
-    anchor === undefined ? Math.max(0, items.length - PAGE) : firstAtOrAfter(items, anchor);
+    anchor === undefined
+      ? Math.max(0, items.length - ROWS_PER_PAGE)
+      : firstAtOrAfter(items, anchor);
   const shown = items.slice(start);
 
   const toggle = useCallback(
@@ -191,14 +188,14 @@ function ActivityFeed({
 
   useLayoutEffect(() => {
     const node = scroller.current;
-    if (node === null || !stuck.current) return;
+    if (node === null || !atBottom.current) return;
     node.scrollTop = node.scrollHeight;
     setReadUpTo(items.length);
     setAnchor(undefined);
   }, [items.length, anchor]);
 
   const latest = () => {
-    stuck.current = true;
+    atBottom.current = true;
     const node = scroller.current;
     if (node) node.scrollTop = node.scrollHeight;
     setReadUpTo(items.length);
@@ -242,8 +239,8 @@ function ActivityFeed({
       className="stelis-chat-activity"
       onScroll={(event) => {
         const node = event.currentTarget;
-        stuck.current = node.scrollHeight - node.scrollTop - node.clientHeight < 16;
-        if (stuck.current) setReadUpTo(items.length);
+        atBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 16;
+        if (atBottom.current) setReadUpTo(items.length);
         else if (anchor === undefined && shown.length > 0) setAnchor(shown[0]!.entry.position);
       }}
     >
@@ -258,8 +255,8 @@ function ActivityFeed({
           type="button"
           className="stelis-chat-activity-earlier"
           onClick={() => {
-            stuck.current = false;
-            setAnchor(items[Math.max(0, start - PAGE)]!.entry.position);
+            atBottom.current = false;
+            setAnchor(items[Math.max(0, start - ROWS_PER_PAGE)]!.entry.position);
           }}
         >
           {labels.showEarlier}
@@ -473,7 +470,6 @@ function ActivityDetails({
   );
 }
 
-// Rows are in log order, so the first row at or after a position is a binary search away.
 function firstAtOrAfter(items: readonly ActivityItem[], position: number): number {
   let low = 0;
   let high = items.length;

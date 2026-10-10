@@ -1,6 +1,3 @@
-// A workflow of three steps: a plain shell one, one reporting a structured
-// result (after a rejected attempt), and one consuming it. Port and db come from
-// the environment so the test can bind an ephemeral port and its own Postgres.
 import { z } from "zod";
 import { command, defineWorkflow, event, type StelisConfig } from "stelisjs";
 
@@ -13,12 +10,12 @@ const issueFlow = defineWorkflow({
   trigger: IssueAssigned,
   handler: async (issue, { execute, emit }) => {
     await execute({ command: "true" });
-    // The first report fails the result schema, so the CLI prints the zod issues
-    // and the corrected one completes the step.
     const planned = await execute({
-      command: ({ runId }) =>
-        `stelis success --run ${runId} --data '{"plan": 42}'; ` +
-        `stelis success --run ${runId} --data '{"plan": "plan for ${issue.payload.url}"}'`,
+      command: ({ runId }) => {
+        const rejectedReport = `stelis success --run ${runId} --data '{"plan": 42}'`;
+        const correctedReport = `stelis success --run ${runId} --data '{"plan": "plan for ${issue.payload.url}"}'`;
+        return `${rejectedReport}; ${correctedReport}`;
+      },
       result: { plan: z.string() },
     });
     await execute({ command: `echo "consumed: ${planned.plan}"` });

@@ -1,15 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { RunLogRecorder, type RunLogSink } from "../run-log-recorder.js";
 
-// What the recorder wrote, in the order it wrote it, and the failures it can be
-// made to hit.
 class FakeStore implements RunLogSink {
   readonly appends: { runId: string; chunks: string[] }[] = [];
   fail: string | undefined;
   #blocked: { held: Promise<void>; release: () => void } | undefined;
 
-  // Holds every append open until `release`, so a test can record behind a write
-  // that has not finished.
   block(): void {
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -82,7 +78,6 @@ describe("record", () => {
   test("flushes early once enough is buffered", async () => {
     const log = recorder({ flushBytes: 4 });
     log.record("t1", "abcd");
-    // The flush is started synchronously; the write itself is a promise.
     await vi.advanceTimersByTimeAsync(0);
     expect(store.chunksFor("t1")).toEqual(["abcd"]);
   });
@@ -97,7 +92,6 @@ describe("record", () => {
   test("keeps order when a flush is still in flight", async () => {
     const log = recorder();
     log.record("t1", "first");
-    // Holds the first write open, records more behind it, then lets it finish.
     store.block();
     const flushed = log.flush();
     log.record("t1", "second");
@@ -111,7 +105,7 @@ describe("record", () => {
 });
 
 describe("a failing store", () => {
-  test("warns and drops the batch rather than rejecting", async () => {
+  test("warns and drops the batch rather than rejecting or retrying it", async () => {
     const log = recorder();
     store.fail = "connection terminated";
     log.record("t1", "lost");
@@ -120,7 +114,6 @@ describe("a failing store", () => {
       'Session output for run "t1" could not be recorded: connection terminated',
     ]);
 
-    // The next flush carries only what came after it: a dropped batch is not retried.
     store.fail = undefined;
     log.record("t1", "kept");
     await log.flush();

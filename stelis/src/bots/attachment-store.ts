@@ -31,12 +31,10 @@ function isAttachmentId(name: string): boolean {
   return attachmentSchema.shape.attachmentId.safeParse(name).success;
 }
 
-// Sources are opened one at a time, after validating the batch count.
 export interface AttachmentSource {
   filename?: string;
   mediaType?: string;
   open(signal?: AbortSignal): Promise<Readable>;
-  // Called after a failed attempt has been removed, before reopening the source.
   retry?(error: unknown): Promise<boolean>;
 }
 
@@ -92,7 +90,6 @@ export class AttachmentStore {
     await Promise.all(attachments.map((file) => rm(this.path(file.attachmentId), { force: true })));
   }
 
-  // Run after replay, before accepting requests or starting bot sessions.
   async sweep(chats: readonly { messages: readonly ChatMessage[] }[]): Promise<void> {
     await mkdir(this.dir, { recursive: true });
     const referenced = new Set(
@@ -239,7 +236,6 @@ export class AttachmentStore {
     parser.on("error", (error: Error) => {
       request.unpipe(parser);
       for (const stream of streams) stream.destroy(error);
-      // The HTTP error handler flushes the response before closing an unfinished request.
       request.pause();
     });
     const onClose = () => {

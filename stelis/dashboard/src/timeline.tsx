@@ -113,8 +113,6 @@ export function Timeline({
   const selected = selectedId ? entriesById.get(selectedId) : undefined;
   const highlighted = highlightedId ? entriesById.get(highlightedId) : undefined;
 
-  // Show the initial history as it arrives, then keep that view stable until
-  // the user chooses to add rows recorded after it.
   useLayoutEffect(() => {
     if (visible === undefined && ready) setVisible(state);
   }, [ready, state, visible]);
@@ -165,8 +163,6 @@ export function Timeline({
     [rowVirtualizer],
   );
 
-  // Window virtualization preserves the page as the only timeline scroller.
-  // Recalculate the list's document offset whenever content above it changes.
   useLayoutEffect(() => {
     if (!body.current) return;
     const nextMargin = body.current.getBoundingClientRect().top + window.scrollY;

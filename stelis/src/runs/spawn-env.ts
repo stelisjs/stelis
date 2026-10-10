@@ -1,7 +1,3 @@
-// The environment of every process a host spawns: the server's own, with the
-// `stelis` CLI on PATH so a hook, script or session can call it however the
-// server itself was started, and the run's variables on top.
-
 import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -10,8 +6,6 @@ import { fileURLToPath } from "node:url";
 const cliPath = fileURLToPath(new URL("../cli/index.js", import.meta.url));
 let binDir: string | undefined | null;
 
-// A directory holding a `stelis` launcher bound to this Node and this CLI,
-// created once per server. Null where no launcher can be written.
 function stelisBinDir(): string | undefined {
   if (binDir !== undefined) return binDir ?? undefined;
   if (process.platform === "win32" || !existsSync(cliPath)) {

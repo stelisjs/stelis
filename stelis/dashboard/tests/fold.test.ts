@@ -1,5 +1,3 @@
-// The dashboard's projection, as the pure function it is: no server, no React.
-
 import { beforeEach, expect, test } from "vitest";
 import {
   RunStarted,
@@ -63,7 +61,6 @@ test("counts what a run appended, leaving its own lifecycle out", () => {
     enveloped({ type: "Rebased", payload: {} }, { runId: "t1" }),
     enveloped({ type: "Rebased", payload: {} }, { runId: "t1" }),
     enveloped(RunSucceeded.create({ runId: "t1", data: {} }), { runId: "t1" }),
-    // A script nothing spawned.
     enveloped({ type: "Rebased", payload: {} }),
   ]);
 

@@ -1,6 +1,3 @@
-// `stelis runs` as a spawned process against a live `stelis start`, because
-// argument parsing and what the boot sweep leaves are the thing under test.
-
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +17,6 @@ import {
 const { name: testDb, url: testUrl } = testDatabase("cli_runs_test");
 
 let pool!: Pool;
-// A directory with no project config, so the command finds the server by URL.
 let neutralDir!: string;
 let server: StartedCli | undefined;
 
@@ -91,8 +87,6 @@ describe("integration: stelis runs", () => {
     expect(noMatch.output).toContain("no runs match");
   });
 
-  // Nothing but the host that started a run ever finishes it, so a run the last
-  // process left running is failed at boot, whichever host it belongs to.
   test("a restart fails every run the last process left running", async () => {
     const stepId = await seedRun(pool, WORKFLOW_STEP_RUN_TYPE, {
       workflow: "rebase",

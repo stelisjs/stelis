@@ -1,9 +1,3 @@
-// The run list: every workflow step and bot session as one flat table, in start
-// order until a column header is clicked. A row opens into a card carrying its
-// input and, once it is done, what it reported, plus the terminal stelis
-// spawned for it. The events column counts what the run appended and opens the
-// event log on it.
-
 import { useMemo, useState } from "react";
 import {
   getCoreRowModel,
@@ -33,18 +27,13 @@ const TERMINAL_LABELS: Record<string, string> = {
 
 export interface RunListProps {
   state: DashboardState;
-  // Live runs, for the terminal an expanded row renders.
   sessions: readonly SessionHealth[];
-  // A run-type substring narrowing the table.
   filter: string;
   onFilter(filter: string): void;
-  // Sends the event log to the run.
   onShowEvents(query: string): void;
-  // Opens the logs tab on this run's recorded output.
   onShowLogs(runId: string): void;
 }
 
-// A run and what the row shows beside it, which is what the columns sort on.
 interface ListedRun {
   run: RunState;
   events: number;
@@ -182,10 +171,6 @@ function RunCard({ run }: RunCardProps) {
   );
 }
 
-// A block a human copies out: the button when the browser allows it, the text
-// itself either way, because a dashboard that hides what it would copy is no use when
-// the clipboard is unavailable, which it is over plain http on anything but
-// localhost.
 function Copyable({ label, text, testId }: { label: string; text: string; testId?: string }) {
   return (
     <details className="copyable">
@@ -194,11 +179,7 @@ function Copyable({ label, text, testId }: { label: string; text: string; testId
         <button
           className="copy"
           onClick={(clicked) => {
-            // The button is inside the summary, so its click would fold the
-            // block away as well.
             clicked.preventDefault();
-            // A denied or unfocused clipboard is not worth an unhandled rejection;
-            // the text below the summary is there to copy by hand either way.
             void navigator.clipboard?.writeText(text).catch(() => {});
           }}
         >
@@ -210,8 +191,6 @@ function Copyable({ label, text, testId }: { label: string; text: string; testId
   );
 }
 
-// Driven by the run snapshot rather than by the board: the terminal is gone after
-// a restart even though the run is still in the log.
 function Session({ run, session }: { run: RunState; session?: SessionHealth }) {
   const label = TERMINAL_LABELS[run.runType];
   const reopen =
@@ -232,9 +211,6 @@ function Session({ run, session }: { run: RunState; session?: SessionHealth }) {
     );
   }
 
-  // The PTY is gone, dropped to make room or lost with the process that hosted
-  // it, and what it wrote is in Postgres. Text where the terminal was; there is
-  // nothing to type into.
   if (label === undefined) return null;
   return (
     <div data-testid={`session-log-${run.runId}`}>
@@ -247,7 +223,6 @@ function Session({ run, session }: { run: RunState; session?: SessionHealth }) {
   );
 }
 
-// The way into what a hosted run wrote: the log it left behind.
 function RecordedLog({ run, onShowLogs }: { run: RunState; onShowLogs(runId: string): void }) {
   if (TERMINAL_LABELS[run.runType] === undefined) return null;
   return (

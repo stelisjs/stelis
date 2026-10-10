@@ -1,9 +1,5 @@
 // @vitest-environment happy-dom
 
-// The dashboard against a real server: real runs and live event updates. Everything the browser would do, minus the browser: the
-// app is mounted here rather than loaded over Vite, which
-// `dashboard-serving.integration.test.ts` covers.
-
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -13,8 +9,6 @@ import { EventStore } from "../../src/event-store/event-store.js";
 import { randomUUID } from "node:crypto";
 import { CronTriggered, RunStarted, stelisEvents } from "../../src/stelisEvents.js";
 import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../src/stelisRuns.js";
-// Through the package export, not the source beside it: the dashboard imports
-// the client that way, and two copies of it would be two React contexts.
 import { StelisProvider } from "stelisjs/react";
 import {
   createStelisServer,
@@ -58,8 +52,6 @@ let restoreEventSource: () => void;
 
 beforeAll(() => {
   restoreEventSource = FetchEventSource.install();
-  // The API is on a port of its own, which happy-dom's fetch refuses without the
-  // CORS exchange a real browser would make on the dashboard's behalf.
   const happyDom = (
     globalThis as {
       happyDOM?: { settings: { fetch: { disableSameOriginPolicy: boolean } } };
@@ -82,7 +74,6 @@ beforeEach(async () => {
   runBoard = new RunBoard({ log });
 });
 
-// A terminal host with one run, so the runs tab has a terminal to render.
 class StubSessions implements SessionTerminals {
   #health: SessionHealth[] = [];
 
@@ -108,7 +99,6 @@ class StubSessions implements SessionTerminals {
   resize() {}
 }
 
-// The reopen seam, recording what the dashboard asked to reopen.
 class StubReopens implements SessionReopens {
   reopened: string[] = [];
 
@@ -175,9 +165,6 @@ function text(node: Mounted, testId: string): string {
   return find(node, testId)?.textContent ?? "";
 }
 
-// What xterm has drawn inside a terminal, which is where its socket's output ends
-// up. Read from the rows rather than from the element, whose text also carries the
-// stylesheet xterm writes into it.
 function rendered(node: Mounted, testId: string): string {
   return find(node, testId)?.querySelector(".xterm-rows")?.textContent ?? "";
 }
@@ -186,7 +173,6 @@ async function show(node: Mounted, tab: string): Promise<void> {
   await click(find(node, `tab-${tab}`));
 }
 
-// The run a test works with, started the way its host would.
 async function startRun(runType = WORKFLOW_STEP_RUN_TYPE): Promise<string> {
   const runId = randomUUID();
   const input =
@@ -201,8 +187,6 @@ async function startRun(runType = WORKFLOW_STEP_RUN_TYPE): Promise<string> {
   return runId;
 }
 
-// The run's row, opened onto its card, where everything a human reads about a
-// single run lives.
 async function openRun(node: Mounted, runId: string): Promise<void> {
   await show(node, "runs");
   await waitFor(() => find(node, `run-row-${runId}`) !== null);
@@ -231,7 +215,6 @@ test("a run's row counts the events it appended and opens the log on them", asyn
   const quiet = await startRun();
   const runId = await startRun();
   const { correlationId } = runBoard.get(runId)!;
-  // What `emit` sends from a script the step spawned.
   const appended = await fetch(`${base}/api/events`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -248,7 +231,6 @@ test("a run's row counts the events it appended and opens the log on them", asyn
 
   const node = await openDashboard();
   await show(node, "runs");
-  // The script's event, not the run's lifecycle or its outcome.
   await waitFor(() => text(node, `run-events-${runId}`) === "1");
   expect(find(node, `run-events-${quiet}`)).toBeNull();
 
@@ -257,7 +239,6 @@ test("a run's row counts the events it appended and opens the log on them", asyn
   expect((find(node, "event-filter") as HTMLInputElement).value).toBe(runId);
   await waitFor(() => find(node, `event-${id}`) !== null);
 
-  // The run's own story around it: they share a correlation.
   await click(find(node, `event-${id}`));
   await waitFor(() => find(node, "correlated") !== null);
   expect(text(node, "correlated")).toContain("stelis.RunStarted");
@@ -309,19 +290,13 @@ test("an expanded run row carries the run's terminal", async () => {
   await waitFor(() => find(node, `run-row-${runId}`) !== null);
   await click(find(node, `run-row-${runId}`));
 
-  // The snapshot is polled, so the terminal appears a beat after the row opens.
   await waitFor(() => find(node, `session-${runId}`) !== null);
   expect(text(node, `session-${runId}`)).toContain("running");
   expect(text(node, `session-${runId}`)).toContain("workflow step");
-  // Through `SessionTerminal` from the package, connected to the real endpoint:
-  // what the row shows is the run's own scrollback.
   await waitFor(() => rendered(node, `terminal-${runId}`).includes("working…"));
-  // The terminal is right here, so there is nowhere else to send a reader.
   expect(find(node, "run-session")).toBeNull();
 });
 
-// The run is gone, dropped from the host or lost with a restart, and the
-// row still has to be able to show what it wrote.
 test("a run whose terminal is gone shows the log it recorded", async () => {
   await startStelis();
   const runId = await startRun();
@@ -332,7 +307,6 @@ test("a run whose terminal is gone shows the log it recorded", async () => {
   await waitFor(() => find(node, `run-row-${runId}`) !== null);
   await click(find(node, `run-row-${runId}`));
 
-  // Text where the terminal would have been: no PTY, no terminal.
   await waitFor(() => find(node, `session-log-${runId}`) !== null);
   await waitFor(() => text(node, `log-text-${runId}`).includes("rebased and pushed"));
   expect(text(node, `log-text-${runId}`)).toBe("$ claude\nrebased and pushed\n");
@@ -340,8 +314,6 @@ test("a run whose terminal is gone shows the log it recorded", async () => {
   expect(find(node, `terminal-${runId}`)).toBeNull();
 });
 
-// A workflow step's reopenability rides on its run's own flag, since every step
-// shares one run type.
 test("a finished run whose snapshot entry is reopenable offers reopen", async () => {
   await startStelis();
   const runId = await startRun();
@@ -391,8 +363,6 @@ test("the timeline drawer resumes a finished session and connects its terminal",
   ).not.toBeNull();
 });
 
-// The tab exists because a run row cannot always show a log: a run pruned from
-// memory has no terminal at all, and the log is still there.
 test("the logs tab lists recorded logs, filters them by run id, and opens one", async () => {
   await startStelis();
   const runId = await startRun();
@@ -401,25 +371,20 @@ test("the logs tab lists recorded logs, filters them by run id, and opens one", 
   const node = await openDashboard();
 
   await show(node, "logs");
-  // Both logs, and the run's type off the fold, which has no run for the other log.
   await waitFor(() => find(node, `log-${runId}`) !== null);
   expect(text(node, "log-some-other-run")).toContain("no such run");
   expect(text(node, `log-${runId}`)).toContain(WORKFLOW_STEP_RUN_TYPE);
 
-  // Filtering runs server-side, so what comes back is the narrowed list.
   await type(find(node, "log-filter"), runId.slice(-6));
   await waitFor(() => find(node, "log-some-other-run") === null);
   expect(find(node, `log-${runId}`)).not.toBeNull();
 
-  // Text out of the table, not a terminal: the escape sequences are gone and the
-  // spinner's overwrites resolved to what the line ended up saying.
   await click(find(node, `log-${runId}`));
   await waitFor(() => text(node, `log-text-${runId}`) !== "loading…");
   expect(text(node, `log-text-${runId}`)).toBe("$ claude\n100%\ndone\n");
   expect(find(node, `terminal-${runId}`)).toBeNull();
 });
 
-// The way in from the work itself: a step or bot session links to its log.
 test("a bot session run links to its terminal and to the logs tab, filtered to it", async () => {
   await startStelis();
   const runId = await startRun(BOT_SESSION_RUN_TYPE);
@@ -435,7 +400,6 @@ test("a bot session run links to its terminal and to the logs tab, filtered to i
   expect(text(node, `session-${runId}`)).toContain("bot session");
 
   await click(find(node, "run-logs"));
-  // On the logs tab, narrowed to the run that was open.
   await waitFor(() => find(node, "logs") !== null);
   expect((find(node, "log-filter") as HTMLInputElement).value).toBe(runId);
   await waitFor(() => find(node, `log-${runId}`) !== null);
@@ -461,8 +425,6 @@ test("a completed run shows its outcome, which the log carries with its lineage"
   await click(outcome!);
   const envelope = node.container.querySelector('[data-testid^="envelope-"]');
   expect(envelope?.textContent).toContain("stelis.WorkflowStepSucceeded");
-  // The outcome's story: the start of the run is in the same correlation, and
-  // the chain reaches back to the completion that caused it.
   expect(envelope?.querySelector('[data-testid="correlated"]')?.textContent).toContain(
     "stelis.RunStarted",
   );

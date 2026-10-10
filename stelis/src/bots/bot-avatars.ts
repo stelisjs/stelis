@@ -1,4 +1,3 @@
-/** Stable IDs stored in bot events. Keep existing IDs when adding artwork. */
 export const BOT_AVATAR_IDS = [
   "orbit",
   "sprout",
@@ -44,10 +43,10 @@ export function randomBotAvatar(): BotAvatarId {
   return BOT_AVATAR_IDS[Math.floor(Math.random() * BOT_AVATAR_IDS.length)]!;
 }
 
-/** Older bots get a stable fallback without changing their saved events. */
+const ORIGINAL_AVATAR_COUNT = 20;
+
 export function defaultBotAvatar(name: string): BotAvatarId {
   let hash = 0;
   for (const char of name) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
-  // Keep the original fallback choices stable as the catalog grows.
-  return BOT_AVATAR_IDS[hash % 20]!;
+  return BOT_AVATAR_IDS[hash % ORIGINAL_AVATAR_COUNT]!;
 }

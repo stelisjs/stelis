@@ -1,6 +1,3 @@
-// The dispatcher against a real log, with the saved list stubbed and a
-// subscriber standing in for the handler and bot a chain passes through.
-
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
@@ -116,7 +113,6 @@ test("renders envelope fields and dotted payload paths, leaving unknown placehol
     at: "2026-09-20T10:00:00.000Z",
     nested: { list: ["Soup", 3] },
   });
-  // Into a field the command declares as a string, a whole placeholder is text.
   expect(
     renderTriggerPayload(
       { title: "{{payload.tags}}", tags: "{{payload.tags}}", other: "{{payload.missing}}" },
@@ -203,7 +199,6 @@ test("entries a trigger dispatched never fire triggers; history never does eithe
   await until(() => commands().length === 1);
   await tick();
   await tick();
-  // "warm" dispatched one command; "echo" would react to it, but it has a trigger: origin.
   expect(commands().map((entry) => [entry.payload, entry.origin])).toEqual([
     [{ title: "Warm: Stew" }, triggerOrigin("warm")],
   ]);
@@ -316,8 +311,6 @@ test("a trigger messaging an unavailable bot is skipped with a warning naming it
   expect(commands()).toEqual([]);
 });
 
-// A handler turning the command into a received message, and a bot answering
-// every message it receives: the chain a self-messaging trigger runs along.
 function answeringBot(bot: string): () => void {
   return log.subscribe((entry) => {
     if (SendChatMessage.is(entry) && entry.kind === "command" && entry.payload.bot === bot) {
@@ -369,7 +362,6 @@ test("a self-messaging chain through a handler stops at the hop limit, warning o
     expect(warn.mock.calls[0]![0]).toBe(
       `Trigger "loop" did not fire on event "${ChatMessageSent.name}": its causation chain holds ${TRIGGER_HOP_LIMIT} trigger dispatches, the limit.`,
     );
-    // A fresh root starts a new chain.
     await log.append(said("echo", "again"), { origin: "bot:echo" });
     await until(() => warn.mock.calls.length === 2);
     expect(commands()).toHaveLength(TRIGGER_HOP_LIMIT * 2);
@@ -407,8 +399,6 @@ test("the hop table is bounded: a cause that aged out counts as a fresh start", 
   });
   dispatcher.start();
   triggers = [selfMessaging];
-  // Each reply names the last dispatched command as its cause, as a bot's
-  // would, but three unrelated entries land in between and age that cause out.
   let cause: string | undefined;
   for (let round = 0; round < TRIGGER_HOP_LIMIT + 2; round++) {
     await log.append(said("echo", `round ${round}`), { origin: "bot:echo", causationId: cause });

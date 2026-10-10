@@ -150,7 +150,6 @@ describe("readThenLive", () => {
     const collected: Envelope[] = [];
     for await (const e of iter) {
       collected.push(e);
-      // Append more mid-stream: once during replay/handoff, once after.
       if (collected.length === 2) {
         await log.append([counted(3), counted(4)], { origin: "cli" });
       }
@@ -177,7 +176,6 @@ describe("readThenLive", () => {
     });
 
     const collector = take(iter, 2);
-    // Give the replay a tick to subscribe, then append live events.
     await log.append([Other.create({ n: 2 }), counted(3)], { origin: "cli" });
 
     const collected = await collector;

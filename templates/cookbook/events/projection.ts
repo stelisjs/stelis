@@ -41,7 +41,6 @@ export function cookbook(state: State, event: Envelope): State {
   return state;
 }
 
-// Presence is not a quantity comparison. Keep the amounts for the bot and reader.
 export function scanRecipe(state: State, recipe: Recipe) {
   return recipe.ingredients.map((ingredient) => {
     const pantry = state.pantry.find((item) => item.id === ingredient.id);
@@ -62,7 +61,6 @@ export function ingredientCatalog(state: State) {
   return [...catalog.values()].map((item) => ({ ...item, image: state.ingredientImages[item.id] }));
 }
 
-// Preserves quantity and location when only the have/don't-have checkbox changes.
 export function pantryToggle(
   state: State,
   ingredient: { id: string; name: Text },

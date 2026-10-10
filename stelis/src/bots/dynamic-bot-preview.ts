@@ -50,7 +50,6 @@ export async function previewDynamicBot(
     const state = await resolveBotState(bot, context);
     for (const [key, value] of Object.entries(state)) {
       stateVariables.add(key);
-      // Prefer the fresh-session value for fields present in both modes.
       if (Object.hasOwn(stateValues, key)) continue;
       const source = value !== null && typeof value === "object" ? sources.get(value) : undefined;
       if (source) stateValues[key] = source;
@@ -66,8 +65,6 @@ export async function previewDynamicBot(
     }
     const session = {
       ...context,
-      // Display references to the editable prompts, including Stelis's appended
-      // instructions, instead of embedding their full session-time contents.
       prompt: reopen ? "{{reopenedSessionPrompt}}" : "{{newSessionPrompt}}",
     };
     const cli = reopen ? bot.reopenSession!.command : bot.newSession;

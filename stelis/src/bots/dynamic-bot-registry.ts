@@ -75,8 +75,6 @@ export class DynamicBotRegistry {
     this.#reserved = new Set(options.bots.map((bot) => bot.id));
     for (const bot of options.bots) this.#bots.set(bot.id, bot);
     for (const template of options.templates) this.#templates.set(template.name, template);
-    // The templates are fixed at construction, so the JSON Schema each one
-    // presents is derived once rather than per request.
     this.#templateViews = options.templates.map(templateView);
   }
 
@@ -112,7 +110,6 @@ export class DynamicBotRegistry {
     return this.#bots.get(id);
   }
 
-  // A configured bot or a saved dynamic one, available or not.
   knows(id: string): boolean {
     return this.#bots.has(id) || this.#records.has(id);
   }
@@ -132,8 +129,6 @@ export class DynamicBotRegistry {
     );
   }
 
-  // The last template change, reconstructed from the log. Undefined preserves
-  // compatibility with sessions recorded before template editing existed.
   sessionGeneration(id: string): number | undefined {
     return this.#records.get(id)?.sessionGeneration;
   }

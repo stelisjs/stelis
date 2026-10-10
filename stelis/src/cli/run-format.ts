@@ -1,16 +1,9 @@
-// How a run reads in a terminal: the one-line summary of its input, and the
-// grid it sits in.
-
-// Enough of a value to tell two runs apart. Long and multi-line values, a
-// step's `command` above all, are collapsed to one line and cut rather than
-// shown whole, which would bury the list.
 const SUMMARY_VALUE_LIMIT = 40;
 
 export function inputSummary(input: Record<string, unknown>): string {
   return summaryRecord(input) ?? "{}";
 }
 
-// Nested values are left out to keep each run on one line.
 function summaryValue(value: unknown): string | undefined {
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (typeof value === "string") return summaryString(value);
@@ -34,8 +27,6 @@ function summaryString(value: string): string {
   );
 }
 
-// Pads a grid into aligned columns. The last cell of a row is left as it is, so a
-// summary column carries no trailing space.
 export function formatRows(rows: readonly (readonly string[])[]): string[] {
   const widths: number[] = [];
   for (const row of rows) {

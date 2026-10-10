@@ -174,8 +174,6 @@ describe("loadConfig", () => {
     expect((await loadConfig(fixture("valid"))).config.port).toBe(4321);
   });
 
-  // Otherwise the failure is a raw ERR_SOCKET_BAD_PORT from the listen call,
-  // long after the loader has promised the config is good.
   test("rejects a port outside the valid range", async () => {
     await expect(loadConfig(fixture("bad-port"))).rejects.toThrow(
       /port: "port" must be a whole number between 0 and 65535/,

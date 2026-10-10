@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// The `stelis` binary: the program every subcommand registers on, and the top
-// level that turns a thrown failure into a printed message and an exit code.
-
 import { Command } from "commander";
 import { chat, chatHistory, chats, type ChatOptions, type ChatsOptions } from "./chat.js";
 import { complete, type CompleteOptions } from "./complete.js";
@@ -20,8 +17,6 @@ program
   .name("stelis")
   .description("Stelis, an event-sourcing orchestration framework")
   .version(stelisVersion)
-  // Keeps `--version` a program flag rather than one commander also answers
-  // anywhere in a subcommand's arguments, where it is a field name like any other.
   .enablePositionalOptions();
 
 program
@@ -40,22 +35,11 @@ program
     const shutdown = onSignal(controller);
     const running = await start(process.cwd(), controller.signal);
     await shutdown(running.stop);
-    // Vite's file watchers and dependency bundler can hold the process open after their server closes.
     process.exit();
   });
 
-// A field filter's name is the project's own payload field, so there is no
-// option schema to declare it in. The commands
-// below let those tokens through to `command.args` and parse them themselves;
-// commander still takes each declared flag wherever on the line it appears.
 const SERVER_FLAG = "the Stelis server to talk to (default: the project's port)";
 
-/**
- * A subcommand whose remaining `--<name> <value>` tokens are data. Commander's own
- * `--help` is off for them: a name it answers for itself would print a usage
- * message and exit successfully instead of filtering on that field. A lone
- * `--help`, being nobody's field name, still prints help.
- */
 function dataCommand(name: string): Command {
   return program
     .command(name)
@@ -67,7 +51,6 @@ function dataCommand(name: string): Command {
 
 const HELP_FLAGS = ["--help", "-h"];
 
-// Whether the tokens ask for help rather than carrying a field named `help`.
 function helpRequested(tokens: readonly string[]): boolean {
   return tokens.length === 1 && HELP_FLAGS.includes(tokens[0]);
 }
@@ -93,7 +76,6 @@ dataCommand("events")
     await events(command.args, options);
   });
 
-// Collects a repeated event-type filter in the order given.
 function collect(value: string, previous: string[] = []): string[] {
   return [...previous, value];
 }
@@ -178,12 +160,6 @@ for (const kind of ["success", "fail"] as const) {
     .action(async (options: CompleteOptions) => await complete(kind, options));
 }
 
-/**
- * Watches for SIGINT/SIGTERM and returns a function that resolves once `stop`
- * has run, immediately if a signal already arrived while the caller was still
- * starting up. A second signal means the first shutdown is not finishing, so it
- * stops waiting and exits.
- */
 function onSignal(controller: AbortController): (stop: () => Promise<void>) => Promise<void> {
   let requested = false;
   let onRequest: (() => void) | undefined;

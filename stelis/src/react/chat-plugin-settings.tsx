@@ -53,7 +53,6 @@ export interface PluginList {
   saved(plugin: PluginView): void;
 }
 
-/** Loads the plugin list each time the chat opens, so attention badges show before Settings is visited. */
 export function usePluginList(open: boolean): PluginList {
   const client = useStelisClient();
   const [plugins, setPlugins] = useState<PluginView[]>();
@@ -179,7 +178,6 @@ function PluginIcon({
   );
 }
 
-// Stands in for a saved secret the server never returns; submitted, it keeps the saved value.
 const SECRET_MASK = "\u2022".repeat(8);
 
 function formValues(plugin: PluginView) {

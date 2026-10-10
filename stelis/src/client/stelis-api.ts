@@ -1,7 +1,3 @@
-// What a script outside the server needs of it: append events, read the ones
-// already there. No url, no JSON, no envelope shape: a workflow step or a hook
-// defines the event and Stelis's own definitions type it.
-
 import { basename } from "node:path";
 import type { z } from "zod";
 import { DEFAULT_PORT, loadConfig } from "../config/config.js";
@@ -23,38 +19,26 @@ import {
  */
 export async function resolveStelisUrl(cwd = process.cwd()): Promise<string> {
   if (process.env.STELIS_URL) return trimTrailingSlash(process.env.STELIS_URL);
-  let port = DEFAULT_PORT;
-  try {
-    port = (await loadConfig(cwd)).config.port;
-  } catch {
-    // No config here, or one that does not load: the script is being run
-    // outside a project, which the default covers.
-  }
+  const port = await loadConfig(cwd).then(
+    ({ config }) => config.port,
+    () => DEFAULT_PORT,
+  );
   return `http://localhost:${port}`;
 }
 
-// The origin an emit carries when the script names none: the file it came from,
-// the way a UI's is the app it came from.
 function scriptOrigin(): string {
   const entry = process.argv[1];
   return entry === undefined || entry === "" ? "script" : `script:${basename(entry)}`;
 }
 
-// A run, as `STELIS_RUN_ID` and `STELIS_CORRELATION_ID` in a spawned script's
-// environment name it.
 export interface RunLineage {
   runId?: string;
   correlationId?: string;
 }
 
 export interface EmitOptions {
-  // Names this script in the `origin` of what it emits. Defaults to
-  // `script:<filename>`.
   origin?: string;
-  // The server to talk to, in place of the resolved one.
   url?: string;
-  // The run these events belong to. Defaults to the one in the environment.
-  // `null` appends them as a story of their own.
   run?: RunLineage | null;
 }
 
@@ -89,8 +73,6 @@ export async function emit<Payload>(
   event: PendingEvent<Payload>,
   options: EmitOptions = {},
 ): Promise<Envelope<Payload>> {
-  // Encoded before the request, so a payload that cannot be serialised is
-  // reported as the caller's bug rather than as a server that is not up.
   const body = JSON.stringify({
     type: event.type,
     payload: event.payload,
@@ -105,8 +87,6 @@ export async function emit<Payload>(
 }
 
 export interface SendOptions extends EmitOptions {
-  // Resolve with the handler's outcome, once it has returned or refused,
-  // instead of with the command as appended.
   await?: boolean;
 }
 
@@ -194,18 +174,13 @@ export async function emitAll<const Events extends readonly PendingEvent<unknown
   return envelopes.map((envelope) => reviveEnvelope(envelope)) as Envelopes<Events>;
 }
 
-// An event to read, named either by its definition, which types the payloads
-// that come back, or by its type alone.
 export type EventSelector = EventDef | string;
 
 type SelectedPayload<Selector> =
   Selector extends EventDef<string, infer Schema extends z.ZodType> ? z.infer<Schema> : unknown;
 
 export interface ReadEventsOptions {
-  // Reads what came after this log position, exclusive, so the default 0 is the
-  // whole history and a resumed read passes the position it stopped at.
   from?: number;
-  // Which kinds of envelope to read. Defaults to events only.
   kinds?: EventKind[];
   url?: string;
 }
@@ -261,14 +236,10 @@ export async function readLastEvent<const Selector extends EventSelector>(
   return event === null ? undefined : reviveEnvelope(event);
 }
 
-// An override is trimmed like the resolved url is: a base ending in a slash
-// would join into `//api/events`, which the server answers 404 for.
 async function serverUrl(override: string | undefined): Promise<string> {
   return override === undefined ? await resolveStelisUrl() : trimTrailingSlash(override);
 }
 
-// A server that never answered is the failure a script hits most, a project
-// whose `stelis start` is not running, and fetch calls that a TypeError.
 async function request<T>(url: string, path: string, options?: JsonRequestOptions): Promise<T> {
   try {
     return await requestJson<T>(url, path, options);

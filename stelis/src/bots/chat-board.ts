@@ -1,7 +1,3 @@
-// Chats as a fold over the chat events: the pure fold, and the live board that
-// replays it at boot and keeps it current from the log's tail, the way the run
-// board does for runs.
-
 import type { Envelope } from "../event-store/event.js";
 import type { EventLog } from "../event-store/event-log.js";
 import type { WarningHook } from "../runs/run-fold.js";
@@ -18,7 +14,6 @@ export interface ChatState {
   chatId: string;
   bot: string;
   openedAt: Date;
-  // Global log position of the open, the listing order.
   openedPosition: number;
   messages: readonly ChatMessage[];
 }
@@ -27,8 +22,6 @@ export type ChatMap = ReadonlyMap<string, ChatState>;
 
 const noop: WarningHook = () => {};
 
-// Applies one chat event, returning the next map. Pure and total: an event for
-// an unknown chat is ignored with a warning, and anything else passes through.
 export function foldChat(state: ChatMap, event: Envelope, warn: WarningHook = noop): ChatMap {
   if (ChatOpened.is(event)) {
     const { chatId, bot } = event.payload;
@@ -108,7 +101,6 @@ export interface ChatBoardOptions {
   warn?: WarningHook;
 }
 
-// Listeners receive live events after replay finishes.
 export type ChatEventListener = (event: Envelope) => void;
 
 /**
@@ -125,8 +117,7 @@ export class ChatBoard {
   #live = false;
   #controller: AbortController | undefined;
   readonly #listeners = new Set<ChatEventListener>();
-  // Envelope id per message id, so an append can name a message as its cause.
-  readonly #eventIds = new Map<string, string>();
+  readonly #eventIdByMessageId = new Map<string, string>();
 
   constructor(options: ChatBoardOptions) {
     this.#log = options.log;
@@ -176,7 +167,7 @@ export class ChatBoard {
     this.#position = event.position;
     this.#chats = foldChat(this.#chats, event, this.#warn);
     if (ChatMessageReceived.is(event) || ChatMessageSent.is(event)) {
-      this.#eventIds.set(event.payload.messageId, event.id);
+      this.#eventIdByMessageId.set(event.payload.messageId, event.id);
     }
     if (!this.#live) return;
     for (const listener of this.#listeners) {
@@ -197,7 +188,6 @@ export class ChatBoard {
     return this.#chats.get(chatId);
   }
 
-  // Every chat in the order it was opened.
   all(): ChatState[] {
     return [...this.#chats.values()].sort((a, b) => a.openedPosition - b.openedPosition);
   }
@@ -206,14 +196,10 @@ export class ChatBoard {
     return this.all().filter((chat) => chat.bot === bot);
   }
 
-  // The envelope id a message was appended under, for causation.
   eventIdOf(messageId: string): string | undefined {
-    return this.#eventIds.get(messageId);
+    return this.#eventIdByMessageId.get(messageId);
   }
 
-  // The messages after `after` (exclusive), from one side or both, oldest first.
-  // An unknown `after` reads as the beginning: the caller's cursor is stale, and
-  // replaying is the safe answer.
   messagesAfter(chatId: string, after?: string, from?: ChatMessage["from"]): ChatMessage[] {
     const chat = this.#chats.get(chatId);
     if (chat === undefined) return [];

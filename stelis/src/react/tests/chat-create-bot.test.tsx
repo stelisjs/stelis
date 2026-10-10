@@ -710,7 +710,6 @@ test("assigns a random avatar once per new form and preserves it while changing 
   await click(chatRoot().querySelector('.stelis-chat-avatar-options button[value="orbit"]'));
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
   expect(selected()).toBe("orbit");
-  // Restore the last portrait before checking that subsequent edits preserve it.
   await click(trigger);
   await click(
     chatRoot().querySelector(

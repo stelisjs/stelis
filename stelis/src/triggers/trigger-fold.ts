@@ -6,10 +6,6 @@ import {
   type SavedTrigger,
 } from "../stelisEvents.js";
 
-/**
- * Applies one `triggers` stream entry to `triggers` and answers the stream
- * version it leaves, or `undefined` when the entry is no trigger event.
- */
 export function foldTrigger(
   triggers: Map<string, SavedTrigger>,
   event: Envelope,

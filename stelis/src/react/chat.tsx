@@ -451,7 +451,6 @@ function ChatWidget(props: ChatProps) {
       setEditing(undefined);
     }
   }, [open]);
-  // App actions such as "edit this recipe" open their prepared message directly.
   const preparedBot = "bot" in props && props.draft?.trim() ? props : undefined;
   const preparedName = preparedBot?.bot;
   const preparedDraft = preparedBot?.draft;
@@ -744,7 +743,6 @@ interface BotChatProps extends ChatBot {
   onUnreadChange(bot: string, unread: number): void;
 }
 
-// Keep each bot mounted while navigating so drafts and pending requests stay with it.
 function BotChat({
   bot,
   chatId: projectedChatId,
@@ -794,7 +792,6 @@ function BotChat({
   const fileInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   const messages = useRef<HTMLDivElement>(null);
-  // The chat this widget opened itself, until the log's fold catches up to it.
   const [opened, setOpened] = useState<string>();
 
   const chatId = opened ?? projectedChatId;
@@ -835,7 +832,6 @@ function BotChat({
   }, [opened, projectedChatId]);
   const arrived = entries.filter((entry) => entry.from !== "user").length;
 
-  // How far this browser has read, per chat, so a reload does not re-count.
   const [readVersion, setReadVersion] = useState(0);
   const read = useMemo(
     () =>
@@ -854,7 +850,6 @@ function BotChat({
     onUnreadChange(bot, unread);
   }, [bot, unread, onUnreadChange]);
 
-  // The dialog can mount its workspace after the bot becomes visible.
   useEffect(() => {
     if (visible) messages.current?.scrollTo({ top: messages.current.scrollHeight });
   }, [visible, workspace, entries.length, thinking]);
@@ -928,8 +923,6 @@ function BotChat({
     }
   };
 
-  // One precedence for what the bot is doing, so the row preview and the header
-  // cannot disagree; they differ only in what they say when it is doing nothing.
   const activity = catchingUp
     ? labels.loading
     : awaitingReply

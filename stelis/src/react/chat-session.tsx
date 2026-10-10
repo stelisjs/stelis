@@ -27,7 +27,6 @@ export function TerminalIcon() {
   return <SquareTerminalIcon className="st:size-4" aria-hidden="true" focusable="false" />;
 }
 
-/** The runs the server holds, polled every second while `enabled`. */
 export function useRuns(enabled: boolean): ReadonlyMap<string, Run> {
   const client = useStelisClient();
   const [runs, setRuns] = useState(none);

@@ -1,15 +1,8 @@
-// Run state as a fold over the lifecycle events; there is no runs table. The
-// pure fold and nothing else: the live board that replays it lives beside this
-// file, and a browser folding the same log through `stelisjs/react` loads
-// this module alone.
-
 import type { Envelope } from "../event-store/event.js";
 import { RUN_LIFECYCLE_EVENT_TYPES, RunFailed, RunStarted, RunSucceeded } from "../stelisEvents.js";
 
 export type RunStatus = "running" | "succeeded" | "failed";
 
-// The folded state of a single run: everything derivable from its lifecycle
-// events. Immutable: the fold replaces a run's entry rather than mutating it.
 export interface RunState {
   runId: string;
   runType: string;
@@ -17,18 +10,13 @@ export interface RunState {
   workflowId?: string;
   correlationId: string;
   startedAt: Date;
-  // Global log position of the start event, the board's ordering key.
   startedPosition: number;
   status: RunStatus;
-  // Payload of the terminal event, present once the run is succeeded/failed.
   data?: Record<string, unknown>;
 }
 
-// The whole board: runId → state. The fold's accumulator.
 export type RunMap = ReadonlyMap<string, RunState>;
 
-// Called when the fold ignores an event it can't apply (unknown run, invalid
-// transition). Injected rather than hardcoded so hosts choose where warnings go.
 export type WarningHook = (message: string) => void;
 
 const noop: WarningHook = () => {};
@@ -37,10 +25,6 @@ export function isTerminal(status: RunStatus): status is "succeeded" | "failed" 
   return status === "succeeded" || status === "failed";
 }
 
-// Applies one lifecycle event to the board, returning the next board. Pure and
-// total: events for unknown runs or invalid transitions are ignored (routed to
-// `warn`) and non-lifecycle events pass through untouched, so a full replay
-// never throws.
 export function foldRun(state: RunMap, event: Envelope, warn: WarningHook = noop): RunMap {
   const runId = lifecycleRunId(event);
   if (runId === undefined) return state;
@@ -49,15 +33,12 @@ export function foldRun(state: RunMap, event: Envelope, warn: WarningHook = noop
   return next === run || next === undefined ? state : replace(state, next);
 }
 
-// The run a lifecycle event is about, or undefined for any other event.
 export function lifecycleRunId(event: Envelope): string | undefined {
   if (!RUN_LIFECYCLE_EVENT_TYPES.includes(event.type)) return undefined;
   const runId = (event.payload as { runId?: unknown } | null)?.runId;
   return typeof runId === "string" ? runId : undefined;
 }
 
-// One run's slice of `foldRun`: `run` is undefined until its start. Returns
-// `run` itself when the event doesn't apply.
 export function foldRunState(
   run: RunState | undefined,
   event: Envelope,
@@ -80,7 +61,6 @@ export function foldRunState(
     };
   }
 
-  // Double completion is ignored.
   if (RunSucceeded.is(event)) {
     return transition(run, event, event.payload.runId, warn, {
       status: "succeeded",
@@ -98,8 +78,6 @@ export function foldRunState(
   return run;
 }
 
-// Applies `update` to a known, running run. Unknown or already-terminal runs
-// are ignored with a warning.
 function transition(
   run: RunState | undefined,
   event: Envelope,

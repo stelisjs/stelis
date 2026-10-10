@@ -8,7 +8,6 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.js";
 
-/** Keep schema values typed; the select's string value is only a choice index. */
 export function ChatBotSelect({
   id,
   choices,

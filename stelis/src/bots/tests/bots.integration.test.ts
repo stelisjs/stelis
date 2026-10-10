@@ -1,7 +1,3 @@
-// Bots under a real `stelis start`: sessions as real PTY runs speaking through
-// the `stelis` CLI the host puts on their PATH, the queue, a stop, a tool, and
-// what a restart rebuilds.
-
 import { uuidv7 } from "uuidv7";
 import { mkdtemp, rm, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -87,7 +83,6 @@ async function send(chatId: string, content: string): Promise<string> {
   return messageId;
 }
 
-// The next bot message after `after`, long-polling the way `stelis chat` does.
 async function nextBotMessage(chatId: string, after?: string): Promise<ChatMessage> {
   const query = new URLSearchParams({ from: "bot" });
   if (after !== undefined) query.set("after", after);
@@ -113,12 +108,10 @@ test("a command bot answers each message in a fresh session and can read the cha
 
   const first = await send(chatId, "hello");
   const reply = await nextBotMessage(chatId, first);
-  // `history()` held the one user message when this session ran.
   expect(reply.content).toBe("1: hello");
 
   const second = await send(chatId, "again");
   const secondReply = await nextBotMessage(chatId, second);
-  // The fresh session read the whole chat so far: two user messages and a reply.
   expect(secondReply.content).toBe("3: again");
 
   const all = await messages(chatId);
@@ -149,7 +142,6 @@ test("a reopen bot continues one session across messages", async () => {
   await startBots();
   const chatId = await openChat("resumer");
 
-  // A session starts on a message, not on the open.
   const first = await send(chatId, "start");
   const firstReply = await nextBotMessage(chatId, first);
   expect(firstReply.content).toMatch(/^first /);
@@ -157,10 +149,8 @@ test("a reopen bot continues one session across messages", async () => {
 
   const second = await send(chatId, "carry on");
   const secondReply = await nextBotMessage(chatId, firstReply.messageId);
-  // `reopen` was told the chat's earlier sessions, so it names the first.
   expect(secondReply.content).toBe(`resumed ${firstSession}: carry on`);
   expect(second).toBeDefined();
-  // The run records that it continued the conversation rather than starting one.
   const listed = await api<{
     runs: { runId: string; runType: string; input: Record<string, unknown> }[];
   }>(`/api/runs`);
@@ -176,7 +166,6 @@ test("a session that waits receives the next message without exiting", async () 
   const opening = await nextBotMessage(chatId, first);
   expect(opening.content).toBe("got one");
 
-  // One session is still up, waiting; the next message reaches it directly.
   await expect
     .poll(async () => (await chat(chatId)).waitingForMessage, { timeout: 10_000 })
     .toBe(true);
@@ -212,7 +201,6 @@ test("a session that says it is done is ended and its run succeeds", async () =>
   await new Promise((resolve) => setTimeout(resolve, 6_000));
   expect((await messages(chatId)).filter((message) => message.from === "bot")).toEqual([reply]);
 
-  // The next message starts a fresh session as usual.
   const second = await send(chatId, "two");
   expect((await nextBotMessage(chatId, second)).content).toBe("bye two");
 }, 45_000);
@@ -249,7 +237,6 @@ test("messages queue while a session runs, and stopping it starts the next with 
   const queued = await chat(chatId);
   expect(queued).toMatchObject({ status: "running", running: firstRun, queued: 2 });
 
-  // The interrupt: the session is killed, fails, and the next answers everything queued.
   await api(`/api/chats/${chatId}/stop`, { method: "POST" });
   const answer = await nextBotMessage(chatId, opening.messageId);
   expect(answer.content).toBe("got two+three");
@@ -274,8 +261,6 @@ test("invalid tool input is refused with the zod issues", async () => {
   await startBots();
   const chatId = await openChat("sleeper");
 
-  // A sleeping session holds the chat, so the tool endpoint can be driven with
-  // its id: the bot's own session would correct the input rather than surface it.
   await send(chatId, "hold the chat");
   await expect.poll(async () => (await chat(chatId)).status, { timeout: 15_000 }).toBe("running");
   const runId = (await chat(chatId)).running!;
@@ -306,11 +291,9 @@ test("a restart rebuilds chats and messages and abandons a session that was runn
   const restored = await chat(chatId);
   expect(restored.chatId).toBe(chatId);
   expect(restored.status).toBe("idle");
-  // The message is still in the log, and it is not re-run: no reply follows it.
   const all = await messages(chatId);
   expect(all.map((m) => `${m.from}:${m.content}`)).toEqual(["user:outlives the restart"]);
 
-  // The session that was running is failed, not left open on the board.
   const failed = await api<{ events: { payload: { runId: string } }[] }>(
     `/api/events?types=stelis.BotSessionFailed`,
   );

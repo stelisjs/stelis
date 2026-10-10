@@ -21,7 +21,6 @@ export interface PluginOptionsContext {
 
 export type PluginOptionsProvider = (context: PluginOptionsContext) => Promise<FieldOption[]>;
 
-/** Read-only form lookups. Provider credentials stay on the server. */
 export class PluginOptions {
   private readonly providers = new Map<string, Record<string, PluginOptionsProvider>>();
   private readonly fold: Fold;

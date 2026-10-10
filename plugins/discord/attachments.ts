@@ -15,7 +15,6 @@ export class AttachmentImportError extends Error {
   readonly attachmentId?: string;
   readonly retryable: boolean;
   constructor(reason: Reason, attachmentId?: string, retryable = false) {
-    // Never include a URL, response body, or underlying network error in diagnostics.
     super(`Discord attachment import failed: ${reason}.`);
     this.reason = reason;
     this.attachmentId = attachmentId;
@@ -76,8 +75,7 @@ export async function downloadAttachments(
   let currentId: string | undefined;
   const retried = new Set<string>();
 
-  // Each file gets one retry per batch, whichever step failed.
-  async function backoff(id: string, ms = 1_000): Promise<boolean> {
+  async function backoffOnce(id: string, ms = 1_000): Promise<boolean> {
     if (retried.has(id)) return false;
     retried.add(id);
     await delay(ms, undefined, { signal });
@@ -120,11 +118,11 @@ export async function downloadAttachments(
       } catch {
         signal.throwIfAborted();
         if (requestSignal.aborted) throw new AttachmentImportError("timeout", file.id);
-        if (!(await backoff(file.id))) throw new AttachmentImportError("download_failed", file.id);
+        if (!(await backoffOnce(file.id)))
+          throw new AttachmentImportError("download_failed", file.id);
         continue;
       }
       if (response.ok && response.body) {
-        // The request signal also bounds the body, not just the response headers.
         const body = Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0], {
           signal: requestSignal,
         });
@@ -150,7 +148,7 @@ export async function downloadAttachments(
       }
       if (
         (response.status === 429 || response.status >= 500) &&
-        (await backoff(file.id, Math.min(retryAfter(response), 120_000)))
+        (await backoffOnce(file.id, Math.min(retryAfter(response), 120_000)))
       )
         continue;
       throw new AttachmentImportError(
@@ -171,7 +169,7 @@ export async function downloadAttachments(
         mediaType: file.content_type,
         open: () => open(file),
         retry: async (error: unknown) =>
-          error instanceof AttachmentImportError && error.retryable && backoff(file.id),
+          error instanceof AttachmentImportError && error.retryable && backoffOnce(file.id),
       })),
       signal,
     );

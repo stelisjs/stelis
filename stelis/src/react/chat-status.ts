@@ -8,7 +8,6 @@ interface Snapshot {
   queued: string[];
 }
 
-/** A live bot session can remain open while it listens for a user reply. */
 export function useChatStatus(chatId: string | undefined, running: boolean) {
   const client = useStelisClient();
   const [waiting, setWaiting] = useState<Snapshot>();
@@ -37,7 +36,7 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
           });
         }
       } catch {
-        // A failed poll does not mean a bot waiting for the human resumed work.
+        return;
       } finally {
         if (!controller.signal.aborted) timer = setTimeout(() => void load(), 1_000);
       }
@@ -49,7 +48,6 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
     };
   }, [client, chatId, running]);
   const awaitingReply = running && waiting?.chatId === chatId && waiting?.value === true;
-  // Stable identities: both are props of a subtree that polls and virtualises.
   const waitingRunIds = useMemo(() => {
     const ids = new Set<string>();
     if (awaitingReply && waiting?.runId) ids.add(waiting.runId);

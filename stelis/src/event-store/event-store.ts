@@ -1,13 +1,7 @@
-// Postgres persistence for the append-only log: the schema, the append (with
-// optimistic concurrency per stream) and the ordered read. Knows nothing of
-// envelopes or event definitions; it stores the rows it is handed.
-
 import type { Pool } from "pg";
 import { DEFAULT_STREAM, type EventKind } from "./event.js";
 import { assertSafeIdentifier } from "./sql.js";
 
-// A row ready to append: the store stamps no envelope fields;
-// it persists exactly what it is given.
 export interface NewEventRow {
   kind?: EventKind;
   type: string;
@@ -15,13 +9,8 @@ export interface NewEventRow {
   metadata: unknown;
 }
 
-// The version a writer expects a stream to be at, for optimistic concurrency:
-// a number N means "the stream's last event is version N" (0 = the stream is
-// empty); "any" skips the check. New events are assigned N+1, N+2, …
 export type ExpectedVersion = number | "any";
 
-// A batch to append, all to one stream. Omitting `streamId` targets the default
-// `$all` stream, which is unversioned (no concurrency check).
 export interface AppendToStream {
   streamId?: string;
   expectedVersion?: ExpectedVersion;
@@ -30,7 +19,6 @@ export interface AppendToStream {
 
 export interface AppendResult {
   position: number;
-  // Null on the unversioned `$all` stream; otherwise the assigned 1-based version.
   version: number | null;
 }
 
@@ -69,8 +57,6 @@ function storedRow(row: DatabaseEventRow): StoredEventRow {
   };
 }
 
-// Raised when an append's expected version doesn't match the stream's actual
-// version, because a concurrent writer got there first.
 export class ConcurrencyError extends Error {
   readonly streamId: string;
   readonly expectedVersion: number;
@@ -87,9 +73,6 @@ export class ConcurrencyError extends Error {
   }
 }
 
-// Raised when an "any"-version append keeps losing the version race to
-// concurrent writers and exhausts its retry bound. Distinct from a stale
-// expected-version conflict: the stream is simply too contended to settle.
 export class AppendConflictError extends Error {
   readonly streamId: string;
   readonly attempts: number;
@@ -107,8 +90,6 @@ export class AppendConflictError extends Error {
 
 const PG_UNIQUE_VIOLATION = "23505";
 
-// A version race lost by an "any" writer is retried rather than surfaced; the
-// bound guards against a pathological hot stream never settling.
 const MAX_ANY_ATTEMPTS = 10;
 
 function isUniqueViolation(err: unknown): boolean {
@@ -130,8 +111,6 @@ export interface ReadOptions {
 }
 
 export interface EventStoreOptions {
-  // Postgres schema the `events` table lives in. Lets tests isolate on a fresh
-  // schema; defaults to `public`.
   schema?: string;
   batchSize?: number;
 }
@@ -144,8 +123,6 @@ function assertPositiveBatchSize(batchSize: number): void {
   }
 }
 
-// Appends a row's (kind, type, payload, metadata) to `params`, JSON-encoding the
-// payload and metadata, and returns their positional placeholders.
 function pushRowParams(params: unknown[], row: NewEventRow): string {
   const i = params.length;
   params.push(
@@ -206,7 +183,6 @@ export class EventStore {
     const client = await this.#pool.connect();
     try {
       await client.query("begin");
-      // Block appends until the emptiness check and all initial writes commit together.
       await client.query(`lock table ${this.#table} in share row exclusive mode`);
       const existing = await client.query(`select 1 from ${this.#table} limit 1`);
       if (existing.rows.length === 0) {
@@ -226,8 +202,6 @@ export class EventStore {
     }
   }
 
-  // The event with the greatest log position for this type, across all streams.
-  // Commands are excluded, even when they share the type's name.
   async readLast(type: string): Promise<StoredEventRow | undefined> {
     const result = await this.#queryable.query<DatabaseEventRow>(
       `select global_position, stream_id, version, kind, type, payload, metadata, created_at
@@ -241,9 +215,6 @@ export class EventStore {
     return row === undefined ? undefined : storedRow(row);
   }
 
-  // Appends a batch to one stream atomically, in argument order. On a versioned
-  // stream the expected version is enforced (see ConcurrencyError); the default
-  // `$all` stream is unversioned. A failing row discards the whole batch.
   async append(batch: AppendToStream): Promise<AppendResult[]> {
     const { events } = batch;
     if (events.length === 0) return [];
@@ -269,16 +240,12 @@ export class EventStore {
       values.push(`(${pushRowParams(params, row)})`);
     }
 
-    // A single statement is its own transaction, so the whole batch lands or
-    // none of it does without an explicit begin/commit.
     const result = await this.#queryable.query<{ global_position: string }>(
       `insert into ${this.#table} (kind, type, payload, metadata)
        values ${values.join(", ")}
        returning global_position`,
       params,
     );
-    // Sequence values are assigned in row-evaluation order, so sorting makes
-    // the argument-order mapping independent of RETURNING's row order.
     return result.rows
       .map((r) => Number(r.global_position))
       .sort((a, b) => a - b)
@@ -294,26 +261,18 @@ export class EventStore {
     let lastError: unknown;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      // The batch rows carry an ordinal so versions are assigned in argument
-      // order regardless of how the row source is scanned.
       const params: unknown[] = [streamId];
       const tuples: string[] = [];
       events.forEach((row, i) => {
         tuples.push(`(${i}, ${pushRowParams(params, row)})`);
       });
 
-      // For a numeric expectation, gate the whole insert on the stream still
-      // being at that version; a mismatch inserts nothing.
-      let gate = "";
+      let expectedVersionGate = "";
       if (typeof expectedVersion === "number") {
         params.push(expectedVersion);
-        gate = `where coalesce((select max(version) from ${this.#table} where stream_id = $1), 0) = $${params.length}`;
+        expectedVersionGate = `where coalesce((select max(version) from ${this.#table} where stream_id = $1), 0) = $${params.length}`;
       }
 
-      // The version is derived from the stream's current max inside the insert,
-      // so the read and the write share one statement's snapshot and cost a
-      // single round trip. The unique (stream_id, version) index is the actual
-      // concurrency guard: two writers reading the same max collide on it.
       const sql = `
         insert into ${this.#table} (stream_id, version, kind, type, payload, metadata)
         select
@@ -322,7 +281,7 @@ export class EventStore {
             + row_number() over (order by t.ord),
           t.kind, t.type, t.payload, t.metadata
         from (values ${tuples.join(", ")}) as t(ord, kind, type, payload, metadata)
-        ${gate}
+        ${expectedVersionGate}
         returning global_position, version`;
 
       try {
@@ -339,8 +298,6 @@ export class EventStore {
           );
         }
 
-        // Versions are assigned in argument order, so sorting by version restores
-        // it independent of RETURNING's row order.
         return result.rows
           .map((r) => ({
             position: Number(r.global_position),
@@ -350,9 +307,6 @@ export class EventStore {
       } catch (err) {
         if (err instanceof ConcurrencyError) throw err;
         if (isUniqueViolation(err)) {
-          // A concurrent writer took the versions we assigned. An "any" writer
-          // retries against the advanced version; a versioned writer's
-          // expectation is now stale, so it's a genuine conflict.
           if (expectedVersion === "any") {
             lastError = err;
             continue;
@@ -378,16 +332,12 @@ export class EventStore {
     return Number(result.rows[0]!.version);
   }
 
-  // Reads settled events; a reader paging concurrently with in-flight appends
-  // can skip a position that commits after a later one was already observed
-  // (the bigserial-gap problem). Fine for reads over quiescent data.
   async *read(options: ReadOptions = {}): AsyncGenerator<StoredEventRow> {
     const batchSize = options.batchSize ?? this.#batchSize;
     assertPositiveBatchSize(batchSize);
     const { types, kinds, streamId, correlationId } = options;
-    // An empty filter list matches nothing, mirroring `IN ()` semantics.
-    if (types && types.length === 0) return;
-    if (kinds && kinds.length === 0) return;
+    const filtersMatchNothing = types?.length === 0 || kinds?.length === 0;
+    if (filtersMatchNothing) return;
     let after = options.fromPosition ?? 0;
 
     while (true) {

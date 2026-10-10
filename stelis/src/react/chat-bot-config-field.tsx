@@ -201,7 +201,6 @@ export function ChatBotConfigField({
   );
 }
 
-// Support inline HTTP(S) links without interpreting HTML or other URL schemes.
 function descriptionLinks(description: string): ReactNode[] {
   const parts: ReactNode[] = [];
   let offset = 0;

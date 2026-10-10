@@ -22,7 +22,6 @@ stelis_fail with data {"reason": "…"}.`;
         `--mcp-config .mcp.json --strict-mcp-config ` +
         `--allowedTools "Read,Edit,Write,mcp__stelis" --permission-mode dontAsk`,
       result: { line: z.string() },
-      // The dashboard's reopen button resumes the session `command` named.
       reopen: ({ runId }) =>
         `claude --model sonnet --resume ${runId} ` +
         `--mcp-config .mcp.json --strict-mcp-config ` +

@@ -1,7 +1,3 @@
-// The read-side CLI end to end: `stelis events` and `stelis runs` as spawned
-// processes against a live `stelis start`: the debugging session the commands
-// exist for, with no database client in reach.
-
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

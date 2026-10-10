@@ -20,9 +20,7 @@ describe("resolveUiEntrypoint", () => {
     expect(resolved.root).toBe(`${projectDir}/node_modules/demo-ui`);
   });
 
-  // The dashboard's own entrypoint: the name a UI is served under is the last
-  // segment, not the package.
-  test("names a package subdirectory after the subdirectory", () => {
+  test("names a package subdirectory after the subdirectory, not the package", () => {
     expect(resolveUiEntrypoint("stelisjs/dashboard", projectDir).appName).toBe("dashboard");
   });
 
@@ -40,9 +38,7 @@ describe("resolveUiEntrypoint", () => {
     expect(resolved.problem).toContain("node_modules");
   });
 
-  // A directory that exists but is not a Vite root fails at resolution rather
-  // than as a 404 on every request once it is being served.
-  test("reports a directory with no index.html", () => {
+  test("reports a directory with no index.html at resolution", () => {
     const resolved = resolveUiEntrypoint("./ui", projectDir);
 
     expect(resolved.root).toBeUndefined();

@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 
-// React escapes every token as text, including HTML contained in log payloads.
 export function JsonView({ value, testId }: { value: unknown; testId?: string }) {
   const tokens = useMemo(() => {
     const json = JSON.stringify(value, null, 2) ?? "null";

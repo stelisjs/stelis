@@ -2,8 +2,6 @@ import { describe, expect, test } from "vitest";
 import type { Pool } from "pg";
 import { AppendConflictError, EventStore } from "../event-store.js";
 
-// A pool whose inserts always lose the version race, so an "any" writer keeps
-// retrying until it exhausts MAX_ANY_ATTEMPTS.
 function alwaysConflictingPool(): Pool {
   async function query(sql: string) {
     if (/^\s*insert/i.test(sql)) {

@@ -66,8 +66,7 @@ describe("buildCommandRegistry", () => {
   });
 });
 
-// Bundled into a browser beside `event.ts`, so nothing from Node may come in.
-test("imports only the event module at runtime", async () => {
+test("imports only zod and the event module at runtime, so it bundles into a browser", async () => {
   const source = await readFile(fileURLToPath(new URL("../command.ts", import.meta.url)), "utf8");
   const specifiers = [...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
   expect(specifiers).toEqual(["zod", "./event.js"]);

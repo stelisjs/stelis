@@ -8,7 +8,6 @@ import {
 import { createDiscordPlugin } from "stelisjs/plugins/discord";
 import botConfig from "../bot-project/config.ts";
 
-// Only the fixture's CDN is mocked. Bot processes, HTTP, storage and Postgres are real.
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   if (String(input).startsWith("https://cdn.discordapp.com/attachments/42/")) {

@@ -21,7 +21,6 @@ test.each([cookbookBot])(
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-09-13T00:01:00Z"));
     const directory = await mkdtemp(join(tmpdir(), "cookbook-bot-"));
     try {
-      // A failed first launch leaves no Claude conversation to resume; a later one does.
       await writeFile(
         join(directory, "claude"),
         `#!${process.execPath}
@@ -70,7 +69,6 @@ console.log(JSON.stringify(args));
         return JSON.parse(stdout) as string[];
       };
       await expect(launch(session, true)).rejects.toThrow();
-      // The failed launch is not among the chat's succeeded sessions, so the retry starts afresh.
       const retry = { ...firstMessage, messageId: "m2", content: "Please try again" };
       const queued = { ...firstMessage, messageId: "queued", content: "Also add a cake" };
       const second = await launch({

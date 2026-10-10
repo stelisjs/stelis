@@ -2,7 +2,6 @@ import type { z } from "zod";
 import type { EventLog } from "./event-log.js";
 import type { Fold } from "../runs/workflow.js";
 
-// The reducer sees references, as a UI's does, so only those the state keeps are fetched.
 export function createLogFold(log: EventLog): Fold {
   return async (reducer, initial, options = {}) => {
     let state = initial;

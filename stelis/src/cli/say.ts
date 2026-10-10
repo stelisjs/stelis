@@ -1,13 +1,8 @@
-// `stelis say`: a bot session's message into its chat; with `--wait`, the next
-// message from the user.
-
 import type { BotChatMessage } from "../bots/bot.js";
 import { CliError, fromEnv, request, resolveBaseUrl } from "./shared.js";
 
 export interface SayOptions {
-  // Defaults to `STELIS_CHAT_ID`, which the session host sets.
   chat?: string;
-  // Defaults to `STELIS_RUN_ID`.
   run?: string;
   wait?: boolean;
   server?: string;
@@ -45,7 +40,6 @@ export async function say(text: string | undefined, options: SayOptions = {}): P
   console.log(message.attachments?.length ? JSON.stringify(message) : message.content);
 }
 
-// Re-enters on `{ pending }` until a user message arrives for this session.
 export async function nextUserMessage(
   baseUrl: string,
   chatId: string,

@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-// Only portable metadata belongs in the Log. Local paths are added for bots.
 export const attachmentSchema = z.object({
   attachmentId: z.uuid(),
   filename: z.string().min(1).max(255),

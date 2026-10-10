@@ -54,10 +54,10 @@ const poll = (ms = 1_000) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
-// Base UI opens pointer-triggered menus on the next animation frame.
+const ANIMATION_FRAME_MS = 20;
 async function click(target: Element | null) {
   await clickElement(target);
-  await poll(20);
+  await poll(ANIMATION_FRAME_MS);
 }
 const modal = () => chatRoot().querySelector<HTMLDivElement>(".stelis-chat-terminal-modal");
 const terminal = (attribute: "data-terminal" | "data-running") =>

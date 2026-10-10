@@ -23,7 +23,6 @@ import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";
 
 const registry = buildEventRegistry(stelisEvents);
 const STEP_INPUT = { workflow: "rebase", command: "git rebase main" };
-// The `result` schema of the step under test.
 const stepResult = z.object({ sha: z.string() });
 
 describe("RunService", () => {
@@ -128,14 +127,11 @@ describe("RunService", () => {
     test("waiting on an outcome still completing resolves from the completion bridge", async () => {
       const data = { sha: "abc123" };
 
-      const completing = service.succeed("t-1", data); // not awaited
-      // succeed's synchronous prefix has already marked the run terminal; the
-      // board has folded nothing yet.
+      const completing = service.succeed("t-1", data);
       expect(board.get("t-1")!.status).toBe("running");
       expect(await service.waitForOutcome("t-1")).toEqual({ status: "succeeded", data });
       await completing;
 
-      // Folded path: the same outcome once the board has caught up.
       await tick();
       expect(await service.waitForOutcome("t-1")).toEqual({ status: "succeeded", data });
     });

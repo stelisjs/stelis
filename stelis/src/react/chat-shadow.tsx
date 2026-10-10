@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { ChatPortalContext } from "./chat-portal.js";
 import { chatStyles } from "./generated/chat-styles.js";
 
-/** One style and portal boundary per widget, independent of the host application. */
 export function ChatShadow({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {

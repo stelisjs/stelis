@@ -1,6 +1,3 @@
-// `stelis chat`: a human's side of a chat with a bot. Each stdin line is a
-// message; the bot's replies and the chat's status print as they arrive.
-
 import { createInterface } from "node:readline";
 import type { ChatMessage } from "../bots/bot.js";
 import type { ChatSummary } from "../bots/chat-service.js";
@@ -62,8 +59,6 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
   const messages = await history(baseUrl, chatId);
   for (const message of messages) console.log(formatMessage(message));
   console.log(`[${summary.status}${summary.queued > 0 ? `, ${summary.queued} queued` : ""}]`);
-  // The follow starts after the last message printed, not the summary's, so a
-  // message landing between the two fetches is printed once.
   const lastPrinted = messages.at(-1)?.messageId ?? summary.lastMessageId;
 
   const controller = new AbortController();
@@ -89,7 +84,6 @@ export async function chat(bot: string | undefined, options: ChatOptions = {}): 
   await follow;
 }
 
-// Long-polls bot messages and status changes, re-entering on `{ pending }`.
 async function followChat(
   baseUrl: string,
   chatId: string,

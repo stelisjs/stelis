@@ -1,6 +1,3 @@
-// `stelis.SendChatMessage` through the real router, service, board and
-// registry, with the session host replaced by a recorder.
-
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AttachmentStore } from "../attachment-store.js";
 import { MemoryStore, tick } from "../../../test/helpers/memory-store.js";

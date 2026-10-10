@@ -1,11 +1,6 @@
-// The errors the services throw. Typed rather than stringly so the HTTP layer can
-// map each to a status and a code without parsing messages.
-
 import type { z } from "zod";
 import type { RunStatus } from "./run-board.js";
 
-// An error carrying the status the HTTP layer should report. Anything else a
-// handler throws is a 500.
 export class HttpError extends Error {
   readonly status: number;
   readonly code: string;
@@ -52,8 +47,6 @@ export class RunAlreadyTerminal extends Error {
   }
 }
 
-// Completion data failed its outcome schema. Carries the zod issues; a matching
-// `stelis.RunCompletionRejected` is emitted before this is thrown.
 export class CompletionValidationError extends Error {
   readonly runId: string;
   readonly issues: readonly z.core.$ZodIssue[];
@@ -103,7 +96,6 @@ export class UnknownWorkflow extends Error {
   }
 }
 
-// The run id a session named is not a session of this chat.
 export class NotAChatSession extends Error {
   readonly chatId: string;
   readonly runId: string;
@@ -116,7 +108,6 @@ export class NotAChatSession extends Error {
   }
 }
 
-// A tool the bot's `mcpTools` list does not hold.
 export class UnknownTool extends Error {
   readonly bot: string;
   readonly tool: string;
@@ -129,8 +120,6 @@ export class UnknownTool extends Error {
   }
 }
 
-// Tool input its command schema rejected. Carries the zod issues for the session
-// to correct.
 export class ToolInputError extends Error {
   readonly tool: string;
   readonly issues: readonly z.core.$ZodIssue[];

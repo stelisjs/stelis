@@ -3,11 +3,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { templates } from "../create.js";
 
-// A template's TypeScript is run by Node itself, never compiled, so nothing else
-// would catch a type error in it before a user hit it in a scaffolded project.
-// Each is checked with its own tsconfig, the one it ships, against this repo's
-// build, which the template reaches through `node_modules/stelisjs`.
-
 const repoRoot = fileURLToPath(new URL("../../../..", import.meta.url));
 const tsc = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc", import.meta.url));
 

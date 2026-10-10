@@ -35,7 +35,6 @@ import { defaultBotAvatar, type BotAvatarId } from "../bots/bot-avatars.js";
 import { CHAT_BOT_AVATARS } from "./chat-bot-avatars.js";
 import { configFieldKind } from "./chat-bot-config-field.js";
 
-// A saved trigger carries its id; a new one has none until the server mints it.
 export type EditableTrigger = Trigger & { id?: string };
 
 type On = Trigger["on"];
@@ -43,7 +42,6 @@ type Where = NonNullable<On["where"]>;
 type WhereValue = Where[string];
 type Dispatch = Trigger["dispatch"];
 
-// A dispatch whose type is empty is a sentence with no action yet.
 const NO_DISPATCH: Dispatch = { type: "", payload: {} };
 
 const choiceValue = (on: Pick<On, "kind" | "type">) => `${on.kind}:${on.type}`;
@@ -59,7 +57,6 @@ const commandFor = (registry: ChatRegistry, type: string) =>
 const propertiesOf = (entry: RegistryEntry | undefined): Record<string, BotConfigSchema> =>
   entry?.schema.properties ?? {};
 
-// The `bot` field of a system type names one of the saved bots.
 const isBotField = (type: string, field: string) => field === "bot" && isReservedEventName(type);
 
 function defaultTriggerMessage(entry: RegistryEntry | undefined): string {
@@ -101,7 +98,6 @@ export function triggerIssue(
   return undefined;
 }
 
-/** Whether the trigger filters on the bot or sends it a chat message. */
 export function mentionsBot(trigger: Trigger, botId: string): boolean {
   const filtered = trigger.on.where?.["bot"];
   if (Array.isArray(filtered) ? filtered.includes(botId) : filtered === botId) return true;
@@ -164,7 +160,6 @@ export interface TriggerBot {
   avatar: BotAvatarId;
 }
 
-// A bot the list does not know still renders, by its id.
 const botFor = (bots: readonly TriggerBot[], id: string): TriggerBot =>
   bots.find((bot) => bot.id === id) ?? { id, name: id, avatar: defaultBotAvatar(id) };
 
@@ -777,8 +772,6 @@ function TriggerSentence({
   const setWhere = (next: Where) =>
     setOn({ ...trigger.on, where: Object.keys(next).length === 0 ? undefined : next });
   const setDispatch = (dispatch: Dispatch) => onChange({ ...trigger, dispatch });
-  // Messaging a bot about what a bot said is a loop unless the sender is
-  // another bot, so the preset excludes the recipient when another exists.
   const setAction = (action: string) => {
     if (action !== "message") {
       setDispatch({ type: firstCommand ?? "", payload: {} });
@@ -786,8 +779,9 @@ function TriggerSentence({
     }
     const bot = recipient ?? bots[0]?.id ?? "";
     const other = bots.find((candidate) => candidate.id !== bot);
+    const couldAnswerItself = trigger.on.type === ChatMessageSent.name && !("bot" in where);
     const on =
-      trigger.on.type === ChatMessageSent.name && !("bot" in where) && other !== undefined
+      couldAnswerItself && other !== undefined
         ? { ...trigger.on, where: { ...where, bot: other.id } }
         : trigger.on;
     onChange({
@@ -993,10 +987,6 @@ function TriggerText({
   );
 }
 
-/**
- * The list as sentences, each editable in place. `recipient` is the bot a new
- * _send a message to_ action is addressed to; the first of `bots` otherwise.
- */
 export function ChatTriggerList({
   items,
   onChange,
@@ -1018,7 +1008,6 @@ export function ChatTriggerList({
 }) {
   const id = useId();
   const [editing, setEditing] = useState<ReadonlyMap<number, "new" | "edit">>(new Map());
-  // Row keys follow the trigger object through edits so field state survives removals above it.
   const keys = useRef({ map: new WeakMap<EditableTrigger, number>(), next: 0 }).current;
   const keyOf = (trigger: EditableTrigger) => {
     let key = keys.map.get(trigger);
@@ -1188,7 +1177,6 @@ export function ChatTriggerList({
   );
 }
 
-// A template's blank `bot` is the recipient the list was opened for.
 function fromTemplate(trigger: Trigger, recipient: string | undefined): Trigger {
   const copy = structuredClone(trigger);
   if (

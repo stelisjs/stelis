@@ -1,6 +1,5 @@
 import type { SecretManager } from "stelisjs";
 
-// A Discord CDN attachment descriptor for channel 42, shaped the way the API returns it.
 export function remote(id = "90", extra: Record<string, unknown> = {}) {
   return {
     id,

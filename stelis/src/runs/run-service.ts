@@ -1,7 +1,3 @@
-// The operations behind the run endpoints: listing, waiting on an outcome, and
-// the completion sequence. Reads run state from the board, records every
-// transition on the log.
-
 import type { z } from "zod";
 import {
   CompletionValidationError,
@@ -19,8 +15,6 @@ import { inspectInputSchema, type SchemaInspection } from "./schema-inspection.j
 export interface RunServiceOptions {
   log: EventLog;
   runBoard: RunBoard;
-  // Consulted before the run type's own `onSuccess` schema; a run resolving
-  // nothing here validates against that type schema as ever.
   successSchemaOf?(runId: string): z.ZodObject | undefined;
 }
 
@@ -29,19 +23,13 @@ export interface WaitOptions {
   timeoutMs?: number;
 }
 
-// A completed run's terminal state plus the data its completion carried.
 export interface RunOutcome {
   status: "succeeded" | "failed";
   data: Record<string, unknown>;
 }
 
-// The result of a `waitForOutcome`: the run's outcome, or the wait elapsing so a
-// long-poll caller can re-enter.
 export type WaitResult = RunOutcome | { status: "timeout" };
 
-// What a completion tells its caller: the instance the outcome event was
-// addressed to, so a caller that knows which instances are live can report an
-// outcome that landed with no actor to receive it.
 export interface CompletionResult {
   workflowId?: string;
 }
@@ -79,11 +67,7 @@ const SERVICE_ORIGIN = "server";
 export class RunService {
   readonly #log: EventLog;
   readonly #board: RunBoard;
-
-  // Runs whose terminal event has been appended but whose terminal state the
-  // fold may not reflect yet. Guards against concurrent double completion, and
-  // carries the outcome so a wait entered in that window still resolves.
-  readonly #completing = new Map<string, RunOutcome>();
+  readonly #completedAheadOfFold = new Map<string, RunOutcome>();
   readonly #waiters = new Map<string, Set<Waiter>>();
   readonly #successSchemaOf: RunServiceOptions["successSchemaOf"];
 
@@ -93,7 +77,6 @@ export class RunService {
     this.#successSchemaOf = options.successSchemaOf;
   }
 
-  // Every run, or every run of `runType`, in the order they started.
   list(runType?: string): RunState[] {
     const all = this.#board.all();
     return runType === undefined ? all : all.filter((run) => run.runType === runType);
@@ -109,8 +92,6 @@ export class RunService {
     return run;
   }
 
-  // Open long-poll waits across all runs. The observable for a caller that has
-  // to release a waiter when its client disconnects.
   get waiterCount(): number {
     let count = 0;
     for (const waiters of this.#waiters.values()) count += waiters.size;
@@ -145,7 +126,7 @@ export class RunService {
    */
   async waitForOutcome(runId: string, options: WaitOptions = {}): Promise<WaitResult> {
     const { signal, timeoutMs } = options;
-    this.#pruneCompleting();
+    this.#pruneCompletedAheadOfFold();
     const run = this.#board.get(runId);
     if (run === undefined) throw new UnknownRun(runId);
 
@@ -193,10 +174,10 @@ export class RunService {
     data: Record<string, unknown>,
     kind: "success" | "fail",
   ): Promise<CompletionResult> {
-    this.#pruneCompleting();
+    this.#pruneCompletedAheadOfFold();
     const run = this.#board.get(runId);
     if (run === undefined) throw new UnknownRun(runId);
-    const inFlight = this.#completing.get(runId);
+    const inFlight = this.#completedAheadOfFold.get(runId);
     if (inFlight !== undefined) throw new RunAlreadyTerminal(runId, inFlight.status);
     if (isTerminal(run.status)) throw new RunAlreadyTerminal(runId, run.status);
 
@@ -215,12 +196,8 @@ export class RunService {
     }
 
     const status = kind === "success" ? "succeeded" : "failed";
-    // Parsed where a run schema shaped it, so a coercion or default reaches the
-    // log and whoever awaits the run, not just the outcome event.
     const outcome = (runSchema === undefined ? data : parsed.data) as Record<string, unknown>;
-    // Mark terminal before the await so a concurrent completion (succeed racing
-    // succeed or fail) throws rather than appending a second outcome.
-    this.#completing.set(runId, { status, data: outcome });
+    this.#completedAheadOfFold.set(runId, { status, data: outcome });
     const lifecycle =
       kind === "success"
         ? RunSucceeded.create({ runId, data: outcome })
@@ -233,9 +210,7 @@ export class RunService {
         workflowId: run.workflowId,
       });
     } catch (err) {
-      // The append never landed, so the run is still open. Withdraw the mark
-      // rather than leaving it wedged behind a completion that doesn't exist.
-      this.#completing.delete(runId);
+      this.#completedAheadOfFold.delete(runId);
       throw err;
     }
 
@@ -243,10 +218,8 @@ export class RunService {
     return { workflowId: run.workflowId };
   }
 
-  // The outcome of a completed run, or undefined while it is still open. The
-  // in-process entry covers the window before the fold reflects the completion.
   #outcomeOf(run: RunState): RunOutcome | undefined {
-    const completing = this.#completing.get(run.runId);
+    const completing = this.#completedAheadOfFold.get(run.runId);
     if (completing !== undefined) return completing;
     if (!isTerminal(run.status)) return undefined;
     return { status: run.status, data: run.data ?? {} };
@@ -277,11 +250,10 @@ export class RunService {
     };
   }
 
-  // Drops the in-process completion bridge once the board's fold has caught up.
-  #pruneCompleting(): void {
-    for (const id of this.#completing.keys()) {
+  #pruneCompletedAheadOfFold(): void {
+    for (const id of this.#completedAheadOfFold.keys()) {
       const status = this.#board.get(id)?.status;
-      if (status !== undefined && isTerminal(status)) this.#completing.delete(id);
+      if (status !== undefined && isTerminal(status)) this.#completedAheadOfFold.delete(id);
     }
   }
 

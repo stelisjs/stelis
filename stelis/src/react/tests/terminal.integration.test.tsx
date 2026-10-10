@@ -1,16 +1,6 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "http://localhost:5173" }
 
-// The exported terminal against a real server and a real WebSocket: scrollback
-// on connect, then live output, and the size the client reports back.
-//
-// The page is on a port of its own, as a UI declared in `config.ui` is: nothing
-// is served on 5173, so a terminal that reached for the page's own origin would
-// connect to nothing, and the upgrade is accepted because that origin is
-// loopback, which is the whole reason these endpoints need no auth.
-//
-// The store is in memory: what is under test is the browser half, not the log.
-
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { buildEventRegistry } from "../../event-store/event.js";
 import { EventLog } from "../../event-store/event-log.js";
@@ -28,7 +18,6 @@ import { StelisProvider, SessionTerminal } from "../index.js";
 
 const RUN_ID = "019fc276-c32d-7572-854b-20c8da75d769";
 
-// A session host with one terminal, which is the one the component addresses.
 class StubSessions implements SessionTerminals {
   #listeners = new Set<(chunk: string) => void>();
   resizes: { cols: number; rows: number }[] = [];
@@ -84,13 +73,12 @@ afterEach(async () => {
   await server.close();
 });
 
-// What xterm has rendered, which is where the socket's chunks end up.
 function rendered(node: Mounted, testId: string): string {
   const rows = node.container.querySelector(`[data-testid="${testId}"] .xterm-rows`);
   return rows?.textContent ?? "";
 }
 
-test("a session terminal in a UI on another port connects and shows scrollback", async () => {
+test("a session terminal in a UI on another port shows scrollback, then live output, and reports its size", async () => {
   mounted = await mount(
     <StelisProvider url={base} app="issues">
       <SessionTerminal runId={RUN_ID} />
@@ -99,11 +87,8 @@ test("a session terminal in a UI on another port connects and shows scrollback",
 
   await waitFor(() => rendered(mounted!, `terminal-${RUN_ID}`).includes("from-scrollback"));
 
-  // And then live output, on the same socket.
   sessions.emit("still-working");
   await waitFor(() => rendered(mounted!, `terminal-${RUN_ID}`).includes("still-working"));
 
-  // The size the PTY is told on connect: the write half of the protocol, from a
-  // page the server never served.
   expect(sessions.resizes.length).toBeGreaterThan(0);
 });

@@ -1,7 +1,3 @@
-// One `SessionTerminals` over several hosts. `stelis start` runs workflow steps
-// and bot sessions as separate hosts, and the terminal endpoint addresses them
-// all by run id. Which host owns an id is nobody's business but this file's.
-
 import type { SessionHealth } from "../runs/terminal.js";
 import type { SessionTerminals } from "./server.js";
 

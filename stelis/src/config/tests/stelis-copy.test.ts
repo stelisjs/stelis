@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, test } from "vitest";
 import { assertSingleStelisCopy, ConfigError } from "../config.js";
 
-// This checkout, which is the copy the test run itself is using.
-const stelisRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+const runningStelisRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 let project: string;
 
@@ -26,7 +25,7 @@ describe("assertSingleStelisCopy", () => {
 
   test("passes when the project's copy is the running one", async () => {
     await mkdir(join(project, "node_modules"), { recursive: true });
-    await symlink(stelisRoot, join(project, "node_modules", "stelisjs"));
+    await symlink(runningStelisRoot, join(project, "node_modules", "stelisjs"));
 
     expect(() => assertSingleStelisCopy(project)).not.toThrow();
   });
@@ -35,7 +34,7 @@ describe("assertSingleStelisCopy", () => {
     await installCopy(join(project, "node_modules", "stelisjs"));
 
     expect(() => assertSingleStelisCopy(project)).toThrow(ConfigError);
-    expect(() => assertSingleStelisCopy(project)).toThrow(stelisRoot);
+    expect(() => assertSingleStelisCopy(project)).toThrow(runningStelisRoot);
   });
 
   test("finds a copy hoisted above the project directory", async () => {

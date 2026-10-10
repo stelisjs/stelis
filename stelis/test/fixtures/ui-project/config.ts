@@ -1,6 +1,3 @@
-// A project whose UIs `stelis start` has to serve: one directory in the repo, one
-// shipped inside an installed package, one pointing nowhere. Ports are 0 so the
-// test reads the bound ones out of the startup summary.
 import { z } from "zod";
 import { event, type StelisConfig } from "stelisjs";
 

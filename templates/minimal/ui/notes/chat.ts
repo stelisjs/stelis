@@ -21,7 +21,6 @@ export interface ChatEntry {
   notice?: "session-finished";
   attachments?: Attachment[];
   at: string;
-  // The session that sent a bot message.
   runId?: string;
 }
 
@@ -31,18 +30,13 @@ export interface Session {
 }
 
 export interface ChatState {
-  // Unset until the bot's first chat is opened over the API.
   chatId?: string;
   entries: ChatEntry[];
-  // The runs that answered this chat, oldest first.
   sessions: Session[];
 }
 
 export const initial: ChatState = { entries: [], sessions: [] };
 
-// The widget shows the bot's most recently opened API chat. Everything in that
-// chat's story carries its id as correlation, which is how a session and a
-// tool's outcome find their way in.
 export function chat(state: ChatState, e: Envelope): ChatState {
   if (ChatOpened.is(e)) {
     const { chatId, bot } = e.payload;

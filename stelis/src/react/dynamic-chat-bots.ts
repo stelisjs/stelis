@@ -59,8 +59,6 @@ export type { TriggerList };
 
 const EMPTY_TRIGGERS: TriggerList = { triggers: [], version: 0 };
 
-// Folded from the subscription and loaded from `GET /api/triggers` alike; the
-// newer version wins whichever source brings it.
 const newer = (previous: TriggerList, next: TriggerList) =>
   !Array.isArray(next.triggers) ||
   typeof next.version !== "number" ||
@@ -104,7 +102,6 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     let folded = 0;
     const saved = new Map<string, SavedTrigger>();
     let savedVersion = 0;
-    // Keep system notices and messages together in log order, including on replay.
     const chats = new Map<string, ChatEntry[]>();
     const ids = new Set<string>();
     const latest = new Map<string, string>();

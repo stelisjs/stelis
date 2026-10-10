@@ -250,8 +250,6 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
   return server;
 }
 
-// A reopened client may still supply IDs from its previous turn. The host's
-// current request identifies the session; unbound clients must supply their IDs.
 function bindSessionId(schema: z.ZodString, id: string | undefined) {
   return id === undefined ? schema : schema.optional().transform(() => id);
 }
@@ -261,7 +259,6 @@ function requireChats(chats: ChatService | undefined): ChatService {
   return chats;
 }
 
-// A failure with a code of its own, for what no service error names.
 class ToolFailure extends Error {
   readonly code: string;
 
@@ -273,8 +270,6 @@ class ToolFailure extends Error {
 }
 
 function result<T extends object>(structuredContent: T): CallToolResult {
-  // Validate the same JSON in both forms, including envelope timestamps and
-  // omitted optional fields in command outcomes.
   const text = JSON.stringify(structuredContent, null, 2);
   return {
     content: [{ type: "text", text }],
