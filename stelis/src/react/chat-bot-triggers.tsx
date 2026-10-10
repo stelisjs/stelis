@@ -26,7 +26,7 @@ import {
   ComboboxTrigger,
   ComboboxValue,
 } from "./ui/combobox.js";
-import { Fragment, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import { isReservedEventName } from "../event-store/event.js";
 import { ChatMessageSent, SendChatMessage, SendBotReply, type Trigger } from "../stelisEvents.js";
 import type { ChatLabels } from "./chat.js";
@@ -130,7 +130,9 @@ function parseScalar(text: string, schema: BotConfigSchema | undefined): WhereVa
         parsed.every((item) => ["string", "number", "boolean"].includes(typeof item))
       )
         return parsed as WhereValue;
-    } catch {}
+    } catch {
+      return text;
+    }
   }
   return text;
 }
@@ -189,11 +191,11 @@ function BotValue({
 }) {
   const ids = Array.isArray(value) ? value : [value];
   return joinWith(
-    ids.map((id) =>
+    ids.map((id, index) =>
       typeof id === "string" && id !== "" ? (
-        <BotMention bot={botFor(bots, id)} labels={labels} />
+        <BotMention key={index} bot={botFor(bots, id)} labels={labels} />
       ) : (
-        <code>—</code>
+        <code key={index}>—</code>
       ),
     ),
     labels.triggerOr,
@@ -998,6 +1000,15 @@ function TriggerText({
   );
 }
 
+const triggerKeys = new WeakMap<EditableTrigger, number>();
+let nextTriggerKey = 0;
+
+function keyOf(trigger: EditableTrigger) {
+  let key = triggerKeys.get(trigger);
+  if (key === undefined) triggerKeys.set(trigger, (key = nextTriggerKey++));
+  return key;
+}
+
 export function ChatTriggerList({
   items,
   onChange,
@@ -1019,12 +1030,6 @@ export function ChatTriggerList({
 }) {
   const id = useId();
   const [editing, setEditing] = useState<ReadonlyMap<number, "new" | "edit">>(new Map());
-  const keys = useRef({ map: new WeakMap<EditableTrigger, number>(), next: 0 }).current;
-  const keyOf = (trigger: EditableTrigger) => {
-    let key = keys.map.get(trigger);
-    if (key === undefined) keys.map.set(trigger, (key = keys.next++));
-    return key;
-  };
   const templates = registry.triggerTemplates ?? [];
   const first: On | undefined = registry.events[0]
     ? { kind: "event", type: registry.events[0].name }
@@ -1042,7 +1047,7 @@ export function ChatTriggerList({
   const replace = (index: number, next: Trigger) => {
     const key = keyOf(items[index]!);
     const replaced: EditableTrigger = { ...items[index]!, ...next };
-    keys.map.set(replaced, key);
+    triggerKeys.set(replaced, key);
     setEditable(key, "edit");
     onChange(items.map((item, at) => (at === index ? replaced : item)));
   };

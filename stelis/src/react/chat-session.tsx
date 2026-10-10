@@ -30,8 +30,12 @@ export function TerminalIcon() {
 export function useRuns(enabled: boolean): ReadonlyMap<string, Run> {
   const client = useStelisClient();
   const [runs, setRuns] = useState(none);
-  useEffect(() => {
+  const [source, setSource] = useState({ client, enabled });
+  if (source.client !== client || source.enabled !== enabled) {
+    setSource({ client, enabled });
     setRuns(none);
+  }
+  useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;

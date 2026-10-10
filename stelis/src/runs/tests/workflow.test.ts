@@ -958,12 +958,9 @@ describe("WorkflowRouter", () => {
     const handler = defineHandler({
       trigger: Summarize,
       async handler(_, { signal }) {
-        try {
-          await waitForAbort(signal);
-        } finally {
-          await handlerCleanup.promise;
-          throw new Error("cleanup failed");
-        }
+        await waitForAbort(signal);
+        await handlerCleanup.promise;
+        throw new Error("cleanup failed");
       },
     });
     await startRouter([flow], [handler]);
@@ -1134,7 +1131,7 @@ describe("WorkflowRouter", () => {
       const flow = defineWorkflow({
         name: "issueFlow",
         trigger: IssueAssigned,
-        handler: async ({}, { execute }) => {
+        handler: async (_, { execute }) => {
           await execute({ command: "plan" });
         },
       });

@@ -47,7 +47,6 @@ test.each([undefined, "Here is the answer"])(
       session: () => ({ runId: "session", chatId, bot: "helper" }),
       onChange: () => () => {},
     };
-    let service: ChatService;
     const router = new WorkflowRouter({
       log,
       workflows: [],
@@ -58,7 +57,7 @@ test.each([undefined, "Here is the answer"])(
         },
       },
     });
-    service = new ChatService({
+    const service: ChatService = new ChatService({
       log,
       board,
       bots: [defineBot({ id: "helper", name: "Helper", newSession: "true" })],

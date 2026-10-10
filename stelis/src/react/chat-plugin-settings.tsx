@@ -58,10 +58,14 @@ export function usePluginList(open: boolean): PluginList {
   const [plugins, setPlugins] = useState<PluginView[]>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [request, setRequest] = useState({ client, open, revision });
+  if (request.client !== client || request.open !== open || request.revision !== revision) {
+    setRequest({ client, open, revision });
+    if (open) setError("");
+  }
   useEffect(() => {
     if (!open) return;
     let current = true;
-    setError("");
     requestJson<{ plugins: PluginView[] }>(client.url, "/api/plugins")
       .then(({ plugins }) => {
         if (current) setPlugins(plugins);

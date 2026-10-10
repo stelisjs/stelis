@@ -1,6 +1,6 @@
 import type { FieldOptionsSource } from "../config/plugin-options.js";
 import type { Envelope } from "../event-store/event.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { requestJson } from "../client/http.js";
 import {
   ChatMessageReceived,
@@ -165,16 +165,31 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   const [catchingUp, setCatchingUp] = useState(true);
+  const [request, setRequest] = useState({ client, enabled, open, revision });
+  if (
+    request.client !== client ||
+    request.enabled !== enabled ||
+    request.open !== open ||
+    request.revision !== revision
+  ) {
+    setRequest({ client, enabled, open, revision });
+    if (request.client !== client || request.enabled !== enabled) {
+      setProjected([]);
+      setLocalIds([]);
+      setAvailable([]);
+      setInstances({});
+      setTemplates([]);
+      setRegistry({ events: [], commands: [] });
+      setTriggers(EMPTY_TRIGGERS);
+      setCatchingUp(true);
+    }
+    if (enabled) {
+      setLoading(true);
+      setError(false);
+    }
+  }
 
   useEffect(() => {
-    setProjected([]);
-    setLocalIds([]);
-    setAvailable([]);
-    setInstances({});
-    setTemplates([]);
-    setRegistry({ events: [], commands: [] });
-    setTriggers(EMPTY_TRIGGERS);
-    setCatchingUp(true);
     if (!enabled) return;
     let folded = 0;
     const saved = new Map<string, SavedTrigger>();
@@ -225,8 +240,6 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    setLoading(true);
-    setError(false);
     void Promise.all([
       requestJson<{ templates: ChatBotTemplate[] }>(client.url, "/api/dynamic-bot-templates"),
       requestJson<{ bots: ({ id: string; name: string } & Partial<DynamicBotInstance>)[] }>(
@@ -272,14 +285,10 @@ export function useDynamicChatBots(enabled: boolean, open: boolean) {
     };
   }, [client, enabled, open, revision]);
 
-  const editable = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(instances).filter(([, instance]) =>
-          templates.some((template) => template.name === instance.template),
-        ),
-      ),
-    [instances, templates],
+  const editable = Object.fromEntries(
+    Object.entries(instances).filter(([, instance]) =>
+      templates.some((template) => template.name === instance.template),
+    ),
   );
   const bots = new Map(
     projected

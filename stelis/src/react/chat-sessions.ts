@@ -12,11 +12,15 @@ export function useChatSessions(chatId?: string): ReadonlyMap<string, ChatSessio
     chatId?: string;
     sessions: ReadonlyMap<string, ChatSession>;
   }>({ sessions: none });
+  const [source, setSource] = useState({ client, chatId });
+  if (source.client !== client || source.chatId !== chatId) {
+    setSource({ client, chatId });
+    setSnapshot({ chatId, sessions: none });
+  }
   useEffect(() => {
     let folded = 0;
     const sessions = new Map<string, ChatSession>();
     const steps = new Map<string, number>();
-    setSnapshot({ chatId, sessions: none });
     if (chatId === undefined) return;
     return client.subscribe(({ events }) => {
       let changed = false;

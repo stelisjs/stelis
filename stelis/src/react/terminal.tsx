@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import { useStelisClient } from "./provider.js";
@@ -19,11 +19,13 @@ export interface SessionTerminalProps extends TerminalProps {
  * has loaded, and stays readable after the run exits.
  */
 export function SessionTerminal({ runId, ...props }: SessionTerminalProps) {
-  return createElement(TerminalPane, {
-    ...props,
-    path: `/api/runs/${encodeURIComponent(runId)}/terminal`,
-    name: runId,
-  });
+  return (
+    <TerminalPane
+      {...props}
+      path={`/api/runs/${encodeURIComponent(runId)}/terminal`}
+      name={runId}
+    />
+  );
 }
 
 interface TerminalPaneProps extends TerminalProps {
@@ -38,7 +40,6 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
   const term = useRef<Terminal | undefined>(undefined);
   const fit = useRef<FitAddon | undefined>(undefined);
   const runningRef = useRef(running);
-  runningRef.current = running;
 
   useEffect(() => {
     let cancelled = false;
@@ -94,13 +95,16 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
   }, [visible]);
 
   useEffect(() => {
+    runningRef.current = running;
     if (term.current !== undefined) term.current.options.disableStdin = !running;
   }, [running]);
 
-  return createElement("div", {
-    ref: holder,
-    "data-testid": testId ?? `terminal-${name}`,
-    className: running ? "terminal" : "terminal dead",
-    style: visible ? undefined : { display: "none" },
-  });
+  return (
+    <div
+      ref={holder}
+      data-testid={testId ?? `terminal-${name}`}
+      className={running ? "terminal" : "terminal dead"}
+      style={visible ? undefined : { display: "none" }}
+    />
+  );
 }

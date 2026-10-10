@@ -1,3 +1,4 @@
+/* eslint-disable no-control-regex */
 const OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?/g;
 const CSI = /\x1b\[[0-9;:?]*[ -/]*[@-~]/g;
 const DCS_APC_PM = /\x1b[P^_][^\x1b]*(?:\x1b\\)?/g;

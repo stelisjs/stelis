@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
 import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import { useStelisClient } from "./provider.js";
@@ -46,7 +46,9 @@ export function useProjection<State>(
   const client = useStelisClient();
   const kinds = useRef(new Set<EventKind>(options.kinds ?? ["event"]));
   const reducerRef = useRef(reducer);
-  reducerRef.current = reducer;
+  useEffect(() => {
+    reducerRef.current = reducer;
+  });
 
   const [projection, setProjection] = useState<Projection<State>>({
     state: initialState,
@@ -86,14 +88,11 @@ export interface StelisWrites {
 
 export function useStelis(): StelisWrites {
   const client = useStelisClient();
-  return useMemo(
-    () => ({
-      send: ((command: PendingCommand, options?: SendOptions) =>
-        client.send(command, options)) as StelisWrites["send"],
-      emit: (event: PendingEvent, options?: { origin?: string }) => client.emit(event, options),
-    }),
-    [client],
-  );
+  return {
+    send: ((command: PendingCommand, options?: SendOptions) =>
+      client.send(command, options)) as StelisWrites["send"],
+    emit: (event: PendingEvent, options?: { origin?: string }) => client.emit(event, options),
+  };
 }
 
 export type { Attachment, BotAttachment } from "../bots/attachment.js";

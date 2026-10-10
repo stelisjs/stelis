@@ -128,7 +128,7 @@ describe("stelis run", () => {
     });
     await expect(
       run("rebaseFlow", { input: "{}", chat: "c1", run: "s1", server: stub.url }),
-    ).rejects.toThrow(/rebaseFlow" is invalid\.\n  branch: Invalid input: expected string/);
+    ).rejects.toThrow(/rebaseFlow" is invalid\.\n {2}branch: Invalid input: expected string/);
   });
 
   test("needs a workflow name and a session", async () => {

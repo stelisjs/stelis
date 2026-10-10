@@ -11,11 +11,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
-  useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -431,18 +430,20 @@ function ChatWidget(props: ChatProps) {
   const [sidebar, setSidebar] = useState<HTMLDivElement | null>(null);
   const openedFromLauncher = useRef(false);
   const [unreadByBot, setUnreadByBot] = useState<Record<string, number>>({});
-  const reportUnread = useCallback((bot: string, unread: number) => {
+  const reportUnread = (bot: string, unread: number) => {
     setUnreadByBot((previous) =>
       previous[bot] === unread ? previous : { ...previous, [bot]: unread },
     );
-  }, []);
+  };
   const unread = bots.reduce((total, bot) => total + (unreadByBot[bot.bot] ?? 0), 0);
   const setOpen = (value: boolean) => {
     openedFromLauncher.current = value;
     setLocalOpen(value);
     props.onOpenChange?.(value);
   };
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (!open) {
       setScreen("chat");
       setSection("plugins");
@@ -451,7 +452,7 @@ function ChatWidget(props: ChatProps) {
       setCreating(false);
       setEditing(undefined);
     }
-  }, [open]);
+  }
   const preparedBot = "bot" in props && props.draft?.trim() ? props : undefined;
   const preparedName = preparedBot?.bot;
   const preparedDraft = preparedBot?.draft;
@@ -856,6 +857,33 @@ interface BotChatProps extends ChatBot {
   onUnreadChange(bot: string, unread: number): void;
 }
 
+const readListeners = new Set<() => void>();
+
+function subscribeToReads(listener: () => void) {
+  readListeners.add(listener);
+  return () => {
+    readListeners.delete(listener);
+  };
+}
+
+function useOpenedChat(projectedChatId: string | undefined) {
+  const [opened, setOpened] = useState<string>();
+  if (opened !== undefined && projectedChatId === opened) setOpened(undefined);
+  return [opened ?? projectedChatId, setOpened] as const;
+}
+
+function useReadCount(key: string | undefined, visible: boolean, arrived: number): number {
+  const read = useSyncExternalStore(subscribeToReads, () =>
+    key === undefined ? 0 : Number(localStorage.getItem(key) ?? 0),
+  );
+  useEffect(() => {
+    if (!visible || key === undefined || read >= arrived) return;
+    localStorage.setItem(key, String(arrived));
+    for (const listener of readListeners) listener();
+  }, [visible, arrived, key, read]);
+  return read;
+}
+
 function BotChat({
   bot,
   chatId: projectedChatId,
@@ -905,9 +933,8 @@ function BotChat({
   const fileInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   const messages = useRef<HTMLDivElement>(null);
-  const [opened, setOpened] = useState<string>();
+  const [chatId, setOpened] = useOpenedChat(projectedChatId);
 
-  const chatId = opened ?? projectedChatId;
   const { thinking, awaitingReply, waitingRunIds, queued, runningRunId } = useChatStatus(
     chatId,
     running,
@@ -916,12 +943,8 @@ function BotChat({
   const sessions = useChatSessions(chatId);
   const workingCommand =
     workingRunId === undefined ? undefined : sessionCommand(sessions.get(workingRunId));
-  const [watching, setWatching] = useState<string>();
-  const terminalTrigger = useRef<HTMLElement | null>(null);
-  const watch = (runId: string, trigger: HTMLElement) => {
-    terminalTrigger.current = trigger;
-    setWatching(runId);
-  };
+  const [watching, setWatching] = useState<{ runId: string; trigger: HTMLElement }>();
+  const watch = (runId: string, trigger: HTMLElement) => setWatching({ runId, trigger });
   const runs = useRuns(
     visible &&
       (thinking || watching !== undefined || entries.some((entry) => entry.runId !== undefined)),
@@ -938,24 +961,13 @@ function BotChat({
       />
     ));
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
-  useEffect(() => {
-    if (opened !== undefined && projectedChatId === opened) setOpened(undefined);
-  }, [opened, projectedChatId]);
   const arrived = entries.filter((entry) => entry.from !== "user").length;
 
-  const [readVersion, setReadVersion] = useState(0);
-  const read = useMemo(
-    () =>
-      chatId === undefined
-        ? 0
-        : Number(localStorage.getItem(`${readStoragePrefix}:${chatId}`) ?? 0),
-    [chatId, readVersion, readStoragePrefix],
+  const read = useReadCount(
+    chatId === undefined ? undefined : `${readStoragePrefix}:${chatId}`,
+    visible,
+    arrived,
   );
-  useEffect(() => {
-    if (!visible || chatId === undefined || read >= arrived) return;
-    localStorage.setItem(`${readStoragePrefix}:${chatId}`, String(arrived));
-    setReadVersion((version) => version + 1);
-  }, [visible, arrived, chatId, read, readStoragePrefix]);
   const unread = Math.max(0, arrived - read);
   useEffect(() => {
     onUnreadChange(bot, unread);
@@ -1240,11 +1252,11 @@ function BotChat({
           </div>
           {watching !== undefined && (
             <ChatTerminalModal
-              session={sessions.get(watching) ?? { runId: watching }}
-              running={live(watching)}
-              waiting={live(watching) && waitingRunIds.has(watching)}
+              session={sessions.get(watching.runId) ?? { runId: watching.runId }}
+              running={live(watching.runId)}
+              waiting={live(watching.runId) && waitingRunIds.has(watching.runId)}
               labels={labels}
-              returnFocus={terminalTrigger.current}
+              returnFocus={watching.trigger}
               onClose={() => setWatching(undefined)}
             />
           )}

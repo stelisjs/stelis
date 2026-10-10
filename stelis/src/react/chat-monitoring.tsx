@@ -1,10 +1,7 @@
 import { CircleAlertIcon, SendHorizontalIcon, ZapIcon } from "lucide-react";
 import {
-  memo,
-  useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -108,10 +105,7 @@ export function ChatMonitoring({ labels, onClose }: { labels: ChatLabels; onClos
     ["events", labels.activityEvents],
     ["failures", labels.activityFailures],
   ];
-  const filtered = useMemo(
-    () => (filter === "all" ? items : items.filter((item) => matchesFilter(item, filter))),
-    [items, filter],
-  );
+  const filtered = filter === "all" ? items : items.filter((item) => matchesFilter(item, filter));
   const title = filters.find(([key]) => key === filter)![1];
   return (
     <div className="stelis-chat-screen stelis-chat-monitoring">
@@ -181,10 +175,7 @@ function ActivityFeed({
       : firstAtOrAfter(items, anchor);
   const shown = items.slice(start);
 
-  const toggle = useCallback(
-    (id: string) => setExpanded((current) => (current === id ? undefined : id)),
-    [],
-  );
+  const toggle = (id: string) => setExpanded((current) => (current === id ? undefined : id));
 
   useLayoutEffect(() => {
     const node = scroller.current;
@@ -280,7 +271,7 @@ const glyphs: Record<ActivityItem["kind"], ComponentType<{ strokeWidth?: number 
   event: ZapIcon,
 };
 
-const ActivityRow = memo(function ActivityRow({
+function ActivityRow({
   item,
   open,
   onToggle,
@@ -332,7 +323,7 @@ const ActivityRow = memo(function ActivityRow({
       </div>
     </li>
   );
-});
+}
 
 function ActivityDetails({
   id,
@@ -347,7 +338,7 @@ function ActivityDetails({
   const runs = useRuns(item.kind === "run");
   const [watching, setWatching] = useState(false);
   const [error, setError] = useState<string>();
-  const trigger = useRef<HTMLButtonElement>(null);
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const runId = activityRunId(item);
   const live = runId !== undefined && runs.get(runId)?.status === "running";
   const reopenable =
@@ -370,7 +361,7 @@ function ActivityDetails({
       {item.kind === "run" && (live || reopenable) ? (
         <div className="stelis-chat-activity-actions">
           <Button
-            ref={trigger}
+            ref={setTrigger}
             variant="ghost"
             type="button"
             aria-haspopup="dialog"
@@ -400,7 +391,7 @@ function ActivityDetails({
           running={live}
           waiting={false}
           labels={labels}
-          returnFocus={trigger.current}
+          returnFocus={trigger}
           onClose={() => setWatching(false)}
         />
       ) : null}

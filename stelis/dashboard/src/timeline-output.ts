@@ -27,6 +27,11 @@ const EMPTY: OutputState = { entries: [], loading: true, hasMore: false, availab
 export function useTimelineOutput(path: string) {
   const client = useStelisClient();
   const [state, setState] = useState<OutputState>(EMPTY);
+  const [source, setSource] = useState({ client, path });
+  if (source.client !== client || source.path !== path) {
+    setSource({ client, path });
+    setState(EMPTY);
+  }
   const older = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -38,7 +43,6 @@ export function useTimelineOutput(path: string) {
     let loadingOlder = false;
     let initialized = false;
     let catchUpTimer: ReturnType<typeof setTimeout> | undefined;
-    setState(EMPTY);
 
     const read = async (cursor?: { before: string } | { after: string }): Promise<OutputPage> => {
       const suffix = cursor

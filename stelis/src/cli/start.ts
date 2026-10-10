@@ -140,13 +140,12 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     });
 
     const attachments = new AttachmentStore(cwd, config.uploads);
-    let chatService: ChatService | undefined;
     const hasBots = config.bots.length > 0 || config.dynamicBotTemplates.length > 0;
     const handlers = hasBots
       ? [
           ...config.handlers,
-          sendChatMessageHandler(() => chatService!, warn),
-          sendBotReplyHandler(() => chatService!),
+          sendChatMessageHandler((): ChatService => chats, warn),
+          sendBotReplyHandler((): ChatService => chats),
         ]
       : config.handlers;
     const workflowRouter = new WorkflowRouter({
@@ -213,7 +212,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       workflows: workflowRouter,
       warn,
     });
-    chatService = chats;
 
     const triggerRegistry = new TriggerRegistry({ log, bots: botRegistry });
     await triggerRegistry.start();

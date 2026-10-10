@@ -83,10 +83,14 @@ export function useSnapshot<T>(path: string, initial: T): Snapshot<T> {
 function useFetchOnce<T>(path: string, extract: (body: unknown) => T): T | { error: string } | {} {
   const client = useStelisClient();
   const [state, setState] = useState<T | { error: string } | {}>({});
+  const [source, setSource] = useState({ client, path });
+  if (source.client !== client || source.path !== path) {
+    setSource({ client, path });
+    setState({});
+  }
 
   useEffect(() => {
     const controller = new AbortController();
-    setState({});
     void (async () => {
       try {
         const response = await fetch(`${client.url}${path}`, { signal: controller.signal });

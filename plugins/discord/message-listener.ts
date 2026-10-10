@@ -124,7 +124,8 @@ export async function listenForMessages(
     await Promise.race([Promise.all(shards.map((shard) => shard.connect())), finished]);
     await finished;
   } catch (error) {
-    if (!signal.aborted) throw new Error(`Discord message listener failed: ${describe(error)}`);
+    if (!signal.aborted)
+      throw new Error(`Discord message listener failed: ${describe(error)}`, { cause: error });
   } finally {
     stopped.abort();
     try {

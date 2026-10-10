@@ -20,7 +20,7 @@ afterEach(async () => {
 test.each([
   [
     "dialog-content",
-    <Dialog defaultOpen>
+    <Dialog key="dialog-content" defaultOpen>
       <DialogContent>
         <DialogTitle>Chat</DialogTitle>
       </DialogContent>
@@ -28,7 +28,7 @@ test.each([
   ],
   [
     "dropdown-menu-content",
-    <DropdownMenu defaultOpen>
+    <DropdownMenu key="dropdown-menu-content" defaultOpen>
       <DropdownMenuContent>
         <DropdownMenuItem>Attach</DropdownMenuItem>
       </DropdownMenuContent>
@@ -36,13 +36,13 @@ test.each([
   ],
   [
     "popover-content",
-    <Popover defaultOpen>
+    <Popover key="popover-content" defaultOpen>
       <PopoverContent>Avatar</PopoverContent>
     </Popover>,
   ],
   [
     "select-content",
-    <Select defaultOpen value="model">
+    <Select key="select-content" defaultOpen value="model">
       <SelectContent>
         <SelectItem value="model">Model</SelectItem>
       </SelectContent>
@@ -50,7 +50,7 @@ test.each([
   ],
   [
     "tooltip-content",
-    <Tooltip defaultOpen>
+    <Tooltip key="tooltip-content" defaultOpen>
       <TooltipContent>Variables</TooltipContent>
     </Tooltip>,
   ],

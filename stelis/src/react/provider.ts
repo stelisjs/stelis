@@ -3,7 +3,7 @@ import {
   createElement,
   useContext,
   useEffect,
-  useMemo,
+  useState,
   type ReactNode,
 } from "react";
 import { StelisClient } from "./client.js";
@@ -26,13 +26,16 @@ export interface StelisProviderProps {
  */
 export function StelisProvider(props: StelisProviderProps) {
   const { url = defaultUrl(), app, kinds } = props;
-  const kindsKey = kinds?.join(",");
-  const client = useMemo(
-    () => new StelisClient({ url, app, kinds: kindsKey?.split(",") as EventKind[] | undefined }),
-    [url, app, kindsKey],
-  );
+  const key = JSON.stringify([url, app, kinds]);
+  const [connection, setConnection] = useState(() => ({ key, client: connect(url, app, kinds) }));
+  if (connection.key !== key) setConnection({ key, client: connect(url, app, kinds) });
+  const { client } = connection;
   useEffect(() => () => client.close(), [client]);
   return createElement(StelisContext.Provider, { value: client }, props.children);
+}
+
+function connect(url: string, app: string | undefined, kinds: EventKind[] | undefined) {
+  return new StelisClient({ url, app, kinds: kinds && [...kinds] });
 }
 
 export function useStelisClient(): StelisClient {

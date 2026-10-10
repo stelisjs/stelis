@@ -40,18 +40,22 @@ function fetchOptions(client: StelisClient, path: string, refresh: boolean) {
 
 function useOptions(source: FieldOptionsSource, revision: number) {
   const client = useStelisClient();
+  const path = `/api/plugins/${encodeURIComponent(source.plugin)}/options/${encodeURIComponent(source.source)}`;
   const [lookup, setLookup] = useState<Lookup>({});
+  const [request, setRequest] = useState({ client, path, revision });
+  if (request.client !== client || request.path !== path || request.revision !== revision) {
+    setRequest({ client, path, revision });
+    setLookup({});
+  }
   useEffect(() => {
     let current = true;
-    setLookup({});
-    const path = `/api/plugins/${encodeURIComponent(source.plugin)}/options/${encodeURIComponent(source.source)}`;
     void fetchOptions(client, path, revision > 0)
       .then((options) => current && setLookup({ options }))
       .catch((error) => current && setLookup({ error: reason(error) }));
     return () => {
       current = false;
     };
-  }, [client, source.plugin, source.source, revision]);
+  }, [client, path, revision]);
   return lookup;
 }
 

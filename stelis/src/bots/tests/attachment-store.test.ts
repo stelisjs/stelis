@@ -51,6 +51,7 @@ test.each(["delayed", "failed", "cancelled"])(
     vi.spyOn(log, "read").mockImplementation(async function* () {
       await gate.promise;
       if (mode === "failed") throw new Error("replay failed");
+      yield* [];
     });
     const board = new ChatBoard({ log });
     const controller = new AbortController();

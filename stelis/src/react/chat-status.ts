@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useStelisClient } from "./provider.js";
 
 interface Snapshot {
@@ -11,8 +11,12 @@ interface Snapshot {
 export function useChatStatus(chatId: string | undefined, running: boolean) {
   const client = useStelisClient();
   const [waiting, setWaiting] = useState<Snapshot>();
-  useEffect(() => {
+  const [source, setSource] = useState({ client, chatId, running });
+  if (source.client !== client || source.chatId !== chatId || source.running !== running) {
+    setSource({ client, chatId, running });
     setWaiting(undefined);
+  }
+  useEffect(() => {
     if (chatId === undefined || !running) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -48,15 +52,9 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
     };
   }, [client, chatId, running]);
   const awaitingReply = running && waiting?.chatId === chatId && waiting?.value === true;
-  const waitingRunIds = useMemo(() => {
-    const ids = new Set<string>();
-    if (awaitingReply && waiting?.runId) ids.add(waiting.runId);
-    return ids;
-  }, [awaitingReply, waiting?.runId]);
-  const queued: ReadonlySet<string> = useMemo(
-    () =>
-      new Set(running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : []),
-    [running, waiting, chatId],
+  const waitingRunIds = new Set<string>(awaitingReply && waiting?.runId ? [waiting.runId] : []);
+  const queued: ReadonlySet<string> = new Set(
+    running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : [],
   );
   const runningRunId =
     running && waiting !== undefined && waiting.chatId === chatId ? waiting.runId : undefined;
