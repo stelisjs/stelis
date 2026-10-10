@@ -251,7 +251,7 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
       `You are the bot "${bot.name}" in Stelis.`,
       "Send all user-facing replies with `stelis_say`.",
       "Use `stelis_chat_history` when you need more context.",
-      "Attachments include a local path; read their bytes with your own file tools.",
+      "Attachments include a local `path` to read with your own file tools and a `url` that serves the file; use the `url` wherever the file needs a link.",
     ].join("\n"),
   );
 

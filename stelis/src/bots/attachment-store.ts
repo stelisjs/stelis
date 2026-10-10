@@ -51,6 +51,7 @@ export class AttachmentStore {
   readonly dir: string;
   readonly maxFileSize: number;
   readonly maxFiles: number;
+  #baseUrl = "";
 
   constructor(projectRoot: string, options: UploadOptions = {}) {
     this.dir = resolve(projectRoot, options.dir ?? DEFAULT_UPLOADS.dir);
@@ -65,13 +66,25 @@ export class AttachmentStore {
     return join(this.dir, attachmentId);
   }
 
+  serveAt(baseUrl: string): void {
+    this.#baseUrl = baseUrl;
+  }
+
+  url(chatId: string, attachmentId: string): string {
+    return `${this.#baseUrl}/api/chats/${encodeURIComponent(chatId)}/attachments/${attachmentId}`;
+  }
+
   forBot(message: ChatMessage): BotChatMessage {
     const { attachments, ...rest } = message;
     return attachments === undefined
       ? rest
       : {
           ...rest,
-          attachments: attachments.map((file) => ({ ...file, path: this.path(file.attachmentId) })),
+          attachments: attachments.map((file) => ({
+            ...file,
+            path: this.path(file.attachmentId),
+            url: this.url(message.chatId, file.attachmentId),
+          })),
         };
   }
 

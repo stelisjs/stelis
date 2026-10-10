@@ -9,5 +9,5 @@ export const attachmentSchema = z.object({
 });
 
 export type Attachment = z.infer<typeof attachmentSchema>;
-export const botAttachmentSchema = attachmentSchema.extend({ path: z.string() });
+export const botAttachmentSchema = attachmentSchema.extend({ path: z.string(), url: z.string() });
 export type BotAttachment = z.infer<typeof botAttachmentSchema>;

@@ -274,6 +274,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       warn,
     });
     const port = await listenOrExplain(server, config.port);
+    attachments.serveAt(`http://localhost:${port}`);
     started.push(async () => await server.close());
 
     // The host before the router that hands it steps, so a live trigger never

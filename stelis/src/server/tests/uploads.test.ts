@@ -50,6 +50,7 @@ async function boot(maxFileSize = 8, uploadDir = "uploads") {
     runService: {} as RunService,
   });
   base = `http://127.0.0.1:${await server.listen(0)}`;
+  attachments.serveAt(base);
 }
 
 beforeEach(async () => {
@@ -279,7 +280,7 @@ test.each([
   }
 });
 
-test("HTTP waits add paths only for bot sessions", async () => {
+test("HTTP waits add paths and URLs only for bot sessions", async () => {
   await upload(form());
   const message = chats.messages(chatId)[0];
   vi.spyOn(chats, "wait").mockResolvedValue({ message });
@@ -288,8 +289,10 @@ test("HTTP waits add paths only for bot sessions", async () => {
   const session = await (await fetch(`${path}?runId=run`)).json();
   expect(ordinary.message).toEqual(message);
   expect(ordinary.message.attachments[0]).not.toHaveProperty("path");
+  expect(ordinary.message.attachments[0]).not.toHaveProperty("url");
   const localPath = session.message.attachments[0].path;
   expect(localPath).toBe(attachments.path(message.attachments![0].attachmentId));
   expect(await readFile(localPath, "utf8")).toBe("hello");
+  expect(await (await fetch(session.message.attachments[0].url)).text()).toBe("hello");
   expect(chats.messages(chatId)[0]).toEqual(ordinary.message);
 });
