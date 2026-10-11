@@ -193,7 +193,7 @@ describe("recipe status", () => {
         }),
         { workflowId: "wf-2", correlationId: "chat-1" },
       ),
-      log(WorkflowSucceeded.create({ workflowId: "other", name: "addRecipe", result: {} }), {
+      log(WorkflowSucceeded.create({ workflowId: "other", name: "addRecipe" }), {
         correlationId: "chat-2",
       }),
     );

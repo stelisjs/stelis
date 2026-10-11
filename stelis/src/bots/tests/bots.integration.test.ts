@@ -248,13 +248,13 @@ test("messages queue while a session runs, and stopping it starts the next with 
   expect(runs.runs.find((t) => t.runId === firstRun)?.status).toBe("failed");
 }, 45_000);
 
-test("a tool call returns a workflow id whose outcome carries the handler's result", async () => {
+test("a tool call returns a workflow id whose outcome reports success", async () => {
   await startBots();
   const chatId = await openChat("runner");
 
   const reply = await nextBotMessage(chatId, await send(chatId, '{"branch":"main"}'));
-  expect(reply.content).toContain('"branch": "main"');
-  expect(reply.content).toContain('"rebased": true');
+  expect(reply.content).toContain('"name": "rebaseFlow"');
+  expect(reply.content).toContain('"status": "succeeded"');
 }, 45_000);
 
 test("invalid tool input is refused with the zod issues", async () => {

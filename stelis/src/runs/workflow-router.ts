@@ -55,7 +55,6 @@ export interface WorkflowInstance {
   triggerEventId?: string;
   endedAtPosition?: number;
   error?: string;
-  result?: Record<string, unknown>;
   orphanedOutcomes: OrphanedOutcome[];
 }
 
@@ -63,7 +62,6 @@ export interface WorkflowOutcome {
   workflowId: string;
   name: string;
   status: "succeeded" | "failed" | "cancelled" | "abandoned";
-  result?: Record<string, unknown>;
   reason?: string;
 }
 
@@ -359,7 +357,6 @@ export class WorkflowRouter {
     if (WorkflowSucceeded.is(event)) {
       known.status = "done";
       known.endedAtPosition = event.position;
-      known.result = event.payload.result;
     } else if (WorkflowFailed.is(event) || WorkflowCancelled.is(event)) {
       known.status = WorkflowCancelled.is(event) ? "cancelled" : "failed";
       known.endedAtPosition = event.position;
@@ -455,19 +452,14 @@ export class WorkflowRouter {
         }),
       )
       .then(
-        async (returned) => {
+        async () => {
           if (live.controller.signal.aborted) return this.#stopped(record, trigger, live);
-          const result = isJsonObject(returned) ? returned : undefined;
-          this.#finish(record, result);
+          this.#finish(record);
           await this.#recordEnd(
-            WorkflowSucceeded.create({
-              workflowId: record.workflowId,
-              name: def.name,
-              ...(result === undefined ? {} : { result }),
-            }),
+            WorkflowSucceeded.create({ workflowId: record.workflowId, name: def.name }),
             lineage,
           );
-          this.#settle(trigger, { status: "done", ...(result === undefined ? {} : { result }) });
+          this.#settle(trigger, { status: "done" });
           this.#ended(record);
         },
         async (err: unknown) => {
@@ -704,11 +696,10 @@ export class WorkflowRouter {
     }
   }
 
-  #finish(record: WorkflowInstance, result: Record<string, unknown> | undefined): void {
+  #finish(record: WorkflowInstance): void {
     record.status = "done";
     record.currentStepRunId = undefined;
     record.endedAtPosition = this.#position;
-    record.result = result;
   }
 
   async #recordEnd(pending: PendingEvent, lineage: Lineage): Promise<void> {
@@ -780,11 +771,7 @@ function outcomeOf(record: WorkflowInstance): WorkflowOutcome | undefined {
   const base = { workflowId: record.workflowId, name: record.name };
   switch (record.status) {
     case "done":
-      return {
-        ...base,
-        status: "succeeded",
-        ...(record.result === undefined ? {} : { result: record.result }),
-      };
+      return { ...base, status: "succeeded" };
     case "failed":
       return {
         ...base,

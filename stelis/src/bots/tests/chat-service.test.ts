@@ -56,7 +56,6 @@ const rebaseFlow = defineWorkflow({
   trigger: Rebase,
   async handler(rebase, { emit }) {
     await emit(Rebased.create({ branch: rebase.payload.branch }));
-    return { branch: rebase.payload.branch };
   },
 });
 
@@ -564,7 +563,6 @@ describe("ChatService", () => {
     if (!("workflowId" in started)) throw new Error("Expected a workflow tool");
     expect(await router.awaitInstance(started.workflowId, never)).toMatchObject({
       status: "succeeded",
-      result: { branch: "main" },
     });
   });
 
@@ -654,7 +652,9 @@ describe("ChatService", () => {
     sessions.run({ runId: "s1", chatId, bot: "helper" });
     expect(await service.runTool(chatId, "s1", "Rebase", { branch: "main" }, never)).toMatchObject({
       status: "done",
-      result: { branch: "main" },
+      caused: expect.arrayContaining([
+        expect.objectContaining({ type: "Rebased", payload: { branch: "main" } }),
+      ]),
     });
   });
 

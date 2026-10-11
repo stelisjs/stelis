@@ -128,7 +128,7 @@ export type Fold = <State>(
   options?: FoldOptions,
 ) => Promise<State>;
 
-export type WorkflowResult = Record<string, unknown>;
+export type HandlerResult = Record<string, unknown>;
 
 export interface WorkflowContext extends HandlerContext {
   execute: Execute;
@@ -139,17 +139,14 @@ export interface WorkflowSpec<Trigger extends WorkflowTriggers> {
   name: string;
   trigger: Trigger;
   concurrency?: WorkflowConcurrency;
-  handler: (
-    event: Envelope<TriggerPayload<Trigger>>,
-    ctx: WorkflowContext,
-  ) => Promise<void | WorkflowResult>;
+  handler: (event: Envelope<TriggerPayload<Trigger>>, ctx: WorkflowContext) => Promise<void>;
 }
 
 export interface WorkflowDef {
   readonly name: string;
   readonly trigger: WorkflowTriggers;
   readonly concurrency?: WorkflowConcurrency;
-  readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void | WorkflowResult>;
+  readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void>;
 }
 
 /**
@@ -190,12 +187,12 @@ export interface HandlerSpec<Trigger extends EntryDef> {
   handler: (
     command: Envelope<z.infer<Trigger["schema"]>>,
     ctx: HandlerContext,
-  ) => Promise<void | WorkflowResult>;
+  ) => Promise<void | HandlerResult>;
 }
 
 export interface HandlerDef {
   readonly trigger: EntryDef;
-  readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | WorkflowResult>;
+  readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | HandlerResult>;
 }
 
 /**

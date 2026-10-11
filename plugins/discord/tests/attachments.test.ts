@@ -349,7 +349,7 @@ test("refresh runs only once across a batch and missing refreshed IDs are termin
   expect(await stored()).toEqual([]);
 });
 
-test("history reports failed IDs beside successful counts", async () => {
+test("history records failed imports beside received messages", async () => {
   fetchMock.mockResolvedValueOnce(
     Response.json([message("101"), message("100", [remote("90", { size: 99 })])]),
   );
@@ -357,19 +357,16 @@ test("history reports failed IDs beside successful counts", async () => {
     status: "done",
     result: await handler.handler(envelope(pending), context),
   })) as HandlerContext["send"];
-  const result = await plugin.workflows[0].handler(
-    envelope(FetchMessages.create({ channelId: "42" })),
-    {
-      ...context,
-      execute: vi.fn(),
-      workflowId: "history",
-    },
-  );
-  expect(result).toEqual({
-    fetched: 2,
-    received: 1,
-    failedMessageIds: ["100"],
-    lastMessageId: "101",
+  await plugin.workflows[0].handler(envelope(FetchMessages.create({ channelId: "42" })), {
+    ...context,
+    execute: vi.fn(),
+    workflowId: "history",
   });
+  expect(events.filter(MessageReceived.is).map((event) => event.payload.messageId)).toEqual([
+    "101",
+  ]);
+  expect(events.filter(MessageImportFailed.is).map((event) => event.payload.messageId)).toEqual([
+    "100",
+  ]);
   expect(await stored()).toHaveLength(1);
 });

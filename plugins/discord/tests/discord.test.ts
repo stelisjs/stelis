@@ -352,7 +352,6 @@ describe("Discord plugin", () => {
         inputs.map((input) => router.awaitCommand(input, AbortSignal.timeout(2000))),
       );
       expect(outcomes.map((outcome) => outcome.status)).toEqual(["done", "done"]);
-      expect(outcomes.map((outcome) => outcome.result?.received)).toEqual([1, 0]);
       await vi.waitFor(async () => {
         expect(await Array.fromAsync(log.read({ types: ["Noted"] }))).toHaveLength(1);
       });
@@ -400,12 +399,7 @@ describe("Discord plugin", () => {
       Response.json([message("102", true), message("101"), message("100", true)]),
     );
     const input = log(FetchMessages.create({ channelId: "42", after: "99" }));
-    expect(await plugin.workflows[0].handler(input, context)).toEqual({
-      received: 3,
-      failedMessageIds: [],
-      fetched: 3,
-      lastMessageId: "102",
-    });
+    await plugin.workflows[0].handler(input, context);
     expect(fetch.mock.calls[0][0]).toBe(
       "https://discord.com/api/v10/channels/42/messages?limit=100&after=99",
     );
@@ -416,12 +410,7 @@ describe("Discord plugin", () => {
       "102",
     ]);
     const restarted = createDiscordPlugin({ token: "test-token" });
-    expect(await restarted.workflows[0].handler(input, context)).toEqual({
-      received: 0,
-      failedMessageIds: [],
-      fetched: 3,
-      lastMessageId: "102",
-    });
+    await restarted.workflows[0].handler(input, context);
     expect(events).toHaveLength(4);
     expect(plugin.workflows[0].concurrency?.limit).toBe(1);
   });
@@ -459,12 +448,7 @@ describe("Discord plugin", () => {
     );
     response.resolve(Response.json([message("100", true), message("99")]));
 
-    expect(await fetching).toEqual({
-      received: 2,
-      failedMessageIds: [],
-      fetched: 2,
-      lastMessageId: "100",
-    });
+    await fetching;
     expect(events.filter(MessageReceived.is).map((event) => event.payload.messageId)).toEqual([
       "99",
       "100",
@@ -532,9 +516,7 @@ describe("Discord plugin", () => {
       ),
     ).rejects.toMatchObject({ status: 500 });
     fetch.mockResolvedValueOnce(Response.json([message()]));
-    expect(
-      await plugin.workflows[0].handler(log(FetchMessages.create({ channelId: "42" })), context),
-    ).toEqual({ received: 1, failedMessageIds: [], fetched: 1, lastMessageId: "100" });
+    await plugin.workflows[0].handler(log(FetchMessages.create({ channelId: "42" })), context);
     expect(events.map((event) => event.type)).toEqual([MessageReceived.name]);
   });
 

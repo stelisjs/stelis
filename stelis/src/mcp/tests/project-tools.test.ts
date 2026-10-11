@@ -30,9 +30,7 @@ const Work = command("Work", z.object({ label: z.string() }));
 const work = defineWorkflow({
   name: "work",
   trigger: Work,
-  async handler({ payload }) {
-    return { label: payload.label };
-  },
+  async handler() {},
 });
 
 test("discovers and invokes project commands and workflows without a bot or routing arguments", async () => {

@@ -407,11 +407,8 @@ test("live and fetched attachment messages share one download and failed imports
   fetchMock.mockResolvedValueOnce(
     Response.json([withFiles, { ...message("101"), attachments: [file] }]),
   );
-  const fetched = await plugin.workflows[0].handler(
-    testLog()(FetchMessages.create({ channelId: "42" })),
-    context,
-  );
-  expect(fetched).toMatchObject({ received: 1, fetched: 2, failedMessageIds: [] });
+  await plugin.workflows[0].handler(testLog()(FetchMessages.create({ channelId: "42" })), context);
+  expect(await received()).toHaveLength(2);
   expect(fetchMock).toHaveBeenCalledTimes(3);
   for (const event of await received()) {
     const attachment = (event.payload as any).attachments[0];

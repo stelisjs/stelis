@@ -15,7 +15,6 @@ interface Activity {
   runId?: string;
   status: "unfinished" | "succeeded" | "failed";
   reason?: string;
-  result?: Record<string, unknown>;
 }
 const isCookbookWorkflow = (name: string) =>
   ["addRecipe", "editRecipe", "scanRecipe", "updatePantry", "pictureIngredients"].includes(name);
@@ -47,7 +46,6 @@ export function workflowActivity(state: Activity[], event: Envelope): Activity[]
       workflowId: event.payload.workflowId,
       name: event.payload.name,
       status: "succeeded",
-      result: event.payload.result,
     };
   } else return state;
   const previous = state.find((item) => item.workflowId === update.workflowId);

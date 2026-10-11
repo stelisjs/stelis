@@ -187,11 +187,7 @@ export const DynamicBotUpdated = systemEvent("stelis.DynamicBotUpdated", Dynamic
 
 export const WorkflowSucceeded = systemEvent(
   "stelis.WorkflowSucceeded",
-  z.object({
-    workflowId: z.string(),
-    name: z.string(),
-    result: z.record(z.string(), z.unknown()).optional(),
-  }),
+  z.object({ workflowId: z.string(), name: z.string() }),
 );
 
 export const WorkflowFailed = systemEvent(

@@ -51,7 +51,6 @@ const rebaseFlow = defineWorkflow({
   async handler(rebase, { execute, emit }) {
     await execute({ command: "true" });
     await emit(Rebased.create({ branch: rebase.payload.branch }));
-    return { branch: rebase.payload.branch, rebased: true };
   },
 });
 

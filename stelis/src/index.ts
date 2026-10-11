@@ -128,7 +128,7 @@ export type {
   WorkflowStepLog,
   WorkflowStepBoard,
 } from "./runs/workflow-step-host.js";
-export type { WorkflowResult } from "./runs/workflow.js";
+export type { HandlerResult } from "./runs/workflow.js";
 export type { WorkflowOutcome } from "./runs/workflow-router.js";
 export {
   defineBot,
