@@ -7,6 +7,7 @@ import {
   defineHandler,
   event,
   EventLog,
+  Started,
   stelisEvents,
   WorkflowRouter,
 } from "stelisjs";
@@ -22,6 +23,7 @@ import {
   FetchMessages,
   MessageSent,
   MessageReceived,
+  MissedMessagesReceived,
 } from "../config.js";
 import { toPayload } from "../schemas.js";
 
@@ -131,7 +133,7 @@ describe("Discord plugin", () => {
     expect(JSON.stringify(store.committed)).not.toContain("managed-token");
   });
 
-  test("offers channel message and reply trigger templates that load against its own definitions", () => {
+  test("offers channel message, reply, and missed message trigger templates that load against its own definitions", () => {
     const plugin = createDiscordPlugin({ token: "test-token" });
     const loaded = resolveConfig(
       { db: "postgres://localhost/test", events: {}, plugins: [plugin] },
@@ -166,7 +168,146 @@ describe("Discord plugin", () => {
           },
         },
       }),
+      expect.objectContaining({
+        name: "discord.missedMessages",
+        trigger: {
+          on: { kind: "event", type: "discord.MissedMessagesReceived", where: { channelId: "" } },
+          dispatch: {
+            type: "stelis.SendChatMessage",
+            payload: {
+              bot: "",
+              content: "{{payload.content}}",
+              attachments: "{{payload.attachments}}",
+            },
+          },
+        },
+      }),
     ]);
+  });
+
+  function caughtUp(id: string, channelId = "42") {
+    return MissedMessagesReceived.create({
+      channelId,
+      messages: [toPayload({ ...message(id), channel_id: channelId })],
+      content: "hello",
+    });
+  }
+
+  function startedAfter(
+    log: ReturnType<typeof testLog>,
+    events: Envelope[],
+    pending: Parameters<ReturnType<typeof testLog>>[0][],
+  ) {
+    for (const entry of pending) events.push(log(entry));
+    const started = log(Started.create({}));
+    events.push(started);
+    return started;
+  }
+
+  const received = (id: string, channelId = "42") =>
+    MessageReceived.create(toPayload({ ...message(id), channel_id: channelId }));
+  const catchUp = (plugin: ReturnType<typeof createDiscordPlugin>) =>
+    plugin.workflows.find((workflow) => workflow.name === "discord.fetchMissedMessages")!;
+
+  test("records messages people posted in each channel since the last one received before the latest start as one batch", async () => {
+    const { fetch, plugin, log, events, context } = setup();
+    const page = (from: number, count: number) =>
+      Array.from({ length: count }, (_, index) => {
+        const id = from + count - 1 - index;
+        return message(String(id), id === 102);
+      });
+    fetch
+      .mockResolvedValueOnce(Response.json(page(101, 100)))
+      .mockResolvedValueOnce(Response.json(page(201, 1)))
+      .mockResolvedValueOnce(Response.json([{ ...message("501"), channel_id: "43" }]));
+    const started = startedAfter(log, events, [
+      received("90"),
+      received("100"),
+      received("500", "43"),
+    ]);
+    events.push(log(received("150")));
+
+    await catchUp(plugin).handler(started, context);
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://discord.com/api/v10/channels/42/messages?after=100&limit=100",
+      "https://discord.com/api/v10/channels/42/messages?after=200&limit=100",
+      "https://discord.com/api/v10/channels/43/messages?after=500&limit=100",
+    ]);
+    const batches = events.filter(MissedMessagesReceived.is);
+    expect(batches.map((batch) => batch.payload.channelId)).toEqual(["42", "43"]);
+    const ids = batches[0]!.payload.messages.map((entry) => entry.messageId);
+    expect(ids).toHaveLength(99);
+    expect(ids.slice(0, 3)).toEqual(["101", "103", "104"]);
+    expect(ids).not.toContain("150");
+    expect(ids.at(-1)).toBe("201");
+    expect(batches[0]!.payload.content).toMatch(
+      /^\[2026-09-20T10:00:00Z\] hello\n\n\[2026-09-20T10:00:00Z\] hello/,
+    );
+    expect(events.filter(MessageReceived.is)).toHaveLength(4);
+  });
+
+  test("starts after messages recorded in an earlier batch and records nothing when nothing is new", async () => {
+    const { fetch, plugin, log, events, context } = setup();
+    fetch.mockResolvedValue(Response.json([message("160", true)]));
+    const started = startedAfter(log, events, [received("100"), caughtUp("150")]);
+
+    await catchUp(plugin).handler(started, context);
+
+    expect(fetch.mock.calls[0]![0]).toBe(
+      "https://discord.com/api/v10/channels/42/messages?after=150&limit=100",
+    );
+    expect(events.filter(MissedMessagesReceived.is)).toHaveLength(1);
+  });
+
+  test("skips channels with no message received before the latest start and keeps going past a failing channel", async () => {
+    const { fetch, plugin, log, events, context } = setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetch
+      .mockResolvedValueOnce(
+        Response.json({ message: "Missing Access", code: 50001 }, { status: 403 }),
+      )
+      .mockResolvedValueOnce(Response.json([{ ...message("101"), channel_id: "43" }]));
+    const started = startedAfter(log, events, [received("100", "41"), received("100", "43")]);
+    events.push(log(received("300")));
+
+    await catchUp(plugin).handler(started, context);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(events.filter(MissedMessagesReceived.is).map((batch) => batch.payload.messages)).toEqual(
+      [[expect.objectContaining({ channelId: "43", messageId: "101" })]],
+    );
+    expect(warn).toHaveBeenCalledWith(
+      "Discord missed messages in channel 41 were not fetched: Missing Access",
+    );
+  });
+
+  test("does nothing on the first start", async () => {
+    const { fetch, plugin, log, events, context } = setup();
+    const started = startedAfter(log, events, []);
+    await catchUp(plugin).handler(started, context);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(events.filter(MissedMessagesReceived.is)).toEqual([]);
+  });
+
+  test("does not import a message again once a missed message batch recorded it", async () => {
+    const { plugin, log, events, context } = setup();
+    events.push(
+      log(
+        MissedMessagesReceived.create({
+          channelId: "42",
+          messages: [toPayload(message("101"))],
+          content: "hello",
+        }),
+      ),
+    );
+    expect(
+      await plugin.handlers[1].handler(
+        log(ImportMessage.create(toPayload(message("101")))),
+        context,
+      ),
+    ).toEqual({ received: false });
+    expect(events.filter(MessageReceived.is)).toEqual([]);
   });
 
   test("routes merged commands and host reactions through the live log without duplicate imports", async () => {

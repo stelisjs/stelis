@@ -8,6 +8,7 @@ import type { DiscordOptions } from "./options.js";
 import { createImportMessageHandler } from "./handlers/importMessage.js";
 import { createSendMessageHandler } from "./handlers/sendMessage.js";
 import { createFetchMessagesWorkflow } from "./workflows/fetchMessages.js";
+import { createFetchMissedMessagesWorkflow } from "./workflows/fetchMissedMessages.js";
 import { createMessageListenerWorkflow } from "./workflows/listenForMessages.js";
 
 export * from "./events.js";
@@ -67,11 +68,29 @@ export function createDiscordPlugin(options: DiscordOptions = {}) {
           },
         },
       },
+      {
+        name: "discord.missedMessages",
+        title: "Missed Discord messages in a channel",
+        description:
+          "Sends the messages people posted in one channel while Stelis was stopped to a bot as one chat message. Stelis fetches them when it starts, for every channel it has received a message from.",
+        trigger: {
+          on: { kind: "event", type: events.MissedMessagesReceived.name, where: { channelId: "" } },
+          dispatch: {
+            type: SendChatMessage.name,
+            payload: {
+              bot: "",
+              content: "{{payload.content}}",
+              attachments: "{{payload.attachments}}",
+            },
+          },
+        },
+      },
     ],
     handlers: [createSendMessageHandler(api, options), createImportMessageHandler(api, options)],
     workflows: [
       createFetchMessagesWorkflow(api, options),
       createMessageListenerWorkflow(api, options),
+      createFetchMissedMessagesWorkflow(api, options),
     ],
   });
 }

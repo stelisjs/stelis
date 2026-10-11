@@ -1,7 +1,7 @@
 import { defineWorkflow } from "stelisjs";
 import type { API } from "@discordjs/core";
 import { authenticate, type DiscordOptions } from "../options.js";
-import { discordMessage, toPayload } from "../schemas.js";
+import { fetchChannelMessages } from "../channel-messages.js";
 import { FetchMessages, ImportMessage } from "../commands.js";
 
 export function createFetchMessagesWorkflow(api: API, options: DiscordOptions) {
@@ -11,19 +11,12 @@ export function createFetchMessagesWorkflow(api: API, options: DiscordOptions) {
     async handler({ payload }, context) {
       const { signal } = context;
       await authenticate(api.rest, options, context.fold);
-      const response = await api.channels.getMessages(
+      const messages = await fetchChannelMessages(
+        api,
         payload.channelId,
-        {
-          limit: payload.limit,
-          after: payload.after,
-        },
-        { signal },
+        { limit: payload.limit, after: payload.after },
+        signal,
       );
-      const messages = discordMessage
-        .array()
-        .parse(response)
-        .sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0))
-        .map(toPayload);
       let received = 0;
       const failedMessageIds: string[] = [];
       for (const message of messages) {

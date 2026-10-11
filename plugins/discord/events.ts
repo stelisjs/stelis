@@ -1,8 +1,17 @@
 import { z } from "zod";
-import { event, secret } from "stelisjs/events";
+import { attachmentSchema, event, secret } from "stelisjs/events";
 import { messagePayload, receivedPayload, snowflake } from "./schemas.js";
 
 export const MessageReceived = event("discord.MessageReceived", receivedPayload);
+export const MissedMessagesReceived = event(
+  "discord.MissedMessagesReceived",
+  z.object({
+    channelId: snowflake,
+    messages: receivedPayload.array().min(1),
+    content: z.string(),
+    attachments: attachmentSchema.array().optional(),
+  }),
+);
 export const MessageImportFailed = event(
   "discord.MessageImportFailed",
   z.object({
