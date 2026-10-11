@@ -1,12 +1,22 @@
 import { z } from "zod";
-import { event, type StelisConfig } from "stelisjs";
+import { command, defineHandler, event, type StelisConfig } from "stelisjs";
 
 const ItemAdded = event("ItemAdded", z.object({ name: z.string() }));
+const AddItem = command("AddItem", z.object({ name: z.string() }));
+
+const addItem = defineHandler({
+  trigger: AddItem,
+  handler: async (sent, { emit }) => {
+    await emit(ItemAdded.create({ name: sent.payload.name }));
+  },
+});
 
 export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { ItemAdded },
+  commands: { AddItem },
+  handlers: [addItem],
   ui: [
     { port: 0, entrypoint: "./ui/items" },
     { port: 0, entrypoint: "demo-ui" },

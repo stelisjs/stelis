@@ -248,7 +248,6 @@ export interface StelisServerOptions {
   commands?: CommandRegistry;
   mcp?: StelisMcpConfig;
   workflowRouter?: WorkflowRouter;
-  emitFromUi?: boolean;
   runService: RunService;
   sessions?: SessionTerminals;
   reopens?: SessionReopens;
@@ -279,7 +278,6 @@ export interface StelisServer {
 export function createStelisServer(options: StelisServerOptions): StelisServer {
   const { log, events, workflowRouter, runService, sessions, reopens, runLogs, chats } = options;
   const commands = options.commands ?? new Map();
-  const emitFromUi = options.emitFromUi ?? true;
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const warn = options.warn ?? (() => {});
 
@@ -505,13 +503,12 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   });
 
   app.post("/api/events", async (req, res) => {
-    const fromBrowser = req.headers.origin !== undefined;
-    if (!emitFromUi && fromBrowser) {
+    if (req.headers.origin !== undefined) {
       throw new HttpError(
         403,
-        "emit_from_ui_off",
-        "This server takes no events from a browser (`emitFromUi: false`). " +
-          "Send a command instead, with `send()` or `POST /api/commands`, and let its handler emit.",
+        "emit_from_browser",
+        "UIs send commands, not events: use `send()` or `POST /api/commands`, " +
+          "and let the command's handler emit.",
       );
     }
     const body: unknown = req.body;

@@ -4,13 +4,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest
 import { Pool } from "pg";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../event-store/event.js";
+import { buildCommandRegistry, command } from "../../event-store/command.js";
 import { EventLog } from "../../event-store/event-log.js";
 import { EventStore } from "../../event-store/event-store.js";
 import { stelisEvents } from "../../stelisEvents.js";
 import { createStelisServer, type StelisServer } from "../../server/server.js";
 import type { RunService } from "../../runs/run-service.js";
+import { WorkflowRouter } from "../../runs/workflow-router.js";
+import { defineHandler } from "../../runs/workflow.js";
 import { SSE_CAUGHT_UP } from "../../client/sse.js";
-import { App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
+import { ADD_ITEM, App, ITEM_ADDED } from "../../../test/fixtures/react-app/App.tsx";
 import { FetchEventSource } from "../../../test/helpers/fetch-event-source.js";
 import { click, mount, waitFor, type Mounted } from "../../../test/helpers/react.js";
 import { StelisClient, StelisError } from "../client.js";
@@ -22,9 +25,19 @@ const pool = new Pool({ connectionString });
 
 const ItemAdded = event(ITEM_ADDED, z.object({ name: z.string() }));
 const registry = buildEventRegistry({ ...stelisEvents, ItemAdded });
+const AddItem = command(ADD_ITEM, z.object({ name: z.string() }));
+const commands = buildCommandRegistry({ AddItem });
+
+const addItem = defineHandler({
+  trigger: AddItem,
+  handler: async (sent, { emit }) => {
+    await emit(ItemAdded.create({ name: sent.payload.name }));
+  },
+});
 
 let schema: string;
 let log: EventLog;
+let workflowRouter: WorkflowRouter;
 let server: StelisServer;
 let base: string;
 let counter = 0;
@@ -50,10 +63,19 @@ beforeEach(async () => {
   await pool.query(`drop schema if exists "${schema}" cascade`);
   const store = new EventStore(pool, { schema });
   await store.ensureSchema();
-  log = new EventLog({ store, registry });
+  log = new EventLog({ store, registry, commands });
+  workflowRouter = new WorkflowRouter({
+    log,
+    workflows: [],
+    handlers: [addItem],
+    executor: { run: () => Promise.reject(new Error("no steps here")) },
+  });
+  await workflowRouter.start();
   server = createStelisServer({
     log,
     events: registry,
+    commands,
+    workflowRouter,
     runService: {} as RunService,
     heartbeatMs: 50,
   });
@@ -65,6 +87,7 @@ afterEach(async () => {
   mounted = undefined;
   client?.close();
   client = undefined;
+  await workflowRouter.stop();
   await server.close();
   await pool.query(`drop schema if exists "${schema}" cascade`);
 });
@@ -105,7 +128,7 @@ async function readFrames(response: Response, controller: AbortController): Prom
 
 async function logged(): Promise<Envelope[]> {
   const collected: Envelope[] = [];
-  for await (const envelope of log.read()) collected.push(envelope);
+  for await (const envelope of log.read({ kinds: ["event", "command"] })) collected.push(envelope);
   return collected;
 }
 
@@ -127,18 +150,21 @@ test("the fixture app renders history, then live events, then its own", async ()
   await waitFor(() => items(mounted!).length === 4);
   expect(items(mounted)).toEqual(["first", "second", "third", "from ui"]);
 
-  const emitted = (await logged()).at(-1)!;
-  expect(emitted.type).toBe(ITEM_ADDED);
-  expect(emitted.origin).toBe("ui:items");
+  const entries = await logged();
+  const sent = entries.find((entry) => entry.type === ADD_ITEM)!;
+  expect(sent).toMatchObject({ kind: "command", origin: "ui:items" });
+  expect(entries.at(-1)).toMatchObject({ type: ITEM_ADDED, causationId: sent.id });
 });
 
-test("an emit the registry rejects comes back with the server's zod issues", async () => {
+test("a command the registry rejects comes back with the server's zod issues", async () => {
   client = new StelisClient({ url: base, app: "items" });
 
-  const rejection = await client.emit({ type: ITEM_ADDED, payload: { name: 42 } }).then(
-    () => undefined,
-    (err: unknown) => err,
-  );
+  const rejection = await client
+    .send({ kind: "command", type: ADD_ITEM, payload: { name: 42 } })
+    .then(
+      () => undefined,
+      (err: unknown) => err,
+    );
 
   expect(rejection).toBeInstanceOf(StelisError);
   const err = rejection as StelisError;

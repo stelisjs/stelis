@@ -15,6 +15,8 @@ It records what happens in Postgres and uses that history to drive work and upda
   event, or a schedule. Its steps can run shell commands or agent sessions.
 - **Build screens from events.** UIs replay events to calculate their current
   state, then receive live updates. This derived state is called a projection.
+  A UI changes state only by sending commands; the server refuses events
+  posted from a browser.
 
 For example: click “Add note” → send a command → the handler records `NoteAdded`
 → the UI receives the event and displays the note.

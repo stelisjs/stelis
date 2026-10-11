@@ -1,5 +1,5 @@
 import { requestJson, reviveEnvelope, reviveOutcome, trimTrailingSlash } from "../client/http.js";
-import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
+import type { Envelope, EventKind } from "../event-store/event.js";
 import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import { SSE_CAUGHT_UP } from "../client/sse.js";
 
@@ -75,18 +75,6 @@ export class StelisClient {
       this.#terminalSource = undefined;
       this.#terminals = [];
     };
-  }
-
-  async emit(pending: PendingEvent, options: { origin?: string } = {}): Promise<Envelope> {
-    const envelope = await requestJson<Envelope>(this.url, "/api/events", {
-      method: "POST",
-      body: JSON.stringify({
-        type: pending.type,
-        payload: pending.payload,
-        origin: options.origin ?? this.origin,
-      }),
-    });
-    return reviveEnvelope(envelope);
   }
 
   send(pending: PendingCommand, options?: SendOptions & { await?: false }): Promise<Envelope>;

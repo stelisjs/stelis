@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
+import type { Envelope, EventKind } from "../event-store/event.js";
 import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
 import { useStelisClient } from "./provider.js";
 import type { SendOptions } from "./client.js";
@@ -90,7 +90,6 @@ export function useProjection<State>(
 export interface StelisWrites {
   send(command: PendingCommand, options?: SendOptions & { await?: false }): Promise<Envelope>;
   send(command: PendingCommand, options: SendOptions & { await: true }): Promise<CommandOutcome>;
-  emit(event: PendingEvent, options?: { origin?: string }): Promise<Envelope>;
 }
 
 export function useStelis(): StelisWrites {
@@ -98,7 +97,6 @@ export function useStelis(): StelisWrites {
   return {
     send: ((command: PendingCommand, options?: SendOptions) =>
       client.send(command, options)) as StelisWrites["send"],
-    emit: (event: PendingEvent, options?: { origin?: string }) => client.emit(event, options),
   };
 }
 

@@ -45,6 +45,5 @@ export default {
       commands.PictureIngredients,
     ],
   },
-  emitFromUi: false,
   ui: [{ port: 1236, entrypoint: "./ui/cookbook" }],
 } satisfies StelisConfig;

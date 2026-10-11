@@ -226,7 +226,6 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       triggerTemplates: config.triggerTemplates,
       triggers: triggerRegistry,
       workflowRouter,
-      emitFromUi: config.emitFromUi,
       mcp: config.mcp,
       runService,
       sessions: combineTerminals([stepHost, botHost]),

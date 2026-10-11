@@ -1117,38 +1117,22 @@ test("the removed cron endpoints return 404", async () => {
   expect((await fetch(`${base}/api/crons/tick/run`, { method: "POST" })).status).toBe(404);
 });
 
-describe("emitFromUi: false", () => {
-  let closed: StelisServer;
-  let url: string;
-
-  beforeEach(async () => {
-    closed = createStelisServer({
-      log,
-      events: registry,
-      runService: new RunService({ log, runBoard }),
-      emitFromUi: false,
-    });
-    url = `http://127.0.0.1:${await closed.listen(0)}`;
-  });
-
-  afterEach(async () => {
-    await closed.close();
-  });
-
+describe("an event from a browser", () => {
   const emitFrom = (headers: Record<string, string>) =>
-    fetch(`${url}/api/events`, {
+    fetch(`${base}/api/events`, {
       method: "POST",
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify({ type: "Counted", payload: { n: 1 } }),
     });
 
-  test("refuses a browser, pointing at send and commands, and takes a script", async () => {
+  test("is refused, pointing at send and commands, while a script's is taken", async () => {
     const browser = await emitFrom({ origin: "http://localhost:1236" });
     expect(browser.status).toBe(403);
     const { error } = (await browser.json()) as { error: { code: string; message: string } };
-    expect(error.code).toBe("emit_from_ui_off");
+    expect(error.code).toBe("emit_from_browser");
     expect(error.message).toMatch(/send\(\)/);
     expect(error.message).toMatch(/\/api\/commands/);
+    expect(await history()).toHaveLength(0);
 
     const script = await emitFrom({});
     expect(script.status).toBe(200);

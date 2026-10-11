@@ -137,6 +137,12 @@ describe("loadConfig", () => {
     );
   });
 
+  test("rejects a config still declaring the removed `emitFromUi` key", async () => {
+    await expect(loadConfig(fixture("removed-emit-from-ui-key"))).rejects.toThrow(
+      /declares "emitFromUi".*`POST \/api\/commands`/s,
+    );
+  });
+
   test("rejects two workflows sharing a name", async () => {
     await expect(loadConfig(fixture("duplicate-workflow"))).rejects.toThrow(
       /Workflow "issueFlow" .* is defined twice/,
@@ -209,10 +215,9 @@ describe("loadConfig", () => {
     );
   });
 
-  test("a handler is a command's one handler, and `emitFromUi` loads", async () => {
+  test("a handler is a command's one handler", async () => {
     const loaded = await loadConfig(fixture("handler-project"));
     expect(loaded.config.handlers.map((def) => def.trigger.name)).toEqual(["Hide"]);
-    expect(loaded.config.emitFromUi).toBe(false);
   });
 
   test("rejects a command with both a workflow and a handler", async () => {

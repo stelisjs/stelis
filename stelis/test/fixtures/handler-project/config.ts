@@ -16,5 +16,4 @@ export default {
   events: { Hidden },
   commands: { Hide },
   handlers: [hide],
-  emitFromUi: false,
 } satisfies StelisConfig;

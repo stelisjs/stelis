@@ -7,6 +7,7 @@ export interface Item {
 }
 
 export const ITEM_ADDED = "ItemAdded";
+export const ADD_ITEM = "AddItem";
 
 export function foldItems(items: Item[], event: Envelope): Item[] {
   if (event.type !== ITEM_ADDED) return items;
@@ -16,7 +17,7 @@ export function foldItems(items: Item[], event: Envelope): Item[] {
 
 export function ItemList() {
   const { state, catchingUp } = useProjection(foldItems, [] as Item[]);
-  const { emit } = useStelis();
+  const { send } = useStelis();
 
   if (catchingUp) return <p data-testid="status">Loading…</p>;
 
@@ -27,7 +28,9 @@ export function ItemList() {
           <li key={item.id}>{item.name}</li>
         ))}
       </ul>
-      <button onClick={() => void emit({ type: ITEM_ADDED, payload: { name: "from ui" } })}>
+      <button
+        onClick={() => void send({ kind: "command", type: ADD_ITEM, payload: { name: "from ui" } })}
+      >
         Add
       </button>
     </>

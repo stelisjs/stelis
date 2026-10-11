@@ -60,7 +60,6 @@ export interface StelisConfig {
   triggerTemplates?: TriggerTemplate[];
   mcp?: StelisMcpConfig;
   ui?: UiEntry[];
-  emitFromUi?: boolean;
   secretManager?: SecretManager;
 }
 
@@ -122,7 +121,6 @@ const configSchema = z.object({
       }),
     )
     .default([]),
-  emitFromUi: z.boolean().default(true),
   secretManager: z
     .record(
       z.string(),
@@ -143,7 +141,6 @@ const configSchema = z.object({
 const HOST_ONLY = {
   db: true,
   port: true,
-  emitFromUi: true,
   uploads: true,
   secretManager: true,
 } as const;

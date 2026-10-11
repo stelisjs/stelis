@@ -208,48 +208,31 @@ describe("send", () => {
     expect(outcome).toMatchObject({ status: "rejected", reason: "still being extracted" });
     expect(outcome.command.timestamp).toBeInstanceOf(Date);
   });
-});
-
-describe("emit", () => {
-  test("posts the event tagged with the provider's app", async () => {
-    const seen: { path: string; body: unknown }[] = [];
-    stubFetch((path, body) => {
-      seen.push({ path, body });
-      return json(200, { ...envelope(7, "IssueReady"), payload: { n: 1 } });
-    });
-
-    const appended = await client.emit({ type: "IssueReady", payload: { n: 1 } });
-
-    expect(seen).toEqual([
-      {
-        path: "/api/events",
-        body: { type: "IssueReady", payload: { n: 1 }, origin: "ui:issues" },
-      },
-    ]);
-    expect(appended.position).toBe(7);
-    expect(appended.timestamp).toBeInstanceOf(Date);
-  });
 
   test("an explicit origin wins", async () => {
     const seen: unknown[] = [];
     stubFetch((_path, body) => {
       seen.push(body);
-      return json(200, envelope(1, "IssueReady"));
+      return json(200, { ...envelope(1, "Summarize"), kind: "command" });
     });
 
-    await client.emit({ type: "IssueReady", payload: {} }, { origin: "ui:other" });
+    await client.send({ kind: "command", type: "Summarize", payload: {} }, { origin: "ui:other" });
 
     expect((seen[0] as { origin: string }).origin).toBe("ui:other");
   });
 
-  test("a client with no app name emits a bare ui origin", async () => {
+  test("a client with no app name sends a bare ui origin", async () => {
     const seen: unknown[] = [];
     stubFetch((_path, body) => {
       seen.push(body);
-      return json(200, envelope(1, "IssueReady"));
+      return json(200, { ...envelope(1, "Summarize"), kind: "command" });
     });
 
-    await new StelisClient({ url: "http://stelis.test" }).emit({ type: "IssueReady", payload: {} });
+    await new StelisClient({ url: "http://stelis.test" }).send({
+      kind: "command",
+      type: "Summarize",
+      payload: {},
+    });
 
     expect((seen[0] as { origin: string }).origin).toBe("ui");
   });
@@ -260,13 +243,13 @@ describe("emit", () => {
       json(400, {
         error: {
           code: "invalid_payload",
-          message: 'Invalid payload for event "IssueReady".',
+          message: 'Invalid payload for command "Summarize".',
           details: issues,
         },
       }),
     );
 
-    const rejection = await client.emit({ type: "IssueReady", payload: {} }).then(
+    const rejection = await client.send({ kind: "command", type: "Summarize", payload: {} }).then(
       () => undefined,
       (err: unknown) => err,
     );
@@ -275,16 +258,15 @@ describe("emit", () => {
     const err = rejection as StelisError;
     expect(err.status).toBe(400);
     expect(err.code).toBe("invalid_payload");
-    expect(err.message).toContain("IssueReady");
+    expect(err.message).toContain("Summarize");
     expect(err.details).toEqual(issues);
   });
 
   test("rejects a response with no error envelope", async () => {
     stubFetch(() => new Response("", { status: 500 }));
 
-    await expect(client.emit({ type: "IssueReady", payload: {} })).rejects.toMatchObject({
-      status: 500,
-      code: "unknown",
-    });
+    await expect(
+      client.send({ kind: "command", type: "Summarize", payload: {} }),
+    ).rejects.toMatchObject({ status: 500, code: "unknown" });
   });
 });

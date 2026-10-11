@@ -106,7 +106,7 @@ describe("plugins", () => {
       newSession: "true",
       mcpTools: [base.commands.Act],
     });
-    const loaded = resolve([spec], { bots: [hostBot], port: 4321, emitFromUi: false });
+    const loaded = resolve([spec], { bots: [hostBot], port: 4321 });
     expect(loaded.config.workflows).toEqual([workflow, scheduled]);
     expect(loaded.config.bots).toEqual([hostBot, bot]);
     expect(loaded.config.dynamicBotTemplates[0].name).toBe("demo.template");
@@ -115,7 +115,6 @@ describe("plugins", () => {
     expect(loaded.config.ui).toEqual(spec.ui);
     expect(loaded.config.seedData).toEqual(spec.seedData);
     expect(loaded.config.port).toBe(4321);
-    expect(loaded.config.emitFromUi).toBe(false);
   });
 
   test("trigger templates need unique names and registered types of their kind", () => {

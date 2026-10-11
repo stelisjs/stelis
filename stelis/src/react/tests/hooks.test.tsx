@@ -4,7 +4,13 @@ import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
-import { App, foldItems, ITEM_ADDED, type Item } from "../../../test/fixtures/react-app/App.tsx";
+import {
+  ADD_ITEM,
+  App,
+  foldItems,
+  ITEM_ADDED,
+  type Item,
+} from "../../../test/fixtures/react-app/App.tsx";
 import type { Envelope } from "../../event-store/event.js";
 import { StelisProvider, useStelis, useProjection } from "../index.js";
 
@@ -249,7 +255,7 @@ test("a hook outside the provider says so", async () => {
   errors.mockRestore();
 });
 
-test("useStelis emits with the app's origin and surfaces the server's issues", async () => {
+test("useStelis sends with the app's origin and surfaces the server's issues", async () => {
   const seen: unknown[] = [];
   globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
     seen.push(JSON.parse(String(init?.body)));
@@ -262,15 +268,17 @@ test("useStelis emits with the app's origin and surfaces the server's issues", a
   }) as typeof fetch;
 
   let rejection: unknown;
-  function Emitter() {
-    const { emit } = useStelis();
+  function Sender() {
+    const { send } = useStelis();
     return (
       <button
-        data-testid="emit"
+        data-testid="send"
         onClick={() => {
-          void emit({ type: ITEM_ADDED, payload: { name: "x" } }).catch((err: unknown) => {
-            rejection = err;
-          });
+          void send({ kind: "command", type: ADD_ITEM, payload: { name: "x" } }).catch(
+            (err: unknown) => {
+              rejection = err;
+            },
+          );
         }}
       />
     );
@@ -278,13 +286,13 @@ test("useStelis emits with the app's origin and surfaces the server's issues", a
 
   mounted = await mount(
     <StelisProvider url="http://stelis.test" app="items">
-      <Emitter />
+      <Sender />
     </StelisProvider>,
   );
-  await click(mounted.container.querySelector('[data-testid="emit"]'));
+  await click(mounted.container.querySelector('[data-testid="send"]'));
   await settle();
 
-  expect(seen).toEqual([{ type: ITEM_ADDED, payload: { name: "x" }, origin: "ui:items" }]);
+  expect(seen).toEqual([{ type: ADD_ITEM, payload: { name: "x" }, origin: "ui:items" }]);
   expect(rejection).toMatchObject({ status: 400, details: [{ path: ["name"] }] });
 });
 

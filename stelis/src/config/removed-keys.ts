@@ -1,5 +1,8 @@
 export const REMOVED_CONFIG_KEYS: Record<string, string> = {
   crons: "Use `workflows` with `trigger: cron(expression)` and a handler.",
+  emitFromUi:
+    "A UI never appends events. It sends commands with `send()` or `POST /api/commands`, " +
+    "and each command's handler emits.",
   pipelines:
     "Pipelines are removed. Use `workflows` for steps as plain code, or `handlers` " +
     "for a command with no instance.",
