@@ -4,16 +4,16 @@ import { ImportMessage } from "../commands.js";
 import { MessageImportFailed, MessageReceived } from "../events.js";
 import { AttachmentImportError, downloadAttachments } from "../attachments.js";
 import type { DiscordOptions } from "../options.js";
-import { receivedIds } from "../received.js";
+import { recordedMessageIds } from "../received.js";
 
 export function createImportMessageHandler(api: API, options: DiscordOptions) {
   return defineHandler({
     trigger: ImportMessage,
     async handler({ payload }, context) {
       const { fold, emit, signal } = context;
-      const seen = await receivedIds(fold, [payload.messageId]);
+      const recorded = await fold(recordedMessageIds);
       signal.throwIfAborted();
-      if (seen.size > 0) return { received: false };
+      if (recorded.has(payload.messageId)) return { received: false };
       const { remoteAttachments, ...message } = payload;
       const store = context.attachments;
       let attachments: Attachment[] | undefined;

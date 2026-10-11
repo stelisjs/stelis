@@ -73,6 +73,13 @@ export type {
   WarningHook,
 } from "./runs/run-board.js";
 export { EventLog } from "./event-store/event-log.js";
+export { projection } from "./event-store/projection.js";
+export type {
+  Projection,
+  ProjectionSpec,
+  ProjectionFoldOptions,
+  Reducer,
+} from "./event-store/projection.js";
 export type { Secret, SecretManager, SecretRef } from "./event-store/secret-ref.js";
 export type {
   EventLogStore,

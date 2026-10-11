@@ -1,11 +1,11 @@
 import { defineWorkflow, Started, type AttachmentWriter, type HandlerContext } from "stelisjs";
 import type { API } from "@discordjs/core";
 import type { z } from "zod";
-import { MessageImportFailed, MessageReceived, MissedMessagesReceived } from "../events.js";
+import { MessageImportFailed, MissedMessagesReceived } from "../events.js";
 import { AttachmentImportError, downloadAttachments } from "../attachments.js";
 import { fetchChannelMessages } from "../channel-messages.js";
 import { authenticate, type DiscordOptions } from "../options.js";
-import { receivedIds } from "../received.js";
+import { latestMessageIds, recordedMessageIds } from "../received.js";
 import type { importPayload, receivedPayload } from "../schemas.js";
 
 const PAGE_SIZE = 100;
@@ -16,40 +16,18 @@ export function createFetchMissedMessagesWorkflow(api: API, options: DiscordOpti
   return defineWorkflow({
     name: "discord.fetchMissedMessages",
     trigger: Started,
-    async handler(_, context) {
-      const { fold, emit } = context;
-      const lastRead = await lastReadBeforeStart(fold);
+    async handler(started, context) {
+      const lastRead = await context.fold(latestMessageIds, { until: started });
       if (lastRead.size === 0) return;
-      await authenticate(api.rest, options, fold);
+      await authenticate(api.rest, options, context.fold);
 
       for (const [channelId, after] of lastRead) {
         const missed = await fetchMissed(channelId, after, context, api, options);
-        if (missed?.length) await emit(MissedMessagesReceived.create(batch(channelId, missed)));
+        if (missed?.length)
+          await context.emit(MissedMessagesReceived.create(batch(channelId, missed)));
       }
     },
   });
-}
-
-async function lastReadBeforeStart(fold: HandlerContext["fold"]): Promise<Map<string, string>> {
-  const { lastRead } = await fold(
-    (state, event) => {
-      if (Started.is(event)) return { ...state, lastRead: new Map(state.latest) };
-      const received = MessageReceived.is(event)
-        ? [event.payload]
-        : MissedMessagesReceived.is(event)
-          ? event.payload.messages
-          : [];
-      for (const { channelId, messageId } of received) {
-        const newest = state.latest.get(channelId);
-        if (newest === undefined || BigInt(messageId) > BigInt(newest))
-          state.latest.set(channelId, messageId);
-      }
-      return state;
-    },
-    { latest: new Map<string, string>(), lastRead: new Map<string, string>() },
-    { types: [Started, MessageReceived, MissedMessagesReceived] },
-  );
-  return lastRead;
 }
 
 async function fetchMissed(
@@ -62,9 +40,9 @@ async function fetchMissed(
   const messages: Received[] = [];
   try {
     const fetched = await fetchSince(api, channelId, after, context.signal);
-    const fromPeople = await unrecorded(
-      context.fold,
-      fetched.filter((message) => !message.authorIsBot),
+    const recorded = await context.fold(recordedMessageIds);
+    const fromPeople = fetched.filter(
+      (message) => !message.authorIsBot && !recorded.has(message.messageId),
     );
     for (const message of fromPeople) {
       const downloaded = await withAttachments(message, context, api, options);
@@ -89,17 +67,6 @@ async function fetchSince(
   const page = await fetchChannelMessages(api, channelId, { after, limit: PAGE_SIZE }, signal);
   if (page.length < PAGE_SIZE) return page;
   return [...page, ...(await fetchSince(api, channelId, page.at(-1)!.messageId, signal))];
-}
-
-async function unrecorded<T extends { messageId: string }>(
-  fold: HandlerContext["fold"],
-  messages: T[],
-): Promise<T[]> {
-  const seen = await receivedIds(
-    fold,
-    messages.map((message) => message.messageId),
-  );
-  return messages.filter((message) => !seen.has(message.messageId));
 }
 
 async function withAttachments(

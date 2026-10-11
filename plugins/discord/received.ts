@@ -1,23 +1,31 @@
-import type { HandlerContext } from "stelisjs";
+import { projection, type Envelope } from "stelisjs";
 import { MessageReceived, MissedMessagesReceived } from "./events.js";
 
-export async function receivedIds(
-  fold: HandlerContext["fold"],
-  messageIds: readonly string[],
-): Promise<Set<string>> {
-  const wanted = new Set(messageIds);
-  if (wanted.size === 0) return wanted;
-  return await fold(
-    (found, event) => {
-      const ids = MessageReceived.is(event)
-        ? [event.payload.messageId]
-        : MissedMessagesReceived.is(event)
-          ? event.payload.messages.map((message) => message.messageId)
-          : [];
-      for (const id of ids) if (wanted.has(id)) found.add(id);
-      return found;
-    },
-    new Set<string>(),
-    { types: [MessageReceived, MissedMessagesReceived] },
-  );
+function recorded(event: Envelope): { channelId: string; messageId: string }[] {
+  if (MessageReceived.is(event)) return [event.payload];
+  if (MissedMessagesReceived.is(event)) return event.payload.messages;
+  return [];
 }
+
+export const recordedMessageIds = projection([MessageReceived, MissedMessagesReceived], {
+  initial: () => new Set<string>(),
+  reduce: (ids, event) => {
+    for (const { messageId } of recorded(event)) {
+      ids.add(messageId);
+    }
+    return ids;
+  },
+});
+
+export const latestMessageIds = projection([MessageReceived, MissedMessagesReceived], {
+  initial: () => new Map<string, string>(),
+  reduce: (latest, event) => {
+    for (const { channelId, messageId } of recorded(event)) {
+      const newest = latest.get(channelId);
+      if (newest === undefined || BigInt(messageId) > BigInt(newest)) {
+        latest.set(channelId, messageId);
+      }
+    }
+    return latest;
+  },
+});

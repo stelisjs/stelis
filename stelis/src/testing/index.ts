@@ -1,5 +1,6 @@
 import type { Pending } from "../event-store/command.js";
 import { DEFAULT_STREAM, type Envelope } from "../event-store/event.js";
+import { foldFrom, typeNames, type Fold } from "../event-store/projection.js";
 
 export type TestLog = <Payload>(
   pending: Pending<Payload>,
@@ -38,4 +39,20 @@ export function testLog(): TestLog {
       ...overrides,
     };
   };
+}
+
+/**
+ * A fold over `events` as they stand at each call, filtered the way the log
+ * filters a read, so a test can push to the array and fold again.
+ */
+export function testFold(events: readonly Envelope[]): Fold {
+  return foldFrom(async (reducer, initial, options) => {
+    const types = typeNames(options.types);
+    const kinds = options.kinds ?? ["event"];
+    return events
+      .filter((event) => kinds.includes(event.kind))
+      .filter((event) => !types || types.includes(event.type))
+      .filter((event) => !options.until || event.position <= options.until.position)
+      .reduce(reducer, initial);
+  });
 }

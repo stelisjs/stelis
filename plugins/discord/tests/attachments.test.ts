@@ -12,7 +12,7 @@ import {
   type HandlerContext,
   type Envelope,
 } from "stelisjs";
-import { testLog } from "stelisjs/testing";
+import { testFold, testLog } from "stelisjs/testing";
 import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
 import {
   createDiscordPlugin,
@@ -55,7 +55,7 @@ beforeEach(async () => {
     attachments,
     signal: controller.signal,
     send: vi.fn(),
-    fold: async (reduce, initial) => events.reduce(reduce, initial),
+    fold: testFold(events),
     emit: async (pending) => {
       const event = envelope(pending);
       events.push(event);

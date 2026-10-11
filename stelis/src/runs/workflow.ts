@@ -1,9 +1,12 @@
 import type { AttachmentWriter } from "../bots/attachment-store.js";
 import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
-import type { Envelope, EventKind, PendingEvent } from "../event-store/event.js";
+import type { Envelope, PendingEvent } from "../event-store/event.js";
+import type { Fold } from "../event-store/projection.js";
 import type { CommandOutcome, EntryDef, PendingCommand } from "../event-store/command.js";
 import type { RunOutcome } from "./run-service.js";
+
+export type { Fold, FoldOptions } from "../event-store/projection.js";
 
 export type WorkflowTrigger = EntryDef | CronTrigger;
 export type WorkflowTriggers = WorkflowTrigger | readonly WorkflowTrigger[];
@@ -116,17 +119,6 @@ export interface WorkflowSend {
   ): Promise<Envelope<Payload>>;
   (command: PendingCommand, options: { await: true }): Promise<CommandOutcome>;
 }
-
-export interface FoldOptions {
-  types?: readonly (EntryDef | string)[];
-  kinds?: EventKind[];
-}
-
-export type Fold = <State>(
-  reducer: (state: State, event: Envelope) => State,
-  initial: State,
-  options?: FoldOptions,
-) => Promise<State>;
 
 export type HandlerResult = Record<string, unknown>;
 

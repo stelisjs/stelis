@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { PluginSettings } from "../../../stelis/src/config/plugin-settings.js";
-import { testLog } from "stelisjs/testing";
+import { testFold, testLog } from "stelisjs/testing";
 import type { Envelope, PendingCommand, WorkflowContext } from "stelisjs";
 import {
   buildEventRegistry,
@@ -45,7 +45,7 @@ function setup() {
   const events: Envelope[] = [];
   const controller = new AbortController();
   const context: WorkflowContext = {
-    fold: async (reducer, initial) => events.reduce(reducer, initial),
+    fold: testFold(events),
     emit: async (pending) => {
       const event = log(pending);
       events.push(event);

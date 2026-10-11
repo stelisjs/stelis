@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createDiscordPlugin } from "../config.js";
 import { resolveConfig } from "../../../stelis/src/config/config.js";
 import { inspectInputSchema } from "../../../stelis/src/runs/schema-inspection.js";
-import { testLog } from "stelisjs/testing";
+import { testFold, testLog } from "stelisjs/testing";
 import { SettingsChanged } from "../events.js";
 import type { PluginOptionsContext } from "stelisjs";
 
@@ -11,7 +11,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const context: PluginOptionsContext = { fold: async (_, initial) => initial };
+const context: PluginOptionsContext = { fold: testFold([]) };
 const channel = (id: string, name: string, type = 0, parent_id?: string) => ({
   id,
   name,
@@ -49,7 +49,7 @@ test("lists text and announcement channels across every server, labelled and sor
   const { fetch, plugin } = setup();
   const saved = testLog()(SettingsChanged.create({ token: "saved-token" }));
   const options = await plugin.fieldOptions.channels({
-    fold: async (reduce, initial) => reduce(initial, saved),
+    fold: testFold([saved]),
   });
   expect(options).toEqual([
     { value: "10", label: "Alpha / #general" },
