@@ -73,6 +73,7 @@ const registry = {
         properties: {
           bot: { type: "string" },
           content: { type: "string" },
+          chatId: { type: "string" },
           attachments: {},
         },
       },
@@ -316,6 +317,8 @@ test("the message preset pre-fills a filter excluding the recipient, which can b
   expect(control(row(), "content").value).toBe(
     "{{type}}\nchatId: {{payload.chatId}}\nbot: {{payload.bot}}\ncontent: {{payload.content}}",
   );
+  expect(control(row(), "chatId")).toBeNull();
+  expect(control(row(), "attachments")).not.toBeNull();
   await click(control(row(), "Done"));
   expect(sentence(row())).toBe(
     "On stelis.ChatMessageSent event, where bot is @Watcher, send a message to @Relay with content is {{type}}\nchatId: {{payload.chatId}}\nbot: {{payload.bot}}\ncontent: {{payload.content}}",
@@ -370,7 +373,7 @@ test("a trigger naming an unlisted bot renders and is sent back unchanged, and l
     on: { kind: "event", type: "RecipeAdded" },
     dispatch: {
       type: "stelis.SendChatMessage",
-      payload: { bot: "bot-gone", content: "x" },
+      payload: { bot: "bot-gone", content: "x", chatId: "chat-1" },
     },
   };
   fetch.mockImplementation(async (url, options) =>
@@ -381,8 +384,11 @@ test("a trigger naming an unlisted bot renders and is sent back unchanged, and l
   await render();
   await openTriggers();
   expect(rows().map(sentence)).toEqual([
-    "On RecipeAdded event, send a message to @bot-gone with content is x",
+    "On RecipeAdded event, send a message to @bot-gone with content is x and chatId is chat-1",
   ]);
+  await menuAction(rows()[0]!, "Edit");
+  expect(control(rows()[0]!, "chatId").value).toBe("chat-1");
+  await click(control(rows()[0]!, "Done"));
   await act(async () => {
     MockEventSource.last.deliver(
       { ...envelope(4, "stelis.TriggerAdded", ghost), version: 1 },

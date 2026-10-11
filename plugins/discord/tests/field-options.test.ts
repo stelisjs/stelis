@@ -76,6 +76,8 @@ test("config loading preserves the provider and channel fields point at it", () 
   expect(loaded.config.plugins[0].fieldOptions?.channels).toBe(plugin.fieldOptions.channels);
   for (const definition of [
     plugin.events.MessageReceived,
+    plugin.events.MissedMessagesReceived,
+    plugin.events.MessageImportFailed,
     plugin.commands.SendMessage,
     plugin.commands.FetchMessages,
   ]) {

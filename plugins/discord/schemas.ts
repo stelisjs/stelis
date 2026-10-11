@@ -1,23 +1,23 @@
 import { z } from "zod";
 import { attachmentSchema } from "stelisjs/events";
 
-export const snowflake = z.string().regex(/^\d{1,20}$/, "Expected a Discord snowflake ID.");
+export const snowflakeId = z.string().regex(/^\d{1,20}$/, "Expected a Discord snowflake ID.");
 
-export const channelId = snowflake.meta({
+export const channelId = snowflakeId.meta({
   "x-stelis-options": { plugin: "discord", source: "channels", label: "Channel" },
 });
 
 export const messagePayload = z.object({
-  messageId: snowflake,
+  messageId: snowflakeId,
   channelId,
-  authorId: snowflake,
+  authorId: snowflakeId,
   authorIsBot: z.boolean(),
   content: z.string(),
   timestamp: z.string(),
 });
 
 export const remoteAttachment = z.object({
-  id: snowflake,
+  id: snowflakeId,
   filename: z.string(),
   size: z.number().int().nonnegative(),
   url: z.string(),
@@ -33,9 +33,9 @@ export const receivedPayload = messagePayload.extend({
 
 export const discordMessage = z.object({
   attachments: remoteAttachment.array().optional(),
-  id: snowflake,
-  channel_id: snowflake,
-  author: z.object({ id: snowflake, bot: z.boolean().optional() }),
+  id: snowflakeId,
+  channel_id: snowflakeId,
+  author: z.object({ id: snowflakeId, bot: z.boolean().optional() }),
   content: z.string(),
   timestamp: z.string(),
 });

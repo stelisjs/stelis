@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { attachmentSchema, event, secret } from "stelisjs/events";
-import { messagePayload, receivedPayload, snowflake } from "./schemas.js";
+import { channelId, messagePayload, receivedPayload, snowflakeId } from "./schemas.js";
 
 export const MessageReceived = event("discord.MessageReceived", receivedPayload);
 export const MissedMessagesReceived = event(
   "discord.MissedMessagesReceived",
   z.object({
-    channelId: snowflake,
+    channelId,
     messages: receivedPayload.array().min(1),
     content: z.string(),
     attachments: attachmentSchema.array().optional(),
@@ -15,9 +15,9 @@ export const MissedMessagesReceived = event(
 export const MessageImportFailed = event(
   "discord.MessageImportFailed",
   z.object({
-    messageId: snowflake,
-    channelId: snowflake,
-    attachmentId: snowflake.optional(),
+    messageId: snowflakeId,
+    channelId,
+    attachmentId: snowflakeId.optional(),
     reason: z.enum([
       "too_many_files",
       "file_too_large",

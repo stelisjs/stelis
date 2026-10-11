@@ -620,7 +620,11 @@ function DispatchClause({
           id={id}
           dispatch={dispatch}
           command={command}
-          skip={messageToBotFields}
+          skip={
+            blank(dispatch.payload["chatId"])
+              ? [...messageToBotFields, "chatId"]
+              : messageToBotFields
+          }
           bots={bots}
           labels={labels}
           disabled={disabled}
