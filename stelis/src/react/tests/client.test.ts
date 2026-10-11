@@ -34,6 +34,36 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
+describe("the terminals stream", () => {
+  const live = { runId: "run-1", status: "running" as const };
+
+  test("shares one connection, hands late subscribers the last snapshot, and closes with the last", () => {
+    const first: unknown[] = [];
+    const second: unknown[] = [];
+    const stopFirst = client.subscribeTerminals((terminals) => first.push(terminals));
+    MockEventSource.terminals.publish({ terminals: [live] });
+    const stopSecond = client.subscribeTerminals((terminals) => second.push(terminals));
+
+    expect(MockEventSource.instances).toHaveLength(1);
+    expect(MockEventSource.terminals.url).toBe("http://stelis.test/api/terminals/stream");
+    expect(first).toEqual([[], [live]]);
+    expect(second).toEqual([[live]]);
+
+    stopFirst();
+    expect(MockEventSource.terminals.closed).toBe(false);
+    stopSecond();
+    expect(MockEventSource.terminals.closed).toBe(true);
+  });
+
+  test("reads as empty while disconnected", () => {
+    const seen: unknown[] = [];
+    client.subscribeTerminals((terminals) => seen.push(terminals));
+    MockEventSource.terminals.publish({ terminals: [live] });
+    MockEventSource.terminals.dispatchEvent(new Event("error"));
+    expect(seen.at(-1)).toEqual([]);
+  });
+});
+
 describe("the shared stream", () => {
   test("opens one connection however many projections subscribe", () => {
     client.subscribe(() => {});

@@ -218,7 +218,6 @@ function mockApi(names: string[] = []) {
     if (url.endsWith("/api/bots"))
       return json({ bots: names.map((name) => ({ id: `bot-${name}`, name })) });
     if (url.endsWith("/chats") && options?.method === "POST") return json({ chatId: "chat" }, 201);
-    if (url.endsWith("/api/terminals")) return json({ terminals: [] });
     if (url.endsWith("/api/triggers") && options?.method === "PUT") {
       const input = JSON.parse(String(options.body));
       triggers = {

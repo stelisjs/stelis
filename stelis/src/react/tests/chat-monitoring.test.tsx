@@ -25,9 +25,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function server(terminals: { runId: string; status: "running" | "exited" }[] = []) {
+function server() {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/api/terminals")) return Response.json({ terminals });
     if (url.endsWith("/reopen") && init?.method === "POST")
       return Response.json({}, { status: 201 });
     return Response.json({ plugins: [] });
@@ -203,7 +202,7 @@ test("filters narrow the one timeline to events, commands and runs", async () =>
 });
 
 test("a row opens to its facts and recorded data, and a live run offers its terminal", async () => {
-  const fetch = server([{ runId: "session-1", status: "running" }]);
+  server();
   await openMonitoring();
   await deliver(...history);
   await act(async () => MockEventSource.last.caughtUp());
@@ -239,6 +238,9 @@ test("a row opens to its facts and recorded data, and a live run offers its term
   expect(details()?.querySelector(".stelis-chat-activity-actions")).toBeNull();
 
   await click(summary(0));
+  await act(async () =>
+    MockEventSource.terminals.publish({ terminals: [{ runId: "session-1", status: "running" }] }),
+  );
   await vi.waitFor(() =>
     expect(details()?.querySelector(".stelis-chat-activity-actions button")?.textContent).toBe(
       "Watch session",
@@ -248,7 +250,6 @@ test("a row opens to its facts and recorded data, and a live run offers its term
   const modal = chatRoot().querySelector(".stelis-chat-terminal-modal");
   expect(modal?.querySelector("[data-terminal]")?.getAttribute("data-terminal")).toBe("session-1");
   expect(modal?.textContent).toContain("Bot session · running");
-  expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/api/terminals"))).toBe(true);
 });
 
 test("a run that succeeds after a rejected completion is flagged without reading as failed", async () => {

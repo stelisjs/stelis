@@ -10,8 +10,16 @@ export class MockEventSource extends EventTarget {
   }
 
   static get last(): MockEventSource {
-    const instance = MockEventSource.instances.at(-1);
-    if (instance === undefined) throw new Error("No EventSource was opened.");
+    return MockEventSource.#latest("/api/events/stream");
+  }
+
+  static get terminals(): MockEventSource {
+    return MockEventSource.#latest("/api/terminals/stream");
+  }
+
+  static #latest(path: string): MockEventSource {
+    const instance = MockEventSource.instances.findLast((source) => source.url.includes(path));
+    if (instance === undefined) throw new Error(`No EventSource was opened on ${path}.`);
     return instance;
   }
 
@@ -32,6 +40,10 @@ export class MockEventSource extends EventTarget {
     for (const event of events) {
       this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(event) }));
     }
+  }
+
+  publish(data: unknown): void {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(data) }));
   }
 
   caughtUp(): void {

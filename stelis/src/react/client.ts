@@ -12,6 +12,14 @@ export interface StelisSnapshot {
 
 export type StelisListener = (snapshot: StelisSnapshot) => void;
 
+export interface TerminalRun {
+  runId: string;
+  status: "running" | "exited";
+  reopenable?: boolean;
+}
+
+export type TerminalsListener = (terminals: readonly TerminalRun[]) => void;
+
 export interface StelisClientOptions {
   url: string;
   app?: string;
@@ -33,6 +41,9 @@ export class StelisClient {
   readonly #listeners = new Set<StelisListener>();
   readonly #events: Envelope[] = [];
   #source: EventSource | undefined;
+  readonly #terminalListeners = new Set<TerminalsListener>();
+  #terminalSource: EventSource | undefined;
+  #terminals: readonly TerminalRun[] = [];
   #catchingUp = true;
   #lastPosition = 0;
   #flushing = false;
@@ -49,6 +60,20 @@ export class StelisClient {
     this.#connect();
     return () => {
       this.#listeners.delete(listener);
+    };
+  }
+
+  /** Live PTYs on the server; empty while the stream is disconnected. */
+  subscribeTerminals(listener: TerminalsListener): () => void {
+    this.#terminalListeners.add(listener);
+    listener(this.#terminals);
+    this.#connectTerminals();
+    return () => {
+      this.#terminalListeners.delete(listener);
+      if (this.#terminalListeners.size > 0) return;
+      this.#terminalSource?.close();
+      this.#terminalSource = undefined;
+      this.#terminals = [];
     };
   }
 
@@ -93,6 +118,25 @@ export class StelisClient {
   close(): void {
     this.#source?.close();
     this.#source = undefined;
+    this.#terminalSource?.close();
+    this.#terminalSource = undefined;
+  }
+
+  #connectTerminals(): void {
+    if (this.#terminalSource !== undefined) return;
+    const source = new EventSource(`${this.url}/api/terminals/stream`);
+    source.addEventListener("message", (message) => {
+      this.#publishTerminals(
+        (JSON.parse(message.data as string) as { terminals: TerminalRun[] }).terminals,
+      );
+    });
+    source.addEventListener("error", () => this.#publishTerminals([]));
+    this.#terminalSource = source;
+  }
+
+  #publishTerminals(terminals: readonly TerminalRun[]): void {
+    this.#terminals = terminals;
+    for (const listener of this.#terminalListeners) listener(terminals);
   }
 
   #connect(): void {

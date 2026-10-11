@@ -119,7 +119,6 @@ function mockApi(status = 200) {
     if (url.endsWith("/api/registry")) return json(registry);
     if (url.endsWith("/api/bots")) return json({ bots });
     if (url.endsWith("/api/plugins")) return json({ plugins: [] });
-    if (url.endsWith("/api/terminals")) return json({ terminals: [] });
     if (url.endsWith("/api/triggers") && options?.method === "PUT") {
       if (status !== 200)
         return json(

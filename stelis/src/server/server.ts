@@ -221,6 +221,7 @@ export interface TerminalHost {
 
 export interface SessionTerminals extends TerminalHost {
   snapshot(): SessionHealth[];
+  onChange(listener: () => void): () => void;
 }
 
 export interface SessionReopens {
@@ -435,6 +436,44 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
     }
   }
 
+  function terminalStream(_req: Request, res: Response): void {
+    const controller = new AbortController();
+    streams.add(controller);
+    res.on("close", () => controller.abort());
+    res.on("error", () => controller.abort());
+
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+
+    let queued = false;
+    const send = () => {
+      queued = false;
+      if (controller.signal.aborted) return;
+      res.write(`data: ${JSON.stringify({ terminals: sessions?.snapshot() ?? [] })}\n\n`);
+    };
+    const unsubscribe = sessions?.onChange(() => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(send);
+    });
+    const heartbeat = setInterval(() => res.write(": ping\n\n"), heartbeatMs);
+    send();
+
+    controller.signal.addEventListener(
+      "abort",
+      () => {
+        clearInterval(heartbeat);
+        unsubscribe?.();
+        streams.delete(controller);
+        if (!res.writableEnded) res.end();
+      },
+      { once: true },
+    );
+  }
+
   const app = express();
   const version = packageVersion();
   validateMcpTools(options.mcp?.tools ?? []);
@@ -542,6 +581,8 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
   app.get("/api/terminals", (_req, res) => {
     res.json({ terminals: sessions?.snapshot() ?? [] });
   });
+
+  app.get("/api/terminals/stream", terminalStream);
 
   app.post("/api/runs/:runId/reopen", (req, res) => {
     const runId = req.params.runId;

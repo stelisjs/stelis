@@ -13,6 +13,10 @@ export function combineTerminals(hosts: readonly SessionTerminals[]): SessionTer
   return {
     has: (name) => owner(name) !== undefined,
     snapshot: (): SessionHealth[] => hosts.flatMap((host) => host.snapshot()),
+    onChange: (listener) => {
+      const unsubscribes = hosts.map((host) => host.onChange(listener));
+      return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
+    },
     scrollback: (name) => required(name).scrollback(name),
     subscribe: (name, listener) => required(name).subscribe(name, listener),
     input: (name, data) => required(name).input(name, data),

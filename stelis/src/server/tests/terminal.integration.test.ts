@@ -19,6 +19,8 @@ class StubSessions implements SessionTerminals {
   inputs: string[] = [];
   resizes: { cols: number; rows: number }[] = [];
   listeners = new Set<(chunk: string) => void>();
+  changeListeners = new Set<() => void>();
+  status: "running" | "exited" = "running";
 
   has(name: string) {
     return name === "run-1";
@@ -40,7 +42,15 @@ class StubSessions implements SessionTerminals {
     for (const listener of this.listeners) listener(chunk);
   }
   snapshot() {
-    return [{ runId: "run-1", runType: "implement", status: "running" as const }];
+    return [{ runId: "run-1", runType: "implement", status: this.status }];
+  }
+  onChange(listener: () => void) {
+    this.changeListeners.add(listener);
+    return () => this.changeListeners.delete(listener);
+  }
+  change(status: "running" | "exited") {
+    this.status = status;
+    for (const listener of this.changeListeners) listener();
   }
 }
 
@@ -104,6 +114,54 @@ describe("GET /api/terminals", () => {
       const response = await fetch(`http://127.0.0.1:${barePort}/api/terminals`);
       expect(await response.json()).toEqual({ terminals: [] });
     } finally {
+      await bare.close();
+    }
+  });
+});
+
+describe("GET /api/terminals/stream", () => {
+  async function* snapshots(res: Response): AsyncGenerator<unknown> {
+    const decoder = new TextDecoder();
+    let buffered = "";
+    for await (const chunk of res.body!) {
+      buffered += decoder.decode(chunk, { stream: true });
+      let end: number;
+      while ((end = buffered.indexOf("\n\n")) !== -1) {
+        const frame = buffered.slice(0, end);
+        buffered = buffered.slice(end + 2);
+        if (frame.startsWith("data: ")) yield JSON.parse(frame.slice("data: ".length));
+      }
+    }
+  }
+
+  test("sends the snapshot on connect and again once per burst of changes", async () => {
+    const controller = new AbortController();
+    const res = await fetch(`${base}/api/terminals/stream`, { signal: controller.signal });
+    expect(res.headers.get("content-type")).toBe("text/event-stream");
+    const frames = snapshots(res);
+    expect((await frames.next()).value).toEqual({
+      terminals: [{ runId: "run-1", runType: "implement", status: "running" }],
+    });
+    stub.change("running");
+    stub.change("exited");
+    expect((await frames.next()).value).toEqual({
+      terminals: [{ runId: "run-1", runType: "implement", status: "exited" }],
+    });
+    controller.abort();
+    await until(() => stub.changeListeners.size === 0);
+  });
+
+  test("sends an empty list when the server was composed without a terminal host", async () => {
+    const bare = createStelisServer(services);
+    const barePort = await bare.listen(0);
+    const controller = new AbortController();
+    try {
+      const res = await fetch(`http://127.0.0.1:${barePort}/api/terminals/stream`, {
+        signal: controller.signal,
+      });
+      expect((await snapshots(res).next()).value).toEqual({ terminals: [] });
+    } finally {
+      controller.abort();
       await bare.close();
     }
   });

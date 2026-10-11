@@ -82,6 +82,7 @@ export class WorkflowStepHost implements StepExecutor {
   readonly #warn: (message: string) => void;
   readonly #runs = new Map<string, Run>();
   readonly #inFlight = new Set<Promise<unknown>>();
+  readonly #listeners = new Set<() => void>();
   readonly #shutdown = new AbortController();
   #pty: typeof import("node-pty") | undefined;
   #stelisUrl = "";
@@ -126,6 +127,21 @@ export class WorkflowStepHost implements StepExecutor {
 
   has(runId: string): boolean {
     return this.#runs.has(runId);
+  }
+
+  onChange(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #notify(): void {
+    for (const listener of this.#listeners) {
+      try {
+        listener();
+      } catch (err) {
+        this.#warn(`WorkflowStepHost listener threw: ${reason(err)}`);
+      }
+    }
   }
 
   snapshot(): SessionHealth[] {
@@ -218,6 +234,7 @@ export class WorkflowStepHost implements StepExecutor {
 
     run.health = { runId, runType: WORKFLOW_STEP_RUN_TYPE, status: "running" };
     run.finishedAt = undefined;
+    this.#notify();
 
     let exited: Promise<number>;
     try {
@@ -301,6 +318,7 @@ export class WorkflowStepHost implements StepExecutor {
       health: { runId, runType: WORKFLOW_STEP_RUN_TYPE, status: "running" },
     };
     this.#runs.set(runId, state);
+    this.#notify();
 
     const { recordOutput } = this.#options;
     if (recordOutput !== undefined) {
@@ -441,6 +459,7 @@ export class WorkflowStepHost implements StepExecutor {
       state.health.runId,
       note(`workflow step exited with code ${exitCode}`),
     );
+    this.#notify();
   }
 
   #prune(): void {
@@ -449,11 +468,13 @@ export class WorkflowStepHost implements StepExecutor {
       .sort((a, b) => a.finishedAt! - b.finishedAt!);
     let excess = finished.length - (this.#options.maxFinishedRuns ?? DEFAULT_MAX_FINISHED);
 
+    if (excess <= 0) return;
     for (const run of finished) {
       if (excess <= 0) break;
       this.#runs.delete(run.health.runId);
       excess -= 1;
     }
+    this.#notify();
   }
 }
 

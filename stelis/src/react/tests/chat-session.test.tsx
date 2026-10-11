@@ -33,9 +33,11 @@ interface Run {
   reopenable?: boolean;
 }
 
+let terminals: Run[] = [];
+
 function server(runs: Run[], chat: { running?: string; waitingForMessage?: boolean } = {}) {
+  terminals = runs;
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith("/api/terminals")) return Response.json({ terminals: runs });
     if (url.endsWith("/reopen") && init?.method === "POST") {
       const run = runs.find((entry) => url.includes(`/api/runs/${entry.runId}/`));
       if (run === undefined) {
@@ -50,6 +52,8 @@ function server(runs: Run[], chat: { running?: string; waitingForMessage?: boole
   return fetch;
 }
 
+const publish = (runs = terminals) =>
+  act(async () => MockEventSource.terminals.publish({ terminals: runs }));
 const poll = (ms = 1_000) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -98,7 +102,7 @@ test("puts the running session beside the thinking dots and opens its terminal",
   expect(watch()?.getAttribute("aria-label")).toBe("Watch session");
   expect(watch()?.disabled).toBe(true);
   runs.push({ runId: "run", status: "running" });
-  await poll();
+  await publish();
   expect(watch()?.disabled).toBe(false);
   await click(watch());
   expect(modal()?.hasAttribute("data-open")).toBe(true);
@@ -106,7 +110,7 @@ test("puts the running session beside the thinking dots and opens its terminal",
   expect(terminal("data-terminal")).toBe("run");
   expect(terminal("data-running")).toBe("true");
   runs[0]!.status = "exited";
-  await poll();
+  await publish();
   expect(terminal("data-running")).toBe("false");
   await click(modal()!.querySelector('[aria-label="close terminal"]'));
   expect(modal()).toBeNull();
@@ -118,7 +122,7 @@ test("puts the running session beside the thinking dots and opens its terminal",
 test("finds the running session from the chat's status when the app names none", async () => {
   server([{ runId: "from-status", status: "running" }], { running: "from-status" });
   await render({ thinking: true });
-  await poll();
+  await publish();
   await click(chatRoot().querySelector(".stelis-chat-session-button"));
   expect(terminal("data-terminal")).toBe("from-status");
 });
@@ -126,7 +130,7 @@ test("finds the running session from the chat's status when the app names none",
 test("a live session's reply can be attached to, not reopened", async () => {
   server([{ runId: "live", status: "running" }]);
   await render({ entries: [{ id: "reply", from: "bot", text: "On it", runId: "live" }] });
-  await poll();
+  await publish();
   const [message] = botMessages();
   const options = message!.querySelector('[aria-label="Session options"]')!;
   expect(options.getAttribute("aria-haspopup")).toBe("menu");
@@ -169,7 +173,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
     );
     MockEventSource.last.caughtUp();
   });
-  await poll();
+  await publish();
   const [done, pruned] = botMessages();
   await click(pruned!.querySelector('[aria-label="Session options"]'));
   expect(menuItems()).toEqual([["Attach to session", true]]);
@@ -188,14 +192,14 @@ test("a finished session's reply reopens its terminal when the run declared how"
   );
   expect(terminal("data-terminal")).toBe("done");
   expect(modal()?.querySelector("pre")?.textContent).toBe("claude");
-  await poll();
+  await publish();
   expect(terminal("data-running")).toBe("true");
 });
 
 test("a refused reopen is reported in the chat", async () => {
   const fetch = server([{ runId: "gone", status: "exited", reopenable: true }]);
   await render({ entries: [{ id: "reply", from: "bot", text: "Done", runId: "gone" }] });
-  await poll();
+  await publish();
   const [message] = botMessages();
   await click(message!.querySelector('[aria-label="Session options"]'));
   fetch.mockResolvedValueOnce(
@@ -220,11 +224,13 @@ test("Escape closes the session menu without closing the chat", async () => {
   expect(chatRoot().querySelector(".stelis-chat-panel")?.hasAttribute("data-open")).toBe(true);
 });
 
-test("does not poll runs for a chat with no sessions", async () => {
-  const fetch = server([]);
+test("does not watch terminals for a chat with no sessions", async () => {
+  server([]);
   await render({ entries: [{ id: "greeting", from: "bot", text: "Hi" }] });
   await poll();
-  expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/api/terminals"))).toBe(false);
+  expect(
+    MockEventSource.instances.some((source) => source.url.endsWith("/api/terminals/stream")),
+  ).toBe(false);
   expect(chatRoot().querySelector('[aria-label="Session options"]')).toBeNull();
 });
 
@@ -238,9 +244,7 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
           ? { bots: [bot] }
           : url.endsWith("/api/dynamic-bot-templates")
             ? { templates: [] }
-            : url.endsWith("/api/terminals")
-              ? { terminals: [{ runId: "session", status: "running" }] }
-              : { queuedMessageIds: [] },
+            : { queuedMessageIds: [] },
       ),
     ),
   );
@@ -263,7 +267,7 @@ test("dynamic bots tag each reply with the session that sent it", async () => {
   });
   await poll(20);
   await click(chatRoot().querySelector(".stelis-chat-bot-row"));
-  await poll();
+  await publish([{ runId: "session", status: "running" }]);
   const [message] = botMessages();
   expect(message?.querySelector(".stelis-chat-bubble")?.textContent).toBe("Yo");
   await click(message!.querySelector('[aria-label="Session options"]'));
@@ -284,7 +288,7 @@ test("a persisted completion offers reopening the completed Run", async () => {
       },
     ],
   });
-  await poll();
+  await publish();
   expect(chatRoot().querySelector(".stelis-chat-completion")?.textContent).toBe("Session finished");
   await click(botMessages()[0]!.querySelector('[aria-label="Session options"]'));
   expect(menuItems()).toContainEqual(["Reopen session", false]);

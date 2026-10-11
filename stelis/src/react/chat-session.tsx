@@ -10,14 +10,9 @@ import { useEffect, useRef, useState } from "react";
 import type { ChatLabels } from "./chat.js";
 import type { ChatSession } from "./run-session.js";
 import { useStelisClient } from "./provider.js";
+import type { TerminalRun } from "./client.js";
 
-export interface Run {
-  runId: string;
-  status: "running" | "exited";
-  reopenable?: boolean;
-}
-
-const none: ReadonlyMap<string, Run> = new Map();
+const none: ReadonlyMap<string, TerminalRun> = new Map();
 
 export function describeSession(session: ChatSession, labels: ChatLabels): string {
   return `${session.workflow ?? labels.botSession}${session.step ? ` · ${labels.step} ${session.step}` : ""}`;
@@ -27,7 +22,7 @@ export function TerminalIcon() {
   return <SquareTerminalIcon className="st:size-4" aria-hidden="true" focusable="false" />;
 }
 
-export function useRuns(enabled: boolean): ReadonlyMap<string, Run> {
+export function useRuns(enabled: boolean): ReadonlyMap<string, TerminalRun> {
   const client = useStelisClient();
   const [runs, setRuns] = useState(none);
   const [source, setSource] = useState({ client, enabled });
@@ -37,27 +32,9 @@ export function useRuns(enabled: boolean): ReadonlyMap<string, Run> {
   }
   useEffect(() => {
     if (!enabled) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    const load = async () => {
-      try {
-        const response = await fetch(`${client.url}/api/terminals`, { signal: controller.signal });
-        if (!response.ok) throw new Error(`Could not list terminals: ${response.status}`);
-        const snapshot = (await response.json()) as { terminals: Run[] };
-        if (!controller.signal.aborted) {
-          setRuns(new Map(snapshot.terminals.map((run) => [run.runId, run])));
-        }
-      } catch {
-        if (!controller.signal.aborted) setRuns(none);
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(() => void load(), 1_000);
-      }
-    };
-    void load();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
+    return client.subscribeTerminals((terminals) =>
+      setRuns(new Map(terminals.map((run) => [run.runId, run]))),
+    );
   }, [client, enabled]);
   return runs;
 }

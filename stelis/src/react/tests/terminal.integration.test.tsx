@@ -45,6 +45,9 @@ class StubSessions implements SessionTerminals {
   snapshot() {
     return [{ runId: RUN_ID, runType: "implement", status: "running" as const }];
   }
+  onChange() {
+    return () => {};
+  }
 }
 
 let sessions: StubSessions;

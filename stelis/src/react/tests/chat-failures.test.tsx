@@ -23,9 +23,7 @@ beforeEach(() => {
           ? { bots: [bot] }
           : url.endsWith("/api/dynamic-bot-templates")
             ? { templates: [] }
-            : url.endsWith("/api/terminals")
-              ? { terminals: [] }
-              : { status: "idle", queuedMessageIds: [] },
+            : { status: "idle", queuedMessageIds: [] },
       ),
     ),
   );
