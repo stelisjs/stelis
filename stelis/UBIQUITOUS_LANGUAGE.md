@@ -55,10 +55,9 @@
 | **Tool**              | A Command or Workflow with a Command Trigger exposed through MCP. Commands return their outcome directly; Workflows return an instance ID for status inspection. A Bot may call only its declared `mcpTools`                                                                                                                                                                                                                                                              | Function, skill                       |
 | **Run log**           | Everything a Run wrote, recorded in Postgres, in `run_logs`, as it was written. Diagnostics, not history: keyed by the Run's id, read back rather than folded, and outliving both the PTY and the process that hosted it                                                                                                                                                                                                                                                  | Event log, audit trail                |
 | **UI**                | A browser Participant: a Projection with views that send Commands                                                                                                                                                                                                                                                                                                                                                                                                         | Frontend, app                         |
-| **Dashboard**         | The built-in UI shipped with stelis; declared in config like any other UI                                                                                                                                                                                                                                                                                                                                                                                                 | Admin panel                           |
 | **Stelis project**    | The directory holding config, events, workflows, and UIs                                                                                                                                                                                                                                                                                                                                                                                                                  | Repo (unqualified)                    |
 | **Target repository** | The git repository an Agent session works in                                                                                                                                                                                                                                                                                                                                                                                                                              | Repo (unqualified)                    |
-| **Template**          | A scaffolded starter project (`cookbook`)                                                                                                                                                                                                                                                                                                                                                                                                                                  | Example, boilerplate                  |
+| **Template**          | A scaffolded starter project (`cookbook`)                                                                                                                                                                                                                                                                                                                                                                                                                                 | Example, boilerplate                  |
 
 ## Relationships
 
@@ -71,7 +70,7 @@
 - A **Cron trigger** starts a **Workflow instance** per matching minute, subject to its concurrency limit. Missed minutes during downtime are not backfilled.
 - A saved **Trigger** reacts to a live **Event** or **Command** by appending a **Command** whose **Causation** is the firing entry; the **Command**'s **Handler** appends with the **Command** as **Causation**, so a chain of **Triggers** is readable along **Causation** and is cut at the hop limit
 - A **Workflow instance** runs its **Steps** one await at a time; each Step is a **Run**, and a Step a restart or shutdown interrupts is failed
-- A **Workflow instance**, an **Agent session**, and a **UI** are all **Participants**; the **Dashboard** is a **UI**
+- A **Workflow instance**, an **Agent session**, and a **UI** are all **Participants**
 - The **Log** is history to replay; the **Bus** is live delivery. Nothing is delivered _from_ the Log
 
 ## Example dialogue
@@ -82,11 +81,7 @@
 >
 > **Dev:** "And a report that arrives after its instance is gone?"
 >
-> **Domain expert:** "Only a Step with a `result` schema reports, inside its exit grace. If `onOverlap: restart` or a stop abandoned the instance first, the **Outcome event** lands as an **orphaned outcome** and the dashboard flags it for a human to re-trigger."
->
-> **Dev:** "So the dashboard has special access to all this?"
->
-> **Domain expert:** "None. The **Dashboard** is a **UI** like any other: same **Projection** over the same stream, same write path. The only difference is where its code ships from."
+> **Domain expert:** "Only a Step with a `result` schema reports, inside its exit grace. If `onOverlap: restart` or a stop abandoned the instance first, the **Outcome event** lands as an **orphaned outcome** for a human to re-trigger."
 
 ## Flagged ambiguities
 

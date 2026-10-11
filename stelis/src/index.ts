@@ -204,7 +204,6 @@ export type { SessionHealth, SessionStatus, ReopenRefusal } from "./runs/termina
 export { RunLogStore } from "./logs/run-log-store.js";
 export type {
   RunLogStoreOptions,
-  RunLogSummary,
   RunLogEntry,
   RunLogQuery,
   RunLogPage,

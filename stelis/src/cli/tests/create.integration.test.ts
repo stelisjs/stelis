@@ -132,14 +132,12 @@ test(
     });
     const summary = await waitForOutput(
       server,
-      /stelis server\s+http:\/\/localhost:(\d+)[\s\S]*?dashboard\s+http:\/\/localhost:(\d+)[\s\S]*?cookbook\s+http:\/\/localhost:(\d+)/,
+      /stelis server\s+http:\/\/localhost:(\d+)[\s\S]*?cookbook\s+http:\/\/localhost:(\d+)/,
     );
-    const [, apiPort, dashboardPort, cookbookPort] = summary;
+    const [, apiPort, cookbookPort] = summary;
 
-    for (const port of [dashboardPort, cookbookPort]) {
-      const page = await get(`http://localhost:${port}/`);
-      expect(await page.text()).toContain(`<div id="root">`);
-    }
+    const page = await get(`http://localhost:${cookbookPort}/`);
+    expect(await page.text()).toContain(`<div id="root">`);
 
     const api = `http://localhost:${apiPort}`;
     const health = await get(`${api}/api/health`);

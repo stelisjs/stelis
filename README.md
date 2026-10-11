@@ -23,7 +23,7 @@ For example: click “Add note” → send a command → the handler records `No
 
 - One Node process hosts the API, event delivery, handlers, and workflows.
 - Postgres stores the event history and run output.
-- The dashboard and your own UIs connect through HTTP and live event streams.
+- Your UIs connect through HTTP and live event streams.
 - Optional bots run external agent sessions and use tools through MCP. Plugins add integrations such as Discord.
 
 ## Try it
@@ -40,8 +40,7 @@ docker compose up -d
 pnpm stelis start
 ```
 
-Open the dashboard at [localhost:1235](http://localhost:1235) or the starter's
-cookbook app at [localhost:1236](http://localhost:1236).
+Open the starter's cookbook app at [localhost:1236](http://localhost:1236).
 
 ## Limitations
 

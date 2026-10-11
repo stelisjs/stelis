@@ -99,26 +99,6 @@ const until = async (done: () => boolean): Promise<void> => {
   }
 };
 
-describe("GET /api/terminals", () => {
-  test("serves the muxed hosts' snapshot", async () => {
-    const response = await fetch(`${base}/api/terminals`);
-    expect(await response.json()).toEqual({
-      terminals: [{ runId: "run-1", runType: "implement", status: "running" }],
-    });
-  });
-
-  test("is an empty list when the server was composed without a terminal host", async () => {
-    const bare = createStelisServer(services);
-    const barePort = await bare.listen(0);
-    try {
-      const response = await fetch(`http://127.0.0.1:${barePort}/api/terminals`);
-      expect(await response.json()).toEqual({ terminals: [] });
-    } finally {
-      await bare.close();
-    }
-  });
-});
-
 describe("GET /api/terminals/stream", () => {
   async function* snapshots(res: Response): AsyncGenerator<unknown> {
     const decoder = new TextDecoder();

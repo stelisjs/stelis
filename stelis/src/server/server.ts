@@ -8,7 +8,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import type { EventLog } from "../event-store/event-log.js";
 import { namesStoredSecret } from "../event-store/secret-ref.js";
-import type { RunLogSummary, RunLogQuery, RunLogPage } from "../logs/run-log-store.js";
+import type { RunLogQuery, RunLogPage } from "../logs/run-log-store.js";
 import type { ReopenRefusal, SessionHealth } from "../runs/terminal.js";
 import {
   CompletionValidationError,
@@ -229,7 +229,6 @@ export interface SessionReopens {
 }
 
 export interface RunLogReads {
-  index(runId?: string): Promise<readonly RunLogSummary[]>;
   entries?(query?: RunLogQuery): Promise<RunLogPage>;
   read(runId: string): Promise<readonly string[]>;
 }
@@ -578,10 +577,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   app.get("/api/events/stream", stream);
 
-  app.get("/api/terminals", (_req, res) => {
-    res.json({ terminals: sessions?.snapshot() ?? [] });
-  });
-
   app.get("/api/terminals/stream", terminalStream);
 
   app.post("/api/runs/:runId/reopen", (req, res) => {
@@ -817,11 +812,6 @@ export function createStelisServer(options: StelisServerOptions): StelisServer {
 
   app.post("/api/runs/:id/success", (req, res) => complete(req, res, "success"));
   app.post("/api/runs/:id/fail", (req, res) => complete(req, res, "fail"));
-
-  app.get("/api/logs", async (req, res) => {
-    const runId = typeof req.query.run === "string" ? req.query.run : undefined;
-    res.json({ logs: (await runLogs?.index(runId)) ?? [] });
-  });
 
   app.get("/api/logs/entries", async (req, res) => {
     const parsed = logEntriesQuery.safeParse(req.query);

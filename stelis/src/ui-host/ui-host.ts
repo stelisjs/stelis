@@ -173,8 +173,7 @@ export interface ResolvedUiEntrypoint {
 /**
  * Turns a `config.ui` entrypoint into a Vite root. Relative and absolute paths
  * are taken against the project; anything else is a package specifier looked up
- * through `node_modules`, which is how a UI that ships inside a package (the
- * dashboard) is found.
+ * through `node_modules`, which is how a UI that ships inside a package is found.
  *
  * An entrypoint that does not resolve is reported rather than thrown: one broken
  * UI entry must not stop `stelis start`.

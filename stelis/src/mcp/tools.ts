@@ -72,7 +72,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and runId from the connection; omit these arguments. Project tools take only their command input. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Command tools return their outcome directly; workflow tools return a workflow ID. Use project status tools or the dashboard to inspect workflow outcomes.",
+        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and runId from the connection; omit these arguments. Project tools take only their command input. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Command tools return their outcome directly; workflow tools return a workflow ID. Use project status tools to inspect workflow outcomes.",
     },
   );
 
@@ -180,7 +180,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_run_tool",
     {
       description:
-        "Call one of the bot's tools from the session identified by runId, validating input against its command schema. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is unsettled; check saved state before retrying a change. Workflow tools return a workflowId; inspect the outcome through project status tools or the dashboard. Invalid input comes back as an error with the issues to correct.",
+        "Call one of the bot's tools from the session identified by runId, validating input against its command schema. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is unsettled; check saved state before retrying a change. Workflow tools return a workflowId; inspect the outcome through project status tools. Invalid input comes back as an error with the issues to correct.",
       inputSchema: runToolInput.extend(sessionIds),
       outputSchema: runToolOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -213,7 +213,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
           command.schema.description ??
           (isCommandDef(tool)
             ? `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; check saved state before retrying a pending change.`
-            : `Start ${tool.name}. Returns a workflowId. Inspect the outcome through project status tools or the dashboard.`),
+            : `Start ${tool.name}. Returns a workflowId. Inspect the outcome through project status tools.`),
         inputSchema: mcpToolInput(tool),
         outputSchema: runToolOutput,
         annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },

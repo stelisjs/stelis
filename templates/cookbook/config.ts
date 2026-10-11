@@ -46,8 +46,5 @@ export default {
     ],
   },
   emitFromUi: false,
-  ui: [
-    { port: 1235, entrypoint: "stelisjs/dashboard" },
-    { port: 1236, entrypoint: "./ui/cookbook" },
-  ],
+  ui: [{ port: 1236, entrypoint: "./ui/cookbook" }],
 } satisfies StelisConfig;

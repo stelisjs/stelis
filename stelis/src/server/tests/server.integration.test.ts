@@ -954,38 +954,6 @@ describe("GET /api/runs/:id/logs", () => {
     const unavailable = await fetch(`${base}/api/logs/entries`);
     expect(await unavailable.json()).toEqual({ entries: [], hasMore: false, available: false });
   });
-
-  describe("the index at GET /api/logs", () => {
-    const listed = async (query = "") => {
-      const res = await fetch(`${loggedBase}/api/logs${query}`);
-      const { logs } = (await res.json()) as { logs: { runId: string; bytes: number }[] };
-      return logs;
-    };
-
-    test("lists which runs have a log, most recently written first", async () => {
-      await runLogs.append("t-1", ["one"]);
-      await runLogs.append("t-2", ["two", "more"]);
-
-      expect(await listed()).toEqual([
-        expect.objectContaining({ runId: "t-2", bytes: 7 }),
-        expect.objectContaining({ runId: "t-1", bytes: 3 }),
-      ]);
-    });
-
-    test("narrows to a run id substring", async () => {
-      await runLogs.append("019fc754-aaaa", ["one"]);
-      await runLogs.append("019fc999-bbbb", ["two"]);
-
-      expect((await listed("?run=fc754")).map((log) => log.runId)).toEqual(["019fc754-aaaa"]);
-      expect(await listed("?run=no-such-run")).toEqual([]);
-    });
-
-    test("is empty when nothing recorded logs at all", async () => {
-      const res = await fetch(`${base}/api/logs`);
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ logs: [] });
-    });
-  });
 });
 
 describe("GET /api/events/stream", () => {

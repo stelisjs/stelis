@@ -76,47 +76,6 @@ describe("read", () => {
   });
 });
 
-describe("index", () => {
-  const ids = (summaries: { runId: string }[]) => summaries.map((s) => s.runId);
-
-  test("lists one row per run, most recently written first", async () => {
-    await store.append("t-1", ["one"]);
-    await store.append("t-2", ["two"]);
-    await store.append("t-1", ["one again"]);
-
-    expect(ids(await store.index())).toEqual(["t-1", "t-2"]);
-  });
-
-  test("sizes a log by the bytes stored, not the characters", async () => {
-    await store.append("t-1", ["ab", "é"]);
-    const [summary] = await store.index();
-    expect(summary).toMatchObject({ runId: "t-1", bytes: 4 });
-    expect(summary!.lastAt).toBeInstanceOf(Date);
-  });
-
-  test("filters by run id substring, case-insensitively", async () => {
-    await store.append("019FC754-abcd", ["one"]);
-    await store.append("019fc999-ffff", ["two"]);
-
-    expect(ids(await store.index("fc754"))).toEqual(["019FC754-abcd"]);
-    expect(ids(await store.index("ABCD"))).toEqual(["019FC754-abcd"]);
-    expect(ids(await store.index("019fc"))).toHaveLength(2);
-    expect(await store.index("nothing-like-it")).toEqual([]);
-  });
-
-  test("treats % and _ in a filter as literal characters, not wildcards", async () => {
-    await store.append("100%-done", ["one"]);
-    await store.append("anything-at-all", ["two"]);
-
-    expect(ids(await store.index("%-"))).toEqual(["100%-done"]);
-    expect(ids(await store.index("_"))).toEqual([]);
-  });
-
-  test("is empty when nothing has been recorded", async () => {
-    expect(await store.index()).toEqual([]);
-  });
-});
-
 describe("timeline entries", () => {
   test("pages both ways without dropping tied timestamps, preserving bigint IDs", async () => {
     await pool.query(`alter sequence "${schema}".run_logs_id_seq restart with 9007199254740992`);

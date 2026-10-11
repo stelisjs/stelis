@@ -66,7 +66,6 @@ for (const project of ["stelis", "plugins"]) {
 const reactProject = ["-p", "stelis/tsconfig.react.json", "--listEmittedFiles"];
 for (const file of tsc([...reactProject, "--emitDeclarationOnly"])) emitted.add(file);
 for (const file of await buildReact()) emitted.add(file);
-tsc(["-p", "stelis/tsconfig.dashboard.json"]);
 const compatibilityCss = join(root, "stelis/dist/react/chat.css");
 writeFileSync(compatibilityCss, "/* Chat styles are bundled inside its shadow root. */\n");
 emitted.add(compatibilityCss);

@@ -10,18 +10,15 @@ export default mergeConfig(
           extends: true,
           test: {
             name: "unit",
-            include: [
-              "{src,dashboard}/**/tests/**/*.test.{ts,tsx}",
-              "../plugins/**/tests/**/*.test.ts",
-            ],
-            exclude: ["{src,dashboard}/**/tests/**/*.integration.test.{ts,tsx}"],
+            include: ["src/**/tests/**/*.test.{ts,tsx}", "../plugins/**/tests/**/*.test.ts"],
+            exclude: ["src/**/tests/**/*.integration.test.{ts,tsx}"],
           },
         },
         {
           extends: true,
           test: {
             name: "integration",
-            include: ["{src,dashboard}/**/tests/**/*.integration.test.{ts,tsx}"],
+            include: ["src/**/tests/**/*.integration.test.{ts,tsx}"],
             testTimeout: 45_000,
             hookTimeout: 45_000,
           },

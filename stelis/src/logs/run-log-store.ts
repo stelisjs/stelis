@@ -5,12 +5,6 @@ export interface RunLogStoreOptions {
   schema?: string;
 }
 
-export interface RunLogSummary {
-  runId: string;
-  bytes: number;
-  lastAt: Date;
-}
-
 export interface RunLogEntry {
   id: string;
   runId: string;
@@ -30,8 +24,6 @@ export interface RunLogPage {
 }
 
 const ENTRY_LIMIT = 200;
-
-const INDEX_LIMIT = 200;
 
 /**
  * Reads and writes the recorded output of runs. Rows are ordered by the
@@ -77,41 +69,6 @@ export class RunLogStore {
       `insert into ${this.#table} (run_id, chunk) values ${values.join(", ")}`,
       params,
     );
-  }
-
-  /**
-   * Which runs have a recorded log, most recently written first. Ordered by the
-   * last row's id rather than its timestamp: id order is write order, and two
-   * flushes in the same millisecond would otherwise come back in either order.
-   *
-   * `runId` narrows by substring, case-insensitively: the whole id is a uuid
-   * nobody types out, and the tail of one is what a reader has.
-   */
-  async index(runId?: string): Promise<RunLogSummary[]> {
-    const params: unknown[] = [];
-    let filter = "";
-    if (runId !== undefined && runId !== "") {
-      params.push(`%${escapeLike(runId)}%`);
-      filter = `where run_id ilike $${params.length}`;
-    }
-
-    const result = await this.#pool.query<{ run_id: string; bytes: string; last_at: Date }>(
-      `select
-         run_id,
-         sum(octet_length(chunk)) as bytes,
-         max(created_at) as last_at
-       from ${this.#table}
-       ${filter}
-       group by run_id
-       order by max(id) desc
-       limit ${INDEX_LIMIT}`,
-      params,
-    );
-    return result.rows.map((row) => ({
-      runId: row.run_id,
-      bytes: Number(row.bytes),
-      lastAt: row.last_at,
-    }));
   }
 
   async entries(query: RunLogQuery = {}): Promise<RunLogPage> {
@@ -163,8 +120,4 @@ export class RunLogStore {
 
 function stripNulBytes(chunk: string): string {
   return chunk.includes("\0") ? chunk.replaceAll("\0", "") : chunk;
-}
-
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }

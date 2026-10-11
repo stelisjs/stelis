@@ -40,15 +40,12 @@
       "types": "./stelis/dist/testing/index.d.ts",
       "import": "./stelis/dist/testing/index.js"
     },
-    "./dashboard": "./stelis/dashboard/index.html",
     "./react/chat.css": "./stelis/dist/react/chat.css"
   },
   "sideEffects": [
     "**/*.css"
   ],
   "files": [
-    "stelis/dashboard/index.html",
-    "stelis/dashboard/src",
     "stelis/dist",
     "stelis/examples",
     "stelis/LICENSE",
@@ -77,8 +74,6 @@
     "@iconify/react": "^6.0.2",
     "@modelcontextprotocol/node": "2.0.0",
     "@modelcontextprotocol/server": "2.0.0",
-    "@tanstack/react-table": "^8.21.3",
-    "@tanstack/react-virtual": "^3.14.11",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "class-variance-authority": "^0.7.1",

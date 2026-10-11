@@ -21,7 +21,7 @@ describe("resolveUiEntrypoint", () => {
   });
 
   test("names a package subdirectory after the subdirectory, not the package", () => {
-    expect(resolveUiEntrypoint("stelisjs/dashboard", projectDir).appName).toBe("dashboard");
+    expect(resolveUiEntrypoint("demo-ui/admin", projectDir).appName).toBe("admin");
   });
 
   test("reports a path that is not there without throwing", () => {
