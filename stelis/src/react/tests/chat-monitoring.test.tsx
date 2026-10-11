@@ -143,6 +143,68 @@ test("lists what happened newest first, with runs summarised and lifecycle event
   expect(chatRoot().querySelector(".stelis-chat-toolbar [role=status]")?.textContent).toBe("idle");
 });
 
+test("logs stay out until their filter is ticked, then show one growing entry per run", async () => {
+  const chunk = (id: number, runId: string, text: string, at: number) => ({
+    id: String(id),
+    runId,
+    chunk: text,
+    recordedAt: new Date(at).toISOString(),
+  });
+  const fetch = server();
+  fetch.mockImplementation(async (url: string) => {
+    if (!url.includes("/api/logs/entries")) return Response.json({ plugins: [] });
+    const entries = url.endsWith("after=9")
+      ? [chunk(10, "step-1", "\x1b[32mdone\x1b[0m", 4600)]
+      : url.includes("after=")
+        ? []
+        : [
+            chunk(9, "session-1", "hello", 4500),
+            chunk(8, "step-1", "wrote a line\r\n", 2500),
+            chunk(7, "step-1", "\x1b[2K\r", 2400),
+          ];
+    return Response.json({ entries, hasMore: false, available: true });
+  });
+  await openMonitoring();
+  await deliver(...history);
+  await act(async () => MockEventSource.last.caughtUp());
+  await settle();
+  const titles = () => rows().map((row) => rowText(row).title);
+  const logRequests = () =>
+    fetch.mock.calls.filter(([url]) => String(url).includes("/api/logs")).length;
+
+  expect(filterCheckbox("Logs")?.checked).toBe(false);
+  expect(counts()).toEqual(["1", "0", "2"]);
+  expect(titles()).toEqual(["notes", "noteOnTick", "notes.Tick"]);
+  expect(logRequests()).toBe(0);
+
+  await click(filterCheckbox("Logs"));
+  await vi.waitFor(() =>
+    expect(titles()).toEqual(["hello", "notes", "wrote a line", "noteOnTick", "notes.Tick"]),
+  );
+  expect(counts()).toEqual(["1", "0", "2", "2"]);
+  expect(rows()[2]?.classList.contains("log")).toBe(true);
+  expect(rowText(rows()[2]!).subtitle).toBe("noteOnTick");
+
+  await vi.waitFor(
+    () => expect(titles()).toEqual(["hello", "notes", "done", "noteOnTick", "notes.Tick"]),
+    { timeout: 3000 },
+  );
+  expect(counts()).toEqual(["1", "0", "2", "2"]);
+
+  await click(rows()[2]!.querySelector(".stelis-chat-activity-summary"));
+  const details = chatRoot().querySelector(".stelis-chat-activity-details");
+  expect(details?.querySelector("pre")?.textContent).toBe("wrote a line\ndone");
+  expect([...details!.querySelectorAll("dt")].map((node) => node.textContent)).toEqual([
+    "Started",
+    "Last output",
+    "Run",
+  ]);
+
+  await click(filterCheckbox("Logs"));
+  expect(titles()).toEqual(["notes", "noteOnTick", "notes.Tick"]);
+  expect(counts()).toEqual(["1", "0", "2"]);
+});
+
 test("rows show how long ago they happened, with the full date and time on hover", async () => {
   server();
   await openMonitoring();

@@ -1,4 +1,9 @@
-import { CircleAlertIcon, CircleCheckBigIcon, SquareChevronRightIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  CircleCheckBigIcon,
+  ScrollTextIcon,
+  SquareChevronRightIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { requestJson, reason } from "../client/http.js";
 import { StelisClient } from "./client.js";
@@ -9,11 +14,17 @@ import {
   activitySource,
   activityTitle,
   createMonitoring,
+  feedTime,
+  mergeFeed,
   type ActivityFilter,
   type ActivityItem,
   type ActivityKind,
+  type FeedItem,
+  type FeedKind,
+  type LogItem,
   type MonitoringSnapshot,
 } from "./chat-monitoring-data.js";
+import { useRunLogs } from "./chat-monitoring-logs.js";
 import { ChatResizeHandle } from "./chat-resize-handle.js";
 import { TerminalIcon, useRuns } from "./chat-session.js";
 import { ChatTerminalModal } from "./chat-terminal-modal.js";
@@ -28,6 +39,8 @@ export const monitoringLabels = {
   activityEvents: "Events",
   activityCommands: "Commands",
   activityRuns: "Runs",
+  activityLogs: "Logs",
+  logsFailed: "Could not load logs: {reason}",
   noActivity: "Nothing has happened yet.",
   noMatchingActivity: "Nothing matches these filters.",
   showEarlier: "Show earlier activity",
@@ -41,12 +54,14 @@ export const monitoringLabels = {
   hideDetails: "Hide details",
   startedAt: "Started",
   finishedAt: "Finished",
+  lastOutputAt: "Last output",
   recordedAt: "Recorded",
   activitySource: "Source",
   activityRun: "Run",
   activityStory: "Story",
   activityInput: "Input",
   activityOutcome: "Outcome",
+  activityOutput: "Output",
   activityPayload: "Payload",
   eventsInRun: "Events in this run",
   sourceWorkflow: "Workflow",
@@ -98,13 +113,26 @@ export function ChatMonitoring({ labels, onClose }: { labels: ChatLabels; onClos
     snapshot: { items, counts, running },
     catchingUp,
   } = useMonitoring();
-  const [filter, setFilter] = useState<ActivityFilter>({ event: true, command: true, run: true });
-  const filters: [ActivityKind, string][] = [
-    ["event", labels.activityEvents],
-    ["command", labels.activityCommands],
-    ["run", labels.activityRuns],
+  const [filter, setFilter] = useState<ActivityFilter>({
+    event: true,
+    command: true,
+    run: true,
+    log: false,
+  });
+  const logs = useRunLogs(filter.log);
+  const filters: [FeedKind, string, number | undefined][] = [
+    ["event", labels.activityEvents, counts.event],
+    ["command", labels.activityCommands, counts.command],
+    ["run", labels.activityRuns, counts.run],
+    ["log", labels.activityLogs, filter.log ? logs.items.length : undefined],
   ];
-  const filtered = items.filter((item) => filter[item.kind]);
+  const filtered = mergeFeed(
+    items.filter((item) => filter[item.kind]),
+    logs.items,
+  );
+  const runs = new Map(
+    items.flatMap((item) => (item.run ? [[item.run.runId, item] as const] : [])),
+  );
   return (
     <div className="stelis-chat-screen stelis-chat-monitoring">
       <aside className="stelis-chat-sidebar" aria-label={labels.filterActivity}>
@@ -113,7 +141,7 @@ export function ChatMonitoring({ labels, onClose }: { labels: ChatLabels; onClos
           <strong>{labels.filterActivity}</strong>
         </header>
         <div className="stelis-chat-bots" role="group" aria-label={labels.filterActivity}>
-          {filters.map(([key, label]) => (
+          {filters.map(([key, label, count]) => (
             <Label
               key={key}
               className={`stelis-chat-bot-row stelis-chat-settings-section stelis-chat-monitoring-filter ${key}`}
@@ -125,7 +153,9 @@ export function ChatMonitoring({ labels, onClose }: { labels: ChatLabels; onClos
                 }
               />
               <span className="stelis-chat-monitoring-filter-label">{label}</span>
-              <span className="stelis-chat-monitoring-count">{counts[key]}</span>
+              {count !== undefined ? (
+                <span className="stelis-chat-monitoring-count">{count}</span>
+              ) : null}
             </Label>
           ))}
         </div>
@@ -150,8 +180,10 @@ export function ChatMonitoring({ labels, onClose }: { labels: ChatLabels; onClos
         </header>
         <ActivityFeed
           items={filtered}
-          unfiltered={items.length}
+          unfiltered={items.length + logs.items.length}
           catchingUp={catchingUp}
+          runs={runs}
+          logs={logs}
           labels={labels}
         />
       </div>
@@ -163,11 +195,15 @@ function ActivityFeed({
   items,
   unfiltered,
   catchingUp,
+  runs,
+  logs,
   labels,
 }: {
-  items: readonly ActivityItem[];
+  items: readonly FeedItem[];
   unfiltered: number;
   catchingUp: boolean;
+  runs: ReadonlyMap<string, ActivityItem>;
+  logs: ReturnType<typeof useRunLogs>;
   labels: ChatLabels;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -175,7 +211,7 @@ function ActivityFeed({
   const [limit, setLimit] = useState(ROWS_PER_PAGE);
   const [expanded, setExpanded] = useState<string>();
   const now = useNow();
-  const end = newest === undefined ? items.length : firstAtOrAfter(items, newest) + 1;
+  const end = newest === undefined ? items.length : countUntil(items, newest);
   const start = Math.max(0, end - limit);
   const shown = items.slice(start, end).reverse();
   const pending = items.length - end;
@@ -199,7 +235,7 @@ function ActivityFeed({
   const rows: ReactNode[] = [];
   let day: string | undefined;
   for (const item of shown) {
-    const at = item.entry.timestamp;
+    const at = feedTime(item);
     const itemDay = at.toDateString();
     if (itemDay !== day) {
       day = itemDay;
@@ -210,14 +246,26 @@ function ActivityFeed({
       );
     }
     rows.push(
-      <ActivityRow
-        key={item.id}
-        item={item}
-        now={now}
-        open={expanded === item.id}
-        onToggle={toggle}
-        labels={labels}
-      />,
+      item.kind === "log" ? (
+        <LogRow
+          key={item.id}
+          item={item}
+          run={runs.get(item.runId)}
+          now={now}
+          open={expanded === item.id}
+          onToggle={toggle}
+          labels={labels}
+        />
+      ) : (
+        <ActivityRow
+          key={item.id}
+          item={item}
+          now={now}
+          open={expanded === item.id}
+          onToggle={toggle}
+          labels={labels}
+        />
+      ),
     );
   }
 
@@ -227,7 +275,7 @@ function ActivityFeed({
       className="stelis-chat-activity"
       onScroll={(event) => {
         if (event.currentTarget.scrollTop < 16) setNewest(undefined);
-        else if (newest === undefined && shown.length > 0) setNewest(shown[0]!.entry.position);
+        else if (newest === undefined && shown.length > 0) setNewest(feedTime(shown[0]!).getTime());
       }}
     >
       {pending > 0 ? (
@@ -236,6 +284,11 @@ function ActivityFeed({
             {labels.newActivity.replace("{count}", String(pending))} · {labels.jumpToLatest}
           </Button>
         </div>
+      ) : null}
+      {logs.error !== undefined ? (
+        <p className="stelis-chat-config-error" role="alert">
+          {labels.logsFailed.replace("{reason}", logs.error)}
+        </p>
       ) : null}
       {items.length === 0 ? (
         <p className="stelis-chat-empty" role="status">
@@ -249,12 +302,15 @@ function ActivityFeed({
       <ol className="stelis-chat-activity-list" aria-label={labels.monitoring}>
         {rows}
       </ol>
-      {start > 0 ? (
+      {start > 0 || logs.hasMore ? (
         <Button
           variant="ghost"
           type="button"
           className="stelis-chat-activity-earlier"
-          onClick={() => setLimit((current) => current + ROWS_PER_PAGE)}
+          onClick={() => {
+            setLimit((current) => current + ROWS_PER_PAGE);
+            logs.loadOlder();
+          }}
         >
           {labels.showEarlier}
         </Button>
@@ -333,6 +389,81 @@ function ActivityRow({
           {item.session?.command !== undefined ? <code>{item.session.command}</code> : null}
         </button>
         {open ? <ActivityDetails id={detailsId} item={item} labels={labels} /> : null}
+      </div>
+    </li>
+  );
+}
+
+function LogRow({
+  item,
+  run,
+  now,
+  open,
+  onToggle,
+  labels,
+}: {
+  item: LogItem;
+  run: ActivityItem | undefined;
+  now: number;
+  open: boolean;
+  onToggle(id: string): void;
+  labels: ChatLabels;
+}) {
+  const detailsId = `stelis-activity-${item.id}`;
+  const runName = run === undefined ? item.runId : activityTitle(run);
+  const output = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (output.current) output.current.scrollTop = output.current.scrollHeight;
+  }, [open, item.text]);
+  return (
+    <li className="stelis-chat-activity-item log">
+      <span className="stelis-chat-activity-glyph" aria-hidden="true">
+        <ScrollTextIcon strokeWidth={1.7} />
+      </span>
+      <div className="stelis-chat-activity-card">
+        <button
+          type="button"
+          className="stelis-chat-activity-summary"
+          aria-expanded={open}
+          aria-controls={open ? detailsId : undefined}
+          title={open ? labels.hideDetails : labels.showDetails}
+          onClick={() => onToggle(item.id)}
+        >
+          <span className="stelis-chat-activity-title">
+            <strong>{item.text.slice(item.text.lastIndexOf("\n") + 1)}</strong>
+            <small>{runName}</small>
+          </span>
+          <span className="stelis-chat-activity-meta">
+            <time dateTime={item.at.toISOString()} title={dateTimeFormat.format(item.at)}>
+              {timeAgo(item.at, now, labels)}
+            </time>
+          </span>
+        </button>
+        {open ? (
+          <div id={detailsId} className="stelis-chat-activity-details">
+            <dl className="stelis-chat-activity-facts">
+              <dt>{labels.startedAt}</dt>
+              <dd>
+                <time dateTime={item.at.toISOString()}>{dateTimeFormat.format(item.at)}</time>
+              </dd>
+              <dt>{labels.lastOutputAt}</dt>
+              <dd>
+                <time dateTime={item.lastAt.toISOString()}>
+                  {dateTimeFormat.format(item.lastAt)}
+                </time>
+              </dd>
+              <dt>{labels.activityRun}</dt>
+              <dd>
+                <code>{item.runId}</code>
+              </dd>
+            </dl>
+            <Section title={labels.activityOutput}>
+              <pre ref={output} className="stelis-chat-activity-json">
+                {item.text}
+              </pre>
+            </Section>
+          </div>
+        ) : null}
       </div>
     </li>
   );
@@ -501,12 +632,12 @@ function RunDetails({
   );
 }
 
-function firstAtOrAfter(items: readonly ActivityItem[], position: number): number {
+function countUntil(items: readonly FeedItem[], time: number): number {
   let low = 0;
   let high = items.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (items[middle]!.entry.position < position) low = middle + 1;
+    if (feedTime(items[middle]!).getTime() <= time) low = middle + 1;
     else high = middle;
   }
   return low;

@@ -27,7 +27,20 @@ export interface ActivityItem {
   eventCount?: number;
 }
 
-export type ActivityFilter = Readonly<Record<ActivityKind, boolean>>;
+export interface LogItem {
+  id: string;
+  kind: "log";
+  runId: string;
+  text: string;
+  at: Date;
+  lastAt: Date;
+}
+
+export type FeedItem = ActivityItem | LogItem;
+
+export type FeedKind = FeedItem["kind"];
+
+export type ActivityFilter = Readonly<Record<FeedKind, boolean>>;
 
 export interface MonitoringSnapshot {
   items: readonly ActivityItem[];
@@ -114,6 +127,27 @@ function advanceRun(owner: ActivityItem, event: Envelope, eventCount: number): A
     finishedAt: run !== owner.run && isTerminal(run.status) ? event.timestamp : owner.finishedAt,
     eventCount,
   };
+}
+
+export function feedTime(item: FeedItem): Date {
+  return item.kind === "log" ? item.at : item.entry.timestamp;
+}
+
+export function mergeFeed(
+  activity: readonly ActivityItem[],
+  logs: readonly LogItem[],
+): readonly FeedItem[] {
+  if (logs.length === 0) return activity;
+  const merged: FeedItem[] = [];
+  let a = 0;
+  let l = 0;
+  while (a < activity.length || l < logs.length) {
+    const takeLog =
+      a === activity.length ||
+      (l < logs.length && logs[l]!.at.getTime() < activity[a]!.entry.timestamp.getTime());
+    merged.push(takeLog ? logs[l++]! : activity[a++]!);
+  }
+  return merged;
 }
 
 export function activityTitle(item: ActivityItem): string {

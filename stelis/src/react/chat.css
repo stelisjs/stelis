@@ -1370,6 +1370,10 @@
 .stelis-chat-activity-item.run {
   --stelis-chat-kind: var(--stelis-chat-run);
 }
+.stelis-chat-monitoring-filter.log,
+.stelis-chat-activity-item.log {
+  --stelis-chat-kind: var(--stelis-chat-log);
+}
 .stelis-chat-monitoring-count {
   flex: none;
   min-width: 24px;
