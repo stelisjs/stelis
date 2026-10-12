@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { RunStarted } from "../stelisEvents.js";
-import { BOT_SESSION_RUN_TYPE } from "../stelisRuns.js";
+import { RunStarted } from "../core/system/stelis-events.js";
+import { BOT_SESSION_RUN_TYPE } from "../core/system/stelis-runs.js";
 import { useStelisClient } from "./provider.js";
 import { sessionFromRun, type ChatSession } from "./run-session.js";
 

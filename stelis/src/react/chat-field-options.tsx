@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { ChevronDownIcon } from "lucide-react";
-import type { FieldOption, FieldOptionsSource } from "../config/plugin-options.js";
-import { requestJson, reason } from "../client/http.js";
+import type { FieldOption, FieldOptionsSource } from "../core/plugins/plugin-options.js";
+import { requestJson } from "../client/http.js";
+import { reason } from "../shared/reason.js";
 import { useStelisClient } from "./provider.js";
 import type { StelisClient } from "./client.js";
 import { useChatPortal } from "./chat-portal.js";

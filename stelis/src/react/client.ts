@@ -1,9 +1,10 @@
 import { requestJson, reviveEnvelope, reviveOutcome, trimTrailingSlash } from "../client/http.js";
-import type { Envelope, EventKind } from "../event-store/event.js";
-import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
-import { SSE_CAUGHT_UP } from "../client/sse.js";
+import type { Envelope, EventKind } from "../core/events/event.js";
+import type { CommandOutcome, PendingCommand } from "../core/events/command.js";
+import { SSE_CAUGHT_UP } from "../shared/sse.js";
 
-export { reason, StelisError } from "../client/http.js";
+export { StelisError } from "../client/http.js";
+export { reason } from "../shared/reason.js";
 
 export interface StelisSnapshot {
   events: readonly Envelope[];

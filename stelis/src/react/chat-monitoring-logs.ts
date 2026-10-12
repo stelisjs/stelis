@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { reason, requestJson } from "../client/http.js";
-import type { RunLogPage } from "../logs/run-log-store.js";
-import { plainText } from "../logs/plain-text.js";
+import { requestJson } from "../client/http.js";
+import { reason } from "../shared/reason.js";
+import type { RunLogPage } from "../core/runs/ports.js";
+import { plainText } from "../shared/plain-text.js";
 import type { LogItem } from "./chat-monitoring-data.js";
 import { useStelisClient } from "./provider.js";
 

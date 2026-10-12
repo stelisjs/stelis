@@ -1,10 +1,11 @@
 import { Button } from "./ui/button.js";
 import { useState, type ReactNode } from "react";
-import { requestJson, reason } from "../client/http.js";
+import { requestJson } from "../client/http.js";
+import { reason } from "../shared/reason.js";
 import { useStelisClient } from "./provider.js";
-import type { SavedTrigger } from "../stelisEvents.js";
-import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
-import { defaultBotAvatar } from "../bots/bot-avatars.js";
+import type { SavedTrigger } from "../core/system/stelis-events.js";
+import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
+import { defaultBotAvatar } from "../core/bots/bot-avatars.js";
 import type { ChatLabels } from "./chat.js";
 import type { ChatRegistry, TriggerList } from "./dynamic-chat-bots.js";
 import {

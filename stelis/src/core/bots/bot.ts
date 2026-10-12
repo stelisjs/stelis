@@ -1,0 +1,238 @@
+import { z } from "zod";
+import type { Attachment, BotAttachment } from "./attachment.js";
+import { isCommandDef, type CommandDef } from "../events/command.js";
+import { workflowTriggers, type WorkflowDef } from "../runs/workflow.js";
+
+export interface ChatMessage {
+  messageId: string;
+  chatId: string;
+  from: "user" | "bot";
+  content: string;
+  notice?: "session-finished";
+  runId?: string;
+  at: string;
+  attachments?: Attachment[];
+}
+
+export type BotChatMessage = Omit<ChatMessage, "attachments"> & { attachments?: BotAttachment[] };
+
+export interface BotSessionContext {
+  chatId: string;
+  runId: string;
+  botName: string;
+  stelisUrl: string;
+  message: BotChatMessage;
+  sessions: readonly string[];
+  history(): Promise<BotChatMessage[]>;
+  getPendingMessages(): BotChatMessage[];
+  getMessages(options: { withinMs: number }): BotChatMessage[];
+}
+
+export interface BotSession extends BotSessionContext {
+  prompt: string;
+}
+
+type MaybePromise<T> = T | PromiseLike<T>;
+
+export type ResolvedBotState<State> = {
+  [Key in keyof State]: Awaited<State[Key] extends () => infer Value ? Value : State[Key]>;
+};
+
+export type BotCli<State = Record<string, unknown>> =
+  string | ((session: BotSession, state: State) => string);
+
+export type BotTool = CommandDef | WorkflowDef;
+
+export interface BotSpec<State extends Record<string, unknown> = Record<string, unknown>> {
+  id: string;
+  name: string;
+  state?: (session: BotSessionContext) => MaybePromise<State>;
+  newSessionPrompt?: string | ((state: ResolvedBotState<State>) => string);
+  reopenedSessionPrompt?: string | ((state: ResolvedBotState<State>) => string);
+  cwd?: string;
+  newSession: BotCli<ResolvedBotState<State>>;
+  reopenSession?: {
+    withinMs: number;
+    command: BotCli<ResolvedBotState<State>>;
+  };
+  reopenTerminal?: BotCli<ResolvedBotState<State>>;
+  mcpTools?: readonly BotTool[];
+}
+
+export interface BotDef<State extends Record<string, unknown> = any> extends Readonly<
+  BotSpec<State>
+> {
+  readonly mcpTools: readonly BotTool[];
+}
+
+export function defineBot<State extends Record<string, unknown> = Record<string, never>>(
+  spec: BotSpec<State>,
+): BotDef<State> {
+  if (typeof spec.id !== "string" || spec.id.trim().length === 0)
+    throw new TypeError("A bot needs a non-empty ID.");
+  validateBotSpec(spec);
+  return {
+    id: spec.id,
+    name: spec.name,
+    state: spec.state,
+    newSessionPrompt: spec.newSessionPrompt,
+    reopenedSessionPrompt: spec.reopenedSessionPrompt,
+    cwd: spec.cwd,
+    newSession: spec.newSession,
+    reopenSession: spec.reopenSession,
+    reopenTerminal: spec.reopenTerminal,
+    mcpTools: spec.mcpTools ?? [],
+  };
+}
+
+export function validateBotSpec<State extends Record<string, unknown>>(
+  spec: Omit<BotSpec<State>, "id">,
+): void {
+  if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
+    throw new TypeError("A bot needs a non-empty name.");
+  }
+  for (const key of [
+    "newSession",
+    "newSessionPrompt",
+    "reopenedSessionPrompt",
+    "reopenTerminal",
+  ] as const) {
+    if (key !== "newSession" && spec[key] === undefined) continue;
+    if (typeof spec[key] !== "string" && typeof spec[key] !== "function") {
+      throw new TypeError(`Bot "${spec.name}" needs a \`${key}\`: a string or a function.`);
+    }
+  }
+  if (spec.reopenSession !== undefined) validateReopenSession(spec.name, spec.reopenSession);
+  if (spec.state !== undefined && typeof spec.state !== "function") {
+    throw new TypeError(`Bot "${spec.name}" state must be a function.`);
+  }
+}
+
+function validateReopenSession(name: string, reopen: { withinMs: number; command: unknown }): void {
+  if (
+    reopen === null ||
+    typeof reopen !== "object" ||
+    !Number.isFinite(reopen.withinMs) ||
+    reopen.withinMs < 0
+  ) {
+    throw new TypeError(
+      `Bot "${name}" reopenSession.withinMs must be a finite, non-negative number.`,
+    );
+  }
+  if (typeof reopen.command !== "string" && typeof reopen.command !== "function") {
+    throw new TypeError(`Bot "${name}" needs a \`reopenSession.command\`: a string or a function.`);
+  }
+}
+
+export async function resolveBotState<State extends Record<string, unknown>>(
+  bot: BotDef<State>,
+  session: BotSessionContext,
+): Promise<ResolvedBotState<State>> {
+  const state = (await bot.state?.(session)) ?? {};
+  const entries = await Promise.all(
+    Object.entries(state).map(async ([key, value]) => [
+      key,
+      await (typeof value === "function" ? value() : value),
+    ]),
+  );
+  return Object.fromEntries(entries) as ResolvedBotState<State>;
+}
+
+export function botMessages<T extends ChatMessage>(messages: readonly T[]): T[] {
+  return Object.defineProperty([...messages], "toString", {
+    value(this: ChatMessage[]) {
+      return JSON.stringify(
+        this.map(({ messageId, from, content, attachments }) => ({
+          messageId,
+          from,
+          content,
+          attachments,
+        })),
+      );
+    },
+  });
+}
+
+export function recentBotMessages(
+  history: readonly ChatMessage[],
+  messages: readonly ChatMessage[],
+  withinMs: number,
+  sessionStartMs: number,
+): ChatMessage[] {
+  if (!Number.isFinite(withinMs) || withinMs < 0) {
+    throw new TypeError("Chat history withinMs must be a finite, non-negative number.");
+  }
+  const first = history.findIndex((message) => message.messageId === messages[0]?.messageId);
+  const earlier = (first < 0 ? history : history.slice(0, first)).filter((message) => {
+    const at = Date.parse(message.at);
+    return at >= sessionStartMs - withinMs && at <= sessionStartMs;
+  });
+  return [...earlier, ...messages];
+}
+
+export const BOT_ORIGIN_PREFIX = "bot:";
+
+export function botOrigin(name: string): string {
+  return `${BOT_ORIGIN_PREFIX}${name}`;
+}
+
+export function isBotDef(value: unknown): value is BotDef {
+  const def = value as BotDef | undefined;
+  return (
+    typeof def?.id === "string" &&
+    def.id.trim().length > 0 &&
+    typeof def.name === "string" &&
+    (typeof def.newSession === "string" || typeof def.newSession === "function") &&
+    Array.isArray(def.mcpTools)
+  );
+}
+
+export function isToolWorkflow(def: WorkflowDef): boolean {
+  const triggers = workflowTriggers(def);
+  return triggers.length === 1 && isCommandDef(triggers[0]);
+}
+
+export function toolCommand(tool: BotTool): CommandDef {
+  if (isCommandDef(tool)) return tool;
+  const triggers = workflowTriggers(tool);
+  if (triggers.length !== 1 || !isCommandDef(triggers[0]))
+    throw new TypeError(`Workflow tool "${tool.name}" needs exactly one command trigger.`);
+  return triggers[0];
+}
+
+/** Appends chat instructions. MCP supplies session context, descriptions and schemas. */
+export function renderBotPrompt<State extends Record<string, unknown>>(
+  bot: BotDef<State>,
+  _chatId: string,
+  _runId: string,
+  state: ResolvedBotState<State>,
+  reopen = false,
+): string {
+  const parts: string[] = [];
+  const source = reopen
+    ? (bot.reopenedSessionPrompt ?? bot.newSessionPrompt)
+    : bot.newSessionPrompt;
+  const prompt = typeof source === "function" ? source(state) : source;
+  if (prompt !== undefined && prompt.trim() !== "") parts.push(prompt.trim());
+
+  parts.push(
+    [
+      `You are the bot "${bot.name}" in Stelis.`,
+      "Send all user-facing replies with `stelis_say`.",
+      "Use `stelis_chat_history` when you need more context.",
+      "Attachments include a local `path` to read with your own file tools and a `url` that serves the file; use the `url` wherever the file needs a link.",
+    ].join("\n"),
+  );
+
+  return parts.join("\n\n");
+}
+
+export function parseToolInput(
+  tool: BotTool,
+  input: unknown,
+): { success: true; data: unknown } | { success: false; issues: z.core.$ZodIssue[] } {
+  const parsed = toolCommand(tool).schema.safeParse(input);
+  return parsed.success
+    ? { success: true, data: parsed.data }
+    : { success: false, issues: parsed.error.issues };
+}

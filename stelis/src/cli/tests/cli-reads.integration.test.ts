@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { Pool } from "pg";
-import type { Envelope } from "../../event-store/event.js";
-import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
+import type { Envelope } from "../../core/events/event.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import {
   killSpawned,
   runCli,

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { DEFAULT_PORT } from "../../config/config.js";
+import { DEFAULT_PORT } from "../../core/config/config.js";
 import { resolveBaseUrl } from "../shared.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");

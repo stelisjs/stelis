@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
-import { RunLogStore } from "../../logs/run-log-store.js";
-import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
+import { RunLogStore } from "../../adapters/postgres/run-log-store.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import {
   killSpawned,
   runCli,

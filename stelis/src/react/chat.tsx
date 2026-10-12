@@ -25,7 +25,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.js";
-import type { Attachment } from "../bots/attachment.js";
+import type { Attachment } from "../core/bots/attachment.js";
 import { ChatAttachment } from "./chat-attachment.js";
 import { ChatShadow } from "./chat-shadow.js";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog.js";
@@ -51,8 +51,8 @@ import {
   type PluginList,
   type PluginSettingsLabels,
 } from "./chat-plugin-settings.js";
-import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
-import { reason } from "../client/http.js";
+import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
+import { reason } from "../shared/reason.js";
 
 export interface ChatEntry {
   id: string;

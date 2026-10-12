@@ -66,22 +66,61 @@ export default [
       ],
     },
   },
-  {
-    files: ["stelis/src/react/**/*.{ts,tsx}"],
-    ignores: ["stelis/src/react/tests/**"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "react",
-              importNames: ["useMemo", "useCallback", "memo"],
-              message: "React Compiler memoizes this code; write the plain version.",
-            },
-          ],
-        },
-      ],
-    },
-  },
+  ...layer("core", {
+    patterns: [
+      outside("adapters", "main", "client", "cli", "react", "testing"),
+      { regex: "^(?!\\.|zod(/|$)|uuidv7$)", message: "core/ imports only zod and uuidv7." },
+    ],
+  }),
+  ...layer("shared", {
+    patterns: [
+      outside("core", "adapters", "main", "client", "cli", "react", "testing"),
+      { regex: "^(?!\\.)", message: "shared/ imports no packages." },
+    ],
+  }),
+  ...["fs", "http", "mcp", "postgres", "pty"]
+    .map((adapter) =>
+      layer(`adapters/${adapter}`, {
+        patterns: [
+          outside("main", "client", "cli", "react", "testing"),
+          {
+            regex: `^(\\.\\./)+(${["fs", "http", "mcp", "postgres", "pty"]
+              .filter((other) => other !== adapter)
+              .join("|")})/`,
+            message: "An adapter never imports another adapter; main/ wires them together.",
+          },
+        ],
+      }),
+    )
+    .flat(),
+  ...layer("client", { patterns: [outside("adapters", "main", "cli", "react", "testing")] }),
+  ...layer("cli", { patterns: [outside("adapters", "react", "testing")] }),
+  ...layer("react", {
+    paths: [
+      {
+        name: "react",
+        importNames: ["useMemo", "useCallback", "memo"],
+        message: "React Compiler memoizes this code; write the plain version.",
+      },
+    ],
+    patterns: [outside("adapters", "main", "cli", "testing")],
+    files: "**/*.{ts,tsx}",
+  }),
 ];
+
+function layer(dir, { files = "**/*.ts", ...restrictions }) {
+  return [
+    {
+      files: [`stelis/src/${dir}/${files}`],
+      ignores: ["stelis/src/**/tests/**"],
+      rules: { "no-restricted-imports": ["error", restrictions] },
+    },
+  ];
+}
+
+function outside(...dirs) {
+  return {
+    regex: `^(\\.\\./)+(${dirs.join("|")})/`,
+    message: `This layer does not import ${dirs.map((dir) => `${dir}/`).join(", ")}.`,
+  };
+}

@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
-import type { ChatMessage } from "../bots/bot.js";
-import type { ChatSummary } from "../bots/chat-service.js";
+import type { ChatMessage } from "../core/bots/bot.js";
+import type { ChatSummary } from "../core/bots/chat-service.js";
 import { formatRows } from "./run-format.js";
 import { CliError, request, resolveBaseUrl } from "./shared.js";
 

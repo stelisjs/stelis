@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { requestJson } from "../client/http.js";
 import { useStelisClient } from "./provider.js";
 import type { ChatLabels } from "./chat.js";
-import type { DynamicBotPreview } from "../bots/dynamic-bot-preview.js";
+import type { DynamicBotPreview } from "../core/bots/dynamic-bot-preview.js";
 
 export function useBotCommandPreview(input: Record<string, unknown> | null, labels: ChatLabels) {
   const client = useStelisClient();

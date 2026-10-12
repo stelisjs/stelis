@@ -13,10 +13,10 @@ import {
   withAdmin,
   type StartedCli,
 } from "../../../test/helpers/cli.js";
-import type { Envelope } from "../../event-store/event.js";
-import { WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
-import type { RunState } from "../../runs/run-board.js";
-import type { WorkflowInstance } from "../../runs/workflow-router.js";
+import type { Envelope } from "../../core/events/event.js";
+import { WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
+import type { RunState } from "../../core/runs/run-board.js";
+import type { WorkflowInstance } from "../../core/runs/workflow-router.js";
 
 const { name: testDb, url: testUrl } = testDatabase("workflow_cli_test");
 

@@ -1,0 +1,39 @@
+import { createLogFold } from "../events/fold.js";
+import { pluginTree, type StelisPlugin } from "../config/plugin.js";
+import type { EventLog } from "../events/event-log.js";
+import type { Fold } from "../runs/workflow.js";
+import { UnknownFieldOptions } from "../runs/errors.js";
+
+export interface FieldOption {
+  value: string;
+  label: string;
+}
+
+export interface FieldOptionsSource {
+  plugin: string;
+  source: string;
+  label: string;
+}
+
+export interface PluginOptionsContext {
+  fold: Fold;
+}
+
+export type PluginOptionsProvider = (context: PluginOptionsContext) => Promise<FieldOption[]>;
+
+export class PluginOptions {
+  private readonly providers = new Map<string, Record<string, PluginOptionsProvider>>();
+  private readonly fold: Fold;
+
+  constructor(plugins: readonly StelisPlugin[], log: EventLog) {
+    for (const plugin of pluginTree(plugins))
+      if (plugin.fieldOptions) this.providers.set(plugin.name, plugin.fieldOptions);
+    this.fold = createLogFold(log);
+  }
+
+  async get(pluginName: string, source: string): Promise<{ options: FieldOption[] }> {
+    const providers = this.providers.get(pluginName);
+    if (!providers || !Object.hasOwn(providers, source)) throw new UnknownFieldOptions();
+    return { options: await providers[source]({ fold: this.fold }) };
+  }
+}

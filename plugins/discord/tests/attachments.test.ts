@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
-  AttachmentStore,
   buildEventRegistry,
   buildCommandRegistry,
   EventLog,
@@ -12,8 +11,8 @@ import {
   type HandlerContext,
   type Envelope,
 } from "stelisjs";
-import { testFold, testLog } from "stelisjs/testing";
-import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
+import { MemoryStore, testFold, testLog } from "stelisjs/testing";
+import { FileAttachmentStore } from "../../../stelis/dist/adapters/fs/attachment-store.js";
 import {
   createDiscordPlugin,
   ImportMessage,
@@ -26,7 +25,7 @@ import { toPayload } from "../schemas.js";
 import { remote } from "./helpers.js";
 
 let dir: string;
-let attachments: AttachmentStore;
+let attachments: FileAttachmentStore;
 let context: HandlerContext;
 let events: Envelope[];
 let controller: AbortController;
@@ -48,7 +47,7 @@ const stored = () => readdir(attachments.dir).catch(() => []);
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "discord-attachments-"));
-  attachments = new AttachmentStore(dir, { dir: "files", maxFiles: 2, maxFileSize: 8 });
+  attachments = new FileAttachmentStore(dir, { dir: "files", maxFiles: 2, maxFileSize: 8 });
   events = [];
   controller = new AbortController();
   context = {

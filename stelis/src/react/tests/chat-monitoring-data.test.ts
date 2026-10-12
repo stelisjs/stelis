@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "vitest";
-import type { Envelope } from "../../event-store/event.js";
-import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../stelisRuns.js";
+import type { Envelope } from "../../core/events/event.js";
+import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import {
   activitySource,
   activityTitle,

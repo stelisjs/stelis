@@ -1,6 +1,6 @@
 import { formatRows, inputSummary } from "./run-format.js";
-import type { RunStatus } from "../runs/run-fold.js";
-import type { RunView } from "../runs/run-view.js";
+import type { RunStatus } from "../core/runs/run-fold.js";
+import type { RunView } from "../core/runs/run-view.js";
 import { request, resolveBaseUrl } from "./shared.js";
 
 export interface RunsOptions {

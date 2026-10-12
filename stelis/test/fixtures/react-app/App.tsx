@@ -1,5 +1,5 @@
 import { StelisProvider, useStelis, useProjection } from "../../../src/react/index.js";
-import type { Envelope } from "../../../src/event-store/event.js";
+import type { Envelope } from "../../../src/core/events/event.js";
 
 export interface Item {
   id: string;

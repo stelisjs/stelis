@@ -1,0 +1,105 @@
+import type { Response } from "express";
+import { reason } from "../../shared/reason.js";
+import { DynamicBotError, type DynamicBotRefusal } from "../../core/bots/dynamic-bot-registry.js";
+import {
+  AppendRefused,
+  ChatNotReady,
+  CompletionValidationError,
+  InvalidTriggers,
+  NotAChatSession,
+  PluginNotConfigured,
+  PluginSettingsRefused,
+  RunAlreadyTerminal,
+  ToolInputError,
+  TriggersConflict,
+  UnknownAttachment,
+  UnknownBot,
+  UnknownChat,
+  UnknownFieldOptions,
+  UnknownPlugin,
+  UnknownRun,
+  UnknownTool,
+  UnknownWorkflow,
+  UploadRefused,
+} from "../../core/runs/errors.js";
+
+export const MAX_BODY_SIZE = "1mb";
+
+export class HttpError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details?: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+type ErrorClass = abstract new (...args: never[]) => Error;
+
+const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
+  [UnknownRun, 404, "unknown_run"],
+  [UnknownBot, 404, "unknown_bot"],
+  [UnknownChat, 404, "unknown_chat"],
+  [ChatNotReady, 503, "chat_not_ready"],
+  [UnknownWorkflow, 404, "unknown_workflow"],
+  [UnknownTool, 404, "unknown_tool"],
+  [NotAChatSession, 409, "not_a_session"],
+  [ToolInputError, 400, "invalid_tool_input"],
+  [RunAlreadyTerminal, 409, "run_already_terminal"],
+  [CompletionValidationError, 400, "invalid_completion_data"],
+  [UnknownAttachment, 404, "unknown_attachment"],
+  [InvalidTriggers, 400, "invalid_triggers"],
+  [TriggersConflict, 409, "triggers_conflict"],
+  [UnknownPlugin, 404, "unknown_plugin"],
+  [UnknownFieldOptions, 404, "unknown_field_options"],
+  [PluginNotConfigured, 400, "plugin_not_configured"],
+];
+
+const DYNAMIC_BOT_STATUS: Record<DynamicBotRefusal, number> = {
+  unknown_dynamic_bot: 404,
+  unknown_bot_template: 404,
+  invalid_bot_config: 400,
+  bot_update_conflict: 409,
+  bot_preview_failed: 400,
+};
+
+export function asHttpError(err: unknown): HttpError {
+  if (err instanceof HttpError) return err;
+  if (err instanceof DynamicBotError) {
+    return new HttpError(DYNAMIC_BOT_STATUS[err.code], err.code, err.message, err.details);
+  }
+  if (err instanceof AppendRefused || err instanceof PluginSettingsRefused) {
+    return new HttpError(400, err.code, err.message, err.details);
+  }
+  if (err instanceof UploadRefused) {
+    return new HttpError(err.tooLarge ? 413 : 400, "invalid_upload", err.message);
+  }
+  for (const [type, status, code] of DOMAIN_ERRORS) {
+    if (err instanceof type) {
+      return new HttpError(status, code, err.message, (err as { issues?: unknown }).issues);
+    }
+  }
+  const type = (err as { type?: string }).type;
+  if (type === "entity.too.large") {
+    return new HttpError(413, "body_too_large", `Request body exceeds ${MAX_BODY_SIZE}.`);
+  }
+  if (type === "entity.parse.failed") {
+    return new HttpError(400, "invalid_json", `Request body is not valid JSON: ${reason(err)}`);
+  }
+  return new HttpError(500, "internal", "The request failed.");
+}
+
+export function sendError(res: Response, err: HttpError): void {
+  if (res.headersSent) {
+    if (!res.writableEnded) res.end();
+    return;
+  }
+  res.status(err.status).json({
+    error: { code: err.code, message: err.message, details: err.details },
+  });
+}

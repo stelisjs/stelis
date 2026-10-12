@@ -1,6 +1,10 @@
-import type { Pending } from "../event-store/command.js";
-import { DEFAULT_STREAM, type Envelope } from "../event-store/event.js";
-import { foldFrom, typeNames, type Fold } from "../event-store/projection.js";
+import type { Pending } from "../core/events/command.js";
+import { DEFAULT_STREAM, type Envelope } from "../core/events/event.js";
+import { foldFrom, typeNames, type Fold } from "../core/events/projection.js";
+
+export { FakeProcess, FakeProcessHost, type FakeProcessScript } from "./fake-process-host.js";
+export { MemoryAttachmentStore } from "./memory-attachment-store.js";
+export { MemoryStore } from "./memory-store.js";
 
 export type TestLog = <Payload>(
   pending: Pending<Payload>,

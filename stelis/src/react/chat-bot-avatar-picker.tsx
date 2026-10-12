@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { BotAvatarId } from "../bots/bot-avatars.js";
+import type { BotAvatarId } from "../core/bots/bot-avatars.js";
 import { CHAT_BOT_AVATARS } from "./chat-bot-avatars.js";
 import { Button } from "./ui/button.js";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.js";

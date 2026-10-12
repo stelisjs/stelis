@@ -11,7 +11,7 @@ import {
   ITEM_ADDED,
   type Item,
 } from "../../../test/fixtures/react-app/App.tsx";
-import type { Envelope } from "../../event-store/event.js";
+import type { Envelope } from "../../core/events/event.js";
 import { StelisProvider, useStelis, useProjection } from "../index.js";
 
 const realFetch = globalThis.fetch;

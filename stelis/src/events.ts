@@ -1,5 +1,5 @@
-export * from "./event-store/event.js";
-export * from "./event-store/command.js";
-export { attachmentSchema } from "./bots/attachment.js";
-export type { Attachment } from "./bots/attachment.js";
-export { secret } from "./event-store/secret.js";
+export * from "./core/events/event.js";
+export * from "./core/events/command.js";
+export { attachmentSchema } from "./core/bots/attachment.js";
+export type { Attachment } from "./core/bots/attachment.js";
+export { secret } from "./core/events/secret.js";

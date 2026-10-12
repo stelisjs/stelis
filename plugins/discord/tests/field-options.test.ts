@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createDiscordPlugin } from "../config.js";
-import { resolveConfig } from "../../../stelis/src/config/config.js";
-import { inspectInputSchema } from "../../../stelis/src/runs/schema-inspection.js";
+import { resolveConfig } from "../../../stelis/src/core/config/config.js";
+import { inspectInputSchema } from "../../../stelis/src/core/runs/schema-inspection.js";
 import { testFold, testLog } from "stelisjs/testing";
 import { SettingsChanged } from "../events.js";
 import type { PluginOptionsContext } from "stelisjs";
@@ -63,7 +63,9 @@ test("asks for the bot token before requesting anything from Discord", async () 
   const { fetch } = setup();
   vi.stubEnv("DISCORD_BOT_TOKEN", "");
   const plugin = createDiscordPlugin();
-  await expect(plugin.fieldOptions.channels(context)).rejects.toMatchObject({ status: 400 });
+  await expect(plugin.fieldOptions.channels(context)).rejects.toMatchObject({
+    name: "PluginNotConfigured",
+  });
   expect(fetch).not.toHaveBeenCalled();
 });
 

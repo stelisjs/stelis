@@ -27,11 +27,16 @@ import {
   ComboboxValue,
 } from "./ui/combobox.js";
 import { Fragment, useId, useState, type ReactNode } from "react";
-import { isReservedEventName } from "../event-store/event.js";
-import { ChatMessageSent, SendChatMessage, SendBotReply, type Trigger } from "../stelisEvents.js";
+import { isReservedEventName } from "../core/events/event.js";
+import {
+  ChatMessageSent,
+  SendChatMessage,
+  SendBotReply,
+  type Trigger,
+} from "../core/system/stelis-events.js";
 import type { ChatLabels } from "./chat.js";
 import type { BotConfigSchema, ChatRegistry, RegistryEntry } from "./dynamic-chat-bots.js";
-import { defaultBotAvatar, type BotAvatarId } from "../bots/bot-avatars.js";
+import { defaultBotAvatar, type BotAvatarId } from "../core/bots/bot-avatars.js";
 import { CHAT_BOT_AVATARS } from "./chat-bot-avatars.js";
 import { configFieldKind } from "./chat-bot-config-field.js";
 

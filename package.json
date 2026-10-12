@@ -56,7 +56,7 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "eslint .",
+    "lint": "eslint . && tsc -p stelis/tsconfig.core.json",
     "build": "node stelis/scripts/build.mjs",
     "prepack": "pnpm build",
     "pretest": "pnpm build",

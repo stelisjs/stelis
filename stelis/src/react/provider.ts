@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { StelisClient } from "./client.js";
-import type { EventKind } from "../event-store/event.js";
+import type { EventKind } from "../core/events/event.js";
 
 export const DEFAULT_STELIS_URL = "http://localhost:1234";
 

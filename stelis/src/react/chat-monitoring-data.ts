@@ -1,5 +1,5 @@
-import type { Envelope } from "../event-store/event.js";
-import { foldRunState, isTerminal, lifecycleRunId, type RunState } from "../runs/run-fold.js";
+import type { Envelope } from "../core/events/event.js";
+import { foldRunState, isTerminal, lifecycleRunId, type RunState } from "../core/runs/run-fold.js";
 import {
   CommandRejected,
   RunCompletionRejected,
@@ -7,7 +7,7 @@ import {
   RunStarted,
   RunSucceeded,
   WorkflowFailed,
-} from "../stelisEvents.js";
+} from "../core/system/stelis-events.js";
 import { sessionFromRun, type ChatSession } from "./run-session.js";
 
 export type ActivityStatus = "running" | "succeeded" | "failed" | "recorded" | "sent";

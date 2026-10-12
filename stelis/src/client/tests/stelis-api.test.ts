@@ -1,14 +1,9 @@
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vitest";
 import { z } from "zod";
-import { DEFAULT_PORT } from "../../config/config.js";
-import { event } from "../../event-store/event.js";
+import { DEFAULT_PORT } from "../../core/config/config.js";
+import { event } from "../../core/events/event.js";
 import { StelisError } from "../http.js";
-import { emit, emitAll, readEvents, readLastEvent, resolveStelisUrl, send } from "../stelis-api.js";
-
-const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fixtures");
-const fixture = (name: string) => resolve(fixtures, name);
+import { emit, emitAll, readEvents, readLastEvent, send } from "../stelis-api.js";
 
 const Tick = event("Tick", z.object({ n: z.number() }));
 const Noted = event("Noted", z.object({ line: z.string() }));
@@ -68,28 +63,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("resolveStelisUrl", () => {
-  test("prefers STELIS_URL, without a trailing slash", async () => {
-    vi.stubEnv("STELIS_URL", "http://env:9999/");
-
-    expect(await resolveStelisUrl(fixture("valid"))).toBe("http://env:9999");
-  });
-
-  test("falls back to the port the project's config serves on", async () => {
-    vi.stubEnv("STELIS_URL", "");
-
-    expect(await resolveStelisUrl(fixture("valid"))).toBe("http://localhost:4321");
-  });
-
-  test("falls back to the default port outside a project", async () => {
-    vi.stubEnv("STELIS_URL", "");
-
-    expect(await resolveStelisUrl(fixture("no-such-project"))).toBe(
-      `http://localhost:${DEFAULT_PORT}`,
-    );
-  });
-});
-
 describe("send", () => {
   test("posts the command to /api/commands, tagged with the script's name", async () => {
     stubFetch(() => json(200, { ...envelope("Summarize", {}), kind: "command" }));
@@ -128,6 +101,20 @@ describe("send", () => {
 });
 
 describe("emit", () => {
+  test("posts to STELIS_URL, without a trailing slash, or else the default port", async () => {
+    stubFetch(() => json(200, envelope("Tick", { n: 1 })));
+
+    vi.stubEnv("STELIS_URL", "http://env:9999/");
+    await emit(Tick.create({ n: 1 }));
+    vi.stubEnv("STELIS_URL", "");
+    await emit(Tick.create({ n: 1 }));
+
+    expect(calls.map((call) => call.url)).toEqual([
+      "http://env:9999/api/events",
+      `http://localhost:${DEFAULT_PORT}/api/events`,
+    ]);
+  });
+
   test("posts the event to the resolved server, tagged with the script's name", async () => {
     stubFetch(() => json(200, envelope("Tick", { n: 3 })));
 

@@ -5,7 +5,8 @@ import {
   SquareChevronRightIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { requestJson, reason } from "../client/http.js";
+import { requestJson } from "../client/http.js";
+import { reason } from "../shared/reason.js";
 import { StelisClient } from "./client.js";
 import type { ChatLabels } from "./chat.js";
 import { ChatCloseButton } from "./chat-header-buttons.js";

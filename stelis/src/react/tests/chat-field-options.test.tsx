@@ -9,7 +9,7 @@ import { chatRoot, menuAction } from "./chat-test-root.js";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type, type Mounted } from "../../../test/helpers/react.js";
 import type { ChatLabels } from "../chat.js";
-import type { Trigger } from "../../stelisEvents.js";
+import type { Trigger } from "../../core/system/stelis-events.js";
 
 let mounted: Mounted | undefined;
 beforeEach(() => MockEventSource.install());

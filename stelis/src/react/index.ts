@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { Envelope, EventKind } from "../event-store/event.js";
-import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
+import type { Envelope, EventKind } from "../core/events/event.js";
+import type { CommandOutcome, PendingCommand } from "../core/events/command.js";
 import { useStelisClient } from "./provider.js";
 import type { SendOptions } from "./client.js";
 
@@ -22,15 +22,15 @@ export type { ChatProps, ChatBot, ChatWidgetProps, ChatEntry, ChatLabels } from 
 export { SessionTerminal } from "./terminal.js";
 export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 
-export type { Envelope, EventKind, PendingEvent, EventDef } from "../event-store/event.js";
-export type { CommandDef, CommandOutcome, PendingCommand } from "../event-store/command.js";
-export { isReservedEventName } from "../event-store/event.js";
-export { foldRun, isTerminal } from "../runs/run-fold.js";
-export type { RunMap, RunState, RunStatus, WarningHook } from "../runs/run-fold.js";
-export { plainText } from "../logs/plain-text.js";
-export type { RunView } from "../runs/run-view.js";
-export { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../stelisRuns.js";
-export * from "../stelisEvents.js";
+export type { Envelope, EventKind, PendingEvent, EventDef } from "../core/events/event.js";
+export type { CommandDef, CommandOutcome, PendingCommand } from "../core/events/command.js";
+export { isReservedEventName } from "../core/events/event.js";
+export { foldRun, isTerminal } from "../core/runs/run-fold.js";
+export type { RunMap, RunState, RunStatus, WarningHook } from "../core/runs/run-fold.js";
+export { plainText } from "../shared/plain-text.js";
+export type { RunView } from "../core/runs/run-view.js";
+export { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+export * from "../core/system/stelis-events.js";
 
 export interface Projection<State> {
   state: State;
@@ -100,5 +100,5 @@ export function useStelis(): StelisWrites {
   };
 }
 
-export type { Attachment, BotAttachment } from "../bots/attachment.js";
-export type { BotChatMessage } from "../bots/bot.js";
+export type { Attachment, BotAttachment } from "../core/bots/attachment.js";
+export type { BotChatMessage } from "../core/bots/bot.js";

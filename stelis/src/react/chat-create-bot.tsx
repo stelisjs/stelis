@@ -20,8 +20,8 @@ import {
 import { ChatBotPromptHelp } from "./chat-bot-prompt-help.js";
 import { ChatBotSelect } from "./chat-bot-select.js";
 import { ChatBotCommandPreview, useBotCommandPreview } from "./chat-bot-command-preview.js";
-import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
-import { defaultBotAvatar, randomBotAvatar } from "../bots/bot-avatars.js";
+import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
+import { defaultBotAvatar, randomBotAvatar } from "../core/bots/bot-avatars.js";
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
 
 type Tab = "profile" | "commands" | "triggers";

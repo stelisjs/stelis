@@ -1,4 +1,4 @@
-import { plainText } from "../logs/plain-text.js";
+import { plainText } from "../shared/plain-text.js";
 import { CliError, request, resolveBaseUrl } from "./shared.js";
 
 export interface LogsOptions {

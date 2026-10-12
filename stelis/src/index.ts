@@ -4,16 +4,16 @@ export {
   isReservedEventName,
   DEFAULT_STREAM,
   RESERVED_EVENT_PREFIX,
-} from "./event-store/event.js";
+} from "./core/events/event.js";
 export type {
   EventDef,
   Envelope,
   EventKind,
   PendingEvent,
   EventRegistry,
-} from "./event-store/event.js";
-export { command, buildCommandRegistry } from "./event-store/command.js";
-export { secret } from "./event-store/secret.js";
+} from "./core/events/event.js";
+export { command, buildCommandRegistry } from "./core/events/command.js";
+export { secret } from "./core/events/secret.js";
 export type {
   CommandDef,
   CommandOutcome,
@@ -21,25 +21,20 @@ export type {
   EntryDef,
   Pending,
   PendingCommand,
-} from "./event-store/command.js";
-export { EventStore, ConcurrencyError, AppendConflictError } from "./event-store/event-store.js";
+} from "./core/events/command.js";
+export { EventStore } from "./adapters/postgres/event-store.js";
+export { ConcurrencyError, AppendConflictError } from "./core/events/ports.js";
+export type { EventStoreOptions } from "./adapters/postgres/event-store.js";
 export type {
   NewEventRow,
   StoredEventRow,
   ReadOptions,
-  EventStoreOptions,
   ExpectedVersion,
   AppendToStream,
   AppendResult,
-} from "./event-store/event-store.js";
-export {
-  emit,
-  emitAll,
-  readEvents,
-  readLastEvent,
-  resolveStelisUrl,
-  send,
-} from "./client/stelis-api.js";
+} from "./core/events/ports.js";
+export { emit, emitAll, readEvents, readLastEvent, send } from "./client/stelis-api.js";
+export { resolveStelisUrl } from "./cli/stelis-url.js";
 export type {
   EmitOptions,
   SendOptions,
@@ -49,46 +44,47 @@ export type {
   RunLineage,
 } from "./client/stelis-api.js";
 export { StelisError } from "./client/http.js";
-export { loadConfig, ConfigError, DEFAULT_PORT } from "./config/config.js";
-export type { StelisMcpConfig, McpTool } from "./mcp/project-tools.js";
-export type { StelisConfig, ResolvedStelisConfig, LoadedConfig } from "./config/config.js";
-export { definePlugin } from "./config/plugin.js";
-export type { StelisPlugin } from "./config/plugin.js";
+export { ConfigError, DEFAULT_PORT } from "./core/config/config.js";
+export { loadConfig } from "./adapters/fs/load-config.js";
+export type { StelisMcpConfig, McpTool } from "./core/config/mcp-tools.js";
+export type { StelisConfig, ResolvedStelisConfig, LoadedConfig } from "./core/config/config.js";
+export { definePlugin } from "./core/config/plugin.js";
+export type { StelisPlugin } from "./core/config/plugin.js";
 export type {
   FieldOption,
   FieldOptionsSource,
   PluginOptionsProvider,
   PluginOptionsContext,
-} from "./config/plugin-options.js";
-export { defineRunType, RESERVED_RUN_PREFIX } from "./runs/run.js";
-export type { RunDef, RunSpec } from "./runs/run.js";
-export * from "./stelisEvents.js";
-export * from "./stelisRuns.js";
-export { foldRun, RunBoard } from "./runs/run-board.js";
+} from "./core/plugins/plugin-options.js";
+export { defineRunType, RESERVED_RUN_PREFIX } from "./core/runs/run.js";
+export type { RunDef, RunSpec } from "./core/runs/run.js";
+export * from "./core/system/stelis-events.js";
+export * from "./core/system/stelis-runs.js";
+export { foldRun, RunBoard } from "./core/runs/run-board.js";
 export type {
   RunState,
   RunStatus,
   RunMap,
   RunBoardOptions,
   WarningHook,
-} from "./runs/run-board.js";
-export { EventLog } from "./event-store/event-log.js";
-export { projection } from "./event-store/projection.js";
+} from "./core/runs/run-board.js";
+export { EventLog } from "./core/events/event-log.js";
+export { projection } from "./core/events/projection.js";
 export type {
   Projection,
   ProjectionSpec,
   ProjectionFoldOptions,
   Reducer,
-} from "./event-store/projection.js";
-export type { Secret, SecretManager, SecretRef } from "./event-store/secret-ref.js";
+} from "./core/events/projection.js";
+export type { Secret, SecretManager, SecretRef } from "./core/events/secret-ref.js";
 export type {
-  EventLogStore,
   EventLogOptions,
   AppendOptions,
   LogReadOptions,
   ReadThenLiveOptions,
   Subscriber,
-} from "./event-store/event-log.js";
+} from "./core/events/event-log.js";
+export type { EventLogStore } from "./core/events/ports.js";
 export {
   defineWorkflow,
   defineHandler,
@@ -98,7 +94,7 @@ export {
   WorkflowStepFailure,
   WORKFLOW_ORIGIN_PREFIX,
   HANDLER_ORIGIN_PREFIX,
-} from "./runs/workflow.js";
+} from "./core/runs/workflow.js";
 export type {
   WorkflowDef,
   WorkflowTrigger,
@@ -121,29 +117,29 @@ export type {
   StepRun,
   StepRunOptions,
   StepExecutor,
-} from "./runs/workflow.js";
-export { WorkflowRouter, UNKNOWN_WORKFLOW_NAME } from "./runs/workflow-router.js";
+} from "./core/runs/workflow.js";
+export { WorkflowRouter, UNKNOWN_WORKFLOW_NAME } from "./core/runs/workflow-router.js";
 export type {
   WorkflowRouterOptions,
   WorkflowInstance,
   WorkflowStatus,
   OrphanedOutcome,
-} from "./runs/workflow-router.js";
-export { WorkflowStepHost, WorkflowStepError } from "./runs/workflow-step-host.js";
+} from "./core/runs/workflow-router.js";
+export { WorkflowStepHost } from "./core/runs/workflow-step-host.js";
 export type {
   WorkflowStepHostOptions,
   WorkflowStepLog,
   WorkflowStepBoard,
-} from "./runs/workflow-step-host.js";
-export type { HandlerResult } from "./runs/workflow.js";
-export type { WorkflowOutcome } from "./runs/workflow-router.js";
+} from "./core/runs/workflow-step-host.js";
+export type { HandlerResult } from "./core/runs/workflow.js";
+export type { WorkflowOutcome } from "./core/runs/workflow-router.js";
 export {
   defineBot,
   botOrigin,
   renderBotPrompt,
   resolveBotState,
   BOT_ORIGIN_PREFIX,
-} from "./bots/bot.js";
+} from "./core/bots/bot.js";
 export type {
   BotDef,
   BotSpec,
@@ -153,8 +149,8 @@ export type {
   ResolvedBotState,
   BotTool,
   ChatMessage,
-} from "./bots/bot.js";
-export { defineDynamicBotTemplate, instantiateDynamicBot } from "./bots/dynamic-bot.js";
+} from "./core/bots/bot.js";
+export { defineDynamicBotTemplate, instantiateDynamicBot } from "./core/bots/dynamic-bot.js";
 export type {
   DynamicBotPrompts,
   DynamicBotInstanceOptions,
@@ -162,10 +158,10 @@ export type {
   DynamicBotCli,
   DynamicBotTemplateSpec,
   DynamicBotTemplateDef,
-} from "./bots/dynamic-bot.js";
-export { DynamicBotRegistry, DynamicBotError } from "./bots/dynamic-bot-registry.js";
-export type { DynamicBotInstance } from "./bots/dynamic-bot-registry.js";
-export { TriggerRegistry, TRIGGERS_STREAM } from "./triggers/trigger-registry.js";
+} from "./core/bots/dynamic-bot.js";
+export { DynamicBotRegistry, DynamicBotError } from "./core/bots/dynamic-bot-registry.js";
+export type { DynamicBotInstance, DynamicBotRefusal } from "./core/bots/dynamic-bot-registry.js";
+export { TriggerRegistry, TRIGGERS_STREAM } from "./core/triggers/trigger-registry.js";
 export {
   TriggerDispatcher,
   triggerOrigin,
@@ -174,59 +170,58 @@ export {
   renderTriggerText,
   TRIGGER_HOP_LIMIT,
   TRIGGER_ORIGIN_PREFIX,
-} from "./triggers/trigger-dispatcher.js";
-export { sendChatMessageHandler, sendBotReplyHandler } from "./bots/send-chat-message.js";
-export { foldChat, ChatBoard } from "./bots/chat-board.js";
-export type { ChatState, ChatMap, ChatBoardOptions } from "./bots/chat-board.js";
-export { BotSessionHost, BotSessionError } from "./bots/bot-session-host.js";
+} from "./core/triggers/trigger-dispatcher.js";
+export { sendChatMessageHandler, sendBotReplyHandler } from "./core/bots/send-chat-message.js";
+export { foldChat, ChatBoard } from "./core/bots/chat-board.js";
+export type { ChatState, ChatMap, ChatBoardOptions } from "./core/bots/chat-board.js";
+export { BotSessionHost } from "./core/bots/bot-session-host.js";
 export type {
   BotSessionHostOptions,
   BotSessionLog,
   RunningSession,
-} from "./bots/bot-session-host.js";
-export { ChatService } from "./bots/chat-service.js";
+} from "./core/bots/bot-session-host.js";
+export { ChatService } from "./core/bots/chat-service.js";
 export type {
   ChatServiceOptions,
-  BotToolResult,
   ChatSummary,
   ChatStatus,
   ChatWaitOptions,
   ChatWaitResult,
   ChatSessions,
-} from "./bots/chat-service.js";
-export { UiHost, resolveUiEntrypoint } from "./ui-host/ui-host.js";
-export type { UiEntry, UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./ui-host/ui-host.js";
-export { cron } from "./runs/cron.js";
-export type { CronTrigger } from "./runs/cron.js";
-export { parseCron, CronSchedule, CronParseError } from "./runs/cron-schedule.js";
-export { combineTerminals } from "./server/terminal-mux.js";
-export type { SessionHealth, SessionStatus, ReopenRefusal } from "./runs/terminal.js";
-export { RunLogStore } from "./logs/run-log-store.js";
+  ChatUpload,
+} from "./core/bots/chat-service.js";
+export type { BotToolResult } from "./core/events/send-command.js";
+export { UiHost, resolveUiEntrypoint } from "./adapters/http/ui-host.js";
+export type { UiHostOptions, ServedUi, ResolvedUiEntrypoint } from "./adapters/http/ui-host.js";
+export type { UiEntry } from "./core/config/config.js";
+export { cron } from "./core/runs/cron.js";
+export type { CronTrigger } from "./core/runs/cron.js";
+export { parseCron, CronSchedule, CronParseError } from "./core/runs/cron-schedule.js";
 export type {
-  RunLogStoreOptions,
-  RunLogEntry,
-  RunLogQuery,
-  RunLogPage,
-} from "./logs/run-log-store.js";
-export { RunLogRecorder } from "./logs/run-log-recorder.js";
-export type { RunLogRecorderOptions, RunLogSink } from "./logs/run-log-recorder.js";
-export { PtyTerminal, PtyError, loadNodePty } from "./runs/pty-terminal.js";
-export type { PtyTerminalOptions } from "./runs/pty-terminal.js";
-export { shellQuote } from "./runs/shell-quote.js";
-export { spawnShellPty, killProcessGroup } from "./runs/shell-pty.js";
-export type { ShellPtyOptions } from "./runs/shell-pty.js";
-export { RunService } from "./runs/run-service.js";
+  SessionHealth,
+  SessionStatus,
+  ReopenRefusal,
+  SessionReopens,
+  SessionTerminals,
+  TerminalHost,
+} from "./core/runs/terminals.js";
+export { RunLogStore } from "./adapters/postgres/run-log-store.js";
+export type { RunLogStoreOptions } from "./adapters/postgres/run-log-store.js";
+export type { RunLogEntry, RunLogQuery, RunLogPage } from "./core/runs/ports.js";
+export { RunLogRecorder } from "./core/runs/run-log-recorder.js";
+export type { RunLogRecorderOptions } from "./core/runs/run-log-recorder.js";
+export type { RunLogSink, RunLogReads } from "./core/runs/ports.js";
+export { shellQuote } from "./adapters/pty/shell-quote.js";
+export type { ProcessHost, ProcessHandle, ProcessSpec } from "./core/runs/ports.js";
+export { RunService } from "./core/runs/run-service.js";
 export type {
   RunServiceOptions,
   CompletionResult,
   WaitOptions,
   WaitResult,
   RunOutcome,
-} from "./runs/run-service.js";
-export { createStelisServer } from "./server/server.js";
-export type { StelisServer, StelisServerOptions, SessionReopens } from "./server/server.js";
+} from "./core/runs/run-service.js";
 export {
-  HttpError,
   UnknownRun,
   UnregisteredRunType,
   RunAlreadyTerminal,
@@ -237,12 +232,21 @@ export {
   UnknownTool,
   NotAChatSession,
   ToolInputError,
-} from "./runs/errors.js";
+  UnknownAttachment,
+  UploadRefused,
+  InvalidTriggers,
+  TriggersConflict,
+  UnknownPlugin,
+  PluginSettingsRefused,
+  UnknownFieldOptions,
+  PluginNotConfigured,
+} from "./core/runs/errors.js";
+export type { PluginSettingsRefusal } from "./core/runs/errors.js";
 
-export type { Attachment, BotAttachment } from "./bots/attachment.js";
-export type { BotChatMessage } from "./bots/bot.js";
+export type { Attachment, BotAttachment } from "./core/bots/attachment.js";
+export type { BotChatMessage } from "./core/bots/bot.js";
 
-export { AttachmentStore } from "./bots/attachment-store.js";
-export type { UploadOptions } from "./bots/attachment-store.js";
+export type { UploadOptions } from "./core/bots/attachment.js";
 
-export type { AttachmentWriter, AttachmentSource } from "./bots/attachment-store.js";
+export type { AttachmentWriter, AttachmentSource } from "./core/bots/ports.js";
+export { AttachmentUrls } from "./core/bots/attachment-urls.js";

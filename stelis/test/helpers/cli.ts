@@ -2,10 +2,10 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { uuidv7 } from "uuidv7";
-import { EventLog } from "../../src/event-store/event-log.js";
-import { EventStore } from "../../src/event-store/event-store.js";
-import { buildEventRegistry } from "../../src/event-store/event.js";
-import { RunStarted, stelisEvents } from "../../src/stelisEvents.js";
+import { EventLog } from "../../src/core/events/event-log.js";
+import { EventStore } from "../../src/adapters/postgres/event-store.js";
+import { buildEventRegistry } from "../../src/core/events/event.js";
+import { RunStarted, stelisEvents } from "../../src/core/system/stelis-events.js";
 
 export const adminUrl =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";

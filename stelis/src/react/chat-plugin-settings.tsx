@@ -1,6 +1,7 @@
 import { Button } from "./ui/button.js";
 import { useEffect, useState } from "react";
-import { requestJson, reason, StelisError } from "../client/http.js";
+import { requestJson, StelisError } from "../client/http.js";
+import { reason } from "../shared/reason.js";
 import { useStelisClient } from "./provider.js";
 import {
   ChatBotConfigField,

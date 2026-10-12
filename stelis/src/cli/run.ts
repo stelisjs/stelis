@@ -1,4 +1,4 @@
-import type { BotToolResult } from "../bots/chat-service.js";
+import type { BotToolResult } from "../core/events/send-command.js";
 import { parseData } from "./complete.js";
 import { ApiError, CliError, fromEnv, issueLines, request, resolveBaseUrl } from "./shared.js";
 

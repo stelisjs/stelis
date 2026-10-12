@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { PluginSettings } from "../../../stelis/src/config/plugin-settings.js";
-import { testFold, testLog } from "stelisjs/testing";
+import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
+import { MemoryStore, testFold, testLog } from "stelisjs/testing";
 import type { Envelope, PendingCommand, WorkflowContext } from "stelisjs";
 import {
   buildEventRegistry,
@@ -12,9 +12,8 @@ import {
   WorkflowRouter,
 } from "stelisjs";
 import { z } from "zod";
-import { resolveConfig } from "../../../stelis/src/config/config.js";
-import { createLogFold } from "../../../stelis/src/event-store/fold.js";
-import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
+import { resolveConfig } from "../../../stelis/src/core/config/config.js";
+import { createLogFold } from "../../../stelis/src/core/events/fold.js";
 import { memoryTokens } from "./helpers.js";
 import {
   createDiscordPlugin,

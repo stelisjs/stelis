@@ -1,8 +1,8 @@
 import { basename } from "node:path";
 import type { z } from "zod";
-import { DEFAULT_PORT, loadConfig } from "../config/config.js";
-import type { Envelope, EventDef, EventKind, PendingEvent } from "../event-store/event.js";
-import type { CommandOutcome, PendingCommand } from "../event-store/command.js";
+import { DEFAULT_PORT } from "../core/config/config.js";
+import type { Envelope, EventDef, EventKind, PendingEvent } from "../core/events/event.js";
+import type { CommandOutcome, PendingCommand } from "../core/events/command.js";
 import {
   StelisError,
   requestJson,
@@ -11,20 +11,6 @@ import {
   trimTrailingSlash,
   type JsonRequestOptions,
 } from "./http.js";
-
-/**
- * Where a script sends its requests: `STELIS_URL` first, which is injected into
- * every workflow step, then the port the project's own config serves on,
- * then the default. The same order `stelis` itself resolves in, minus the flag.
- */
-export async function resolveStelisUrl(cwd = process.cwd()): Promise<string> {
-  if (process.env.STELIS_URL) return trimTrailingSlash(process.env.STELIS_URL);
-  const port = await loadConfig(cwd).then(
-    ({ config }) => config.port,
-    () => DEFAULT_PORT,
-  );
-  return `http://localhost:${port}`;
-}
 
 function scriptOrigin(): string {
   const entry = process.argv[1];
@@ -79,7 +65,7 @@ export async function emit<Payload>(
     origin: options.origin ?? scriptOrigin(),
     ...runLineage(options.run),
   });
-  const envelope = await request<Envelope<Payload>>(await serverUrl(options.url), "/api/events", {
+  const envelope = await request<Envelope<Payload>>(serverUrl(options.url), "/api/events", {
     method: "POST",
     body,
   });
@@ -121,7 +107,7 @@ export async function send<Payload>(
     origin: options.origin ?? scriptOrigin(),
     ...runLineage(options.run),
   });
-  const url = await serverUrl(options.url);
+  const url = serverUrl(options.url);
   if (options.await) {
     const outcome = await request<CommandOutcome>(url, "/api/commands?await=1", {
       method: "POST",
@@ -167,7 +153,7 @@ export async function emitAll<const Events extends readonly PendingEvent<unknown
   const body = JSON.stringify(
     events.map((event) => ({ type: event.type, payload: event.payload, origin, ...run })),
   );
-  const envelopes = await request<Envelope[]>(await serverUrl(options.url), "/api/events", {
+  const envelopes = await request<Envelope[]>(serverUrl(options.url), "/api/events", {
     method: "POST",
     body,
   });
@@ -204,7 +190,7 @@ export async function readEvents<const Selector extends EventSelector>(
   }
   const suffix = query.size === 0 ? "" : `?${query.toString()}`;
   const { events } = await request<{ events: Envelope<SelectedPayload<Selector>>[] }>(
-    await serverUrl(options.url),
+    serverUrl(options.url),
     `/api/events${suffix}`,
   );
   return events.map((event) => reviveEnvelope(event));
@@ -230,14 +216,15 @@ export async function readLastEvent<const Selector extends EventSelector>(
 ): Promise<Envelope<SelectedPayload<Selector>> | undefined> {
   const query = new URLSearchParams({ type: typeof type === "string" ? type : type.name });
   const { event } = await request<{ event: Envelope<SelectedPayload<Selector>> | null }>(
-    await serverUrl(options.url),
+    serverUrl(options.url),
     `/api/events/last?${query.toString()}`,
   );
   return event === null ? undefined : reviveEnvelope(event);
 }
 
-async function serverUrl(override: string | undefined): Promise<string> {
-  return override === undefined ? await resolveStelisUrl() : trimTrailingSlash(override);
+function serverUrl(override: string | undefined): string {
+  const url = override ?? process.env.STELIS_URL;
+  return url ? trimTrailingSlash(url) : `http://localhost:${DEFAULT_PORT}`;
 }
 
 async function request<T>(url: string, path: string, options?: JsonRequestOptions): Promise<T> {

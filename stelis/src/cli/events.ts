@@ -1,4 +1,4 @@
-import type { Envelope } from "../event-store/event.js";
+import type { Envelope } from "../core/events/event.js";
 import { parseFlags } from "./args.js";
 import { formatRows, inputSummary } from "./run-format.js";
 import { CliError, request, resolveBaseUrl } from "./shared.js";

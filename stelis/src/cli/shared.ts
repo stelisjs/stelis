@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { trimTrailingSlash } from "../client/http.js";
-import { resolveStelisUrl } from "../client/stelis-api.js";
+import { resolveStelisUrl } from "./stelis-url.js";
 
 export const stelisVersion: string = (
   JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as {

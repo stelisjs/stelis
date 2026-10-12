@@ -1,5 +1,5 @@
-import type { FieldOptionsSource } from "../config/plugin-options.js";
-import type { Envelope } from "../event-store/event.js";
+import type { FieldOptionsSource } from "../core/plugins/plugin-options.js";
+import type { Envelope } from "../core/events/event.js";
 import { useEffect, useState } from "react";
 import { requestJson } from "../client/http.js";
 import {
@@ -13,14 +13,14 @@ import {
   RunSucceeded,
   type SavedTrigger,
   type TriggerTemplate,
-} from "../stelisEvents.js";
-import { foldTrigger } from "../triggers/trigger-fold.js";
-import type { TriggerList } from "../triggers/trigger-registry.js";
-import { BOT_SESSION_RUN_TYPE } from "../stelisRuns.js";
+} from "../core/system/stelis-events.js";
+import { foldTrigger } from "../core/triggers/trigger-fold.js";
+import type { TriggerList } from "../core/triggers/trigger-registry.js";
+import { BOT_SESSION_RUN_TYPE } from "../core/system/stelis-runs.js";
 import type { ChatBot, ChatEntry } from "./chat.js";
 import { useStelisClient } from "./provider.js";
-import type { DynamicBotInstance } from "../bots/dynamic-bot-registry.js";
-import { defaultBotAvatar } from "../bots/bot-avatars.js";
+import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
+import { defaultBotAvatar } from "../core/bots/bot-avatars.js";
 import { botAvatarUrl } from "./chat-bot-avatars.js";
 
 export interface BotConfigSchema {

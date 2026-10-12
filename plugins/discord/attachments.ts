@@ -2,7 +2,12 @@ import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import type { API } from "@discordjs/core";
 import type { z } from "zod";
-import type { Attachment, AttachmentWriter, HandlerContext } from "stelisjs";
+import {
+  UploadRefused,
+  type Attachment,
+  type AttachmentWriter,
+  type HandlerContext,
+} from "stelisjs";
 import { authenticate, type DiscordOptions } from "./options.js";
 import { discordMessage, type importPayload, type remoteAttachment } from "./schemas.js";
 import type { MessageImportFailed } from "./events.js";
@@ -187,7 +192,7 @@ export async function downloadAttachments(
     if (budget.aborted || (error instanceof Error && error.name === "AbortError"))
       throw new AttachmentImportError("timeout", currentId);
     if (error instanceof AttachmentImportError) throw error;
-    if ((error as { status?: number })?.status === 413)
+    if (error instanceof UploadRefused && error.tooLarge)
       throw new AttachmentImportError("file_too_large", currentId);
     throw new AttachmentImportError("storage_failed", currentId);
   }

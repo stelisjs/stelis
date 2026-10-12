@@ -6,7 +6,7 @@ import { act, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MockEventSource, envelope } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
-import { BOT_SESSION_RUN_TYPE } from "../../stelisRuns.js";
+import { BOT_SESSION_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import { Chat, StelisProvider } from "../index.js";
 
 let mounted: Mounted | undefined;

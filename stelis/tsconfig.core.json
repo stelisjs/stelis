@@ -1,0 +1,11 @@
+{
+  // No Node types: `process`, `Buffer` or `NodeJS.*` under `core/` or `shared/` fails here.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["src/core", "src/shared"],
+  "exclude": ["src/**/tests"]
+}

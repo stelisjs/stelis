@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
-import { DEFAULT_STREAM, event } from "../../event-store/event.js";
+import { DEFAULT_STREAM, event } from "../../core/events/event.js";
 import { testLog } from "../index.js";
 
 const Tick = event("Tick", z.object({ n: z.number() }));

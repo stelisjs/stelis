@@ -1,5 +1,5 @@
 import type { REST } from "@discordjs/rest";
-import { HttpError, type HandlerContext } from "stelisjs";
+import { PluginNotConfigured, type HandlerContext } from "stelisjs";
 import { SettingsChanged } from "./events.js";
 
 export interface DiscordOptions {
@@ -28,9 +28,7 @@ export async function authenticate(
 ): Promise<void> {
   const token = await discordToken(options, fold);
   if (!token?.trim())
-    throw new HttpError(
-      400,
-      "discord_not_configured",
+    throw new PluginNotConfigured(
       "Set the bot token in Settings > Plugins > discord or set DISCORD_BOT_TOKEN before using the Discord plugin.",
     );
   rest.setToken(token);

@@ -1,6 +1,6 @@
-import type { RunState } from "../runs/run-fold.js";
-import { workflowNameFromOrigin } from "../runs/workflow.js";
-import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../stelisRuns.js";
+import type { RunState } from "../core/runs/run-fold.js";
+import { workflowNameFromOrigin } from "../core/runs/workflow.js";
+import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
 
 export interface ChatSession {
   runId: string;

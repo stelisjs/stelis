@@ -1,16 +1,16 @@
+import { MemoryStore } from "stelisjs/testing";
 import { expect, test, vi } from "vitest";
-import { AttachmentStore } from "../../../stelis/src/bots/attachment-store.js";
-import { defineBot } from "../../../stelis/src/bots/bot.js";
-import { ChatBoard } from "../../../stelis/src/bots/chat-board.js";
-import { ChatService, type ChatSessions } from "../../../stelis/src/bots/chat-service.js";
-import { sendBotReplyHandler } from "../../../stelis/src/bots/send-chat-message.js";
-import { buildCommandRegistry } from "../../../stelis/src/event-store/command.js";
-import { buildEventRegistry } from "../../../stelis/src/event-store/event.js";
-import { EventLog } from "../../../stelis/src/event-store/event-log.js";
-import { stelisCommands, stelisEvents } from "../../../stelis/src/stelisEvents.js";
-import { WorkflowRouter } from "../../../stelis/src/runs/workflow-router.js";
-import { TriggerDispatcher } from "../../../stelis/src/triggers/trigger-dispatcher.js";
-import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
+import { MemoryAttachmentStore } from "../../../stelis/src/testing/memory-attachment-store.js";
+import { defineBot } from "../../../stelis/src/core/bots/bot.js";
+import { ChatBoard } from "../../../stelis/src/core/bots/chat-board.js";
+import { ChatService, type ChatSessions } from "../../../stelis/src/core/bots/chat-service.js";
+import { sendBotReplyHandler } from "../../../stelis/src/core/bots/send-chat-message.js";
+import { buildCommandRegistry } from "../../../stelis/src/core/events/command.js";
+import { buildEventRegistry } from "../../../stelis/src/core/events/event.js";
+import { EventLog } from "../../../stelis/src/core/events/event-log.js";
+import { stelisCommands, stelisEvents } from "../../../stelis/src/core/system/stelis-events.js";
+import { WorkflowRouter } from "../../../stelis/src/core/runs/workflow-router.js";
+import { TriggerDispatcher } from "../../../stelis/src/core/triggers/trigger-dispatcher.js";
 import { createDiscordPlugin } from "../config.js";
 
 test.each([undefined, "Here is the answer"])(
@@ -64,7 +64,7 @@ test.each([undefined, "Here is the answer"])(
       sessions,
       runBoard: { get: () => undefined },
       workflows: router,
-      attachments: new AttachmentStore(process.cwd()),
+      attachments: new MemoryAttachmentStore(),
       sessionFinishedDelayMs: 0,
     });
     const preset = plugin.triggerTemplates[1].trigger;

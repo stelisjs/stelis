@@ -1,7 +1,6 @@
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AttachmentStore } from "stelisjs";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { Routes } from "@discordjs/core";
@@ -18,10 +17,10 @@ import {
   type WorkflowContext,
   type PendingCommand,
 } from "stelisjs";
-import { testLog } from "stelisjs/testing";
-import { PluginSettings } from "../../../stelis/src/config/plugin-settings.js";
-import { createLogFold } from "../../../stelis/src/event-store/fold.js";
-import { MemoryStore } from "../../../stelis/test/helpers/memory-store.js";
+import { MemoryStore, testLog } from "stelisjs/testing";
+import { FileAttachmentStore } from "../../../stelis/dist/adapters/fs/attachment-store.js";
+import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
+import { createLogFold } from "../../../stelis/src/core/events/fold.js";
 import { createDiscordPlugin, FetchMessages, MessageReceived } from "../config.js";
 import { memoryTokens, remote } from "./helpers.js";
 
@@ -100,7 +99,7 @@ async function messageServer(closeCode?: number, sendReady = true) {
 async function system(
   plugin = createDiscordPlugin({ token: "test-token" }),
   store = new MemoryStore(),
-  attachments?: AttachmentStore,
+  attachments?: FileAttachmentStore,
   secrets = memoryTokens(),
 ) {
   const log = new EventLog({
@@ -394,7 +393,7 @@ test("missing credentials warns without connecting and leaves commands available
 test("live and fetched attachment messages share one download and failed imports move on", async () => {
   const dir = await mkdtemp(join(tmpdir(), "discord-live-files-"));
   cleanups.push(() => rm(dir, { recursive: true, force: true }));
-  const attachments = new AttachmentStore(dir, { dir: "uploads" });
+  const attachments = new FileAttachmentStore(dir, { dir: "uploads" });
   const connection = await messageServer();
   const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response("bytes"));
   vi.stubGlobal("fetch", fetchMock);
