@@ -1,0 +1,51 @@
+import { randomUUID } from "node:crypto";
+import { defineWorkflow, shellQuote, WorkflowStepFailure } from "stelisjs";
+import { z } from "zod";
+import { LoadDiff } from "../commands/commands.ts";
+import { DiffLoaded, DiffLoadFailed } from "../events/events.ts";
+import { initial, reviews, type Review } from "../events/projection.ts";
+import { PartSnapshot } from "../events/schema.ts";
+
+export function diffCommand(review: Review, out: string): string {
+  const { commit, base, head } = review.refs;
+  const flags: [string, string | undefined][] = [
+    ["--repo", review.repo],
+    ["--mode", review.mode],
+    ["--commit", review.mode === "commit" ? commit : undefined],
+    ["--base", review.mode === "range" ? base : undefined],
+    ["--head", review.mode === "range" ? head : undefined],
+    ["--out", out],
+  ];
+  return [
+    "node scripts/review-git.ts diff",
+    ...flags.flatMap(([flag, value]) => (value === undefined ? [] : [flag, shellQuote(value)])),
+  ].join(" ");
+}
+
+export const loadDiff = defineWorkflow({
+  name: "loadDiff",
+  trigger: LoadDiff,
+  concurrency: { limit: 1, onOverlap: "queue" },
+  handler: async ({ payload }, { fold, execute, emit }) => {
+    const { reviewId } = payload;
+    const review = (await fold(reviews, initial)).reviews[reviewId];
+    if (!review) throw new Error(`There is no review ${reviewId}.`);
+    const snapshotId = randomUUID();
+    try {
+      const { parts } = await execute({
+        command: diffCommand(review, `.stelis/reviews/${reviewId}/${snapshotId}`),
+        result: { parts: z.array(PartSnapshot) },
+      });
+      const loadedAt = new Date().toISOString();
+      await emit(DiffLoaded.create({ reviewId, snapshotId, loadedAt, parts }));
+    } catch (error) {
+      await emit(DiffLoadFailed.create({ reviewId, reason: reason(error) }));
+    }
+  },
+});
+
+function reason(error: unknown): string {
+  if (error instanceof WorkflowStepFailure && typeof error.data["reason"] === "string")
+    return error.data["reason"];
+  return error instanceof Error ? error.message : String(error);
+}

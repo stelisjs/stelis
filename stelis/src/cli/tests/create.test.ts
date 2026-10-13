@@ -166,6 +166,26 @@ describe("stelis create", () => {
     await expect(read("my-cookbook", "node_modules/stelisjs/package.json")).rejects.toThrow();
   });
 
+  test("scaffolds the reviewer with its git script, both bots and the review UI", async () => {
+    await create("my-reviewer", { template: "reviewer" }, cwd);
+    expect(await templates()).toContain("reviewer");
+    const pkg = JSON.parse(await read("my-reviewer", "package.json"));
+    expect(pkg.name).toBe("my-reviewer");
+    expect(pkg.dependencies.stelisjs).toBe(stelisVersion);
+    for (const file of [
+      "ui/reviewer/index.html",
+      "scripts/review-git.ts",
+      "bots/explainer.ts",
+      "bots/refactorer.ts",
+      ".gitignore",
+    ]) {
+      await expect(read("my-reviewer", file)).resolves.toBeTypeOf("string");
+    }
+    expect(await read("my-reviewer", "README.md")).toContain("# my-reviewer");
+    await expect(readdir(join(cwd, "my-reviewer", ".stelis"))).rejects.toThrow();
+    await expect(read("my-reviewer", "node_modules/stelisjs/package.json")).rejects.toThrow();
+  });
+
   test("ships the default template", async () => {
     expect(await templates()).toContain(DEFAULT_TEMPLATE);
   });
