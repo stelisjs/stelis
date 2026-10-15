@@ -5,11 +5,13 @@ import {
   type EventDef,
   type EventRegistry,
   type PendingEvent,
+  type UiEventDef,
 } from "../events/event.js";
 import {
   buildCommandRegistry,
   isCommandDef,
   type CommandDef,
+  type UiCommandDef,
   type CommandRegistry,
 } from "../events/command.js";
 import {
@@ -51,8 +53,8 @@ export interface StelisConfig {
   db: string;
   uploads?: UploadOptions;
   seedData?: readonly (PendingEvent & { streamId?: string })[];
-  events: Record<string, EventDef>;
-  commands?: Record<string, CommandDef>;
+  events: Record<string, EventDef | UiEventDef>;
+  commands?: Record<string, CommandDef | UiCommandDef>;
   workflows?: WorkflowDef[];
   handlers?: HandlerDef[];
   bots?: BotDef[];
@@ -101,10 +103,10 @@ const configSchema = z.object({
     .prefault({}),
   port: portNumber.default(DEFAULT_PORT),
   db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
-  events: z.record(z.string(), z.custom<EventDef>(), {
-    error: '"events" is required (a Record<string, EventDef>).',
+  events: z.record(z.string(), z.custom<EventDef | UiEventDef>(), {
+    error: '"events" is required (a Record<string, EventDef | UiEventDef>).',
   }),
-  commands: z.record(z.string(), z.custom<CommandDef>()).default({}),
+  commands: z.record(z.string(), z.custom<CommandDef | UiCommandDef>()).default({}),
   workflows: z.array(z.custom<WorkflowDef>()).default([]),
   handlers: z.array(z.custom<HandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
@@ -273,7 +275,7 @@ function validateBots(
   const names = new Set<string>();
   const declared = new Set(config.workflows);
   const commands = new Set<CommandDef>([
-    ...Object.values(config.commands),
+    ...Object.values(config.commands).filter(isCommandDef),
     ...Object.values(stelisCommands),
   ]);
   for (const bot of config[collection]) {

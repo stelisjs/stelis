@@ -1,7 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
-import { buildEventRegistry, event } from "../event.js";
+import { buildEventRegistry, event, uiEvent } from "../event.js";
 import { EventLog } from "../event-log.js";
+import { eventUnion } from "../event-union.js";
 import { createLogFold } from "../fold.js";
 import { projection } from "../projection.js";
 import { testFold } from "../../../testing/index.js";
@@ -52,4 +53,30 @@ test("a test fold reads a projection the way the log does", async () => {
   expect(await testFold(events)(items, { until: events[1]! })).toEqual(
     await fold(items, { until: noted }),
   );
+});
+
+test("a projection over an event union reduces parsed events of its own types", async () => {
+  const { fold } = await seed();
+  const Item = eventUnion(Added);
+  const parsed = projection(Item, {
+    initial: () => [] as unknown[],
+    reduce: (list, e) => {
+      expectTypeOf(e).toEqualTypeOf<{ type: "Added"; payload: { item: string } }>();
+      list.push(e);
+      return list;
+    },
+  });
+  expect(await fold(parsed)).toEqual([
+    { type: "Added", payload: { item: "a" } },
+    { type: "Added", payload: { item: "b" } },
+  ]);
+});
+
+test("a projection over a union with UI events reads only the log's types", () => {
+  const Selected = uiEvent("Selected", z.object({ item: z.string() }));
+  const parsed = projection(eventUnion(Added, Selected), {
+    initial: () => 0,
+    reduce: (count) => count + 1,
+  });
+  expect(parsed.types).toEqual([Added]);
 });

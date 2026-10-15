@@ -1,0 +1,52 @@
+# {{name}}
+
+A todo list whose React state is built the same way as the server's: components dispatch commands, handlers turn commands into events, and one `useReducer` folds the events into state.
+
+```sh
+pnpm install
+docker compose up -d
+pnpm stelis start
+```
+
+Open http://localhost:1236. Add todos, tick them off, edit them, and archive them.
+
+## Two kinds of commands, one shape
+
+Some state belongs in the log: the todos themselves, shared by every tab and kept across restarts. Some state only matters to one open page: which todo is being edited, which filter is picked, the last error. Both kinds are declared in the same two files. `commands/commands.ts` holds every command: `command()` declares one the server handles, `uiCommand()` one the page handles itself. `events/events.ts` holds every event: `event()` declares one the server appends to the log, `uiEvent()` one the page folds and never sends. The server registers each file as a whole and skips the UI definitions.
+
+Handlers have one shape on both sides. `defineHandler` in `handlers/todos.ts` pairs a server command with a handler that gets `{ payload }` and a context with `fold`, `emit` and `send`. `defineUiHandler` in `ui/todos/handlers.ts` pairs a UI command with a handler that gets the same `{ payload }` and a context with `emit`, which feeds a UI event to the page's reducer, and `send`, which forwards a command to the server. A throw in either rejects the command.
+
+| Piece    | Server (in the log)    | UI (in the page)       |
+| -------- | ---------------------- | ---------------------- |
+| Commands | `commands/commands.ts` | `commands/commands.ts` |
+| Events   | `events/events.ts`     | `events/events.ts`     |
+| Handlers | `handlers/todos.ts`    | `ui/todos/handlers.ts` |
+| Reducer  | `events/projection.ts` | `ui/todos/state.ts`    |
+
+## Walking through an edit
+
+1. The **Edit** button dispatches `StartEditing`. `ui/todos/handlers.ts` has a handler for it, so the store runs it in the page. The handler emits `EditingStarted`.
+2. The store passes `EditingStarted` to the reducer, which sets `editing` to that todo. The row turns into a form.
+3. **Save** dispatches `EditTodo`. No UI handler knows it, so the store sends it to the server. `handlers/todos.ts` checks that the todo exists and is not archived, then appends `TodoEdited`.
+4. `TodoEdited` reaches every open page through the event stream. The same reducer applies it to the todo and, in the page that was editing it, clears `editing`, so the form closes.
+5. If the server rejects the command, or a UI handler throws, the store emits `CommandFailed` in the page that sent it, and the reducer shows the reason until **Dismiss** dispatches `DismissError`.
+
+A component never calls the server or changes state itself: it calls a command from `useStore()` with its payload and renders `state`. `useStore()` exposes every export of `commands/commands.ts` as a function, so `EditTodo({ todoId, text })` and `CancelEditing()` are the whole API, and a command without fields can be passed straight to an event prop, as in `onClick={CancelEditing}`.
+
+## The store
+
+`ui/todos/store.ts` calls `createStore` from `stelisjs/react` with the commands, the UI handlers, the events the reducer folds, the initial state, the reducer and the event that reports a failure. It returns `StoreProvider`, which `main.tsx` renders, and `useStore()`:
+
+- The provider holds the state and passes every server event the reducer knows to it as it arrives.
+- Every `uiCommand()` in `commands/commands.ts` must have a handler, so a UI command can never reach the server by mistake.
+- Each command in `commands/commands.ts` becomes a function on the store. Calling one builds the command with `create`, runs its UI handler, whose `emit` passes each event to the reducer, or sends the command to the server when no UI handler owns it.
+- `failed: CommandFailed` is the event the store emits when the server rejects a command or a UI handler throws.
+
+UI events are never stored, so a reload starts with the default filter and nothing being edited, then replays the server's events to rebuild the todos.
+
+`ui/todos/state.ts` declares `StoreEvent`, the union of `TodoEvent` from `events/projection.ts` and the UI events, and the reducer over it. The reducer handles the UI events itself and hands every server event to `todos`, the same fold the server handlers use to check a command.
+
+```sh
+pnpm test
+pnpm typecheck
+```

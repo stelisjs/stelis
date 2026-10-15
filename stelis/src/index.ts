@@ -1,5 +1,6 @@
 export {
   event,
+  uiEvent,
   buildEventRegistry,
   isReservedEventName,
   DEFAULT_STREAM,
@@ -7,15 +8,17 @@ export {
 } from "./core/events/event.js";
 export type {
   EventDef,
+  UiEventDef,
   Envelope,
   EventKind,
   PendingEvent,
   EventRegistry,
 } from "./core/events/event.js";
-export { command, buildCommandRegistry } from "./core/events/command.js";
+export { command, uiCommand, buildCommandRegistry } from "./core/events/command.js";
 export { secret } from "./core/events/secret.js";
 export type {
   CommandDef,
+  UiCommandDef,
   CommandOutcome,
   CommandRegistry,
   EntryDef,

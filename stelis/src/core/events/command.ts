@@ -7,9 +7,9 @@ import {
   RESERVED_EVENT_PREFIX,
 } from "./event.js";
 
-export interface PendingCommand<Payload = unknown> {
+export interface PendingCommand<Payload = unknown, Name extends string = string> {
   kind: "command";
-  type: string;
+  type: Name;
   payload: Payload;
 }
 
@@ -19,7 +19,7 @@ export interface CommandDef<Name extends string = string, Schema extends z.ZodTy
   readonly kind: "command";
   readonly name: Name;
   readonly schema: Schema;
-  create(payload: z.input<Schema>): PendingCommand<z.infer<Schema>>;
+  create(payload: z.input<Schema>): PendingCommand<z.infer<Schema>, Name>;
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
 
@@ -61,6 +61,38 @@ export function systemCommand<Name extends string, Schema extends z.ZodType>(
   return makeCommandDef(name, schema);
 }
 
+export interface UiCommandDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {
+  readonly kind: "uiCommand";
+  readonly name: Name;
+  readonly schema: Schema;
+  create(payload: z.input<Schema>): PendingCommand<z.infer<Schema>, Name>;
+}
+
+/** A command handled by the page that dispatches it; the server never receives one. */
+export function uiCommand<Name extends string, Schema extends z.ZodType>(
+  name: Name,
+  schema: Schema,
+): UiCommandDef<Name, Schema> {
+  return {
+    kind: "uiCommand",
+    name,
+    schema,
+    create(payload) {
+      return { kind: "command", type: name, payload: schema.parse(payload) };
+    },
+  };
+}
+
+export function isUiCommandDef(value: unknown): value is UiCommandDef {
+  const def = value as UiCommandDef | undefined;
+  return (
+    def?.kind === "uiCommand" &&
+    typeof def?.name === "string" &&
+    typeof def?.create === "function" &&
+    typeof def?.schema?.parse === "function"
+  );
+}
+
 export type CommandRegistry = Map<string, CommandDef>;
 
 export function isCommandDef(value: unknown): value is CommandDef {
@@ -74,14 +106,17 @@ export function isCommandDef(value: unknown): value is CommandDef {
   );
 }
 
-export function buildCommandRegistry(commands: Record<string, CommandDef>): CommandRegistry {
+export function buildCommandRegistry(
+  commands: Record<string, CommandDef | UiCommandDef>,
+): CommandRegistry {
   const registry: CommandRegistry = new Map();
   const exportedAs = new Map<string, string>();
   for (const [key, def] of Object.entries(commands)) {
+    if (isUiCommandDef(def)) continue;
     if (!isCommandDef(def)) {
       throw new Error(
         `Export "${key}" is not a command definition. Every value in the commands ` +
-          `record must come from command(). Types may be exported freely.`,
+          `record must come from command() or uiCommand(). Types may be exported freely.`,
       );
     }
     const first = exportedAs.get(def.name);

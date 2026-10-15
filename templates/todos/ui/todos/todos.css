@@ -1,0 +1,91 @@
+body {
+  margin: 0;
+  background: #f6f6f4;
+  color: #1f1f1f;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+
+button {
+  font: inherit;
+  padding: 4px 10px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: white;
+  cursor: pointer;
+}
+
+input:not([type="checkbox"]) {
+  flex: 1;
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+.todos {
+  max-width: 560px;
+  margin: 48px auto;
+  padding: 0 16px;
+}
+
+.new-todo,
+.edit-todo {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.filters button {
+  text-transform: capitalize;
+}
+
+.filters button[aria-pressed="true"] {
+  border-color: #1f1f1f;
+  background: #1f1f1f;
+  color: white;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fde8e8;
+  color: #8a1c1c;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e4e4e0;
+}
+
+li .text {
+  flex: 1;
+}
+
+li.completed .text {
+  color: #888;
+  text-decoration: line-through;
+}
+
+.empty {
+  color: #888;
+}

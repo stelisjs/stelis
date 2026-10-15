@@ -1,5 +1,18 @@
 export * from "./core/events/event.js";
 export * from "./core/events/command.js";
+export { eventUnion } from "./core/events/event-union.js";
+export type { EventUnion } from "./core/events/event-union.js";
+export { projection } from "./core/events/projection.js";
 export { attachmentSchema } from "./core/bots/attachment.js";
 export type { Attachment } from "./core/bots/attachment.js";
 export { secret } from "./core/events/secret.js";
+export { defineUiHandler, uiHandlers } from "./core/events/ui-handler.js";
+export type {
+  PendingUiEvent,
+  UiEmit,
+  UiSend,
+  UiHandlerContext,
+  UiHandlerDef,
+  UiHandlerSpec,
+  UiHandlers,
+} from "./core/events/ui-handler.js";

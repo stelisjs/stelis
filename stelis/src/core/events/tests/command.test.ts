@@ -3,9 +3,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../event.js";
-import { buildCommandRegistry, command, type CommandDef } from "../command.js";
+import { buildCommandRegistry, command, uiCommand, type CommandDef } from "../command.js";
 
 const SummarizeNotes = command("SummarizeNotes", z.object({ scope: z.string() }));
+const SelectNote = uiCommand("SelectNote", z.object({ noteId: z.string() }));
 
 const envelope = (type: string, kind: "event" | "command"): Envelope => ({
   id: "e-1",
@@ -63,6 +64,23 @@ describe("buildCommandRegistry", () => {
     expect(() =>
       buildEventRegistry({ SummarizeNotes: SummarizeNotes as unknown as ReturnType<typeof event> }),
     ).toThrow(/is a command definition/);
+  });
+
+  test("skips UI command definitions", () => {
+    const registry = buildCommandRegistry({ SummarizeNotes, SelectNote });
+    expect([...registry.keys()]).toEqual(["SummarizeNotes"]);
+  });
+});
+
+describe("uiCommand()", () => {
+  test("creates a pending command the store can dispatch, without an envelope matcher", () => {
+    expect(SelectNote.kind).toBe("uiCommand");
+    expect(SelectNote.create({ noteId: "n1" })).toEqual({
+      kind: "command",
+      type: "SelectNote",
+      payload: { noteId: "n1" },
+    });
+    expect("is" in SelectNote).toBe(false);
   });
 });
 

@@ -2,11 +2,14 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, test } from "vitest";
 import { z } from "zod";
-import { buildEventRegistry, event, systemEvent, type Envelope } from "../event.js";
+import { eventUnion } from "../event-union.js";
+import { buildEventRegistry, event, systemEvent, uiEvent, type Envelope } from "../event.js";
 
 const OrderPlaced = event("OrderPlaced", z.object({ orderId: z.string(), amount: z.number() }));
 
 const OrderShipped = event("OrderShipped", z.object({ orderId: z.string(), carrier: z.string() }));
+
+const OrderSelected = uiEvent("OrderSelected", z.object({ orderId: z.string() }));
 
 function envelope<P>(type: string, payload: P): Envelope<P> {
   return {
@@ -107,6 +110,34 @@ describe("buildEventRegistry", () => {
     const registry = buildEventRegistry({ Started });
     expect(registry.get("stelis.Started")).toBe(Started);
   });
+
+  test("skips UI event definitions", () => {
+    const registry = buildEventRegistry({ OrderPlaced, OrderSelected });
+    expect([...registry.keys()]).toEqual(["OrderPlaced"]);
+  });
+});
+
+describe("uiEvent", () => {
+  test("creates a typed event without an envelope kind", () => {
+    expect(OrderSelected.create({ orderId: "o1" })).toEqual({
+      type: "OrderSelected",
+      payload: { orderId: "o1" },
+    });
+    expect(OrderSelected.kind).toBe("uiEvent");
+    expect("is" in OrderSelected).toBe(false);
+  });
+
+  test("joins server events in an eventUnion", () => {
+    const Event = eventUnion(OrderPlaced, OrderSelected);
+    expect(Event.parse(OrderSelected.create({ orderId: "o1" }))).toEqual({
+      type: "OrderSelected",
+      payload: { orderId: "o1" },
+    });
+    expectTypeOf<z.infer<typeof Event>>().toEqualTypeOf<
+      | { type: "OrderPlaced"; payload: { orderId: string; amount: number } }
+      | { type: "OrderSelected"; payload: { orderId: string } }
+    >();
+  });
 });
 
 describe("type inference", () => {
@@ -116,6 +147,52 @@ describe("type inference", () => {
       orderId: string;
       amount: number;
     }>();
+  });
+});
+
+describe("eventUnion", () => {
+  const OrderEvent = eventUnion(OrderPlaced, OrderShipped);
+
+  test("parses any member and drops envelope fields", () => {
+    expect(OrderEvent.parse(envelope("OrderShipped", { orderId: "o1", carrier: "ups" }))).toEqual({
+      type: "OrderShipped",
+      payload: { orderId: "o1", carrier: "ups" },
+    });
+  });
+
+  test("rejects unknown types and invalid payloads", () => {
+    expect(OrderEvent.safeParse(envelope("OrderCancelled", { orderId: "o1" })).success).toBe(false);
+    expect(OrderEvent.safeParse(envelope("OrderPlaced", { orderId: "o1" })).success).toBe(false);
+  });
+
+  test("infers a union discriminated by type", () => {
+    expectTypeOf<z.infer<typeof OrderEvent>>().toEqualTypeOf<
+      | { type: "OrderPlaced"; payload: { orderId: string; amount: number } }
+      | { type: "OrderShipped"; payload: { orderId: string; carrier: string } }
+    >();
+  });
+
+  test("accepts what create returns", () => {
+    expectTypeOf(OrderPlaced.create).returns.toExtend<z.infer<typeof OrderEvent>>();
+  });
+
+  test("composes with another union, keeping every event it was built from", () => {
+    const PageEvent = eventUnion(OrderEvent, OrderSelected);
+    expect(PageEvent.parse(envelope("OrderShipped", { orderId: "o1", carrier: "ups" }))).toEqual({
+      type: "OrderShipped",
+      payload: { orderId: "o1", carrier: "ups" },
+    });
+    expect(PageEvent.parse(OrderSelected.create({ orderId: "o1" }))).toEqual({
+      type: "OrderSelected",
+      payload: { orderId: "o1" },
+    });
+    expect(PageEvent.safeParse(envelope("OrderCancelled", { orderId: "o1" })).success).toBe(false);
+    expect(PageEvent.events).toEqual([OrderPlaced, OrderShipped, OrderSelected]);
+    expectTypeOf<z.infer<typeof PageEvent>>().toEqualTypeOf<
+      | { type: "OrderPlaced"; payload: { orderId: string; amount: number } }
+      | { type: "OrderShipped"; payload: { orderId: string; carrier: string } }
+      | { type: "OrderSelected"; payload: { orderId: string } }
+    >();
   });
 });
 

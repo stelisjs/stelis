@@ -1,11 +1,12 @@
 import type { EntryDef } from "./command.js";
-import type { Envelope, EventKind } from "./event.js";
+import type { EventUnion } from "./event-union.js";
+import { type Envelope, type EventKind, isEventDef } from "./event.js";
 
-export type Reducer<State> = (state: State, event: Envelope) => State;
+export type Reducer<State, Event = Envelope> = (state: State, event: Event) => State;
 
-export interface ProjectionSpec<State> {
+export interface ProjectionSpec<State, Event = Envelope> {
   initial: () => State;
-  reduce: Reducer<State>;
+  reduce: Reducer<State, Event>;
 }
 
 export interface Projection<State> extends ProjectionSpec<State> {
@@ -23,13 +24,40 @@ export interface Projection<State> extends ProjectionSpec<State> {
  * const recorded = await context.fold(recordedIds, { until: trigger });
  * ```
  *
+ * Given an `eventUnion` instead, `reduce` receives each event parsed into that union:
+ *
+ * ```ts
+ * const OrderEvent = eventUnion(OrderPlaced, OrderShipped);
+ * const orders = projection(OrderEvent, { initial: () => [], reduce: reduceOrders });
+ * ```
+ *
  * `initial` builds a fresh state for each fold, so `reduce` may mutate it.
  */
+export function projection<State, Event>(
+  union: EventUnion<Event>,
+  spec: ProjectionSpec<State, Event>,
+): Projection<State>;
 export function projection<State>(
   types: readonly (EntryDef | string)[],
   spec: ProjectionSpec<State>,
+): Projection<State>;
+export function projection<State>(
+  source: EventUnion | readonly (EntryDef | string)[],
+  spec: ProjectionSpec<State, never>,
 ): Projection<State> {
-  return { types, initial: spec.initial, reduce: spec.reduce };
+  if (isEventUnion(source)) {
+    const reduce = spec.reduce as Reducer<State, unknown>;
+    return {
+      types: source.events.filter(isEventDef),
+      initial: spec.initial,
+      reduce: (state, event) => reduce(state, source.parse(event)),
+    };
+  }
+  return { types: source, initial: spec.initial, reduce: spec.reduce as Reducer<State> };
+}
+
+function isEventUnion(source: EventUnion | readonly (EntryDef | string)[]): source is EventUnion {
+  return !Array.isArray(source);
 }
 
 export interface FoldOptions {
