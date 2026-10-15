@@ -16,7 +16,8 @@
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "noUncheckedSideEffectImports": false
   },
   "include": ["config.ts", "events", "commands", "handlers", "ui", "tests"]
 }

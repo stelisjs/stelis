@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { useState } from "react";
-import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";

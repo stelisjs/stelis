@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { STELIS_MCP_PROTOCOL_VERSION } from "../../../adapters/mcp/tools.js";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vite-plus/test";
 import { Pool } from "pg";
 import {
   killSpawned,

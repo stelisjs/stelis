@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { buildCommandRegistry, command } from "../../../core/events/command.js";
 import { buildEventRegistry, event } from "../../../core/events/event.js";

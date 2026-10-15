@@ -3,7 +3,7 @@
 import { chatRoot } from "./chat-test-root.js";
 import { act } from "react";
 import { Storage } from "happy-dom";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click as clickElement, mount, press, type Mounted } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE, Chat, StelisProvider, type ChatEntry } from "../index.js";

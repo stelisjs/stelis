@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import {
   buildEventRegistry,
   buildCommandRegistry,
@@ -92,7 +92,7 @@ test("stores ordered files, measured sizes and portable sanitized metadata", asy
   ).toBe(true);
 });
 
-test.each([
+test.each<readonly [string, readonly ReturnType<typeof remote>[]]>([
   ["too_many_files", [remote(), remote("91"), remote("92")]],
   ["file_too_large", [remote("90", { size: 9 })]],
   ...[
@@ -353,9 +353,9 @@ test("history records failed imports beside received messages", async () => {
     Response.json([message("101"), message("100", [remote("90", { size: 99 })])]),
   );
   context.send = (async (pending: any) => ({
-    status: "done",
+    status: "done" as const,
     result: await handler.handler(envelope(pending), context),
-  })) as HandlerContext["send"];
+  })) as unknown as HandlerContext["send"];
   await plugin.workflows[0].handler(envelope(FetchMessages.create({ channelId: "42" })), {
     ...context,
     execute: vi.fn(),

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { RunLogStore } from "../../adapters/postgres/run-log-store.js";

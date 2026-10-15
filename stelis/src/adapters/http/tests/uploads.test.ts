@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, symlink, readFile, readdir, rm, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { FileAttachmentStore } from "../../fs/attachment-store.js";
 import { AttachmentUrls } from "../../../core/bots/attachment-urls.js";
 import { ChatBoard } from "../../../core/bots/chat-board.js";

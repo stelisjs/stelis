@@ -3,7 +3,7 @@
 import { chatRoot } from "./chat-test-root.js";
 import { act, useState } from "react";
 import { Storage } from "happy-dom";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import {
   click,

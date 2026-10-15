@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { buildEventRegistry, type Envelope, type PendingEvent } from "../../events/event.js";
 import { EventLog } from "../../events/event-log.js";
 import { DEFAULT_STREAM } from "../../events/event.js";
@@ -19,6 +19,7 @@ function enveloped(pending: PendingEvent, overrides: Partial<Envelope> = {}): En
   position += 1;
   return {
     id: `e-${position}`,
+    kind: "event",
     type: pending.type,
     payload: pending.payload,
     correlationId: "corr-1",

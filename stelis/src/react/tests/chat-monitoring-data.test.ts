@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vite-plus/test";
 import type { Envelope } from "../../core/events/event.js";
 import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import {

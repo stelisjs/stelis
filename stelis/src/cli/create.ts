@@ -40,7 +40,7 @@ export async function create(
 
   await cp(source, target, {
     recursive: true,
-    filter: (path) => basename(path) !== "node_modules",
+    filter: (path) => !["node_modules", ".stelis"].includes(basename(path)),
   });
 
   await rename(join(target, PACKED_GITIGNORE), join(target, ".gitignore")).catch(() => {});

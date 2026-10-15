@@ -3,7 +3,7 @@
 import { chatRoot } from "./chat-test-root.js";
 import { act } from "react";
 import { Storage } from "happy-dom";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
 import { BOT_SESSION_RUN_TYPE, Chat, StelisProvider, WORKFLOW_STEP_RUN_TYPE } from "../index.js";
@@ -93,7 +93,7 @@ const history = [
 ];
 
 test("lists what happened newest first, with runs summarised and lifecycle events folded in", async () => {
-  server([{ runId: "session-1", status: "running" }]);
+  server();
   await openMonitoring();
   expect(chatRoot().querySelector(".stelis-chat-activity [role=status]")?.textContent).toBe(
     "loading…",

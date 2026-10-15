@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { DEFAULT_PORT } from "../../core/config/config.js";
 import { event } from "../../core/events/event.js";
@@ -39,7 +39,7 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-function envelope(type: string, payload: unknown, position = 1): unknown {
+function envelope(type: string, payload: unknown, position = 1): Record<string, unknown> {
   return {
     id: "018f",
     type,

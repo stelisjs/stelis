@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { Pool } from "pg";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../../core/events/event.js";

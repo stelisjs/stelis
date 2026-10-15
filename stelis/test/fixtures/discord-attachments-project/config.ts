@@ -6,7 +6,7 @@ import {
   type StelisConfig,
 } from "stelisjs";
 import { createDiscordPlugin } from "stelisjs/plugins/discord";
-import botConfig from "../bot-project/config.ts";
+import { attachmentReader } from "../bot-project/config.ts";
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -19,7 +19,7 @@ globalThis.fetch = async (input, init) => {
 };
 const plugin = createDiscordPlugin({ token: "fixture-token" });
 const reader = defineDynamicBotTemplate({
-  ...botConfig.bots[0],
+  ...attachmentReader,
   name: "reader",
   configurable: {},
 });

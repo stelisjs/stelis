@@ -14,7 +14,8 @@ export type DynamicBotConfig<Shape extends z.ZodRawShape> = 0 extends 1 & Shape
   : z.output<z.ZodObject<Shape>>;
 
 export type DynamicBotCli<State, Config> =
-  string | ((session: BotSession, state: State, config: Config) => string);
+  | string
+  | ((session: BotSession, state: State, config: Config) => string);
 
 export interface DynamicBotPrompts {
   newSessionPrompt?: string;
@@ -76,9 +77,11 @@ export interface DynamicBotTemplateSpec<
     config: DynamicBotConfig<Shape>,
   ) => State | PromiseLike<State>;
   newSessionPrompt?:
-    string | ((state: ResolvedBotState<State>, config: DynamicBotConfig<Shape>) => string);
+    | string
+    | ((state: ResolvedBotState<State>, config: DynamicBotConfig<Shape>) => string);
   reopenedSessionPrompt?:
-    string | ((state: ResolvedBotState<State>, config: DynamicBotConfig<Shape>) => string);
+    | string
+    | ((state: ResolvedBotState<State>, config: DynamicBotConfig<Shape>) => string);
   newSession: DynamicBotCli<ResolvedBotState<State>, DynamicBotConfig<Shape>>;
   reopenSession?: {
     withinMs: number;

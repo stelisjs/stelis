@@ -1,5 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { Pool } from "pg";
 import { z } from "zod";
 import { EventLog } from "../../../core/events/event-log.js";

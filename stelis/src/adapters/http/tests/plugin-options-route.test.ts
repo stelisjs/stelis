@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { PluginOptions } from "../../../core/plugins/plugin-options.js";
 import { EventLog } from "../../../core/events/event-log.js";

@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { type StelisConfig } from "../../core/config/config.js";
 import { loadConfig } from "../../adapters/fs/load-config.js";
 import { Pool } from "pg";
-import { afterAll, afterEach, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { EventStore } from "../../adapters/postgres/event-store.js";
 import { EventLog } from "../../core/events/event-log.js";
@@ -125,5 +125,6 @@ test("the cookbook initial events record Guesteau using its registered Claude te
   expect(config.workflows?.map((workflow) => workflow.name)).toEqual([
     "discord.fetchMessages",
     "discord.listenForMessages",
+    "discord.fetchMissedMessages",
   ]);
 });

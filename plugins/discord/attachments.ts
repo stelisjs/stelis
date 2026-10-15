@@ -46,7 +46,7 @@ function validate(file: RemoteAttachment, channelId: string, maxFileSize: number
     url.port ||
     url.hash ||
     !url.pathname.startsWith(prefix) ||
-    // eslint-disable-next-line no-control-regex
+    // oxlint-disable-next-line no-control-regex
     /[\\/\x00-\x1f\x7f]/.test(filename) ||
     !filename ||
     filename === "." ||

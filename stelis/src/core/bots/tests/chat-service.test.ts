@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from "vite-plus/test";
 import { z } from "zod";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
@@ -119,8 +119,13 @@ class FakeSessions implements ChatSessions {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
-  run(session: RunningSession): void {
-    this.running = session;
+  run({
+    lastMessageId = "",
+    ...session
+  }: Omit<RunningSession, "lastMessageId"> & {
+    lastMessageId?: string;
+  }): void {
+    this.running = { ...session, lastMessageId };
     for (const listener of this.listeners) listener();
   }
 }
@@ -136,7 +141,7 @@ describe("ChatService", () => {
   let router: WorkflowRouter;
   let sessions: FakeSessions;
   let service: ChatService;
-  let warn: ReturnType<typeof vi.fn>;
+  let warn: Mock<(message: string) => void>;
   let chatMessageHandler: ReturnType<typeof sendChatMessageHandler>;
 
   async function logged(): Promise<Envelope[]> {
@@ -166,7 +171,7 @@ describe("ChatService", () => {
       registry,
       commands: buildCommandRegistry({ ...stelisCommands, Rebase, Direct }),
     });
-    warn = vi.fn();
+    warn = vi.fn<(message: string) => void>();
     board = new ChatBoard({ log, warn });
     await board.start();
     runBoard = new RunBoard({ log });

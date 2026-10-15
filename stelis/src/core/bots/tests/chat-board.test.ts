@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { buildEventRegistry } from "../../events/event.js";
 import { EventLog } from "../../events/event-log.js";
 import {

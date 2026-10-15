@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { DEFAULT_PORT } from "../../core/config/config.js";
 import { resolveStelisUrl } from "../stelis-url.js";
 

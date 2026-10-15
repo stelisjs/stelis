@@ -22,3 +22,4 @@ dist/
 .enjoy
 # Chat styles embedded by the package build.
 /stelis/src/react/generated/
+.vitest/

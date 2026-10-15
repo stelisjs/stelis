@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { WORKFLOW_STEP_RUN_TYPE } from "../../system/stelis-runs.js";
 import type { RunState } from "../run-fold.js";

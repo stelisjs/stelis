@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { FakeProcessHost } from "../../../testing/fake-process-host.js";
 import {
   combineTerminals,
@@ -27,6 +27,7 @@ function stubHost(
       inputs.push(data);
     },
     resize: () => {},
+    onChange: () => () => {},
   };
 }
 

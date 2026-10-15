@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { EventLog } from "../../../core/events/event-log.js";
 import type { RunService } from "../../../core/runs/run-service.js";

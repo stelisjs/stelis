@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { command } from "../../core/events/command.js";
 import { event } from "../../core/events/event.js";

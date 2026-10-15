@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vite-plus/test";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const fixtures = resolve(root, "test/fixtures");
@@ -50,6 +50,7 @@ describe("loadConfig under native Node", () => {
         "discord.MessageImportFailed",
         "discord.MessageReceived",
         "discord.MessageSent",
+        "discord.MissedMessagesReceived",
         "discord.SettingsChanged",
       ],
     });

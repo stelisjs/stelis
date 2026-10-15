@@ -1,11 +1,11 @@
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { event } from "../../events/event.js";
 import { assertOneHandlerPerCommand } from "../config.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
-import { defineHandler, defineWorkflow } from "../../runs/workflow.js";
+import { defineHandler, defineWorkflow, type WorkflowTrigger } from "../../runs/workflow.js";
 import { ConfigError, DEFAULT_PORT, loadConfig } from "../../../index.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../test/fixtures");
@@ -159,7 +159,9 @@ describe("loadConfig", () => {
 
   test("loads workflows with cron triggers", async () => {
     const loaded = await loadConfig(fixture("cron-project"));
-    expect(loaded.config.workflows.map(({ name, trigger }) => [name, trigger.kind])).toEqual([
+    expect(
+      loaded.config.workflows.map(({ name, trigger }) => [name, (trigger as WorkflowTrigger).kind]),
+    ).toEqual([
       ["refreshFeed", "cron"],
       ["nightlyReport", "cron"],
     ]);

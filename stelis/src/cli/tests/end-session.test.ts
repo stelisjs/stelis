@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { startStubServer, type StubServer } from "../../../test/helpers/stub-server.js";
 import { endSession } from "../end-session.js";
 

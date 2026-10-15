@@ -144,7 +144,7 @@ function sanitizeFilename(filename = ""): string {
   const name = filename.replace(/\\/g, "/").split("/").at(-1) ?? "";
   return (
     name
-      // eslint-disable-next-line no-control-regex
+      // oxlint-disable-next-line no-control-regex
       .replace(/[\x00-\x1f\x7f]/g, "")
       .slice(0, 255)
       .replace(/[\uD800-\uDBFF]$/, "") || "attachment"

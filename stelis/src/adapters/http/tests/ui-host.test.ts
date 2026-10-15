@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { resolveUiEntrypoint } from "../ui-host.js";
 
 const projectDir = fileURLToPath(new URL("../../../../test/fixtures/ui-project", import.meta.url));

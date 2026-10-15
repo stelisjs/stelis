@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { CronParseError, parseCron } from "../cron-schedule.js";
 
 const at = (year: number, month: number, day: number, hour = 0, minute = 0): Date =>

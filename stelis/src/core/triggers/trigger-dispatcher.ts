@@ -161,7 +161,8 @@ function stringFieldsOf(schema: z.ZodType | undefined): ReadonlySet<string> {
   let fields = stringFields.get(schema);
   if (fields === undefined) {
     const properties = inspectInputSchema(schema).schema["properties"] as
-      Record<string, { type?: unknown }> | undefined;
+      | Record<string, { type?: unknown }>
+      | undefined;
     fields = new Set(
       Object.entries(properties ?? {})
         .filter(([, property]) => property.type === "string")

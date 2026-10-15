@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import type { Pool } from "pg";
 import { EventStore } from "../event-store.js";
 import { AppendConflictError } from "../../../core/events/ports.js";

@@ -1,5 +1,5 @@
 import { Readable } from "node:stream";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { FakeProcessHost } from "../fake-process-host.js";
 import { MemoryAttachmentStore } from "../memory-attachment-store.js";
 

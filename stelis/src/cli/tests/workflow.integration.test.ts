@@ -2,7 +2,7 @@ import { mkdtemp, writeFile, chmod } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vite-plus/test";
 import { Pool } from "pg";
 import {
   cliPath,

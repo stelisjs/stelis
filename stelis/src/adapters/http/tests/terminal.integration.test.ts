@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import WebSocket from "ws";
 import { buildEventRegistry } from "../../../core/events/event.js";
 import { EventLog } from "../../../core/events/event-log.js";

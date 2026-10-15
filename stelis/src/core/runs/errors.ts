@@ -163,7 +163,9 @@ export class UnknownPlugin extends Error {
 }
 
 export type PluginSettingsRefusal =
-  "no_plugin_settings" | "invalid_plugin_settings" | "secret_ref_refused";
+  | "no_plugin_settings"
+  | "invalid_plugin_settings"
+  | "secret_ref_refused";
 
 export class PluginSettingsRefused extends Error {
   readonly code: PluginSettingsRefusal;

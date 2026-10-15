@@ -1,4 +1,13 @@
-import { beforeEach, afterEach, describe, expect, expectTypeOf, test, vi } from "vitest";
+import {
+  beforeEach,
+  afterEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+  type Mock,
+} from "vite-plus/test";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../events/event.js";
 import { EventLog } from "../../events/event-log.js";
@@ -102,21 +111,23 @@ class ScriptedExecutor implements StepExecutor {
   readonly commands: string[] = [];
   readonly steps: StepRun[] = [];
   #counter = 0;
+  private readonly deps: {
+    log: EventLog;
+    service: RunService;
+    schemas: Map<string, z.ZodObject>;
+  };
 
-  constructor(
-    private readonly deps: {
-      log: EventLog;
-      service: RunService;
-      schemas: Map<string, z.ZodObject>;
-    },
-  ) {}
+  constructor(deps: ScriptedExecutor["deps"]) {
+    this.deps = deps;
+  }
 
   async run(step: StepRun, options: StepRunOptions = {}) {
     const runId = `step-${++this.#counter}`;
     this.steps.push(step);
     if (step.result !== undefined) this.deps.schemas.set(runId, step.result);
     try {
-      const command = typeof step.command === "function" ? step.command({ runId }) : step.command;
+      const command =
+        typeof step.command === "function" ? await step.command({ runId }) : step.command;
       this.commands.push(command);
       await this.deps.log.append(
         RunStarted.create({
@@ -151,7 +162,7 @@ describe("WorkflowRouter", () => {
   let service: RunService;
   let executor: ScriptedExecutor;
   let router: WorkflowRouter;
-  let warn: ReturnType<typeof vi.fn>;
+  let warn: Mock<(message: string) => void>;
 
   async function until(predicate: () => boolean | Promise<boolean>, what: string): Promise<void> {
     for (let attempt = 0; attempt < 200; attempt++) {
@@ -189,7 +200,7 @@ describe("WorkflowRouter", () => {
   }
 
   beforeEach(async () => {
-    warn = vi.fn();
+    warn = vi.fn<(message: string) => void>();
     log = new EventLog({ store: new MemoryStore(), registry, commands });
     board = new RunBoard({ log });
     await board.start();

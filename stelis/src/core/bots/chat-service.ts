@@ -108,7 +108,9 @@ export interface ChatWaitOptions {
 }
 
 export type ChatWaitResult =
-  { message: ChatMessage } | { status: ChatStatus; running?: string } | { pending: true };
+  | { message: ChatMessage }
+  | { status: ChatStatus; running?: string }
+  | { pending: true };
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
 const DEFAULT_SESSION_FINISHED_DELAY_MS = 5_000;

@@ -118,7 +118,7 @@ const finisher = defineBot({
     `stelis say ${shellQuote(`bye ${message.content}`)} && stelis end-session && sleep 600`,
 });
 
-const attachmentReader = defineBot({
+export const attachmentReader = defineBot({
   id: "attachmentReader",
   name: "Attachment reader",
   state: (session) => ({

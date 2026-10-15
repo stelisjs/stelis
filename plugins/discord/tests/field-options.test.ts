@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { createDiscordPlugin } from "../config.js";
 import { resolveConfig } from "../../../stelis/src/core/config/config.js";
 import { inspectInputSchema } from "../../../stelis/src/core/runs/schema-inspection.js";

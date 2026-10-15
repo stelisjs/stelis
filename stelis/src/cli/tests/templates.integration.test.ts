@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { templates } from "../create.js";
 
 const repoRoot = fileURLToPath(new URL("../../../..", import.meta.url));

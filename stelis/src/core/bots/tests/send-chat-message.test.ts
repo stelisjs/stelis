@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi, type Mock } from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { buildCommandRegistry } from "../../events/command.js";
@@ -40,13 +40,13 @@ let board: ChatBoard;
 let registry: DynamicBotRegistry;
 let service: ChatService;
 let router: WorkflowRouter;
-let warn: ReturnType<typeof vi.fn>;
+let warn: Mock<(message: string) => void>;
 let appended: Envelope[];
 
 beforeEach(async () => {
   vi.mocked(sessions.received).mockReset();
   vi.mocked(sessions.session).mockReset();
-  warn = vi.fn();
+  warn = vi.fn<(message: string) => void>();
   log = new EventLog({
     store: new MemoryStore(),
     registry: buildEventRegistry(stelisEvents),
@@ -69,6 +69,7 @@ beforeEach(async () => {
     workflows: {
       awaitCommand: (...args) => router.awaitCommand(...args),
       instanceFor: (...args) => router.instanceFor(...args),
+      handles: (...args) => router.handles(...args),
     },
     warn,
     sessionFinishedDelayMs: 0,
@@ -140,7 +141,7 @@ test("bot-to-user commands reply in the named chat without feeding the session",
   const { chatId } = await service.open(bot.id);
   await service.open(bot.id);
   vi.mocked(sessions.session).mockImplementation((runId) =>
-    runId === "run-1" ? { runId, chatId, bot: bot.id } : undefined,
+    runId === "run-1" ? { runId, chatId, bot: bot.id, lastMessageId: "" } : undefined,
   );
   const outcome = await send({ chatId, runId: "run-1", content: "answer" }, SendBotReply.name);
   expect(outcome).toMatchObject({
@@ -169,6 +170,7 @@ test("rejects replies for a session from another chat or an unknown chat", async
     runId: "run-1",
     chatId: "another-chat",
     bot: bot.id,
+    lastMessageId: "",
   });
   const payload = { chatId, runId: "run-1", content: "answer" };
   expect(await send(payload, SendBotReply.name)).toMatchObject({ status: "rejected" });
@@ -319,7 +321,12 @@ test("incoming messages reject a chat belonging to another bot", async () => {
 test("reply notices reach history without feeding the bot", async () => {
   const bot = await registry.create({ name: "cook", template: "plain" });
   const { chatId } = await service.open(bot.id);
-  vi.mocked(sessions.session).mockReturnValue({ runId: "run-1", chatId, bot: bot.id });
+  vi.mocked(sessions.session).mockReturnValue({
+    runId: "run-1",
+    chatId,
+    bot: bot.id,
+    lastMessageId: "",
+  });
   const outcome = await send(
     {
       chatId,
@@ -346,7 +353,12 @@ test("reply notices reach history without feeding the bot", async () => {
 test("HTTP say answers 202 once the command is saved; a handler rejection stays in the log", async () => {
   const bot = await registry.create({ name: "cook", template: "plain" });
   const { chatId } = await service.open(bot.id);
-  vi.mocked(sessions.session).mockReturnValue({ runId: "run-1", chatId, bot: bot.id });
+  vi.mocked(sessions.session).mockReturnValue({
+    runId: "run-1",
+    chatId,
+    bot: bot.id,
+    lastMessageId: "",
+  });
   const status = vi.spyOn(sessions, "status").mockReturnValue({ running: "run-1", queued: 0 });
   const server = createStelisServer({
     log,

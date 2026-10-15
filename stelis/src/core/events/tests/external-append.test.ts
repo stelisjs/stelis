@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { buildCommandRegistry, command } from "../command.js";

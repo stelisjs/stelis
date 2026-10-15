@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { eventsQueryString } from "../events.js";
 
 const fields = (entries: Record<string, string>) => new Map(Object.entries(entries));

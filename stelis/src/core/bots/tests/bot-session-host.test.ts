@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { AttachmentUrls } from "../attachment-urls.js";
 import { BotSessionHost, type BotSessionLog } from "../bot-session-host.js";

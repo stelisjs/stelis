@@ -1,0 +1,9 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./stelis" },
+    { "path": "./stelis/tsconfig.react.json" },
+    { "path": "./stelis/tsconfig.test.json" },
+    { "path": "./plugins" }
+  ]
+}

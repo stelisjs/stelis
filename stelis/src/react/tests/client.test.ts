@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { StelisClient, StelisError, type StelisSnapshot } from "../client.js";
 

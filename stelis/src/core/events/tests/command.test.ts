@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../event.js";
 import { buildCommandRegistry, command, uiCommand, type CommandDef } from "../command.js";

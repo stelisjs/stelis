@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
 import { MemoryStore, testFold, testLog } from "stelisjs/testing";
 import type { Envelope, PendingCommand, WorkflowContext } from "stelisjs";

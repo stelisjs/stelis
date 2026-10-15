@@ -1,5 +1,5 @@
 import { MemoryStore } from "stelisjs/testing";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 import { MemoryAttachmentStore } from "../../../stelis/src/testing/memory-attachment-store.js";
 import { defineBot } from "../../../stelis/src/core/bots/bot.js";
 import { ChatBoard } from "../../../stelis/src/core/bots/chat-board.js";
@@ -44,13 +44,13 @@ test.each([undefined, "Here is the answer"])(
         return true;
       },
       status: () => ({ running, queued: 0 }),
-      session: () => ({ runId: "session", chatId, bot: "helper" }),
+      session: () => ({ runId: "session", chatId, bot: "helper", lastMessageId: "" }),
       onChange: () => () => {},
     };
     const router = new WorkflowRouter({
       log,
       workflows: [],
-      handlers: [...plugin.handlers, sendBotReplyHandler(() => service, log)],
+      handlers: [...plugin.handlers, sendBotReplyHandler(() => service)],
       executor: {
         run: async () => {
           throw new Error("No workflow steps expected");

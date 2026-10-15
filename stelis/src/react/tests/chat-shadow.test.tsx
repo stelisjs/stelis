@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { StrictMode } from "react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 import { mount, type Mounted } from "../../../test/helpers/react.js";
 import { ChatShadow } from "../chat-shadow.js";
 import { chatRoot } from "./chat-test-root.js";

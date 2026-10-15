@@ -51,18 +51,20 @@
     "stelis/LICENSE",
     "templates",
     "README.md",
-    "!templates/*/node_modules"
+    "!templates/*/node_modules",
+    "!templates/*/.stelis"
   ],
   "scripts": {
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "lint": "eslint . && tsc -p stelis/tsconfig.core.json",
+    "format": "vp fmt .",
+    "format:check": "vp fmt --check .",
+    "lint": "vp lint . && tsc -p stelis/tsconfig.core.json",
     "build": "node stelis/scripts/build.mjs",
     "prepack": "pnpm build",
     "pretest": "pnpm build",
-    "test": "vitest run --root stelis --project unit",
+    "test": "vp test run --project unit",
     "pretest:integration": "pnpm build",
-    "test:integration": "vitest run --root stelis --project integration"
+    "test:integration": "vp test run --project integration",
+    "prepare": "vp config"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -86,13 +88,12 @@
     "react-dom": "^19.2.8",
     "tailwind-merge": "^3.7.0",
     "uuidv7": "^1.2.1",
-    "vite": "^8.1.5",
+    "vite": "catalog:",
     "ws": "^8.21.1",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "@babel/core": "^8.0.7",
-    "@eslint/js": "^10.0.1",
     "@modelcontextprotocol/client": "2.0.0",
     "@pierre/trees": "1.0.0-beta.6",
     "@rolldown/plugin-babel": "^0.2.4",
@@ -105,21 +106,16 @@
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^6.1.2",
     "babel-plugin-react-compiler": "^1.0.0",
-    "eslint": "^10.12.0",
     "eslint-plugin-no-comments": "^1.2.1",
-    "eslint-plugin-react": "^7.37.5",
-    "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-sonarjs": "^4.2.2",
-    "globals": "^17.13.0",
     "happy-dom": "^20.11.1",
     "monaco-editor": "^0.57.0",
     "postcss": "^8.5.28",
-    "prettier": "3.9.6",
     "tailwindcss": "^4.3.3",
     "tw-animate-css": "^1.4.0",
     "typescript": "^5.8.0",
-    "typescript-eslint": "^8.71.1",
-    "vitest": "^5.0.3"
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
   },
   "optionalDependencies": {
     "node-pty": "^1.1.0"

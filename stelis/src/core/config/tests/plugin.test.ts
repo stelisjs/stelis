@@ -1,5 +1,5 @@
 import { cron } from "../../runs/cron.js";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { resolveConfig, ConfigError } from "../config.js";
 import { definePlugin, type StelisPlugin } from "../plugin.js";
@@ -37,7 +37,7 @@ describe("plugins", () => {
     expect(loaded.commands.get("first.Act")).toBe(first.commands.Act);
     expect(loaded.config.handlers[0]).toBe(first.handlers[0]);
     const log = testLog();
-    const emitted = [];
+    const emitted: Parameters<typeof log>[0][] = [];
     await loaded.config.handlers[0].handler(log(first.commands.Act.create({ value: "hello" })), {
       emit: async (pending) => {
         emitted.push(pending);

@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { Routes } from "@discordjs/core";
 import { REST } from "@discordjs/rest";
 import { WebSocketServer, type WebSocket } from "ws";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   buildCommandRegistry,
   buildEventRegistry,
@@ -70,7 +70,7 @@ async function messageServer(closeCode?: number, sendReady = true) {
     });
   });
   const get = REST.prototype.get;
-  vi.spyOn(REST.prototype, "get").mockImplementation(function (route, options) {
+  vi.spyOn(REST.prototype, "get").mockImplementation(function (this: unknown, route, options) {
     if (route === Routes.gatewayBot())
       return Promise.resolve({
         url,

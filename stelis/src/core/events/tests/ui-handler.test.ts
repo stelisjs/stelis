@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { command, uiCommand } from "../command.js";
 import { uiEvent } from "../event.js";

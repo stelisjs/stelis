@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { EventLog } from "../../events/event-log.js";
 import { buildEventRegistry, event, type Envelope } from "../../events/event.js";

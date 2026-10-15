@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { RunLogRecorder } from "../run-log-recorder.js";
 import { type RunLogSink } from "../ports.js";
 

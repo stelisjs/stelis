@@ -1,0 +1,184 @@
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import babel from "@rolldown/plugin-babel";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
+import { defineConfig, lazyPlugins, type Plugin } from "vite-plus";
+
+const reactSource = join(import.meta.dirname, "stelis/src/react");
+const adapters = ["fs", "http", "mcp", "postgres", "pty"];
+
+const importOutsideReactFromDist: Plugin = {
+  name: "import-outside-react-from-dist",
+  apply: "build",
+  enforce: "pre",
+  resolveId(source, importer) {
+    if (!importer || !source.startsWith(".")) return null;
+    if (resolve(dirname(importer), source).startsWith(`${reactSource}/`)) return null;
+    return { id: source, external: "absolute" };
+  },
+};
+
+export default defineConfig({
+  staged: {
+    "*": "vp check --fix",
+  },
+  fmt: {
+    sortPackageJson: false,
+    ignorePatterns: [".claude/settings.local.json"],
+  },
+  lint: {
+    plugins: ["react", "typescript", "oxc"],
+    ignorePatterns: ["**/node_modules/**", "**/dist/**", "**/.stelis/**"],
+    rules: {
+      "react/rules-of-hooks": "error",
+      "react/only-export-components": ["warn", { allowConstantExport: true }],
+      "no-comments/disallowComments": [
+        "error",
+        {
+          allow: [
+            "eslint",
+            "oxlint",
+            "global",
+            "@ts-",
+            "@vitest-environment",
+            "/ <reference",
+            "\\*",
+            "/(?:usr/)?bin/",
+          ],
+        },
+      ],
+      "stelis/public-doc-comments": "error",
+      "stelis/no-inline-svg": "error",
+      "sonarjs/cognitive-complexity": "error",
+      "vite-plus/prefer-vite-plus-imports": "error",
+    },
+    overrides: [
+      layer("core", {
+        patterns: [
+          outside("adapters", "main", "client", "cli", "react", "testing"),
+          { regex: "^(?!\\.|zod(/|$)|uuidv7$)", message: "core/ imports only zod and uuidv7." },
+        ],
+      }),
+      layer("shared", {
+        patterns: [
+          outside("core", "adapters", "main", "client", "cli", "react", "testing"),
+          { regex: "^(?!\\.)", message: "shared/ imports no packages." },
+        ],
+      }),
+      ...adapters.map((adapter) =>
+        layer(`adapters/${adapter}`, {
+          patterns: [
+            outside("main", "client", "cli", "react", "testing"),
+            {
+              regex: `^(\\.\\./)+(${adapters.filter((other) => other !== adapter).join("|")})/`,
+              message: "An adapter never imports another adapter; main/ wires them together.",
+            },
+          ],
+        }),
+      ),
+      layer("client", { patterns: [outside("adapters", "main", "cli", "react", "testing")] }),
+      layer("cli", { patterns: [outside("adapters", "react", "testing")] }),
+      layer(
+        "react",
+        {
+          paths: [
+            {
+              name: "react",
+              importNames: ["useMemo", "useCallback", "memo"],
+              message: "React Compiler memoizes this code; write the plain version.",
+            },
+          ],
+          patterns: [outside("adapters", "main", "cli", "testing")],
+        },
+        "**/*.{ts,tsx}",
+      ),
+      { files: ["stelis/src/**/tests/**"], rules: { "no-restricted-imports": "off" } },
+      { files: ["templates/**"], rules: { "vite-plus/prefer-vite-plus-imports": "off" } },
+    ],
+    options: {
+      typeAware: true,
+      typeCheck: true,
+    },
+    jsPlugins: [
+      {
+        name: "vite-plus",
+        specifier: "vite-plus/oxlint-plugin",
+      },
+      "eslint-plugin-no-comments",
+      "eslint-plugin-sonarjs",
+      "./eslint-rules/plugin.js",
+    ],
+  },
+  plugins: lazyPlugins(() => {
+    const compiler = reactCompilerPreset();
+    return [
+      importOutsideReactFromDist,
+      react(),
+      babel({
+        presets: [
+          {
+            ...compiler,
+            rolldown: {
+              ...compiler.rolldown,
+              applyToEnvironmentHook: () => true,
+              filter: {
+                ...compiler.rolldown.filter,
+                id: { include: `${reactSource}/**`, exclude: "**/tests/**" },
+              },
+            },
+          },
+        ],
+      }),
+    ];
+  }),
+  build: {
+    outDir: join(import.meta.dirname, "stelis/dist/react"),
+    emptyOutDir: false,
+    target: "es2023",
+    minify: false,
+    sourcemap: true,
+    lib: { entry: join(reactSource, "index.ts"), formats: ["es"] },
+    rolldownOptions: {
+      external: (id) => !id.startsWith(".") && !isAbsolute(id) && !id.startsWith("\0"),
+      output: {
+        preserveModules: true,
+        preserveModulesRoot: reactSource,
+        entryFileNames: "[name].js",
+      },
+    },
+  },
+  test: {
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          include: ["stelis/src/**/tests/**/*.test.{ts,tsx}", "plugins/**/tests/**/*.test.ts"],
+          exclude: ["stelis/src/**/tests/**/*.integration.test.{ts,tsx}"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "integration",
+          include: ["stelis/src/**/tests/**/*.integration.test.{ts,tsx}"],
+          testTimeout: 45_000,
+          hookTimeout: 45_000,
+        },
+      },
+    ],
+  },
+});
+
+function layer(dir: string, restrictions: object, files = "**/*.ts") {
+  return {
+    files: [`stelis/src/${dir}/${files}`],
+    rules: { "no-restricted-imports": ["error", restrictions] as ["error", object] },
+  };
+}
+
+function outside(...dirs: string[]) {
+  return {
+    regex: `^(\\.\\./)+(${dirs.join("|")})/`,
+    message: `This layer does not import ${dirs.map((dir) => `${dir}/`).join(", ")}.`,
+  };
+}

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi, type Mock } from "vite-plus/test";
 import { z } from "zod";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
@@ -42,7 +42,7 @@ const Unlock = command("Unlock", z.object({ key: secret("vault.key") }));
 let log: EventLog;
 let triggers: SavedTrigger[];
 let dispatcher: TriggerDispatcher;
-let warn: ReturnType<typeof vi.fn>;
+let warn: Mock<(message: string) => void>;
 let appended: Envelope[];
 const commands = () => appended.filter((entry) => entry.kind === "command");
 const bots = { get: (id: string) => (id === "gone" ? undefined : { id }) };
@@ -56,7 +56,7 @@ async function until(predicate: () => boolean): Promise<void> {
 }
 
 beforeEach(() => {
-  warn = vi.fn();
+  warn = vi.fn<(message: string) => void>();
   log = new EventLog({
     store: new MemoryStore(),
     registry: buildEventRegistry({ ...stelisEvents, RecipeAdded, FilesReceived, Counted }),

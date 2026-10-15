@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { definePlugin } from "../../config/plugin.js";
 import { PluginSettings } from "../plugin-settings.js";

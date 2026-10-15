@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "http://localhost:5173" }
 
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { buildEventRegistry } from "../../core/events/event.js";
 import { EventLog } from "../../core/events/event-log.js";
 import { stelisEvents } from "../../core/system/stelis-events.js";

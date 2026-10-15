@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 import { z } from "zod";
 import { DEFAULT_STREAM, event } from "../../core/events/event.js";
 import { testLog } from "../index.js";

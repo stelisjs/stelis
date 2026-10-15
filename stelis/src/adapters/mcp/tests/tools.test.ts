@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { EventLog } from "../../../core/events/event-log.js";

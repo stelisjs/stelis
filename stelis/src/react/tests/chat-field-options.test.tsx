@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { ChatFieldOptions, fieldOptionsLabels } from "../chat-field-options.js";
 import { ChatTriggerList } from "../chat-bot-triggers.js";
 import { StelisProvider } from "../provider.js";

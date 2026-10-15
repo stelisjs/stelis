@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { build } from "vite";
 
+process.env.NODE_ENV = "production";
 const root = resolve(import.meta.dirname, "../..");
 const require = createRequire(import.meta.url);
 const tscBin = require.resolve("typescript/bin/tsc");
@@ -92,7 +93,7 @@ function tsc(args) {
 
 async function buildReact() {
   const outDir = join(root, "stelis/dist/react");
-  const result = await build({ configFile: join(root, "stelis/vite.config.ts"), logLevel: "warn" });
+  const result = await build({ configFile: join(root, "vite.config.ts"), logLevel: "warn" });
   return [result]
     .flat()
     .flatMap(({ output }) => output)

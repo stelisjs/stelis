@@ -18,7 +18,9 @@ export interface ChatsOptions {
 const USAGE = "stelis chat <bot> [--chat <id>] [--stop]";
 
 type WaitResult =
-  { message: ChatMessage } | { status: "idle" | "running"; running?: string } | { pending: true };
+  | { message: ChatMessage }
+  | { status: "idle" | "running"; running?: string }
+  | { pending: true };
 
 export async function chat(bot: string | undefined, options: ChatOptions = {}): Promise<void> {
   const baseUrl = await resolveBaseUrl(options.server);

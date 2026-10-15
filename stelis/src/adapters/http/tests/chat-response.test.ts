@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test, vi } from "vite-plus/test";
 import type { ChatService } from "../../../core/bots/chat-service.js";
 import type { EventLog } from "../../../core/events/event-log.js";
 import type { RunService } from "../../../core/runs/run-service.js";

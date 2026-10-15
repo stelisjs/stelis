@@ -39,7 +39,8 @@ export type ResolvedBotState<State> = {
 };
 
 export type BotCli<State = Record<string, unknown>> =
-  string | ((session: BotSession, state: State) => string);
+  | string
+  | ((session: BotSession, state: State) => string);
 
 export type BotTool = CommandDef | WorkflowDef;
 

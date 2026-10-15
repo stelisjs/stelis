@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { describe, expect, expectTypeOf, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 import { z } from "zod";
 import { eventUnion } from "../event-union.js";
 import { buildEventRegistry, event, systemEvent, uiEvent, type Envelope } from "../event.js";
@@ -14,6 +14,7 @@ const OrderSelected = uiEvent("OrderSelected", z.object({ orderId: z.string() })
 function envelope<P>(type: string, payload: P): Envelope<P> {
   return {
     id: "1",
+    kind: "event",
     type,
     payload,
     causationId: "1",

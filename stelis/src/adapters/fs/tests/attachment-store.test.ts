@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { uuidv7 } from "uuidv7";
-import { beforeEach, afterEach, expect, test, vi } from "vitest";
+import { beforeEach, afterEach, expect, test, vi } from "vite-plus/test";
 import { FileAttachmentStore } from "../attachment-store.js";
 import { ChatBoard } from "../../../core/bots/chat-board.js";
 import { EventLog } from "../../../core/events/event-log.js";

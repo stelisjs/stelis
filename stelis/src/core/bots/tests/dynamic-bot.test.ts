@@ -1,4 +1,4 @@
-import { afterEach, expect, expectTypeOf, test, vi } from "vitest";
+import { afterEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { MemoryAttachmentStore } from "../../../testing/memory-attachment-store.js";
 import { AttachmentUrls } from "../attachment-urls.js";
@@ -588,7 +588,7 @@ test.each([false, true])(
         bots: [],
         botRegistry: bots,
         chats: { get: () => ({ bot: created.id, messages }), eventIdOf: (id) => id },
-        runBoard: { all: () => runs },
+        runBoard: { all: () => runs, get: (runId) => runs.find((run) => run.runId === runId) },
         sessionLog: {
           started: async ({ runId, input }) => {
             runs.push({

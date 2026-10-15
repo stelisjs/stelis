@@ -13,7 +13,11 @@ export interface SessionHealth {
 }
 
 export type ReopenRefusal =
-  "unknown-run" | "not-declared" | "not-finished" | "already-open" | "unavailable";
+  | "unknown-run"
+  | "not-declared"
+  | "not-finished"
+  | "already-open"
+  | "unavailable";
 
 export class RunTerminal {
   readonly #label: string;
