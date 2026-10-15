@@ -1,13 +1,12 @@
 import { useRef, useState } from "react";
 import { Check, Layers, MessageSquareText, WandSparkles } from "lucide-react";
-import type { Category, Range } from "../../events/schema.ts";
+import type { Category } from "../../../events/schema.ts";
+import { ChunkControls } from "../shared/ChunkControls.tsx";
+import { fileKey, rangesFromSelection, type LineSelection } from "../shared/patch-model.ts";
+import { useBasket, usePrefs, useReview } from "../store/hooks.ts";
+import { useReviewer } from "../store/store.ts";
 import { DiffView, type DiffViewHandle } from "./DiffView.tsx";
-import { fileKey, rangesFromSelection, type LineSelection, type PatchFile } from "./patch-model.ts";
-import type { ResolvedTheme } from "./theme.ts";
-import { ChunkControls, type ChunkView } from "./Sidebar.tsx";
-
-export type DiffStyle = "split" | "unified";
-export type Unmodified = "show" | "hide";
+import type { Diff } from "./MainPane.tsx";
 
 const ACTIONS = [
   { category: "done", label: "Done", Icon: Check },
@@ -15,31 +14,13 @@ const ACTIONS = [
   { category: "refactor", label: "Refactor", Icon: WandSparkles },
 ] as const;
 
-export function DiffPane({
-  tab,
-  file,
-  chunks,
-  readOnly = false,
-  diffStyle,
-  unmodified,
-  theme,
-  onAdd,
-  onCreate,
-  onOpenChunk,
-  onMove,
-}: {
-  tab: Category;
-  file?: PatchFile;
-  chunks: readonly ChunkView[];
-  readOnly?: boolean;
-  diffStyle: DiffStyle;
-  unmodified: Unmodified;
-  theme: ResolvedTheme;
-  onAdd: (ranges: Range[]) => void;
-  onCreate: (category: Category, ranges: Range[]) => Promise<string | undefined>;
-  onOpenChunk: (chunkId: string) => void;
-  onMove: (chunkId: string, category: Category) => void;
-}) {
+export function DiffPane({ diff }: { diff: Diff }) {
+  const { state, dispatch, run, theme } = useReviewer();
+  const { file, category: tab, chunks, readOnly } = diff;
+  const { diffStyle, unmodified } = usePrefs();
+  const { reviewId } = state.app;
+  const snapshotId = useReview()?.snapshot?.snapshotId;
+  const basket = useBasket();
   const diffView = useRef<DiffViewHandle>(null);
   const [selection, setSelection] = useState<LineSelection | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,13 +32,16 @@ export function DiffPane({
     diffView.current?.clearSelection();
   };
   const add = () => {
-    onAdd(selectedRanges());
+    if (snapshotId) dispatch({ type: "rangesAdded", snapshotId, ranges: selectedRanges() });
     clear();
   };
   const create = async (category: Category) => {
     setBusy(true);
     setError(undefined);
-    const failure = await onCreate(category, selectedRanges());
+    const failure =
+      reviewId && snapshotId
+        ? await run.createChunk(reviewId, snapshotId, category, [...basket, ...selectedRanges()])
+        : "Load the diff first.";
     setBusy(false);
     if (failure) setError(failure);
     else clear();
@@ -86,12 +70,7 @@ export function DiffPane({
         {listed.length > 0 && (
           <span className="header-chunks">
             {listed.map((view) => (
-              <ChunkControls
-                key={view.chunk.chunkId}
-                view={view}
-                onOpen={onOpenChunk}
-                onMove={onMove}
-              />
+              <ChunkControls key={view.chunk.chunkId} view={view} />
             ))}
           </span>
         )}
@@ -100,7 +79,7 @@ export function DiffPane({
         <DiffView
           ref={diffView}
           file={file}
-          theme={theme}
+          theme={theme.resolved}
           sideBySide={diffStyle === "split"}
           hideUnchanged={unmodified === "hide"}
           className="diff-view"

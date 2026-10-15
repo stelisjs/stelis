@@ -1,26 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { themeToTreeStyles } from "@pierre/trees";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
-
-export function useStored<T extends string>(
-  key: string,
-  allowed: readonly T[],
-  fallback: T,
-): [T, (value: T) => void] {
-  const [value, setValue] = useState<T>(() => {
-    const stored = localStorage.getItem(`reviewer.${key}`);
-    return allowed.find((candidate) => candidate === stored) ?? fallback;
-  });
-  return [
-    value,
-    (next) => {
-      localStorage.setItem(`reviewer.${key}`, next);
-      setValue(next);
-    },
-  ];
-}
 
 const darkQuery = () => window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -61,17 +43,14 @@ const TREE_STYLES: Record<ResolvedTheme, Record<string, string>> = {
   }),
 };
 
-export function useTheme() {
-  const [preference, setPreference] = useStored<ThemePreference>(
-    "theme",
-    ["system", "light", "dark"],
-    "system",
-  );
+export function useTheme(preference: ThemePreference) {
   const systemDark = useSyncExternalStore(subscribeSystem, () => darkQuery().matches);
   const resolved: ResolvedTheme =
     preference === "system" ? (systemDark ? "dark" : "light") : preference;
   useEffect(() => {
     document.documentElement.dataset["theme"] = resolved;
   }, [resolved]);
-  return { preference, setPreference, resolved, treeStyles: TREE_STYLES[resolved] };
+  return { resolved, treeStyles: TREE_STYLES[resolved] };
 }
+
+export type Theme = ReturnType<typeof useTheme>;

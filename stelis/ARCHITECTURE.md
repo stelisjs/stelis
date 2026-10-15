@@ -247,12 +247,13 @@ This is the only directory that names concrete adapters next to each other, so s
 
 ### `testing/`
 
-| File                         | What it holds                                                                             |
-| ---------------------------- | ----------------------------------------------------------------------------------------- |
-| `index.ts`                   | `testLog`, `testFold`, plus everything below                                              |
-| `memory-store.ts`            | `MemoryStore`: an in-memory `EventLogStore`                                               |
-| `fake-process-host.ts`       | `FakeProcessHost`: records each spawn and exits as a script says; nothing is actually run |
-| `memory-attachment-store.ts` | `MemoryAttachmentStore`: an in-memory `AttachmentStore`                                   |
+| File                         | What it holds                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| `index.ts`                   | `testLog`, `testFold`, plus everything below                                               |
+| `memory-store.ts`            | `MemoryStore`: an in-memory `EventLogStore`                                                |
+| `fake-process-host.ts`       | `FakeProcessHost`: records each spawn and exits as a script says; nothing is actually run  |
+| `memory-attachment-store.ts` | `MemoryAttachmentStore`: an in-memory `AttachmentStore`                                    |
+| `test-app.ts`                | `testApp`: a project's handlers, workflows and bots on the fakes above, driven by commands |
 
 ```ts
 const processes = new FakeProcessHost(() => undefined);

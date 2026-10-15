@@ -5,6 +5,14 @@ import { foldFrom, typeNames, type Fold } from "../core/events/projection.js";
 export { FakeProcess, FakeProcessHost, type FakeProcessScript } from "./fake-process-host.js";
 export { MemoryAttachmentStore } from "./memory-attachment-store.js";
 export { MemoryStore } from "./memory-store.js";
+export {
+  testApp,
+  type FakeBot,
+  type FakeBotSession,
+  type TestApp,
+  type TestAppOptions,
+  type TestStep,
+} from "./test-app.js";
 
 export type TestLog = <Payload>(
   pending: Pending<Payload>,

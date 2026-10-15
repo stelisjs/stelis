@@ -1,0 +1,314 @@
+import type { z } from "zod";
+import { AttachmentUrls } from "../core/bots/attachment-urls.js";
+import type { BotChatMessage } from "../core/bots/bot.js";
+import { BotSessionHost } from "../core/bots/bot-session-host.js";
+import { ChatBoard } from "../core/bots/chat-board.js";
+import { ChatService } from "../core/bots/chat-service.js";
+import { DynamicBotRegistry } from "../core/bots/dynamic-bot-registry.js";
+import { sendBotReplyHandler, sendChatMessageHandler } from "../core/bots/send-chat-message.js";
+import { resolveConfig, type StelisConfig } from "../core/config/config.js";
+import {
+  buildCommandRegistry,
+  type CommandDef,
+  type CommandOutcome,
+  type PendingCommand,
+} from "../core/events/command.js";
+import { buildEventRegistry, type Envelope, type PendingEvent } from "../core/events/event.js";
+import { EventLog } from "../core/events/event-log.js";
+import { createLogFold } from "../core/events/fold.js";
+import type { Fold } from "../core/events/projection.js";
+import type { BotToolResult } from "../core/events/send-command.js";
+import type { ProcessHost, ProcessSpec } from "../core/runs/ports.js";
+import { RunBoard } from "../core/runs/run-board.js";
+import { RunService } from "../core/runs/run-service.js";
+import type { StepExecutor, StepRun, StepRunOptions } from "../core/runs/workflow.js";
+import { WorkflowRouter } from "../core/runs/workflow-router.js";
+import { RunStarted, stelisCommands, stelisEvents } from "../core/system/stelis-events.js";
+import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
+import { reason } from "../shared/reason.js";
+import { FakeProcessHost, type FakeProcess } from "./fake-process-host.js";
+import { MemoryAttachmentStore } from "./memory-attachment-store.js";
+import { MemoryStore, tick } from "./memory-store.js";
+
+/** A workflow step as {@link TestAppOptions.steps} sees it, with its command resolved. */
+export interface TestStep {
+  runId: string;
+  workflow: string;
+  command: string;
+  cwd?: string;
+}
+
+/** A bot session as a {@link FakeBot} drives it, in place of the agent its command would run. */
+export interface FakeBotSession {
+  runId: string;
+  chatId: string;
+  /** The messages the session was started to answer. */
+  messages: readonly BotChatMessage[];
+  /** Calls one of the bot's tools, as the agent would over MCP. */
+  tool<Schema extends z.ZodType>(
+    command: CommandDef<string, Schema>,
+    input: z.input<Schema>,
+  ): Promise<BotToolResult>;
+  say(content: string): Promise<void>;
+}
+
+/** Plays a bot's session: it exits 0 once this resolves, and 1 if it throws. */
+export type FakeBot = (session: FakeBotSession) => void | Promise<void>;
+
+export interface TestAppOptions {
+  /**
+   * The data each workflow step succeeds with. A throw fails the step with the
+   * error's message as its `reason`.
+   */
+  steps?(step: TestStep): Record<string, unknown> | Promise<Record<string, unknown>>;
+  /** Fake bots by bot id. A session of any other bot runs until a test exits its process. */
+  bots?: Record<string, FakeBot>;
+}
+
+export interface TestApp {
+  /** Appends the command and resolves with its outcome once its handler or workflow ends. */
+  send(command: PendingCommand): Promise<CommandOutcome>;
+  emit(event: PendingEvent): Promise<Envelope>;
+  /** Every event and command in the log, in order. */
+  events(): Promise<Envelope[]>;
+  fold: Fold;
+  /** The bot session processes: `sessions.processes[0].exit(0)` ends the first session. */
+  sessions: FakeProcessHost;
+  /** Resolves once the log has stopped growing. */
+  settled(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+const ORIGIN = "test";
+const QUIET_TICKS = 5;
+const MAX_TICKS = 1_000;
+
+/**
+ * A project's handlers, workflows and bots on an in-memory log, with no server,
+ * database or processes, so a test drives it with commands and reads the events:
+ *
+ * ```ts
+ * const app = await testApp(config, { steps: () => ({ parts }) });
+ * const { result } = await app.send(OpenReview.create({ repo, mode: "working", refs: {} }));
+ * await app.send(LoadDiff.create(result as { reviewId: string }));
+ * expect(await app.fold(reviews, initial)).toMatchObject({ ... });
+ * ```
+ */
+export async function testApp(
+  config: StelisConfig,
+  options: TestAppOptions = {},
+): Promise<TestApp> {
+  const { config: resolved, events, commands } = resolveConfig(config, "config.ts");
+  const log = new EventLog({
+    store: new MemoryStore(),
+    registry: new Map([...buildEventRegistry(stelisEvents), ...events]),
+    commands: new Map([...buildCommandRegistry(stelisCommands), ...commands]),
+    secrets: resolved.secretManager,
+  });
+  for (const { streamId, ...event } of resolved.seedData) {
+    await log.append(event, { origin: "seedData", streamId });
+  }
+  const fold = createLogFold(log);
+  const started: (() => void | Promise<void>)[] = [];
+
+  const runBoard = new RunBoard({ log });
+  await runBoard.start();
+  started.push(() => runBoard.stop());
+  const schemas = new Map<string, z.ZodObject>();
+  const runService = new RunService({
+    log,
+    runBoard,
+    successSchemaOf: (runId) => schemas.get(runId),
+    isWorkflowLive: (workflowId): boolean => router.isLive(workflowId),
+  });
+
+  const attachments = new MemoryAttachmentStore(resolved.uploads);
+  const attachmentUrls = new AttachmentUrls(attachments);
+  const botRegistry = new DynamicBotRegistry({
+    log,
+    bots: resolved.bots,
+    templates: resolved.dynamicBotTemplates,
+  });
+  await botRegistry.start();
+  started.push(() => botRegistry.stop());
+  const chatBoard = new ChatBoard({ log });
+  await chatBoard.start();
+  started.push(() => chatBoard.stop());
+
+  const sessions = new FakeProcessHost(() => undefined);
+  const play = (process: FakeProcess, { vars }: ProcessSpec) => {
+    const runId = vars["STELIS_RUN_ID"]!;
+    const chatId = vars["STELIS_CHAT_ID"]!;
+    const bot = options.bots?.[chatBoard.get(chatId)?.bot ?? ""];
+    if (bot === undefined) return;
+    const session: FakeBotSession = {
+      runId,
+      chatId,
+      messages: botHost.startedWith(runId).map((message) => attachmentUrls.forBot(message)),
+      tool: (command, input) =>
+        chats.runTool(chatId, runId, command.name, input, AbortSignal.timeout(10_000)),
+      say: (content) => chats.say(chatId, runId, content),
+    };
+    void Promise.resolve()
+      .then(() => bot(session))
+      .then(
+        () => process.exit(0),
+        (err: unknown) => {
+          process.write(reason(err));
+          process.exit(1);
+        },
+      );
+  };
+  const processes: ProcessHost = {
+    spawn: (spec) => {
+      const handle = sessions.spawn(spec);
+      play(sessions.processes.at(-1)!, spec);
+      return handle;
+    },
+  };
+  const botHost = new BotSessionHost({
+    attachmentUrls,
+    processes,
+    bots: resolved.bots,
+    botRegistry,
+    chats: chatBoard,
+    runBoard,
+    sessionLog: {
+      started: async ({ runId, input }, lineage) => {
+        await log.append(
+          RunStarted.create({ runId, runType: BOT_SESSION_RUN_TYPE, input: { ...input } }),
+          { ...lineage, runId },
+        );
+      },
+      succeeded: async (runId, data) => {
+        await runService.succeed(runId, data);
+      },
+      failed: async (runId, data) => {
+        await runService.fail(runId, data);
+      },
+    },
+    killTimeoutMs: 0,
+  });
+  const router = new WorkflowRouter({
+    attachments,
+    log,
+    workflows: resolved.workflows,
+    handlers: [
+      ...resolved.handlers,
+      sendChatMessageHandler((): ChatService => chats),
+      sendBotReplyHandler((): ChatService => chats),
+    ],
+    executor: new ScriptedSteps(log, runBoard, runService, schemas, options.steps),
+  });
+  const chats = new ChatService({
+    attachments,
+    attachmentUrls,
+    log,
+    board: chatBoard,
+    bots: resolved.bots,
+    botRegistry,
+    sessions: botHost,
+    runBoard,
+    workflows: router,
+    sessionFinishedDelayMs: 0,
+  });
+
+  await router.start();
+  started.push(() => router.stop());
+  await botHost.start("http://stelis.test");
+  started.push(() => botHost.stop());
+  chats.start();
+  started.push(() => chats.stop());
+
+  const read = async () => {
+    const out: Envelope[] = [];
+    for await (const entry of log.read({ kinds: ["event", "command"] })) out.push(entry);
+    return out;
+  };
+
+  return {
+    async send(command) {
+      const [envelope] = await log.append(command, { origin: ORIGIN });
+      if (!router.handles(command.type))
+        return { command: envelope!, status: "pending", caused: [] };
+      return await router.awaitCommand(envelope!, AbortSignal.timeout(10_000));
+    },
+    async emit(event) {
+      const [envelope] = await log.append(event, { origin: ORIGIN });
+      return envelope!;
+    },
+    events: read,
+    fold,
+    sessions,
+    async settled() {
+      let count = -1;
+      let quiet = 0;
+      for (let attempt = 0; attempt < MAX_TICKS && quiet < QUIET_TICKS; attempt++) {
+        await tick();
+        const now = (await read()).length;
+        quiet = now === count ? quiet + 1 : 0;
+        count = now;
+      }
+    },
+    async stop() {
+      while (started.length > 0) await started.pop()!();
+    },
+  };
+}
+
+class ScriptedSteps implements StepExecutor {
+  readonly log: EventLog;
+  readonly board: RunBoard;
+  readonly service: RunService;
+  readonly schemas: Map<string, z.ZodObject>;
+  readonly script: TestAppOptions["steps"];
+  #counter = 0;
+
+  constructor(
+    log: EventLog,
+    board: RunBoard,
+    service: RunService,
+    schemas: Map<string, z.ZodObject>,
+    script: TestAppOptions["steps"],
+  ) {
+    this.log = log;
+    this.board = board;
+    this.service = service;
+    this.schemas = schemas;
+    this.script = script;
+  }
+
+  async run(step: StepRun, options: StepRunOptions = {}) {
+    const runId = `step-${++this.#counter}`;
+    if (step.result !== undefined) this.schemas.set(runId, step.result);
+    try {
+      const command =
+        typeof step.command === "function" ? await step.command({ runId }) : step.command;
+      await this.log.append(
+        RunStarted.create({
+          runId,
+          runType: WORKFLOW_STEP_RUN_TYPE,
+          input: { workflow: step.workflow, command, cwd: step.cwd },
+        }),
+        { ...step.lineage, runId },
+      );
+      options.onStarted?.(runId);
+      while (this.board.get(runId) === undefined) await tick();
+      await this.#complete({ runId, workflow: step.workflow, command, cwd: step.cwd });
+      const outcome = await this.service.waitForOutcome(runId, { signal: options.signal });
+      if (outcome.status === "timeout") throw new Error(`Step ${runId} timed out.`);
+      return { runId, outcome };
+    } finally {
+      this.schemas.delete(runId);
+    }
+  }
+
+  async #complete(step: TestStep): Promise<void> {
+    try {
+      if (!this.script) throw new Error("testApp was given no `steps` to run.");
+      await this.service.succeed(step.runId, await this.script(step));
+    } catch (err) {
+      await this.service.fail(step.runId, { reason: reason(err) });
+    }
+  }
+}

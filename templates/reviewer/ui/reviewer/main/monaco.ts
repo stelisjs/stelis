@@ -4,7 +4,7 @@ import "monaco-editor/features/diffEditor/register";
 import "monaco-editor/features/find/register";
 import "monaco-editor/basic-languages/monaco.contribution";
 import { editor, languages } from "monaco-editor/editor";
-import type { ResolvedTheme } from "./theme.ts";
+import type { ResolvedTheme } from "../shared/theme.ts";
 
 self.MonacoEnvironment = {
   getWorker: () => new Worker(new URL("./editor.worker.ts", import.meta.url), { type: "module" }),

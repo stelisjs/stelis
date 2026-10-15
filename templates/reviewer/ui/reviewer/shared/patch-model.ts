@@ -1,4 +1,4 @@
-import type { Part, Range, Side } from "../../events/schema.ts";
+import type { Part, Range, Side } from "../../../events/schema.ts";
 
 export interface PatchLine {
   kind: "context" | "addition" | "deletion";

@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { RotateCcw, X } from "lucide-react";
-import type { Request } from "../../events/projection.ts";
-import { kindOf, type Range } from "../../events/schema.ts";
+import type { Request } from "../../../events/projection.ts";
+import { kindOf, type Range } from "../../../events/schema.ts";
+import { chunkLabel, StatusDot } from "../shared/ChunkControls.tsx";
+import { fileKey, parsePatch, rangesPatch } from "../shared/patch-model.ts";
+import type { ResolvedTheme } from "../shared/theme.ts";
+import type { ChunkView } from "../store/chunks.ts";
+import { useReviewer } from "../store/store.ts";
 import { DiffView } from "./DiffView.tsx";
-import { fileKey, parsePatch, rangesPatch } from "./patch-model.ts";
-import type { ResolvedTheme } from "./theme.ts";
-import { chunkLabel, StatusDot, type ChunkView } from "./Sidebar.tsx";
 
 function inline(text: string): ReactNode[] {
   return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((piece, index) => {
@@ -157,18 +159,13 @@ function byFile(ranges: readonly Range[]): Range[][] {
   return [...groups.values()];
 }
 
-export function ChunkPane({
-  view,
-  theme,
-  onClose,
-  onRetry,
-}: {
-  view: ChunkView;
-  theme: ResolvedTheme;
-  onClose: () => void;
-  onRetry: () => void;
-}) {
+export function ChunkPane({ view }: { view: ChunkView }) {
+  const { state, dispatch, run, theme: themes } = useReviewer();
+  const theme = themes.resolved;
   const { chunk } = view;
+  const { reviewId } = state.app;
+  const onClose = () => dispatch({ type: "chunkClosed" });
+  const onRetry = () => reviewId && void run.requestExplanation(reviewId, chunk.chunkId);
   const latest = chunk.requests.at(-1);
   const earlier = chunk.requests.slice(0, -1).reverse();
   return (

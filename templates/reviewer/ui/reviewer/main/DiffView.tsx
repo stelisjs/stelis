@@ -1,14 +1,15 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
-import type { Side } from "../../events/schema.ts";
+import type { Side } from "../../../events/schema.ts";
 import { EDITOR_THEMES, editor, languageOf } from "./monaco.ts";
 import {
   diffSides,
   numberOn,
+  serializePatch,
   type DiffSide,
   type LineSelection,
   type PatchFile,
-} from "./patch-model.ts";
-import type { ResolvedTheme } from "./theme.ts";
+} from "../shared/patch-model.ts";
+import type { ResolvedTheme } from "../shared/theme.ts";
 
 export interface DiffViewHandle {
   clearSelection(): void;
@@ -87,9 +88,12 @@ export function DiffView({
   const diff = useRef<editor.IStandaloneDiffEditor>(null);
   const select = useRef(onSelect);
   const view = useRef({ sideBySide, hideUnchanged });
+  const shown = useRef(file);
+  const content = serializePatch([file]);
   useEffect(() => {
     select.current = onSelect;
     view.current = { sideBySide, hideUnchanged };
+    shown.current = file;
   });
 
   useEffect(() => {
@@ -115,6 +119,7 @@ export function DiffView({
       ...viewOptions(view.current.sideBySide, view.current.hideUnchanged),
     });
     diff.current = current;
+    const file = shown.current;
     const sides = diffSides(file);
     const language = languageOf(file.path);
     const original = editor.createModel(sides.original.text, language);
@@ -160,7 +165,7 @@ export function DiffView({
       original.dispose();
       modified.dispose();
     };
-  }, [file, fit]);
+  }, [content, fit]);
 
   useImperativeHandle(ref, () => ({
     clearSelection() {

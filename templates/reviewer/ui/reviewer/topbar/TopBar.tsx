@@ -14,11 +14,19 @@ import {
   UnfoldVertical,
   X,
 } from "lucide-react";
-import { ListRefs } from "../../commands/commands.ts";
-import type { Review } from "../../events/projection.ts";
-import type { Mode, Refs } from "../../events/schema.ts";
-import type { DiffStyle, Unmodified } from "./DiffPane.tsx";
-import type { ThemePreference } from "./theme.ts";
+import { ListRefs } from "../../../commands/commands.ts";
+import type { Review } from "../../../events/projection.ts";
+import type { Mode, Refs } from "../../../events/schema.ts";
+import type { ThemePreference } from "../shared/theme.ts";
+import { useBasket, usePrefs, useReview, useReviews } from "../store/hooks.ts";
+import type { Load, Prefs } from "../store/reducer.ts";
+import { useReviewer } from "../store/store.ts";
+
+export function useLoad(): Load {
+  const { state } = useReviewer();
+  const { reviewId } = state.app;
+  return (reviewId && state.topbar.loads[reviewId]) || { loading: false };
+}
 
 interface RepoRefs {
   branches: string[];
@@ -168,39 +176,14 @@ function NewReview({
   );
 }
 
-export function TopBar({
-  reviews,
-  review,
-  loading,
-  loadFailure,
-  diffStyle,
-  unmodified,
-  theme,
-  basket,
-  onSelect,
-  onOpen,
-  onReload,
-  onDiffStyle,
-  onUnmodified,
-  onTheme,
-  onClearBasket,
-}: {
-  reviews: readonly Review[];
-  review?: Review;
-  loading: boolean;
-  loadFailure?: string;
-  diffStyle: DiffStyle;
-  unmodified: Unmodified;
-  theme: ThemePreference;
-  basket: number;
-  onSelect: (reviewId: string) => void;
-  onOpen: (repo: string, mode: Mode, refs: Refs) => Promise<string | undefined>;
-  onReload: () => void;
-  onDiffStyle: (style: DiffStyle) => void;
-  onUnmodified: (unmodified: Unmodified) => void;
-  onTheme: (theme: ThemePreference) => void;
-  onClearBasket: () => void;
-}) {
+export function TopBar() {
+  const reviews = useReviews();
+  const review = useReview();
+  const { dispatch, run } = useReviewer();
+  const { diffStyle, unmodified, theme } = usePrefs();
+  const { loading, failure: loadFailure } = useLoad();
+  const basket = useBasket().length;
+  const setPrefs = (prefs: Partial<Prefs>) => dispatch({ type: "prefsChanged", prefs });
   const [creating, setCreating] = useState(reviews.length === 0);
   const nextTheme =
     THEMES[(THEMES.findIndex((option) => option.id === theme) + 1) % THEMES.length]!;
@@ -214,7 +197,7 @@ export function TopBar({
           className="review-picker"
           aria-label="Review"
           value={review?.reviewId ?? ""}
-          onChange={(event) => onSelect(event.target.value)}
+          onChange={(event) => dispatch({ type: "reviewSelected", reviewId: event.target.value })}
         >
           <option value="" disabled>
             {reviews.length ? "Choose a review" : "No reviews yet"}
@@ -227,7 +210,7 @@ export function TopBar({
         </select>
         <button
           className="icon-button"
-          onClick={onReload}
+          onClick={() => review && void run.reload(review.reviewId)}
           disabled={!review || loading}
           aria-label="Reload"
           title="Reload the diff"
@@ -251,7 +234,7 @@ export function TopBar({
       <div className="top-right">
         <button
           className="icon-button"
-          onClick={() => onDiffStyle(diffStyle === "split" ? "unified" : "split")}
+          onClick={() => setPrefs({ diffStyle: diffStyle === "split" ? "unified" : "split" })}
           aria-label={diffStyle === "split" ? "Show unified" : "Show split"}
           title={diffStyle === "split" ? "Split view" : "Unified view"}
         >
@@ -259,7 +242,7 @@ export function TopBar({
         </button>
         <button
           className="icon-button"
-          onClick={() => onUnmodified(unmodified === "show" ? "hide" : "show")}
+          onClick={() => setPrefs({ unmodified: unmodified === "show" ? "hide" : "show" })}
           aria-label={unmodified === "show" ? "Hide unmodified lines" : "Show unmodified lines"}
           title={unmodified === "show" ? "Whole file" : "Changed lines only"}
         >
@@ -267,7 +250,7 @@ export function TopBar({
         </button>
         <button
           className="icon-button"
-          onClick={() => onTheme(nextTheme.id)}
+          onClick={() => setPrefs({ theme: nextTheme.id })}
           aria-label={`${current.label}; switch to ${nextTheme.label.toLowerCase()}`}
           title={current.label}
         >
@@ -279,7 +262,7 @@ export function TopBar({
           {basket > 0 && (
             <button
               className="icon-button"
-              onClick={onClearBasket}
+              onClick={() => dispatch({ type: "basketCleared" })}
               aria-label="Clear the selection basket"
             >
               <X size={14} />
@@ -291,7 +274,7 @@ export function TopBar({
         <NewReview
           onCancel={() => setCreating(false)}
           onOpen={async (repo, mode, refs) => {
-            const failure = await onOpen(repo, mode, refs);
+            const failure = await run.openReview(repo, mode, refs);
             if (!failure) setCreating(false);
             return failure;
           }}

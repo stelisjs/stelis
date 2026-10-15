@@ -1,0 +1,128 @@
+import { afterEach, expect, test } from "vitest";
+import { z } from "zod";
+import { command } from "../../core/events/command.js";
+import { event } from "../../core/events/event.js";
+import { defineBot } from "../../core/bots/bot.js";
+import { defineHandler, defineWorkflow } from "../../core/runs/workflow.js";
+import { SendChatMessage } from "../../core/system/stelis-events.js";
+import { testApp, type TestApp } from "../test-app.js";
+
+const Plan = command("Plan", z.object({ topic: z.string() }));
+const Ask = command("Ask", z.object({ question: z.string() }));
+const Answer = command("Answer", z.object({ text: z.string() }));
+const Planned = event("Planned", z.object({ plan: z.string() }));
+const Answered = event("Answered", z.object({ text: z.string() }));
+
+const config = {
+  db: "postgres://unused",
+  events: { Planned, Answered },
+  mcp: { tools: [Answer] },
+  commands: { Plan, Ask, Answer },
+  workflows: [
+    defineWorkflow({
+      name: "plan",
+      trigger: Plan,
+      handler: async ({ payload }, { execute, emit }) => {
+        const { plan } = await execute({
+          command: `plan ${payload.topic}`,
+          result: { plan: z.string() },
+        });
+        await emit(Planned.create({ plan }));
+      },
+    }),
+  ],
+  handlers: [
+    defineHandler({
+      trigger: Ask,
+      handler: async ({ payload }, { send }) => {
+        if (!payload.question) throw new Error("Ask something.");
+        await send(SendChatMessage.create({ bot: "helper", content: payload.question }), {
+          await: true,
+        });
+      },
+    }),
+    defineHandler({
+      trigger: Answer,
+      handler: async ({ payload }, { emit }) => {
+        await emit(Answered.create(payload));
+      },
+    }),
+  ],
+  bots: [defineBot({ id: "helper", name: "Helper", newSession: "helper", mcpTools: [Answer] })],
+};
+
+let app: TestApp;
+
+afterEach(async () => {
+  await app.stop();
+});
+
+const types = async () => (await app.events()).map((entry) => entry.type);
+
+test("a workflow step succeeds with what `steps` returns, or fails with what it throws", async () => {
+  app = await testApp(config, {
+    steps: ({ command }) => {
+      if (command === "plan nothing") throw new Error("nothing to plan");
+      return { plan: command };
+    },
+  });
+  expect(await app.send(Plan.create({ topic: "lunch" }))).toMatchObject({ status: "done" });
+  expect((await app.events()).find((entry) => Planned.is(entry))?.payload).toEqual({
+    plan: "plan lunch",
+  });
+  expect(await app.send(Plan.create({ topic: "nothing" }))).toMatchObject({
+    status: "failed",
+    reason: expect.stringContaining("nothing to plan"),
+  });
+});
+
+test("a chat message starts a bot session that runs until the test exits it", async () => {
+  app = await testApp(config);
+  expect(await app.send(Ask.create({ question: "" }))).toMatchObject({
+    status: "rejected",
+    reason: "Ask something.",
+  });
+  await app.send(Ask.create({ question: "why?" }));
+  await app.settled();
+  expect(app.sessions.specs.map((spec) => spec.command)).toEqual(["helper"]);
+  expect(await types()).not.toContain("stelis.RunSucceeded");
+  app.sessions.processes[0]!.exit(0);
+  await app.settled();
+  expect(await types()).toContain("stelis.RunSucceeded");
+});
+
+test("a fake bot answers with the bot's tools, as its session, and exits when done", async () => {
+  app = await testApp(config, {
+    bots: {
+      helper: async (session) => {
+        const [question] = session.messages;
+        await session.tool(Answer, { text: `re: ${question!.content}` });
+        await session.say("done");
+      },
+    },
+  });
+  await app.send(Ask.create({ question: "why?" }));
+  await app.settled();
+  const events = await app.events();
+  const answer = events.find((entry) => Answer.is(entry))!;
+  const session = events.find((entry) => entry.type === "stelis.RunStarted")!;
+  expect(answer.runId).toBe(session.runId);
+  expect(answer.origin).toBe("bot:helper");
+  expect(events.find((entry) => Answered.is(entry))?.payload).toEqual({ text: "re: why?" });
+  expect(await types()).toEqual(
+    expect.arrayContaining(["stelis.ChatMessageSent", "stelis.RunSucceeded"]),
+  );
+});
+
+test("a fake bot that throws fails its session", async () => {
+  app = await testApp(config, {
+    bots: {
+      helper: () => {
+        throw new Error("no answer");
+      },
+    },
+  });
+  await app.send(Ask.create({ question: "why?" }));
+  await app.settled();
+  expect(await types()).toContain("stelis.RunFailed");
+});

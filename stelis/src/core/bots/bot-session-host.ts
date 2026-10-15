@@ -91,6 +91,7 @@ interface Session {
   runId: string;
   chatId: string;
   bot: BotDef;
+  messages: readonly ChatMessage[];
   botSessionGeneration?: number;
   terminal: RunTerminal;
   health: SessionHealth;
@@ -311,6 +312,11 @@ export class BotSessionHost {
     return this.#runs.has(runId);
   }
 
+  /** The messages the session `runId` was started to answer. */
+  startedWith(runId: string): readonly ChatMessage[] {
+    return this.#runs.get(runId)?.messages ?? [];
+  }
+
   snapshot(): SessionHealth[] {
     return [...this.#runs.values()].map(({ health, terminal, reopenTerminal }) => ({
       ...health,
@@ -348,6 +354,7 @@ export class BotSessionHost {
         runId,
         chatId: String(state.input["chatId"]),
         bot,
+        messages: [],
         terminal: new RunTerminal(runId, this.#warn),
         health: { runId, runType: BOT_SESSION_RUN_TYPE, status: "exited" },
         cwd: typeof recordedCwd === "string" ? recordedCwd : undefined,
@@ -471,6 +478,7 @@ export class BotSessionHost {
       health: { runId, runType: BOT_SESSION_RUN_TYPE, status: "running" },
       cwd: bot.cwd,
       lastMessageId: message.messageId,
+      messages,
     };
     chat.running = session;
     this.#runs.set(runId, session);
