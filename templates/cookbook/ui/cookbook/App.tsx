@@ -1,46 +1,43 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { Chat, useProjection, useStelisClient } from "stelisjs/react";
-import { ChangeLanguage } from "../../commands/commands.ts";
-import { cookbook, initial, scanRecipe } from "../../events/projection.ts";
+import { useEffect, type CSSProperties } from "react";
+import { Chat, useShallow } from "stelisjs/react";
+import { scanRecipe } from "../../events/projection.ts";
 import type { Language } from "../../events/schema.ts";
 import { BookOpen } from "./BookOpen.tsx";
 import { Drawer } from "./Drawer.tsx";
 import { Pantry } from "./Pantry.tsx";
 import { dictionaries } from "./i18n.ts";
+import { currentPage, pageCount } from "./state.ts";
+import { useCatchingUp, useCommands, useStore } from "./store.ts";
 import "./book.css";
 import "./controls.css";
 
 export function App() {
-  const { state, catchingUp } = useProjection(cookbook, initial);
-  const client = useStelisClient();
-  const copy = dictionaries[state.language];
-  const readPage = () => Number(/^#\/(\d+)$/.exec(window.location.hash)?.[1] ?? 0);
-  const [page, setPage] = useState(readPage);
-  const [panel, setPanel] = useState<"chat" | "pantry">();
-  const [pantryTab, setPantryTab] = useState<"pantry" | "index" | "recipe">("pantry");
-  const [savingLanguage, setSavingLanguage] = useState(false);
-  const [languageError, setLanguageError] = useState(false);
-  const count = state.recipes.length + 2;
-  const current = Math.min(page, count - 1);
-  const recipe = state.recipes[current - 2];
-  const go = useCallback(
-    (next: number) => {
-      const clamped = Math.max(0, Math.min(count - 1, next));
-      window.location.hash = clamped === 0 ? "" : `/${clamped}`;
-      setPage(clamped);
-    },
-    [count],
+  const catchingUp = useCatchingUp();
+  const { book, current, count, panel, savingLanguage, languageFailed } = useStore(
+    useShallow((state) => ({
+      book: state.book,
+      current: currentPage(state),
+      count: pageCount(state),
+      panel: state.panel,
+      savingLanguage: state.savingLanguage,
+      languageFailed: state.languageFailed,
+    })),
   );
+  const { ChooseLanguage, ClosePanel, OpenChat, OpenPantry, ReadLocation, TurnPage } =
+    useCommands();
+  const copy = dictionaries[book.language];
+  const recipe = book.recipes[current - 2];
   useEffect(() => {
-    const read = () => setPage(readPage());
-    window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
-  }, []);
+    ReadLocation();
+    window.addEventListener("hashchange", ReadLocation);
+    return () => window.removeEventListener("hashchange", ReadLocation);
+  }, [ReadLocation]);
   useEffect(() => {
-    document.documentElement.lang = state.language;
+    document.documentElement.lang = book.language;
     document.title = copy.title;
-  }, [state.language, copy.title]);
+  }, [book.language, copy.title]);
   useEffect(() => {
+    const go = (page: number) => TurnPage({ page: Math.max(0, Math.min(count - 1, page)) });
     const key = (event: KeyboardEvent) => {
       if (
         panel ||
@@ -71,44 +68,21 @@ export function App() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [current, count, go, panel]);
-  const openRecipe = (id: string) => {
-    go(state.recipes.findIndex((item) => item.recipeId === id) + 2);
-    setPanel(undefined);
-  };
-  const changeLanguage = async (language: Language) => {
-    if (savingLanguage || catchingUp || language === state.language) return;
-    setSavingLanguage(true);
-    setLanguageError(false);
-    try {
-      const outcome = await client.send(ChangeLanguage.create({ language }), { await: true });
-      if (outcome.status !== "done") throw new Error("Language change rejected");
-    } catch {
-      setLanguageError(true);
-    } finally {
-      setSavingLanguage(false);
-    }
-  };
-  const matches = recipe ? scanRecipe(state, recipe.recipe) : [];
+  }, [current, count, panel, TurnPage]);
+  const matches = recipe ? scanRecipe(book, recipe.recipe) : [];
   const ready = matches.filter((item) => item.available).length;
   return (
     <div className="desk-surface">
       <nav className="toolbar" aria-label={copy.title}>
         <div className="toolbar-left">
-          <button className="quiet" onClick={() => go(0)}>
+          <button className="quiet" onClick={() => TurnPage({ page: 0 })}>
             {copy.title}
           </button>
           <span className="sep" />
-          <button className="quiet" onClick={() => go(1)}>
+          <button className="quiet" onClick={() => TurnPage({ page: 1 })}>
             {copy.contents}
           </button>
-          <button
-            className="quiet"
-            onClick={() => {
-              setPantryTab("index");
-              setPanel("pantry");
-            }}
-          >
+          <button className="quiet" onClick={() => OpenPantry({ tab: "index" })}>
             {copy.index}
           </button>
         </div>
@@ -116,9 +90,9 @@ export function App() {
           <select
             className="language-select"
             aria-label={copy.language}
-            value={state.language}
+            value={book.language}
             disabled={catchingUp || savingLanguage}
-            onChange={(event) => void changeLanguage(event.target.value as Language)}
+            onChange={(event) => ChooseLanguage({ language: event.target.value as Language })}
           >
             <option value="en" lang="en">
               English
@@ -131,7 +105,7 @@ export function App() {
             className="turn-button"
             disabled={current === 0}
             aria-label={copy.previous}
-            onClick={() => go(current - 1)}
+            onClick={() => TurnPage({ page: current - 1 })}
           >
             ←
           </button>
@@ -142,13 +116,13 @@ export function App() {
             className="turn-button"
             disabled={current === count - 1}
             aria-label={copy.next}
-            onClick={() => go(current + 1)}
+            onClick={() => TurnPage({ page: current + 1 })}
           >
             →
           </button>
         </div>
       </nav>
-      {languageError && (
+      {languageFailed && (
         <p className="toolbar-error" role="alert">
           {copy.languageFailed}
         </p>
@@ -159,23 +133,13 @@ export function App() {
         </p>
       ) : (
         <div className={`book-area${recipe ? " with-pantry" : ""}`}>
-          <BookOpen
-            state={state}
-            current={current}
-            copy={copy}
-            go={go}
-            onOpen={openRecipe}
-            onAdd={() => setPanel("chat")}
-          />
+          <BookOpen book={book} current={current} copy={copy} />
           {recipe && (
             <button
               className="pantry-badge"
               aria-label={copy.recipeCheck}
               title={copy.recipeCheck}
-              onClick={() => {
-                setPantryTab("recipe");
-                setPanel("pantry");
-              }}
+              onClick={() => OpenPantry({ tab: "recipe" })}
               style={{ "--ready": matches.length ? ready / matches.length : 0 } as CSSProperties}
             >
               <span>{copy.pantry}</span>
@@ -187,14 +151,8 @@ export function App() {
         </div>
       )}
       {panel === "pantry" && (
-        <Drawer title={copy.pantry} copy={copy} onClose={() => setPanel(undefined)}>
-          <Pantry
-            initialTab={pantryTab}
-            state={state}
-            recipe={recipe}
-            copy={copy}
-            onOpen={openRecipe}
-          />
+        <Drawer title={copy.pantry} copy={copy} onClose={ClosePanel}>
+          <Pantry book={book} recipe={recipe} copy={copy} />
         </Drawer>
       )}
       <div lang="en">
@@ -203,7 +161,7 @@ export function App() {
           emptyMessage="Add or edit a recipe, tell me what you have, or ask what you can cook."
           sendError="Could not send. Your message is still here; try again."
           open={panel === "chat"}
-          onOpenChange={(open) => setPanel(open ? "chat" : undefined)}
+          onOpenChange={(open) => (open ? OpenChat() : ClosePanel())}
         />
       </div>
     </div>

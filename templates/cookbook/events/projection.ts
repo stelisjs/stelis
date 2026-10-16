@@ -1,6 +1,13 @@
-import type { Envelope } from "stelisjs/events";
+import { eventUnion, type Envelope } from "stelisjs/events";
 import { IngredientImagesUpdated, LanguageChanged, PantryUpdated, RecipeSaved } from "./events.ts";
 import type { Language, PantryItem, Recipe, Text } from "./schema.ts";
+
+export const CookbookEvent = eventUnion(
+  RecipeSaved,
+  PantryUpdated,
+  LanguageChanged,
+  IngredientImagesUpdated,
+);
 
 export interface SavedRecipe {
   recipeId: string;

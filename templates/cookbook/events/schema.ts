@@ -57,3 +57,5 @@ export const PantryItem = z.object({
   location: z.enum(["pantry", "fridge", "freezer"]),
 });
 export type PantryItem = z.infer<typeof PantryItem>;
+export const PantryTab = z.enum(["pantry", "index", "recipe"]);
+export type PantryTab = z.infer<typeof PantryTab>;

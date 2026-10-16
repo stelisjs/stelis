@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { SavedRecipe } from "../../events/projection.ts";
 import type { Language } from "../../events/schema.ts";
 import { text, type Copy } from "./i18n.ts";
 import { Icon, type Glyph } from "./icons.tsx";
+import { recipePage } from "./state.ts";
+import { useCommands, useStore } from "./store.ts";
 
 export function Page({
   side,
@@ -23,15 +25,12 @@ export function Cover({
   recipes,
   language,
   copy,
-  onOpen,
-  onAdd,
 }: {
   recipes: SavedRecipe[];
   language: Language;
   copy: Copy;
-  onOpen(id: string): void;
-  onAdd(): void;
 }) {
+  const { OpenChat, OpenRecipe } = useCommands();
   const latest = recipes.toReversed();
   const lead = latest[0];
   const date = coverDate(language).format(lead ? new Date(lead.addedAt) : new Date());
@@ -57,7 +56,7 @@ export function Cover({
             <ul className="cover-lines">
               {latest.slice(0, 4).map((item, index) => (
                 <li key={item.recipeId} className={index === 0 ? "lead" : ""}>
-                  <button onClick={() => onOpen(item.recipeId)}>
+                  <button onClick={() => OpenRecipe({ page: recipePage(recipes, item.recipeId) })}>
                     <span className="kicker">{copy.sections[item.recipe.section]}</span>
                     <span className="line">{text(item.recipe.title, language)}</span>
                   </button>
@@ -67,7 +66,7 @@ export function Cover({
           ) : (
             <div className="cover-empty">
               <p>{copy.first}</p>
-              <button className="link" onClick={onAdd}>
+              <button className="link" onClick={OpenChat}>
                 {copy.add} →
               </button>
             </div>
@@ -81,15 +80,12 @@ export function Contents({
   recipes,
   language,
   copy,
-  onGo,
-  onChat,
 }: {
   recipes: SavedRecipe[];
   language: Language;
   copy: Copy;
-  onGo(page: number): void;
-  onChat(): void;
 }) {
+  const { OpenChat, TurnPage } = useCommands();
   return (
     <>
       <Page side="left" className="colophon">
@@ -98,7 +94,7 @@ export function Contents({
         <p>{copy.about}</p>
         <p>{copy.recipeHelp}</p>
         <p>{copy.ingredientHelp}</p>
-        <button className="link" onClick={onChat}>
+        <button className="link" onClick={OpenChat}>
           {copy.add} →
         </button>
       </Page>
@@ -116,7 +112,7 @@ export function Contents({
               <ol>
                 {entries.map(({ item, index }) => (
                   <li key={item.recipeId}>
-                    <button onClick={() => onGo(index + 2)}>
+                    <button onClick={() => TurnPage({ page: index + 2 })}>
                       <span className="title">{text(item.recipe.title, language)}</span>
                       <span className="leader" />
                       <span className="page-ref">{(index + 2) * 2}</span>
@@ -141,8 +137,9 @@ export function RecipeSpread({
   copy: Copy;
 }) {
   const { recipe } = item;
-  const [image, setImage] = useState(0);
-  const [failedImage, setFailedImage] = useState<string>();
+  const image = useStore((state) => state.image);
+  const brokenImages = useStore((state) => state.brokenImages);
+  const { MarkImageBroken, ShowImage } = useCommands();
   const currentImage = recipe.images[image % Math.max(1, recipe.images.length)];
   const facts: [Glyph, string, string | undefined][] = [
     ["prep", copy.prep, recipe.prepTime],
@@ -174,12 +171,12 @@ export function RecipeSpread({
           ))}
         </dl>
         <div className="hero-frame gallery">
-          {currentImage && currentImage !== failedImage ? (
+          {currentImage && !brokenImages.includes(currentImage) ? (
             <img
               className="hero"
               src={currentImage}
               alt={text(recipe.title, language)}
-              onError={() => setFailedImage(currentImage)}
+              onError={() => MarkImageBroken({ image: currentImage })}
             />
           ) : (
             <div className="hero placeholder">
@@ -191,14 +188,16 @@ export function RecipeSpread({
               <button
                 className="hero-turn prev"
                 aria-label={copy.imagePrevious}
-                onClick={() => setImage((image + recipe.images.length - 1) % recipe.images.length)}
+                onClick={() =>
+                  ShowImage({ index: (image + recipe.images.length - 1) % recipe.images.length })
+                }
               >
                 ‹
               </button>
               <button
                 className="hero-turn next"
                 aria-label={copy.imageNext}
-                onClick={() => setImage((image + 1) % recipe.images.length)}
+                onClick={() => ShowImage({ index: (image + 1) % recipe.images.length })}
               >
                 ›
               </button>
