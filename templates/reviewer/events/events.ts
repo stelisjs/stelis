@@ -1,6 +1,19 @@
-import { event } from "stelisjs/events";
+import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
-import { Category, Mode, PartSnapshot, Range, Refs, RequestKind } from "./schema.ts";
+import {
+  Category,
+  LineSelection,
+  Mode,
+  PartPatch,
+  PartSnapshot,
+  Prefs,
+  Range,
+  Refs,
+  RepoRefs,
+  RequestKind,
+  Tab,
+  TreeFile,
+} from "./schema.ts";
 
 export const ReviewOpened = event(
   "ReviewOpened",
@@ -68,4 +81,61 @@ export const RefactorProposed = event(
     summary: z.string().min(1),
     patch: z.string().min(1),
   }),
+);
+
+export const ViewRestored = uiEvent(
+  "ViewRestored",
+  z.object({
+    reviewId: z.string().optional(),
+    prefs: Prefs.partial(),
+    repo: z.string(),
+    sidebarWidth: z.number().optional(),
+  }),
+);
+export const ReviewSelected = uiEvent(
+  "ReviewSelected",
+  z.object({ reviewId: z.string().optional() }),
+);
+export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
+export const NoticeDismissed = uiEvent("NoticeDismissed", z.object({}));
+export const PrefsChanged = uiEvent("PrefsChanged", z.object({ prefs: Prefs.partial() }));
+export const LoadRequested = uiEvent("LoadRequested", z.object({ reviewId: z.uuid() }));
+export const LoadRejected = uiEvent(
+  "LoadRejected",
+  z.object({ reviewId: z.uuid(), reason: z.string() }),
+);
+export const NewReviewOpened = uiEvent("NewReviewOpened", z.object({}));
+export const NewReviewClosed = uiEvent("NewReviewClosed", z.object({}));
+export const ModeChosen = uiEvent("ModeChosen", z.object({ mode: Mode }));
+export const RefsListed = uiEvent("RefsListed", z.object({ refs: RepoRefs }));
+export const ReviewRequested = uiEvent("ReviewRequested", z.object({ repo: z.string() }));
+export const NewReviewFailed = uiEvent("NewReviewFailed", z.object({ reason: z.string() }));
+export const TabChosen = uiEvent("TabChosen", z.object({ tab: Tab }));
+export const FileSelected = uiEvent(
+  "FileSelected",
+  z.object({ file: TreeFile, inDone: z.boolean() }),
+);
+export const SidebarResized = uiEvent("SidebarResized", z.object({ width: z.number() }));
+export const ChunkOpened = uiEvent("ChunkOpened", z.object({ chunkId: z.uuid() }));
+export const ChunkClosed = uiEvent("ChunkClosed", z.object({}));
+export const LinesSelected = uiEvent(
+  "LinesSelected",
+  z.object({ selection: LineSelection.optional() }),
+);
+export const RangesAdded = uiEvent(
+  "RangesAdded",
+  z.object({ snapshotId: z.uuid(), ranges: z.array(Range) }),
+);
+export const BasketCleared = uiEvent("BasketCleared", z.object({}));
+export const SortRequested = uiEvent("SortRequested", z.object({}));
+export const LinesSorted = uiEvent("LinesSorted", z.object({}));
+export const SortFailed = uiEvent("SortFailed", z.object({ reason: z.string() }));
+export const PatchesRequested = uiEvent("PatchesRequested", z.object({ snapshotId: z.uuid() }));
+export const PatchesRead = uiEvent(
+  "PatchesRead",
+  z.object({ snapshotId: z.uuid(), patches: z.array(PartPatch) }),
+);
+export const PatchesFailed = uiEvent(
+  "PatchesFailed",
+  z.object({ snapshotId: z.uuid(), reason: z.string() }),
 );

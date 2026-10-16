@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineHandler } from "stelisjs";
 import { ListRefs, OpenReview, ReadReviewPatch } from "../commands/commands.ts";
 import { ReviewOpened } from "../events/events.ts";
-import { initial, reviews } from "../events/projection.ts";
+import { reviewProjection } from "../events/projection.ts";
 import { listRefs as readRefs } from "../scripts/review-git.ts";
 
 const projectRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -41,7 +41,7 @@ export const readReviewPatch = defineHandler({
   trigger: ReadReviewPatch,
   handler: async ({ payload }, { fold }) => {
     const { reviewId, snapshotId, part } = payload;
-    const snapshot = (await fold(reviews, initial)).reviews[reviewId]?.snapshot;
+    const snapshot = (await fold(reviewProjection)).reviews[reviewId]?.snapshot;
     if (snapshot?.snapshotId !== snapshotId)
       throw new Error("That snapshot is not the review's current one. Reload the review.");
     const loaded = snapshot.parts.find((candidate) => candidate.part === part);

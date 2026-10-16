@@ -51,3 +51,28 @@ export function modeParts(mode: Mode): Part[] {
 export function kindOf(category: Category): RequestKind | undefined {
   return category === "explain" || category === "refactor" ? category : undefined;
 }
+
+export const Tab = z.enum(["review", "explain", "refactor"]);
+export type Tab = z.infer<typeof Tab>;
+export const Prefs = z.object({
+  diffStyle: z.enum(["split", "unified"]),
+  unmodified: z.enum(["show", "hide"]),
+  theme: z.enum(["system", "light", "dark"]),
+});
+export type Prefs = z.infer<typeof Prefs>;
+export const TreeFile = z.object({ treePath: z.string(), part: Part, path: z.string() });
+export type TreeFile = z.infer<typeof TreeFile>;
+export const LineSelection = z.object({
+  side: Side,
+  start: z.number().int().positive(),
+  end: z.number().int().positive(),
+  bothSides: z.boolean().optional(),
+});
+export type LineSelection = z.infer<typeof LineSelection>;
+export const RepoRefs = z.object({
+  branches: z.array(z.string()),
+  commits: z.array(z.object({ sha: z.string(), subject: z.string() })),
+});
+export type RepoRefs = z.infer<typeof RepoRefs>;
+export const PartPatch = z.object({ part: Part, patch: z.string() });
+export type PartPatch = z.infer<typeof PartPatch>;

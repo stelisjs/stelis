@@ -1,13 +1,13 @@
+import { BOT_SESSION_RUN_TYPE, RunStarted } from "stelisjs/events";
 import { afterEach, describe, expect, test } from "vitest";
 import { testApp, type FakeBot, type TestApp } from "stelisjs/testing";
 import config from "../config.ts";
 import { CreateChunk, LoadDiff, OpenReview } from "../commands/commands.ts";
-import { initial, reviews } from "../events/projection.ts";
+import { reviewProjection } from "../events/projection.ts";
 import type { Range } from "../events/schema.ts";
-import { useChatBots } from "../ui/reviewer/chat/ChatPanel.tsx";
-import { initialState, reviewer } from "../ui/reviewer/store/reducer.ts";
+import { chatBots } from "../ui/reviewer/chat/ChatPanel.tsx";
 import { explainer, requests } from "./bots.ts";
-import { readHook } from "./render.ts";
+import { foldStore } from "./store.ts";
 
 const ranges: Range[] = [
   { part: "diff", file: "src/auth.ts", side: "additions", start: 11, end: 11, lines: ["+b"] },
@@ -29,14 +29,13 @@ async function explainChunk(bot: FakeBot) {
   );
   const { reviewId } = opened.result as { reviewId: string };
   await app.send(LoadDiff.create({ reviewId }));
-  const { snapshotId } = (await app.fold(reviews, initial)).reviews[reviewId]!.snapshot!;
+  const { snapshotId } = (await app.fold(reviewProjection)).reviews[reviewId]!.snapshot!;
   await app.send(CreateChunk.create({ reviewId, snapshotId, category: "explain", ranges }));
 }
 
 async function panel() {
   await app.settled();
-  const state = await app.fold(reviewer, initialState);
-  const [explainerChat, refactorerChat] = readHook(state, useChatBots);
+  const [explainerChat, refactorerChat] = chatBots(await foldStore(app));
   return { explainerChat: explainerChat!, refactorerChat: refactorerChat! };
 }
 
@@ -73,6 +72,10 @@ describe("the chat panel", () => {
       { from: "user", text: expect.stringContaining("requestId") },
       { from: "bot", text: "Recorded one explanation." },
     ]);
+    const session = (await app.events())
+      .filter((event) => RunStarted.is(event))
+      .find((event) => event.payload.runType === BOT_SESSION_RUN_TYPE);
+    expect(explainerChat.entries[1]!.runId).toBe(session?.payload.runId);
   });
 
   test("a crashed session leaves a failed marker in the chat", async () => {

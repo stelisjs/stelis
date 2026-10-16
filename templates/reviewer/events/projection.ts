@@ -1,4 +1,13 @@
-import type { Envelope } from "stelisjs/events";
+import {
+  BOT_SESSION_RUN_TYPE,
+  ChatMessageReceived,
+  eventUnion,
+  projection,
+  RunFailed,
+  RunStarted,
+  RunSucceeded,
+} from "stelisjs/events";
+import type { z } from "zod";
 import {
   ChunkCreated,
   ChunkMoved,
@@ -18,6 +27,22 @@ import {
   type Refs,
   type RequestKind,
 } from "./schema.ts";
+
+export const ReviewEvent = eventUnion(
+  ReviewOpened,
+  DiffLoaded,
+  DiffLoadFailed,
+  ChunkCreated,
+  ChunkMoved,
+  ExplanationRequested,
+  ExplanationRecorded,
+  RefactorProposed,
+  ChatMessageReceived,
+  RunStarted,
+  RunSucceeded,
+  RunFailed,
+);
+export type ReviewEvent = z.infer<typeof ReviewEvent>;
 
 export type RequestStatus = "requested" | "running" | "done" | "failed";
 export interface Request {
@@ -70,87 +95,88 @@ export const initial: State = {
 };
 
 export const UNANSWERED = "the session ended without recording an answer";
-const BOT_SESSION_RUN_TYPE = "stelis.bot.session";
 const reviewBots = new Set(Object.values(BOTS));
 
-export function reviews(state: State, event: Envelope): State {
-  if (ReviewOpened.is(event)) {
-    const { reviewId, ...review } = event.payload;
-    return {
-      ...state,
-      reviews: { ...state.reviews, [reviewId]: { reviewId, ...review, chunks: {} } },
-    };
+export function reviews(state: State, event: ReviewEvent): State {
+  switch (event.type) {
+    case "ReviewOpened": {
+      const { reviewId, ...review } = event.payload;
+      return {
+        ...state,
+        reviews: { ...state.reviews, [reviewId]: { reviewId, ...review, chunks: {} } },
+      };
+    }
+    case "DiffLoaded": {
+      const { reviewId, ...snapshot } = event.payload;
+      return withReview(state, reviewId, (review) => ({
+        ...review,
+        snapshot,
+        loadError: undefined,
+      }));
+    }
+    case "DiffLoadFailed": {
+      const { reviewId, reason } = event.payload;
+      return withReview(state, reviewId, (review) => ({ ...review, loadError: reason }));
+    }
+    case "ChunkCreated": {
+      const { reviewId, chunkId, snapshotId, category, ranges } = event.payload;
+      return withReview(state, reviewId, (review) => ({
+        ...review,
+        chunks: {
+          ...review.chunks,
+          [chunkId]: { chunkId, snapshotId, category, ranges, requests: [] },
+        },
+      }));
+    }
+    case "ChunkMoved": {
+      const { reviewId, chunkId, category } = event.payload;
+      return withChunk(state, reviewId, chunkId, (chunk) => ({ ...chunk, category }));
+    }
+    case "ExplanationRequested":
+      return requested(state, event.payload);
+    case "ExplanationRecorded": {
+      const { reviewId, chunkId, requestId, body } = event.payload;
+      return withRequest(state, { reviewId, chunkId, requestId }, (request) => ({
+        ...request,
+        status: "done",
+        reason: undefined,
+        body,
+      }));
+    }
+    case "RefactorProposed": {
+      const { reviewId, chunkId, requestId, summary, patch } = event.payload;
+      return withRequest(state, { reviewId, chunkId, requestId }, (request) => ({
+        ...request,
+        status: "done",
+        reason: undefined,
+        summary,
+        patch,
+      }));
+    }
+    case "stelis.ChatMessageReceived": {
+      const { bot, chatId, messageId } = event.payload;
+      if (!reviewBots.has(bot)) return state;
+      const waiting = [...(state.sessions.waiting[chatId] ?? []), messageId];
+      return withSessions(state, { waiting: { ...state.sessions.waiting, [chatId]: waiting } });
+    }
+    case "stelis.RunStarted": {
+      const { runType, runId, input } = event.payload;
+      if (runType !== BOT_SESSION_RUN_TYPE) return state;
+      return started(state, String(input["chatId"]), runId);
+    }
+    case "stelis.RunSucceeded":
+    case "stelis.RunFailed": {
+      const { runId, data } = event.payload;
+      if (!Object.values(state.sessions.runOf).includes(runId)) return state;
+      return ended(state, runId, event.type === "stelis.RunFailed" ? failure(data) : UNANSWERED);
+    }
   }
-  if (DiffLoaded.is(event)) {
-    const { reviewId, ...snapshot } = event.payload;
-    return withReview(state, reviewId, (review) => ({
-      ...review,
-      snapshot,
-      loadError: undefined,
-    }));
-  }
-  if (DiffLoadFailed.is(event)) {
-    return withReview(state, event.payload.reviewId, (review) => ({
-      ...review,
-      loadError: event.payload.reason,
-    }));
-  }
-  if (ChunkCreated.is(event)) {
-    const { reviewId, chunkId, snapshotId, category, ranges } = event.payload;
-    return withReview(state, reviewId, (review) => ({
-      ...review,
-      chunks: {
-        ...review.chunks,
-        [chunkId]: { chunkId, snapshotId, category, ranges, requests: [] },
-      },
-    }));
-  }
-  if (ChunkMoved.is(event)) {
-    const { reviewId, chunkId, category } = event.payload;
-    return withChunk(state, reviewId, chunkId, (chunk) => ({ ...chunk, category }));
-  }
-  if (ExplanationRequested.is(event)) return requested(state, event.payload);
-  if (ExplanationRecorded.is(event)) {
-    const { reviewId, chunkId, requestId, body } = event.payload;
-    return withRequest(state, { reviewId, chunkId, requestId }, (request) => ({
-      ...request,
-      status: "done",
-      reason: undefined,
-      body,
-    }));
-  }
-  if (RefactorProposed.is(event)) {
-    const { reviewId, chunkId, requestId, summary, patch } = event.payload;
-    return withRequest(state, { reviewId, chunkId, requestId }, (request) => ({
-      ...request,
-      status: "done",
-      reason: undefined,
-      summary,
-      patch,
-    }));
-  }
-  return sessionEvent(state, event);
 }
 
-function sessionEvent(state: State, event: Envelope): State {
-  const payload = event.payload as Record<string, unknown>;
-  if (event.type === "stelis.ChatMessageReceived" && reviewBots.has(String(payload["bot"]))) {
-    const chatId = String(payload["chatId"]);
-    const waiting = [...(state.sessions.waiting[chatId] ?? []), String(payload["messageId"])];
-    return withSessions(state, { waiting: { ...state.sessions.waiting, [chatId]: waiting } });
-  }
-  if (event.type === "stelis.RunStarted" && payload["runType"] === BOT_SESSION_RUN_TYPE) {
-    const input = (payload["input"] ?? {}) as Record<string, unknown>;
-    return started(state, String(input["chatId"]), String(payload["runId"]));
-  }
-  if (event.type === "stelis.RunFailed" || event.type === "stelis.RunSucceeded") {
-    const runId = String(payload["runId"]);
-    if (!Object.values(state.sessions.runOf).includes(runId)) return state;
-    const data = (payload["data"] ?? {}) as Record<string, unknown>;
-    return ended(state, runId, event.type === "stelis.RunFailed" ? failure(data) : UNANSWERED);
-  }
-  return state;
-}
+export const reviewProjection = projection(ReviewEvent, {
+  initial: () => initial,
+  reduce: reviews,
+});
 
 function failure(data: Record<string, unknown>): string {
   if (typeof data["reason"] === "string") return data["reason"];

@@ -1,7 +1,9 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { themeToTreeStyles } from "@pierre/trees";
+import type { Prefs } from "../../../events/schema.ts";
+import { useStore } from "../store/store.ts";
 
-export type ThemePreference = "system" | "light" | "dark";
+export type ThemePreference = Prefs["theme"];
 export type ResolvedTheme = "light" | "dark";
 
 const darkQuery = () => window.matchMedia("(prefers-color-scheme: dark)");
@@ -43,14 +45,14 @@ const TREE_STYLES: Record<ResolvedTheme, Record<string, string>> = {
   }),
 };
 
-export function useTheme(preference: ThemePreference) {
-  const systemDark = useSyncExternalStore(subscribeSystem, () => darkQuery().matches);
+export function useTheme() {
+  const preference = useStore((state) => state.topbar.prefs.theme);
+  const systemDark = useSyncExternalStore(
+    subscribeSystem,
+    () => darkQuery().matches,
+    () => false,
+  );
   const resolved: ResolvedTheme =
     preference === "system" ? (systemDark ? "dark" : "light") : preference;
-  useEffect(() => {
-    document.documentElement.dataset["theme"] = resolved;
-  }, [resolved]);
   return { resolved, treeStyles: TREE_STYLES[resolved] };
 }
-
-export type Theme = ReturnType<typeof useTheme>;

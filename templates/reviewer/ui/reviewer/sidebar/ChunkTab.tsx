@@ -1,6 +1,8 @@
+import type { TreeFile } from "../../../events/schema.ts";
 import { ChunkControls } from "../shared/ChunkControls.tsx";
-import { inFile, type ChunkView, type TreeFile } from "../store/chunks.ts";
-import { useReviewer } from "../store/store.ts";
+import { useTheme } from "../shared/theme.ts";
+import { inFile, type ChunkView } from "../store/chunks.ts";
+import { useCommands, useStore } from "../store/store.ts";
 import { Tree } from "./Tree.tsx";
 
 export function ChunkTab({
@@ -10,8 +12,9 @@ export function ChunkTab({
   name: string;
   tab: { tree: TreeFile[]; chunks: ChunkView[] };
 }) {
-  const { state, dispatch, theme } = useReviewer();
-  const { selected } = state.sidebar;
+  const selected = useStore((state) => state.sidebar.selected);
+  const { SelectFile } = useCommands();
+  const theme = useTheme();
   const forFile = selected ? inFile(tab.chunks, selected) : [];
   const listed = forFile.length ? forFile : tab.chunks;
   return (
@@ -21,7 +24,7 @@ export function ChunkTab({
           files={tab.tree}
           active
           style={theme.treeStyles}
-          onSelect={(file) => dispatch({ type: "fileSelected", file, inDone: false })}
+          onSelect={(file) => SelectFile({ file, inDone: false })}
         />
       ) : (
         <p className="empty">No files in {name}.</p>

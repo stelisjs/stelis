@@ -4,9 +4,9 @@ import type { Request } from "../../../events/projection.ts";
 import { kindOf, type Range } from "../../../events/schema.ts";
 import { chunkLabel, StatusDot } from "../shared/ChunkControls.tsx";
 import { fileKey, parsePatch, rangesPatch } from "../shared/patch-model.ts";
-import type { ResolvedTheme } from "../shared/theme.ts";
+import { useTheme, type ResolvedTheme } from "../shared/theme.ts";
 import type { ChunkView } from "../store/chunks.ts";
-import { useReviewer } from "../store/store.ts";
+import { useCommands, useStore } from "../store/store.ts";
 import { DiffView } from "./DiffView.tsx";
 
 function inline(text: string): ReactNode[] {
@@ -160,12 +160,11 @@ function byFile(ranges: readonly Range[]): Range[][] {
 }
 
 export function ChunkPane({ view }: { view: ChunkView }) {
-  const { state, dispatch, run, theme: themes } = useReviewer();
-  const theme = themes.resolved;
+  const theme = useTheme().resolved;
   const { chunk } = view;
-  const { reviewId } = state.app;
-  const onClose = () => dispatch({ type: "chunkClosed" });
-  const onRetry = () => reviewId && void run.requestExplanation(reviewId, chunk.chunkId);
+  const reviewId = useStore((state) => state.app.reviewId);
+  const { CloseChunk, RequestExplanation } = useCommands();
+  const onRetry = () => reviewId && RequestExplanation({ reviewId, chunkId: chunk.chunkId });
   const latest = chunk.requests.at(-1);
   const earlier = chunk.requests.slice(0, -1).reverse();
   return (
@@ -177,7 +176,7 @@ export function ChunkPane({ view }: { view: ChunkView }) {
         {view.stale && <span className="badge stale">stale</span>}
         <button
           className="icon-button close"
-          onClick={onClose}
+          onClick={CloseChunk}
           aria-label="Close chunk"
           title="Close"
         >

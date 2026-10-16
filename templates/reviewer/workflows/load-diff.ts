@@ -3,7 +3,7 @@ import { defineWorkflow, shellQuote, WorkflowStepFailure } from "stelisjs";
 import { z } from "zod";
 import { LoadDiff } from "../commands/commands.ts";
 import { DiffLoaded, DiffLoadFailed } from "../events/events.ts";
-import { initial, reviews, type Review } from "../events/projection.ts";
+import { reviewProjection, type Review } from "../events/projection.ts";
 import { PartSnapshot } from "../events/schema.ts";
 
 export function diffCommand(review: Review, out: string): string {
@@ -28,7 +28,7 @@ export const loadDiff = defineWorkflow({
   concurrency: { limit: 1, onOverlap: "queue" },
   handler: async ({ payload }, { fold, execute, emit }) => {
     const { reviewId } = payload;
-    const review = (await fold(reviews, initial)).reviews[reviewId];
+    const review = (await fold(reviewProjection)).reviews[reviewId];
     if (!review) throw new Error(`There is no review ${reviewId}.`);
     const snapshotId = randomUUID();
     try {

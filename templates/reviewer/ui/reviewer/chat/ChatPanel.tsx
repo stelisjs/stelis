@@ -1,9 +1,9 @@
 import { Chat, type ChatBot } from "stelisjs/react";
 import { BOTS } from "../../../events/schema.ts";
-import { useReviewer } from "../store/store.ts";
+import type { State } from "../store/state.ts";
+import { useCatchingUp, useStore } from "../store/store.ts";
 
-export function useChatBots(): ChatBot[] {
-  const { state, catchingUp } = useReviewer();
+export function chatBots(state: State): Omit<ChatBot, "catchingUp">[] {
   const { latest, running, entries } = state.chats;
   return [
     { bot: BOTS.explain, title: "Explainer" },
@@ -18,7 +18,6 @@ export function useChatBots(): ChatBot[] {
       title,
       chatId,
       entries: chatId ? (entries[chatId] ?? []) : [],
-      catchingUp,
       thinking: active.length > 0,
       terminalRunId: active.at(-1),
     };
@@ -26,10 +25,12 @@ export function useChatBots(): ChatBot[] {
 }
 
 export function ChatPanel() {
+  const catchingUp = useCatchingUp();
+  const bots = useStore(chatBots).map((bot) => ({ ...bot, catchingUp }));
   return (
     <div lang="en">
       <Chat
-        bots={useChatBots()}
+        bots={bots}
         emptyMessage="Explain and refactor requests show up here as the bots take them."
       />
     </div>

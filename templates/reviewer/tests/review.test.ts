@@ -9,7 +9,7 @@ import {
   OpenReview,
   RecordExplanation,
 } from "../commands/commands.ts";
-import { initial, reviews, UNANSWERED } from "../events/projection.ts";
+import { reviewProjection, UNANSWERED } from "../events/projection.ts";
 import type { PartSnapshot, Range } from "../events/schema.ts";
 import type { ReviewRequest } from "../bots/shared.ts";
 import { explainer, refactorer, requests } from "./bots.ts";
@@ -42,7 +42,7 @@ async function appendedSinceLastCheck(): Promise<string[]> {
 }
 
 async function state() {
-  return await app.fold(reviews, initial);
+  return await app.fold(reviewProjection);
 }
 
 async function openReview(options: TestAppOptions = {}) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { FileTree, useFileTree } from "@pierre/trees/react";
-import type { TreeFile } from "../store/chunks.ts";
+import type { TreeFile } from "../../../events/schema.ts";
 
 const INDENT_GUIDES = `[data-item-section="spacing-item"] { opacity: 1; }`;
 

@@ -1,4 +1,5 @@
 import type { RequestStatus } from "../../../../events/projection.ts";
+import type { TreeFile } from "../../../../events/schema.ts";
 import { findFile, onlyRanges, type PatchFile } from "../../shared/patch-model.ts";
 import {
   inCategory,
@@ -7,10 +8,10 @@ import {
   requestDot,
   treeFiles,
   type ChunkView,
-  type TreeFile,
 } from "../../store/chunks.ts";
-import { useChunks, usePatches, useReview } from "../../store/hooks.ts";
-import { useReviewer } from "../../store/store.ts";
+import { chunkViews, currentReview, patchFiles } from "../../store/selectors.ts";
+import type { State } from "../../store/state.ts";
+import { useStore } from "../../store/store.ts";
 import { ChunkTab } from "../ChunkTab.tsx";
 
 export interface RefactorTabData {
@@ -21,10 +22,10 @@ export interface RefactorTabData {
   dot?: RequestStatus;
 }
 
-export function useRefactorTab(): RefactorTabData {
-  const review = useReview();
-  const { files } = usePatches();
-  const chunks = inCategory(useChunks(), "refactor");
+export function refactorTab(state: State): RefactorTabData {
+  const review = currentReview(state);
+  const { files } = patchFiles(state);
+  const chunks = inCategory(chunkViews(state), "refactor");
   const shown = onlyRanges(files, rangesOf(live(chunks)));
   return {
     chunks,
@@ -35,13 +36,12 @@ export function useRefactorTab(): RefactorTabData {
   };
 }
 
-export function useRefactorDiff(): PatchFile | undefined {
-  const { state } = useReviewer();
-  const { shown } = useRefactorTab();
+export function refactorDiff(state: State): PatchFile | undefined {
+  const { shown } = refactorTab(state);
   const { selected } = state.sidebar;
   return selected && findFile(shown, selected.part, selected.path);
 }
 
 export function RefactorTab() {
-  return <ChunkTab name="refactor" tab={useRefactorTab()} />;
+  return <ChunkTab name="refactor" tab={useStore(refactorTab)} />;
 }

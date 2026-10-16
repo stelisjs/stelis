@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Check, Layers, MessageSquareText, WandSparkles } from "lucide-react";
 import type { Category } from "../../../events/schema.ts";
 import { ChunkControls } from "../shared/ChunkControls.tsx";
-import { fileKey, rangesFromSelection, type LineSelection } from "../shared/patch-model.ts";
-import { useBasket, usePrefs, useReview } from "../store/hooks.ts";
-import { useReviewer } from "../store/store.ts";
+import { fileKey, rangesFromSelection } from "../shared/patch-model.ts";
+import { useTheme } from "../shared/theme.ts";
+import { basketRanges, currentReview } from "../store/selectors.ts";
+import { useCommands, useStore } from "../store/store.ts";
 import { DiffView, type DiffViewHandle } from "./DiffView.tsx";
 import type { Diff } from "./MainPane.tsx";
 
@@ -15,36 +16,27 @@ const ACTIONS = [
 ] as const;
 
 export function DiffPane({ diff }: { diff: Diff }) {
-  const { state, dispatch, run, theme } = useReviewer();
   const { file, category: tab, chunks, readOnly } = diff;
-  const { diffStyle, unmodified } = usePrefs();
-  const { reviewId } = state.app;
-  const snapshotId = useReview()?.snapshot?.snapshotId;
-  const basket = useBasket();
+  const theme = useTheme();
+  const { diffStyle, unmodified } = useStore((state) => state.topbar.prefs);
+  const { selection, sorting, sortError } = useStore((state) => state.main);
+  const snapshotId = useStore((state) => currentReview(state)?.snapshot?.snapshotId);
+  const reviewId = useStore((state) => state.app.reviewId);
+  const basket = useStore(basketRanges);
+  const { AddToBasket, SelectLines, SortLines } = useCommands();
   const diffView = useRef<DiffViewHandle>(null);
-  const [selection, setSelection] = useState<LineSelection | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    if (!selection) diffView.current?.clearSelection();
+  }, [selection]);
 
   const selectedRanges = () => (file && selection ? rangesFromSelection(file, selection) : []);
-  const clear = () => {
-    setSelection(null);
-    diffView.current?.clearSelection();
-  };
   const add = () => {
-    if (snapshotId) dispatch({ type: "rangesAdded", snapshotId, ranges: selectedRanges() });
-    clear();
+    if (snapshotId) AddToBasket({ snapshotId, ranges: selectedRanges() });
   };
-  const create = async (category: Category) => {
-    setBusy(true);
-    setError(undefined);
-    const failure =
-      reviewId && snapshotId
-        ? await run.createChunk(reviewId, snapshotId, category, [...basket, ...selectedRanges()])
-        : "Load the diff first.";
-    setBusy(false);
-    if (failure) setError(failure);
-    else clear();
+  const sort = (category: Category) => {
+    if (reviewId && snapshotId)
+      SortLines({ reviewId, snapshotId, category, ranges: [...basket, ...selectedRanges()] });
   };
 
   if (!file)
@@ -83,31 +75,24 @@ export function DiffPane({ diff }: { diff: Diff }) {
           sideBySide={diffStyle === "split"}
           hideUnchanged={unmodified === "hide"}
           className="diff-view"
-          onSelect={
-            readOnly
-              ? undefined
-              : (next) => {
-                  setSelection(next);
-                  setError(undefined);
-                }
-          }
+          onSelect={readOnly ? undefined : (next) => SelectLines({ selection: next ?? undefined })}
         />
       ) : (
         <p className="empty">No text changes to show.</p>
       )}
       {selection && (
         <div className="selection-toolbar" role="toolbar" aria-label="Selected lines">
-          <button onClick={add} disabled={busy}>
+          <button onClick={add} disabled={sorting}>
             <Layers size={14} /> Add to selection
           </button>
           {ACTIONS.map(({ category, label, Icon }) => (
-            <button key={category} onClick={() => void create(category)} disabled={busy}>
+            <button key={category} onClick={() => sort(category)} disabled={sorting}>
               <Icon size={14} /> {label}
             </button>
           ))}
-          {error && (
+          {sortError && (
             <span className="toolbar-error" role="alert">
-              {error}
+              {sortError}
             </span>
           )}
         </div>

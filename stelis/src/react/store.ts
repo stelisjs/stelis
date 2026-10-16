@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { CommandDef, PendingCommand, UiCommandDef } from "../core/events/command.js";
 import type { EventUnion } from "../core/events/event-union.js";
+import type { Envelope } from "../core/events/event.js";
 import {
   type PendingUiEvent,
   type UiHandlerContext,
@@ -40,8 +41,9 @@ export interface StoreSpec<State, Event, Defs extends CommandDefs> {
   /**
    * Pure: it is replayed over the history whenever the provider mounts or its client changes.
    * A throw on a server event stops the store, and `useStore` rethrows it to the nearest error boundary.
+   * A server event also comes with the `envelope` it was logged in; a UI event has none.
    */
-  reduce: (state: State, event: Event) => State;
+  reduce: (state: State, event: Event, envelope?: Envelope) => State;
   /** Receives the reason when the server rejects a command or a UI handler throws. */
   failed?: { name: string; create(payload: { reason: string }): PendingUiEvent };
 }
@@ -149,7 +151,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
             for (const event of snapshot.events.slice(folded)) {
               if (event.kind !== "event" || !known.has(event.type)) continue;
               const parsed = events.safeParse(event);
-              if (parsed.success) next = spec.reduce(next, parsed.data);
+              if (parsed.success) next = spec.reduce(next, parsed.data, event);
             }
           } catch (error) {
             broken = { error };

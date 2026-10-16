@@ -1,11 +1,11 @@
 import { defineHandler, type HandlerContext } from "stelisjs";
 import { ProposeRefactor, ReadChunk, RecordExplanation } from "../commands/commands.ts";
 import { ExplanationRecorded, RefactorProposed } from "../events/events.ts";
-import { findChunk, initial, reviews } from "../events/projection.ts";
+import { findChunk, reviewProjection } from "../events/projection.ts";
 import type { RequestKind } from "../events/schema.ts";
 
 async function located(fold: HandlerContext["fold"], chunkId: string) {
-  const found = findChunk(await fold(reviews, initial), chunkId);
+  const found = findChunk(await fold(reviewProjection), chunkId);
   if (!found) throw new Error(`There is no chunk ${chunkId}. Use the chunkId from the request.`);
   return found;
 }

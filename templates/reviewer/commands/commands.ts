@@ -1,6 +1,16 @@
-import { command } from "stelisjs/events";
+import { command, uiCommand } from "stelisjs/events";
 import { z } from "zod";
-import { Category, Mode, Part, Range, Refs } from "../events/schema.ts";
+import {
+  Category,
+  LineSelection,
+  Mode,
+  Part,
+  Prefs,
+  Range,
+  Refs,
+  Tab,
+  TreeFile,
+} from "../events/schema.ts";
 
 export const OpenReview = command(
   "OpenReview",
@@ -57,4 +67,40 @@ export const ProposeRefactor = command(
       .min(1)
       .describe("A unified diff against the current file contents, with a/ and b/ prefixes."),
   }),
+);
+
+export const RestoreView = uiCommand("RestoreView", z.object({}));
+export const SelectReview = uiCommand(
+  "SelectReview",
+  z.object({ reviewId: z.string().optional() }),
+);
+export const DismissNotice = uiCommand("DismissNotice", z.object({}));
+export const ChangePrefs = uiCommand("ChangePrefs", z.object({ prefs: Prefs.partial() }));
+export const ReloadDiff = uiCommand("ReloadDiff", z.object({ reviewId: z.uuid() }));
+export const OpenNewReview = uiCommand("OpenNewReview", z.object({}));
+export const CloseNewReview = uiCommand("CloseNewReview", z.object({}));
+export const ChooseMode = uiCommand("ChooseMode", z.object({ mode: Mode }));
+export const ListRepoRefs = uiCommand("ListRepoRefs", z.object({ repo: z.string() }));
+export const StartReview = uiCommand("StartReview", OpenReview.schema);
+export const ChooseTab = uiCommand("ChooseTab", z.object({ tab: Tab }));
+export const SelectFile = uiCommand(
+  "SelectFile",
+  z.object({ file: TreeFile, inDone: z.boolean() }),
+);
+export const ResizeSidebar = uiCommand("ResizeSidebar", z.object({ width: z.number() }));
+export const OpenChunk = uiCommand("OpenChunk", z.object({ chunkId: z.uuid() }));
+export const CloseChunk = uiCommand("CloseChunk", z.object({}));
+export const SelectLines = uiCommand(
+  "SelectLines",
+  z.object({ selection: LineSelection.optional() }),
+);
+export const AddToBasket = uiCommand(
+  "AddToBasket",
+  z.object({ snapshotId: z.uuid(), ranges: z.array(Range) }),
+);
+export const ClearBasket = uiCommand("ClearBasket", z.object({}));
+export const SortLines = uiCommand("SortLines", CreateChunk.schema);
+export const ReadPatches = uiCommand(
+  "ReadPatches",
+  z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), parts: z.array(Part) }),
 );

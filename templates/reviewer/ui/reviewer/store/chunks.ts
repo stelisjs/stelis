@@ -1,16 +1,11 @@
 import type { Chunk, RequestStatus, Review } from "../../../events/projection.ts";
-import type { Category, Part, Range } from "../../../events/schema.ts";
+import type { Category, Part, Range, TreeFile } from "../../../events/schema.ts";
 import type { PatchFile } from "../shared/patch-model.ts";
 
 export interface ChunkView {
   chunk: Chunk;
   stale: boolean;
   status?: RequestStatus;
-}
-export interface TreeFile {
-  treePath: string;
-  part: Part;
-  path: string;
 }
 
 export function inCategory(views: readonly ChunkView[], category: Category): ChunkView[] {

@@ -4,23 +4,33 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { testApp, type FakeBot, type TestApp } from "stelisjs/testing";
 import config from "../config.ts";
-import { CreateChunk, LoadDiff, MoveChunk, OpenReview } from "../commands/commands.ts";
-import type { Category, Mode, Part, Side } from "../events/schema.ts";
+import {
+  CreateChunk,
+  LoadDiff,
+  MoveChunk,
+  OpenReview,
+  ReadPatches,
+  SortLines,
+} from "../commands/commands.ts";
+import {
+  FileSelected,
+  LinesSelected,
+  RangesAdded,
+  ReviewSelected,
+  TabChosen,
+} from "../events/events.ts";
+import type { Category, Mode, Part, Side, Tab, TreeFile } from "../events/schema.ts";
 import {
   findFile,
   rangesFromSelection,
   type PatchFile,
 } from "../ui/reviewer/shared/patch-model.ts";
-import { useExplainTab } from "../ui/reviewer/sidebar/explain/ExplainTab.tsx";
-import { useReviewDiff, useReviewTab } from "../ui/reviewer/sidebar/review/ReviewTab.tsx";
-import { useTabs } from "../ui/reviewer/sidebar/Sidebar.tsx";
-import type { UiAction } from "../ui/reviewer/store/actions.ts";
-import type { TreeFile } from "../ui/reviewer/store/chunks.ts";
-import { readPatches } from "../ui/reviewer/store/commands.ts";
-import { useChunks } from "../ui/reviewer/store/hooks.ts";
-import { initialState, reviewer, type Tab } from "../ui/reviewer/store/reducer.ts";
+import { explainTab } from "../ui/reviewer/sidebar/explain/ExplainTab.tsx";
+import { reviewDiff, reviewTab } from "../ui/reviewer/sidebar/review/ReviewTab.tsx";
+import { tabs } from "../ui/reviewer/sidebar/Sidebar.tsx";
+import { chunkViews } from "../ui/reviewer/store/selectors.ts";
 import { explainer } from "./bots.ts";
-import { readHook } from "./render.ts";
+import { apply, dispatch, foldStore } from "./store.ts";
 
 const auth = [
   "diff --git a/src/auth.ts b/src/auth.ts",
@@ -85,28 +95,25 @@ async function open(
 
 async function screen(tab: Tab = "review") {
   await app.settled();
-  const folded = await app.fold(reviewer, initialState);
-  const snapshot = folded.reviews.reviews[reviewId]!.snapshot!;
-  const { snapshotId } = snapshot;
-  const files = await readPatches(app.send, reviewId, snapshot);
-  const actions: UiAction[] = [
-    { type: "reviewSelected", reviewId },
-    { type: "tabChosen", tab },
-    { type: "patchesRequested", snapshotId },
-    { type: "patchesRead", snapshotId, files },
-  ];
-  const state = actions.reduce(reviewer, folded);
-  const tabs = readHook(state, useTabs);
+  const folded = await foldStore(app);
+  const { snapshotId, parts } = folded.reviews.reviews[reviewId]!.snapshot!;
+  const viewing = apply(folded, ReviewSelected.create({ reviewId }), TabChosen.create({ tab }));
+  const state = await dispatch(
+    app,
+    viewing,
+    ReadPatches.create({ reviewId, snapshotId, parts: parts.map(({ part }) => part) }),
+  );
+  const shown = tabs(state);
   return {
     state,
-    files,
+    files: state.patches.files,
     snapshotId,
-    chunks: readHook(state, useChunks),
-    review: readHook(state, useReviewTab),
-    explain: readHook(state, useExplainTab),
-    counts: Object.fromEntries(tabs.map(({ id, count }) => [id, count])),
+    chunks: chunkViews(state),
+    review: reviewTab(state),
+    explain: explainTab(state),
+    counts: Object.fromEntries(shown.map(({ id, count }) => [id, count])),
     dots: Object.fromEntries(
-      tabs.filter(({ id }) => id !== "review").map(({ id, dot }) => [id, dot]),
+      shown.filter(({ id }) => id !== "review").map(({ id, dot }) => [id, dot]),
     ),
   };
 }
@@ -115,7 +122,7 @@ const diffOf = (
   { state }: Awaited<ReturnType<typeof screen>>,
   file: TreeFile | undefined,
   inDone = false,
-) => readHook(reviewer(state, { type: "fileSelected", file: file!, inDone }), useReviewDiff);
+) => reviewDiff(apply(state, FileSelected.create({ file: file!, inDone })));
 
 async function sort(path: string, side: Side, start: number, end: number, category: Category) {
   const { files, snapshotId } = await screen();
@@ -251,5 +258,44 @@ describe("the explain tab", () => {
     expect((await screen()).dots.explain).toBe("running");
     release();
     expect((await screen()).dots.explain).toBe("done");
+  });
+});
+
+describe("sorting lines", () => {
+  test("files the basket and the selection as one chunk, then clears both", async () => {
+    await open("commit", { diff: auth });
+    const { state, files, snapshotId } = await screen();
+    const file = findFile(files, "diff", "src/auth.ts")!;
+    const basket = rangesFromSelection(file, { side: "additions", start: 11, end: 11 });
+    const selection = { side: "additions", start: 12, end: 12 } as const;
+    const picked = apply(
+      state,
+      RangesAdded.create({ snapshotId, ranges: basket }),
+      LinesSelected.create({ selection }),
+    );
+    const ranges = [...picked.main.basket.ranges, ...rangesFromSelection(file, selection)];
+    const sorted = await dispatch(
+      app,
+      picked,
+      SortLines.create({ reviewId, snapshotId, category: "done", ranges }),
+    );
+    expect(sorted.main).toMatchObject({ basket: { ranges: [] }, sorting: false });
+    expect(sorted.main.selection).toBeUndefined();
+    expect((await screen()).review.tree).toEqual([]);
+  });
+
+  test("a rejected chunk keeps the selection and says why", async () => {
+    await open("commit", { diff: auth });
+    const { state, files, snapshotId } = await screen();
+    const file = findFile(files, "diff", "src/auth.ts")!;
+    const selection = { side: "additions", start: 11, end: 11 } as const;
+    const picked = apply(state, LinesSelected.create({ selection }));
+    const ranges = rangesFromSelection(file, selection);
+    const sorted = await dispatch(
+      app,
+      picked,
+      SortLines.create({ reviewId: crypto.randomUUID(), snapshotId, category: "done", ranges }),
+    );
+    expect(sorted.main).toMatchObject({ selection, sorting: false, sortError: expect.any(String) });
   });
 });

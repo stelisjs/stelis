@@ -1,3 +1,4 @@
+import type { TreeFile } from "../../../../events/schema.ts";
 import {
   acceptRanges,
   applyOnly,
@@ -6,16 +7,11 @@ import {
   withoutRanges,
   type PatchFile,
 } from "../../shared/patch-model.ts";
-import {
-  inCategory,
-  live,
-  rangesOf,
-  treeFiles,
-  type ChunkView,
-  type TreeFile,
-} from "../../store/chunks.ts";
-import { useChunks, usePatches, useReview } from "../../store/hooks.ts";
-import { useReviewer } from "../../store/store.ts";
+import { inCategory, live, rangesOf, treeFiles, type ChunkView } from "../../store/chunks.ts";
+import { chunkViews, currentReview, patchFiles } from "../../store/selectors.ts";
+import type { State } from "../../store/state.ts";
+import { useCommands, useStore } from "../../store/store.ts";
+import { useTheme } from "../../shared/theme.ts";
 import { Tree } from "../Tree.tsx";
 
 export interface ReviewTabData {
@@ -26,10 +22,10 @@ export interface ReviewTabData {
   count: number;
 }
 
-export function useReviewTab(): ReviewTabData {
-  const review = useReview();
-  const { files } = usePatches();
-  const chunks = useChunks();
+export function reviewTab(state: State): ReviewTabData {
+  const review = currentReview(state);
+  const { files } = patchFiles(state);
+  const chunks = chunkViews(state);
   const left = withoutRanges(files, sortedOut(chunks));
   const done = onlyRanges(files, doneRanges(chunks));
   return {
@@ -41,11 +37,10 @@ export function useReviewTab(): ReviewTabData {
   };
 }
 
-export function useReviewDiff(): PatchFile | undefined {
-  const { state } = useReviewer();
-  const { files } = usePatches();
-  const chunks = useChunks();
-  const tab = useReviewTab();
+export function reviewDiff(state: State): PatchFile | undefined {
+  const { files } = patchFiles(state);
+  const chunks = chunkViews(state);
+  const tab = reviewTab(state);
   const { selected, inDone } = state.sidebar;
   if (!selected) return undefined;
   const pick = (list: readonly PatchFile[]) => findFile(list, selected.part, selected.path);
@@ -64,9 +59,10 @@ function doneRanges(chunks: readonly ChunkView[]) {
 }
 
 export function ReviewTab() {
-  const { state, dispatch, theme } = useReviewer();
-  const { tree, doneTree } = useReviewTab();
-  const { inDone } = state.sidebar;
+  const { tree, doneTree } = useStore(reviewTab);
+  const inDone = useStore((state) => state.sidebar.inDone);
+  const { SelectFile } = useCommands();
+  const theme = useTheme();
   return (
     <>
       {tree.length ? (
@@ -74,7 +70,7 @@ export function ReviewTab() {
           files={tree}
           active={!inDone}
           style={theme.treeStyles}
-          onSelect={(file) => dispatch({ type: "fileSelected", file, inDone: false })}
+          onSelect={(file) => SelectFile({ file, inDone: false })}
         />
       ) : (
         <p className="empty">No files in review.</p>
@@ -88,7 +84,7 @@ export function ReviewTab() {
             files={doneTree}
             active={inDone}
             style={theme.treeStyles}
-            onSelect={(file) => dispatch({ type: "fileSelected", file, inDone: true })}
+            onSelect={(file) => SelectFile({ file, inDone: true })}
           />
         </section>
       )}

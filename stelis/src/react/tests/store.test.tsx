@@ -9,6 +9,7 @@ import { click, mount, settle, type Mounted } from "../../../test/helpers/react.
 import { command, uiCommand } from "../../core/events/command.js";
 import { event, uiEvent } from "../../core/events/event.js";
 import { eventUnion } from "../../core/events/event-union.js";
+import type { Envelope } from "../../core/events/event.js";
 import { defineUiHandler } from "../../core/events/ui-handler.js";
 import { StelisProvider } from "../provider.js";
 import { createStore, useShallow } from "../store.js";
@@ -136,6 +137,37 @@ test("folds the server's events of the union's types through the reducer", async
   await settle();
 
   expect(text("notes")).toBe("a,b");
+});
+
+test("a server event reaches the reducer with its envelope, a UI event without one", async () => {
+  const envelopes: (string | undefined)[] = [];
+  const logged = createStore({
+    commands,
+    handlers: [selectNote, clearSelection],
+    events: StoreEvent,
+    initial,
+    reduce: (state: State, e: z.infer<typeof StoreEvent>, from?: Envelope) => {
+      envelopes.push(from?.id);
+      return reduce(state, e);
+    },
+  });
+  function Select() {
+    const { SelectNote } = logged.useCommands();
+    return <button data-testid="select" onClick={() => SelectNote({ noteId: "n-1" })} />;
+  }
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <logged.StoreProvider>
+        <Select />
+      </logged.StoreProvider>
+    </StelisProvider>,
+  );
+  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  await settle();
+  await press("select");
+  await settle();
+
+  expect(envelopes).toEqual(["e-1", undefined]);
 });
 
 test("a UI command runs in the page and never reaches the server", async () => {

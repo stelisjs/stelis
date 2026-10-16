@@ -1,4 +1,5 @@
 import type { RequestStatus } from "../../../../events/projection.ts";
+import type { TreeFile } from "../../../../events/schema.ts";
 import { findFile, onlyRanges, type PatchFile } from "../../shared/patch-model.ts";
 import {
   inCategory,
@@ -7,10 +8,10 @@ import {
   requestDot,
   treeFiles,
   type ChunkView,
-  type TreeFile,
 } from "../../store/chunks.ts";
-import { useChunks, usePatches, useReview } from "../../store/hooks.ts";
-import { useReviewer } from "../../store/store.ts";
+import { chunkViews, currentReview, patchFiles } from "../../store/selectors.ts";
+import type { State } from "../../store/state.ts";
+import { useStore } from "../../store/store.ts";
 import { ChunkTab } from "../ChunkTab.tsx";
 
 export interface ExplainTabData {
@@ -21,10 +22,10 @@ export interface ExplainTabData {
   dot?: RequestStatus;
 }
 
-export function useExplainTab(): ExplainTabData {
-  const review = useReview();
-  const { files } = usePatches();
-  const chunks = inCategory(useChunks(), "explain");
+export function explainTab(state: State): ExplainTabData {
+  const review = currentReview(state);
+  const { files } = patchFiles(state);
+  const chunks = inCategory(chunkViews(state), "explain");
   const shown = onlyRanges(files, rangesOf(live(chunks)));
   return {
     chunks,
@@ -35,13 +36,12 @@ export function useExplainTab(): ExplainTabData {
   };
 }
 
-export function useExplainDiff(): PatchFile | undefined {
-  const { state } = useReviewer();
-  const { shown } = useExplainTab();
+export function explainDiff(state: State): PatchFile | undefined {
+  const { shown } = explainTab(state);
   const { selected } = state.sidebar;
   return selected && findFile(shown, selected.part, selected.path);
 }
 
 export function ExplainTab() {
-  return <ChunkTab name="explain" tab={useExplainTab()} />;
+  return <ChunkTab name="explain" tab={useStore(explainTab)} />;
 }

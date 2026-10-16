@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { defineHandler, SendChatMessage, type HandlerContext } from "stelisjs";
 import { CreateChunk, MoveChunk, RequestExplanation } from "../commands/commands.ts";
 import { ChunkCreated, ChunkMoved, ExplanationRequested } from "../events/events.ts";
-import { initial, reviews, type Chunk, type Review } from "../events/projection.ts";
+import { reviewProjection, type Chunk, type Review } from "../events/projection.ts";
 import { BOTS, kindOf } from "../events/schema.ts";
 
 async function findReview(fold: HandlerContext["fold"], reviewId: string): Promise<Review> {
-  const review = (await fold(reviews, initial)).reviews[reviewId];
+  const review = (await fold(reviewProjection)).reviews[reviewId];
   if (!review) throw new Error(`There is no review ${reviewId}.`);
   return review;
 }
