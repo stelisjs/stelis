@@ -3,8 +3,9 @@ import {
   createElement,
   useContext,
   useEffect,
-  useReducer,
   useRef,
+  useState,
+  useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -19,6 +20,7 @@ import {
 import { reason } from "../shared/reason.js";
 import type { StelisClient } from "./client.js";
 import { useStelisClient } from "./provider.js";
+import { shallow } from "./zustand/shallow.js";
 
 type CommandDefs = Record<string, CommandDef | UiCommandDef>;
 
@@ -30,25 +32,38 @@ type Bound<Def> = Def extends { create(payload: infer Payload): PendingCommand }
 
 export type StoreCommands<Defs extends CommandDefs> = { [Key in keyof Defs]: Bound<Defs[Key]> };
 
-export type Store<State, Defs extends CommandDefs> = { state: State } & StoreCommands<Defs>;
-
 export interface StoreSpec<State, Event, Defs extends CommandDefs> {
   commands: Defs;
   handlers: readonly UiHandlerDef[];
   events: EventUnion<Event>;
   initial: State;
-  /** Pure: React replays it over the history on mount and, in development, runs it twice per event. */
+  /**
+   * Pure: it is replayed over the history whenever the provider mounts or its client changes.
+   * A throw on a server event stops the store, and `useStore` rethrows it to the nearest error boundary.
+   */
   reduce: (state: State, event: Event) => State;
   /** Receives the reason when the server rejects a command or a UI handler throws. */
-  failed?: { create(payload: { reason: string }): PendingUiEvent };
+  failed?: { name: string; create(payload: { reason: string }): PendingUiEvent };
 }
 
 export interface StoreApi<State, Defs extends CommandDefs> {
   StoreProvider: (props: { children?: ReactNode }) => ReactElement;
-  useStore: () => Store<State, Defs>;
+  useStore: {
+    /** Re-renders only when `select` returns a value that is not `Object.is` the previous one. */
+    <Selected>(select: (state: State) => Selected): Selected;
+    (): State;
+  };
+  /** The store's commands, without subscribing to its state. */
+  useCommands: () => StoreCommands<Defs>;
 }
 
-const restart = Symbol("restart");
+interface Opened<State, Defs extends CommandDefs> {
+  client: StelisClient;
+  commands: StoreCommands<Defs>;
+  get: () => State;
+  subscribe: (listener: () => void) => () => void;
+  connect: () => () => void;
+}
 
 /**
  * A page's state machine: one reducer folds the server's events and the page's
@@ -57,7 +72,7 @@ const restart = Symbol("restart");
  * sends it to the server when no handler owns it.
  *
  * ```ts
- * export const { StoreProvider, useStore } = createStore({
+ * export const { StoreProvider, useStore, useCommands } = createStore({
  *   commands,
  *   handlers: [selectNote],
  *   events: eventUnion(NoteAdded, NoteSelected),
@@ -65,40 +80,37 @@ const restart = Symbol("restart");
  *   reduce,
  *   failed: CommandFailed,
  * });
+ *
+ * const selected = useStore((state) => state.selected);
+ * const { SelectNote } = useCommands();
  * ```
  */
 export function createStore<State, Event, Defs extends CommandDefs>(
   spec: StoreSpec<State, Event, Defs>,
 ): StoreApi<State, Defs> {
-  const { events, initial } = spec;
+  const { events } = spec;
   const handlers = uiHandlers(spec.handlers, spec.commands);
   const known = new Set(events.events.map((def) => def.name));
-  const fold = (state: State, event: Event | typeof restart) =>
-    event === restart ? initial : spec.reduce(state, event);
-  const StoreContext = createContext<Store<State, Defs> | undefined>(undefined);
+  if (spec.failed && !known.has(spec.failed.name)) {
+    throw new Error(`The failed event "${spec.failed.name}" is not one of the store's events.`);
+  }
+  const StoreContext = createContext<Opened<State, Defs> | undefined>(undefined);
 
-  function StoreProvider({ children }: { children?: ReactNode }) {
-    const client = useStelisClient();
-    const [state, apply] = useReducer(fold, initial);
-    const folded = useRef<{ client: StelisClient; count: number }>({ client, count: 0 });
+  function open(client: StelisClient): Opened<State, Defs> {
+    const listeners = new Set<() => void>();
+    let state = spec.initial;
+    let folded = 0;
+    let broken: { error: unknown } | undefined;
 
-    useEffect(
-      () =>
-        client.subscribe((snapshot) => {
-          if (folded.current.client !== client) {
-            folded.current = { client, count: 0 };
-            apply(restart);
-          }
-          for (const event of snapshot.events.slice(folded.current.count)) {
-            if (event.kind !== "event" || !known.has(event.type)) continue;
-            const parsed = events.safeParse(event);
-            if (parsed.success) apply(parsed.data);
-          }
-          folded.current.count = snapshot.events.length;
-        }),
-      [client],
-    );
-
+    const notify = () => {
+      for (const listener of listeners) listener();
+    };
+    const publish = (next: State) => {
+      if (next === state) return;
+      state = next;
+      notify();
+    };
+    const apply = (event: Event) => publish(spec.reduce(state, event));
     const fail = (text: string) => {
       if (spec.failed) apply(events.parse(spec.failed.create({ reason: text })));
       else console.error(text);
@@ -118,16 +130,106 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         .catch((error: unknown) => fail(reason(error)));
     });
 
-    return createElement(StoreContext.Provider, { value: { state, ...commands } }, children);
+    return {
+      client,
+      commands,
+      get: () => {
+        if (broken) throw broken.error;
+        return state;
+      },
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      connect: () =>
+        client.subscribe((snapshot) => {
+          if (broken) return;
+          let next = state;
+          try {
+            for (const event of snapshot.events.slice(folded)) {
+              if (event.kind !== "event" || !known.has(event.type)) continue;
+              const parsed = events.safeParse(event);
+              if (parsed.success) next = spec.reduce(next, parsed.data);
+            }
+          } catch (error) {
+            broken = { error };
+            notify();
+            return;
+          }
+          folded = snapshot.events.length;
+          publish(next);
+        }),
+    };
   }
 
-  function useStore(): Store<State, Defs> {
-    const store = useContext(StoreContext);
-    if (!store) throw new Error("useStore must be used inside its StoreProvider.");
-    return store;
+  function StoreProvider({ children }: { children?: ReactNode }) {
+    const client = useStelisClient();
+    const [opened, reopen] = useState(() => open(client));
+    if (opened.client !== client) reopen(open(client));
+
+    useEffect(() => opened.connect(), [opened]);
+
+    return createElement(StoreContext.Provider, { value: opened }, children);
   }
 
-  return { StoreProvider, useStore };
+  function useOpened(hook: string): Opened<State, Defs> {
+    const opened = useContext(StoreContext);
+    if (!opened) throw new Error(`${hook} must be used inside its StoreProvider.`);
+    return opened;
+  }
+
+  function useStore<Selected>(
+    select: (state: State) => Selected = (state) => state as unknown as Selected,
+  ): Selected {
+    const opened = useOpened("useStore");
+    return useSyncExternalStore(
+      opened.subscribe,
+      selection(opened.get, select),
+      selection(() => spec.initial, select),
+    );
+  }
+
+  function useCommands(): StoreCommands<Defs> {
+    return useOpened("useCommands").commands;
+  }
+
+  return { StoreProvider, useStore, useCommands };
+}
+
+/**
+ * Wraps a selector so it keeps returning its previous result while the new one
+ * is shallowly equal: the same own keys, array items or Map and Set entries,
+ * each `Object.is` the same. A selector can then build an object without
+ * re-rendering on each change:
+ *
+ * ```ts
+ * const { notes, selected } = useStore(
+ *   useShallow((state) => ({ notes: state.notes, selected: state.selected })),
+ * );
+ * ```
+ */
+export function useShallow<Input, Selected>(
+  select: (input: Input) => Selected,
+): (input: Input) => Selected {
+  const previous = useRef<Selected>(undefined);
+  return (input) => {
+    const next = select(input);
+    if (shallow(previous.current, next)) return previous.current as Selected;
+    previous.current = next;
+    return next;
+  };
+}
+
+function selection<Whole, Selected>(
+  get: () => Whole,
+  select: (whole: Whole) => Selected,
+): () => Selected {
+  let last: { whole: Whole; selected: Selected } | undefined;
+  return () => {
+    const whole = get();
+    if (last?.whole !== whole) last = { whole, selected: select(whole) };
+    return last.selected;
+  };
 }
 
 function bind<Defs extends CommandDefs>(

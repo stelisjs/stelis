@@ -57,7 +57,7 @@ export class StelisClient {
 
   subscribe(listener: StelisListener): () => void {
     this.#listeners.add(listener);
-    listener(this.#snapshot());
+    deliver(listener, this.#snapshot());
     this.#connect();
     return () => {
       this.#listeners.delete(listener);
@@ -67,7 +67,7 @@ export class StelisClient {
   /** Live PTYs on the server; empty while the stream is disconnected. */
   subscribeTerminals(listener: TerminalsListener): () => void {
     this.#terminalListeners.add(listener);
-    listener(this.#terminals);
+    deliver(listener, this.#terminals);
     this.#connectTerminals();
     return () => {
       this.#terminalListeners.delete(listener);
@@ -125,7 +125,7 @@ export class StelisClient {
 
   #publishTerminals(terminals: readonly TerminalRun[]): void {
     this.#terminals = terminals;
-    for (const listener of this.#terminalListeners) listener(terminals);
+    for (const listener of this.#terminalListeners) deliver(listener, terminals);
   }
 
   #connect(): void {
@@ -156,7 +156,7 @@ export class StelisClient {
     onNextFrame(() => {
       this.#flushing = false;
       const snapshot = this.#snapshot();
-      for (const listener of this.#listeners) listener(snapshot);
+      for (const listener of this.#listeners) deliver(listener, snapshot);
     });
   }
 
@@ -168,4 +168,12 @@ export class StelisClient {
 function onNextFrame(fn: () => void): void {
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => fn());
   else queueMicrotask(fn);
+}
+
+function deliver<Value>(listener: (value: Value) => void, value: Value): void {
+  try {
+    listener(value);
+  } catch (error) {
+    reportError(error);
+  }
 }

@@ -146,6 +146,23 @@ describe("the shared stream", () => {
     expect(snapshots).toHaveLength(1);
   });
 
+  test("a throwing projection is reported and the others still hear every event", async () => {
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    const broken = new Error("bad fold");
+    const unsubscribe = client.subscribe(() => {
+      throw broken;
+    });
+    client.subscribe((snapshot) => snapshots.push(snapshot));
+    MockEventSource.last.deliver(envelope(1, "A"));
+    await flush();
+    vi.unstubAllGlobals();
+
+    expect(reported.mock.calls).toEqual([[broken], [broken]]);
+    expect(snapshots.at(-1)?.events.map((event) => event.type)).toEqual(["A"]);
+    expect(typeof unsubscribe).toBe("function");
+  });
+
   test("close ends the connection", () => {
     client.subscribe(() => {});
     const source = MockEventSource.last;

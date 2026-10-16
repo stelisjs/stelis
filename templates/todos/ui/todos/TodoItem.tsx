@@ -1,34 +1,14 @@
+import { memo } from "react";
 import type { Todo } from "../../events/projection.ts";
-import { useStore } from "./store.ts";
+import { useCommands, useStore } from "./store.ts";
+import { TodoEditor } from "./TodoEditor.tsx";
 
-export function TodoItem({ todo }: { todo: Todo }) {
-  const { state, ArchiveTodo, CancelEditing, CompleteTodo, EditTodo, ReopenTodo, StartEditing } =
-    useStore();
+export const TodoItem = memo(function TodoItem({ todo }: { todo: Todo }) {
   const { todoId } = todo;
+  const editing = useStore((state) => state.editing === todoId);
+  const { ArchiveTodo, CompleteTodo, ReopenTodo, StartEditing } = useCommands();
 
-  if (state.editing === todoId) {
-    return (
-      <li>
-        <form
-          className="edit-todo"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const text = new FormData(event.currentTarget).get("text") as string;
-            EditTodo({ todoId, text });
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") CancelEditing();
-          }}
-        >
-          <input name="text" defaultValue={todo.text} required pattern=".*\S.*" autoFocus />
-          <button>Save</button>
-          <button type="button" onClick={CancelEditing}>
-            Cancel
-          </button>
-        </form>
-      </li>
-    );
-  }
+  if (editing) return <TodoEditor todo={todo} />;
 
   return (
     <li className={todo.completed ? "completed" : undefined}>
@@ -48,4 +28,4 @@ export function TodoItem({ todo }: { todo: Todo }) {
       )}
     </li>
   );
-}
+});

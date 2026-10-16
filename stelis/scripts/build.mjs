@@ -71,9 +71,11 @@ const compatibilityCss = join(root, "stelis/dist/react/chat.css");
 writeFileSync(compatibilityCss, "/* Chat styles are bundled inside its shadow root. */\n");
 emitted.add(compatibilityCss);
 
-const uiLicense = join(root, "stelis/dist/react/ui/LICENSE.md");
-copyFileSync(join(root, "stelis/src/react/ui/LICENSE.md"), uiLicense);
-emitted.add(uiLicense);
+for (const dir of ["ui", "zustand"]) {
+  const license = join(root, `stelis/dist/react/${dir}/LICENSE.md`);
+  copyFileSync(join(root, `stelis/src/react/${dir}/LICENSE.md`), license);
+  emitted.add(license);
+}
 prune(join(root, "stelis/dist"));
 
 function tsc(args) {

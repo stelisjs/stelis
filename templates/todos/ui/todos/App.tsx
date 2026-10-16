@@ -1,34 +1,42 @@
+import { useShallow } from "stelisjs/react";
 import { Filter } from "../../events/schema.ts";
 import { NewTodo } from "./NewTodo.tsx";
 import { TodoItem } from "./TodoItem.tsx";
-import { useStore } from "./store.ts";
+import { useCommands, useStore } from "./store.ts";
 import "./todos.css";
 
 export function App() {
-  const { state, ChangeFilter, DismissError } = useStore();
-  const shown = state.todos.filter((todo) =>
-    state.filter === "archived"
+  const { todos, filter, error } = useStore(
+    useShallow((state) => ({
+      todos: state.todos,
+      filter: state.filter,
+      error: state.error,
+    })),
+  );
+  const { ChangeFilter, DismissError } = useCommands();
+  const shown = todos.filter((todo) =>
+    filter === "archived"
       ? todo.archived
-      : !todo.archived && todo.completed === (state.filter === "completed"),
+      : !todo.archived && todo.completed === (filter === "completed"),
   );
   return (
     <main className="todos">
       <h1>Todos</h1>
       <NewTodo />
       <nav className="filters">
-        {Filter.options.map((filter) => (
+        {Filter.options.map((option) => (
           <button
-            key={filter}
-            aria-pressed={state.filter === filter}
-            onClick={() => ChangeFilter({ filter })}
+            key={option}
+            aria-pressed={filter === option}
+            onClick={() => ChangeFilter({ filter: option })}
           >
-            {filter}
+            {option}
           </button>
         ))}
       </nav>
-      {state.error && (
+      {error && (
         <p className="error" role="alert">
-          {state.error}
+          {error}
           <button onClick={DismissError}>Dismiss</button>
         </p>
       )}

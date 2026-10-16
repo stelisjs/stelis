@@ -31,16 +31,19 @@ Handlers have one shape on both sides. `defineHandler` in `handlers/todos.ts` pa
 4. `TodoEdited` reaches every open page through the event stream. The same reducer applies it to the todo and, in the page that was editing it, clears `editing`, so the form closes.
 5. If the server rejects the command, or a UI handler throws, the store emits `CommandFailed` in the page that sent it, and the reducer shows the reason until **Dismiss** dispatches `DismissError`.
 
-A component never calls the server or changes state itself: it calls a command from `useStore()` with its payload and renders `state`. `useStore()` exposes every export of `commands/commands.ts` as a function, so `EditTodo({ todoId, text })` and `CancelEditing()` are the whole API, and a command without fields can be passed straight to an event prop, as in `onClick={CancelEditing}`.
+A component never calls the server or changes state itself: it calls a command from `useCommands()` with its payload and renders what it selects from `state` with `useStore(select)`. `useCommands()` exposes every export of `commands/commands.ts` as a function, so `EditTodo({ todoId, text })` and `CancelEditing()` are the whole API, and a command without fields can be passed straight to an event prop, as in `onClick={CancelEditing}`.
 
 ## The store
 
-`ui/todos/store.ts` calls `createStore` from `stelisjs/react` with the commands, the UI handlers, the events the reducer folds, the initial state, the reducer and the event that reports a failure. It returns `StoreProvider`, which `main.tsx` renders, and `useStore()`:
+`ui/todos/store.ts` calls `createStore` from `stelisjs/react` with the commands, the UI handlers, the events the reducer folds, the initial state, the reducer and the event that reports a failure. It returns `StoreProvider`, which `main.tsx` renders, `useStore()` and `useCommands()`:
 
 - The provider holds the state and passes every server event the reducer knows to it as it arrives.
 - Every `uiCommand()` in `commands/commands.ts` must have a handler, so a UI command can never reach the server by mistake.
 - Each command in `commands/commands.ts` becomes a function on the store. Calling one builds the command with `create`, runs its UI handler, whose `emit` passes each event to the reducer, or sends the command to the server when no UI handler owns it.
 - `failed: CommandFailed` is the event the store emits when the server rejects a command or a UI handler throws.
+- `useStore(select)` returns what `select` picks from `state` and re-renders the component only when that value changes, so `useStore((state) => state.filter)` ignores edits. Wrapping the selector in `useShallow`, as `App.tsx` does, lets it return an object, which re-renders only when one of its values changes. `useStore()` with no selector returns the whole state and re-renders on every change.
+- `useCommands()` returns the command functions without subscribing to `state`, since they stay the same for the life of the provider.
+- `App.tsx` re-renders whenever `todos` changes, and `TodoItem` is wrapped in `memo`, so only the rows whose todo changed render again: the reducer keeps every other todo object as it was.
 
 UI events are never stored, so a reload starts with the default filter and nothing being edited, then replays the server's events to rebuild the todos.
 

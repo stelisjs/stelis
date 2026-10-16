@@ -15,8 +15,8 @@ export type {
 } from "./client.js";
 export { DEFAULT_STELIS_URL, StelisProvider, useStelisClient } from "./provider.js";
 export type { StelisProviderProps } from "./provider.js";
-export { createStore } from "./store.js";
-export type { Store, StoreApi, StoreCommands, StoreSpec } from "./store.js";
+export { createStore, useShallow } from "./store.js";
+export type { StoreApi, StoreCommands, StoreSpec } from "./store.js";
 
 export { Chat } from "./chat.js";
 export type { ChatProps, ChatBot, ChatWidgetProps, ChatEntry, ChatLabels } from "./chat.js";

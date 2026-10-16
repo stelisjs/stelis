@@ -1,7 +1,7 @@
-import { useStore } from "./store.ts";
+import { useCommands } from "./store.ts";
 
 export function NewTodo() {
-  const { AddTodo } = useStore();
+  const { AddTodo } = useCommands();
   return (
     <form
       className="new-todo"

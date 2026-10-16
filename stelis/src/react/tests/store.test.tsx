@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
-import { useState } from "react";
+import { Component, useState, type ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
@@ -10,7 +11,7 @@ import { event, uiEvent } from "../../core/events/event.js";
 import { eventUnion } from "../../core/events/event-union.js";
 import { defineUiHandler } from "../../core/events/ui-handler.js";
 import { StelisProvider } from "../provider.js";
-import { createStore } from "../store.js";
+import { createStore, useShallow } from "../store.js";
 
 const AddNote = command("AddNote", z.object({ text: z.string() }));
 const SelectNote = uiCommand("SelectNote", z.object({ noteId: z.string() }));
@@ -60,7 +61,7 @@ const clearSelection = defineUiHandler({
   },
 });
 
-const { StoreProvider, useStore } = createStore({
+const { StoreProvider, useStore, useCommands } = createStore({
   commands,
   handlers: [selectNote, clearSelection],
   events: StoreEvent,
@@ -70,7 +71,8 @@ const { StoreProvider, useStore } = createStore({
 });
 
 function Notes() {
-  const { state, AddNote, SelectNote, ClearSelection } = useStore();
+  const state = useStore();
+  const { AddNote, SelectNote, ClearSelection } = useCommands();
   return (
     <>
       <p data-testid="notes">{state.notes.join(",")}</p>
@@ -182,7 +184,8 @@ test("a UI handler's throw becomes the failed event", async () => {
     failed: CommandFailed,
   });
   function Failing() {
-    const { state, SelectNote } = store.useStore();
+    const state = store.useStore();
+    const { SelectNote } = store.useCommands();
     return (
       <>
         <p data-testid="error">{state.error ?? ""}</p>
@@ -215,7 +218,7 @@ test("without a failed event, a failure is logged", async () => {
     reduce,
   });
   function Adder() {
-    const { AddNote } = store.useStore();
+    const { AddNote } = store.useCommands();
     return <button data-testid="add" onClick={() => AddNote({ text: "x" })} />;
   }
   mounted = await mount(
@@ -231,6 +234,72 @@ test("without a failed event, a failure is logged", async () => {
 
   expect(errors).toHaveBeenCalledWith("Notes are read-only.");
   errors.mockRestore();
+});
+
+test("a reducer's throw reaches the error boundary and leaves other stores folding", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const brittle = createStore({
+    commands,
+    handlers: [selectNote, clearSelection],
+    events: StoreEvent,
+    initial,
+    reduce: (state: State, e: z.infer<typeof StoreEvent>) => {
+      if (e.type === "NoteAdded" && e.payload.text === "bad") throw new Error("Cannot fold.");
+      return reduce(state, e);
+    },
+  });
+  class Boundary extends Component<{ children: ReactNode }, { error?: Error }> {
+    state: { error?: Error } = {};
+    static getDerivedStateFromError(error: Error) {
+      return { error };
+    }
+    render() {
+      if (this.state.error) return <p data-testid="caught">{this.state.error.message}</p>;
+      return this.props.children;
+    }
+  }
+  function BrittleNotes() {
+    return <p data-testid="brittle">{brittle.useStore((state) => state.notes.join(","))}</p>;
+  }
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <Boundary>
+        <brittle.StoreProvider>
+          <BrittleNotes />
+        </brittle.StoreProvider>
+      </Boundary>
+      <StoreProvider>
+        <Notes />
+      </StoreProvider>
+    </StelisProvider>,
+  );
+  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  await settle();
+  expect(text("brittle")).toBe("a");
+
+  MockEventSource.last.deliver(envelope(2, "NoteAdded", { noteId: "n-2", text: "bad" }));
+  await settle();
+  MockEventSource.last.deliver(envelope(3, "NoteAdded", { noteId: "n-3", text: "b" }));
+  await settle();
+
+  expect(text("caught")).toBe("Cannot fold.");
+  expect(text("notes")).toBe("a,bad,b");
+  errors.mockRestore();
+});
+
+test("renders the initial state on the server", () => {
+  function Count() {
+    return <p>{useStore((state) => state.notes.length)}</p>;
+  }
+  const html = renderToString(
+    <StelisProvider url="http://stelis.test">
+      <StoreProvider>
+        <Count />
+      </StoreProvider>
+    </StelisProvider>,
+  );
+
+  expect(html).toBe("<p>0</p>");
 });
 
 test("a new provider url restarts the fold instead of appending to it", async () => {
@@ -255,6 +324,119 @@ test("a new provider url restarts the fold instead of appending to it", async ()
   expect(text("notes")).toBe("x");
 });
 
+test("a selecting component re-renders only when its selection changes", async () => {
+  const renders = { selected: 0, commands: 0 };
+  function Selected() {
+    renders.selected++;
+    const selected = useStore((state) => state.selected);
+    return <p data-testid="selected">{selected ?? "none"}</p>;
+  }
+  function Commands() {
+    renders.commands++;
+    const { SelectNote } = useCommands();
+    return <button data-testid="select" onClick={() => SelectNote({ noteId: "n-1" })} />;
+  }
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <StoreProvider>
+        <Selected />
+        <Commands />
+      </StoreProvider>
+    </StelisProvider>,
+  );
+  const before = { ...renders };
+
+  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  await settle();
+  expect(renders).toEqual(before);
+
+  await press("select");
+  await settle();
+  expect(text("selected")).toBe("n-1");
+  expect(renders.selected).toBeGreaterThan(before.selected);
+  expect(renders.commands).toBe(before.commands);
+});
+
+test("useShallow keeps an object selection while its values are unchanged", async () => {
+  let renders = 0;
+  function Picker() {
+    renders++;
+    const { selected, error } = useStore(
+      useShallow((state) => ({ selected: state.selected, error: state.error })),
+    );
+    const { SelectNote } = useCommands();
+    return (
+      <>
+        <p data-testid="selected">{selected ?? "none"}</p>
+        <p data-testid="error">{error ?? ""}</p>
+        <button data-testid="select" onClick={() => SelectNote({ noteId: "n-1" })} />
+      </>
+    );
+  }
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <StoreProvider>
+        <Picker />
+      </StoreProvider>
+    </StelisProvider>,
+  );
+  const before = renders;
+
+  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  await settle();
+  expect(renders).toBe(before);
+
+  await press("select");
+  await settle();
+  expect(text("selected")).toBe("n-1");
+  expect(renders).toBeGreaterThan(before);
+});
+
+test("useShallow compares Map entries, not own keys", async () => {
+  const seen: Map<string, string>[] = [];
+  const byId = createStore({
+    commands,
+    handlers: [selectNote, clearSelection],
+    events: NoteEvent,
+    initial: new Map<string, string>(),
+    reduce: (state, e) => new Map([...state, [e.payload.noteId, e.payload.text]]),
+  });
+  function Ids() {
+    const notes = byId.useStore(useShallow((state) => state));
+    seen.push(notes);
+    return <p data-testid="ids">{[...notes.keys()].join(",")}</p>;
+  }
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <byId.StoreProvider>
+        <Ids />
+      </byId.StoreProvider>
+    </StelisProvider>,
+  );
+
+  MockEventSource.last.deliver(envelope(1, "NoteAdded", { noteId: "n-1", text: "a" }));
+  await settle();
+  expect(text("ids")).toBe("n-1");
+
+  const renders = seen.length;
+  MockEventSource.last.deliver(envelope(2, "NoteAdded", { noteId: "n-1", text: "a" }));
+  await settle();
+  expect(seen.length).toBe(renders);
+});
+
+test("refuses a failed event outside the store's events", () => {
+  expect(() =>
+    createStore({
+      commands,
+      handlers: [selectNote, clearSelection],
+      events: NoteEvent,
+      initial,
+      reduce,
+      failed: CommandFailed,
+    }),
+  ).toThrow('The failed event "CommandFailed" is not one of the store\'s events.');
+});
+
 test("useStore outside its provider says so", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(
@@ -274,8 +456,11 @@ test("refuses a UI command without a handler", () => {
 });
 
 test("binds each command as a function of its payload, or of nothing", () => {
-  type Bound = ReturnType<typeof useStore>;
+  type Bound = ReturnType<typeof useCommands>;
   expectTypeOf<Bound["AddNote"]>().toEqualTypeOf<(payload: { text: string }) => void>();
   expectTypeOf<Bound["ClearSelection"]>().toEqualTypeOf<() => void>();
-  expectTypeOf<Bound["state"]>().toEqualTypeOf<State>();
+  const useWhole = () => useStore();
+  expectTypeOf(useWhole).returns.toEqualTypeOf<State>();
+  const useNotes = () => useStore((state) => state.notes);
+  expectTypeOf(useNotes).returns.toEqualTypeOf<string[]>();
 });
