@@ -52,6 +52,10 @@ export const ChunkMoved = event(
   "ChunkMoved",
   z.object({ reviewId: z.uuid(), chunkId: z.uuid(), category: Category }),
 );
+export const LinesReturned = event(
+  "LinesReturned",
+  z.object({ reviewId: z.uuid(), chunkId: z.uuid(), ranges: z.array(Range).min(1) }),
+);
 export const ExplanationRequested = event(
   "ExplanationRequested",
   z.object({

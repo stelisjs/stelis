@@ -15,6 +15,7 @@ import {
   DiffLoadFailed,
   ExplanationRecorded,
   ExplanationRequested,
+  LinesReturned,
   RefactorProposed,
   ReviewOpened,
 } from "./events.ts";
@@ -26,6 +27,7 @@ import {
   type Range,
   type Refs,
   type RequestKind,
+  withoutLines,
 } from "./schema.ts";
 
 export const ReviewEvent = eventUnion(
@@ -34,6 +36,7 @@ export const ReviewEvent = eventUnion(
   DiffLoadFailed,
   ChunkCreated,
   ChunkMoved,
+  LinesReturned,
   ExplanationRequested,
   ExplanationRecorded,
   RefactorProposed,
@@ -131,6 +134,17 @@ export function reviews(state: State, event: ReviewEvent): State {
     case "ChunkMoved": {
       const { reviewId, chunkId, category } = event.payload;
       return withChunk(state, reviewId, chunkId, (chunk) => ({ ...chunk, category }));
+    }
+    case "LinesReturned": {
+      const { reviewId, chunkId, ranges } = event.payload;
+      return withReview(state, reviewId, (review) => {
+        const chunk = review.chunks[chunkId];
+        if (!chunk) return review;
+        const left = withoutLines(chunk.ranges, ranges);
+        const chunks = { ...review.chunks, [chunkId]: { ...chunk, ranges: left } };
+        if (!left.length) delete chunks[chunkId];
+        return { ...review, chunks };
+      });
     }
     case "ExplanationRequested":
       return requested(state, event.payload);

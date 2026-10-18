@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { defineHandler, SendChatMessage, type HandlerContext } from "stelisjs";
-import { CreateChunk, MoveChunk, RequestExplanation } from "../commands/commands.ts";
-import { ChunkCreated, ChunkMoved, ExplanationRequested } from "../events/events.ts";
+import { CreateChunk, MoveChunk, RequestExplanation, ReturnLines } from "../commands/commands.ts";
+import { ChunkCreated, ChunkMoved, ExplanationRequested, LinesReturned } from "../events/events.ts";
 import { reviewProjection, type Chunk, type Review } from "../events/projection.ts";
-import { BOTS, kindOf } from "../events/schema.ts";
+import { BOTS, kindOf, overlaps } from "../events/schema.ts";
 
 async function findReview(fold: HandlerContext["fold"], reviewId: string): Promise<Review> {
   const review = (await fold(reviewProjection)).reviews[reviewId];
@@ -69,6 +69,25 @@ export const moveChunk = defineHandler({
     findChunk(review, chunkId);
     await context.emit(ChunkMoved.create({ reviewId, chunkId, category }));
     if (kindOf(category)) await requestFor(review, { chunkId, category }, context);
+  },
+});
+
+export const returnLines = defineHandler({
+  trigger: ReturnLines,
+  handler: async ({ payload }, context) => {
+    const { reviewId, snapshotId, ranges } = payload;
+    const review = await findReview(context.fold, reviewId);
+    if (review.snapshot?.snapshotId !== snapshotId)
+      throw new Error("The review has loaded a newer snapshot. Select the lines again.");
+    const touched = Object.values(review.chunks).filter(
+      (chunk) =>
+        chunk.category === "done" &&
+        chunk.ranges.some((range) => ranges.some((returned) => overlaps(range, returned))),
+    );
+    if (!touched.length) throw new Error("None of those lines are done.");
+    for (const { chunkId } of touched)
+      await context.emit(LinesReturned.create({ reviewId, chunkId, ranges }));
+    return { chunkIds: touched.map(({ chunkId }) => chunkId) };
   },
 });
 

@@ -296,15 +296,6 @@ button.link {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
 }
-.move-to {
-  font-size: 11px;
-  padding: 0.1rem 0.25rem;
-}
-.header-chunks {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
 .badge {
   font-size: 10px;
   padding: 0 0.35rem;
@@ -373,6 +364,12 @@ button.link {
 }
 .diff-gap {
   background: var(--panel);
+}
+.monaco-diff-editor .gutter .gutterItem:has(.codicon-modifier-selection) {
+  --vscode-editorGutter-itemGlyphForeground: var(--accent);
+}
+.monaco-diff-editor .gutter .gutterItem:has(.codicon-modifier-selection) .background {
+  border-left-color: var(--accent);
 }
 .patch-file {
   margin: 0;

@@ -1,8 +1,17 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import type { Side } from "../../../events/schema.ts";
-import { EDITOR_THEMES, editor, languageOf } from "./monaco.ts";
 import {
+  attachGutter,
+  diffFromPatch,
+  EDITOR_THEMES,
+  editor,
+  languageOf,
+  type GutterAction,
+} from "./monaco.ts";
+import {
+  changeBlocks,
   diffSides,
+  type ChangeBlock,
   numberOn,
   serializePatch,
   type DiffSide,
@@ -48,6 +57,20 @@ function gapDecorations(side: DiffSide): editor.IModelDeltaDecoration[] {
   );
 }
 
+function linesOn(
+  side: DiffSide,
+  on: Side,
+  from: number,
+  to: number,
+  bothSides = false,
+): LineSelection | null {
+  const picked = side.lines.slice(from - 1, to).filter((line) => !!line);
+  const first = picked[0];
+  const last = picked.at(-1);
+  if (!first || !last) return null;
+  return { side: on, start: numberOn(first, on)!, end: numberOn(last, on)!, bothSides };
+}
+
 function selectedOn(
   selection: { startLineNumber: number; endLineNumber: number; endColumn: number },
   side: DiffSide,
@@ -58,11 +81,28 @@ function selectedOn(
     selection.endColumn === 1 && selection.endLineNumber > selection.startLineNumber
       ? selection.endLineNumber - 1
       : selection.endLineNumber;
-  const picked = side.lines.slice(selection.startLineNumber - 1, end).filter((line) => !!line);
-  const first = picked[0];
-  const last = picked.at(-1);
-  if (!first || !last) return null;
-  return { side: on, start: numberOn(first, on)!, end: numberOn(last, on)!, bothSides };
+  return linesOn(side, on, selection.startLineNumber, end, bothSides);
+}
+
+function blockLines(
+  block: ChangeBlock,
+  sides: { original: DiffSide; modified: DiffSide },
+): LineSelection[] {
+  const { original, modified } = block;
+  return [
+    linesOn(
+      sides.original,
+      "deletions",
+      original.startLineNumber,
+      original.endLineNumberExclusive - 1,
+    ),
+    linesOn(
+      sides.modified,
+      "additions",
+      modified.startLineNumber,
+      modified.endLineNumberExclusive - 1,
+    ),
+  ].filter((lines) => !!lines);
 }
 
 export function DiffView({
@@ -73,6 +113,7 @@ export function DiffView({
   fit = false,
   className,
   onSelect,
+  gutter,
   ref,
 }: {
   file: PatchFile;
@@ -82,16 +123,20 @@ export function DiffView({
   fit?: boolean;
   className?: string;
   onSelect?: (selection: LineSelection | null) => void;
+  gutter?: { action: GutterAction; run: (lines: LineSelection[]) => void };
   ref?: Ref<DiffViewHandle>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const diff = useRef<editor.IStandaloneDiffEditor>(null);
   const select = useRef(onSelect);
+  const actions = useRef(gutter);
   const view = useRef({ sideBySide, hideUnchanged });
   const shown = useRef(file);
+  const scrollTop = useRef(0);
   const content = serializePatch([file]);
   useEffect(() => {
     select.current = onSelect;
+    actions.current = gutter;
     view.current = { sideBySide, hideUnchanged };
     shown.current = file;
   });
@@ -111,7 +156,7 @@ export function DiffView({
       scrollBeyondLastLine: false,
       minimap: { enabled: false },
       renderMarginRevertIcon: false,
-      renderGutterMenu: false,
+      renderGutterMenu: !!actions.current,
       renderOverviewRuler: !fit,
       useInlineViewWhenSpaceIsLimited: false,
       wordWrap: fit ? "on" : "off",
@@ -124,7 +169,24 @@ export function DiffView({
     const language = languageOf(file.path);
     const original = editor.createModel(sides.original.text, language);
     const modified = editor.createModel(sides.modified.text, language);
+    const forgetPatch = diffFromPatch(modified, changeBlocks(file));
     current.setModel({ original, modified });
+    const restoreScroll = current.onDidUpdateDiff(() => {
+      restoreScroll.dispose();
+      current.getModifiedEditor().setScrollTop(scrollTop.current);
+    });
+    const detachGutter = actions.current
+      ? attachGutter(current, modified, actions.current.action, {
+          block: (block) => actions.current?.run(blockLines(block, sides)),
+          selection: () => {
+            const selection = current.getModifiedEditor().getSelection();
+            const lines =
+              selection &&
+              selectedOn(selection, sides.modified, "additions", !view.current.sideBySide);
+            if (lines) actions.current?.run([lines]);
+          },
+        })
+      : undefined;
     const panes = [
       { pane: current.getOriginalEditor(), side: sides.original, on: "deletions" as const },
       { pane: current.getModifiedEditor(), side: sides.modified, on: "additions" as const },
@@ -159,6 +221,10 @@ export function DiffView({
       ];
     });
     return () => {
+      scrollTop.current = current.getModifiedEditor().getScrollTop();
+      restoreScroll.dispose();
+      detachGutter?.();
+      forgetPatch();
       for (const subscription of subscriptions) subscription.dispose();
       diff.current = null;
       current.dispose();

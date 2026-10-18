@@ -3,7 +3,7 @@ import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import { loadDiff } from "./workflows/load-diff.ts";
 import { listRefs, openReview, readReviewPatch } from "./handlers/reviews.ts";
-import { createChunk, moveChunk, requestExplanation } from "./handlers/chunks.ts";
+import { createChunk, moveChunk, requestExplanation, returnLines } from "./handlers/chunks.ts";
 import { proposeRefactor, readChunk, recordExplanation } from "./handlers/tools.ts";
 import { explainer } from "./bots/explainer.ts";
 import { refactorer } from "./bots/refactorer.ts";
@@ -20,6 +20,7 @@ export default {
     readReviewPatch,
     createChunk,
     moveChunk,
+    returnLines,
     requestExplanation,
     readChunk,
     recordExplanation,

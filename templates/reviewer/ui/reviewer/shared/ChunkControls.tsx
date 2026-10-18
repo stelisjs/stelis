@@ -1,14 +1,6 @@
 import type { Chunk, RequestStatus } from "../../../events/projection.ts";
-import type { Category } from "../../../events/schema.ts";
 import type { ChunkView } from "../store/chunks.ts";
-import { useCommands, useStore } from "../store/store.ts";
-
-const CATEGORIES: readonly { id: Category; label: string }[] = [
-  { id: "review", label: "Review" },
-  { id: "done", label: "Done" },
-  { id: "explain", label: "Explain" },
-  { id: "refactor", label: "Refactor" },
-];
+import { useCommands } from "../store/store.ts";
 
 export function StatusDot({ status }: { status?: RequestStatus }) {
   if (!status) return null;
@@ -27,8 +19,7 @@ export function chunkLabel(chunk: Chunk): string {
 
 export function ChunkControls({ view }: { view: ChunkView }) {
   const { chunk } = view;
-  const reviewId = useStore((state) => state.app.reviewId);
-  const { MoveChunk, OpenChunk } = useCommands();
+  const { OpenChunk } = useCommands();
   return (
     <span className="chunk-controls">
       <button
@@ -40,24 +31,6 @@ export function ChunkControls({ view }: { view: ChunkView }) {
         <span className="chunk-name">{chunkLabel(chunk)}</span>
         {view.stale && <span className="badge stale">stale</span>}
       </button>
-      <select
-        className="move-to"
-        aria-label="Move to"
-        value=""
-        onChange={(event) =>
-          reviewId &&
-          MoveChunk({ reviewId, chunkId: chunk.chunkId, category: event.target.value as Category })
-        }
-      >
-        <option value="" disabled>
-          Move to…
-        </option>
-        {CATEGORIES.filter((category) => category.id !== chunk.category).map((category) => (
-          <option key={category.id} value={category.id}>
-            {category.label}
-          </option>
-        ))}
-      </select>
     </span>
   );
 }

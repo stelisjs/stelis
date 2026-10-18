@@ -323,6 +323,45 @@ export function diffSides(file: PatchFile): { original: DiffSide; modified: Diff
   return { original: side(original), modified: side(modified) };
 }
 
+export interface LineSpan {
+  startLineNumber: number;
+  endLineNumberExclusive: number;
+}
+export interface ChangeBlock {
+  original: LineSpan;
+  modified: LineSpan;
+}
+
+const emptySpan = (at: number): LineSpan => ({ startLineNumber: at, endLineNumberExclusive: at });
+
+export function changeBlocks(file: PatchFile): ChangeBlock[] {
+  const blocks: ChangeBlock[] = [];
+  let original = 1;
+  let modified = 1;
+  file.hunks.forEach((hunk, index) => {
+    if (index > 0) {
+      original++;
+      modified++;
+    }
+    let block: ChangeBlock | undefined;
+    for (const line of hunk.lines) {
+      if (line.kind === "context") {
+        block = undefined;
+        original++;
+        modified++;
+        continue;
+      }
+      if (!block) {
+        block = { original: emptySpan(original), modified: emptySpan(modified) };
+        blocks.push(block);
+      }
+      if (line.kind === "deletion") block.original.endLineNumberExclusive = ++original;
+      else block.modified.endLineNumberExclusive = ++modified;
+    }
+  });
+  return blocks;
+}
+
 function selectedLines(
   file: PatchFile,
   selection: LineSelection,

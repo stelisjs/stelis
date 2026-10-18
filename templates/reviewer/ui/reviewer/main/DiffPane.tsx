@@ -1,8 +1,7 @@
 import { useEffect, useRef } from "react";
-import { Check, Layers, MessageSquareText, WandSparkles } from "lucide-react";
-import type { Category } from "../../../events/schema.ts";
-import { ChunkControls } from "../shared/ChunkControls.tsx";
-import { fileKey, rangesFromSelection } from "../shared/patch-model.ts";
+import { Check, Layers, MessageSquareText, Undo2, WandSparkles } from "lucide-react";
+import type { Category, Range } from "../../../events/schema.ts";
+import { rangesFromSelection, type LineSelection } from "../shared/patch-model.ts";
 import { useTheme } from "../shared/theme.ts";
 import { basketRanges, currentReview } from "../store/selectors.ts";
 import { useCommands, useStore } from "../store/store.ts";
@@ -16,14 +15,15 @@ const ACTIONS = [
 ] as const;
 
 export function DiffPane({ diff }: { diff: Diff }) {
-  const { file, category: tab, chunks, readOnly } = diff;
+  const { file, category: tab } = diff;
+  const inDone = tab === "done";
   const theme = useTheme();
   const { diffStyle, unmodified } = useStore((state) => state.topbar.prefs);
   const { selection, sorting, sortError } = useStore((state) => state.main);
   const snapshotId = useStore((state) => currentReview(state)?.snapshot?.snapshotId);
   const reviewId = useStore((state) => state.app.reviewId);
   const basket = useStore(basketRanges);
-  const { AddToBasket, SelectLines, SortLines } = useCommands();
+  const { AddToBasket, SelectLines, SortLines, UnsortLines } = useCommands();
   const diffView = useRef<DiffViewHandle>(null);
 
   useEffect(() => {
@@ -34,10 +34,15 @@ export function DiffPane({ diff }: { diff: Diff }) {
   const add = () => {
     if (snapshotId) AddToBasket({ snapshotId, ranges: selectedRanges() });
   };
-  const sort = (category: Category) => {
-    if (reviewId && snapshotId)
-      SortLines({ reviewId, snapshotId, category, ranges: [...basket, ...selectedRanges()] });
+  const sort = (category: Category, ranges = selectedRanges()) => {
+    if (reviewId && snapshotId && !sorting)
+      SortLines({ reviewId, snapshotId, category, ranges: [...basket, ...ranges] });
   };
+  const unsort = (ranges = selectedRanges()) => {
+    if (reviewId && snapshotId && !sorting) UnsortLines({ reviewId, snapshotId, ranges });
+  };
+  const rangesOf = (lines: LineSelection[]): Range[] =>
+    file ? lines.flatMap((picked) => rangesFromSelection(file, picked)) : [];
 
   if (!file)
     return (
@@ -49,23 +54,12 @@ export function DiffPane({ diff }: { diff: Diff }) {
         </p>
       </section>
     );
-  const key = fileKey(file.part, file.path);
-  const listed = chunks.filter((view) =>
-    view.chunk.ranges.some((range) => fileKey(range.part, range.file) === key),
-  );
   return (
     <section className="diff-pane">
       <header className="file-header">
         <span className="file-path">
           {file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}
         </span>
-        {listed.length > 0 && (
-          <span className="header-chunks">
-            {listed.map((view) => (
-              <ChunkControls key={view.chunk.chunkId} view={view} />
-            ))}
-          </span>
-        )}
       </header>
       {file.hunks.length ? (
         <DiffView
@@ -75,21 +69,34 @@ export function DiffPane({ diff }: { diff: Diff }) {
           sideBySide={diffStyle === "split"}
           hideUnchanged={unmodified === "hide"}
           className="diff-view"
-          onSelect={readOnly ? undefined : (next) => SelectLines({ selection: next ?? undefined })}
+          onSelect={(next) => SelectLines({ selection: next ?? undefined })}
+          gutter={
+            inDone
+              ? { action: "review", run: (lines) => unsort(rangesOf(lines)) }
+              : { action: "done", run: (lines) => sort("done", rangesOf(lines)) }
+          }
         />
       ) : (
         <p className="empty">No text changes to show.</p>
       )}
       {selection && (
         <div className="selection-toolbar" role="toolbar" aria-label="Selected lines">
-          <button onClick={add} disabled={sorting}>
-            <Layers size={14} /> Add to selection
-          </button>
-          {ACTIONS.map(({ category, label, Icon }) => (
-            <button key={category} onClick={() => sort(category)} disabled={sorting}>
-              <Icon size={14} /> {label}
+          {inDone ? (
+            <button onClick={() => unsort()} disabled={sorting}>
+              <Undo2 size={14} /> Return to review
             </button>
-          ))}
+          ) : (
+            <>
+              <button onClick={add} disabled={sorting}>
+                <Layers size={14} /> Add to selection
+              </button>
+              {ACTIONS.map(({ category, label, Icon }) => (
+                <button key={category} onClick={() => sort(category)} disabled={sorting}>
+                  <Icon size={14} /> {label}
+                </button>
+              ))}
+            </>
+          )}
           {sortError && (
             <span className="toolbar-error" role="alert">
               {sortError}

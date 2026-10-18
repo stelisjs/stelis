@@ -10,7 +10,9 @@ import {
   MoveChunk,
   OpenReview,
   ReadPatches,
+  ReturnLines,
   SortLines,
+  UnsortLines,
 } from "../commands/commands.ts";
 import {
   FileSelected,
@@ -21,7 +23,9 @@ import {
 } from "../events/events.ts";
 import type { Category, Mode, Part, Side, Tab, TreeFile } from "../events/schema.ts";
 import {
+  changeBlocks,
   findFile,
+  parsePatch,
   rangesFromSelection,
   type PatchFile,
 } from "../ui/reviewer/shared/patch-model.ts";
@@ -220,6 +224,34 @@ describe("the selected file's diff", () => {
     expect(lines([diff!], "src/auth.ts")).toEqual(["+const b = 2;"]);
   });
 
+  test("change blocks come from the patch, so an added blank line stays where the patch put it", () => {
+    const [file] = parsePatch(
+      "diff",
+      [
+        "diff --git a/src/a.ts b/src/a.ts",
+        "--- a/src/a.ts",
+        "+++ b/src/a.ts",
+        "@@ -1,3 +1,4 @@",
+        " a",
+        " ",
+        "+",
+        " b",
+        "@@ -20,2 +21,2 @@",
+        "-old",
+        "+new",
+        " end",
+      ].join("\n"),
+    );
+    const span = (start: number, end: number) => ({
+      startLineNumber: start,
+      endLineNumberExclusive: end,
+    });
+    expect(changeBlocks(file!)).toEqual([
+      { original: span(3, 3), modified: span(3, 4) },
+      { original: span(5, 6), modified: span(6, 7) },
+    ]);
+  });
+
   test("a file with nothing left to review shows no diff in review", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     await sort("src/session.ts", "additions", 1, 2, "done");
@@ -297,5 +329,60 @@ describe("sorting lines", () => {
       SortLines.create({ reviewId: crypto.randomUUID(), snapshotId, category: "done", ranges }),
     );
     expect(sorted.main).toMatchObject({ selection, sorting: false, sortError: expect.any(String) });
+  });
+});
+
+describe("returning lines from done", () => {
+  async function returnLines(path: string, side: Side, start: number, end: number) {
+    const { files, snapshotId } = await screen();
+    const file = findFile(files, "diff", path)!;
+    const ranges = rangesFromSelection(file, { side, start, end });
+    return await app.send(ReturnLines.create({ reviewId, snapshotId, ranges }));
+  }
+
+  test("returned lines go back to review and the rest of the chunk stays done", async () => {
+    await open("commit", { diff: auth });
+    const chunkId = await sort("src/auth.ts", "additions", 11, 12, "done");
+    await returnLines("src/auth.ts", "additions", 12, 12);
+    const { review, chunks } = await screen();
+    expect(lines(review.left, "src/auth.ts")).toEqual(["+const c = 3;"]);
+    expect(lines(review.done, "src/auth.ts")).toEqual(["+const b = 2;"]);
+    expect(chunks.map((view) => [view.chunk.chunkId, view.chunk.ranges])).toEqual([
+      [chunkId, [expect.objectContaining({ start: 11, end: 11, lines: ["+const b = 2;"] })]],
+    ]);
+  });
+
+  test("returning every line of a chunk removes it and empties the done tree", async () => {
+    await open("commit", { diff: [...auth, ...session(60)] });
+    await sort("src/session.ts", "additions", 1, 2, "done");
+    await returnLines("src/session.ts", "additions", 1, 2);
+    const { review, chunks } = await screen();
+    expect(paths(review.tree)).toEqual(["src/auth.ts", "src/session.ts"]);
+    expect(review.doneTree).toEqual([]);
+    expect(chunks).toEqual([]);
+  });
+
+  test("lines that are not done are rejected", async () => {
+    await open("commit", { diff: auth });
+    const outcome = await returnLines("src/auth.ts", "additions", 11, 11);
+    expect(outcome.status).toBe("rejected");
+  });
+
+  test("returning the selection from the done view clears it", async () => {
+    await open("commit", { diff: auth });
+    await sort("src/auth.ts", "additions", 11, 12, "done");
+    const current = await screen();
+    const file = diffOf(current, current.review.doneTree[0], true)!;
+    const selection = { side: "additions", start: 11, end: 12 } as const;
+    const picked = apply(current.state, LinesSelected.create({ selection }));
+    const ranges = rangesFromSelection(file, selection);
+    const returned = await dispatch(
+      app,
+      picked,
+      UnsortLines.create({ reviewId, snapshotId: current.snapshotId, ranges }),
+    );
+    expect(returned.main).toMatchObject({ sorting: false });
+    expect(returned.main.selection).toBeUndefined();
+    expect((await screen()).review.doneTree).toEqual([]);
   });
 });

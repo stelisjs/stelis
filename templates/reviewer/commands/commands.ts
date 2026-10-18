@@ -35,6 +35,10 @@ export const MoveChunk = command(
   "MoveChunk",
   z.object({ reviewId: z.uuid(), chunkId: z.uuid(), category: Category }),
 );
+export const ReturnLines = command(
+  "ReturnLines",
+  z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), ranges: z.array(Range) }),
+);
 export const RequestExplanation = command(
   "RequestExplanation",
   z.object({ reviewId: z.uuid(), chunkId: z.uuid() }),
@@ -100,6 +104,7 @@ export const AddToBasket = uiCommand(
 );
 export const ClearBasket = uiCommand("ClearBasket", z.object({}));
 export const SortLines = uiCommand("SortLines", CreateChunk.schema);
+export const UnsortLines = uiCommand("UnsortLines", ReturnLines.schema);
 export const ReadPatches = uiCommand(
   "ReadPatches",
   z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), parts: z.array(Part) }),

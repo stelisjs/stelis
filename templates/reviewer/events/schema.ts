@@ -27,6 +27,32 @@ export const Range = z
   })
   .refine((range) => range.end >= range.start, "A range ends at or after its start.");
 export type Range = z.infer<typeof Range>;
+
+const sameLines = (a: Range, b: Range) =>
+  a.part === b.part && a.file === b.file && a.side === b.side;
+
+export function overlaps(a: Range, b: Range): boolean {
+  return sameLines(a, b) && a.start <= b.end && b.start <= a.end;
+}
+
+export function withoutLines(ranges: readonly Range[], removed: readonly Range[]): Range[] {
+  return ranges.flatMap((range) => {
+    const kept: Range[] = [];
+    range.lines.forEach((line, index) => {
+      const number = range.start + index;
+      if (
+        removed.some((gone) => sameLines(gone, range) && number >= gone.start && number <= gone.end)
+      )
+        return;
+      const last = kept.at(-1);
+      if (last && last.end === number - 1) {
+        last.end = number;
+        last.lines.push(line);
+      } else kept.push({ ...range, start: number, end: number, lines: [line] });
+    });
+    return kept.filter((piece) => piece.lines.some((line) => !line.startsWith(" ")));
+  });
+}
 export const FileSummary = z.object({
   path: z.string().min(1),
   previousPath: z.string().min(1).optional(),

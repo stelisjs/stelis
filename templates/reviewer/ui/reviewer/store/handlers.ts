@@ -21,11 +21,13 @@ import {
   ReloadDiff,
   ResizeSidebar,
   RestoreView,
+  ReturnLines,
   SelectFile,
   SelectLines,
   SelectReview,
   SortLines,
   StartReview,
+  UnsortLines,
 } from "../../../commands/commands.ts";
 import {
   BasketCleared,
@@ -256,6 +258,19 @@ export const sortLines = defineUiHandler({
       outcome.status === "done"
         ? LinesSorted.create({})
         : SortFailed.create({ reason: outcome.reason ?? "The chunk was not created." }),
+    );
+  },
+});
+
+export const unsortLines = defineUiHandler({
+  trigger: UnsortLines,
+  handler: async ({ payload }, { emit, send }) => {
+    await emit(SortRequested.create({}));
+    const outcome = await ask(send, ReturnLines.create(payload));
+    await emit(
+      outcome.status === "done"
+        ? LinesSorted.create({})
+        : SortFailed.create({ reason: outcome.reason ?? "The lines did not return to review." }),
     );
   },
 });
