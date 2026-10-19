@@ -2,7 +2,6 @@ import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
 import {
   Category,
-  LineSelection,
   Mode,
   PartPatch,
   PartSnapshot,
@@ -10,7 +9,6 @@ import {
   Range,
   Refs,
   RepoRefs,
-  RequestKind,
   Tab,
   TreeFile,
 } from "./schema.ts";
@@ -56,13 +54,13 @@ export const LinesReturned = event(
   "LinesReturned",
   z.object({ reviewId: z.uuid(), chunkId: z.uuid(), ranges: z.array(Range).min(1) }),
 );
-export const ExplanationRequested = event(
-  "ExplanationRequested",
+export const AgentAsked = event(
+  "AgentAsked",
   z.object({
     reviewId: z.uuid(),
     chunkId: z.uuid(),
     requestId: z.uuid(),
-    kind: RequestKind,
+    prompt: z.string().min(1),
     chatId: z.string().min(1),
     messageId: z.string().min(1),
   }),
@@ -122,15 +120,16 @@ export const FileSelected = uiEvent(
 export const SidebarResized = uiEvent("SidebarResized", z.object({ width: z.number() }));
 export const ChunkOpened = uiEvent("ChunkOpened", z.object({ chunkId: z.uuid() }));
 export const ChunkClosed = uiEvent("ChunkClosed", z.object({}));
-export const LinesSelected = uiEvent(
-  "LinesSelected",
-  z.object({ selection: LineSelection.optional() }),
+export const QuestionOpened = uiEvent(
+  "QuestionOpened",
+  z.object({ snapshotId: z.uuid(), ranges: z.array(Range) }),
 );
+export const QuestionClosed = uiEvent("QuestionClosed", z.object({}));
 export const RangesAdded = uiEvent(
   "RangesAdded",
   z.object({ snapshotId: z.uuid(), ranges: z.array(Range) }),
 );
-export const BasketCleared = uiEvent("BasketCleared", z.object({}));
+export const SelectionCleared = uiEvent("SelectionCleared", z.object({}));
 export const SortRequested = uiEvent("SortRequested", z.object({}));
 export const LinesSorted = uiEvent("LinesSorted", z.object({}));
 export const SortFailed = uiEvent("SortFailed", z.object({ reason: z.string() }));

@@ -3,10 +3,9 @@ import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import { loadDiff } from "./workflows/load-diff.ts";
 import { listRefs, openReview, readReviewPatch } from "./handlers/reviews.ts";
-import { createChunk, moveChunk, requestExplanation, returnLines } from "./handlers/chunks.ts";
+import { askAgent, createChunk, moveChunk, returnLines } from "./handlers/chunks.ts";
 import { proposeRefactor, readChunk, recordExplanation } from "./handlers/tools.ts";
-import { explainer } from "./bots/explainer.ts";
-import { refactorer } from "./bots/refactorer.ts";
+import { agent } from "./bots/agent.ts";
 
 export default {
   port: 1234,
@@ -21,12 +20,12 @@ export default {
     createChunk,
     moveChunk,
     returnLines,
-    requestExplanation,
+    askAgent,
     readChunk,
     recordExplanation,
     proposeRefactor,
   ],
-  bots: [explainer, refactorer],
+  bots: [agent],
   mcp: { tools: [commands.ReadChunk, commands.RecordExplanation, commands.ProposeRefactor] },
   ui: [{ port: 1236, entrypoint: "./ui/reviewer" }],
 } satisfies StelisConfig;

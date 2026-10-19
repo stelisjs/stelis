@@ -6,6 +6,7 @@ declare module "monaco-editor/platform/actions/common/actions.js" {
       item: {
         command: { id: string; title: string; icon?: { id: string } };
         group?: string;
+        order?: number;
         when?: unknown;
       },
     ): { dispose(): void };

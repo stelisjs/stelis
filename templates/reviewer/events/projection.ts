@@ -9,24 +9,23 @@ import {
 } from "stelisjs/events";
 import type { z } from "zod";
 import {
+  AgentAsked,
   ChunkCreated,
   ChunkMoved,
   DiffLoaded,
   DiffLoadFailed,
   ExplanationRecorded,
-  ExplanationRequested,
   LinesReturned,
   RefactorProposed,
   ReviewOpened,
 } from "./events.ts";
 import {
-  BOTS,
+  BOT,
   type Category,
   type Mode,
   type PartSnapshot,
   type Range,
   type Refs,
-  type RequestKind,
   withoutLines,
 } from "./schema.ts";
 
@@ -37,7 +36,7 @@ export const ReviewEvent = eventUnion(
   ChunkCreated,
   ChunkMoved,
   LinesReturned,
-  ExplanationRequested,
+  AgentAsked,
   ExplanationRecorded,
   RefactorProposed,
   ChatMessageReceived,
@@ -50,7 +49,7 @@ export type ReviewEvent = z.infer<typeof ReviewEvent>;
 export type RequestStatus = "requested" | "running" | "done" | "failed";
 export interface Request {
   requestId: string;
-  kind: RequestKind;
+  prompt: string;
   status: RequestStatus;
   chatId: string;
   messageId: string;
@@ -98,7 +97,6 @@ export const initial: State = {
 };
 
 export const UNANSWERED = "the session ended without recording an answer";
-const reviewBots = new Set(Object.values(BOTS));
 
 export function reviews(state: State, event: ReviewEvent): State {
   switch (event.type) {
@@ -146,7 +144,7 @@ export function reviews(state: State, event: ReviewEvent): State {
         return { ...review, chunks };
       });
     }
-    case "ExplanationRequested":
+    case "AgentAsked":
       return requested(state, event.payload);
     case "ExplanationRecorded": {
       const { reviewId, chunkId, requestId, body } = event.payload;
@@ -169,7 +167,7 @@ export function reviews(state: State, event: ReviewEvent): State {
     }
     case "stelis.ChatMessageReceived": {
       const { bot, chatId, messageId } = event.payload;
-      if (!reviewBots.has(bot)) return state;
+      if (bot !== BOT) return state;
       const waiting = [...(state.sessions.waiting[chatId] ?? []), messageId];
       return withSessions(state, { waiting: { ...state.sessions.waiting, [chatId]: waiting } });
     }

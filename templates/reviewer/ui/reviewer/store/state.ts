@@ -8,12 +8,11 @@ import {
 import type { ChatEntry } from "stelisjs/react";
 import type { z } from "zod";
 import {
-  BasketCleared,
+  SelectionCleared,
   ChunkClosed,
   ChunkOpened,
   CommandFailed,
   FileSelected,
-  LinesSelected,
   LinesSorted,
   LoadRejected,
   LoadRequested,
@@ -26,6 +25,8 @@ import {
   PatchesRead,
   PatchesRequested,
   PrefsChanged,
+  QuestionClosed,
+  QuestionOpened,
   RangesAdded,
   RefsListed,
   ReviewRequested,
@@ -42,15 +43,7 @@ import {
   reviews,
   type State as Reviews,
 } from "../../../events/projection.ts";
-import type {
-  LineSelection,
-  Mode,
-  Prefs,
-  Range,
-  RepoRefs,
-  Tab,
-  TreeFile,
-} from "../../../events/schema.ts";
+import type { Mode, Prefs, Range, RepoRefs, Tab, TreeFile } from "../../../events/schema.ts";
 import { parsePatch, type PatchFile } from "../shared/patch-model.ts";
 
 export const StoreEvent = eventUnion(
@@ -75,9 +68,10 @@ export const StoreEvent = eventUnion(
   SidebarResized,
   ChunkOpened,
   ChunkClosed,
-  LinesSelected,
+  QuestionOpened,
+  QuestionClosed,
   RangesAdded,
-  BasketCleared,
+  SelectionCleared,
   SortRequested,
   LinesSorted,
   SortFailed,
@@ -104,6 +98,10 @@ export interface Chats {
   latest: Record<string, string>;
   running: Record<string, string>;
 }
+export interface Question {
+  snapshotId: string;
+  ranges: Range[];
+}
 export interface NewReview {
   open?: boolean;
   repo: string;
@@ -122,8 +120,8 @@ export interface State {
   sidebar: { tab: Tab; selected?: TreeFile; inDone: boolean; width: number };
   main: {
     openChunkId?: string;
-    basket: { snapshotId?: string; ranges: Range[] };
-    selection?: LineSelection;
+    selection: { snapshotId?: string; ranges: Range[] };
+    question?: Question;
     sorting: boolean;
     sortError?: string;
   };
@@ -140,7 +138,7 @@ export const initial: State = {
     newReview: { repo: "", mode: "working", refs: { branches: [], commits: [] }, busy: false },
   },
   sidebar: { tab: "review", inDone: false, width: SIDEBAR_WIDTH.initial },
-  main: { basket: { ranges: [] }, sorting: false },
+  main: { selection: { ranges: [] }, sorting: false },
 };
 
 export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
@@ -164,7 +162,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
         ...state,
         app: { ...state.app, reviewId: event.payload.reviewId },
         sidebar: { ...state.sidebar, selected: undefined, inDone: false },
-        main: { ...unselected(state.main), openChunkId: undefined },
+        main: { ...closed(state.main), openChunkId: undefined },
       };
     case "CommandFailed":
       return { ...state, app: { ...state.app, notice: event.payload.reason } };
@@ -198,45 +196,47 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return {
         ...state,
         sidebar: { ...state.sidebar, tab: event.payload.tab, selected: undefined, inDone: false },
-        main: { ...unselected(state.main), openChunkId: undefined },
+        main: { ...closed(state.main), openChunkId: undefined },
       };
     case "FileSelected": {
       const { file, inDone } = event.payload;
       return {
         ...state,
         sidebar: { ...state.sidebar, selected: file, inDone },
-        main: { ...unselected(state.main), openChunkId: undefined },
+        main: { ...closed(state.main), openChunkId: undefined },
       };
     }
     case "SidebarResized":
       return { ...state, sidebar: { ...state.sidebar, width: event.payload.width } };
 
     case "ChunkOpened":
-      return { ...state, main: { ...unselected(state.main), openChunkId: event.payload.chunkId } };
+      return { ...state, main: { ...closed(state.main), openChunkId: event.payload.chunkId } };
     case "ChunkClosed":
       return { ...state, main: { ...state.main, openChunkId: undefined } };
-    case "LinesSelected":
+    case "QuestionOpened":
       return {
         ...state,
-        main: { ...state.main, selection: event.payload.selection, sortError: undefined },
+        main: { ...state.main, question: event.payload, sortError: undefined },
       };
+    case "QuestionClosed":
+      return { ...state, main: closed(state.main) };
     case "RangesAdded": {
       const { snapshotId, ranges } = event.payload;
-      const { basket } = state.main;
-      const kept = basket.snapshotId === snapshotId ? basket.ranges : [];
+      const { selection } = state.main;
+      const kept = selection.snapshotId === snapshotId ? selection.ranges : [];
       return {
         ...state,
-        main: { ...unselected(state.main), basket: { snapshotId, ranges: [...kept, ...ranges] } },
+        main: { ...state.main, selection: { snapshotId, ranges: [...kept, ...ranges] } },
       };
     }
-    case "BasketCleared":
-      return { ...state, main: { ...state.main, basket: { ranges: [] } } };
+    case "SelectionCleared":
+      return { ...state, main: { ...state.main, selection: { ranges: [] } } };
     case "SortRequested":
       return { ...state, main: { ...state.main, sorting: true, sortError: undefined } };
     case "LinesSorted":
       return {
         ...state,
-        main: { ...unselected(state.main), basket: { ranges: [] }, sorting: false },
+        main: { ...closed(state.main), selection: { ranges: [] }, sorting: false },
       };
     case "SortFailed":
       return {
@@ -274,8 +274,8 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
   }
 }
 
-function unselected(main: State["main"]): State["main"] {
-  return { ...main, selection: undefined, sortError: undefined };
+function closed(main: State["main"]): State["main"] {
+  return { ...main, question: undefined, sortError: undefined };
 }
 
 function withTopbar(state: State, topbar: Partial<State["topbar"]>): State {

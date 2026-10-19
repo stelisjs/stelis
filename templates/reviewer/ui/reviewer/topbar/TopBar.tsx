@@ -15,7 +15,7 @@ import {
 import type { Review } from "../../../events/projection.ts";
 import type { Mode } from "../../../events/schema.ts";
 import type { ThemePreference } from "../shared/theme.ts";
-import { basketRanges, currentReview, reviewsByDate } from "../store/selectors.ts";
+import { selectedRanges, currentReview, reviewsByDate } from "../store/selectors.ts";
 import type { Load, State } from "../store/state.ts";
 import { useCommands, useStore } from "../store/store.ts";
 
@@ -130,9 +130,9 @@ export function TopBar() {
   const review = useStore(currentReview);
   const { diffStyle, unmodified, theme } = useStore((state) => state.topbar.prefs);
   const { loading, failure: loadFailure } = useStore(currentLoad);
-  const basket = useStore((state) => basketRanges(state).length);
+  const selection = useStore((state) => selectedRanges(state).length);
   const creating = useStore(newReviewShown);
-  const { ChangePrefs, ClearBasket, CloseNewReview, OpenNewReview, ReloadDiff, SelectReview } =
+  const { ChangePrefs, ClearSelection, CloseNewReview, OpenNewReview, ReloadDiff, SelectReview } =
     useCommands();
   const nextTheme =
     THEMES[(THEMES.findIndex((option) => option.id === theme) + 1) % THEMES.length]!;
@@ -209,14 +209,14 @@ export function TopBar() {
         >
           <current.Icon size={16} />
         </button>
-        <span className="basket" title="Lines waiting in the selection basket">
+        <span className="selection-count" title="Lines in the selection">
           <Layers size={16} aria-hidden />
-          <span>{basket}</span>
-          {basket > 0 && (
+          <span>{selection}</span>
+          {selection > 0 && (
             <button
               className="icon-button"
-              onClick={ClearBasket}
-              aria-label="Clear the selection basket"
+              onClick={ClearSelection}
+              aria-label="Clear the selection"
             >
               <X size={14} />
             </button>

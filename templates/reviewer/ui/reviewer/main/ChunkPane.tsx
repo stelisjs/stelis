@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { RotateCcw, X } from "lucide-react";
 import type { Request } from "../../../events/projection.ts";
-import { kindOf, type Range } from "../../../events/schema.ts";
+import type { Range } from "../../../events/schema.ts";
 import { chunkLabel, StatusDot } from "../shared/ChunkControls.tsx";
 import { fileKey, parsePatch, rangesPatch } from "../shared/patch-model.ts";
 import { useTheme, type ResolvedTheme } from "../shared/theme.ts";
@@ -122,13 +122,8 @@ function RequestBody({
   theme: ResolvedTheme;
   onRetry?: () => void;
 }) {
-  if (request.status === "requested")
-    return (
-      <p className="muted">
-        Waiting for the {request.kind === "explain" ? "explainer" : "refactorer"}…
-      </p>
-    );
-  if (request.status === "running") return <p className="muted">The bot is reading the code…</p>;
+  if (request.status === "requested") return <p className="muted">Waiting for the agent…</p>;
+  if (request.status === "running") return <p className="muted">The agent is reading the code…</p>;
   if (request.status === "failed")
     return (
       <div className="request-failed">
@@ -140,14 +135,17 @@ function RequestBody({
         )}
       </div>
     );
-  if (request.kind === "refactor")
-    return (
-      <>
-        {request.summary && <Markdown text={request.summary} />}
-        {request.patch && <PatchFiles patch={request.patch} theme={theme} />}
-      </>
-    );
-  return <Markdown text={request.body ?? ""} />;
+  return (
+    <>
+      {request.body && <Markdown text={request.body} />}
+      {request.summary && <Markdown text={request.summary} />}
+      {request.patch && <PatchFiles patch={request.patch} theme={theme} />}
+    </>
+  );
+}
+
+function Question({ request }: { request: Request }) {
+  return <p className="question-text">{request.prompt}</p>;
 }
 
 function byFile(ranges: readonly Range[]): Range[][] {
@@ -163,16 +161,16 @@ export function ChunkPane({ view }: { view: ChunkView }) {
   const theme = useTheme().resolved;
   const { chunk } = view;
   const reviewId = useStore((state) => state.app.reviewId);
-  const { CloseChunk, RequestExplanation } = useCommands();
-  const onRetry = () => reviewId && RequestExplanation({ reviewId, chunkId: chunk.chunkId });
+  const { AskAgent, CloseChunk } = useCommands();
   const latest = chunk.requests.at(-1);
   const earlier = chunk.requests.slice(0, -1).reverse();
+  const onRetry = () =>
+    reviewId && latest && AskAgent({ reviewId, chunkId: chunk.chunkId, prompt: latest.prompt });
   return (
     <section className="chunk-pane">
       <header className="chunk-header">
         <StatusDot status={view.status} />
         <strong>{chunkLabel(chunk)}</strong>
-        <span className="muted">{chunk.category}</span>
         {view.stale && <span className="badge stale">stale</span>}
         <button
           className="icon-button close"
@@ -195,24 +193,21 @@ export function ChunkPane({ view }: { view: ChunkView }) {
         </div>
         <div className="chunk-answer">
           {latest ? (
-            <RequestBody request={latest} theme={theme} onRetry={onRetry} />
+            <>
+              <Question request={latest} />
+              <RequestBody request={latest} theme={theme} onRetry={onRetry} />
+            </>
           ) : (
-            <div className="request-failed">
-              <p className="muted">No bot has been asked about these lines.</p>
-              {kindOf(chunk.category) && (
-                <button onClick={onRetry}>
-                  <RotateCcw size={14} /> Ask
-                </button>
-              )}
-            </div>
+            <p className="muted">Nothing has been asked about these lines.</p>
           )}
           {earlier.length > 0 && (
             <div className="earlier">
               {earlier.map((request) => (
                 <details key={request.requestId}>
                   <summary>
-                    <StatusDot status={request.status} /> Earlier {request.kind}
+                    <StatusDot status={request.status} /> Earlier question
                   </summary>
+                  <Question request={request} />
                   <RequestBody request={request} theme={theme} />
                 </details>
               ))}

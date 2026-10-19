@@ -164,11 +164,11 @@ export function languageOf(path: string): string | undefined {
     )?.id;
 }
 
-export type GutterAction = "done" | "review";
+export type GutterAction = "done" | "ask" | "add" | "return";
 
 export interface GutterHandlers {
-  block(block: ChangeBlock): void;
-  selection(): void;
+  block(action: GutterAction, block: ChangeBlock): void;
+  selection(action: GutterAction): void;
 }
 
 interface GutterContext {
@@ -176,46 +176,49 @@ interface GutterContext {
   modifiedUri: { toString(): string };
 }
 
-const GUTTER_ACTION = "reviewer.gutterAction";
-const LABELS: Record<GutterAction, { block: string; selection: string; icon: string }> = {
+const ITEMS: Record<GutterAction, { block: string; selection: string; icon: string }> = {
   done: { block: "Mark done", selection: "Mark selected lines done", icon: "check" },
-  review: {
+  ask: { block: "Ask the agent", selection: "Ask the agent about selected lines", icon: "comment" },
+  add: { block: "Add selection", selection: "Add selection", icon: "layers" },
+  return: {
     block: "Return to review",
     selection: "Return selected lines to review",
     icon: "discard",
   },
 };
+const gutterKey = (action: GutterAction) => `reviewer.gutter.${action}`;
 const gutters = new Map<string, GutterHandlers>();
 
-const toolbars = [
-  {
-    menu: MenuId.DiffEditorHunkToolbar,
-    id: "reviewer.gutterBlock",
-    label: (action: GutterAction) => ({ title: LABELS[action].block, icon: LABELS[action].icon }),
-    run: (context: GutterContext) =>
-      gutters.get(context.modifiedUri.toString())?.block(context.mapping),
-  },
-  {
-    menu: MenuId.DiffEditorSelectionToolbar,
-    id: "reviewer.gutterSelection",
-    label: (action: GutterAction) => ({
-      title: LABELS[action].selection,
-      icon: `${LABELS[action].icon}~selection`,
-    }),
-    run: (context: GutterContext) => gutters.get(context.modifiedUri.toString())?.selection(),
-  },
-];
-for (const { menu, id, label, run } of toolbars) {
-  CommandsRegistry.registerCommand<GutterContext>(id, (_, context) => run(context));
-  for (const action of Object.keys(LABELS) as GutterAction[]) {
-    const { title, icon } = label(action);
+(Object.keys(ITEMS) as GutterAction[]).forEach((action, order) => {
+  const { block, selection, icon } = ITEMS[action];
+  const toolbars = [
+    {
+      menu: MenuId.DiffEditorHunkToolbar,
+      id: `reviewer.${action}.block`,
+      title: block,
+      icon,
+      run: (context: GutterContext) =>
+        gutters.get(context.modifiedUri.toString())?.block(action, context.mapping),
+    },
+    {
+      menu: MenuId.DiffEditorSelectionToolbar,
+      id: `reviewer.${action}.selection`,
+      title: selection,
+      icon: `${icon}~selection`,
+      run: (context: GutterContext) =>
+        gutters.get(context.modifiedUri.toString())?.selection(action),
+    },
+  ];
+  for (const { menu, id, title, icon, run } of toolbars) {
+    CommandsRegistry.registerCommand<GutterContext>(id, (_, context) => run(context));
     MenuRegistry.appendMenuItem(menu, {
       command: { id, title, icon: { id: icon } },
       group: "primary",
-      when: ContextKeyExpr.equals(GUTTER_ACTION, action),
+      order,
+      when: ContextKeyExpr.equals(gutterKey(action), "on"),
     });
   }
-}
+});
 
 interface DiffEditorInternals {
   _contextKeyService: { createKey(key: string, value: string): unknown };
@@ -228,10 +231,10 @@ function setDiffEditorKey(diff: editor.IStandaloneDiffEditor, key: string, value
 export function attachGutter(
   diff: editor.IStandaloneDiffEditor,
   modified: editor.ITextModel,
-  action: GutterAction,
+  actions: readonly GutterAction[],
   handlers: GutterHandlers,
 ): () => void {
-  setDiffEditorKey(diff, GUTTER_ACTION, action);
+  for (const action of actions) setDiffEditorKey(diff, gutterKey(action), "on");
   const key = modified.uri.toString();
   gutters.set(key, handlers);
   return () => gutters.delete(key);

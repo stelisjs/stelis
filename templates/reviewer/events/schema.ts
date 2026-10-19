@@ -12,10 +12,8 @@ export const Part = z.enum(["staged", "unstaged", "diff"]);
 export type Part = z.infer<typeof Part>;
 export const Side = z.enum(["additions", "deletions"]);
 export type Side = z.infer<typeof Side>;
-export const Category = z.enum(["review", "done", "explain", "refactor"]);
+export const Category = z.enum(["review", "done", "agent"]);
 export type Category = z.infer<typeof Category>;
-export const RequestKind = z.enum(["explain", "refactor"]);
-export type RequestKind = z.infer<typeof RequestKind>;
 export const Range = z
   .object({
     part: Part,
@@ -68,17 +66,13 @@ export const PartSnapshot = z.object({
 });
 export type PartSnapshot = z.infer<typeof PartSnapshot>;
 
-export const BOTS: Record<RequestKind, string> = { explain: "explainer", refactor: "refactorer" };
+export const BOT = "agent";
 
 export function modeParts(mode: Mode): Part[] {
   return mode === "working" ? ["staged", "unstaged"] : ["diff"];
 }
 
-export function kindOf(category: Category): RequestKind | undefined {
-  return category === "explain" || category === "refactor" ? category : undefined;
-}
-
-export const Tab = z.enum(["review", "explain", "refactor"]);
+export const Tab = z.enum(["review", "agent"]);
 export type Tab = z.infer<typeof Tab>;
 export const Prefs = z.object({
   diffStyle: z.enum(["split", "unified"]),

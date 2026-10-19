@@ -1,16 +1,6 @@
 import { command, uiCommand } from "stelisjs/events";
 import { z } from "zod";
-import {
-  Category,
-  LineSelection,
-  Mode,
-  Part,
-  Prefs,
-  Range,
-  Refs,
-  Tab,
-  TreeFile,
-} from "../events/schema.ts";
+import { Category, Mode, Part, Prefs, Range, Refs, Tab, TreeFile } from "../events/schema.ts";
 
 export const OpenReview = command(
   "OpenReview",
@@ -22,6 +12,8 @@ export const ReadReviewPatch = command(
   "ReadReviewPatch",
   z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), part: Part }),
 );
+const Prompt = z.string().min(1).describe("The reviewer's question about the lines.");
+
 export const CreateChunk = command(
   "CreateChunk",
   z.object({
@@ -29,19 +21,25 @@ export const CreateChunk = command(
     snapshotId: z.uuid(),
     category: Category,
     ranges: z.array(Range),
+    prompt: Prompt.optional(),
   }),
 );
 export const MoveChunk = command(
   "MoveChunk",
-  z.object({ reviewId: z.uuid(), chunkId: z.uuid(), category: Category }),
+  z.object({
+    reviewId: z.uuid(),
+    chunkId: z.uuid(),
+    category: Category,
+    prompt: Prompt.optional(),
+  }),
 );
 export const ReturnLines = command(
   "ReturnLines",
   z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), ranges: z.array(Range) }),
 );
-export const RequestExplanation = command(
-  "RequestExplanation",
-  z.object({ reviewId: z.uuid(), chunkId: z.uuid() }),
+export const AskAgent = command(
+  "AskAgent",
+  z.object({ reviewId: z.uuid(), chunkId: z.uuid(), prompt: Prompt }),
 );
 export const ReadChunk = command(
   "ReadChunk",
@@ -94,15 +92,16 @@ export const SelectFile = uiCommand(
 export const ResizeSidebar = uiCommand("ResizeSidebar", z.object({ width: z.number() }));
 export const OpenChunk = uiCommand("OpenChunk", z.object({ chunkId: z.uuid() }));
 export const CloseChunk = uiCommand("CloseChunk", z.object({}));
-export const SelectLines = uiCommand(
-  "SelectLines",
-  z.object({ selection: LineSelection.optional() }),
-);
-export const AddToBasket = uiCommand(
-  "AddToBasket",
+export const OpenQuestion = uiCommand(
+  "OpenQuestion",
   z.object({ snapshotId: z.uuid(), ranges: z.array(Range) }),
 );
-export const ClearBasket = uiCommand("ClearBasket", z.object({}));
+export const CloseQuestion = uiCommand("CloseQuestion", z.object({}));
+export const AddToSelection = uiCommand(
+  "AddToSelection",
+  z.object({ snapshotId: z.uuid(), ranges: z.array(Range) }),
+);
+export const ClearSelection = uiCommand("ClearSelection", z.object({}));
 export const SortLines = uiCommand("SortLines", CreateChunk.schema);
 export const UnsortLines = uiCommand("UnsortLines", ReturnLines.schema);
 export const ReadPatches = uiCommand(

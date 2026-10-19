@@ -2,7 +2,7 @@ import { latestRequest, type Review } from "../../../events/projection.ts";
 import type { Range } from "../../../events/schema.ts";
 import { isStale, type PatchFile } from "../shared/patch-model.ts";
 import type { ChunkView } from "./chunks.ts";
-import type { State } from "./state.ts";
+import type { Question, State } from "./state.ts";
 
 export function currentReview(state: State): Review | undefined {
   const { reviewId } = state.app;
@@ -33,7 +33,14 @@ export function chunkViews(state: State): ChunkView[] {
   }));
 }
 
-export function basketRanges(state: State): Range[] {
-  const { basket } = state.main;
-  return basket.snapshotId === currentReview(state)?.snapshot?.snapshotId ? basket.ranges : [];
+export function selectedRanges(state: State): Range[] {
+  const { selection } = state.main;
+  return selection.snapshotId === currentReview(state)?.snapshot?.snapshotId
+    ? selection.ranges
+    : [];
+}
+
+export function openQuestion(state: State): Question | undefined {
+  const { question } = state.main;
+  return question?.snapshotId === currentReview(state)?.snapshot?.snapshotId ? question : undefined;
 }

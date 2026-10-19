@@ -1,7 +1,6 @@
 import type { Category } from "../../../events/schema.ts";
 import type { PatchFile } from "../shared/patch-model.ts";
-import { explainDiff } from "../sidebar/explain/ExplainTab.tsx";
-import { refactorDiff } from "../sidebar/refactor/RefactorTab.tsx";
+import { agentDiff } from "../sidebar/agent/AgentTab.tsx";
 import { reviewDiff } from "../sidebar/review/ReviewTab.tsx";
 import type { ChunkView } from "../store/chunks.ts";
 import { chunkViews, currentReview, patchFiles } from "../store/selectors.ts";
@@ -24,8 +23,7 @@ export function currentDiff(state: State): Diff | undefined {
   const { tab, selected, inDone } = state.sidebar;
   if (!selected) return undefined;
   const key = `${state.app.reviewId}:${tab}:${selected.treePath}:${inDone}`;
-  if (tab === "explain") return { key, category: tab, file: explainDiff(state) };
-  if (tab === "refactor") return { key, category: tab, file: refactorDiff(state) };
+  if (tab === "agent") return { key, category: tab, file: agentDiff(state) };
   return { key, category: inDone ? "done" : "review", file: reviewDiff(state) };
 }
 

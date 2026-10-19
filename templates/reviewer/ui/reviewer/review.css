@@ -141,7 +141,7 @@ button.link {
   white-space: nowrap;
   max-width: 32rem;
 }
-.basket {
+.selection-count {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -223,7 +223,7 @@ button.link {
 }
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, auto));
+  grid-template-columns: repeat(2, minmax(0, auto));
   border-bottom: 1px solid var(--border);
 }
 .tab {
@@ -365,6 +365,10 @@ button.link {
 .diff-gap {
   background: var(--panel);
 }
+.monaco-editor .diff-picked {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 3px 0 var(--accent);
+}
 .monaco-diff-editor .gutter .gutterItem:has(.codicon-modifier-selection) {
   --vscode-editorGutter-itemGlyphForeground: var(--accent);
 }
@@ -386,20 +390,73 @@ button.link {
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
-.selection-toolbar {
+.floating {
   position: absolute;
   left: 50%;
   bottom: 1rem;
   transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem;
+  margin: 0;
+  padding: 0.5rem;
   background: var(--raised);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--shadow);
   z-index: 5;
+}
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: min(32rem, calc(100% - 2rem));
+}
+.question header,
+.question footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.question header .icon-button {
+  margin-left: auto;
+}
+.presets {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.presets label {
+  padding: 0.2rem 0.65rem;
+  cursor: pointer;
+  font-size: 12px;
+}
+.presets label + label {
+  border-left: 1px solid var(--border);
+}
+.presets label:hover {
+  background: var(--hover);
+}
+.presets label:has(:checked) {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.presets label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.presets input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.question textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.55rem;
+  resize: vertical;
 }
 
 .chunk-pane {
@@ -434,6 +491,13 @@ button.link {
   flex-direction: column;
   gap: 0.75rem;
   border-right: 1px solid var(--border);
+}
+.question-text {
+  margin: 0 0 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  white-space: pre-wrap;
 }
 .request-failed p {
   color: var(--bad);

@@ -11,8 +11,8 @@ import {
 } from "../commands/commands.ts";
 import { reviewProjection, UNANSWERED } from "../events/projection.ts";
 import type { PartSnapshot, Range } from "../events/schema.ts";
-import type { ReviewRequest } from "../bots/shared.ts";
-import { explainer, refactorer, requests } from "./bots.ts";
+import type { AgentRequest } from "../bots/agent.ts";
+import { agent, requests } from "./bots.ts";
 
 const repo = "/Users/me/git/app";
 const parts: PartSnapshot[] = [
@@ -48,7 +48,7 @@ async function state() {
 async function openReview(options: TestAppOptions = {}) {
   app = await testApp(config, {
     steps: () => ({ parts }),
-    bots: { explainer, refactorer },
+    bots: { agent },
     ...options,
   });
   seen = 0;
@@ -61,12 +61,11 @@ async function openReview(options: TestAppOptions = {}) {
   return { reviewId, snapshotId };
 }
 
-async function chunkIn(
-  reviewId: string,
-  snapshotId: string,
-  category: "explain" | "refactor" | "done",
-) {
-  const outcome = await app.send(CreateChunk.create({ reviewId, snapshotId, category, ranges }));
+async function chunkIn(reviewId: string, snapshotId: string, prompt?: string) {
+  const category = prompt === undefined ? "done" : "agent";
+  const outcome = await app.send(
+    CreateChunk.create({ reviewId, snapshotId, category, ranges, prompt }),
+  );
   return (outcome.result as { chunkId: string }).chunkId;
 }
 
@@ -121,11 +120,11 @@ describe("opening a review", () => {
   });
 });
 
-describe("asking the explainer", () => {
-  test("an explain chunk is sent to the explainer, which reads it and records an explanation", async () => {
+describe("asking the agent", () => {
+  test("a question is sent to the agent, which reads the chunk and records an explanation", async () => {
     const { reviewId, snapshotId } = await openReview();
     await appendedSinceLastCheck();
-    const chunkId = await chunkIn(reviewId, snapshotId, "explain");
+    const chunkId = await chunkIn(reviewId, snapshotId, "What do these lines do?");
     expect(await appendedSinceLastCheck()).toEqual([
       "CreateChunk",
       "ChunkCreated",
@@ -134,32 +133,46 @@ describe("asking the explainer", () => {
       "stelis.ChatMessageReceived",
       "stelis.RunStarted",
       "ReadChunk",
-      "ExplanationRequested",
+      "AgentAsked",
       "RecordExplanation",
       "ExplanationRecorded",
       "stelis.RunSucceeded",
       "stelis.BotSessionSucceeded",
     ]);
     expect((await state()).reviews[reviewId]!.chunks[chunkId]).toMatchObject({
-      category: "explain",
-      requests: [{ kind: "explain", status: "done", body: `Explains ${chunkId}.` }],
+      category: "agent",
+      requests: [
+        { prompt: "What do these lines do?", status: "done", body: `Explains ${chunkId}.` },
+      ],
     });
   });
 
-  test("a chunk asked for while the explainer is busy is answered by its next session", async () => {
+  test("a question that asks for a refactor comes back with a proposed patch", async () => {
+    const { reviewId, snapshotId } = await openReview();
+    await appendedSinceLastCheck();
+    const chunkId = await chunkIn(reviewId, snapshotId, "Refactor this.");
+    expect(await appendedSinceLastCheck()).toEqual(
+      expect.arrayContaining(["AgentAsked", "ProposeRefactor", "RefactorProposed"]),
+    );
+    expect((await state()).reviews[reviewId]!.chunks[chunkId]!.requests).toMatchObject([
+      { prompt: "Refactor this.", status: "done", summary: "Inline the helper." },
+    ]);
+  });
+
+  test("a question asked while the agent is busy is answered by its next session", async () => {
     let release!: () => void;
     const busy = new Promise<void>((resolve) => (release = resolve));
     let sessions = 0;
     const { reviewId, snapshotId } = await openReview({
       bots: {
-        explainer: async (session) => {
+        agent: async (session) => {
           if (++sessions === 1) await busy;
-          await explainer(session);
+          await agent(session);
         },
       },
     });
-    const first = await chunkIn(reviewId, snapshotId, "explain");
-    const second = await chunkIn(reviewId, snapshotId, "explain");
+    const first = await chunkIn(reviewId, snapshotId, "Why?");
+    const second = await chunkIn(reviewId, snapshotId, "Why?");
     await app.settled();
     const chunks = () => state().then((s) => s.reviews[reviewId]!.chunks);
     expect((await chunks())[first]!.requests[0]!.status).toBe("running");
@@ -177,8 +190,8 @@ describe("asking the explainer", () => {
   });
 
   test("a session that ends without answering fails the request", async () => {
-    const { reviewId, snapshotId } = await openReview({ bots: { explainer: () => {} } });
-    const chunkId = await chunkIn(reviewId, snapshotId, "explain");
+    const { reviewId, snapshotId } = await openReview({ bots: { agent: () => {} } });
+    const chunkId = await chunkIn(reviewId, snapshotId, "Why?");
     await app.settled();
     expect((await state()).reviews[reviewId]!.chunks[chunkId]!.requests).toMatchObject([
       { status: "failed", reason: UNANSWERED },
@@ -188,12 +201,12 @@ describe("asking the explainer", () => {
   test("a session that crashes fails the request with its exit code", async () => {
     const { reviewId, snapshotId } = await openReview({
       bots: {
-        explainer: () => {
+        agent: () => {
           throw new Error("claude crashed");
         },
       },
     });
-    const chunkId = await chunkIn(reviewId, snapshotId, "explain");
+    const chunkId = await chunkIn(reviewId, snapshotId, "Why?");
     await app.settled();
     expect((await state()).reviews[reviewId]!.chunks[chunkId]!.requests).toMatchObject([
       { status: "failed", reason: "the session exited with code 1" },
@@ -203,15 +216,15 @@ describe("asking the explainer", () => {
   test("an explanation for a request the chunk never made is rejected", async () => {
     const { reviewId, snapshotId } = await openReview({
       bots: {
-        explainer: async (session) => {
-          const [{ chunkId }] = requests(session.messages) as [ReviewRequest];
+        agent: async (session) => {
+          const [{ chunkId }] = requests(session.messages) as [AgentRequest];
           const requestId = "00000000-0000-4000-8000-0000000000ff";
           await session.tool(RecordExplanation, { chunkId, requestId, body: "Why." });
         },
       },
     });
     await appendedSinceLastCheck();
-    const chunkId = await chunkIn(reviewId, snapshotId, "explain");
+    const chunkId = await chunkIn(reviewId, snapshotId, "Why?");
     expect(await appendedSinceLastCheck()).toContain("stelis.CommandRejected");
     expect((await state()).reviews[reviewId]!.chunks[chunkId]!.requests).toMatchObject([
       { status: "failed", reason: UNANSWERED },
@@ -219,50 +232,27 @@ describe("asking the explainer", () => {
   });
 });
 
-describe("asking the refactorer", () => {
-  test("a refactor chunk comes back with a proposed patch", async () => {
-    const { reviewId, snapshotId } = await openReview();
-    await appendedSinceLastCheck();
-    const chunkId = await chunkIn(reviewId, snapshotId, "refactor");
-    expect(await appendedSinceLastCheck()).toEqual([
-      "CreateChunk",
-      "ChunkCreated",
-      "stelis.SendChatMessage",
-      "stelis.ChatOpened",
-      "stelis.ChatMessageReceived",
-      "stelis.RunStarted",
-      "ReadChunk",
-      "ExplanationRequested",
-      "ProposeRefactor",
-      "RefactorProposed",
-      "stelis.RunSucceeded",
-      "stelis.BotSessionSucceeded",
-    ]);
-    expect((await state()).reviews[reviewId]!.chunks[chunkId]!.requests).toMatchObject([
-      { kind: "refactor", status: "done", summary: "Inline the helper." },
-    ]);
-  });
-});
-
 describe("moving chunks", () => {
-  test("a done chunk asks no bot until it moves to refactor", async () => {
+  test("a done chunk asks nothing until it moves to the agent with a question", async () => {
     const { reviewId, snapshotId } = await openReview();
     await appendedSinceLastCheck();
-    const chunkId = await chunkIn(reviewId, snapshotId, "done");
+    const chunkId = await chunkIn(reviewId, snapshotId);
     expect(await appendedSinceLastCheck()).toEqual(["CreateChunk", "ChunkCreated"]);
-    await app.send(MoveChunk.create({ reviewId, chunkId, category: "refactor" }));
+    await app.send(
+      MoveChunk.create({ reviewId, chunkId, category: "agent", prompt: "Refactor this." }),
+    );
     expect(await appendedSinceLastCheck()).toEqual(
       expect.arrayContaining(["MoveChunk", "ChunkMoved", "RefactorProposed"]),
     );
     expect((await state()).reviews[reviewId]!.chunks[chunkId]).toMatchObject({
-      category: "refactor",
-      requests: [{ kind: "refactor", status: "done" }],
+      category: "agent",
+      requests: [{ prompt: "Refactor this.", status: "done" }],
     });
   });
 
-  test("moving an explained chunk back to review keeps its explanation", async () => {
+  test("moving an answered chunk back to review keeps its answer", async () => {
     const { reviewId, snapshotId } = await openReview();
-    const chunkId = await chunkIn(reviewId, snapshotId, "explain");
+    const chunkId = await chunkIn(reviewId, snapshotId, "Why?");
     await app.settled();
     await app.send(MoveChunk.create({ reviewId, chunkId, category: "review" }));
     await appendedSinceLastCheck();
@@ -272,12 +262,15 @@ describe("moving chunks", () => {
     });
   });
 
-  test("a chunk with no ranges, or left in review, is rejected", async () => {
+  test("a chunk with no ranges, left in review, or sent to the agent without a question is rejected", async () => {
     const { reviewId, snapshotId } = await openReview();
     await appendedSinceLastCheck();
     await app.send(CreateChunk.create({ reviewId, snapshotId, category: "review", ranges }));
     await app.send(CreateChunk.create({ reviewId, snapshotId, category: "done", ranges: [] }));
+    await app.send(CreateChunk.create({ reviewId, snapshotId, category: "agent", ranges }));
     expect(await appendedSinceLastCheck()).toEqual([
+      "CreateChunk",
+      "stelis.CommandRejected",
       "CreateChunk",
       "stelis.CommandRejected",
       "CreateChunk",

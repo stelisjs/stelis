@@ -1,4 +1,5 @@
 import type { Chunk, RequestStatus } from "../../../events/projection.ts";
+import type { Range } from "../../../events/schema.ts";
 import type { ChunkView } from "../store/chunks.ts";
 import { useCommands } from "../store/store.ts";
 
@@ -8,13 +9,17 @@ export function StatusDot({ status }: { status?: RequestStatus }) {
   return <span className={`dot dot-${status}`} role="img" aria-label={label} title={label} />;
 }
 
-export function chunkLabel(chunk: Chunk): string {
-  const [first] = chunk.ranges;
-  if (!first) return "empty chunk";
+export function rangesLabel(ranges: readonly Range[]): string {
+  const [first] = ranges;
+  if (!first) return "no lines";
   const name = first.file.split("/").at(-1);
   const lines = first.start === first.end ? `${first.start}` : `${first.start}–${first.end}`;
-  const more = chunk.ranges.length > 1 ? ` +${chunk.ranges.length - 1}` : "";
+  const more = ranges.length > 1 ? ` +${ranges.length - 1}` : "";
   return `${name}:${lines}${more}`;
+}
+
+export function chunkLabel(chunk: Chunk): string {
+  return rangesLabel(chunk.ranges);
 }
 
 export function ChunkControls({ view }: { view: ChunkView }) {

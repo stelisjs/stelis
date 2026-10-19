@@ -16,7 +16,7 @@ import {
 } from "../commands/commands.ts";
 import {
   FileSelected,
-  LinesSelected,
+  QuestionOpened,
   RangesAdded,
   ReviewSelected,
   TabChosen,
@@ -29,11 +29,11 @@ import {
   rangesFromSelection,
   type PatchFile,
 } from "../ui/reviewer/shared/patch-model.ts";
-import { explainTab } from "../ui/reviewer/sidebar/explain/ExplainTab.tsx";
+import { agentTab } from "../ui/reviewer/sidebar/agent/AgentTab.tsx";
 import { reviewDiff, reviewTab } from "../ui/reviewer/sidebar/review/ReviewTab.tsx";
 import { tabs } from "../ui/reviewer/sidebar/Sidebar.tsx";
 import { chunkViews } from "../ui/reviewer/store/selectors.ts";
-import { explainer } from "./bots.ts";
+import { agent } from "./bots.ts";
 import { apply, dispatch, foldStore } from "./store.ts";
 
 const auth = [
@@ -76,7 +76,7 @@ afterEach(async () => {
 async function open(
   mode: Mode,
   files: Partial<Record<Part, string[]>>,
-  bots: Record<string, FakeBot> = { explainer },
+  bots: Record<string, FakeBot> = { agent },
 ) {
   patches = files;
   app = await testApp(config, {
@@ -114,7 +114,7 @@ async function screen(tab: Tab = "review") {
     snapshotId,
     chunks: chunkViews(state),
     review: reviewTab(state),
-    explain: explainTab(state),
+    agent: agentTab(state),
     counts: Object.fromEntries(shown.map(({ id, count }) => [id, count])),
     dots: Object.fromEntries(
       shown.filter(({ id }) => id !== "review").map(({ id, dot }) => [id, dot]),
@@ -128,11 +128,20 @@ const diffOf = (
   inDone = false,
 ) => reviewDiff(apply(state, FileSelected.create({ file: file!, inDone })));
 
-async function sort(path: string, side: Side, start: number, end: number, category: Category) {
+async function sort(
+  path: string,
+  side: Side,
+  start: number,
+  end: number,
+  category: Category,
+  prompt?: string,
+) {
   const { files, snapshotId } = await screen();
   const file = findFile(files, "diff", path)!;
   const ranges = rangesFromSelection(file, { side, start, end });
-  const outcome = await app.send(CreateChunk.create({ reviewId, snapshotId, category, ranges }));
+  const outcome = await app.send(
+    CreateChunk.create({ reviewId, snapshotId, category, ranges, prompt }),
+  );
   return (outcome.result as { chunkId: string }).chunkId;
 }
 
@@ -149,7 +158,7 @@ describe("the review tree", () => {
     const { tree, doneTree } = review;
     expect(paths(tree)).toEqual(["src/auth.ts", "src/session.ts"]);
     expect(doneTree).toEqual([]);
-    expect(counts).toEqual({ review: 2, explain: 0, refactor: 0 });
+    expect(counts).toEqual({ review: 2, agent: 0 });
   });
 
   test("a file marked done in full moves to the done tree", async () => {
@@ -260,75 +269,86 @@ describe("the selected file's diff", () => {
   });
 });
 
-describe("the explain tab", () => {
-  test("lists the explained lines, and the dot turns done once the explainer answers", async () => {
+describe("the agent tab", () => {
+  test("lists the asked lines, and the dot turns done once the agent answers", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
-    await sort("src/auth.ts", "additions", 11, 12, "explain");
-    const { explain, counts, dots, chunks } = await screen();
-    const { tree, shown } = explain;
+    await sort("src/auth.ts", "additions", 11, 12, "agent", "What do these do?");
+    const { agent, counts, dots, chunks } = await screen();
+    const { tree, shown } = agent;
     expect(paths(tree)).toEqual(["src/auth.ts"]);
     expect(lines(shown, "src/auth.ts")).toEqual(["+const b = 2;", "+const c = 3;"]);
-    expect(counts).toEqual({ review: 1, explain: 1, refactor: 0 });
-    expect(dots).toEqual({ explain: "done", refactor: undefined });
-    expect(chunks[0]!.chunk.requests[0]!.body).toMatch(/^Explains /);
+    expect(counts).toEqual({ review: 1, agent: 1 });
+    expect(dots).toEqual({ agent: "done" });
+    expect(chunks[0]!.chunk.requests[0]).toMatchObject({
+      prompt: "What do these do?",
+      body: expect.stringMatching(/^Explains /),
+    });
   });
 
-  test("the dot shows running while the explainer works, and done once it answers", async () => {
+  test("the dot shows running while the agent works, and done once it answers", async () => {
     let release!: () => void;
     const busy = new Promise<void>((resolve) => (release = resolve));
     await open(
       "commit",
       { diff: auth },
       {
-        explainer: async (session) => {
+        agent: async (session) => {
           await busy;
-          await explainer(session);
+          await agent(session);
         },
       },
     );
-    await sort("src/auth.ts", "additions", 11, 12, "explain");
-    expect((await screen()).dots.explain).toBe("running");
+    await sort("src/auth.ts", "additions", 11, 12, "agent", "Why?");
+    expect((await screen()).dots.agent).toBe("running");
     release();
-    expect((await screen()).dots.explain).toBe("done");
+    expect((await screen()).dots.agent).toBe("done");
   });
 });
 
 describe("sorting lines", () => {
-  test("files the basket and the selection as one chunk, then clears both", async () => {
+  test("files the selection and the asked lines as one chunk, then clears both", async () => {
     await open("commit", { diff: auth });
     const { state, files, snapshotId } = await screen();
     const file = findFile(files, "diff", "src/auth.ts")!;
-    const basket = rangesFromSelection(file, { side: "additions", start: 11, end: 11 });
-    const selection = { side: "additions", start: 12, end: 12 } as const;
+    const selected = rangesFromSelection(file, { side: "additions", start: 11, end: 11 });
+    const asked = rangesFromSelection(file, { side: "additions", start: 12, end: 12 });
     const picked = apply(
       state,
-      RangesAdded.create({ snapshotId, ranges: basket }),
-      LinesSelected.create({ selection }),
+      RangesAdded.create({ snapshotId, ranges: selected }),
+      QuestionOpened.create({ snapshotId, ranges: asked }),
     );
-    const ranges = [...picked.main.basket.ranges, ...rangesFromSelection(file, selection)];
+    const ranges = [...picked.main.selection.ranges, ...picked.main.question!.ranges];
     const sorted = await dispatch(
       app,
       picked,
-      SortLines.create({ reviewId, snapshotId, category: "done", ranges }),
+      SortLines.create({ reviewId, snapshotId, category: "agent", ranges, prompt: "Why?" }),
     );
-    expect(sorted.main).toMatchObject({ basket: { ranges: [] }, sorting: false });
-    expect(sorted.main.selection).toBeUndefined();
-    expect((await screen()).review.tree).toEqual([]);
+    expect(sorted.main).toMatchObject({ selection: { ranges: [] }, sorting: false });
+    expect(sorted.main.question).toBeUndefined();
+    const { review, agent } = await screen();
+    expect(review.tree).toEqual([]);
+    expect(lines(agent.shown, "src/auth.ts")).toEqual(["+const b = 2;", "+const c = 3;"]);
   });
 
-  test("a rejected chunk keeps the selection and says why", async () => {
+  test("a rejected chunk keeps the question open and says why", async () => {
     await open("commit", { diff: auth });
     const { state, files, snapshotId } = await screen();
     const file = findFile(files, "diff", "src/auth.ts")!;
-    const selection = { side: "additions", start: 11, end: 11 } as const;
-    const picked = apply(state, LinesSelected.create({ selection }));
-    const ranges = rangesFromSelection(file, selection);
+    const ranges = rangesFromSelection(file, { side: "additions", start: 11, end: 11 });
+    const question = { snapshotId, ranges };
+    const picked = apply(state, QuestionOpened.create(question));
     const sorted = await dispatch(
       app,
       picked,
-      SortLines.create({ reviewId: crypto.randomUUID(), snapshotId, category: "done", ranges }),
+      SortLines.create({
+        reviewId: crypto.randomUUID(),
+        snapshotId,
+        category: "agent",
+        ranges,
+        prompt: "Why?",
+      }),
     );
-    expect(sorted.main).toMatchObject({ selection, sorting: false, sortError: expect.any(String) });
+    expect(sorted.main).toMatchObject({ question, sorting: false, sortError: expect.any(String) });
   });
 });
 
@@ -368,21 +388,18 @@ describe("returning lines from done", () => {
     expect(outcome.status).toBe("rejected");
   });
 
-  test("returning the selection from the done view clears it", async () => {
+  test("returning lines from the done view goes through the page's handler", async () => {
     await open("commit", { diff: auth });
     await sort("src/auth.ts", "additions", 11, 12, "done");
     const current = await screen();
     const file = diffOf(current, current.review.doneTree[0], true)!;
-    const selection = { side: "additions", start: 11, end: 12 } as const;
-    const picked = apply(current.state, LinesSelected.create({ selection }));
-    const ranges = rangesFromSelection(file, selection);
+    const ranges = rangesFromSelection(file, { side: "additions", start: 11, end: 12 });
     const returned = await dispatch(
       app,
-      picked,
+      current.state,
       UnsortLines.create({ reviewId, snapshotId: current.snapshotId, ranges }),
     );
     expect(returned.main).toMatchObject({ sorting: false });
-    expect(returned.main.selection).toBeUndefined();
     expect((await screen()).review.doneTree).toEqual([]);
   });
 });

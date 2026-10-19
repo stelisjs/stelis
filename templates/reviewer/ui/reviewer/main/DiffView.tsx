@@ -1,5 +1,5 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
-import type { Side } from "../../../events/schema.ts";
+import { useEffect, useRef } from "react";
+import type { Range, Side } from "../../../events/schema.ts";
 import {
   attachGutter,
   diffFromPatch,
@@ -10,6 +10,7 @@ import {
 } from "./monaco.ts";
 import {
   changeBlocks,
+  covers,
   diffSides,
   type ChangeBlock,
   numberOn,
@@ -20,8 +21,9 @@ import {
 } from "../shared/patch-model.ts";
 import type { ResolvedTheme } from "../shared/theme.ts";
 
-export interface DiffViewHandle {
-  clearSelection(): void;
+export interface Gutter {
+  actions: readonly GutterAction[];
+  run(action: GutterAction, lines: LineSelection[]): void;
 }
 
 function viewOptions(sideBySide: boolean, hideUnchanged: boolean): editor.IDiffEditorOptions {
@@ -56,6 +58,36 @@ function gapDecorations(side: DiffSide): editor.IModelDeltaDecoration[] {
         ],
   );
 }
+
+function pickedDecorations(
+  file: PatchFile,
+  side: DiffSide,
+  on: Side,
+  ranges: readonly Range[],
+): editor.IModelDeltaDecoration[] {
+  return side.lines.flatMap((line, index) => {
+    if (!line || line.accepted) return [];
+    const origin = line.origin ?? line;
+    if (!ranges.some((range) => range.side === on && covers(range, file.part, file.path, origin)))
+      return [];
+    return [
+      {
+        range: {
+          startLineNumber: index + 1,
+          startColumn: 1,
+          endLineNumber: index + 1,
+          endColumn: 1,
+        },
+        options: { isWholeLine: true, marginClassName: "diff-picked" },
+      },
+    ];
+  });
+}
+
+const rangesKey = (ranges: readonly Range[]) =>
+  ranges
+    .map(({ part, file, side, start, end }) => `${part}:${file}:${side}:${start}-${end}`)
+    .join();
 
 function linesOn(
   side: DiffSide,
@@ -112,9 +144,8 @@ export function DiffView({
   hideUnchanged = false,
   fit = false,
   className,
-  onSelect,
   gutter,
-  ref,
+  picked = [],
 }: {
   file: PatchFile;
   theme: ResolvedTheme;
@@ -122,23 +153,26 @@ export function DiffView({
   hideUnchanged?: boolean;
   fit?: boolean;
   className?: string;
-  onSelect?: (selection: LineSelection | null) => void;
-  gutter?: { action: GutterAction; run: (lines: LineSelection[]) => void };
-  ref?: Ref<DiffViewHandle>;
+  gutter?: Gutter;
+  picked?: readonly Range[];
 }) {
   const host = useRef<HTMLDivElement>(null);
   const diff = useRef<editor.IStandaloneDiffEditor>(null);
-  const select = useRef(onSelect);
   const actions = useRef(gutter);
   const view = useRef({ sideBySide, hideUnchanged });
   const shown = useRef(file);
+  const pickedLines = useRef(picked);
+  const marks = useRef<
+    { side: DiffSide; on: Side; collection: editor.IEditorDecorationsCollection }[]
+  >([]);
   const scrollTop = useRef(0);
   const content = serializePatch([file]);
+  const pickedKey = rangesKey(picked);
   useEffect(() => {
-    select.current = onSelect;
     actions.current = gutter;
     view.current = { sideBySide, hideUnchanged };
     shown.current = file;
+    pickedLines.current = picked;
   });
 
   useEffect(() => {
@@ -176,14 +210,16 @@ export function DiffView({
       current.getModifiedEditor().setScrollTop(scrollTop.current);
     });
     const detachGutter = actions.current
-      ? attachGutter(current, modified, actions.current.action, {
-          block: (block) => actions.current?.run(blockLines(block, sides)),
-          selection: () => {
+      ? attachGutter(current, modified, actions.current.actions, {
+          block: (action, block) => actions.current?.run(action, blockLines(block, sides)),
+          selection: (action) => {
             const selection = current.getModifiedEditor().getSelection();
             const lines =
               selection &&
               selectedOn(selection, sides.modified, "additions", !view.current.sideBySide);
-            if (lines) actions.current?.run([lines]);
+            if (!lines) return;
+            actions.current?.run(action, [lines]);
+            current.getModifiedEditor().setPosition(selection.getPosition());
           },
         })
       : undefined;
@@ -191,34 +227,19 @@ export function DiffView({
       { pane: current.getOriginalEditor(), side: sides.original, on: "deletions" as const },
       { pane: current.getModifiedEditor(), side: sides.modified, on: "additions" as const },
     ];
-    let active: Side | undefined;
-    const subscriptions = panes.flatMap(({ pane, side, on }) => {
+    marks.current = panes.map(({ pane, side, on }) => ({
+      side,
+      on,
+      collection: pane.createDecorationsCollection(),
+    }));
+    const subscriptions = panes.map(({ pane, side, on }) => {
       pane.updateOptions({ lineNumbers: lineNumbers(side, on) });
       pane.createDecorationsCollection(gapDecorations(side));
-      return [
-        pane.onDidChangeCursorSelection(({ selection }) => {
-          if (selection.isEmpty()) {
-            if (active !== on) return;
-            active = undefined;
-            select.current?.(null);
-            return;
-          }
-          active = on;
-          for (const other of panes)
-            if (other.on !== on) {
-              const position = other.pane.getPosition();
-              if (position) other.pane.setPosition(position);
-            }
-          select.current?.(
-            selectedOn(selection, side, on, on === "additions" && !view.current.sideBySide),
-          );
-        }),
-        pane.onDidContentSizeChange(() => {
-          if (!fit || !host.current) return;
-          const height = Math.max(...panes.map((entry) => entry.pane.getContentHeight()));
-          host.current.style.height = `${height}px`;
-        }),
-      ];
+      return pane.onDidContentSizeChange(() => {
+        if (!fit || !host.current) return;
+        const height = Math.max(...panes.map((entry) => entry.pane.getContentHeight()));
+        host.current.style.height = `${height}px`;
+      });
     });
     return () => {
       scrollTop.current = current.getModifiedEditor().getScrollTop();
@@ -226,6 +247,7 @@ export function DiffView({
       detachGutter?.();
       forgetPatch();
       for (const subscription of subscriptions) subscription.dispose();
+      marks.current = [];
       diff.current = null;
       current.dispose();
       original.dispose();
@@ -233,16 +255,10 @@ export function DiffView({
     };
   }, [content, fit]);
 
-  useImperativeHandle(ref, () => ({
-    clearSelection() {
-      const current = diff.current;
-      if (!current) return;
-      for (const pane of [current.getOriginalEditor(), current.getModifiedEditor()]) {
-        const position = pane.getPosition();
-        if (position) pane.setPosition(position);
-      }
-    },
-  }));
+  useEffect(() => {
+    for (const { side, on, collection } of marks.current)
+      collection.set(pickedDecorations(shown.current, side, on, pickedLines.current));
+  }, [pickedKey, content, fit]);
 
   return <div ref={host} className={className} />;
 }

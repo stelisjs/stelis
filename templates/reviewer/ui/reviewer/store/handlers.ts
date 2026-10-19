@@ -1,13 +1,14 @@
 import { defineUiHandler, type PendingCommand, type UiHandlerContext } from "stelisjs/events";
 import { reason, type CommandOutcome } from "stelisjs/react";
 import {
-  AddToBasket,
+  AddToSelection,
   ChangePrefs,
   ChooseMode,
   ChooseTab,
-  ClearBasket,
+  ClearSelection,
   CloseChunk,
   CloseNewReview,
+  CloseQuestion,
   CreateChunk,
   DismissNotice,
   ListRefs,
@@ -15,6 +16,7 @@ import {
   LoadDiff,
   OpenChunk,
   OpenNewReview,
+  OpenQuestion,
   OpenReview,
   ReadPatches,
   ReadReviewPatch,
@@ -23,18 +25,16 @@ import {
   RestoreView,
   ReturnLines,
   SelectFile,
-  SelectLines,
   SelectReview,
   SortLines,
   StartReview,
   UnsortLines,
 } from "../../../commands/commands.ts";
 import {
-  BasketCleared,
+  SelectionCleared,
   ChunkClosed,
   ChunkOpened,
   FileSelected,
-  LinesSelected,
   LinesSorted,
   LoadRejected,
   LoadRequested,
@@ -47,6 +47,8 @@ import {
   PatchesRead,
   PatchesRequested,
   PrefsChanged,
+  QuestionClosed,
+  QuestionOpened,
   RangesAdded,
   RefsListed,
   ReviewRequested,
@@ -228,24 +230,31 @@ export const closeChunk = defineUiHandler({
   },
 });
 
-export const selectLines = defineUiHandler({
-  trigger: SelectLines,
+export const openQuestion = defineUiHandler({
+  trigger: OpenQuestion,
   handler: async ({ payload }, { emit }) => {
-    await emit(LinesSelected.create({ selection: payload.selection }));
+    await emit(QuestionOpened.create(payload));
   },
 });
 
-export const addToBasket = defineUiHandler({
-  trigger: AddToBasket,
+export const closeQuestion = defineUiHandler({
+  trigger: CloseQuestion,
+  handler: async (_, { emit }) => {
+    await emit(QuestionClosed.create({}));
+  },
+});
+
+export const addToSelection = defineUiHandler({
+  trigger: AddToSelection,
   handler: async ({ payload }, { emit }) => {
     await emit(RangesAdded.create(payload));
   },
 });
 
-export const clearBasket = defineUiHandler({
-  trigger: ClearBasket,
+export const clearSelection = defineUiHandler({
+  trigger: ClearSelection,
   handler: async (_, { emit }) => {
-    await emit(BasketCleared.create({}));
+    await emit(SelectionCleared.create({}));
   },
 });
 
