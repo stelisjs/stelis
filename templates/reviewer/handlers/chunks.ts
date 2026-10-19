@@ -3,7 +3,7 @@ import { defineHandler, SendChatMessage, type HandlerContext } from "stelisjs";
 import { AskAgent, CreateChunk, MoveChunk, ReturnLines } from "../commands/commands.ts";
 import { AgentAsked, ChunkCreated, ChunkMoved, LinesReturned } from "../events/events.ts";
 import { reviewProjection, type Chunk, type Review } from "../events/projection.ts";
-import { BOT, overlaps } from "../events/schema.ts";
+import { BOT, overlaps, type Range } from "../events/schema.ts";
 
 async function findReview(fold: HandlerContext["fold"], reviewId: string): Promise<Review> {
   const review = (await fold(reviewProjection)).reviews[reviewId];
@@ -25,12 +25,12 @@ function question(prompt: string | undefined): string {
 
 export async function askAbout(
   review: Review,
-  chunkId: string,
+  { chunkId, ranges }: { chunkId: string; ranges: Range[] },
   prompt: string,
   { send, emit }: Pick<HandlerContext, "send" | "emit">,
 ): Promise<{ requestId: string }> {
   const requestId = randomUUID();
-  const content = JSON.stringify({ chunkId, requestId, repo: review.repo, prompt });
+  const content = JSON.stringify({ chunkId, requestId, repo: review.repo, prompt, ranges });
   const outcome = await send(SendChatMessage.create({ bot: BOT, content }), { await: true });
   const { chatId, messageId } = (outcome.result ?? {}) as { chatId?: string; messageId?: string };
   if (outcome.status !== "done" || !chatId || !messageId)
@@ -43,6 +43,7 @@ export async function askAbout(
       prompt,
       chatId,
       messageId,
+      askedAt: new Date().toISOString(),
     }),
   );
   return { requestId };
@@ -60,7 +61,7 @@ export const createChunk = defineHandler({
       throw new Error("The review has loaded a newer snapshot. Select the lines again.");
     const chunkId = randomUUID();
     await context.emit(ChunkCreated.create({ reviewId, chunkId, snapshotId, category, ranges }));
-    if (asked) await askAbout(review, chunkId, asked, context);
+    if (asked) await askAbout(review, { chunkId, ranges }, asked, context);
     return { chunkId };
   },
 });
@@ -71,9 +72,9 @@ export const moveChunk = defineHandler({
     const { reviewId, chunkId, category, prompt } = payload;
     const asked = category === "agent" ? question(prompt) : undefined;
     const review = await findReview(context.fold, reviewId);
-    findChunk(review, chunkId);
+    const chunk = findChunk(review, chunkId);
     await context.emit(ChunkMoved.create({ reviewId, chunkId, category }));
-    if (asked) await askAbout(review, chunkId, asked, context);
+    if (asked) await askAbout(review, chunk, asked, context);
   },
 });
 
@@ -102,7 +103,6 @@ export const askAgent = defineHandler({
     const { reviewId, chunkId, prompt } = payload;
     const asked = question(prompt);
     const review = await findReview(context.fold, reviewId);
-    findChunk(review, chunkId);
-    return await askAbout(review, chunkId, asked, context);
+    return await askAbout(review, findChunk(review, chunkId), asked, context);
   },
 });

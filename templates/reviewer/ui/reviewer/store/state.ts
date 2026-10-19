@@ -33,6 +33,7 @@ import {
   ReviewRequested,
   ReviewSelected,
   SidebarResized,
+  DoneResized,
   SortFailed,
   SortRequested,
   TabChosen,
@@ -67,6 +68,7 @@ export const StoreEvent = eventUnion(
   TabChosen,
   FileSelected,
   SidebarResized,
+  DoneResized,
   PullRequestOpened,
   ChunkOpened,
   ChunkClosed,
@@ -84,6 +86,7 @@ export const StoreEvent = eventUnion(
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export const SIDEBAR_WIDTH = { min: 224, max: 640, initial: 288 };
+export const DONE_HEIGHT = { min: 72, max: 1200, initial: 240 };
 
 export interface Load {
   loading: boolean;
@@ -125,6 +128,7 @@ export interface State {
     inDone: boolean;
     pullRequest: boolean;
     width: number;
+    doneHeight: number;
   };
   main: {
     openChunkId?: string;
@@ -150,14 +154,20 @@ export const initial: State = {
       busy: false,
     },
   },
-  sidebar: { tab: "review", inDone: false, pullRequest: false, width: SIDEBAR_WIDTH.initial },
+  sidebar: {
+    tab: "review",
+    inDone: false,
+    pullRequest: false,
+    width: SIDEBAR_WIDTH.initial,
+    doneHeight: DONE_HEIGHT.initial,
+  },
   main: { selection: { ranges: [] }, sorting: false },
 };
 
 export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
   switch (event.type) {
     case "ViewRestored": {
-      const { reviewId, prefs, repo, sidebarWidth } = event.payload;
+      const { reviewId, prefs, repo, sidebarWidth, doneHeight } = event.payload;
       return {
         ...state,
         app: { ...state.app, reviewId },
@@ -166,7 +176,11 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
           prefs: { ...state.topbar.prefs, ...prefs },
           newReview: { ...state.topbar.newReview, repo },
         },
-        sidebar: { ...state.sidebar, width: sidebarWidth ?? state.sidebar.width },
+        sidebar: {
+          ...state.sidebar,
+          width: sidebarWidth ?? state.sidebar.width,
+          doneHeight: doneHeight ?? state.sidebar.doneHeight,
+        },
       };
     }
     case "ReviewSelected":
@@ -233,6 +247,8 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       };
     case "SidebarResized":
       return { ...state, sidebar: { ...state.sidebar, width: event.payload.width } };
+    case "DoneResized":
+      return { ...state, sidebar: { ...state.sidebar, doneHeight: event.payload.height } };
 
     case "ChunkOpened":
       return { ...state, main: { ...closed(state.main), openChunkId: event.payload.chunkId } };

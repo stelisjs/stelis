@@ -22,6 +22,7 @@ const patchBlocks = new Map<string, ChangeBlock[]>();
 const lineEnd = (lines: string[], line: number) => lines[line - 1]!.length + 1;
 
 function wholeLine(lines: string[], line: number): Range {
+  if (line < lines.length) return new Range(line, 1, line + 1, 1);
   return new Range(line, 1, line, lineEnd(lines, line));
 }
 

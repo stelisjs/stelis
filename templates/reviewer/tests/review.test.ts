@@ -121,7 +121,7 @@ describe("opening a review", () => {
 });
 
 describe("asking the agent", () => {
-  test("a question is sent to the agent, which reads the chunk and records an explanation", async () => {
+  test("a question is sent to the agent, which records an explanation", async () => {
     const { reviewId, snapshotId } = await openReview();
     await appendedSinceLastCheck();
     const chunkId = await chunkIn(reviewId, snapshotId, "What do these lines do?");
@@ -132,9 +132,8 @@ describe("asking the agent", () => {
       "stelis.ChatOpened",
       "stelis.ChatMessageReceived",
       "stelis.RunStarted",
-      "ReadChunk",
-      "AgentAsked",
       "RecordExplanation",
+      "AgentAsked",
       "ExplanationRecorded",
       "stelis.RunSucceeded",
       "stelis.BotSessionSucceeded",

@@ -13,6 +13,8 @@ import { chunkViews, currentReview, patchFiles } from "../../store/selectors.ts"
 import type { State } from "../../store/state.ts";
 import { useCommands, useStore } from "../../store/store.ts";
 import { useTheme } from "../../shared/theme.ts";
+import { DONE_HEIGHT } from "../../store/state.ts";
+import { Resizer } from "../Resizer.tsx";
 import { Tree } from "../Tree.tsx";
 
 export interface ReviewTabData {
@@ -27,7 +29,7 @@ export function reviewTab(state: State): ReviewTabData {
   const review = currentReview(state);
   const { files } = patchFiles(state);
   const chunks = chunkViews(state);
-  const left = withoutRanges(files, sortedOut(chunks));
+  const left = withoutRanges(files, doneRanges(chunks));
   const done = onlyRanges(files, doneRanges(chunks));
   return {
     left,
@@ -48,11 +50,7 @@ export function reviewDiff(state: State): PatchFile | undefined {
   const whole = pick(files);
   if (!whole) return undefined;
   if (inDone) return pick(tab.done) && applyOnly([whole], doneRanges(chunks))[0];
-  return pick(tab.left) && acceptRanges([whole], sortedOut(chunks))[0];
-}
-
-function sortedOut(chunks: readonly ChunkView[]) {
-  return rangesOf(live(chunks).filter((view) => view.chunk.category !== "review"));
+  return pick(tab.left) && acceptRanges([whole], doneRanges(chunks))[0];
 }
 
 function doneRanges(chunks: readonly ChunkView[]) {
@@ -80,8 +78,8 @@ function PullRequestItem() {
 
 export function ReviewTab() {
   const { tree, doneTree } = useStore(reviewTab);
-  const { inDone, pullRequest } = useStore((state) => state.sidebar);
-  const { SelectFile } = useCommands();
+  const { inDone, pullRequest, doneHeight } = useStore((state) => state.sidebar);
+  const { ResizeDone, SelectFile } = useCommands();
   const theme = useTheme();
   return (
     <>
@@ -97,7 +95,15 @@ export function ReviewTab() {
         <p className="empty">No files in review.</p>
       )}
       {doneTree.length > 0 && (
-        <section className="done" aria-labelledby="done-title">
+        <section className="done" aria-labelledby="done-title" style={{ height: doneHeight }}>
+          <Resizer
+            className="done-resizer"
+            label="Resize done"
+            axis="y"
+            size={doneHeight}
+            bounds={DONE_HEIGHT}
+            onResize={(next) => ResizeDone({ height: next })}
+          />
           <h2 id="done-title" className="section-title">
             Done <span className="count">{doneTree.length}</span>
           </h2>

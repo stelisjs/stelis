@@ -301,6 +301,13 @@ export function applyOnly(files: readonly PatchFile[], ranges: readonly Range[])
   });
 }
 
+export function acceptOthers(files: readonly PatchFile[], ranges: readonly Range[]): PatchFile[] {
+  return rewriteChanges(files, (file, line) => {
+    if (ranges.some((range) => covers(range, file.part, file.path, line))) return "keep";
+    return line.kind === "deletion" ? "drop" : "unchanged";
+  });
+}
+
 export const HUNK_GAP = "";
 
 export function diffSides(file: PatchFile): { original: DiffSide; modified: DiffSide } {

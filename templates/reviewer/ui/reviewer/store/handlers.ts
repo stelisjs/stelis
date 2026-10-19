@@ -22,6 +22,7 @@ import {
   ReadPatches,
   ReadReviewPatch,
   ReloadDiff,
+  ResizeDone,
   ResizeSidebar,
   RestoreView,
   ReturnLines,
@@ -56,6 +57,7 @@ import {
   ReviewRequested,
   ReviewSelected,
   SidebarResized,
+  DoneResized,
   SortFailed,
   SortRequested,
   TabChosen,
@@ -63,12 +65,13 @@ import {
 } from "../../../events/events.ts";
 import { Prefs, type RepoRefs } from "../../../events/schema.ts";
 import { readHash } from "./location.ts";
-import { SIDEBAR_WIDTH } from "./state.ts";
+import { DONE_HEIGHT, SIDEBAR_WIDTH } from "./state.ts";
 
 type Outcome = Pick<CommandOutcome, "status" | "reason" | "result">;
 
 const REPO_KEY = "reviewer.repo";
 const WIDTH_KEY = "reviewer.sidebarWidth";
+const DONE_HEIGHT_KEY = "reviewer.doneHeight";
 const prefKey = (key: string) => `reviewer.${key}`;
 
 async function ask(send: UiHandlerContext["send"], command: PendingCommand): Promise<Outcome> {
@@ -107,6 +110,7 @@ export const restoreView = defineUiHandler({
         prefs,
         repo: localStorage.getItem(REPO_KEY) ?? "",
         sidebarWidth: Number(localStorage.getItem(WIDTH_KEY)) || undefined,
+        doneHeight: Number(localStorage.getItem(DONE_HEIGHT_KEY)) || undefined,
       }),
     );
   },
@@ -215,6 +219,16 @@ export const resizeSidebar = defineUiHandler({
     const width = Math.round(Math.min(max, Math.max(min, payload.width)));
     localStorage.setItem(WIDTH_KEY, String(width));
     await emit(SidebarResized.create({ width }));
+  },
+});
+
+export const resizeDone = defineUiHandler({
+  trigger: ResizeDone,
+  handler: async ({ payload }, { emit }) => {
+    const { min, max } = DONE_HEIGHT;
+    const height = Math.round(Math.min(max, Math.max(min, payload.height)));
+    localStorage.setItem(DONE_HEIGHT_KEY, String(height));
+    await emit(DoneResized.create({ height }));
   },
 });
 

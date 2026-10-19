@@ -26,7 +26,6 @@ const PRESETS = [
 const EMPTY = {
   review: "Nothing left to review in this file.",
   done: "None of this file's lines are done.",
-  agent: "None of this file's lines went to the agent.",
 };
 
 function QuestionBox({

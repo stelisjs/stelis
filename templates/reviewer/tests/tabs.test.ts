@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { testApp, type FakeBot, type TestApp } from "stelisjs/testing";
 import config from "../config.ts";
 import {
@@ -23,6 +23,7 @@ import {
 } from "../events/events.ts";
 import type { Category, Mode, Part, Side, Tab, TreeFile } from "../events/schema.ts";
 import {
+  acceptOthers,
   changeBlocks,
   findFile,
   parsePatch,
@@ -270,19 +271,64 @@ describe("the selected file's diff", () => {
 });
 
 describe("the agent tab", () => {
-  test("lists the asked lines, and the dot turns done once the agent answers", async () => {
+  test("lists the asked chunk, and the dot turns done once the agent answers", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     await sort("src/auth.ts", "additions", 11, 12, "agent", "What do these do?");
-    const { agent, counts, dots, chunks } = await screen();
-    const { tree, shown } = agent;
-    expect(paths(tree)).toEqual(["src/auth.ts"]);
-    expect(lines(shown, "src/auth.ts")).toEqual(["+const b = 2;", "+const c = 3;"]);
-    expect(counts).toEqual({ review: 1, agent: 1 });
+    const { agent, counts, dots } = await screen();
+    expect(agent.chunks.map(({ chunk }) => chunk.ranges.flatMap((range) => range.lines))).toEqual([
+      ["+const b = 2;", "+const c = 3;"],
+    ]);
+    expect(counts).toEqual({ review: 2, agent: 1 });
     expect(dots).toEqual({ agent: "done" });
-    expect(chunks[0]!.chunk.requests[0]).toMatchObject({
+    expect(agent.chunks[0]!.chunk.requests[0]).toMatchObject({
       prompt: "What do these do?",
       body: expect.stringMatching(/^Explains /),
     });
+  });
+
+  test("lists the most recently asked chunk first", async () => {
+    await open("commit", { diff: [...auth, ...session(60)] });
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T10:00:00Z") });
+    try {
+      await sort("src/auth.ts", "additions", 11, 12, "agent", "First?");
+      vi.setSystemTime(new Date("2026-01-01T10:05:00Z"));
+      await sort("src/session.ts", "additions", 1, 2, "agent", "Second?");
+    } finally {
+      vi.useRealTimers();
+    }
+    const { agent } = await screen();
+    expect(agent.chunks.map(({ chunk }) => chunk.requests[0]!.prompt)).toEqual([
+      "Second?",
+      "First?",
+    ]);
+  });
+
+  test("asked lines stay in review until they are marked done", async () => {
+    await open("commit", { diff: auth });
+    await sort("src/auth.ts", "additions", 11, 12, "agent", "Why?");
+    const current = await screen();
+    expect(paths(current.review.tree)).toEqual(["src/auth.ts"]);
+    expect(lines([diffOf(current, current.review.tree[0])!], "src/auth.ts")).toEqual([
+      "+const b = 2;",
+      "+const c = 3;",
+    ]);
+  });
+
+  test("a chunk shows the whole new file with only its own lines as changes", async () => {
+    await open("commit", { diff: auth });
+    await sort("src/auth.ts", "additions", 12, 12, "agent", "Why?");
+    const { files, agent } = await screen();
+    const [file] = acceptOthers(
+      [findFile(files, "diff", "src/auth.ts")!],
+      agent.chunks[0]!.chunk.ranges,
+    );
+    expect(file!.hunks[0]!.lines.map(({ text }) => text)).toEqual([
+      " const a = 1;",
+      " const b = 2;",
+      "+const c = 3;",
+      " const d = 4;",
+      " const e = 5;",
+    ]);
   });
 
   test("the dot shows running while the agent works, and done once it answers", async () => {
@@ -325,9 +371,10 @@ describe("sorting lines", () => {
     );
     expect(sorted.main).toMatchObject({ selection: { ranges: [] }, sorting: false });
     expect(sorted.main.question).toBeUndefined();
-    const { review, agent } = await screen();
-    expect(review.tree).toEqual([]);
-    expect(lines(agent.shown, "src/auth.ts")).toEqual(["+const b = 2;", "+const c = 3;"]);
+    const { agent } = await screen();
+    expect(agent.chunks.map(({ chunk }) => chunk.ranges.flatMap((range) => range.lines))).toEqual([
+      ["+const b = 2;", "+const c = 3;"],
+    ]);
   });
 
   test("a rejected chunk keeps the question open and says why", async () => {

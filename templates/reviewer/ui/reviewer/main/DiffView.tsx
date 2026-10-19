@@ -237,7 +237,8 @@ export function DiffView({
       pane.createDecorationsCollection(gapDecorations(side));
       return pane.onDidContentSizeChange(() => {
         if (!fit || !host.current) return;
-        const height = Math.max(...panes.map((entry) => entry.pane.getContentHeight()));
+        const measured = view.current.sideBySide ? panes : panes.slice(1);
+        const height = Math.max(...measured.map((entry) => entry.pane.getContentHeight()));
         host.current.style.height = `${height}px`;
       });
     });

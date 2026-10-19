@@ -1,33 +1,48 @@
 import { defineBot, shellQuote, type BotSession, type BotSessionContext } from "stelisjs";
-import { ProposeRefactor, ReadChunk, RecordExplanation } from "../commands/commands.ts";
-import { BOT } from "../events/schema.ts";
+import { z } from "zod";
+import { ProposeRefactor, RecordExplanation } from "../commands/commands.ts";
+import { BOT, Range } from "../events/schema.ts";
 
-export interface AgentRequest {
-  chunkId: string;
-  requestId: string;
-  repo: string;
-  prompt: string;
-}
+const AgentRequest = z.object({
+  chunkId: z.string(),
+  requestId: z.string(),
+  repo: z.string(),
+  prompt: z.string(),
+  ranges: z.array(Range),
+});
+export type AgentRequest = z.infer<typeof AgentRequest>;
 
-const TOOLS = [ReadChunk, RecordExplanation, ProposeRefactor];
+const TOOLS = [RecordExplanation, ProposeRefactor];
 
 function parseRequest(content: string): AgentRequest | undefined {
   try {
-    const parsed = JSON.parse(content) as Partial<AgentRequest>;
-    return typeof parsed.chunkId === "string" &&
-      typeof parsed.requestId === "string" &&
-      typeof parsed.repo === "string" &&
-      typeof parsed.prompt === "string"
-      ? {
-          chunkId: parsed.chunkId,
-          requestId: parsed.requestId,
-          repo: parsed.repo,
-          prompt: parsed.prompt,
-        }
-      : undefined;
+    return AgentRequest.safeParse(JSON.parse(content)).data;
   } catch {
     return undefined;
   }
+}
+
+function fenced(lines: readonly string[]): string {
+  let fence = "```";
+  while (lines.some((line) => line.includes(fence))) fence += "`";
+  return [`${fence}diff`, ...lines, fence].join("\n");
+}
+
+function rangeBlock(range: Range): string {
+  const lines =
+    range.start === range.end ? `line ${range.start}` : `lines ${range.start}–${range.end}`;
+  const side = range.side === "additions" ? "new version" : "old version, removed by the change";
+  return [`\`${range.file}\`, ${lines} of the ${side}:`, fenced(range.lines)].join("\n");
+}
+
+function requestBlock(request: AgentRequest): string {
+  return [
+    `## Request ${request.requestId}`,
+    `chunkId: ${request.chunkId}`,
+    `repo: ${request.repo}`,
+    `question: ${request.prompt}`,
+    ...request.ranges.map(rangeBlock),
+  ].join("\n\n");
 }
 
 function agentState(session: BotSessionContext) {
@@ -42,20 +57,19 @@ type State = ReturnType<typeof agentState>;
 
 function prompt(state: State): string {
   return [
-    "You answer a reviewer's questions about lines of a code review. Each request names a chunk of changed lines in a git repository and carries the reviewer's question as `prompt`:",
-    JSON.stringify(state.requests),
+    "You answer a reviewer's questions about lines of a code review. Each request below holds a chunk of changed lines in a git repository, given as the patch lines with their +, - or space prefix, the file path relative to the repo and the line numbers, followed by the reviewer's question.",
     "For each request, one at a time:",
-    "1. Call `ReadChunk` with its chunkId. The ranges hold the patch lines exactly as the diff shows them, with their +, - or space prefix.",
-    "2. Read the surrounding code under the repo with `Read`, `Grep` and `Glob` until you can answer the question.",
-    "3. Decide whether the question asks for an explanation or for a refactor, and answer with that one tool. For what the lines do, why they are there or what to check, call `RecordExplanation` with the chunkId, the requestId and a markdown body. For a change, a simpler version or a better way, call `ProposeRefactor` with the chunkId, the requestId, a one-paragraph summary and a unified diff against the current file contents, with `--- a/<path>` and `+++ b/<path>` headers relative to the repo. When the question could be either, explain.",
+    "1. Read the surrounding code under the repo with `Read`, `Grep` and `Glob` until you can answer the question. Start at the given path and lines.",
+    "2. Decide whether the question asks for an explanation or for a refactor, and answer with that one tool. For what the lines do, why they are there or what to check, call `RecordExplanation` with the chunkId, the requestId and a markdown body. For a change, a simpler version or a better way, call `ProposeRefactor` with the chunkId, the requestId, a one-paragraph summary and a unified diff against the current file contents, with `--- a/<path>` and `+++ b/<path>` headers relative to the repo. When the question could be either, explain.",
     "Record exactly one answer per request, then stop. Never change a file yourself: the recorded answer is the whole reply.",
-  ].join("\n");
+    ...state.requests.map(requestBlock),
+  ].join("\n\n");
 }
 
 function claudeCommand(session: BotSession, state: State, resume?: string): string {
   const allowed = ["Read", "Grep", "Glob", ...TOOLS.map((tool) => `mcp__stelis__${tool.name}`)];
   return [
-    "claude --model sonnet --effort medium --mcp-config .mcp.json --strict-mcp-config",
+    "claude --model claude-opus-5-5 --effort medium --mcp-config .mcp.json --strict-mcp-config",
     ...(state.repos.length ? [`--add-dir ${state.repos.map(shellQuote).join(" ")}`] : []),
     `--allowedTools ${shellQuote(allowed.join(","))} --permission-mode dontAsk`,
     "--settings .claude/bot-hooks.json",
@@ -77,6 +91,6 @@ export const agent = defineBot<State>({
       claudeCommand(session, state, session.sessions[0] ?? session.runId),
   },
   reopenTerminal: (session) =>
-    `claude --model sonnet --resume ${session.sessions[0] ?? session.runId}`,
+    `claude --model claude-opus-5-5 --resume ${session.sessions[0] ?? session.runId}`,
   mcpTools: TOOLS,
 });

@@ -3,9 +3,17 @@ import type { Request } from "../../../events/projection.ts";
 import type { Range } from "../../../events/schema.ts";
 import { chunkLabel, StatusDot } from "../shared/ChunkControls.tsx";
 import { Markdown } from "../shared/Markdown.tsx";
-import { fileKey, parsePatch, rangesPatch } from "../shared/patch-model.ts";
+import {
+  acceptOthers,
+  fileKey,
+  findFile,
+  parsePatch,
+  rangesPatch,
+  type PatchFile,
+} from "../shared/patch-model.ts";
 import { useTheme, type ResolvedTheme } from "../shared/theme.ts";
 import type { ChunkView } from "../store/chunks.ts";
+import { patchFiles } from "../store/selectors.ts";
 import { useCommands, useStore } from "../store/store.ts";
 import { DiffView } from "./DiffView.tsx";
 
@@ -18,6 +26,28 @@ function PatchFiles({ patch, theme }: { patch: string; theme: ResolvedTheme }) {
         <DiffView file={file} theme={theme} fit />
       </figure>
     ));
+}
+
+function ChunkFile({
+  ranges,
+  files,
+  stale,
+  theme,
+}: {
+  ranges: readonly Range[];
+  files: readonly PatchFile[];
+  stale: boolean;
+  theme: ResolvedTheme;
+}) {
+  const { part, file: path } = ranges[0]!;
+  const whole = stale ? undefined : findFile(files, part, path);
+  if (!whole) return <PatchFiles patch={rangesPatch(ranges)} theme={theme} />;
+  return (
+    <figure className="patch-file">
+      <figcaption className="file-path">{path}</figcaption>
+      <DiffView file={acceptOthers([whole], ranges)[0]!} theme={theme} hideUnchanged fit />
+    </figure>
+  );
 }
 
 function RequestBody({
@@ -68,6 +98,7 @@ export function ChunkPane({ view }: { view: ChunkView }) {
   const theme = useTheme().resolved;
   const { chunk } = view;
   const reviewId = useStore((state) => state.app.reviewId);
+  const { files } = useStore(patchFiles);
   const { AskAgent, CloseChunk } = useCommands();
   const latest = chunk.requests.at(-1);
   const earlier = chunk.requests.slice(0, -1).reverse();
@@ -91,9 +122,11 @@ export function ChunkPane({ view }: { view: ChunkView }) {
       <div className="chunk-columns">
         <div className="chunk-lines">
           {byFile(chunk.ranges).map((ranges) => (
-            <PatchFiles
+            <ChunkFile
               key={fileKey(ranges[0]!.part, ranges[0]!.file)}
-              patch={rangesPatch(ranges)}
+              ranges={ranges}
+              files={files}
+              stale={view.stale}
               theme={theme}
             />
           ))}

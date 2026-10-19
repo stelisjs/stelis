@@ -1,5 +1,5 @@
 import type { FakeBot } from "stelisjs/testing";
-import { ProposeRefactor, ReadChunk, RecordExplanation } from "../commands/commands.ts";
+import { ProposeRefactor, RecordExplanation } from "../commands/commands.ts";
 import type { AgentRequest } from "../bots/agent.ts";
 
 export const requests = (messages: readonly { content: string }[]): AgentRequest[] =>
@@ -7,7 +7,6 @@ export const requests = (messages: readonly { content: string }[]): AgentRequest
 
 export const agent: FakeBot = async (session) => {
   for (const { chunkId, requestId, prompt } of requests(session.messages)) {
-    await session.tool(ReadChunk, { chunkId });
     if (/refactor/i.test(prompt))
       await session.tool(ProposeRefactor, {
         chunkId,

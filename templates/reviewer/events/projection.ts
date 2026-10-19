@@ -56,6 +56,7 @@ export interface Request {
   status: RequestStatus;
   chatId: string;
   messageId: string;
+  askedAt: string;
   runId?: string;
   reason?: string;
   body?: string;

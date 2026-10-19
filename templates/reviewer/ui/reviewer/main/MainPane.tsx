@@ -1,6 +1,4 @@
-import type { Category } from "../../../events/schema.ts";
 import type { PatchFile } from "../shared/patch-model.ts";
-import { agentDiff } from "../sidebar/agent/AgentTab.tsx";
 import { reviewDiff } from "../sidebar/review/ReviewTab.tsx";
 import type { ChunkView } from "../store/chunks.ts";
 import { chunkViews, currentReview, patchFiles } from "../store/selectors.ts";
@@ -12,7 +10,7 @@ import { PullRequestPane } from "./PullRequestPane.tsx";
 
 export interface Diff {
   key: string;
-  category: Category;
+  category: "review" | "done";
   file?: PatchFile;
 }
 
@@ -22,9 +20,8 @@ export function openChunk(state: State): ChunkView | undefined {
 
 export function currentDiff(state: State): Diff | undefined {
   const { tab, selected, inDone } = state.sidebar;
-  if (!selected) return undefined;
-  const key = `${state.app.reviewId}:${tab}:${selected.treePath}:${inDone}`;
-  if (tab === "agent") return { key, category: tab, file: agentDiff(state) };
+  if (tab !== "review" || !selected) return undefined;
+  const key = `${state.app.reviewId}:${selected.treePath}:${inDone}`;
   return { key, category: inDone ? "done" : "review", file: reviewDiff(state) };
 }
 
@@ -33,7 +30,7 @@ function Body() {
   const { ready, error } = useStore(patchFiles);
   const open = useStore(openChunk);
   const diff = useStore(currentDiff);
-  const pullRequestOpen = useStore((state) => state.sidebar.pullRequest);
+  const { tab, pullRequest: pullRequestOpen } = useStore((state) => state.sidebar);
   if (!review) return <p className="empty">Open a review: pick a repository with the + button.</p>;
   if (!review.snapshot)
     return (
@@ -51,6 +48,7 @@ function Body() {
   if (open) return <ChunkPane view={open} />;
   if (pullRequestOpen && review.pullRequest)
     return <PullRequestPane pullRequest={review.pullRequest} />;
+  if (tab === "agent") return <p className="empty">Pick a question in the list.</p>;
   if (!diff) return <p className="empty">Select a file in the tree.</p>;
   return <DiffPane key={diff.key} diff={diff} />;
 }

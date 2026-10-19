@@ -68,6 +68,7 @@ export const AgentAsked = event(
     prompt: z.string().min(1),
     chatId: z.string().min(1),
     messageId: z.string().min(1),
+    askedAt: z.iso.datetime(),
   }),
 );
 export const ExplanationRecorded = event(
@@ -97,6 +98,7 @@ export const ViewRestored = uiEvent(
     prefs: Prefs.partial(),
     repo: z.string(),
     sidebarWidth: z.number().optional(),
+    doneHeight: z.number().optional(),
   }),
 );
 export const ReviewSelected = uiEvent(
@@ -123,6 +125,7 @@ export const FileSelected = uiEvent(
   z.object({ file: TreeFile, inDone: z.boolean() }),
 );
 export const SidebarResized = uiEvent("SidebarResized", z.object({ width: z.number() }));
+export const DoneResized = uiEvent("DoneResized", z.object({ height: z.number() }));
 export const PullRequestOpened = uiEvent("PullRequestOpened", z.object({}));
 export const ChunkOpened = uiEvent("ChunkOpened", z.object({ chunkId: z.uuid() }));
 export const ChunkClosed = uiEvent("ChunkClosed", z.object({}));

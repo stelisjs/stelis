@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Chunk, RequestStatus } from "../../../events/projection.ts";
 import type { Range } from "../../../events/schema.ts";
 import type { ChunkView } from "../store/chunks.ts";
@@ -22,7 +23,15 @@ export function chunkLabel(chunk: Chunk): string {
   return rangesLabel(chunk.ranges);
 }
 
-export function ChunkControls({ view }: { view: ChunkView }) {
+export function ChunkControls({
+  view,
+  open,
+  children,
+}: {
+  view: ChunkView;
+  open: boolean;
+  children?: ReactNode;
+}) {
   const { chunk } = view;
   const { OpenChunk } = useCommands();
   return (
@@ -30,10 +39,14 @@ export function ChunkControls({ view }: { view: ChunkView }) {
       <button
         className="chunk-open"
         onClick={() => OpenChunk({ chunkId: chunk.chunkId })}
+        aria-current={open}
         title="Open chunk"
       >
         <StatusDot status={view.status} />
-        <span className="chunk-name">{chunkLabel(chunk)}</span>
+        <span className="chunk-text">
+          <span className="chunk-name">{chunkLabel(chunk)}</span>
+          {children}
+        </span>
         {view.stale && <span className="badge stale">stale</span>}
       </button>
     </span>

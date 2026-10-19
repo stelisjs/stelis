@@ -41,10 +41,6 @@ export const AskAgent = command(
   "AskAgent",
   z.object({ reviewId: z.uuid(), chunkId: z.uuid(), prompt: Prompt }),
 );
-export const ReadChunk = command(
-  "ReadChunk",
-  z.object({ chunkId: z.uuid().describe("The chunkId from the request.") }),
-);
 export const RecordExplanation = command(
   "RecordExplanation",
   z.object({
@@ -90,6 +86,7 @@ export const SelectFile = uiCommand(
   z.object({ file: TreeFile, inDone: z.boolean() }),
 );
 export const ResizeSidebar = uiCommand("ResizeSidebar", z.object({ width: z.number() }));
+export const ResizeDone = uiCommand("ResizeDone", z.object({ height: z.number() }));
 export const OpenPullRequest = uiCommand("OpenPullRequest", z.object({}));
 export const OpenChunk = uiCommand("OpenChunk", z.object({ chunkId: z.uuid() }));
 export const CloseChunk = uiCommand("CloseChunk", z.object({}));

@@ -1,5 +1,5 @@
 import { defineHandler, type HandlerContext } from "stelisjs";
-import { ProposeRefactor, ReadChunk, RecordExplanation } from "../commands/commands.ts";
+import { ProposeRefactor, RecordExplanation } from "../commands/commands.ts";
 import { ExplanationRecorded, RefactorProposed } from "../events/events.ts";
 import { findChunk, reviewProjection } from "../events/projection.ts";
 
@@ -15,20 +15,6 @@ async function askedRequest(fold: HandlerContext["fold"], chunkId: string, reque
     throw new Error(`Chunk ${chunkId} has no request ${requestId}.`);
   return { reviewId: review.reviewId, chunkId, requestId };
 }
-
-export const readChunk = defineHandler({
-  trigger: ReadChunk,
-  handler: async ({ payload }, { fold }) => {
-    const { review, chunk } = await located(fold, payload.chunkId);
-    return {
-      repo: review.repo,
-      mode: review.mode,
-      refs: review.refs,
-      prompt: chunk.requests.at(-1)?.prompt,
-      ranges: chunk.ranges,
-    };
-  },
-});
 
 export const recordExplanation = defineHandler({
   trigger: RecordExplanation,
