@@ -1,5 +1,9 @@
-import { StelisProvider, useStelis, useProjection } from "../../../src/react/index.js";
-import type { Envelope } from "../../../src/core/events/event.js";
+import { useEffect, useState } from "react";
+import { z } from "zod";
+import { command } from "../../../src/core/events/command.js";
+import { event, type Envelope } from "../../../src/core/events/event.js";
+import { eventUnion } from "../../../src/core/events/event-union.js";
+import { createStore, StelisProvider, useStelisClient } from "../../../src/react/index.js";
 
 export interface Item {
   id: string;
@@ -9,30 +13,48 @@ export interface Item {
 export const ITEM_ADDED = "ItemAdded";
 export const ADD_ITEM = "AddItem";
 
-export function foldItems(items: Item[], event: Envelope): Item[] {
-  if (event.type !== ITEM_ADDED) return items;
-  const { name } = event.payload as { name: string };
-  return [...items, { id: event.id, name }];
+const ItemAdded = event(ITEM_ADDED, z.object({ name: z.string() }));
+const AddItem = command(ADD_ITEM, z.object({ name: z.string() }));
+const ItemEvent = eventUnion(ItemAdded);
+
+export function foldItems(
+  items: Item[],
+  added: z.infer<typeof ItemEvent>,
+  envelope?: Envelope,
+): Item[] {
+  return [...items, { id: envelope?.id ?? added.payload.name, name: added.payload.name }];
+}
+
+const { StoreProvider, useStore, useCommands } = createStore({
+  commands: { AddItem },
+  handlers: [],
+  events: ItemEvent,
+  initial: [] as Item[],
+  reduce: foldItems,
+});
+
+function useCatchingUp(): boolean {
+  const client = useStelisClient();
+  const [catchingUp, setCatchingUp] = useState(true);
+  useEffect(() => client.subscribe((snapshot) => setCatchingUp(snapshot.catchingUp)), [client]);
+  return catchingUp;
 }
 
 export function ItemList() {
-  const { state, catchingUp } = useProjection(foldItems, [] as Item[]);
-  const { send } = useStelis();
+  const items = useStore();
+  const { AddItem } = useCommands();
+  const catchingUp = useCatchingUp();
 
   if (catchingUp) return <p data-testid="status">Loading…</p>;
 
   return (
     <>
       <ul data-testid="items">
-        {state.map((item) => (
+        {items.map((item) => (
           <li key={item.id}>{item.name}</li>
         ))}
       </ul>
-      <button
-        onClick={() => void send({ kind: "command", type: ADD_ITEM, payload: { name: "from ui" } })}
-      >
-        Add
-      </button>
+      <button onClick={() => AddItem({ name: "from ui" })}>Add</button>
     </>
   );
 }
@@ -40,7 +62,9 @@ export function ItemList() {
 export function App({ url }: { url?: string }) {
   return (
     <StelisProvider url={url} app="items">
-      <ItemList />
+      <StoreProvider>
+        <ItemList />
+      </StoreProvider>
     </StelisProvider>
   );
 }

@@ -7,7 +7,6 @@ import {
   type ReactNode,
 } from "react";
 import { StelisClient } from "./client.js";
-import type { EventKind } from "../core/events/event.js";
 
 export const DEFAULT_STELIS_URL = "http://localhost:1234";
 
@@ -16,26 +15,25 @@ const StelisContext = createContext<StelisClient | undefined>(undefined);
 export interface StelisProviderProps {
   url?: string;
   app?: string;
-  kinds?: EventKind[];
   children?: ReactNode;
 }
 
 /**
  * Carries the server connection every hook uses. One `EventSource` per
- * provider, shared by every projection mounted under it.
+ * provider, shared by every store mounted under it.
  */
 export function StelisProvider(props: StelisProviderProps) {
-  const { url = defaultUrl(), app, kinds } = props;
-  const key = JSON.stringify([url, app, kinds]);
-  const [connection, setConnection] = useState(() => ({ key, client: connect(url, app, kinds) }));
-  if (connection.key !== key) setConnection({ key, client: connect(url, app, kinds) });
+  const { url = defaultUrl(), app } = props;
+  const key = JSON.stringify([url, app]);
+  const [connection, setConnection] = useState(() => ({ key, client: connect(url, app) }));
+  if (connection.key !== key) setConnection({ key, client: connect(url, app) });
   const { client } = connection;
   useEffect(() => () => client.close(), [client]);
   return createElement(StelisContext.Provider, { value: client }, props.children);
 }
 
-function connect(url: string, app: string | undefined, kinds: EventKind[] | undefined) {
-  return new StelisClient({ url, app, kinds: kinds && [...kinds] });
+function connect(url: string, app: string | undefined) {
+  return new StelisClient({ url, app });
 }
 
 export function useStelisClient(): StelisClient {
