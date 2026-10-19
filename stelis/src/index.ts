@@ -36,16 +36,9 @@ export type {
   AppendToStream,
   AppendResult,
 } from "./core/events/ports.js";
-export { emit, emitAll, readEvents, readLastEvent, send } from "./client/stelis-api.js";
+export { readLastEvent } from "./client/stelis-api.js";
 export { resolveStelisUrl } from "./cli/stelis-url.js";
-export type {
-  EmitOptions,
-  SendOptions,
-  ReadEventsOptions,
-  ReadLastEventOptions,
-  EventSelector,
-  RunLineage,
-} from "./client/stelis-api.js";
+export type { ReadLastEventOptions, EventSelector } from "./client/stelis-api.js";
 export { StelisError } from "./client/http.js";
 export { ConfigError, DEFAULT_PORT } from "./core/config/config.js";
 export { loadConfig } from "./adapters/fs/load-config.js";

@@ -195,15 +195,11 @@ export class PluginNotConfigured extends Error {
 }
 
 export type AppendRefusal =
-  | "reserved_event_type"
   | "reserved_command_type"
-  | "unknown_event_type"
   | "unknown_command_type"
   | "secret_ref_refused"
   | "invalid_payload"
-  | "reserved_origin"
-  | "mixed_origins"
-  | "mixed_runs";
+  | "reserved_origin";
 
 export class AppendRefused extends Error {
   readonly code: AppendRefusal;

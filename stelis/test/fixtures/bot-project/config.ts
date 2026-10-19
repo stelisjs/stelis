@@ -29,6 +29,13 @@ const directRunner = defineBot({
 });
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
 const LanguageChanged = event("LanguageChanged", z.object({ language: z.string() }));
+const ChangeLanguage = command("ChangeLanguage", z.object({ language: z.string() }));
+const changeLanguage = defineHandler({
+  trigger: ChangeLanguage,
+  async handler({ payload }, { emit }) {
+    await emit(LanguageChanged.create(payload));
+  },
+});
 
 const localized = defineBot({
   id: "localized",
@@ -142,8 +149,8 @@ export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Rebased, LanguageChanged },
-  commands: { Rebase, SaveBranch },
-  handlers: [saveBranch],
+  commands: { Rebase, SaveBranch, ChangeLanguage },
+  handlers: [saveBranch, changeLanguage],
   workflows: [rebaseFlow],
   bots: [
     attachmentReader,

@@ -64,15 +64,6 @@ async function startWorkflows(): Promise<StartedCli> {
   return server;
 }
 
-async function emit(type: string, payload: Record<string, unknown>): Promise<void> {
-  const response = await fetch(`http://localhost:${server!.port}/api/events`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ type, payload }),
-  });
-  expect(response.ok).toBe(true);
-}
-
 async function workflows(): Promise<WorkflowInstance[]> {
   const response = await fetch(`http://localhost:${server!.port}/api/workflows`);
   return ((await response.json()) as { workflows: WorkflowInstance[] }).workflows;
@@ -105,7 +96,7 @@ async function loggedEvents(query = ""): Promise<Envelope[]> {
 
 test("a trigger runs the workflow's steps to done, result flowing between them", async () => {
   await startWorkflows();
-  await emit("IssueAssigned", { url: "https://issues/7" });
+  await send("AssignIssue", { url: "https://issues/7" });
 
   await expect
     .poll(async () => (await workflows()).find((w) => w.name === "issueFlow")?.status, {

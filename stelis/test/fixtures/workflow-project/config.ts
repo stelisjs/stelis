@@ -1,7 +1,14 @@
 import { z } from "zod";
-import { command, defineWorkflow, event, type StelisConfig } from "stelisjs";
+import { command, defineHandler, defineWorkflow, event, type StelisConfig } from "stelisjs";
 
 const IssueAssigned = event("IssueAssigned", z.object({ url: z.string() }));
+const AssignIssue = command("AssignIssue", z.object({ url: z.string() }));
+const assignIssue = defineHandler({
+  trigger: AssignIssue,
+  handler: async ({ payload }, { emit }) => {
+    await emit(IssueAssigned.create(payload));
+  },
+});
 const SlowRequested = command("SlowRequested", z.object({}));
 const PlanShipped = event("PlanShipped", z.object({ plan: z.string() }));
 
@@ -35,6 +42,7 @@ export default {
   port: Number(process.env.STELIS_PORT ?? 0),
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { IssueAssigned, PlanShipped },
-  commands: { SlowRequested },
+  commands: { SlowRequested, AssignIssue },
+  handlers: [assignIssue],
   workflows: [issueFlow, slowFlow],
 } satisfies StelisConfig;

@@ -207,7 +207,7 @@ describe("loadConfig", () => {
   test("loads commands as a registry of their own", async () => {
     const loaded = await loadConfig(fixture("workflow-project"));
 
-    expect([...loaded.commands.keys()]).toEqual(["SlowRequested"]);
+    expect([...loaded.commands.keys()]).toEqual(["SlowRequested", "AssignIssue"]);
     expect(loaded.events.has("SlowRequested")).toBe(false);
   });
 

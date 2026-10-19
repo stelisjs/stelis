@@ -4,19 +4,20 @@ Stelis is built as ports and adapters. The domain and its use cases live in `cor
 
 ## One request, end to end
 
-`stelis emit OrderPlaced '{"id": 1}'` travels like this:
+A page calling its store's `AddTodo({ text: "Buy milk" })` travels like this:
 
 ```
-cli/events.ts                       parses the arguments
-  → cli/shared.ts                   request(): POST /api/events
-  → adapters/http/routes/events.ts  parses the body into an external entry
-  → core/events/external-append.ts  emitExternal: checks the type, payload, origin and secrets
-  → core/events/event-log.ts        EventLog.append
-  → core/events/ports.ts            EventLogStore.append (the port)
-  → adapters/postgres/event-store.ts  INSERT … (the adapter)
+react/store.ts                       finds no UI handler for the command
+  → react/client.ts                  send(): POST /api/commands?await=1
+  → adapters/http/routes/commands.ts parses the body into an external entry
+  → core/events/external-append.ts   externalCommand: checks the type, payload, origin and secrets
+  → core/events/send-command.ts      sendAndAwait: appends, then waits for the handler
+  → core/events/event-log.ts         EventLog.append
+  → core/events/ports.ts             EventLogStore.append (the port)
+  → adapters/postgres/event-store.ts INSERT … (the adapter)
 ```
 
-A refusal travels back the same way. `emitExternal` throws `AppendRefused("unknown_event_type")`, a plain domain error. `adapters/http/errors.ts` maps it to a 400, and the CLI prints the code and message. The MCP adapter calls the same use case and reports the same refusal as a tool error.
+A refusal travels back the same way. `externalCommand` throws `AppendRefused("unknown_command_type")`, a plain domain error. `adapters/http/errors.ts` maps it to a 400, and the store turns the message into its failed event. A bot's tool call over MCP reaches the same `sendAndAwait` through `sendTool`.
 
 ## Layout
 
@@ -93,7 +94,7 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `fold.ts`            | `createLogFold(log)`: folds projections over the log                                                                                                            |
 | `secret.ts`          | `secret()` schema marker; locates secret fields in a payload                                                                                                    |
 | `secret-ref.ts`      | Secret references in stored payloads, and the checks that refuse them from outside                                                                              |
-| `external-append.ts` | **Use case.** `emitExternal`, `emitExternalBatch`, `sendExternal`: appends that arrive from outside the process. Throws `AppendRefused(code)`                   |
+| `external-append.ts` | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                                    |
 | `send-command.ts`    | **Use case.** `sendAndAwait` sends a command and waits for the workflow it starts. `sendTool` does the same for a bot's tool call. Every wait is capped at 25 s |
 | `event-query.ts`     | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                                  |
 
@@ -219,11 +220,11 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 
 ### `adapters/mcp/`: drives the use cases over MCP
 
-| File          | What it holds                                                                              |
-| ------------- | ------------------------------------------------------------------------------------------ |
-| `endpoint.ts` | The streamable-HTTP MCP endpoint, exposed as a `Mount` for the HTTP app                    |
-| `tools.ts`    | Tool handlers: emit, send, read events, complete runs, chat. Each calls a `core/` use case |
-| `schemas.ts`  | Tool input schemas                                                                         |
+| File          | What it holds                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `endpoint.ts` | The streamable-HTTP MCP endpoint, exposed as a `Mount` for the HTTP app                      |
+| `tools.ts`    | Tool handlers: project tools, run lookup and completion, chat. Each calls a `core/` use case |
+| `schemas.ts`  | Tool input schemas                                                                           |
 
 The MCP endpoint never imports the HTTP adapter. It only fits the `Mount` shape, and `main/` hands it to `createStelisServer`.
 
@@ -241,7 +242,7 @@ This is the only directory that names concrete adapters next to each other, so s
 | Directory  | What it holds                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cli/`     | The `stelis` binary. `start.ts` calls `main/start` and turns its errors into readable `CliError`s. The commands that talk to a running server use `request()` in `shared.ts`, aimed at `--url`, then `STELIS_URL`, then the project config's port (`stelis-url.ts`) |
-| `client/`  | The Node SDK (`emit`, `send`, `readEvents`, …) over HTTP. Without a `url` it uses `STELIS_URL`, then the default port                                                                                                                                               |
+| `client/`  | `readLastEvent` over HTTP, for code outside the server such as a bot's `state`. Without a `url` it uses `STELIS_URL`, then the default port                                                                                                                         |
 | `react/`   | `StelisProvider`, `Chat`, `SessionTerminal` and the browser client, all over HTTP and SSE                                                                                                                                                                           |
 | `testing/` | Fakes for tests, published as `stelisjs/testing`                                                                                                                                                                                                                    |
 

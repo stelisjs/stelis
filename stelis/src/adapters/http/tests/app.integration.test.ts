@@ -1,7 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { Pool } from "pg";
 import { z } from "zod";
-import { buildEventRegistry, event, type Envelope } from "../../../core/events/event.js";
+import {
+  buildEventRegistry,
+  event,
+  type Envelope,
+  type PendingEvent,
+} from "../../../core/events/event.js";
 import {
   buildCommandRegistry,
   command,
@@ -18,7 +23,7 @@ import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../../../core/syst
 import { RunBoard } from "../../../core/runs/run-board.js";
 import { RunService } from "../../../core/runs/run-service.js";
 import { SSE_CAUGHT_UP } from "../../../shared/sse.js";
-import { emitAll, readLastEvent } from "../../../client/stelis-api.js";
+import { readLastEvent } from "../../../client/stelis-api.js";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis";
@@ -119,13 +124,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-function post(body: unknown): Promise<Response> {
-  return fetch(`${base}/api/events`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
+const appended = (pending: PendingEvent) => log.append(pending, { origin: "test" });
 
 async function history(): Promise<Envelope[]> {
   const events: Envelope[] = [];
@@ -207,7 +206,7 @@ describe("GET /api/health", () => {
 describe("cross-origin access", () => {
   test("answers a UI's preflight and names its origin on the response", async () => {
     const origin = "http://localhost:1236";
-    const preflight = await fetch(`${base}/api/events`, {
+    const preflight = await fetch(`${base}/api/commands`, {
       method: "OPTIONS",
       headers: {
         origin,
@@ -228,7 +227,7 @@ describe("cross-origin access", () => {
 
   test("tells a browser nothing about an origin that is not loopback", async () => {
     const origin = "https://evil.example";
-    const preflight = await fetch(`${base}/api/events`, {
+    const preflight = await fetch(`${base}/api/commands`, {
       method: "OPTIONS",
       headers: { origin, "access-control-request-method": "POST" },
     });
@@ -249,246 +248,6 @@ describe("cross-origin access", () => {
 
     expect(res.status).toBe(403);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("foreign_origin");
-  });
-});
-
-describe("POST /api/events", () => {
-  test("appends a registered event with the default origin", async () => {
-    const res = await post({ type: "Counted", payload: { n: 1 } });
-    expect(res.status).toBe(200);
-
-    const envelope = (await res.json()) as Envelope;
-    expect(envelope.position).toBe(1);
-
-    const stored = await history();
-    expect(stored).toHaveLength(1);
-    expect(stored[0]!.id).toBe(envelope.id);
-    expect(stored[0]!.payload).toEqual({ n: 1 });
-    expect(stored[0]!.origin).toBe("http");
-  });
-
-  test("records the origin the body names", async () => {
-    await post({ type: "Counted", payload: { n: 1 }, origin: "ui:issues" });
-    const stored = await history();
-    expect(stored[0]!.origin).toBe("ui:issues");
-  });
-
-  test("rejects an origin that claims to be a workflow", async () => {
-    const res = await post({ type: "Counted", payload: { n: 1 }, origin: "workflow:summarizer" });
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe("reserved_origin");
-    expect(await history()).toHaveLength(0);
-  });
-
-  test("threads the run the body names through to the envelope", async () => {
-    await post({
-      type: "Counted",
-      payload: { n: 1 },
-      origin: "script:sync.ts",
-      runId: "t-1",
-      correlationId: "c-1",
-    });
-
-    const [stored] = await history();
-    expect(stored).toMatchObject({ runId: "t-1", correlationId: "c-1" });
-  });
-
-  test("a workflow id on the body reaches no envelope", async () => {
-    await post({ type: "Counted", payload: { n: 1 }, workflowId: "w-1" });
-
-    const [stored] = await history();
-    expect(stored!.workflowId).toBeUndefined();
-  });
-
-  test("a body naming no run opens a story of its own", async () => {
-    const res = await post({ type: "Counted", payload: { n: 1 } });
-    const envelope = (await res.json()) as Envelope;
-
-    expect(envelope.runId).toBeUndefined();
-    expect(envelope.workflowId).toBeUndefined();
-    expect(envelope.correlationId).toBe(envelope.id);
-  });
-
-  test("rejects an unregistered type", async () => {
-    const res = await post({ type: "Nope", payload: {} });
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe("unknown_event_type");
-    expect(await history()).toHaveLength(0);
-  });
-
-  test("rejects an invalid payload with the zod issues", async () => {
-    const res = await post({ type: "Counted", payload: { n: "one" } });
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as {
-      error: { code: string; details: { path: string[] }[] };
-    };
-    expect(body.error.code).toBe("invalid_payload");
-    expect(body.error.details[0]!.path).toEqual(["n"]);
-    expect(await history()).toHaveLength(0);
-  });
-
-  test("rejects a system event even though it is registered", async () => {
-    expect(registry.has("stelis.RunSucceeded")).toBe(true);
-
-    const res = await post({
-      type: "stelis.RunSucceeded",
-      payload: { runId: "t1", data: {} },
-    });
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe("reserved_event_type");
-    expect(await history()).toHaveLength(0);
-  });
-
-  test("rejects an oversized body", async () => {
-    const res = await post({ type: "Counted", payload: { n: 1, pad: "x".repeat(2_000_000) } });
-    expect(res.status).toBe(413);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe("body_too_large");
-  });
-
-  test("rejects a malformed body", async () => {
-    const res = await fetch(`${base}/api/events`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{ not json",
-    });
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe("invalid_json");
-  });
-
-  describe("a batch", () => {
-    test("appends as one fact: adjacent positions, one story, in the order sent", async () => {
-      const res = await post([
-        { type: "Started", payload: {} },
-        { type: "Counted", payload: { n: 1 } },
-      ]);
-      expect(res.status).toBe(200);
-
-      const envelopes = (await res.json()) as Envelope[];
-      expect(envelopes.map((e) => e.type)).toEqual(["Started", "Counted"]);
-      expect(envelopes.map((e) => e.position)).toEqual([1, 2]);
-      expect(envelopes[1]!.causationId).toBe(envelopes[0]!.id);
-      expect(envelopes[1]!.correlationId).toBe(envelopes[0]!.correlationId);
-
-      const stored = await history();
-      expect(stored.map((e) => e.id)).toEqual(envelopes.map((e) => e.id));
-      expect(stored.map((e) => e.origin)).toEqual(["http", "http"]);
-    });
-
-    test("records the origin its events name", async () => {
-      await post([
-        { type: "Started", payload: {}, origin: "script:sync.ts" },
-        { type: "Counted", payload: { n: 1 }, origin: "script:sync.ts" },
-      ]);
-
-      const stored = await history();
-      expect(stored.map((e) => e.origin)).toEqual(["script:sync.ts", "script:sync.ts"]);
-    });
-
-    test("refuses two origins in one append", async () => {
-      const res = await post([
-        { type: "Started", payload: {}, origin: "script:sync.ts" },
-        { type: "Counted", payload: { n: 1 }, origin: "ui:issues" },
-      ]);
-      expect(res.status).toBe(400);
-      const body = (await res.json()) as { error: { code: string } };
-      expect(body.error.code).toBe("mixed_origins");
-      expect(await history()).toHaveLength(0);
-    });
-
-    test("one run covers the whole append, causation chain and all", async () => {
-      await post([
-        { type: "Started", payload: {}, runId: "t-1", correlationId: "c-1" },
-        { type: "Counted", payload: { n: 1 }, runId: "t-1", correlationId: "c-1" },
-      ]);
-
-      const stored = await history();
-      expect(stored.map((e) => e.runId)).toEqual(["t-1", "t-1"]);
-      expect(stored.map((e) => e.correlationId)).toEqual(["c-1", "c-1"]);
-      expect(stored[1]!.causationId).toBe(stored[0]!.id);
-    });
-
-    test("refuses two runs in one append", async () => {
-      const res = await post([
-        { type: "Started", payload: {}, runId: "t-1" },
-        { type: "Counted", payload: { n: 1 }, runId: "t-2" },
-      ]);
-      expect(res.status).toBe(400);
-      const body = (await res.json()) as { error: { code: string; message: string } };
-      expect(body.error.code).toBe("mixed_runs");
-      expect(body.error.message).toContain('run "t-1"');
-      expect(body.error.message).toContain('run "t-2"');
-      expect(await history()).toHaveLength(0);
-    });
-
-    test("a refused second event leaves the first out of the log", async () => {
-      const res = await post([
-        { type: "Started", payload: {} },
-        { type: "Counted", payload: { n: "one" } },
-      ]);
-      expect(res.status).toBe(400);
-      const body = (await res.json()) as { error: { code: string; message: string } };
-      expect(body.error.code).toBe("invalid_payload");
-      expect(body.error.message).toContain("index 1");
-      expect(await history()).toHaveLength(0);
-    });
-
-    test("a system event anywhere in it refuses the whole batch", async () => {
-      const res = await post([
-        { type: "Counted", payload: { n: 1 } },
-        { type: "stelis.RunSucceeded", payload: { runId: "t1", data: {} } },
-      ]);
-      expect(res.status).toBe(400);
-      const body = (await res.json()) as { error: { code: string } };
-      expect(body.error.code).toBe("reserved_event_type");
-      expect(await history()).toHaveLength(0);
-    });
-
-    test("rejects an element that is not an event", async () => {
-      const res = await post([{ type: "Counted" }, "Counted"]);
-      expect(res.status).toBe(400);
-      const body = (await res.json()) as { error: { code: string } };
-      expect(body.error.code).toBe("invalid_body");
-      expect(await history()).toHaveLength(0);
-    });
-
-    test("an empty batch appends nothing", async () => {
-      const res = await post([]);
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual([]);
-      expect(await history()).toHaveLength(0);
-    });
-
-    test("is what the client's own emitAll sends", async () => {
-      const [started, counted] = await emitAll([Started.create({}), Counted.create({ n: 7 })], {
-        url: base,
-        origin: "script:sync.ts",
-      });
-
-      expect([started.type, counted.type]).toEqual(["Started", "Counted"]);
-      expect([started.position, counted.position]).toEqual([1, 2]);
-      expect(counted.payload.n).toBe(7);
-      expect(started.timestamp).toBeInstanceOf(Date);
-      expect((await history()).map((e) => e.origin)).toEqual(["script:sync.ts", "script:sync.ts"]);
-    });
-
-    test("reaches the live stream in the order it was appended", async () => {
-      const stream = await openStream();
-      const iter = frames(stream);
-
-      await post([
-        { type: "Started", payload: {} },
-        { type: "Counted", payload: { n: 1 } },
-      ]);
-
-      const seen = await take(iter, 2);
-      expect(seen.map((frame) => frame.event.type)).toEqual(["Started", "Counted"]);
-      expect(seen.map((frame) => frame.id)).toEqual([1, 2]);
-    });
   });
 });
 
@@ -522,6 +281,43 @@ describe("POST /api/commands", () => {
     const both: Envelope[] = [];
     for await (const e of log.read({ kinds: ["event", "command"] })) both.push(e);
     expect(both.map((e) => e.type)).toEqual(["Summarize", "Counted", "stelis.WorkflowSucceeded"]);
+  });
+
+  test("records the origin and the run the body names", async () => {
+    const res = await sendCommand({
+      type: "Stall",
+      payload: {},
+      origin: "script:sync.ts",
+      runId: "t-1",
+      correlationId: "c-1",
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      origin: "script:sync.ts",
+      runId: "t-1",
+      correlationId: "c-1",
+    });
+  });
+
+  test("rejects an oversized body", async () => {
+    const res = await sendCommand({
+      type: "Summarize",
+      payload: { n: 1, pad: "x".repeat(2_000_000) },
+    });
+    expect(res.status).toBe(413);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("body_too_large");
+  });
+
+  test("rejects a malformed body", async () => {
+    const res = await fetch(`${base}/api/commands`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{ not json",
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("invalid_json");
   });
 
   test("refuses an unknown command, a reserved name, a bad payload and an array", async () => {
@@ -593,14 +389,10 @@ describe("POST /api/commands", () => {
     });
   });
 
-  test("an event is not a command, nor a command an event", async () => {
+  test("an event type is not a command", async () => {
     const asCommand = await sendCommand({ type: "Counted", payload: { n: 1 } });
     expect(((await asCommand.json()) as { error: { code: string } }).error.code).toBe(
       "unknown_command_type",
-    );
-    const asEvent = await post({ type: "Summarize", payload: { n: 1 } });
-    expect(((await asEvent.json()) as { error: { code: string } }).error.code).toBe(
-      "unknown_event_type",
     );
   });
 });
@@ -990,12 +782,11 @@ describe("GET /api/events/stream", () => {
     expect(replayed.map((f) => f.id)).toEqual([1, 2]);
     expect(replayed.map((f) => f.event.payload)).toEqual([{ n: 0 }, { n: 1 }]);
 
-    await post({ type: "Counted", payload: { n: 2 } });
+    await appended(Counted.create({ n: 2 }));
 
     const live = await take(iter, 1);
     expect(live[0]!.id).toBe(3);
     expect(live[0]!.event.payload).toEqual({ n: 2 });
-    expect(live[0]!.event.origin).toBe("http");
   });
 
   test("resumes after the position in Last-Event-ID", async () => {
@@ -1069,7 +860,7 @@ describe("SSE lifecycle", () => {
 
   test("close() ends an open stream instead of waiting for it", async () => {
     const iter = frames(await openStream());
-    await post({ type: "Counted", payload: { n: 0 } });
+    await appended(Counted.create({ n: 0 }));
     await take(iter, 1);
 
     await server.close();
@@ -1078,32 +869,14 @@ describe("SSE lifecycle", () => {
 });
 
 describe("GET /api/workflows", () => {
-  test("reflects an instance spawned by an emitted trigger", async () => {
-    await post({ type: "Started", payload: {} });
+  test("reflects an instance spawned by an appended trigger", async () => {
+    await appended(Started.create({}));
 
     const [instance] = await workflows((list) => list.length > 0);
     expect(instance.name).toBe("watched");
     expect(instance.status).toBe("running");
     expect(instance.startedAtPosition).toBe(1);
     expect(instance.orphanedOutcomes).toEqual([]);
-  });
-
-  test("an emit cannot drive a live instance, whatever workflow id it names", async () => {
-    await post({ type: "Started", payload: {} });
-    const [instance] = await workflows((list) => list.length > 0);
-
-    await post({
-      type: "Counted",
-      payload: { n: 1 },
-      origin: "script:work.ts",
-      workflowId: instance.workflowId,
-    });
-
-    await post({ type: "Started", payload: {} });
-    const list = await workflows((seen) => seen.length > 1);
-
-    const after = list.find((one) => one.workflowId === instance.workflowId)!;
-    expect(after.status).toBe("running");
   });
 });
 
@@ -1119,27 +892,4 @@ describe("unknown route", () => {
 test("the removed cron endpoints return 404", async () => {
   expect((await fetch(`${base}/api/crons`)).status).toBe(404);
   expect((await fetch(`${base}/api/crons/tick/run`, { method: "POST" })).status).toBe(404);
-});
-
-describe("an event from a browser", () => {
-  const emitFrom = (headers: Record<string, string>) =>
-    fetch(`${base}/api/events`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...headers },
-      body: JSON.stringify({ type: "Counted", payload: { n: 1 } }),
-    });
-
-  test("is refused, pointing at send and commands, while a script's is taken", async () => {
-    const browser = await emitFrom({ origin: "http://localhost:1236" });
-    expect(browser.status).toBe(403);
-    const { error } = (await browser.json()) as { error: { code: string; message: string } };
-    expect(error.code).toBe("emit_from_browser");
-    expect(error.message).toMatch(/send\(\)/);
-    expect(error.message).toMatch(/\/api\/commands/);
-    expect(await history()).toHaveLength(0);
-
-    const script = await emitFrom({});
-    expect(script.status).toBe(200);
-    expect(await history()).toHaveLength(1);
-  });
 });

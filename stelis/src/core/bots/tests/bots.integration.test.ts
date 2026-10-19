@@ -310,10 +310,10 @@ test("command builders can read saved settings on the host's actual port before 
   const first = await nextBotMessage(chatId, await send(chatId, "first turn"));
   expect(first.content).toBe("en");
   await expect.poll(async () => (await chat(chatId)).status).toBe("idle");
-  await api("/api/events", {
+  await api("/api/commands?await=1", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ type: "LanguageChanged", payload: { language: "hr" } }),
+    body: JSON.stringify({ type: "ChangeLanguage", payload: { language: "hr" } }),
   });
   const second = await nextBotMessage(chatId, await send(chatId, "next turn"));
   expect(second.content).toBe("hr");

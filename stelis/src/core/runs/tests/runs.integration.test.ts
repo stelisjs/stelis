@@ -133,7 +133,7 @@ async function polling(
 }
 
 async function liveWorkflowId(): Promise<string> {
-  await post("/api/events", { type: "Started", payload: {} });
+  await log.append(Started.create({}), { origin: "test" });
   for (let attempt = 0; attempt < 100; attempt++) {
     const res = await fetch(`${base}/api/workflows`);
     const { workflows } = (await res.json()) as { workflows: WorkflowInstance[] };
