@@ -16,6 +16,7 @@ import {
   DiffLoadFailed,
   ExplanationRecorded,
   LinesReturned,
+  PullRequestRead,
   RefactorProposed,
   ReviewOpened,
 } from "./events.ts";
@@ -24,6 +25,7 @@ import {
   type Category,
   type Mode,
   type PartSnapshot,
+  type PullRequest,
   type Range,
   type Refs,
   withoutLines,
@@ -32,6 +34,7 @@ import {
 export const ReviewEvent = eventUnion(
   ReviewOpened,
   DiffLoaded,
+  PullRequestRead,
   DiffLoadFailed,
   ChunkCreated,
   ChunkMoved,
@@ -77,6 +80,7 @@ export interface Review {
   mode: Mode;
   refs: Refs;
   openedAt: string;
+  pullRequest?: PullRequest;
   snapshot?: Snapshot;
   loadError?: string;
   chunks: Record<string, Chunk>;
@@ -114,6 +118,10 @@ export function reviews(state: State, event: ReviewEvent): State {
         snapshot,
         loadError: undefined,
       }));
+    }
+    case "PullRequestRead": {
+      const { reviewId, pullRequest } = event.payload;
+      return withReview(state, reviewId, (review) => ({ ...review, pullRequest }));
     }
     case "DiffLoadFailed": {
       const { reviewId, reason } = event.payload;

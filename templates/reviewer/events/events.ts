@@ -6,6 +6,7 @@ import {
   PartPatch,
   PartSnapshot,
   Prefs,
+  PullRequest,
   Range,
   Refs,
   RepoRefs,
@@ -31,6 +32,10 @@ export const DiffLoaded = event(
     loadedAt: z.iso.datetime(),
     parts: z.array(PartSnapshot).min(1),
   }),
+);
+export const PullRequestRead = event(
+  "PullRequestRead",
+  z.object({ reviewId: z.uuid(), pullRequest: PullRequest }),
 );
 export const DiffLoadFailed = event(
   "DiffLoadFailed",
@@ -118,6 +123,7 @@ export const FileSelected = uiEvent(
   z.object({ file: TreeFile, inDone: z.boolean() }),
 );
 export const SidebarResized = uiEvent("SidebarResized", z.object({ width: z.number() }));
+export const PullRequestOpened = uiEvent("PullRequestOpened", z.object({}));
 export const ChunkOpened = uiEvent("ChunkOpened", z.object({ chunkId: z.uuid() }));
 export const ChunkClosed = uiEvent("ChunkClosed", z.object({}));
 export const QuestionOpened = uiEvent(

@@ -25,6 +25,7 @@ import {
   PatchesRead,
   PatchesRequested,
   PrefsChanged,
+  PullRequestOpened,
   QuestionClosed,
   QuestionOpened,
   RangesAdded,
@@ -66,6 +67,7 @@ export const StoreEvent = eventUnion(
   TabChosen,
   FileSelected,
   SidebarResized,
+  PullRequestOpened,
   ChunkOpened,
   ChunkClosed,
   QuestionOpened,
@@ -117,7 +119,13 @@ export interface State {
   patches: Patches;
   app: { reviewId?: string; notice?: string };
   topbar: { loads: Record<string, Load>; prefs: Prefs; newReview: NewReview };
-  sidebar: { tab: Tab; selected?: TreeFile; inDone: boolean; width: number };
+  sidebar: {
+    tab: Tab;
+    selected?: TreeFile;
+    inDone: boolean;
+    pullRequest: boolean;
+    width: number;
+  };
   main: {
     openChunkId?: string;
     selection: { snapshotId?: string; ranges: Range[] };
@@ -135,9 +143,14 @@ export const initial: State = {
   topbar: {
     loads: {},
     prefs: { diffStyle: "split", unmodified: "show", theme: "system" },
-    newReview: { repo: "", mode: "working", refs: { branches: [], commits: [] }, busy: false },
+    newReview: {
+      repo: "",
+      mode: "working",
+      refs: { branches: [], commits: [], pulls: [] },
+      busy: false,
+    },
   },
-  sidebar: { tab: "review", inDone: false, width: SIDEBAR_WIDTH.initial },
+  sidebar: { tab: "review", inDone: false, pullRequest: false, width: SIDEBAR_WIDTH.initial },
   main: { selection: { ranges: [] }, sorting: false },
 };
 
@@ -161,7 +174,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return {
         ...state,
         app: { ...state.app, reviewId: event.payload.reviewId },
-        sidebar: { ...state.sidebar, selected: undefined, inDone: false },
+        sidebar: { ...state.sidebar, selected: undefined, inDone: false, pullRequest: false },
         main: { ...closed(state.main), openChunkId: undefined },
       };
     case "CommandFailed":
@@ -195,17 +208,29 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
     case "TabChosen":
       return {
         ...state,
-        sidebar: { ...state.sidebar, tab: event.payload.tab, selected: undefined, inDone: false },
+        sidebar: {
+          ...state.sidebar,
+          tab: event.payload.tab,
+          selected: undefined,
+          inDone: false,
+          pullRequest: false,
+        },
         main: { ...closed(state.main), openChunkId: undefined },
       };
     case "FileSelected": {
       const { file, inDone } = event.payload;
       return {
         ...state,
-        sidebar: { ...state.sidebar, selected: file, inDone },
+        sidebar: { ...state.sidebar, selected: file, inDone, pullRequest: false },
         main: { ...closed(state.main), openChunkId: undefined },
       };
     }
+    case "PullRequestOpened":
+      return {
+        ...state,
+        sidebar: { ...state.sidebar, selected: undefined, inDone: false, pullRequest: true },
+        main: { ...closed(state.main), openChunkId: undefined },
+      };
     case "SidebarResized":
       return { ...state, sidebar: { ...state.sidebar, width: event.payload.width } };
 

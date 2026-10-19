@@ -32,6 +32,8 @@ export function reviewLabel(review: Review): string {
   const name = review.repo.split("/").filter(Boolean).at(-1) ?? review.repo;
   if (review.mode === "commit") return `${name} · ${review.refs.commit?.slice(0, 10)}`;
   if (review.mode === "range") return `${name} · ${review.refs.base}...${review.refs.head}`;
+  if (review.mode === "pr")
+    return [`${name} · #${review.refs.pr}`, review.pullRequest?.title].filter(Boolean).join(" ");
   return `${name} · working tree`;
 }
 
@@ -71,6 +73,7 @@ function NewReview() {
   const { ChooseMode, CloseNewReview, ListRepoRefs, StartReview } = useCommands();
   const branches = refs.branches.map((name) => ({ value: name, label: name }));
   const commits = refs.commits.map(({ sha, subject }) => ({ value: sha, label: subject }));
+  const pulls = refs.pulls.map(({ number, title }) => ({ value: String(number), label: title }));
   return (
     <form
       className="new-review"
@@ -78,10 +81,16 @@ function NewReview() {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         const field = (name: string) => (form.get(name) as string | null) || undefined;
+        const pr = field("pr")?.replace(/^#/, "");
         StartReview({
           repo: field("repo") ?? "",
           mode,
-          refs: { commit: field("commit"), base: field("base"), head: field("head") },
+          refs: {
+            commit: field("commit"),
+            base: field("base"),
+            head: field("head"),
+            pr: pr ? Number(pr) : undefined,
+          },
         });
       }}
     >
@@ -101,9 +110,11 @@ function NewReview() {
           <option value="working">Working tree</option>
           <option value="commit">One commit</option>
           <option value="range">Between branches</option>
+          <option value="pr">Pull request</option>
         </select>
       </label>
       {mode === "commit" && <RefInput label="Commit" name="commit" options={commits} />}
+      {mode === "pr" && <RefInput label="Pull request" name="pr" options={pulls} />}
       {mode === "range" && (
         <>
           <RefInput label="Base" name="base" options={branches} />

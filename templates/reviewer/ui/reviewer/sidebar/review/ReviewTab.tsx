@@ -1,3 +1,4 @@
+import { GitPullRequest } from "lucide-react";
 import type { TreeFile } from "../../../../events/schema.ts";
 import {
   acceptRanges,
@@ -58,17 +59,37 @@ function doneRanges(chunks: readonly ChunkView[]) {
   return rangesOf(inCategory(live(chunks), "done"));
 }
 
+function PullRequestItem() {
+  const pullRequest = useStore((state) => currentReview(state)?.pullRequest);
+  const open = useStore((state) => state.sidebar.pullRequest);
+  const { OpenPullRequest } = useCommands();
+  if (!pullRequest) return null;
+  return (
+    <button
+      className={open ? "pull-request-item active" : "pull-request-item"}
+      aria-pressed={open}
+      onClick={OpenPullRequest}
+      title={pullRequest.title}
+    >
+      <GitPullRequest size={14} aria-hidden />
+      <span className="count">#{pullRequest.number}</span>
+      <span className="tab-label">{pullRequest.title}</span>
+    </button>
+  );
+}
+
 export function ReviewTab() {
   const { tree, doneTree } = useStore(reviewTab);
-  const inDone = useStore((state) => state.sidebar.inDone);
+  const { inDone, pullRequest } = useStore((state) => state.sidebar);
   const { SelectFile } = useCommands();
   const theme = useTheme();
   return (
     <>
+      <PullRequestItem />
       {tree.length ? (
         <Tree
           files={tree}
-          active={!inDone}
+          active={!inDone && !pullRequest}
           style={theme.treeStyles}
           onSelect={(file) => SelectFile({ file, inDone: false })}
         />

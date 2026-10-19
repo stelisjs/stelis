@@ -2,18 +2,19 @@ import { randomUUID } from "node:crypto";
 import { defineWorkflow, shellQuote, WorkflowStepFailure } from "stelisjs";
 import { z } from "zod";
 import { LoadDiff } from "../commands/commands.ts";
-import { DiffLoaded, DiffLoadFailed } from "../events/events.ts";
+import { DiffLoaded, DiffLoadFailed, PullRequestRead } from "../events/events.ts";
 import { reviewProjection, type Review } from "../events/projection.ts";
-import { PartSnapshot } from "../events/schema.ts";
+import { PartSnapshot, PullRequest } from "../events/schema.ts";
 
 export function diffCommand(review: Review, out: string): string {
-  const { commit, base, head } = review.refs;
+  const { commit, base, head, pr } = review.refs;
   const flags: [string, string | undefined][] = [
     ["--repo", review.repo],
     ["--mode", review.mode],
     ["--commit", review.mode === "commit" ? commit : undefined],
     ["--base", review.mode === "range" ? base : undefined],
     ["--head", review.mode === "range" ? head : undefined],
+    ["--pr", review.mode === "pr" ? pr?.toString() : undefined],
     ["--out", out],
   ];
   return [
@@ -32,10 +33,11 @@ export const loadDiff = defineWorkflow({
     if (!review) throw new Error(`There is no review ${reviewId}.`);
     const snapshotId = randomUUID();
     try {
-      const { parts } = await execute({
+      const { parts, pullRequest } = await execute({
         command: diffCommand(review, `.stelis/reviews/${reviewId}/${snapshotId}`),
-        result: { parts: z.array(PartSnapshot) },
+        result: { parts: z.array(PartSnapshot), pullRequest: PullRequest.optional() },
       });
+      if (pullRequest) await emit(PullRequestRead.create({ reviewId, pullRequest }));
       const loadedAt = new Date().toISOString();
       await emit(DiffLoaded.create({ reviewId, snapshotId, loadedAt, parts }));
     } catch (error) {

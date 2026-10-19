@@ -1,11 +1,12 @@
 import { z } from "zod";
 
-export const Mode = z.enum(["working", "commit", "range"]);
+export const Mode = z.enum(["working", "commit", "range", "pr"]);
 export type Mode = z.infer<typeof Mode>;
 export const Refs = z.object({
   commit: z.string().min(1).optional(),
   base: z.string().min(1).optional(),
   head: z.string().min(1).optional(),
+  pr: z.number().int().positive().optional(),
 });
 export type Refs = z.infer<typeof Refs>;
 export const Part = z.enum(["staged", "unstaged", "diff"]);
@@ -65,6 +66,16 @@ export const PartSnapshot = z.object({
   files: z.array(FileSummary),
 });
 export type PartSnapshot = z.infer<typeof PartSnapshot>;
+export const PullRequest = z.object({
+  number: z.number().int().positive(),
+  title: z.string(),
+  body: z.string(),
+  url: z.string(),
+  author: z.string(),
+  base: z.string().min(1),
+  head: z.string().min(1),
+});
+export type PullRequest = z.infer<typeof PullRequest>;
 
 export const BOT = "agent";
 
@@ -92,6 +103,7 @@ export type LineSelection = z.infer<typeof LineSelection>;
 export const RepoRefs = z.object({
   branches: z.array(z.string()),
   commits: z.array(z.object({ sha: z.string(), subject: z.string() })),
+  pulls: z.array(z.object({ number: z.number(), title: z.string() })),
 });
 export type RepoRefs = z.infer<typeof RepoRefs>;
 export const PartPatch = z.object({ part: Part, patch: z.string() });

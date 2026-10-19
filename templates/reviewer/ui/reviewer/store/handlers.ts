@@ -16,6 +16,7 @@ import {
   LoadDiff,
   OpenChunk,
   OpenNewReview,
+  OpenPullRequest,
   OpenQuestion,
   OpenReview,
   ReadPatches,
@@ -47,6 +48,7 @@ import {
   PatchesRead,
   PatchesRequested,
   PrefsChanged,
+  PullRequestOpened,
   QuestionClosed,
   QuestionOpened,
   RangesAdded,
@@ -213,6 +215,13 @@ export const resizeSidebar = defineUiHandler({
     const width = Math.round(Math.min(max, Math.max(min, payload.width)));
     localStorage.setItem(WIDTH_KEY, String(width));
     await emit(SidebarResized.create({ width }));
+  },
+});
+
+export const openPullRequest = defineUiHandler({
+  trigger: OpenPullRequest,
+  handler: async (_, { emit }) => {
+    await emit(PullRequestOpened.create({}));
   },
 });
 

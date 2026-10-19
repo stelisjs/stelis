@@ -90,6 +90,7 @@ export const SelectFile = uiCommand(
   z.object({ file: TreeFile, inDone: z.boolean() }),
 );
 export const ResizeSidebar = uiCommand("ResizeSidebar", z.object({ width: z.number() }));
+export const OpenPullRequest = uiCommand("OpenPullRequest", z.object({}));
 export const OpenChunk = uiCommand("OpenChunk", z.object({ chunkId: z.uuid() }));
 export const CloseChunk = uiCommand("CloseChunk", z.object({}));
 export const OpenQuestion = uiCommand(

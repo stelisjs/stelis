@@ -18,13 +18,16 @@ export const openReview = defineHandler({
     if (mode === "commit" && !refs.commit) throw new Error("A commit review needs a commit.");
     if (mode === "range" && (!refs.base || !refs.head))
       throw new Error("A range review needs a base and a head.");
+    if (mode === "pr" && !refs.pr) throw new Error("A pull request review needs its number.");
     const reviewId = randomUUID();
     const kept =
       mode === "commit"
         ? { commit: refs.commit }
         : mode === "range"
           ? { base: refs.base, head: refs.head }
-          : {};
+          : mode === "pr"
+            ? { pr: refs.pr }
+            : {};
     await emit(
       ReviewOpened.create({ reviewId, repo, mode, refs: kept, openedAt: new Date().toISOString() }),
     );

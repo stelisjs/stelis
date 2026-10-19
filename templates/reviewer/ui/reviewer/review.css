@@ -255,6 +255,21 @@ button.link {
   flex: 1;
   min-height: 8rem;
 }
+.pull-request-item {
+  justify-content: flex-start;
+  gap: 0.4rem;
+  margin: 0.35rem;
+  padding: 0.3rem 0.5rem;
+  border-color: transparent;
+  background: transparent;
+  font-size: 12px;
+  text-align: left;
+}
+.pull-request-item.active {
+  background: var(--panel);
+  border-color: var(--border);
+  font-weight: 600;
+}
 .done {
   display: flex;
   flex-direction: column;
@@ -491,6 +506,17 @@ button.link {
   flex-direction: column;
   gap: 0.75rem;
   border-right: 1px solid var(--border);
+}
+.pull-request {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  max-width: 60rem;
+}
+.pull-request > .muted code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
 }
 .question-text {
   margin: 0 0 0.75rem;

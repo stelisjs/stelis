@@ -8,6 +8,7 @@ import type { State } from "../store/state.ts";
 import { useStore } from "../store/store.ts";
 import { ChunkPane } from "./ChunkPane.tsx";
 import { DiffPane } from "./DiffPane.tsx";
+import { PullRequestPane } from "./PullRequestPane.tsx";
 
 export interface Diff {
   key: string;
@@ -32,6 +33,7 @@ function Body() {
   const { ready, error } = useStore(patchFiles);
   const open = useStore(openChunk);
   const diff = useStore(currentDiff);
+  const pullRequestOpen = useStore((state) => state.sidebar.pullRequest);
   if (!review) return <p className="empty">Open a review: pick a repository with the + button.</p>;
   if (!review.snapshot)
     return (
@@ -47,6 +49,8 @@ function Body() {
     );
   if (!ready) return <p className="empty">Reading the patch…</p>;
   if (open) return <ChunkPane view={open} />;
+  if (pullRequestOpen && review.pullRequest)
+    return <PullRequestPane pullRequest={review.pullRequest} />;
   if (!diff) return <p className="empty">Select a file in the tree.</p>;
   return <DiffPane key={diff.key} diff={diff} />;
 }
