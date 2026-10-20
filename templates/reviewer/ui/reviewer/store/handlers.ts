@@ -7,10 +7,14 @@ import {
   ChooseTab,
   ClearSelection,
   CloseChunk,
+  CloseDefinitions,
   CloseNewReview,
   CloseQuestion,
   CreateChunk,
   DismissNotice,
+  FindDefinitions,
+  GoBack,
+  GoToDefinition,
   ListRefs,
   ListRepoRefs,
   LoadDiff,
@@ -22,12 +26,12 @@ import {
   ReadPatches,
   ReadReviewPatch,
   ReloadDiff,
-  ResizeDone,
   ResizeSidebar,
   RestoreView,
   ReturnLines,
   SelectFile,
   SelectReview,
+  ShowDefinition,
   SortLines,
   StartReview,
   UnsortLines,
@@ -36,6 +40,11 @@ import {
   SelectionCleared,
   ChunkClosed,
   ChunkOpened,
+  DefinitionFailed,
+  DefinitionRequested,
+  DefinitionShown,
+  DefinitionsClosed,
+  DefinitionsFound,
   FileSelected,
   LinesSorted,
   LoadRejected,
@@ -57,21 +66,20 @@ import {
   ReviewRequested,
   ReviewSelected,
   SidebarResized,
-  DoneResized,
   SortFailed,
   SortRequested,
   TabChosen,
   ViewRestored,
+  WentBack,
 } from "../../../events/events.ts";
-import { Prefs, type RepoRefs } from "../../../events/schema.ts";
+import { gitHubRepo, Prefs, type DefinitionTarget, type RepoRefs } from "../../../events/schema.ts";
 import { readHash } from "./location.ts";
-import { DONE_HEIGHT, SIDEBAR_WIDTH } from "./state.ts";
+import { SIDEBAR_WIDTH } from "./state.ts";
 
 type Outcome = Pick<CommandOutcome, "status" | "reason" | "result">;
 
 const REPO_KEY = "reviewer.repo";
 const WIDTH_KEY = "reviewer.sidebarWidth";
-const DONE_HEIGHT_KEY = "reviewer.doneHeight";
 const prefKey = (key: string) => `reviewer.${key}`;
 
 async function ask(send: UiHandlerContext["send"], command: PendingCommand): Promise<Outcome> {
@@ -110,7 +118,6 @@ export const restoreView = defineUiHandler({
         prefs,
         repo: localStorage.getItem(REPO_KEY) ?? "",
         sidebarWidth: Number(localStorage.getItem(WIDTH_KEY)) || undefined,
-        doneHeight: Number(localStorage.getItem(DONE_HEIGHT_KEY)) || undefined,
       }),
     );
   },
@@ -167,7 +174,7 @@ export const listRepoRefs = defineUiHandler({
   trigger: ListRepoRefs,
   handler: async ({ payload }, { emit, send }) => {
     const { repo } = payload;
-    if (!repo.startsWith("/")) return;
+    if (!gitHubRepo(repo)) return;
     const outcome = await ask(send, ListRefs.create({ repo }));
     await emit(
       outcome.status === "done"
@@ -219,16 +226,6 @@ export const resizeSidebar = defineUiHandler({
     const width = Math.round(Math.min(max, Math.max(min, payload.width)));
     localStorage.setItem(WIDTH_KEY, String(width));
     await emit(SidebarResized.create({ width }));
-  },
-});
-
-export const resizeDone = defineUiHandler({
-  trigger: ResizeDone,
-  handler: async ({ payload }, { emit }) => {
-    const { min, max } = DONE_HEIGHT;
-    const height = Math.round(Math.min(max, Math.max(min, payload.height)));
-    localStorage.setItem(DONE_HEIGHT_KEY, String(height));
-    await emit(DoneResized.create({ height }));
   },
 });
 
@@ -326,5 +323,49 @@ export const readPatches = defineUiHandler({
     } catch (error) {
       await emit(PatchesFailed.create({ snapshotId, reason: reason(error) }));
     }
+  },
+});
+
+export const goToDefinition = defineUiHandler({
+  trigger: GoToDefinition,
+  handler: async ({ payload }, { emit, send }) => {
+    const id = crypto.randomUUID();
+    await emit(DefinitionRequested.create({ id, lookup: payload }));
+    const { word, ...lookup } = payload;
+    const outcome = await ask(send, FindDefinitions.create(lookup));
+    const { targets = [], files = {} } = (outcome.result ?? {}) as {
+      targets?: DefinitionTarget[];
+      files?: Record<string, string>;
+    };
+    if (outcome.status === "done" && targets.length) {
+      await emit(DefinitionsFound.create({ id, targets, files }));
+      return;
+    }
+    const reason =
+      outcome.status === "done"
+        ? `No definition found for ${word}.`
+        : (outcome.reason ?? "The definition lookup failed.");
+    await emit(DefinitionFailed.create({ id, reason }));
+  },
+});
+
+export const showDefinition = defineUiHandler({
+  trigger: ShowDefinition,
+  handler: async ({ payload }, { emit }) => {
+    await emit(DefinitionShown.create(payload));
+  },
+});
+
+export const goBack = defineUiHandler({
+  trigger: GoBack,
+  handler: async (_, { emit }) => {
+    await emit(WentBack.create({}));
+  },
+});
+
+export const closeDefinitions = defineUiHandler({
+  trigger: CloseDefinitions,
+  handler: async (_, { emit }) => {
+    await emit(DefinitionsClosed.create({}));
   },
 });

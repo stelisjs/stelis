@@ -172,6 +172,14 @@ export function numberOn(line: PatchLine, side: Side): number | undefined {
   return side === "additions" ? line.newNo : line.oldNo;
 }
 
+export function definitionLookup(
+  file: PatchFile,
+  side: Side,
+): { origin: { part: Part; side: Side }; path: string } {
+  const path = side === "deletions" ? (file.previousPath ?? file.path) : file.path;
+  return { origin: { part: file.part, side }, path };
+}
+
 export function covers(range: Range, part: Part, path: string, line: PatchLine): boolean {
   if (range.part !== part || range.file !== path) return false;
   const number = numberOn(line, range.side);
@@ -205,16 +213,12 @@ export function isStale(files: readonly PatchFile[], range: Range): boolean {
   );
 }
 
-function splitHunks(
-  file: PatchFile,
-  keep: (line: PatchLine) => boolean,
-  requireChange: boolean,
-): PatchHunk[] {
+function splitHunks(file: PatchFile, keep: (line: PatchLine) => boolean): PatchHunk[] {
   const hunks: PatchHunk[] = [];
   for (const hunk of file.hunks) {
     let run: PatchLine[] = [];
     const flush = () => {
-      if (run.length && (!requireChange || run.some((line) => line.kind !== "context")))
+      if (run.some((line) => line.kind !== "context"))
         hunks.push({ section: hunks.length ? "" : hunk.section, lines: run });
       run = [];
     };
@@ -233,21 +237,40 @@ export function withoutRanges(files: readonly PatchFile[], ranges: readonly Rang
     const hunks = splitHunks(
       file,
       (line) => !ranges.some((range) => covers(range, file.part, file.path, line)),
-      true,
     );
     return hunks.length ? [{ ...file, hunks }] : [];
   });
 }
 
-export function onlyRanges(files: readonly PatchFile[], ranges: readonly Range[]): PatchFile[] {
-  return files.flatMap((file) => {
-    const hunks = splitHunks(
-      file,
-      (line) => ranges.some((range) => covers(range, file.part, file.path, line)),
-      false,
-    );
-    return hunks.length ? [{ ...file, hunks }] : [];
-  });
+export function replacedBy(files: readonly PatchFile[], ranges: readonly Range[]): Range[] {
+  const replaced: Range[] = [];
+  for (const file of files) {
+    const done = (line: PatchLine) =>
+      ranges.some((range) => covers(range, file.part, file.path, line));
+    for (const hunk of file.hunks) {
+      let run: PatchLine[] = [];
+      const flush = () => {
+        const added = run.filter((line) => line.kind === "addition");
+        const removed = run.filter((line) => line.kind === "deletion" && !done(line));
+        if (added.length && added.every(done) && removed.length)
+          replaced.push({
+            part: file.part,
+            file: file.path,
+            side: "deletions",
+            start: removed[0]!.oldNo!,
+            end: removed.at(-1)!.oldNo!,
+            lines: removed.map((line) => line.text),
+          });
+        run = [];
+      };
+      for (const line of hunk.lines) {
+        if (line.kind === "context") flush();
+        else run.push(line);
+      }
+      flush();
+    }
+  }
+  return replaced;
 }
 
 type Fate = "keep" | "unchanged" | "drop";
@@ -273,6 +296,7 @@ function rewriteChanges(
                 oldAt: 0,
                 newAt: 0,
                 accepted: true,
+                origin: line.origin ?? line,
               }
             : { kind: line.kind, text: line.text, oldAt: 0, newAt: 0, origin: line };
         if (line.noNewline) shown.noNewline = line.noNewline;
@@ -285,20 +309,6 @@ function rewriteChanges(
       return lines.length ? [{ ...hunk, lines }] : [];
     }),
   }));
-}
-
-export function acceptRanges(files: readonly PatchFile[], ranges: readonly Range[]): PatchFile[] {
-  return rewriteChanges(files, (file, line) => {
-    if (!ranges.some((range) => covers(range, file.part, file.path, line))) return "keep";
-    return line.kind === "deletion" ? "drop" : "unchanged";
-  });
-}
-
-export function applyOnly(files: readonly PatchFile[], ranges: readonly Range[]): PatchFile[] {
-  return rewriteChanges(files, (file, line) => {
-    if (ranges.some((range) => covers(range, file.part, file.path, line))) return "keep";
-    return line.kind === "addition" ? "drop" : "unchanged";
-  });
 }
 
 export function acceptOthers(files: readonly PatchFile[], ranges: readonly Range[]): PatchFile[] {

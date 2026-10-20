@@ -5,6 +5,7 @@ import { chunkLabel, StatusDot } from "../shared/ChunkControls.tsx";
 import { Markdown } from "../shared/Markdown.tsx";
 import {
   acceptOthers,
+  definitionLookup,
   fileKey,
   findFile,
   parsePatch,
@@ -13,7 +14,7 @@ import {
 } from "../shared/patch-model.ts";
 import { useTheme, type ResolvedTheme } from "../shared/theme.ts";
 import type { ChunkView } from "../store/chunks.ts";
-import { patchFiles } from "../store/selectors.ts";
+import { currentReview, patchFiles } from "../store/selectors.ts";
 import { useCommands, useStore } from "../store/store.ts";
 import { DiffView } from "./DiffView.tsx";
 
@@ -39,13 +40,26 @@ function ChunkFile({
   stale: boolean;
   theme: ResolvedTheme;
 }) {
+  const reviewId = useStore((state) => state.app.reviewId);
+  const snapshotId = useStore((state) => currentReview(state)?.snapshot?.snapshotId);
+  const { GoToDefinition } = useCommands();
   const { part, file: path } = ranges[0]!;
   const whole = stale ? undefined : findFile(files, part, path);
   if (!whole) return <PatchFiles patch={rangesPatch(ranges)} theme={theme} />;
   return (
     <figure className="patch-file">
       <figcaption className="file-path">{path}</figcaption>
-      <DiffView file={acceptOthers([whole], ranges)[0]!} theme={theme} hideUnchanged fit />
+      <DiffView
+        file={acceptOthers([whole], ranges)[0]!}
+        theme={theme}
+        hideUnchanged
+        fit
+        onDefinition={(side, click) =>
+          reviewId &&
+          snapshotId &&
+          GoToDefinition({ ...definitionLookup(whole, side), ...click, reviewId, snapshotId })
+        }
+      />
     </figure>
   );
 }

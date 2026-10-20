@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
 import type { Range, Side } from "../../../events/schema.ts";
 import {
+  attachDefinitionClicks,
   attachGutter,
   diffFromPatch,
   EDITOR_THEMES,
   editor,
   languageOf,
+  type DefinitionClick,
   type GutterAction,
 } from "./monaco.ts";
 import {
@@ -13,17 +15,29 @@ import {
   covers,
   diffSides,
   type ChangeBlock,
+  type LineSpan,
   numberOn,
   serializePatch,
   type DiffSide,
   type LineSelection,
   type PatchFile,
+  type PatchLine,
 } from "../shared/patch-model.ts";
 import type { ResolvedTheme } from "../shared/theme.ts";
 
 export interface Gutter {
-  actions: readonly GutterAction[];
+  status(lines: LineSelection[]): { undone: boolean; done: boolean };
   run(action: GutterAction, lines: LineSelection[]): void;
+}
+
+function selectionActions({ undone, done }: { undone: boolean; done: boolean }): GutterAction[] {
+  if (done && !undone) return ["return"];
+  return [
+    ...(undone ? (["done"] as const) : []),
+    ...(done ? (["return"] as const) : []),
+    "ask",
+    "add",
+  ];
 }
 
 function viewOptions(sideBySide: boolean, hideUnchanged: boolean): editor.IDiffEditorOptions {
@@ -59,11 +73,12 @@ function gapDecorations(side: DiffSide): editor.IModelDeltaDecoration[] {
   );
 }
 
-function pickedDecorations(
+function rangeDecorations(
   file: PatchFile,
   side: DiffSide,
   on: Side,
   ranges: readonly Range[],
+  options: editor.IModelDecorationOptions,
 ): editor.IModelDeltaDecoration[] {
   return side.lines.flatMap((line, index) => {
     if (!line || line.accepted) return [];
@@ -78,7 +93,7 @@ function pickedDecorations(
           endLineNumber: index + 1,
           endColumn: 1,
         },
-        options: { isWholeLine: true, marginClassName: "diff-picked" },
+        options: { isWholeLine: true, ...options },
       },
     ];
   });
@@ -116,6 +131,77 @@ function selectedOn(
   return linesOn(side, on, selection.startLineNumber, end, bothSides);
 }
 
+const emptyAt = (line: number): LineSpan => ({
+  startLineNumber: line,
+  endLineNumberExclusive: line,
+});
+
+function rowsOf({ original, modified }: ChangeBlock, sideBySide: boolean): ChangeBlock[] {
+  const removed = original.endLineNumberExclusive - original.startLineNumber;
+  const added = modified.endLineNumberExclusive - modified.startLineNumber;
+  const row = (span: LineSpan, index: number, count: number): LineSpan =>
+    index < count
+      ? {
+          startLineNumber: span.startLineNumber + index,
+          endLineNumberExclusive: span.startLineNumber + index + 1,
+        }
+      : emptyAt(span.endLineNumberExclusive);
+  const rows = (count: number, at: (index: number) => ChangeBlock) =>
+    Array.from({ length: count }, (_, index) => at(index));
+  if (sideBySide)
+    return rows(Math.max(removed, added), (index) => ({
+      original: row(original, index, removed),
+      modified: row(modified, index, added),
+    }));
+  return [
+    ...rows(removed, (index) => ({
+      original: row(original, index, removed),
+      modified: emptyAt(modified.startLineNumber),
+    })),
+    ...rows(added, (index) => ({
+      original: emptyAt(original.endLineNumberExclusive),
+      modified: row(modified, index, added),
+    })),
+  ];
+}
+
+type Status = "done" | "undone";
+
+function segmentsOf(
+  block: ChangeBlock,
+  sideBySide: boolean,
+  statusOf: (row: ChangeBlock) => Status | undefined,
+): { part: ChangeBlock; status: Status }[] {
+  const segments: { part: ChangeBlock; status: Status | undefined }[] = [];
+  for (const row of rowsOf(block, sideBySide)) {
+    const status = statusOf(row);
+    const last = segments.at(-1);
+    if (!last || (status && last.status && status !== last.status)) {
+      segments.push({ part: row, status });
+      continue;
+    }
+    last.part = {
+      original: {
+        ...last.part.original,
+        endLineNumberExclusive: row.original.endLineNumberExclusive,
+      },
+      modified: {
+        ...last.part.modified,
+        endLineNumberExclusive: row.modified.endLineNumberExclusive,
+      },
+    };
+    last.status ??= status;
+  }
+  return segments.filter(
+    (segment): segment is { part: ChangeBlock; status: Status } => !!segment.status,
+  );
+}
+
+const changedLines = (side: DiffSide, { startLineNumber, endLineNumberExclusive }: LineSpan) =>
+  side.lines
+    .slice(startLineNumber - 1, endLineNumberExclusive - 1)
+    .filter((line): line is PatchLine => !!line && !line.accepted);
+
 function blockLines(
   block: ChangeBlock,
   sides: { original: DiffSide; modified: DiffSide },
@@ -146,6 +232,8 @@ export function DiffView({
   className,
   gutter,
   picked = [],
+  done = [],
+  onDefinition,
 }: {
   file: PatchFile;
   theme: ResolvedTheme;
@@ -155,28 +243,37 @@ export function DiffView({
   className?: string;
   gutter?: Gutter;
   picked?: readonly Range[];
+  done?: readonly Range[];
+  onDefinition?: (side: Side, click: DefinitionClick) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const diff = useRef<editor.IStandaloneDiffEditor>(null);
   const actions = useRef(gutter);
+  const definition = useRef(onDefinition);
   const view = useRef({ sideBySide, hideUnchanged });
   const shown = useRef(file);
   const pickedLines = useRef(picked);
+  const doneLines = useRef(done);
+  const refreshDone = useRef<() => void>(undefined);
   const marks = useRef<
     { side: DiffSide; on: Side; collection: editor.IEditorDecorationsCollection }[]
   >([]);
   const scrollTop = useRef(0);
   const content = serializePatch([file]);
   const pickedKey = rangesKey(picked);
+  const doneKey = rangesKey(done);
   useEffect(() => {
     actions.current = gutter;
+    definition.current = onDefinition;
     view.current = { sideBySide, hideUnchanged };
     shown.current = file;
     pickedLines.current = picked;
+    doneLines.current = done;
   });
 
   useEffect(() => {
     diff.current?.updateOptions(viewOptions(sideBySide, hideUnchanged));
+    refreshDone.current?.();
   }, [sideBySide, hideUnchanged]);
 
   useEffect(() => {
@@ -203,30 +300,105 @@ export function DiffView({
     const language = languageOf(file.path);
     const original = editor.createModel(sides.original.text, language);
     const modified = editor.createModel(sides.modified.text, language);
-    const forgetPatch = diffFromPatch(modified, changeBlocks(file));
+    const blocks = changeBlocks(file);
+    const forgetPatch = diffFromPatch(modified, blocks);
     current.setModel({ original, modified });
     const restoreScroll = current.onDidUpdateDiff(() => {
       restoreScroll.dispose();
       current.getModifiedEditor().setScrollTop(scrollTop.current);
     });
-    const detachGutter = actions.current
-      ? attachGutter(current, modified, actions.current.actions, {
-          block: (action, block) => actions.current?.run(action, blockLines(block, sides)),
+    const selectedLines = () => {
+      const selection = current.getModifiedEditor().getSelection();
+      return (
+        selection && selectedOn(selection, sides.modified, "additions", !view.current.sideBySide)
+      );
+    };
+    const gutter = actions.current
+      ? attachGutter(current, {
+          sideBySide: () => view.current.sideBySide,
+          selectionActions: () => {
+            const lines = selectedLines();
+            return lines && actions.current
+              ? selectionActions(actions.current.status([lines]))
+              : [];
+          },
           selection: (action) => {
             const selection = current.getModifiedEditor().getSelection();
-            const lines =
-              selection &&
-              selectedOn(selection, sides.modified, "additions", !view.current.sideBySide);
-            if (!lines) return;
+            const lines = selectedLines();
+            if (!selection || !lines) return;
             actions.current?.run(action, [lines]);
             current.getModifiedEditor().setPosition(selection.getPosition());
           },
         })
       : undefined;
+    const isDone = (line: PatchLine, on: Side) =>
+      doneLines.current.some(
+        (range) => range.side === on && covers(range, file.part, file.path, line.origin ?? line),
+      );
+    const statusOf = ({ original, modified }: ChangeBlock): Status | undefined => {
+      const states = [
+        ...changedLines(sides.original, original).map((line) => isDone(line, "deletions")),
+        ...changedLines(sides.modified, modified).map((line) => isDone(line, "additions")),
+      ];
+      if (!states.length) return undefined;
+      return states.every(Boolean) ? "done" : "undone";
+    };
+    const showSegments = () =>
+      gutter?.show(
+        blocks.flatMap((block) =>
+          segmentsOf(block, view.current.sideBySide, statusOf).map(({ part, status }) => ({
+            block,
+            part,
+            always: status === "done" ? (["return"] as const) : [],
+            pointed: status === "undone" ? (["done", "ask", "add"] as const) : [],
+            run: (action: GutterAction) => actions.current?.run(action, blockLines(part, sides)),
+          })),
+        ),
+      );
+    const removedDone = (block: ChangeBlock) => {
+      const { startLineNumber, endLineNumberExclusive } = block.original;
+      return sides.original.lines
+        .slice(startLineNumber - 1, endLineNumberExclusive - 1)
+        .every((line) => line && isDone(line, "deletions"));
+    };
+    const removals = blocks.filter(
+      (block) => block.original.endLineNumberExclusive > block.original.startLineNumber,
+    );
+    const pane = current.getModifiedEditor().getDomNode()!;
+    const markRemovedZones = () => {
+      const zones = [
+        ".view-zones > .line-delete",
+        ".margin-view-zones > .inline-deleted-margin-view-zone",
+      ];
+      for (const selector of zones) {
+        const nodes = pane.querySelectorAll(selector);
+        if (nodes.length !== removals.length) continue;
+        removals.forEach((block, index) =>
+          nodes[index]!.classList.toggle("diff-done", removedDone(block)),
+        );
+      }
+    };
+    const zoneWatch = new MutationObserver(markRemovedZones);
+    for (const container of pane.querySelectorAll(".view-zones, .margin-view-zones"))
+      zoneWatch.observe(container, { childList: true });
+    refreshDone.current = () => {
+      showSegments();
+      markRemovedZones();
+    };
+    showSegments();
     const panes = [
       { pane: current.getOriginalEditor(), side: sides.original, on: "deletions" as const },
       { pane: current.getModifiedEditor(), side: sides.modified, on: "additions" as const },
     ];
+    const unlinks = definition.current
+      ? panes.map(({ pane, side, on }) =>
+          attachDefinitionClicks(pane, (click) => {
+            const line = side.lines[click.line - 1];
+            const number = line && numberOn(line.origin ?? line, on);
+            if (number !== undefined) definition.current?.(on, { ...click, line: number });
+          }),
+        )
+      : [];
     marks.current = panes.map(({ pane, side, on }) => ({
       side,
       on,
@@ -245,7 +417,10 @@ export function DiffView({
     return () => {
       scrollTop.current = current.getModifiedEditor().getScrollTop();
       restoreScroll.dispose();
-      detachGutter?.();
+      zoneWatch.disconnect();
+      refreshDone.current = undefined;
+      gutter?.detach();
+      for (const unlink of unlinks) unlink();
       forgetPatch();
       for (const subscription of subscriptions) subscription.dispose();
       marks.current = [];
@@ -258,8 +433,17 @@ export function DiffView({
 
   useEffect(() => {
     for (const { side, on, collection } of marks.current)
-      collection.set(pickedDecorations(shown.current, side, on, pickedLines.current));
-  }, [pickedKey, content, fit]);
+      collection.set([
+        ...rangeDecorations(shown.current, side, on, doneLines.current, {
+          className: "diff-done",
+          marginClassName: "diff-done",
+        }),
+        ...rangeDecorations(shown.current, side, on, pickedLines.current, {
+          marginClassName: "diff-picked",
+        }),
+      ]);
+    refreshDone.current?.();
+  }, [pickedKey, doneKey, content, fit]);
 
   return <div ref={host} className={className} />;
 }

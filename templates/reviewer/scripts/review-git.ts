@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { access, mkdir, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import { argv } from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
@@ -26,24 +26,34 @@ const DIFF_FLAGS = [
 
 export interface DiffOptions {
   repo: string;
+  dir: string;
   mode: Mode;
   commit?: string;
   base?: string;
   head?: string;
   pr?: number;
   out: string;
+  progress?: NodeJS.WritableStream;
 }
 
 interface PartDiff {
   patch: string;
   files: FileSummary[];
+  trees: PartSnapshot["trees"];
 }
 
-export async function git(repo: string, args: string[], okCodes: number[] = [0]): Promise<string> {
+export async function git(
+  repo: string,
+  args: string[],
+  okCodes: number[] = [0],
+  progress?: NodeJS.WritableStream,
+): Promise<string> {
   try {
-    const { stdout } = await run("git", ["-c", "core.quotePath=false", "-C", repo, ...args], {
+    const pending = run("git", ["-c", "core.quotePath=false", "-C", repo, ...args], {
       maxBuffer: 512 * 1024 * 1024,
     });
+    if (progress) pending.child.stderr?.pipe(progress, { end: false });
+    const { stdout } = await pending;
     return stdout;
   } catch (error) {
     const failed = error as {
@@ -58,12 +68,11 @@ export async function git(repo: string, args: string[], okCodes: number[] = [0])
   }
 }
 
-async function gh(repo: string, args: string[]): Promise<string> {
+async function gh(args: string[], progress?: NodeJS.WritableStream): Promise<string> {
   try {
-    const { stdout } = await run("gh", args, {
-      cwd: repo,
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    const pending = run("gh", args, { maxBuffer: 64 * 1024 * 1024 });
+    if (progress) pending.child.stderr?.pipe(progress, { end: false });
+    const { stdout } = await pending;
     return stdout;
   } catch (error) {
     const failed = error as {
@@ -72,38 +81,119 @@ async function gh(repo: string, args: string[]): Promise<string> {
       message: string;
     };
     if (failed.code === "ENOENT")
-      throw new Error("Pull request reviews need the GitHub CLI `gh` on the PATH.", {
+      throw new Error("Reviews of GitHub repositories need the GitHub CLI `gh` on the PATH.", {
         cause: error,
       });
     throw new Error(failed.stderr?.trim() || failed.message, { cause: error });
   }
 }
 
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+
 export async function collectDiff(
   options: DiffOptions,
 ): Promise<{ parts: PartSnapshot[]; pullRequest?: PullRequest }> {
-  if (!isAbsolute(options.repo)) throw new Error(`The repository path must be absolute.`);
-  await git(options.repo, ["rev-parse", "--git-dir"]);
+  const { progress } = options;
+  if (!isAbsolute(options.dir)) throw new Error(`The review directory must be absolute.`);
+  if (options.mode === "working") {
+    await git(options.dir, ["rev-parse", "--git-dir"]);
+    progress?.write(`Diffing the working tree of ${options.dir}\n`);
+    return { parts: await writeParts(options, await workingParts(options.dir)) };
+  }
+  const clone = await cloneOf(options.repo, options.dir, progress);
   if (options.mode === "pr") {
     if (!options.pr) throw new Error("A pull request review needs --pr.");
-    const { pullRequest, base } = await checkoutPullRequest(options.repo, options.pr);
-    const parts = await writeParts(options.out, [
-      ["diff", await diffPart(options.repo, [`${base}...HEAD`])],
-    ]);
-    return { parts, pullRequest };
+    const { pullRequest, base, head } = await fetchPullRequest(
+      options.repo,
+      clone,
+      options.pr,
+      progress,
+    );
+    await checkout(clone, options.dir, head, progress);
+    progress?.write(`Diffing ${short(base)}...${short(head)}\n`);
+    return {
+      parts: await writeParts(options, [["diff", await rangePart(clone, base, head)]]),
+      pullRequest,
+    };
   }
-  return { parts: await writeParts(options.out, await partDiffs(options)) };
+  if (options.mode === "commit") {
+    if (!options.commit) throw new Error("A commit review needs --commit.");
+    const commit = await resolve(clone, options.commit, progress);
+    await checkout(clone, options.dir, commit, progress);
+    const parent = await parentOf(clone, commit);
+    progress?.write(`Diffing ${short(commit)} against its parent\n`);
+    const diff = await diffPart(clone, [parent, commit], { deletions: parent, additions: commit });
+    return { parts: await writeParts(options, [["diff", diff]]) };
+  }
+  if (!options.base || !options.head) throw new Error("A range review needs --base and --head.");
+  const base = await resolve(clone, options.base, progress);
+  const head = await resolve(clone, options.head, progress);
+  await checkout(clone, options.dir, head, progress);
+  progress?.write(`Diffing ${short(base)}...${short(head)}\n`);
+  return { parts: await writeParts(options, [["diff", await rangePart(clone, base, head)]]) };
 }
 
-async function writeParts(out: string, diffs: [Part, PartDiff][]): Promise<PartSnapshot[]> {
+const short = (sha: string) => sha.slice(0, 12);
+
+async function writeParts(
+  { out, progress }: DiffOptions,
+  diffs: [Part, PartDiff][],
+): Promise<PartSnapshot[]> {
   await mkdir(out, { recursive: true });
   const parts: PartSnapshot[] = [];
   for (const [part, diff] of diffs) {
     const patchFile = join(out, `${part}.patch`);
     await writeFile(patchFile, diff.patch);
-    parts.push({ part, patchFile, files: diff.files });
+    progress?.write(`Wrote ${patchFile} (${diff.files.length} files)\n`);
+    parts.push({ part, patchFile, files: diff.files, trees: diff.trees });
   }
   return parts;
+}
+
+async function cloneOf(
+  repo: string,
+  dir: string,
+  progress?: NodeJS.WritableStream,
+): Promise<string> {
+  const clone = join(dirname(dir), ".repo");
+  if (!(await exists(clone))) {
+    await mkdir(dirname(clone), { recursive: true });
+    progress?.write(`Cloning ${repo} into ${clone}\n`);
+    await gh(["repo", "clone", repo, clone, "--", "--no-checkout", "--progress"], progress);
+  }
+  progress?.write(`Fetching ${repo}\n`);
+  await git(clone, ["fetch", "--prune", "--progress", "origin"], [0], progress);
+  return clone;
+}
+
+async function resolve(
+  clone: string,
+  ref: string,
+  progress?: NodeJS.WritableStream,
+): Promise<string> {
+  for (const name of [`refs/remotes/origin/${ref}`, ref]) {
+    const sha = await git(clone, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`], [0, 1]);
+    if (sha.trim()) return sha.trim();
+  }
+  progress?.write(`Fetching ${ref}\n`);
+  await git(clone, ["fetch", "--progress", "origin", ref], [0], progress);
+  return (await git(clone, ["rev-parse", "--verify", "FETCH_HEAD^{commit}"])).trim();
+}
+
+async function checkout(
+  clone: string,
+  dir: string,
+  commit: string,
+  progress?: NodeJS.WritableStream,
+): Promise<void> {
+  progress?.write(`Checking out ${short(commit)} in ${dir}\n`);
+  if (await exists(join(dir, ".git")))
+    await git(dir, ["checkout", "--progress", "--detach", commit], [0], progress);
+  else await git(clone, ["worktree", "add", "--detach", dir, commit], [0], progress);
 }
 
 interface PullRequestView {
@@ -117,18 +207,25 @@ interface PullRequestView {
   baseRefOid: string;
 }
 
-async function checkoutPullRequest(
+async function fetchPullRequest(
   repo: string,
+  clone: string,
   number: number,
-): Promise<{ pullRequest: PullRequest; base: string }> {
+  progress?: NodeJS.WritableStream,
+): Promise<{ pullRequest: PullRequest; base: string; head: string }> {
   const fields = "number,title,body,url,author,baseRefName,headRefName,baseRefOid";
+  progress?.write(`Reading pull request #${number}\n`);
   const view = JSON.parse(
-    await gh(repo, ["pr", "view", String(number), "--json", fields]),
+    await gh(["pr", "view", String(number), "--repo", repo, "--json", fields]),
   ) as PullRequestView;
-  await gh(repo, ["pr", "checkout", String(number)]);
-  const base = view.baseRefOid;
-  const known = await git(repo, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`], [0, 1]);
-  if (!known.trim()) await git(repo, ["fetch", "--no-tags", await remoteFor(repo, view.url), base]);
+  const pulled = `refs/remotes/origin/pull/${number}`;
+  progress?.write(`Fetching pull request #${number}\n`);
+  await git(
+    clone,
+    ["fetch", "--progress", "origin", `+refs/pull/${number}/head:${pulled}`],
+    [0],
+    progress,
+  );
   return {
     pullRequest: {
       number: view.number,
@@ -139,52 +236,54 @@ async function checkoutPullRequest(
       base: view.baseRefName,
       head: view.headRefName,
     },
-    base,
+    base: await resolve(clone, view.baseRefOid, progress),
+    head: await resolve(clone, pulled, progress),
   };
 }
 
-async function partDiffs(options: DiffOptions): Promise<[Part, PartDiff][]> {
-  const { repo, mode } = options;
-  if (mode === "working") {
-    return [
-      ["staged", await diffPart(repo, ["--cached"])],
-      ["unstaged", await withUntracked(repo, await diffPart(repo, []))],
-    ];
-  }
-  if (mode === "commit") {
-    if (!options.commit) throw new Error("A commit review needs --commit.");
-    const commit = (
-      await git(repo, ["rev-parse", "--verify", `${options.commit}^{commit}`])
-    ).trim();
-    return [["diff", await diffPart(repo, [await parentOf(repo, commit), commit])]];
-  }
-  if (!options.base || !options.head) throw new Error("A range review needs --base and --head.");
-  return [["diff", await diffPart(repo, [`${options.base}...${options.head}`])]];
+async function workingParts(repo: string): Promise<[Part, PartDiff][]> {
+  const head = await revision(repo, "HEAD");
+  return [
+    ["staged", await diffPart(repo, ["--cached"], { deletions: head, additions: "index" })],
+    [
+      "unstaged",
+      await withUntracked(
+        repo,
+        await diffPart(repo, [], { deletions: "index", additions: "worktree" }),
+      ),
+    ],
+  ];
 }
 
-async function remoteFor(repo: string, pullUrl: string): Promise<string> {
-  const slug = /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(pullUrl)?.[1];
-  const remotes = (await git(repo, ["remote", "-v"])).split("\n").map((line) => line.split(/\s+/));
-  const match = remotes.find(
-    ([, url = ""]) =>
-      slug && url.replace(/\.git$/, "").endsWith(slug) && /github\.com[:/]/.test(url),
-  );
-  return match?.[0] ?? "origin";
+async function rangePart(repo: string, base: string, head: string): Promise<PartDiff> {
+  const trees = {
+    deletions: (await git(repo, ["merge-base", base, head])).trim(),
+    additions: head,
+  };
+  return diffPart(repo, [`${base}...${head}`], trees);
 }
 
 async function parentOf(repo: string, commit: string): Promise<string> {
-  const parent = await git(repo, ["rev-parse", "--verify", "--quiet", `${commit}^`], [0, 1]);
-  if (parent.trim()) return parent.trim();
+  return revision(repo, `${commit}^`);
+}
+
+async function revision(repo: string, name: string): Promise<string> {
+  const sha = await git(repo, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`], [0, 1]);
+  if (sha.trim()) return sha.trim();
   return (await git(repo, ["hash-object", "-t", "tree", "/dev/null"])).trim();
 }
 
-async function diffPart(repo: string, args: string[]): Promise<PartDiff> {
+async function diffPart(
+  repo: string,
+  args: string[],
+  trees: PartSnapshot["trees"],
+): Promise<PartDiff> {
   const patch = await git(repo, ["diff", ...DIFF_FLAGS, ...args]);
   const files = summaries(
     await git(repo, ["diff", "-M", "--no-ext-diff", "--name-status", "-z", ...args]),
     await git(repo, ["diff", "-M", "--no-ext-diff", "--numstat", "-z", ...args]),
   );
-  return { patch, files };
+  return { patch, files, trees };
 }
 
 async function withUntracked(repo: string, tracked: PartDiff): Promise<PartDiff> {
@@ -201,7 +300,7 @@ async function withUntracked(repo: string, tracked: PartDiff): Promise<PartDiff>
     );
     files.push(summary("added", path, undefined, counts));
   }
-  return { patch, files };
+  return { ...tracked, patch, files };
 }
 
 type Counts = { additions: number; deletions: number; binary: boolean };
@@ -257,37 +356,56 @@ function numstat(output: string): Counts[] {
   return counts;
 }
 
-export async function listRefs(repo: string): Promise<RepoRefs> {
-  if (!isAbsolute(repo)) throw new Error(`The repository path must be absolute.`);
-  const branches = (
-    await git(repo, [
-      "for-each-ref",
-      "--sort=-committerdate",
-      "--format=%(refname:short)",
-      "refs/heads",
-      "refs/remotes",
-    ])
-  )
-    .split("\n")
-    .filter((name) => name && !name.endsWith("/HEAD"));
-  const log = await git(repo, ["log", "-n", "50", "--format=%H%x00%s", "HEAD"], [0, 128]);
-  const commits = log
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [sha = "", subject = ""] = line.split("\0");
-      return { sha, subject };
-    });
-  return { branches, commits, pulls: await openPulls(repo) };
+const REFS_QUERY = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    refs(refPrefix: "refs/heads/", first: 100, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
+      nodes { name }
+    }
+    defaultBranchRef {
+      target { ... on Commit { history(first: 50) { nodes { oid messageHeadline } } } }
+    }
+    pullRequests(states: OPEN, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes { number title }
+    }
+  }
+}`;
+
+interface RefsResponse {
+  data: {
+    repository: {
+      refs: { nodes: { name: string }[] };
+      defaultBranchRef: {
+        target: { history?: { nodes: { oid: string; messageHeadline: string }[] } };
+      } | null;
+      pullRequests: { nodes: { number: number; title: string }[] };
+    };
+  };
 }
 
-async function openPulls(repo: string): Promise<RepoRefs["pulls"]> {
-  try {
-    const listed = await gh(repo, ["pr", "list", "--limit", "50", "--json", "number,title"]);
-    return JSON.parse(listed) as RepoRefs["pulls"];
-  } catch {
-    return [];
-  }
+export async function listRefs(repo: string): Promise<RepoRefs> {
+  const [owner = "", name = ""] = repo.split("/");
+  const { repository } = (
+    JSON.parse(
+      await gh([
+        "api",
+        "graphql",
+        "-f",
+        `query=${REFS_QUERY}`,
+        "-f",
+        `owner=${owner}`,
+        "-f",
+        `name=${name}`,
+      ]),
+    ) as RefsResponse
+  ).data;
+  return {
+    branches: repository.refs.nodes.map((ref) => ref.name),
+    commits: (repository.defaultBranchRef?.target.history?.nodes ?? []).map((commit) => ({
+      sha: commit.oid,
+      subject: commit.messageHeadline,
+    })),
+    pulls: repository.pullRequests.nodes,
+  };
 }
 
 async function complete(kind: "success" | "fail", data: Record<string, unknown>): Promise<void> {
@@ -304,6 +422,7 @@ async function main(): Promise<void> {
     allowPositionals: true,
     options: {
       repo: { type: "string" },
+      dir: { type: "string" },
       mode: { type: "string" },
       commit: { type: "string" },
       base: { type: "string" },
@@ -313,21 +432,27 @@ async function main(): Promise<void> {
     },
   });
   const [subcommand] = positionals;
-  if (!values.repo) throw new Error("Usage: review-git.ts diff|refs --repo <absolute path> …");
+  if (!values.repo) throw new Error("Usage: review-git.ts diff|refs --repo <owner/name or path> …");
   if (subcommand === "refs") {
     console.log(JSON.stringify(await listRefs(values.repo)));
     return;
   }
   if (subcommand !== "diff") throw new Error(`Unknown subcommand "${subcommand}".`);
+  if (!values.dir)
+    throw new Error(
+      "Usage: review-git.ts diff --repo <owner/name or path> --dir <absolute path> …",
+    );
   try {
     const result = await collectDiff({
       repo: values.repo,
+      dir: values.dir,
       mode: (values.mode ?? "working") as Mode,
       commit: values.commit,
       base: values.base,
       head: values.head,
       pr: values.pr === undefined ? undefined : Number(values.pr),
       out: values.out ?? ".",
+      progress: process.stderr,
     });
     await complete("success", result);
   } catch (error) {

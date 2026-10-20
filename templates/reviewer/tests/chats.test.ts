@@ -1,7 +1,8 @@
 import { BOT_SESSION_RUN_TYPE, RunStarted } from "stelisjs/events";
 import { afterEach, describe, expect, test } from "vitest";
 import { testApp, type FakeBot, type TestApp } from "stelisjs/testing";
-import config from "../config.ts";
+import { join } from "node:path";
+import config, { reviewsDir } from "../config.ts";
 import { CreateChunk, LoadDiff, OpenReview } from "../commands/commands.ts";
 import { reviewProjection } from "../events/projection.ts";
 import type { Range } from "../events/schema.ts";
@@ -22,10 +23,19 @@ afterEach(async () => {
 async function askAbout(bot: FakeBot) {
   app = await testApp(config, {
     bots: { agent: bot },
-    steps: () => ({ parts: [{ part: "diff", patchFile: "diff.patch", files: [] }] }),
+    steps: () => ({
+      parts: [
+        {
+          part: "diff",
+          patchFile: "diff.patch",
+          files: [],
+          trees: { deletions: "index", additions: "worktree" },
+        },
+      ],
+    }),
   });
   const opened = await app.send(
-    OpenReview.create({ repo: "/Users/me/git/app", mode: "commit", refs: { commit: "abc123" } }),
+    OpenReview.create({ repo: "me/app", mode: "commit", refs: { commit: "abc123" } }),
   );
   const { reviewId } = opened.result as { reviewId: string };
   await app.send(LoadDiff.create({ reviewId }));
@@ -55,7 +65,7 @@ describe("the chat panel", () => {
     expect(chat.entries).toHaveLength(1);
     expect(chat.entries[0]).toMatchObject({ from: "user" });
     expect(requests([{ content: chat.entries[0]!.text }])[0]).toMatchObject({
-      repo: "/Users/me/git/app",
+      repo: join(reviewsDir, "me/app", "commit-abc123"),
       prompt: "Why?",
     });
 

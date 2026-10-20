@@ -1,8 +1,13 @@
 import { useRef } from "react";
 import { MessageSquareText, X } from "lucide-react";
-import type { Range } from "../../../events/schema.ts";
+import { withoutLines, type Range } from "../../../events/schema.ts";
 import { rangesLabel } from "../shared/ChunkControls.tsx";
-import { rangesFromSelection, type LineSelection } from "../shared/patch-model.ts";
+import {
+  definitionLookup,
+  rangesFromSelection,
+  type LineSelection,
+} from "../shared/patch-model.ts";
+import { doneRanges } from "../sidebar/review/ReviewTab.tsx";
 import { useTheme } from "../shared/theme.ts";
 import { selectedRanges, currentReview, openQuestion } from "../store/selectors.ts";
 import { useCommands, useStore } from "../store/store.ts";
@@ -22,11 +27,6 @@ const PRESETS = [
     prompt: "Propose a refactor that makes this simpler or clearer.",
   },
 ];
-
-const EMPTY = {
-  review: "Nothing left to review in this file.",
-  done: "None of this file's lines are done.",
-};
 
 function QuestionBox({
   ranges,
@@ -103,9 +103,11 @@ function QuestionBox({
   );
 }
 
+const changed = (ranges: readonly Range[]) =>
+  ranges.flatMap((range) => range.lines).filter((line) => !line.startsWith(" ")).length;
+
 export function DiffPane({ diff }: { diff: Diff }) {
-  const { file, category: tab } = diff;
-  const inDone = tab === "done";
+  const { file } = diff;
   const theme = useTheme();
   const { diffStyle, unmodified } = useStore((state) => state.topbar.prefs);
   const { sorting, sortError } = useStore((state) => state.main);
@@ -113,24 +115,34 @@ export function DiffPane({ diff }: { diff: Diff }) {
   const snapshotId = useStore((state) => currentReview(state)?.snapshot?.snapshotId);
   const reviewId = useStore((state) => state.app.reviewId);
   const selection = useStore(selectedRanges);
-  const { AddToSelection, CloseQuestion, OpenQuestion, SortLines, UnsortLines } = useCommands();
+  const done = useStore(doneRanges);
+  const { AddToSelection, CloseQuestion, GoToDefinition, OpenQuestion, SortLines, UnsortLines } =
+    useCommands();
 
+  const sorted = (lines: LineSelection[]) => {
+    const ranges = file ? lines.flatMap((picked) => rangesFromSelection(file, picked)) : [];
+    return { ranges, left: withoutLines(ranges, done) };
+  };
+  const status = (lines: LineSelection[]) => {
+    const { ranges, left } = sorted(lines);
+    return { undone: changed(left) > 0, done: changed(left) < changed(ranges) };
+  };
   const run = (action: GutterAction, lines: LineSelection[]) => {
-    if (!file || !reviewId || !snapshotId) return;
-    const ranges = lines.flatMap((picked) => rangesFromSelection(file, picked));
+    if (!reviewId || !snapshotId) return;
+    const { ranges, left } = sorted(lines);
     switch (action) {
       case "done":
         if (!sorting)
-          SortLines({ reviewId, snapshotId, category: "done", ranges: [...selection, ...ranges] });
+          SortLines({ reviewId, snapshotId, category: "done", ranges: [...selection, ...left] });
+        return;
+      case "return":
+        if (!sorting) UnsortLines({ reviewId, snapshotId, ranges });
         return;
       case "ask":
         OpenQuestion({ snapshotId, ranges });
         return;
       case "add":
         AddToSelection({ snapshotId, ranges });
-        return;
-      case "return":
-        if (!sorting) UnsortLines({ reviewId, snapshotId, ranges });
     }
   };
   const ask = (prompt: string) => {
@@ -147,7 +159,7 @@ export function DiffPane({ diff }: { diff: Diff }) {
   if (!file)
     return (
       <section className="diff-pane">
-        <p className="empty">{EMPTY[tab]}</p>
+        <p className="empty">This file is no longer in the diff.</p>
       </section>
     );
   return (
@@ -164,8 +176,14 @@ export function DiffPane({ diff }: { diff: Diff }) {
           sideBySide={diffStyle === "split"}
           hideUnchanged={unmodified === "hide"}
           className="diff-view"
-          gutter={{ actions: inDone ? ["return"] : ["done", "ask", "add"], run }}
+          gutter={{ status, run }}
           picked={question ? [...selection, ...question.ranges] : selection}
+          done={done}
+          onDefinition={(side, click) =>
+            reviewId &&
+            snapshotId &&
+            GoToDefinition({ ...definitionLookup(file, side), ...click, reviewId, snapshotId })
+          }
         />
       ) : (
         <p className="empty">No text changes to show.</p>

@@ -30,7 +30,7 @@ export async function askAbout(
   { send, emit }: Pick<HandlerContext, "send" | "emit">,
 ): Promise<{ requestId: string }> {
   const requestId = randomUUID();
-  const content = JSON.stringify({ chunkId, requestId, repo: review.repo, prompt, ranges });
+  const content = JSON.stringify({ chunkId, requestId, repo: review.dir, prompt, ranges });
   const outcome = await send(SendChatMessage.create({ bot: BOT, content }), { await: true });
   const { chatId, messageId } = (outcome.result ?? {}) as { chatId?: string; messageId?: string };
   if (outcome.status !== "done" || !chatId || !messageId)

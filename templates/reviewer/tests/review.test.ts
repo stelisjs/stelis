@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { testApp, type TestApp, type TestAppOptions } from "stelisjs/testing";
 import type { Envelope } from "stelisjs/events";
-import config from "../config.ts";
+import { join } from "node:path";
+import config, { reviewsDir } from "../config.ts";
 import {
   CreateChunk,
   LoadDiff,
@@ -14,12 +15,13 @@ import type { PartSnapshot, Range } from "../events/schema.ts";
 import type { AgentRequest } from "../bots/agent.ts";
 import { agent, requests } from "./bots.ts";
 
-const repo = "/Users/me/git/app";
+const repo = "me/app";
 const parts: PartSnapshot[] = [
   {
     part: "diff",
     patchFile: ".stelis/reviews/r/s/diff.patch",
     files: [{ path: "src/auth.ts", status: "modified", additions: 2, deletions: 0 }],
+    trees: { deletions: "index", additions: "worktree" },
   },
 ];
 const ranges: Range[] = [
@@ -84,6 +86,7 @@ describe("opening a review", () => {
     ]);
     expect((await state()).reviews[reviewId]).toMatchObject({
       repo,
+      dir: join(reviewsDir, "me/app", "main...feature-x"),
       mode: "range",
       refs: { base: "main", head: "feature/x" },
       snapshot: { parts },
@@ -109,6 +112,39 @@ describe("opening a review", () => {
     const review = (await state()).reviews[reviewId]!;
     expect(review.snapshot).toBeUndefined();
     expect(review.loadError).toBe("unknown revision feature/x");
+  });
+
+  test("a GitHub URL names the repository and its folder", async () => {
+    app = await testApp(config);
+    const opened = await app.send(
+      OpenReview.create({ repo: "https://github.com/me/app.git", mode: "pr", refs: { pr: 7 } }),
+    );
+    const { reviewId } = opened.result as { reviewId: string };
+    expect((await state()).reviews[reviewId]).toMatchObject({
+      repo: "me/app",
+      dir: join(reviewsDir, "me/app", "pr-7"),
+    });
+  });
+
+  test("a working tree review reads the repository itself", async () => {
+    app = await testApp(config);
+    const opened = await app.send(
+      OpenReview.create({ repo: "/Users/me/git/app", mode: "working", refs: {} }),
+    );
+    const { reviewId } = opened.result as { reviewId: string };
+    expect((await state()).reviews[reviewId]).toMatchObject({
+      repo: "/Users/me/git/app",
+      dir: "/Users/me/git/app",
+    });
+  });
+
+  test("a path is not a GitHub repository", async () => {
+    app = await testApp(config);
+    const outcome = await app.send(
+      OpenReview.create({ repo: "/Users/me/git/app", mode: "commit", refs: { commit: "abc" } }),
+    );
+    expect(outcome.status).toBe("rejected");
+    expect(outcome.reason).toMatch(/owner\/name/);
   });
 
   test("a relative repository is rejected and opens nothing", async () => {

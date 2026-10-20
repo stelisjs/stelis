@@ -16,7 +16,7 @@ afterEach(async () => {
 async function open(steps: TestAppOptions["steps"]) {
   app = await testApp(config, { steps });
   const opened = await app.send(
-    OpenReview.create({ repo: "/Users/me/git/app", mode: "commit", refs: { commit: "abc123" } }),
+    OpenReview.create({ repo: "me/app", mode: "commit", refs: { commit: "abc123" } }),
   );
   return (opened.result as { reviewId: string }).reviewId;
 }
@@ -27,7 +27,14 @@ const viewing = (reviewId: string, ...events: StoreEvent[]) =>
 describe("loading a diff", () => {
   test("loads until the review's DiffLoaded arrives", async () => {
     const reviewId = await open(() => ({
-      parts: [{ part: "diff", patchFile: "diff.patch", files: [] }],
+      parts: [
+        {
+          part: "diff",
+          patchFile: "diff.patch",
+          files: [],
+          trees: { deletions: "index", additions: "worktree" },
+        },
+      ],
     }));
     const requested = viewing(reviewId, LoadRequested.create({ reviewId }));
     expect(currentLoad(await foldStore(app, requested)).loading).toBe(true);

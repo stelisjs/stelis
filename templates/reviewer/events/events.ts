@@ -10,6 +10,8 @@ import {
   Range,
   Refs,
   RepoRefs,
+  DefinitionLookup,
+  DefinitionTarget,
   Tab,
   TreeFile,
 } from "./schema.ts";
@@ -19,6 +21,7 @@ export const ReviewOpened = event(
   z.object({
     reviewId: z.uuid(),
     repo: z.string().min(1),
+    dir: z.string().min(1),
     mode: Mode,
     refs: Refs,
     openedAt: z.iso.datetime(),
@@ -98,7 +101,6 @@ export const ViewRestored = uiEvent(
     prefs: Prefs.partial(),
     repo: z.string(),
     sidebarWidth: z.number().optional(),
-    doneHeight: z.number().optional(),
   }),
 );
 export const ReviewSelected = uiEvent(
@@ -120,12 +122,8 @@ export const RefsListed = uiEvent("RefsListed", z.object({ refs: RepoRefs }));
 export const ReviewRequested = uiEvent("ReviewRequested", z.object({ repo: z.string() }));
 export const NewReviewFailed = uiEvent("NewReviewFailed", z.object({ reason: z.string() }));
 export const TabChosen = uiEvent("TabChosen", z.object({ tab: Tab }));
-export const FileSelected = uiEvent(
-  "FileSelected",
-  z.object({ file: TreeFile, inDone: z.boolean() }),
-);
+export const FileSelected = uiEvent("FileSelected", z.object({ file: TreeFile }));
 export const SidebarResized = uiEvent("SidebarResized", z.object({ width: z.number() }));
-export const DoneResized = uiEvent("DoneResized", z.object({ height: z.number() }));
 export const PullRequestOpened = uiEvent("PullRequestOpened", z.object({}));
 export const ChunkOpened = uiEvent("ChunkOpened", z.object({ chunkId: z.uuid() }));
 export const ChunkClosed = uiEvent("ChunkClosed", z.object({}));
@@ -151,3 +149,25 @@ export const PatchesFailed = uiEvent(
   "PatchesFailed",
   z.object({ snapshotId: z.uuid(), reason: z.string() }),
 );
+export const DefinitionRequested = uiEvent(
+  "DefinitionRequested",
+  z.object({ id: z.string(), lookup: DefinitionLookup.extend({ word: z.string() }) }),
+);
+export const DefinitionsFound = uiEvent(
+  "DefinitionsFound",
+  z.object({
+    id: z.string(),
+    targets: z.array(DefinitionTarget).min(1),
+    files: z.record(z.string(), z.string()),
+  }),
+);
+export const DefinitionShown = uiEvent(
+  "DefinitionShown",
+  z.object({ id: z.string(), index: z.number().int().nonnegative() }),
+);
+export const DefinitionFailed = uiEvent(
+  "DefinitionFailed",
+  z.object({ id: z.string(), reason: z.string() }),
+);
+export const WentBack = uiEvent("WentBack", z.object({}));
+export const DefinitionsClosed = uiEvent("DefinitionsClosed", z.object({}));

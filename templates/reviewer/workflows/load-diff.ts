@@ -10,6 +10,7 @@ export function diffCommand(review: Review, out: string): string {
   const { commit, base, head, pr } = review.refs;
   const flags: [string, string | undefined][] = [
     ["--repo", review.repo],
+    ["--dir", review.dir],
     ["--mode", review.mode],
     ["--commit", review.mode === "commit" ? commit : undefined],
     ["--base", review.mode === "range" ? base : undefined],

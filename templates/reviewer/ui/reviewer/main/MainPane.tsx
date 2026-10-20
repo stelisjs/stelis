@@ -5,12 +5,12 @@ import { chunkViews, currentReview, patchFiles } from "../store/selectors.ts";
 import type { State } from "../store/state.ts";
 import { useStore } from "../store/store.ts";
 import { ChunkPane } from "./ChunkPane.tsx";
+import { DefinitionPane, openDefinition } from "./DefinitionPane.tsx";
 import { DiffPane } from "./DiffPane.tsx";
 import { PullRequestPane } from "./PullRequestPane.tsx";
 
 export interface Diff {
   key: string;
-  category: "review" | "done";
   file?: PatchFile;
 }
 
@@ -19,10 +19,9 @@ export function openChunk(state: State): ChunkView | undefined {
 }
 
 export function currentDiff(state: State): Diff | undefined {
-  const { tab, selected, inDone } = state.sidebar;
+  const { tab, selected } = state.sidebar;
   if (tab !== "review" || !selected) return undefined;
-  const key = `${state.app.reviewId}:${selected.treePath}:${inDone}`;
-  return { key, category: inDone ? "done" : "review", file: reviewDiff(state) };
+  return { key: `${state.app.reviewId}:${selected.treePath}`, file: reviewDiff(state) };
 }
 
 function Body() {
@@ -54,9 +53,11 @@ function Body() {
 }
 
 export function MainPane() {
+  const definition = useStore(openDefinition);
   return (
     <main className="main">
       <Body />
+      {definition && <DefinitionPane key={definition.id} definition={definition} />}
     </main>
   );
 }

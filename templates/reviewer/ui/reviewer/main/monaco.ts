@@ -13,8 +13,7 @@ import {
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices.js";
 import { MenuId, MenuRegistry } from "monaco-editor/platform/actions/common/actions.js";
 import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands.js";
-import { ContextKeyExpr } from "monaco-editor/platform/contextkey/common/contextkey.js";
-import type { ChangeBlock } from "../shared/patch-model.ts";
+import type { ChangeBlock, LineSpan } from "../shared/patch-model.ts";
 import type { ResolvedTheme } from "../shared/theme.ts";
 
 const patchBlocks = new Map<string, ChangeBlock[]>();
@@ -165,80 +164,255 @@ export function languageOf(path: string): string | undefined {
     )?.id;
 }
 
-export type GutterAction = "done" | "ask" | "add" | "return";
-
-export interface GutterHandlers {
-  block(action: GutterAction, block: ChangeBlock): void;
-  selection(action: GutterAction): void;
-}
-
-interface GutterContext {
-  mapping: ChangeBlock;
-  modifiedUri: { toString(): string };
-}
+export type GutterAction = "done" | "return" | "ask" | "add";
 
 const ITEMS: Record<GutterAction, { block: string; selection: string; icon: string }> = {
   done: { block: "Mark done", selection: "Mark selected lines done", icon: "check" },
-  ask: { block: "Ask the agent", selection: "Ask the agent about selected lines", icon: "comment" },
-  add: { block: "Add selection", selection: "Add selection", icon: "layers" },
   return: {
     block: "Return to review",
     selection: "Return selected lines to review",
     icon: "discard",
   },
+  ask: { block: "Ask the agent", selection: "Ask the agent about selected lines", icon: "comment" },
+  add: { block: "Add selection", selection: "Add selection", icon: "layers" },
 };
-const gutterKey = (action: GutterAction) => `reviewer.gutter.${action}`;
-const gutters = new Map<string, GutterHandlers>();
 
-(Object.keys(ITEMS) as GutterAction[]).forEach((action, order) => {
-  const { block, selection, icon } = ITEMS[action];
-  const toolbars = [
-    {
-      menu: MenuId.DiffEditorHunkToolbar,
-      id: `reviewer.${action}.block`,
-      title: block,
-      icon,
-      run: (context: GutterContext) =>
-        gutters.get(context.modifiedUri.toString())?.block(action, context.mapping),
-    },
-    {
-      menu: MenuId.DiffEditorSelectionToolbar,
-      id: `reviewer.${action}.selection`,
-      title: selection,
-      icon: `${icon}~selection`,
-      run: (context: GutterContext) =>
-        gutters.get(context.modifiedUri.toString())?.selection(action),
-    },
-  ];
-  for (const { menu, id, title, icon, run } of toolbars) {
-    CommandsRegistry.registerCommand<GutterContext>(id, (_, context) => run(context));
-    MenuRegistry.appendMenuItem(menu, {
-      command: { id, title, icon: { id: icon } },
-      group: "primary",
-      order,
-      when: ContextKeyExpr.equals(gutterKey(action), "on"),
-    });
-  }
+CommandsRegistry.registerCommand("reviewer.gutter", () => {});
+MenuRegistry.appendMenuItem(MenuId.DiffEditorHunkToolbar, {
+  command: { id: "reviewer.gutter", title: "Review", icon: { id: "blank" } },
+  group: "primary",
 });
 
-interface DiffEditorInternals {
-  _contextKeyService: { createKey(key: string, value: string): unknown };
+export interface GutterSegment {
+  block: ChangeBlock;
+  part: ChangeBlock;
+  always: readonly GutterAction[];
+  pointed: readonly GutterAction[];
+  run(action: GutterAction): void;
 }
 
-function setDiffEditorKey(diff: editor.IStandaloneDiffEditor, key: string, value: string) {
-  (diff as unknown as DiffEditorInternals)._contextKeyService.createKey(key, value);
+export interface AttachedGutter {
+  show(segments: readonly GutterSegment[]): void;
+  detach(): void;
 }
+
+const BUTTON_HEIGHT = 20;
+
+const isEmpty = ({ startLineNumber, endLineNumberExclusive }: LineSpan) =>
+  startLineNumber === endLineNumberExclusive;
 
 export function attachGutter(
   diff: editor.IStandaloneDiffEditor,
-  modified: editor.ITextModel,
-  actions: readonly GutterAction[],
-  handlers: GutterHandlers,
+  handlers: {
+    sideBySide(): boolean;
+    selectionActions(): readonly GutterAction[];
+    selection(action: GutterAction): void;
+  },
+): AttachedGutter {
+  const pane = diff.getModifiedEditor();
+  const root = diff.getContainerDomNode();
+  const layer = document.createElement("div");
+  layer.className = "gutter-buttons";
+  let segments: readonly GutterSegment[] = [];
+  let pointed: GutterSegment | undefined;
+  let mouseY: number | undefined;
+  let overStack = false;
+
+  const lineSpan = (target: editor.ICodeEditor, lines: LineSpan) => ({
+    top: target.getTopForLineNumber(lines.startLineNumber),
+    bottom: target.getBottomForLineNumber(lines.endLineNumberExclusive - 1),
+  });
+  const zoneSpan = ({ original, modified }: ChangeBlock, removed: LineSpan) => {
+    const lines = pane.getModel()?.getLineCount() ?? 0;
+    const at = modified.startLineNumber;
+    const top =
+      at <= lines ? pane.getTopForLineNumber(at, true) : pane.getBottomForLineNumber(lines);
+    const bottom = at <= lines ? pane.getTopForLineNumber(at) : pane.getContentHeight();
+    const row = (bottom - top) / (original.endLineNumberExclusive - original.startLineNumber);
+    return {
+      top: top + row * (removed.startLineNumber - original.startLineNumber),
+      bottom: top + row * (removed.endLineNumberExclusive - original.startLineNumber),
+    };
+  };
+  const segmentSpan = ({ block, part }: GutterSegment) => {
+    const spans = [
+      ...(isEmpty(part.original)
+        ? []
+        : [
+            handlers.sideBySide()
+              ? lineSpan(diff.getOriginalEditor(), part.original)
+              : zoneSpan(block, part.original),
+          ]),
+      ...(isEmpty(part.modified) ? [] : [lineSpan(pane, part.modified)]),
+    ];
+    return {
+      top: Math.min(...spans.map((span) => span.top)),
+      bottom: Math.max(...spans.map((span) => span.bottom)),
+    };
+  };
+  const selectionSpan = ({ startLineNumber, endLineNumber, endColumn }: Range) => {
+    const last =
+      endColumn === 1 && endLineNumber > startLineNumber ? endLineNumber - 1 : endLineNumber;
+    return {
+      top: pane.getTopForLineNumber(startLineNumber),
+      bottom: pane.getBottomForLineNumber(last),
+    };
+  };
+  const pointedSegment = () => {
+    if (overStack && pointed && segments.includes(pointed)) return pointed;
+    const position = pane.getPosition();
+    const y =
+      mouseY !== undefined
+        ? mouseY - pane.getDomNode()!.getBoundingClientRect().top + pane.getScrollTop()
+        : position && pane.getTopForLineNumber(position.lineNumber);
+    if (y === undefined || y === null) return undefined;
+    return segments.find((segment) => {
+      const { top, bottom } = segmentSpan(segment);
+      return y >= top && y < bottom;
+    });
+  };
+  const button = (title: string, icon: string, run: () => void) => {
+    const node = document.createElement("button");
+    node.type = "button";
+    node.className = `codicon codicon-${icon}`;
+    node.title = title;
+    node.setAttribute("aria-label", title);
+    node.addEventListener("click", run);
+    return node;
+  };
+  const item = (
+    { top, bottom }: { top: number; bottom: number },
+    active: boolean,
+    buttons: HTMLButtonElement[],
+  ) => {
+    const scrollTop = pane.getScrollTop();
+    const height = pane.getLayoutInfo().height;
+    if (bottom < scrollTop || top > scrollTop + height || !buttons.length) return [];
+    const node = document.createElement("div");
+    node.className = active ? "gutter-buttons-item pointed" : "gutter-buttons-item";
+    node.style.top = `${top - scrollTop}px`;
+    node.style.height = `${bottom - top}px`;
+    const size = buttons.length * BUTTON_HEIGHT;
+    const middle = (top + bottom - size) / 2;
+    const low = Math.max(top, scrollTop);
+    const high = Math.min(bottom, scrollTop + height) - size;
+    const stack = document.createElement("div");
+    stack.className = "gutter-buttons-stack";
+    stack.style.top = `${(low <= high ? Math.min(Math.max(middle, low), high) : middle) - top}px`;
+    stack.append(...buttons);
+    node.append(stack);
+    return [node];
+  };
+  const segmentItem = (segment: GutterSegment) => {
+    const actions = [...segment.always, ...(segment === pointed ? segment.pointed : [])];
+    return item(
+      segmentSpan(segment),
+      segment === pointed,
+      actions.map((action) =>
+        button(ITEMS[action].block, ITEMS[action].icon, () => segment.run(action)),
+      ),
+    );
+  };
+  const selectionItem = (selection: Range) =>
+    item(
+      selectionSpan(selection),
+      true,
+      handlers
+        .selectionActions()
+        .map((action) =>
+          button(ITEMS[action].selection, ITEMS[action].icon, () => handlers.selection(action)),
+        ),
+    );
+  const render = () => {
+    if (!layer.isConnected) root.querySelector(".monaco-diff-editor > .gutter")?.append(layer);
+    const selection = pane.getSelection();
+    pointed = pointedSegment();
+    layer.replaceChildren(
+      ...(selection && !selection.isEmpty()
+        ? selectionItem(selection)
+        : segments.flatMap(segmentItem)),
+    );
+  };
+  const follow = (event: MouseEvent) => {
+    mouseY = event.clientY;
+    overStack = event.target instanceof Element && !!event.target.closest(".gutter-buttons-stack");
+    if (pointedSegment() !== pointed) render();
+  };
+  const leave = () => {
+    mouseY = undefined;
+    overStack = false;
+    if (pointedSegment() !== pointed) render();
+  };
+  root.addEventListener("mousemove", follow);
+  root.addEventListener("mouseleave", leave);
+  const subscriptions = [
+    pane.onDidScrollChange(render),
+    pane.onDidLayoutChange(render),
+    pane.onDidChangeViewZones(render),
+    pane.onDidContentSizeChange(render),
+    pane.onDidChangeCursorSelection(render),
+    diff.onDidUpdateDiff(render),
+  ];
+  return {
+    show: (next) => {
+      segments = next;
+      render();
+    },
+    detach: () => {
+      for (const subscription of subscriptions) subscription.dispose();
+      root.removeEventListener("mousemove", follow);
+      root.removeEventListener("mouseleave", leave);
+      layer.remove();
+    },
+  };
+}
+
+const LINK_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? "metaKey" : "ctrlKey";
+
+export interface DefinitionClick {
+  word: string;
+  line: number;
+  column: number;
+}
+
+export function attachDefinitionClicks(
+  pane: editor.ICodeEditor,
+  open: (click: DefinitionClick) => void,
 ): () => void {
-  for (const action of actions) setDiffEditorKey(diff, gutterKey(action), "on");
-  const key = modified.uri.toString();
-  gutters.set(key, handlers);
-  return () => gutters.delete(key);
+  const link = pane.createDecorationsCollection();
+  const wordAt = ({ target, event }: editor.IEditorMouseEvent) => {
+    const { position } = target;
+    if (!event[LINK_KEY] || target.type !== editor.MouseTargetType.CONTENT_TEXT || !position)
+      return null;
+    const found = pane.getModel()?.getWordAtPosition(position);
+    if (!found) return null;
+    const { lineNumber, column } = position;
+    return {
+      click: { word: found.word, line: lineNumber, column },
+      range: new Range(lineNumber, found.startColumn, lineNumber, found.endColumn),
+    };
+  };
+  const subscriptions = [
+    pane.onMouseMove((event) => {
+      const found = wordAt(event);
+      link.set(
+        found ? [{ range: found.range, options: { inlineClassName: "definition-link" } }] : [],
+      );
+    }),
+    pane.onMouseLeave(() => link.clear()),
+    pane.onKeyUp(() => link.clear()),
+    pane.onMouseDown((event) => {
+      const found = event.event.leftButton && wordAt(event);
+      if (!found) return;
+      event.event.preventDefault();
+      link.clear();
+      open(found.click);
+    }),
+  ];
+  return () => {
+    for (const subscription of subscriptions) subscription.dispose();
+    link.clear();
+  };
 }
 
 export { editor };

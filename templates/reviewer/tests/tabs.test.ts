@@ -31,7 +31,7 @@ import {
   type PatchFile,
 } from "../ui/reviewer/shared/patch-model.ts";
 import { agentTab } from "../ui/reviewer/sidebar/agent/AgentTab.tsx";
-import { reviewDiff, reviewTab } from "../ui/reviewer/sidebar/review/ReviewTab.tsx";
+import { doneRanges, reviewDiff, reviewTab } from "../ui/reviewer/sidebar/review/ReviewTab.tsx";
 import { tabs } from "../ui/reviewer/sidebar/Sidebar.tsx";
 import { chunkViews } from "../ui/reviewer/store/selectors.ts";
 import { agent } from "./bots.ts";
@@ -63,6 +63,18 @@ const session = (ttl: number) => [
 let dir: string;
 let app: TestApp;
 let reviewId: string;
+const edit = [
+  "diff --git a/src/edit.ts b/src/edit.ts",
+  "index 4444444..5555555 100644",
+  "--- a/src/edit.ts",
+  "+++ b/src/edit.ts",
+  "@@ -1,2 +1,3 @@",
+  "-const x = 1;",
+  "+const x = 2;",
+  "+const z = 4;",
+  " const y = 3;",
+];
+
 let patches: Partial<Record<Part, string[]>>;
 
 beforeEach(async () => {
@@ -87,13 +99,20 @@ async function open(
         Object.entries(patches).map(async ([part, lines]) => {
           const patchFile = join(dir, `${runId}-${part}.patch`);
           await writeFile(patchFile, `${lines.join("\n")}\n`);
-          return { part, patchFile, files: [] };
+          return {
+            part,
+            patchFile,
+            files: [],
+            trees: { deletions: "index", additions: "worktree" },
+          };
         }),
       ),
     }),
   });
   const refs = mode === "commit" ? { commit: "abc123" } : {};
-  const opened = await app.send(OpenReview.create({ repo: "/Users/me/git/app", mode, refs }));
+  const opened = await app.send(
+    OpenReview.create({ repo: mode === "working" ? "/Users/me/git/app" : "me/app", mode, refs }),
+  );
   reviewId = (opened.result as { reviewId: string }).reviewId;
   await app.send(LoadDiff.create({ reviewId }));
 }
@@ -123,11 +142,8 @@ async function screen(tab: Tab = "review") {
   };
 }
 
-const diffOf = (
-  { state }: Awaited<ReturnType<typeof screen>>,
-  file: TreeFile | undefined,
-  inDone = false,
-) => reviewDiff(apply(state, FileSelected.create({ file: file!, inDone })));
+const diffOf = ({ state }: Awaited<ReturnType<typeof screen>>, file: TreeFile | undefined) =>
+  reviewDiff(apply(state, FileSelected.create({ file: file! })));
 
 async function sort(
   path: string,
@@ -147,6 +163,8 @@ async function sort(
 }
 
 const paths = (files: readonly { treePath: string }[]) => files.map((file) => file.treePath);
+const doneLines = ({ state }: Awaited<ReturnType<typeof screen>>) =>
+  doneRanges(state).flatMap((range) => range.lines);
 const lines = (files: readonly PatchFile[], path: string) =>
   findFile(files, "diff", path)?.hunks.flatMap((hunk) =>
     hunk.lines.filter((line) => line.kind !== "context").map((line) => line.text),
@@ -156,29 +174,47 @@ describe("the review tree", () => {
   test("lists every changed file before anything is sorted", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     const { review, counts } = await screen();
-    const { tree, doneTree } = review;
+    const { tree, done } = review;
     expect(paths(tree)).toEqual(["src/auth.ts", "src/session.ts"]);
-    expect(doneTree).toEqual([]);
+    expect(done).toEqual([]);
     expect(counts).toEqual({ review: 2, agent: 0 });
   });
 
-  test("a file marked done in full moves to the done tree", async () => {
+  test("a file marked done in full stays in the tree, marked done", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     await sort("src/session.ts", "additions", 1, 2, "done");
     const { review, counts } = await screen();
-    const { tree, doneTree } = review;
-    expect(paths(tree)).toEqual(["src/auth.ts"]);
-    expect(paths(doneTree)).toEqual(["src/session.ts"]);
+    const { tree, done } = review;
+    expect(paths(tree)).toEqual(["src/auth.ts", "src/session.ts"]);
+    expect(paths(done)).toEqual(["src/session.ts"]);
     expect(counts.review).toBe(1);
   });
 
-  test("a file sorted in part stays in review with only its unsorted lines", async () => {
+  test("a file sorted in part is not done and keeps its unsorted lines left to review", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     await sort("src/auth.ts", "additions", 11, 11, "done");
-    const { tree, left, done } = (await screen()).review;
+    const current = await screen();
+    const { tree, left, done } = current.review;
     expect(paths(tree)).toEqual(["src/auth.ts", "src/session.ts"]);
+    expect(done).toEqual([]);
     expect(lines(left, "src/auth.ts")).toEqual(["+const c = 3;"]);
-    expect(lines(done, "src/auth.ts")).toEqual(["+const b = 2;"]);
+    expect(doneLines(current)).toEqual(["+const b = 2;"]);
+  });
+
+  test("lines removed by a change count as done once all of its added lines are", async () => {
+    await open("commit", { diff: edit });
+    await sort("src/edit.ts", "additions", 1, 2, "done");
+    const current = await screen();
+    expect(paths(current.review.done)).toEqual(["src/edit.ts"]);
+    expect(doneLines(current)).toEqual(["+const x = 2;", "+const z = 4;", "-const x = 1;"]);
+  });
+
+  test("lines removed by a change stay in review while some of its added lines are", async () => {
+    await open("commit", { diff: edit });
+    await sort("src/edit.ts", "additions", 1, 1, "done");
+    const current = await screen();
+    expect(current.review.done).toEqual([]);
+    expect(lines(current.review.left, "src/edit.ts")).toEqual(["-const x = 1;", "+const z = 4;"]);
   });
 
   test("a working review files each change under its part", async () => {
@@ -193,9 +229,9 @@ describe("the review tree", () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     const chunkId = await sort("src/session.ts", "additions", 1, 2, "done");
     await app.send(MoveChunk.create({ reviewId, chunkId, category: "review" }));
-    const { tree, doneTree } = (await screen()).review;
+    const { tree, done } = (await screen()).review;
     expect(paths(tree)).toEqual(["src/auth.ts", "src/session.ts"]);
-    expect(doneTree).toEqual([]);
+    expect(done).toEqual([]);
   });
 
   test("a chunk whose lines changed in a reloaded diff is stale and its file returns", async () => {
@@ -204,34 +240,21 @@ describe("the review tree", () => {
     patches = { diff: [...auth, ...session(120)] };
     await app.send(LoadDiff.create({ reviewId }));
     const { review, chunks } = await screen();
-    const { tree, doneTree } = review;
+    const { tree, done } = review;
     expect(chunks.map((view) => view.stale)).toEqual([true]);
     expect(paths(tree)).toEqual(["src/auth.ts", "src/session.ts"]);
-    expect(doneTree).toEqual([]);
+    expect(done).toEqual([]);
   });
 });
 
 describe("the selected file's diff", () => {
-  test("in review, sorted lines show as accepted and the rest as changes", async () => {
+  test("done lines stay in the diff as changes", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     await sort("src/auth.ts", "additions", 11, 11, "done");
     const current = await screen();
     const diff = diffOf(current, current.review.tree[0]);
-    expect(diff!.hunks[0]!.lines.map(({ text, accepted }) => [text, accepted ?? false])).toEqual([
-      [" const a = 1;", false],
-      [" const b = 2;", true],
-      ["+const c = 3;", false],
-      [" const d = 4;", false],
-      [" const e = 5;", false],
-    ]);
-  });
-
-  test("in the done tree, only the done lines show as changes", async () => {
-    await open("commit", { diff: [...auth, ...session(60)] });
-    await sort("src/auth.ts", "additions", 11, 11, "done");
-    const current = await screen();
-    const diff = diffOf(current, current.review.doneTree[0], true);
-    expect(lines([diff!], "src/auth.ts")).toEqual(["+const b = 2;"]);
+    expect(lines([diff!], "src/auth.ts")).toEqual(["+const b = 2;", "+const c = 3;"]);
+    expect(doneLines(current)).toEqual(["+const b = 2;"]);
   });
 
   test("change blocks come from the patch, so an added blank line stays where the patch put it", () => {
@@ -262,11 +285,14 @@ describe("the selected file's diff", () => {
     ]);
   });
 
-  test("a file with nothing left to review shows no diff in review", async () => {
+  test("a file with every change done still shows its whole diff", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     await sort("src/session.ts", "additions", 1, 2, "done");
     const current = await screen();
-    expect(diffOf(current, current.review.doneTree[0])).toBeUndefined();
+    expect(lines([diffOf(current, current.review.done[0])!], "src/session.ts")).toEqual([
+      "+export const session = {};",
+      "+export const ttl = 60;",
+    ]);
   });
 });
 
@@ -411,21 +437,22 @@ describe("returning lines from done", () => {
     await open("commit", { diff: auth });
     const chunkId = await sort("src/auth.ts", "additions", 11, 12, "done");
     await returnLines("src/auth.ts", "additions", 12, 12);
-    const { review, chunks } = await screen();
+    const current = await screen();
+    const { review, chunks } = current;
     expect(lines(review.left, "src/auth.ts")).toEqual(["+const c = 3;"]);
-    expect(lines(review.done, "src/auth.ts")).toEqual(["+const b = 2;"]);
+    expect(doneLines(current)).toEqual(["+const b = 2;"]);
     expect(chunks.map((view) => [view.chunk.chunkId, view.chunk.ranges])).toEqual([
       [chunkId, [expect.objectContaining({ start: 11, end: 11, lines: ["+const b = 2;"] })]],
     ]);
   });
 
-  test("returning every line of a chunk removes it and empties the done tree", async () => {
+  test("returning every line of a chunk removes it and its file is no longer done", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     await sort("src/session.ts", "additions", 1, 2, "done");
     await returnLines("src/session.ts", "additions", 1, 2);
     const { review, chunks } = await screen();
     expect(paths(review.tree)).toEqual(["src/auth.ts", "src/session.ts"]);
-    expect(review.doneTree).toEqual([]);
+    expect(review.done).toEqual([]);
     expect(chunks).toEqual([]);
   });
 
@@ -435,11 +462,11 @@ describe("returning lines from done", () => {
     expect(outcome.status).toBe("rejected");
   });
 
-  test("returning lines from the done view goes through the page's handler", async () => {
+  test("returning lines from the diff goes through the page's handler", async () => {
     await open("commit", { diff: auth });
     await sort("src/auth.ts", "additions", 11, 12, "done");
     const current = await screen();
-    const file = diffOf(current, current.review.doneTree[0], true)!;
+    const file = diffOf(current, current.review.tree[0])!;
     const ranges = rangesFromSelection(file, { side: "additions", start: 11, end: 12 });
     const returned = await dispatch(
       app,
@@ -447,6 +474,6 @@ describe("returning lines from done", () => {
       UnsortLines.create({ reviewId, snapshotId: current.snapshotId, ranges }),
     );
     expect(returned.main).toMatchObject({ sorting: false });
-    expect((await screen()).review.doneTree).toEqual([]);
+    expect(doneLines(await screen())).toEqual([]);
   });
 });

@@ -1,43 +1,75 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineHandler } from "stelisjs";
 import { ListRefs, OpenReview, ReadReviewPatch } from "../commands/commands.ts";
 import { ReviewOpened } from "../events/events.ts";
 import { reviewProjection } from "../events/projection.ts";
+import { gitHubRepo, type Mode, type Refs } from "../events/schema.ts";
 import { listRefs as readRefs } from "../scripts/review-git.ts";
 
 const projectRoot = fileURLToPath(new URL("..", import.meta.url));
 
-export const openReview = defineHandler({
-  trigger: OpenReview,
-  handler: async ({ payload }, { emit }) => {
-    const { repo, mode, refs } = OpenReview.schema.parse(payload);
-    if (!isAbsolute(repo)) throw new Error("The repository path must be absolute.");
-    if (mode === "commit" && !refs.commit) throw new Error("A commit review needs a commit.");
-    if (mode === "range" && (!refs.base || !refs.head))
-      throw new Error("A range review needs a base and a head.");
-    if (mode === "pr" && !refs.pr) throw new Error("A pull request review needs its number.");
-    const reviewId = randomUUID();
-    const kept =
-      mode === "commit"
-        ? { commit: refs.commit }
-        : mode === "range"
-          ? { base: refs.base, head: refs.head }
-          : mode === "pr"
-            ? { pr: refs.pr }
-            : {};
-    await emit(
-      ReviewOpened.create({ reviewId, repo, mode, refs: kept, openedAt: new Date().toISOString() }),
-    );
-    return { reviewId };
-  },
-});
+const safe = (ref: string) => ref.replace(/[^\w.-]+/g, "-");
+
+function folderOf(mode: Mode, refs: Refs): string {
+  if (mode === "pr") return `pr-${refs.pr}`;
+  if (mode === "commit") return `commit-${safe(refs.commit ?? "")}`;
+  return `${safe(refs.base ?? "")}...${safe(refs.head ?? "")}`;
+}
+
+function reviewedRepo(input: string, mode: Mode): string {
+  if (mode === "working") {
+    if (!isAbsolute(input)) throw new Error("A working tree review needs an absolute path.");
+    return input;
+  }
+  const repo = gitHubRepo(input);
+  if (!repo) throw new Error("Name the GitHub repository as owner/name.");
+  return repo;
+}
+
+export const openReview = (reviewsDir: string) =>
+  defineHandler({
+    trigger: OpenReview,
+    handler: async ({ payload }, { emit }) => {
+      const { mode, refs } = OpenReview.schema.parse(payload);
+      const repo = reviewedRepo(payload.repo, mode);
+      if (mode === "commit" && !refs.commit) throw new Error("A commit review needs a commit.");
+      if (mode === "range" && (!refs.base || !refs.head))
+        throw new Error("A range review needs a base and a head.");
+      if (mode === "pr" && !refs.pr) throw new Error("A pull request review needs its number.");
+      const reviewId = randomUUID();
+      const kept =
+        mode === "commit"
+          ? { commit: refs.commit }
+          : mode === "range"
+            ? { base: refs.base, head: refs.head }
+            : mode === "pr"
+              ? { pr: refs.pr }
+              : {};
+      const dir = mode === "working" ? repo : join(reviewsDir, repo, folderOf(mode, kept));
+      await emit(
+        ReviewOpened.create({
+          reviewId,
+          repo,
+          dir,
+          mode,
+          refs: kept,
+          openedAt: new Date().toISOString(),
+        }),
+      );
+      return { reviewId };
+    },
+  });
 
 export const listRefs = defineHandler({
   trigger: ListRefs,
-  handler: async ({ payload }) => ({ ...(await readRefs(payload.repo)) }),
+  handler: async ({ payload }) => {
+    const repo = gitHubRepo(payload.repo);
+    if (!repo) throw new Error("Name the GitHub repository as owner/name.");
+    return { ...(await readRefs(repo)) };
+  },
 });
 
 export const readReviewPatch = defineHandler({

@@ -1,6 +1,16 @@
 import { command, uiCommand } from "stelisjs/events";
 import { z } from "zod";
-import { Category, Mode, Part, Prefs, Range, Refs, Tab, TreeFile } from "../events/schema.ts";
+import {
+  Category,
+  DefinitionLookup,
+  Mode,
+  Part,
+  Prefs,
+  Range,
+  Refs,
+  Tab,
+  TreeFile,
+} from "../events/schema.ts";
 
 export const OpenReview = command(
   "OpenReview",
@@ -12,6 +22,7 @@ export const ReadReviewPatch = command(
   "ReadReviewPatch",
   z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), part: Part }),
 );
+export const FindDefinitions = command("FindDefinitions", DefinitionLookup);
 const Prompt = z.string().min(1).describe("The reviewer's question about the lines.");
 
 export const CreateChunk = command(
@@ -81,12 +92,8 @@ export const ChooseMode = uiCommand("ChooseMode", z.object({ mode: Mode }));
 export const ListRepoRefs = uiCommand("ListRepoRefs", z.object({ repo: z.string() }));
 export const StartReview = uiCommand("StartReview", OpenReview.schema);
 export const ChooseTab = uiCommand("ChooseTab", z.object({ tab: Tab }));
-export const SelectFile = uiCommand(
-  "SelectFile",
-  z.object({ file: TreeFile, inDone: z.boolean() }),
-);
+export const SelectFile = uiCommand("SelectFile", z.object({ file: TreeFile }));
 export const ResizeSidebar = uiCommand("ResizeSidebar", z.object({ width: z.number() }));
-export const ResizeDone = uiCommand("ResizeDone", z.object({ height: z.number() }));
 export const OpenPullRequest = uiCommand("OpenPullRequest", z.object({}));
 export const OpenChunk = uiCommand("OpenChunk", z.object({ chunkId: z.uuid() }));
 export const CloseChunk = uiCommand("CloseChunk", z.object({}));
@@ -106,3 +113,13 @@ export const ReadPatches = uiCommand(
   "ReadPatches",
   z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), parts: z.array(Part) }),
 );
+export const GoToDefinition = uiCommand(
+  "GoToDefinition",
+  DefinitionLookup.extend({ word: z.string() }),
+);
+export const ShowDefinition = uiCommand(
+  "ShowDefinition",
+  z.object({ id: z.string(), index: z.number().int().nonnegative() }),
+);
+export const GoBack = uiCommand("GoBack", z.object({}));
+export const CloseDefinitions = uiCommand("CloseDefinitions", z.object({}));

@@ -99,7 +99,7 @@ function NewReview() {
         <input
           name="repo"
           defaultValue={repo}
-          placeholder="/absolute/path/to/repo"
+          placeholder={mode === "working" ? "/absolute/path/to/repo" : "owner/name"}
           onBlur={(event) => ListRepoRefs({ repo: event.target.value })}
           required
         />
@@ -163,7 +163,7 @@ export function TopBar() {
             {reviews.length ? "Choose a review" : "No reviews yet"}
           </option>
           {reviews.map((item) => (
-            <option key={item.reviewId} value={item.reviewId} title={item.repo}>
+            <option key={item.reviewId} value={item.reviewId} title={item.dir}>
               {reviewLabel(item)}
             </option>
           ))}

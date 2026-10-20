@@ -9,6 +9,16 @@ export const Refs = z.object({
   pr: z.number().int().positive().optional(),
 });
 export type Refs = z.infer<typeof Refs>;
+
+export function gitHubRepo(input: string): string | undefined {
+  const match =
+    /^(?:https:\/\/github\.com\/|git@github\.com:)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
+      input.trim(),
+    );
+  const [, owner = "", name = ""] = match ?? [];
+  if (!match || /^\.+$/.test(owner) || /^\.+$/.test(name)) return undefined;
+  return `${owner}/${name}`;
+}
 export const Part = z.enum(["staged", "unstaged", "diff"]);
 export type Part = z.infer<typeof Part>;
 export const Side = z.enum(["additions", "deletions"]);
@@ -60,10 +70,13 @@ export const FileSummary = z.object({
   deletions: z.number().int().nonnegative(),
 });
 export type FileSummary = z.infer<typeof FileSummary>;
+export const Tree = z.union([z.enum(["index", "worktree"]), z.string().regex(/^[0-9a-f]{40,64}$/)]);
+export type Tree = z.infer<typeof Tree>;
 export const PartSnapshot = z.object({
   part: Part,
   patchFile: z.string().min(1),
   files: z.array(FileSummary),
+  trees: z.object({ deletions: Tree, additions: Tree }),
 });
 export type PartSnapshot = z.infer<typeof PartSnapshot>;
 export const PullRequest = z.object({
@@ -108,3 +121,24 @@ export const RepoRefs = z.object({
 export type RepoRefs = z.infer<typeof RepoRefs>;
 export const PartPatch = z.object({ part: Part, patch: z.string() });
 export type PartPatch = z.infer<typeof PartPatch>;
+export const Origin = z.union([z.object({ part: Part, side: Side }), z.literal("disk")]);
+export type Origin = z.infer<typeof Origin>;
+export const DefinitionLookup = z.object({
+  reviewId: z.uuid(),
+  snapshotId: z.uuid(),
+  origin: Origin,
+  path: z.string().min(1),
+  line: z.number().int().positive(),
+  column: z.number().int().positive(),
+});
+export type DefinitionLookup = z.infer<typeof DefinitionLookup>;
+export const DefinitionTarget = z.object({
+  path: z.string().min(1),
+  inRepo: z.boolean(),
+  origin: Origin,
+  line: z.number().int().positive(),
+  column: z.number().int().positive(),
+  endColumn: z.number().int().positive(),
+  text: z.string(),
+});
+export type DefinitionTarget = z.infer<typeof DefinitionTarget>;

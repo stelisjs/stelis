@@ -78,6 +78,7 @@ export interface Snapshot {
 export interface Review {
   reviewId: string;
   repo: string;
+  dir: string;
   mode: Mode;
   refs: Refs;
   openedAt: string;

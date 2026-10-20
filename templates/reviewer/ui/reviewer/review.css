@@ -210,35 +210,18 @@ button.link {
   cursor: col-resize;
   touch-action: none;
 }
-.done-resizer {
-  position: absolute;
-  top: -3px;
-  left: 0;
-  right: 0;
-  z-index: 5;
-  height: 6px;
-  cursor: row-resize;
-  touch-action: none;
-}
-.sidebar-resizer:focus-visible,
-.done-resizer:focus-visible {
+.sidebar-resizer:focus-visible {
   outline: none;
 }
 .sidebar-resizer:hover::after,
 .sidebar-resizer:focus-visible::after,
-.sidebar-resizer:active::after,
-.done-resizer:hover::after,
-.done-resizer:focus-visible::after,
-.done-resizer:active::after {
+.sidebar-resizer:active::after {
   content: "";
   position: absolute;
   background: var(--accent);
 }
 .sidebar-resizer::after {
   inset: 0 2px;
-}
-.done-resizer::after {
-  inset: 2px 0;
 }
 .tabs {
   display: grid;
@@ -287,20 +270,6 @@ button.link {
 .pull-request-item.active {
   background: var(--panel);
   border-color: var(--border);
-  font-weight: 600;
-}
-.done {
-  position: relative;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100% - 8rem);
-  border-top: 1px solid var(--border);
-}
-.section-title {
-  margin: 0;
-  padding: 0.35rem 0.6rem;
-  font-size: 12px;
   font-weight: 600;
 }
 .chunk-list {
@@ -415,15 +384,145 @@ button.link {
 .diff-gap {
   background: var(--panel);
 }
+.monaco-editor
+  .view-overlays
+  > div:has(> .diff-done)
+  > :is(.line-insert, .line-delete, .char-insert, .char-delete) {
+  background: none;
+}
+.monaco-editor .margin-view-overlays > div:has(> .diff-done) > .gutter-insert {
+  background: none;
+  box-shadow: inset 3px 0 var(--ok);
+}
+.monaco-editor .view-zones > .line-delete.diff-done,
+.monaco-editor .view-zones > .line-delete.diff-done .char-delete {
+  background: none;
+}
+.monaco-editor .margin-view-zones > .inline-deleted-margin-view-zone.diff-done,
+.monaco-editor .margin-view-overlays > div:has(> .diff-done) > .gutter-delete {
+  background: none;
+  box-shadow: inset 3px 0 var(--bad);
+}
+.monaco-diff-editor:not(.side-by-side)
+  .editor.original
+  .margin-view-overlays
+  > div:has(> .diff-done)
+  > .gutter-delete {
+  box-shadow: none;
+}
 .monaco-editor .diff-picked {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   box-shadow: inset 3px 0 var(--accent);
 }
-.monaco-diff-editor .gutter .gutterItem:has(.codicon-modifier-selection) {
-  --vscode-editorGutter-itemGlyphForeground: var(--accent);
+.monaco-diff-editor .gutter > div:has(> .gutterItem) {
+  display: none;
 }
-.monaco-diff-editor .gutter .gutterItem:has(.codicon-modifier-selection) .background {
-  border-left-color: var(--accent);
+.gutter-buttons {
+  inset: 0;
+}
+.gutter-buttons-item {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+.gutter-buttons-item.pointed::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  border-left: 2px solid var(--vscode-menu-separatorBackground);
+}
+.gutter-buttons-stack {
+  position: absolute;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--vscode-editor-background);
+}
+.gutter-buttons-stack button {
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--vscode-editorGutter-itemGlyphForeground);
+}
+.gutter-buttons-stack button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+.monaco-editor .definition-link {
+  text-decoration: underline;
+  color: var(--accent) !important;
+  cursor: pointer;
+}
+.monaco-editor .definition-line {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.monaco-editor .definition-name {
+  font-weight: bold;
+}
+.definition-pane {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.definition-pane .close {
+  margin-left: auto;
+}
+.definition-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.definition-list {
+  flex: none;
+  width: min(22rem, 35%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+}
+.definition-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+.definition-list button:hover {
+  background: var(--hover);
+}
+.definition-list button[aria-current="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.definition-list code {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.source-view {
+  flex: 1;
+  min-width: 0;
+}
+.definition-body > .empty {
+  flex: 1;
 }
 .patch-file {
   flex: none;

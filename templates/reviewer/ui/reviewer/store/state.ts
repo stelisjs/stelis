@@ -12,6 +12,11 @@ import {
   ChunkClosed,
   ChunkOpened,
   CommandFailed,
+  DefinitionFailed,
+  DefinitionRequested,
+  DefinitionShown,
+  DefinitionsClosed,
+  DefinitionsFound,
   FileSelected,
   LinesSorted,
   LoadRejected,
@@ -33,11 +38,11 @@ import {
   ReviewRequested,
   ReviewSelected,
   SidebarResized,
-  DoneResized,
   SortFailed,
   SortRequested,
   TabChosen,
   ViewRestored,
+  WentBack,
 } from "../../../events/events.ts";
 import {
   initial as initialReviews,
@@ -45,7 +50,16 @@ import {
   reviews,
   type State as Reviews,
 } from "../../../events/projection.ts";
-import type { Mode, Prefs, Range, RepoRefs, Tab, TreeFile } from "../../../events/schema.ts";
+import type {
+  Mode,
+  Prefs,
+  Range,
+  RepoRefs,
+  DefinitionLookup,
+  DefinitionTarget,
+  Tab,
+  TreeFile,
+} from "../../../events/schema.ts";
 import { parsePatch, type PatchFile } from "../shared/patch-model.ts";
 
 export const StoreEvent = eventUnion(
@@ -68,7 +82,6 @@ export const StoreEvent = eventUnion(
   TabChosen,
   FileSelected,
   SidebarResized,
-  DoneResized,
   PullRequestOpened,
   ChunkOpened,
   ChunkClosed,
@@ -82,11 +95,16 @@ export const StoreEvent = eventUnion(
   PatchesRequested,
   PatchesRead,
   PatchesFailed,
+  DefinitionRequested,
+  DefinitionsFound,
+  DefinitionShown,
+  DefinitionFailed,
+  WentBack,
+  DefinitionsClosed,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export const SIDEBAR_WIDTH = { min: 224, max: 640, initial: 288 };
-export const DONE_HEIGHT = { min: 72, max: 1200, initial: 240 };
 
 export interface Load {
   loading: boolean;
@@ -107,6 +125,15 @@ export interface Question {
   snapshotId: string;
   ranges: Range[];
 }
+export interface Definition {
+  id: string;
+  lookup: DefinitionLookup & { word: string };
+  targets: DefinitionTarget[];
+  files: Record<string, string>;
+  index: number;
+  status: "finding" | "found" | "failed";
+  error?: string;
+}
 export interface NewReview {
   open?: boolean;
   repo: string;
@@ -125,10 +152,8 @@ export interface State {
   sidebar: {
     tab: Tab;
     selected?: TreeFile;
-    inDone: boolean;
     pullRequest: boolean;
     width: number;
-    doneHeight: number;
   };
   main: {
     openChunkId?: string;
@@ -136,6 +161,7 @@ export interface State {
     question?: Question;
     sorting: boolean;
     sortError?: string;
+    definitions: Definition[];
   };
 }
 
@@ -156,18 +182,16 @@ export const initial: State = {
   },
   sidebar: {
     tab: "review",
-    inDone: false,
     pullRequest: false,
     width: SIDEBAR_WIDTH.initial,
-    doneHeight: DONE_HEIGHT.initial,
   },
-  main: { selection: { ranges: [] }, sorting: false },
+  main: { selection: { ranges: [] }, sorting: false, definitions: [] },
 };
 
 export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
   switch (event.type) {
     case "ViewRestored": {
-      const { reviewId, prefs, repo, sidebarWidth, doneHeight } = event.payload;
+      const { reviewId, prefs, repo, sidebarWidth } = event.payload;
       return {
         ...state,
         app: { ...state.app, reviewId },
@@ -176,11 +200,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
           prefs: { ...state.topbar.prefs, ...prefs },
           newReview: { ...state.topbar.newReview, repo },
         },
-        sidebar: {
-          ...state.sidebar,
-          width: sidebarWidth ?? state.sidebar.width,
-          doneHeight: doneHeight ?? state.sidebar.doneHeight,
-        },
+        sidebar: { ...state.sidebar, width: sidebarWidth ?? state.sidebar.width },
       };
     }
     case "ReviewSelected":
@@ -188,8 +208,8 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return {
         ...state,
         app: { ...state.app, reviewId: event.payload.reviewId },
-        sidebar: { ...state.sidebar, selected: undefined, inDone: false, pullRequest: false },
-        main: { ...closed(state.main), openChunkId: undefined },
+        sidebar: { ...state.sidebar, selected: undefined, pullRequest: false },
+        main: away(state.main),
       };
     case "CommandFailed":
       return { ...state, app: { ...state.app, notice: event.payload.reason } };
@@ -226,32 +246,27 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
           ...state.sidebar,
           tab: event.payload.tab,
           selected: undefined,
-          inDone: false,
           pullRequest: false,
         },
-        main: { ...closed(state.main), openChunkId: undefined },
+        main: away(state.main),
       };
-    case "FileSelected": {
-      const { file, inDone } = event.payload;
+    case "FileSelected":
       return {
         ...state,
-        sidebar: { ...state.sidebar, selected: file, inDone, pullRequest: false },
-        main: { ...closed(state.main), openChunkId: undefined },
+        sidebar: { ...state.sidebar, selected: event.payload.file, pullRequest: false },
+        main: away(state.main),
       };
-    }
     case "PullRequestOpened":
       return {
         ...state,
-        sidebar: { ...state.sidebar, selected: undefined, inDone: false, pullRequest: true },
-        main: { ...closed(state.main), openChunkId: undefined },
+        sidebar: { ...state.sidebar, selected: undefined, pullRequest: true },
+        main: away(state.main),
       };
     case "SidebarResized":
       return { ...state, sidebar: { ...state.sidebar, width: event.payload.width } };
-    case "DoneResized":
-      return { ...state, sidebar: { ...state.sidebar, doneHeight: event.payload.height } };
 
     case "ChunkOpened":
-      return { ...state, main: { ...closed(state.main), openChunkId: event.payload.chunkId } };
+      return { ...state, main: { ...away(state.main), openChunkId: event.payload.chunkId } };
     case "ChunkClosed":
       return { ...state, main: { ...state.main, openChunkId: undefined } };
     case "QuestionOpened":
@@ -302,6 +317,34 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return { ...state, patches: { ...state.patches, status: "failed", error: reason } };
     }
 
+    case "DefinitionRequested": {
+      const { id, lookup } = event.payload;
+      const opened: Definition = {
+        id,
+        lookup,
+        targets: [],
+        files: {},
+        index: 0,
+        status: "finding",
+      };
+      return withMain(state, { definitions: [...state.main.definitions, opened] });
+    }
+    case "DefinitionsFound": {
+      const { id, targets, files } = event.payload;
+      return withDefinition(state, id, () => ({ targets, files, status: "found" }));
+    }
+    case "DefinitionShown":
+      return withDefinition(state, event.payload.id, () => ({ index: event.payload.index }));
+    case "DefinitionFailed":
+      return withDefinition(state, event.payload.id, () => ({
+        status: "failed",
+        error: event.payload.reason,
+      }));
+    case "WentBack":
+      return withMain(state, { definitions: state.main.definitions.slice(0, -1) });
+    case "DefinitionsClosed":
+      return withMain(state, { definitions: [] });
+
     case "stelis.ChatOpened":
     case "stelis.ChatMessageSent":
       return { ...state, chats: chats(state.chats, event, envelope) };
@@ -317,6 +360,26 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
 
 function closed(main: State["main"]): State["main"] {
   return { ...main, question: undefined, sortError: undefined };
+}
+
+function away(main: State["main"]): State["main"] {
+  return { ...closed(main), openChunkId: undefined, definitions: [] };
+}
+
+function withMain(state: State, main: Partial<State["main"]>): State {
+  return { ...state, main: { ...state.main, ...main } };
+}
+
+function withDefinition(
+  state: State,
+  id: string,
+  change: (definition: Definition) => Partial<Definition>,
+): State {
+  return withMain(state, {
+    definitions: state.main.definitions.map((definition) =>
+      definition.id === id ? { ...definition, ...change(definition) } : definition,
+    ),
+  });
 }
 
 function withTopbar(state: State, topbar: Partial<State["topbar"]>): State {

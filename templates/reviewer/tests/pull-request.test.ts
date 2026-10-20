@@ -9,12 +9,13 @@ import { reviewLabel } from "../ui/reviewer/topbar/TopBar.tsx";
 import { initial } from "../ui/reviewer/store/state.ts";
 import { apply, dispatch, foldStore } from "./store.ts";
 
-const repo = "/Users/me/git/app";
+const repo = "me/app";
 const parts: PartSnapshot[] = [
   {
     part: "diff",
     patchFile: ".stelis/reviews/r/s/diff.patch",
     files: [{ path: "src/auth.ts", status: "modified", additions: 2, deletions: 0 }],
+    trees: { deletions: "index", additions: "worktree" },
   },
 ];
 const pullRequest: PullRequest = {
@@ -51,7 +52,9 @@ describe("reviewing a pull request", () => {
   test("the diff step checks out the pull request and the review records it", async () => {
     const { reviewId, steps } = await openPullRequest();
     expect(steps.map((step) => step.command)).toEqual([
-      expect.stringMatching(/review-git\.ts diff --repo \S+ --mode pr --pr 42 --out /),
+      expect.stringMatching(
+        /review-git\.ts diff --repo me\/app --dir \S+\/me\/app\/pr-42 --mode pr --pr 42 --out /,
+      ),
     ]);
     const review = (await app.fold(reviewProjection)).reviews[reviewId]!;
     expect(review).toMatchObject({
@@ -73,10 +76,10 @@ describe("reviewing a pull request", () => {
     const { reviewId } = await openPullRequest();
     const viewing = await foldStore(app, apply(initial, ReviewSelected.create({ reviewId })));
     const file = { treePath: "src/auth.ts", part: "diff" as const, path: "src/auth.ts" };
-    const selected = apply(viewing, FileSelected.create({ file, inDone: false }));
+    const selected = apply(viewing, FileSelected.create({ file }));
     const opened = await dispatch(app, selected, OpenPullRequest.create({}));
     expect(opened.sidebar).toMatchObject({ pullRequest: true, selected: undefined });
-    const back = apply(opened, FileSelected.create({ file, inDone: false }));
+    const back = apply(opened, FileSelected.create({ file }));
     expect(back.sidebar).toMatchObject({ pullRequest: false, selected: file });
   });
 });
