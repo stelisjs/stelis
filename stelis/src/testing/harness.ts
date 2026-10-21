@@ -1,8 +1,9 @@
 import type { z } from "zod";
 import type { StelisConfig } from "../core/config/config.js";
-import type { CommandDef, CommandResult, EntryDef } from "../core/events/command.js";
+import type { CommandDef, CommandResult, EntryDef, UiCommandDef } from "../core/events/command.js";
 import type { Envelope, EventDef } from "../core/events/event.js";
 import { typeNames, type Projection } from "../core/events/projection.js";
+import type { PageOutcome } from "../shared/page-bridge.js";
 import { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
 import { testApp, type TestApp, type TestAppOptions } from "./test-app.js";
 
@@ -14,8 +15,14 @@ export interface TestHooks {
 
 type Payload<Def extends { schema: z.ZodType }> = z.input<Def["schema"]>;
 
+export interface Driver {
+  dispatch(def: CommandDef | UiCommandDef, payload: unknown): Promise<PageOutcome>;
+  settled(): Promise<void>;
+}
+
 let configured: StelisConfig | undefined;
 let current: TestApp | undefined;
+let driver: Driver | undefined;
 let options: TestAppOptions = {};
 let cursor = 0;
 
@@ -34,9 +41,18 @@ let cursor = 0;
  * ```
  */
 export function setupApp(config: StelisConfig, hooks: TestHooks): void {
-  configured = config;
+  configure(config);
   hooks.beforeEach(start);
   hooks.afterEach(reset);
+}
+
+export function configure(config: StelisConfig): void {
+  configured = config;
+}
+
+export function drive(through: Driver): void {
+  app();
+  driver = through;
 }
 
 /** Boots the app a test runs against; {@link setupApp} calls this before each test. */
@@ -54,6 +70,7 @@ export async function start(): Promise<void> {
 export async function reset(): Promise<void> {
   const stopping = current;
   current = undefined;
+  driver = undefined;
   await stopping?.stop();
 }
 
@@ -77,23 +94,28 @@ export function bots(fakes: NonNullable<TestAppOptions["bots"]>): void {
 
 /** Starts every fold of `projection` from `state`; see {@link TestApp.seed}. */
 export function given<State>(projection: Projection<State>, state: NoInfer<State>): void {
+  if (driver !== undefined) {
+    throw new Error("given() seeds a fold in this process only; a page folds the log, so emit().");
+  }
   app().seed(projection, state);
 }
 
 /**
  * Dispatches the command, waits for everything it sets off to settle and
  * returns its result. A command that is rejected or fails throws its reason.
+ * Under {@link setupApp} a command goes straight to the app; under `setupPage`
+ * the page dispatches it, UI commands included, as a click on it would.
  */
-export async function dispatch<Def extends CommandDef>(
+export async function dispatch<Def extends CommandDef | UiCommandDef>(
   def: Def,
   payload: Payload<Def>,
-): Promise<CommandResult<Def>> {
+): Promise<Def extends CommandDef ? CommandResult<Def> : Record<string, never>> {
   const outcome = await send(def, payload);
   if (outcome.status !== "done") {
     const why = outcome.reason === undefined ? "" : `: ${outcome.reason}`;
     throw new Error(`${def.name} was ${describe(outcome.status)}${why}`);
   }
-  return (outcome.result ?? {}) as CommandResult<Def>;
+  return (outcome.result ?? {}) as never;
 }
 
 /** Appends the event and waits for everything it sets off to settle. */
@@ -101,11 +123,11 @@ export async function emit<Def extends EventDef>(def: Def, payload: Payload<Def>
   const running = app();
   cursor = running.log.length;
   await running.emit(def.create(payload));
-  await running.settled();
+  await settle(running);
 }
 
 /** Dispatches the command and checks that its handler rejects it, with `reason` if given. */
-export async function expectRejected<Def extends CommandDef>(
+export async function expectRejected<Def extends CommandDef | UiCommandDef>(
   def: Def,
   payload: Payload<Def>,
   reason?: string | RegExp,
@@ -172,15 +194,29 @@ export function expectTypes(...types: (EntryDef | string)[]): void {
   );
 }
 
-async function send<Def extends CommandDef>(def: Def, payload: Payload<Def>) {
+async function send<Def extends CommandDef | UiCommandDef>(
+  def: Def,
+  payload: Payload<Def>,
+): Promise<PageOutcome> {
   const running = app();
   cursor = running.log.length;
-  const outcome = await running.send(def.create(payload));
-  await running.settled();
+  if (driver === undefined && def.kind === "uiCommand") {
+    throw new Error(`${def.name} is a UI command: only a page dispatches it, under setupPage().`);
+  }
+  const outcome =
+    driver === undefined
+      ? await running.send(def.create(payload))
+      : await driver.dispatch(def, payload);
+  await settle(running);
   return outcome;
 }
 
-async function expectOutcome<Def extends CommandDef>(
+async function settle(running: TestApp): Promise<void> {
+  await running.settled();
+  await driver?.settled();
+}
+
+async function expectOutcome<Def extends CommandDef | UiCommandDef>(
   status: "rejected" | "failed",
   def: Def,
   payload: Payload<Def>,

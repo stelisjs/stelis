@@ -72,11 +72,13 @@ Two checks enforce this, and both run in `pnpm lint`:
 
 ## `shared/`
 
-| File            | What it holds                                                                |
-| --------------- | ---------------------------------------------------------------------------- |
-| `reason.ts`     | `reason(err)`: a readable message from any thrown value                      |
-| `sse.ts`        | `SSE_CAUGHT_UP`, the marker that splits history from live events in a stream |
-| `plain-text.ts` | `plainText(output)`: strips terminal escape sequences from PTY output        |
+| File             | What it holds                                                                |
+| ---------------- | ---------------------------------------------------------------------------- |
+| `reason.ts`      | `reason(err)`: a readable message from any thrown value                      |
+| `sse.ts`         | `SSE_CAUGHT_UP`, the marker that splits history from live events in a stream |
+| `plain-text.ts`  | `plainText(output)`: strips terminal escape sequences from PTY output        |
+| `served-ui.ts`   | `servedUi()`: the server URL the UI host hands a page it serves              |
+| `page-bridge.ts` | `pageBridge()`: the stores a page exposes, for a test that drives the page   |
 
 ## `core/`
 
@@ -257,6 +259,7 @@ This is the only directory that names concrete adapters next to each other, so s
 | `test-app.ts`                | `testApp`: a project's handlers, workflows and bots on the fakes above, driven by commands; `seed` starts a projection from a given state      |
 | `harness.ts`                 | `setupApp` boots a `testApp` per test; `given`, `dispatch`, `expectProjection`, `expectEvent`, `expectTypes` and friends drive the current one |
 | `match.ts`                   | `matches` and `assertMatches`: the partial matching the expectations use, with a diff of only what was named                                   |
+| `page.ts`                    | `setupPage` serves a `testApp` and its UI and opens it in Chromium; `dispatch` then goes through the page, and `expectPage` reads its store    |
 
 A project's tests name a setup file in vitest's `setupFiles`:
 
@@ -279,6 +282,8 @@ await expectRejected(
 ```
 
 `dispatch` waits for everything the command sets off, bot sessions included, and returns the result typed by the command's `result` schema. `steps` and `bots` script workflow steps and bot sessions; `app()` is the `testApp` underneath.
+
+`setupPage(config, { beforeAll, afterAll, beforeEach, afterEach })` runs the same tests end to end: `testApp.serve()` puts the in-memory app on a loopback port, so no database is involved, `UiHost` serves the UI against it, and Playwright opens the page. Every `createStore` registers itself on `pageBridge()`, so `dispatch` finds the store that owns the command, UI commands included, and dispatches it as a click would; `expectPage` matches against the store's state, and `expectProjection` still reads the log in the test process. `given` has no place here, since the page folds the log: `emit` the events instead.
 
 ## Tests
 

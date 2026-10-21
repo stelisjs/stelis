@@ -18,6 +18,7 @@ import {
   type UiHandlerDef,
   uiHandlers,
 } from "../core/events/ui-handler.js";
+import { pageBridge, type PageOutcome, type PageStore } from "../shared/page-bridge.js";
 import { reason } from "../shared/reason.js";
 import type { StelisClient } from "./client.js";
 import { useStelisClient } from "./provider.js";
@@ -65,6 +66,7 @@ interface Opened<State, Defs extends CommandDefs> {
   get: () => State;
   subscribe: (listener: () => void) => () => void;
   connect: () => () => void;
+  bridge: PageStore;
 }
 
 /**
@@ -102,6 +104,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     const listeners = new Set<() => void>();
     let state = spec.initial;
     let folded = 0;
+    let position = 0;
     let broken: { error: unknown } | undefined;
 
     const notify = () => {
@@ -117,27 +120,42 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       if (spec.failed) apply(events.parse(spec.failed.create({ reason: text })));
       else console.error(text);
     };
-    const sendToServer = async (command: PendingCommand) => {
-      const outcome = await client.send(command, { await: true });
-      if (outcome.status !== "done") fail(outcome.reason ?? `The command is ${outcome.status}.`);
-    };
     const context: UiHandlerContext = {
       emit: async (event) => apply(events.parse(event)),
       send: client.send.bind(client),
     };
-    const commands = bind(spec.commands, (command) => {
-      handlers
-        .dispatch(command, context)
-        .then((handled) => (handled ? undefined : sendToServer(command)))
-        .catch((error: unknown) => fail(reason(error)));
-    });
+    const dispatch = async (command: PendingCommand): Promise<PageOutcome> => {
+      let outcome: PageOutcome;
+      try {
+        if (await handlers.dispatch(command, context)) return { status: "done" };
+        const { status, result, reason: why } = await client.send(command, { await: true });
+        outcome = { status, result, reason: why };
+      } catch (error) {
+        outcome = { status: "rejected", reason: reason(error) };
+      }
+      if (outcome.status !== "done") fail(outcome.reason ?? `The command is ${outcome.status}.`);
+      return outcome;
+    };
+    const commands = bind(spec.commands, (command) => void dispatch(command));
+    const get = () => {
+      if (broken) throw broken.error;
+      return state;
+    };
+    const defs = new Map(Object.values(spec.commands).map((def) => [def.name, def]));
 
     return {
       client,
       commands,
-      get: () => {
-        if (broken) throw broken.error;
-        return state;
+      get,
+      bridge: {
+        commands: [...defs.keys()],
+        dispatch(type, payload) {
+          const def = defs.get(type);
+          if (def === undefined) throw new Error(`The store has no command "${type}".`);
+          return dispatch(def.create(payload as never));
+        },
+        state: get,
+        position: () => position,
       },
       subscribe: (listener) => {
         listeners.add(listener);
@@ -159,6 +177,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
             return;
           }
           folded = snapshot.events.length;
+          position = snapshot.events.at(-1)?.position ?? position;
           publish(next);
         }),
     };
@@ -169,7 +188,15 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     const [opened, reopen] = useState(() => open(client));
     if (opened.client !== client) reopen(open(client));
 
-    useEffect(() => opened.connect(), [opened]);
+    useEffect(() => {
+      const disconnect = opened.connect();
+      const { stores } = pageBridge();
+      stores.push(opened.bridge);
+      return () => {
+        stores.splice(stores.indexOf(opened.bridge), 1);
+        disconnect();
+      };
+    }, [opened]);
 
     return createElement(StoreContext.Provider, { value: opened }, children);
   }

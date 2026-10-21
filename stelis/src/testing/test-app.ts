@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { createStelisServer } from "../adapters/http/app.js";
 import { AttachmentUrls } from "../core/bots/attachment-urls.js";
 import type { BotChatMessage } from "../core/bots/bot.js";
 import { BotSessionHost } from "../core/bots/bot-session-host.js";
@@ -86,7 +87,14 @@ export interface TestApp {
   sessions: FakeProcessHost;
   /** Resolves once the log has stopped growing. */
   settled(): Promise<void>;
+  /** Listens on a loopback port, so a browser or a client can reach the app over HTTP. */
+  serve(): Promise<ServedApp>;
   stop(): Promise<void>;
+}
+
+export interface ServedApp {
+  url: string;
+  close(): Promise<void>;
 }
 
 const ORIGIN = "test";
@@ -108,11 +116,17 @@ export async function testApp(
   config: StelisConfig,
   options: TestAppOptions = {},
 ): Promise<TestApp> {
-  const { config: resolved, events, commands } = resolveConfig(config, "config.ts");
+  const {
+    config: resolved,
+    events: projectEvents,
+    commands: projectCommands,
+  } = resolveConfig(config, "config.ts");
+  const events = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
+  const commands = new Map([...buildCommandRegistry(stelisCommands), ...projectCommands]);
   const log = new EventLog({
     store: new MemoryStore(),
-    registry: new Map([...buildEventRegistry(stelisEvents), ...events]),
-    commands: new Map([...buildCommandRegistry(stelisCommands), ...commands]),
+    registry: events,
+    commands,
     secrets: resolved.secretManager,
   });
   const entries: Envelope[] = [];
@@ -290,6 +304,27 @@ export async function testApp(
         quiet = now === count ? quiet + 1 : 0;
         count = now;
       }
+    },
+    async serve() {
+      const server = createStelisServer({
+        log,
+        events,
+        commands,
+        workflowRouter: router,
+        runService,
+        chats,
+        uploads: resolved.uploads,
+      });
+      const port = await server.listen();
+      const close = () => server.close();
+      started.push(close);
+      return {
+        url: `http://localhost:${port}`,
+        async close() {
+          started.splice(started.indexOf(close), 1);
+          await close();
+        },
+      };
     },
     async stop() {
       while (started.length > 0) await started.pop()!();

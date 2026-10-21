@@ -27,8 +27,17 @@ export {
 } from "./harness.js";
 export { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
 export {
+  expectPage,
+  page,
+  pageState,
+  setupPage,
+  type PageHooks,
+  type PageOptions,
+} from "./page.js";
+export {
   testApp,
   type FakeBot,
+  type ServedApp,
   type FakeBotSession,
   type TestApp,
   type TestAppOptions,

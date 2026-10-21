@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { servedUi } from "../shared/served-ui.js";
 import { StelisClient } from "./client.js";
 
 export const DEFAULT_STELIS_URL = "http://localhost:1234";
@@ -46,5 +47,5 @@ export function useStelisClient(): StelisClient {
 
 function defaultUrl(): string {
   const env = (import.meta as { env?: Record<string, string | undefined> }).env;
-  return env?.VITE_STELIS_URL ?? DEFAULT_STELIS_URL;
+  return servedUi()?.url ?? env?.VITE_STELIS_URL ?? DEFAULT_STELIS_URL;
 }

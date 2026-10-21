@@ -53,3 +53,9 @@ UI events are never stored, so a reload starts with the default filter and nothi
 pnpm test
 pnpm typecheck
 ```
+
+`tests/e2e/` runs the same kind of test against the page itself: `setupPage` serves the app from an in-memory log, no Postgres needed, serves `ui/todos` against it and opens the page in Chromium, `dispatch` goes through the page's store, so `StartEditing` and the other UI commands work too, and `expectPage` checks the state the components render. It needs a browser once: `npx playwright-core install chromium`, or an installed Google Chrome.
+
+```sh
+pnpm test:e2e
+```

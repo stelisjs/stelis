@@ -4,8 +4,9 @@ import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ViteDevServer } from "vite";
+import type { Plugin, ViteDevServer } from "vite";
 import { reason } from "../../shared/reason.js";
+import { SERVED_UI, type ServedUiSettings } from "../../shared/served-ui.js";
 import type { UiEntry } from "../../core/config/config.js";
 
 const HOST = "127.0.0.1";
@@ -120,10 +121,12 @@ export class UiHost {
     server: Server,
   ): Promise<ViteDevServer> {
     const { createServer } = await import("vite");
+    const stelisUrl = process.env.VITE_STELIS_URL ?? this.#options.stelisUrl;
     return await createServer({
       root,
       configFile: false,
       appType: "spa",
+      plugins: [servedUiScript({ url: stelisUrl })],
       cacheDir: join(
         this.#options.projectRoot,
         "node_modules",
@@ -147,9 +150,7 @@ export class UiHost {
       },
       define: {
         "import.meta.env.VITE_STELIS_APP": JSON.stringify(appName),
-        "import.meta.env.VITE_STELIS_URL": JSON.stringify(
-          process.env.VITE_STELIS_URL ?? this.#options.stelisUrl,
-        ),
+        "import.meta.env.VITE_STELIS_URL": JSON.stringify(stelisUrl),
       },
       logLevel: "warn",
     });
@@ -158,6 +159,19 @@ export class UiHost {
 
 interface RunningUi extends ServedUi {
   close(): Promise<void>;
+}
+
+function servedUiScript(settings: ServedUiSettings): Plugin {
+  return {
+    name: "stelis:served-ui",
+    transformIndexHtml: () => [
+      {
+        tag: "script",
+        children: `globalThis[${JSON.stringify(SERVED_UI)}] = ${JSON.stringify(settings)};`,
+        injectTo: "head-prepend",
+      },
+    ],
+  };
 }
 
 export interface ResolvedUiEntrypoint {

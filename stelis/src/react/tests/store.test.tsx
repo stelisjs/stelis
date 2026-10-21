@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { Component, useState, type ReactNode } from "react";
+import { act, Component, useState, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -11,6 +11,7 @@ import { event, uiEvent } from "../../core/events/event.js";
 import { eventUnion } from "../../core/events/event-union.js";
 import type { Envelope } from "../../core/events/event.js";
 import { defineUiHandler } from "../../core/events/ui-handler.js";
+import { pageBridge } from "../../shared/page-bridge.js";
 import { StelisProvider } from "../provider.js";
 import { createStore, useShallow } from "../store.js";
 
@@ -495,4 +496,26 @@ test("binds each command as a function of its payload, or of nothing", () => {
   expectTypeOf(useWhole).returns.toEqualTypeOf<State>();
   const useNotes = () => useStore((state) => state.notes);
   expectTypeOf(useNotes).returns.toEqualTypeOf<string[]>();
+});
+
+test("the page bridge dispatches a store's commands and reads its state", async () => {
+  const sent = serverAnswers("done");
+  mounted = await mount(<App />);
+  const [store] = pageBridge().stores;
+  expect(store?.commands).toEqual(["AddNote", "SelectNote", "ClearSelection"]);
+
+  await act(() => store!.dispatch("SelectNote", { noteId: "n-1" }));
+  expect(store!.state()).toMatchObject({ selected: "n-1" });
+
+  expect(await store!.dispatch("AddNote", { text: "x" })).toEqual({ status: "done" });
+  expect(sent).toHaveLength(1);
+  expect(() => store!.dispatch("Nope", {})).toThrow('The store has no command "Nope".');
+
+  MockEventSource.last.deliver(envelope(7, "NoteAdded", { noteId: "n-1", text: "a" }));
+  await settle();
+  expect(store!.position()).toBe(7);
+
+  await mounted.unmount();
+  mounted = undefined;
+  expect(pageBridge().stores).toHaveLength(0);
 });
