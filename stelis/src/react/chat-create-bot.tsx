@@ -1,6 +1,5 @@
 import { Button } from "./ui/button.js";
 import { ChatBackButton, ChatCloseButton } from "./chat-header-buttons.js";
-import { Checkbox } from "./ui/checkbox.js";
 import { Input } from "./ui/input.js";
 import { Textarea } from "./ui/textarea.js";
 import { Label } from "./ui/label.js";
@@ -14,7 +13,8 @@ import { ChatBotTriggers } from "./chat-triggers.js";
 import {
   ChatBotConfigField,
   configDefaults,
-  configFieldKind,
+  configFormValues,
+  detailIssues,
   parseConfigFields,
 } from "./chat-bot-config-field.js";
 import { ChatBotPromptHelp } from "./chat-bot-prompt-help.js";
@@ -23,6 +23,7 @@ import { ChatBotCommandPreview, useBotCommandPreview } from "./chat-bot-command-
 import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
 import { defaultBotAvatar, randomBotAvatar } from "../core/bots/bot-avatars.js";
 import { ChatBotAvatarPicker } from "./chat-bot-avatar-picker.js";
+import { ChatBotSessionReuse, useSessionReuse } from "./chat-bot-session-reuse.js";
 
 type Tab = "profile" | "commands" | "triggers";
 
@@ -63,30 +64,17 @@ export function ChatCreateBot({
   const template = templates.find((entry) => entry.name === templateName);
   const properties = template?.configurable.properties ?? {};
   const required = template?.configurable.required ?? [];
-  const [values, setValues] = useState<Record<string, unknown>>(() => ({
-    ...configDefaults(properties, required),
-    ...Object.fromEntries(
-      Object.entries(instance?.config ?? {}).map(([key, value]) => [
-        key,
-        properties[key] && configFieldKind(properties[key]) === "json"
-          ? JSON.stringify(value, null, 2)
-          : value,
-      ]),
-    ),
-  }));
+  const [values, setValues] = useState(() =>
+    configFormValues(properties, required, instance?.config ?? {}),
+  );
   const [newSessionPrompt, setNewSessionPrompt] = useState(
     instance?.newSessionPrompt ?? template?.newSessionPrompt ?? "",
   );
   const [tab, setTab] = useState<Tab>("profile");
-  const savedWithinMs = instance?.withinMs ?? template?.withinMs ?? 0;
-  const [perMessage, setPerMessage] = useState(savedWithinMs === 0);
-  const [reuseMinutes, setReuseMinutes] = useState(minutesLabel(savedWithinMs));
-  const parsedMinutes = Number(reuseMinutes);
-  const invalidWithinMs =
-    Boolean(template?.reopens) &&
-    !perMessage &&
-    (!reuseMinutes.trim() || !Number.isFinite(parsedMinutes) || parsedMinutes <= 0);
-  const withinMs = perMessage ? 0 : Math.round(parsedMinutes * 60_000);
+  const reuse = useSessionReuse(
+    instance?.withinMs ?? template?.withinMs ?? 0,
+    Boolean(template?.reopens),
+  );
   const parsedConfig = parseConfigFields(properties, required, values, labels.invalidConfigJson);
   const settings = {
     name: name.trim() || "preview",
@@ -94,10 +82,10 @@ export function ChatCreateBot({
     template: templateName,
     config: parsedConfig.config,
     newSessionPrompt,
-    ...(template?.reopens ? { withinMs } : {}),
+    ...(template?.reopens ? { withinMs: reuse.withinMs } : {}),
   };
   const preview = useBotCommandPreview(
-    Object.keys(parsedConfig.issues).length || invalidWithinMs || !template ? null : settings,
+    Object.keys(parsedConfig.issues).length || reuse.invalid || !template ? null : settings,
     labels,
   );
   const [saving, setSaving] = useState(false);
@@ -114,8 +102,7 @@ export function ChatCreateBot({
   }, []);
   const choose = (next: ChatBotTemplate) => {
     setTemplateName(next.name);
-    setPerMessage((next.withinMs ?? 0) === 0);
-    setReuseMinutes(minutesLabel(next.withinMs ?? 0));
+    reuse.reset(next.withinMs ?? 0);
     setNewSessionPrompt(next.newSessionPrompt ?? "");
     setValues(configDefaults(next.configurable.properties ?? {}, next.configurable.required ?? []));
     setError("");
@@ -126,7 +113,7 @@ export function ChatCreateBot({
     setError("");
     setIssues({});
     const invalid = { ...parsedConfig.issues };
-    if (invalidWithinMs) invalid.withinMs = labels.invalidReuseMinutes;
+    if (reuse.invalid) invalid.withinMs = labels.invalidReuseMinutes;
     if (!name.trim()) {
       setError(labels.botNameRequired);
       flushSync(() => setTab("profile"));
@@ -277,52 +264,25 @@ export function ChatCreateBot({
                     />
                   ))}
                   {template?.reopens && (
-                    <>
-                      <Label className="stelis-chat-config-check">
-                        <Checkbox
-                          checked={perMessage}
-                          onCheckedChange={(checked) => {
-                            setPerMessage(checked === true);
-                            if (!checked && !reuseMinutes.trim())
-                              setReuseMinutes(minutesLabel(template.withinMs ?? 0));
-                            setIssues((previous) =>
-                              Object.fromEntries(
-                                Object.entries(previous).filter(([key]) => key !== "withinMs"),
-                              ),
-                            );
-                          }}
-                        />
-                        <span>{labels.newSessionPerMessage}</span>
-                      </Label>
-                      {!perMessage && (
-                        <div className="stelis-chat-config-field">
-                          <Label htmlFor={`${id}-reuse-minutes`}>
-                            {labels.reuseSessionMinutes}
-                          </Label>
-                          <Input
-                            id={`${id}-reuse-minutes`}
-                            type="number"
-                            min={0}
-                            step="any"
-                            value={reuseMinutes}
-                            aria-describedby={`${id}-reuse-help${issues.withinMs ? ` ${id}-reuse-error` : ""}`}
-                            aria-invalid={Boolean(issues.withinMs)}
-                            onChange={(event) => setReuseMinutes(event.target.value)}
-                          />
-                          {issues.withinMs && (
-                            <p id={`${id}-reuse-error`} className="stelis-chat-config-error">
-                              {issues.withinMs}
-                            </p>
-                          )}
-                          <p id={`${id}-reuse-help`}>{labels.reuseSessionHelp}</p>
-                        </div>
-                      )}
-                    </>
+                    <ChatBotSessionReuse
+                      id={id}
+                      reuse={reuse}
+                      defaultWithinMs={template.withinMs ?? 0}
+                      error={issues.withinMs}
+                      labels={labels}
+                      onPerMessageChange={() =>
+                        setIssues((previous) =>
+                          Object.fromEntries(
+                            Object.entries(previous).filter(([key]) => key !== "withinMs"),
+                          ),
+                        )
+                      }
+                    />
                   )}
                 </section>
                 <ChatBotCommandPreview
                   preview={preview}
-                  reopen={Boolean(template?.reopens) && !perMessage}
+                  reopen={Boolean(template?.reopens) && !reuse.perMessage}
                   labels={labels}
                 />
               </div>
@@ -384,18 +344,4 @@ function saveBot(url: string, settings: Record<string, unknown>, instance?: Dyna
       body: JSON.stringify(instance ? { ...settings, version: instance.version } : settings),
     },
   );
-}
-
-function detailIssues(details: readonly { path?: unknown; message?: unknown }[]) {
-  const issues: Record<string, string> = {};
-  for (const issue of details) {
-    if (!Array.isArray(issue.path) || typeof issue.message !== "string") continue;
-    const key = issue.path[0] === "config" ? issue.path[1] : issue.path[0];
-    if (typeof key === "string") issues[key] = issue.message;
-  }
-  return issues;
-}
-
-function minutesLabel(withinMs: number) {
-  return withinMs > 0 ? String(withinMs / 60_000) : "";
 }

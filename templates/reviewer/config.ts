@@ -23,8 +23,6 @@ import { proposeRefactor, recordExplanation } from "./handlers/tools.ts";
 import { agent } from "./bots/agent.ts";
 import { guide } from "./bots/guide.ts";
 
-export { reviewsDir };
-
 export default {
   port: 1234,
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",

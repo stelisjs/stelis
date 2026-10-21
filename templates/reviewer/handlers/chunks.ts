@@ -5,7 +5,7 @@ import { AgentAsked, ChunkCreated, ChunkMoved, LinesReturned } from "../events/e
 import { reviewProjection, type Chunk, type Review } from "../events/projection.ts";
 import { BOT, overlaps, type Range } from "../events/schema.ts";
 
-async function findReview(fold: HandlerContext["fold"], reviewId: string): Promise<Review> {
+export async function findReview(fold: HandlerContext["fold"], reviewId: string): Promise<Review> {
   const review = (await fold(reviewProjection)).reviews[reviewId];
   if (!review) throw new Error(`There is no review ${reviewId}.`);
   return review;

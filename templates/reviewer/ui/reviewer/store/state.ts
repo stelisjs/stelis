@@ -70,6 +70,7 @@ import type {
 } from "../../../events/schema.ts";
 import { parsePatch, type PatchFile } from "../shared/patch-model.ts";
 import { treeFile } from "./chunks.ts";
+import { currentReview } from "./selectors.ts";
 
 export const StoreEvent = eventUnion(
   ReviewEvent,
@@ -441,7 +442,7 @@ function withGuide(state: State, guide: Partial<GuideState>): State {
 }
 
 function guideStep(state: State, index: number): State {
-  const review = state.app.reviewId ? state.reviews.reviews[state.app.reviewId] : undefined;
+  const review = currentReview(state);
   const { activeId } = state.guide;
   const guide = activeId ? review?.guides[activeId] : undefined;
   if (!guide) return state;

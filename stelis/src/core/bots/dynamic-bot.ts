@@ -2,20 +2,12 @@ import { z } from "zod";
 import {
   defineBot,
   validateBotSpec,
+  validateConfigurable,
+  type BotConfig,
   type BotDef,
-  type BotSession,
-  type BotSessionContext,
   type BotSpec,
   type ResolvedBotState,
 } from "./bot.js";
-
-export type DynamicBotConfig<Shape extends z.ZodRawShape> = 0 extends 1 & Shape
-  ? any
-  : z.output<z.ZodObject<Shape>>;
-
-export type DynamicBotCli<State, Config> =
-  | string
-  | ((session: BotSession, state: State, config: Config) => string);
 
 export interface DynamicBotPrompts {
   newSessionPrompt?: string;
@@ -61,33 +53,8 @@ function interpolatePrompt(prompt: string, state: Record<string, unknown>): stri
 export interface DynamicBotTemplateSpec<
   Shape extends z.ZodRawShape = z.ZodRawShape,
   State extends Record<string, unknown> = Record<string, unknown>,
-> extends Omit<
-  BotSpec<State>,
-  | "id"
-  | "state"
-  | "newSessionPrompt"
-  | "reopenedSessionPrompt"
-  | "newSession"
-  | "reopenSession"
-  | "reopenTerminal"
-> {
+> extends Omit<BotSpec<State, Shape>, "id" | "configurable"> {
   configurable: Shape;
-  state?: (
-    session: BotSessionContext,
-    config: DynamicBotConfig<Shape>,
-  ) => State | PromiseLike<State>;
-  newSessionPrompt?:
-    | string
-    | ((state: ResolvedBotState<State>, config: DynamicBotConfig<Shape>) => string);
-  reopenedSessionPrompt?:
-    | string
-    | ((state: ResolvedBotState<State>, config: DynamicBotConfig<Shape>) => string);
-  newSession: DynamicBotCli<ResolvedBotState<State>, DynamicBotConfig<Shape>>;
-  reopenSession?: {
-    withinMs: number;
-    command: DynamicBotCli<ResolvedBotState<State>, DynamicBotConfig<Shape>>;
-  };
-  reopenTerminal?: DynamicBotCli<ResolvedBotState<State>, DynamicBotConfig<Shape>>;
 }
 
 export interface DynamicBotTemplateDef<
@@ -101,17 +68,8 @@ export function defineDynamicBotTemplate<
   Shape extends z.ZodRawShape,
   State extends Record<string, unknown> = Record<string, never>,
 >(spec: DynamicBotTemplateSpec<Shape, State>): DynamicBotTemplateDef<Shape, State> {
-  validateBotSpec(spec as unknown as Omit<BotSpec, "id">);
-  if (
-    spec.configurable === null ||
-    typeof spec.configurable !== "object" ||
-    Array.isArray(spec.configurable) ||
-    Object.values(spec.configurable).some((schema) => !(schema instanceof z.ZodType))
-  ) {
-    throw new TypeError(
-      `Dynamic bot template "${spec.name}" configurable must be a map of Zod schemas.`,
-    );
-  }
+  validateBotSpec(spec);
+  validateConfigurable(spec.name, spec.configurable);
   return {
     ...spec,
     newSessionPrompt: spec.newSessionPrompt ?? DEFAULT_DYNAMIC_BOT_PROMPTS.newSessionPrompt,
@@ -135,32 +93,30 @@ export function instantiateDynamicBot<
 ): BotDef<State> {
   if (options.withinMs !== undefined && !template.reopenSession)
     throw new TypeError(`Template "${template.name}" does not support reopening sessions.`);
-  const config = z.strictObject(template.configurable).parse(input) as DynamicBotConfig<Shape>;
-  const bindCli = (cli: DynamicBotCli<ResolvedBotState<State>, DynamicBotConfig<Shape>>) =>
-    typeof cli === "function"
-      ? (session: BotSession, state: ResolvedBotState<State>) => cli(session, state, config)
-      : cli;
-  const bindPrompt = (prompt: DynamicBotTemplateSpec<Shape, State>["newSessionPrompt"]) =>
-    typeof prompt === "function"
-      ? (state: ResolvedBotState<State>) => prompt(state, config)
-      : typeof prompt === "string"
-        ? (state: ResolvedBotState<State>) => interpolatePrompt(prompt, state)
-        : prompt;
-  return defineBot<State>({
-    id,
-    name,
-    cwd: template.cwd,
-    state: template.state ? (session) => template.state!(session, config) : undefined,
-    newSessionPrompt: bindPrompt(options.newSessionPrompt ?? template.newSessionPrompt),
-    reopenedSessionPrompt: bindPrompt(
-      options.reopenedSessionPrompt ?? template.reopenedSessionPrompt,
-    ),
-    newSession: bindCli(template.newSession),
-    reopenSession: template.reopenSession && {
-      withinMs: options.withinMs ?? template.reopenSession.withinMs,
-      command: bindCli(template.reopenSession.command),
-    },
-    reopenTerminal: template.reopenTerminal && bindCli(template.reopenTerminal),
-    mcpTools: template.mcpTools,
-  });
+  const config = z.strictObject(template.configurable).parse(input) as BotConfig<Shape>;
+  const interpolate = (prompt: BotSpec<State, Shape>["newSessionPrompt"]) =>
+    typeof prompt === "string"
+      ? (state: ResolvedBotState<State>) => interpolatePrompt(prompt, state)
+      : prompt;
+  return {
+    ...defineBot<State, Shape>({
+      id,
+      name,
+      cwd: template.cwd,
+      state: template.state,
+      newSessionPrompt: interpolate(options.newSessionPrompt ?? template.newSessionPrompt),
+      reopenedSessionPrompt: interpolate(
+        options.reopenedSessionPrompt ?? template.reopenedSessionPrompt,
+      ),
+      newSession: template.newSession,
+      reopenSession: template.reopenSession && {
+        ...template.reopenSession,
+        withinMs: options.withinMs ?? template.reopenSession.withinMs,
+      },
+      reopenTerminal: template.reopenTerminal,
+      mcpTools: template.mcpTools,
+    }),
+    configurable: template.configurable,
+    config,
+  };
 }

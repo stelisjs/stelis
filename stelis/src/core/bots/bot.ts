@@ -38,43 +38,71 @@ export type ResolvedBotState<State> = {
   [Key in keyof State]: Awaited<State[Key] extends () => infer Value ? Value : State[Key]>;
 };
 
-export type BotCli<State = Record<string, unknown>> =
+export type BotConfig<Shape extends z.ZodRawShape> = 0 extends 1 & Shape
+  ? any
+  : z.output<z.ZodObject<Shape>>;
+
+export type BotCli<State = Record<string, unknown>, Config = BotConfig<{}>> =
   | string
-  | ((session: BotSession, state: State) => string);
+  | ((session: BotSession, state: State, config: Config) => string);
 
 export type BotTool = CommandDef | WorkflowDef;
 
-export interface BotSpec<State extends Record<string, unknown> = Record<string, unknown>> {
+export interface BotSpec<
+  State extends Record<string, unknown> = Record<string, unknown>,
+  Shape extends z.ZodRawShape = {},
+> {
   id: string;
   name: string;
-  state?: (session: BotSessionContext) => MaybePromise<State>;
-  newSessionPrompt?: string | ((state: ResolvedBotState<State>) => string);
-  reopenedSessionPrompt?: string | ((state: ResolvedBotState<State>) => string);
+  /** Settings the chat lets users override; every field needs a default. */
+  configurable?: Shape;
+  state?: (session: BotSessionContext, config: BotConfig<Shape>) => MaybePromise<State>;
+  newSessionPrompt?:
+    | string
+    | ((state: ResolvedBotState<State>, config: BotConfig<Shape>) => string);
+  reopenedSessionPrompt?:
+    | string
+    | ((state: ResolvedBotState<State>, config: BotConfig<Shape>) => string);
   cwd?: string;
-  newSession: BotCli<ResolvedBotState<State>>;
+  newSession: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
   reopenSession?: {
     withinMs: number;
-    command: BotCli<ResolvedBotState<State>>;
+    command: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
   };
-  reopenTerminal?: BotCli<ResolvedBotState<State>>;
+  reopenTerminal?: BotCli<ResolvedBotState<State>, BotConfig<Shape>>;
   mcpTools?: readonly BotTool[];
 }
 
-export interface BotDef<State extends Record<string, unknown> = any> extends Readonly<
-  BotSpec<State>
-> {
+export interface BotDef<
+  State extends Record<string, unknown> = any,
+  Shape extends z.ZodRawShape = any,
+> extends Readonly<BotSpec<State, Shape>> {
+  readonly configurable: Shape;
+  readonly config: BotConfig<Shape>;
   readonly mcpTools: readonly BotTool[];
 }
 
-export function defineBot<State extends Record<string, unknown> = Record<string, never>>(
-  spec: BotSpec<State>,
-): BotDef<State> {
+export function defineBot<
+  State extends Record<string, unknown> = Record<string, never>,
+  Shape extends z.ZodRawShape = {},
+>(spec: BotSpec<State, Shape>): BotDef<State, Shape> {
   if (typeof spec.id !== "string" || spec.id.trim().length === 0)
     throw new TypeError("A bot needs a non-empty ID.");
   validateBotSpec(spec);
+  const configurable = spec.configurable ?? ({} as Shape);
+  validateConfigurable(spec.name, configurable);
+  const config = z.strictObject(configurable).safeParse({});
+  if (!config.success) {
+    const fields = [...new Set(config.error.issues.map((issue) => issue.path.join(".")))];
+    throw new TypeError(
+      `Bot "${spec.name}" configurable fields need defaults: ${fields.join(", ")}.`,
+    );
+  }
   return {
     id: spec.id,
     name: spec.name,
+    configurable,
+    config: config.data as BotConfig<Shape>,
     state: spec.state,
     newSessionPrompt: spec.newSessionPrompt,
     reopenedSessionPrompt: spec.reopenedSessionPrompt,
@@ -86,8 +114,33 @@ export function defineBot<State extends Record<string, unknown> = Record<string,
   };
 }
 
+export function validateConfigurable(name: string, configurable: unknown): void {
+  if (
+    configurable === null ||
+    typeof configurable !== "object" ||
+    Array.isArray(configurable) ||
+    Object.values(configurable).some((schema) => !(schema instanceof z.ZodType))
+  ) {
+    throw new TypeError(`Bot "${name}" configurable must be a map of Zod schemas.`);
+  }
+}
+
+export function configureBot(
+  bot: BotDef,
+  settings: { config: Record<string, unknown>; withinMs?: number },
+): BotDef {
+  return {
+    ...bot,
+    config: z.strictObject(bot.configurable).parse(settings.config),
+    reopenSession:
+      bot.reopenSession && settings.withinMs !== undefined
+        ? { ...bot.reopenSession, withinMs: settings.withinMs }
+        : bot.reopenSession,
+  };
+}
+
 export function validateBotSpec<State extends Record<string, unknown>>(
-  spec: Omit<BotSpec<State>, "id">,
+  spec: Omit<BotSpec<State, any>, "id">,
 ): void {
   if (typeof spec.name !== "string" || spec.name.trim().length === 0) {
     throw new TypeError("A bot needs a non-empty name.");
@@ -129,7 +182,7 @@ export async function resolveBotState<State extends Record<string, unknown>>(
   bot: BotDef<State>,
   session: BotSessionContext,
 ): Promise<ResolvedBotState<State>> {
-  const state = (await bot.state?.(session)) ?? {};
+  const state = (await bot.state?.(session, bot.config)) ?? {};
   const entries = await Promise.all(
     Object.entries(state).map(async ([key, value]) => [
       key,
@@ -213,7 +266,7 @@ export function renderBotPrompt<State extends Record<string, unknown>>(
   const source = reopen
     ? (bot.reopenedSessionPrompt ?? bot.newSessionPrompt)
     : bot.newSessionPrompt;
-  const prompt = typeof source === "function" ? source(state) : source;
+  const prompt = typeof source === "function" ? source(state, bot.config) : source;
   if (prompt !== undefined && prompt.trim() !== "") parts.push(prompt.trim());
 
   parts.push(

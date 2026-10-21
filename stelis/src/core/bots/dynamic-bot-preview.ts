@@ -59,7 +59,7 @@ export async function previewDynamicBot(
       prompt: reopen ? "{{reopenedSessionPrompt}}" : "{{newSessionPrompt}}",
     };
     const cli = reopen ? bot.reopenSession!.command : bot.newSession;
-    const result = typeof cli === "function" ? cli(session, state) : cli;
+    const result = typeof cli === "function" ? cli(session, state, bot.config) : cli;
     if (typeof result !== "string")
       throw new TypeError(`Bot "${bot.name}" CLI must return a shell string.`);
     return result;

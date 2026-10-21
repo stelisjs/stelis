@@ -185,6 +185,15 @@ export const DynamicBotCreated = systemEvent(
 
 export const DynamicBotUpdated = systemEvent("stelis.DynamicBotUpdated", DynamicBotCreated.schema);
 
+export const BotSettingsUpdated = systemEvent(
+  "stelis.BotSettingsUpdated",
+  z.object({
+    id: z.string().min(1),
+    config: z.record(z.string(), z.json()),
+    withinMs: z.number().nonnegative().optional(),
+  }),
+);
+
 export const WorkflowSucceeded = systemEvent(
   "stelis.WorkflowSucceeded",
   z.object({ workflowId: z.string(), name: z.string() }),
@@ -216,6 +225,7 @@ export const stelisEvents = {
   Started,
   DynamicBotCreated,
   DynamicBotUpdated,
+  BotSettingsUpdated,
   ...runLifecycleEvents,
   ...workflowStepEvents,
   ...commandEvents,

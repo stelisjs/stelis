@@ -142,6 +142,7 @@ export type {
   BotSession,
   BotSessionContext,
   BotCli,
+  BotConfig,
   ResolvedBotState,
   BotTool,
   ChatMessage,
@@ -150,8 +151,6 @@ export { defineDynamicBotTemplate, instantiateDynamicBot } from "./core/bots/dyn
 export type {
   DynamicBotPrompts,
   DynamicBotInstanceOptions,
-  DynamicBotConfig,
-  DynamicBotCli,
   DynamicBotTemplateSpec,
   DynamicBotTemplateDef,
 } from "./core/bots/dynamic-bot.js";

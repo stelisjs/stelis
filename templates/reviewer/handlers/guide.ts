@@ -10,7 +10,7 @@ import {
 } from "../commands/commands.ts";
 import { GuideCreated, GuideFinished, GuideRequested, GuideStepAdded } from "../events/events.ts";
 import { findGuide, reviewProjection, type Review } from "../events/projection.ts";
-import { GUIDE_BOT, type GuideLocation } from "../events/schema.ts";
+import { GUIDE_BOT, type GuideLocation, type Part } from "../events/schema.ts";
 import {
   findFile,
   linesAt,
@@ -18,7 +18,7 @@ import {
   type PatchFile,
   type PatchHunk,
 } from "../ui/reviewer/shared/patch-model.ts";
-import { messageBot } from "./chunks.ts";
+import { findReview, messageBot } from "./chunks.ts";
 import { readPart } from "./reviews.ts";
 
 const CONTEXT = 3;
@@ -26,8 +26,8 @@ const MAX_DIFF = 80_000;
 const LEGEND =
   "Each line shows its old line number, its new line number and the patch line with its +, - or space prefix. … stands for unchanged lines left out.";
 
-async function readFiles(review: Review): Promise<PatchFile[]> {
-  const parts = review.snapshot?.parts ?? [];
+async function readFiles(review: Review, only?: Part): Promise<PatchFile[]> {
+  const parts = (review.snapshot?.parts ?? []).filter(({ part }) => !only || part === only);
   const read = await Promise.all(
     parts.map(async (part) => parsePatch(part.part, await readPart(part))),
   );
@@ -81,8 +81,7 @@ function locate(files: readonly PatchFile[], { part, file, side, start, end }: G
 }
 
 async function loadedReview(fold: HandlerContext["fold"], reviewId: string) {
-  const review = (await fold(reviewProjection)).reviews[reviewId];
-  if (!review) throw new Error(`There is no review ${reviewId}.`);
+  const review = await findReview(fold, reviewId);
   if (!review.snapshot) throw new Error("Load the diff before asking for a guide.");
   return { review, snapshot: review.snapshot };
 }
@@ -200,7 +199,7 @@ export const addGuideStep = defineHandler({
   handler: async ({ payload }, { fold, emit }) => {
     const { guideId, title, body, location } = payload;
     const { review, key } = await openGuide(fold, guideId);
-    if (location) locate(await readFiles(review), location);
+    if (location) locate(await readFiles(review, location.part), location);
     await emit(GuideStepAdded.create({ ...key, title, body, location }));
     return { added: title };
   },

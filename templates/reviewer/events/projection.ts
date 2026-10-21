@@ -131,7 +131,7 @@ export interface Review {
 interface Sessions {
   waiting: Record<string, string[]>;
   runOf: Record<string, string>;
-  ended: Record<string, string>;
+  ended: Record<string, { failure?: string }>;
   requestOf: Record<string, { reviewId: string; chunkId: string; requestId: string }>;
   guideOf: Record<string, { reviewId: string; requestId: string }>;
 }
@@ -284,7 +284,7 @@ export function reviews(state: State, event: ReviewEvent): State {
     case "stelis.RunFailed": {
       const { runId, data } = event.payload;
       if (!Object.values(state.sessions.runOf).includes(runId)) return state;
-      return ended(state, runId, event.type === "stelis.RunFailed" ? failure(data) : "");
+      return ended(state, runId, event.type === "stelis.RunFailed" ? failure(data) : undefined);
     }
   }
 }
@@ -313,8 +313,8 @@ function started(state: State, chatId: string, runId: string): State {
   return settleMessages(next, taken);
 }
 
-function ended(state: State, runId: string, reason: string): State {
-  const next = withSessions(state, { ended: { ...state.sessions.ended, [runId]: reason } });
+function ended(state: State, runId: string, failure: string | undefined): State {
+  const next = withSessions(state, { ended: { ...state.sessions.ended, [runId]: { failure } } });
   const taken = Object.entries(next.sessions.runOf)
     .filter(([, run]) => run === runId)
     .map(([messageId]) => messageId);
@@ -365,20 +365,19 @@ function settle<Asked extends Request | Guide | GuideRequest>(
   const runId =
     asked.runId ?? ("messageId" in asked ? state.sessions.runOf[asked.messageId] : undefined);
   if (runId === undefined) return asked;
-  const reason = state.sessions.ended[runId];
-  return reason === undefined
+  const end = state.sessions.ended[runId];
+  return end === undefined
     ? { ...asked, runId, status: "running" }
-    : { ...asked, runId, status: "failed", reason: reason || unanswered };
+    : { ...asked, runId, status: "failed", reason: end.failure ?? unanswered };
 }
 
 function settleGuideRequest(state: State, reviewId: string, request: GuideRequest): GuideRequest {
-  const settled = settle(state, request, NO_GUIDE);
-  const { runId } = settled;
-  if (settled.status !== "failed" || !runId || state.sessions.ended[runId] !== "") return settled;
+  const runId = request.runId ?? state.sessions.runOf[request.messageId];
+  const end = runId === undefined ? undefined : state.sessions.ended[runId];
   const guides = Object.values(state.reviews[reviewId]?.guides ?? {});
-  return guides.some((guide) => guide.runId === runId)
-    ? { ...settled, status: "done", reason: undefined }
-    : settled;
+  return end && end.failure === undefined && guides.some((guide) => guide.runId === runId)
+    ? { ...request, runId, status: "done", reason: undefined }
+    : settle(state, request, NO_GUIDE);
 }
 
 function withSessions(state: State, sessions: Partial<Sessions>): State {

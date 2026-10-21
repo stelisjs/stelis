@@ -34,7 +34,9 @@ export function treeFiles(review: Review | undefined, files: readonly PatchFile[
   return files.map(({ part, path }) => treeFile(review, part, path));
 }
 
-export function requestDot(views: readonly ChunkView[]): RequestStatus | undefined {
+export function requestDot(
+  views: readonly { status?: RequestStatus }[],
+): RequestStatus | undefined {
   const statuses = new Set(views.map((view) => view.status));
   if (statuses.has("requested") || statuses.has("running")) return "running";
   if (statuses.has("failed")) return "failed";

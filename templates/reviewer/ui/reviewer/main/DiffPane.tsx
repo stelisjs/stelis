@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { MessageSquareText, X } from "lucide-react";
+import { useShallow } from "stelisjs/react";
 import { withoutLines, type Range } from "../../../events/schema.ts";
 import { rangesLabel } from "../shared/ChunkControls.tsx";
 import {
@@ -117,7 +118,7 @@ export function DiffPane({ diff }: { diff: Diff }) {
   const reviewId = useStore((state) => state.app.reviewId);
   const selection = useStore(selectedRanges);
   const done = useStore(doneRanges);
-  const guided = useStore(guideFocus);
+  const guided = useStore(useShallow(guideFocus));
   const { AddToSelection, CloseQuestion, GoToDefinition, OpenQuestion, SortLines, UnsortLines } =
     useCommands();
 

@@ -3,9 +3,13 @@ import { uuidv7 } from "uuidv7";
 import type { Envelope } from "../events/event.js";
 import type { EventLog } from "../events/event-log.js";
 import { ConcurrencyError } from "../events/ports.js";
-import { DynamicBotCreated, DynamicBotUpdated } from "../system/stelis-events.js";
+import {
+  BotSettingsUpdated,
+  DynamicBotCreated,
+  DynamicBotUpdated,
+} from "../system/stelis-events.js";
 import { BOT_AVATAR_IDS, defaultBotAvatar, randomBotAvatar } from "./bot-avatars.js";
-import type { BotDef } from "./bot.js";
+import { configureBot, type BotDef } from "./bot.js";
 import {
   dynamicBotPromptDefaults,
   instantiateDynamicBot,
@@ -18,6 +22,7 @@ import { reason } from "../../shared/reason.js";
 export type DynamicBotRefusal =
   | "unknown_dynamic_bot"
   | "unknown_bot_template"
+  | "no_bot_settings"
   | "invalid_bot_config"
   | "bot_update_conflict"
   | "bot_preview_failed";
@@ -46,6 +51,21 @@ export const createDynamicBotInput = z.strictObject({
 type DynamicBotSettings = z.output<typeof createDynamicBotInput>;
 export type DynamicBotInstance = DynamicBotSettings & { id: string; version: number };
 
+const updateBotSettingsInput = z.strictObject({
+  config: z.record(z.string(), z.json()).default({}),
+  withinMs: z.number().nonnegative().optional(),
+  version: z.number().int().nonnegative(),
+});
+
+export interface BotSettings {
+  configurable: ReturnType<typeof configSchema>;
+  config: Record<string, unknown>;
+  withinMs?: number;
+  version: number;
+}
+
+const SETTINGS_EVENTS = [DynamicBotCreated, DynamicBotUpdated, BotSettingsUpdated];
+
 const updateDynamicBotInput = createDynamicBotInput.extend({
   id: z.string().min(1).optional(),
   version: z.number().int().positive(),
@@ -64,7 +84,9 @@ export class DynamicBotRegistry {
       sessionGeneration?: number;
     }
   >();
-  readonly #reserved: ReadonlySet<string>;
+  readonly #defined: ReadonlyMap<string, BotDef>;
+  readonly #configSchemas: ReadonlyMap<string, ReturnType<typeof configSchema>>;
+  readonly #settings = new Map<string, { position: number; version: number }>();
   readonly #log: EventLog;
   readonly #warn: (message: string) => void;
   #unsubscribe?: () => void;
@@ -77,7 +99,10 @@ export class DynamicBotRegistry {
   }) {
     this.#log = options.log;
     this.#warn = options.warn ?? (() => {});
-    this.#reserved = new Set(options.bots.map((bot) => bot.id));
+    this.#defined = new Map(options.bots.map((bot) => [bot.id, bot]));
+    this.#configSchemas = new Map(
+      options.bots.filter(hasSettings).map((bot) => [bot.id, configSchema(bot.configurable)]),
+    );
     for (const bot of options.bots) this.#bots.set(bot.id, bot);
     for (const template of options.templates) this.#templates.set(template.name, template);
     this.#templateViews = options.templates.map(templateView);
@@ -88,13 +113,13 @@ export class DynamicBotRegistry {
     let replaying = true;
     const pending: Envelope[] = [];
     this.#unsubscribe = this.#log.subscribe((event) => {
-      if (!DynamicBotCreated.is(event) && !DynamicBotUpdated.is(event)) return;
+      if (!SETTINGS_EVENTS.some((type) => type.is(event))) return;
       if (replaying) pending.push(event);
       else this.#apply(event);
     });
     try {
       for await (const event of this.#log.read({
-        types: [DynamicBotCreated.name, DynamicBotUpdated.name],
+        types: SETTINGS_EVENTS.map((type) => type.name),
       })) {
         this.#apply(event);
       }
@@ -140,6 +165,60 @@ export class DynamicBotRegistry {
 
   templates() {
     return this.#templateViews;
+  }
+
+  settings(id: string): BotSettings | undefined {
+    const configurable = this.#configSchemas.get(id);
+    if (!configurable) return undefined;
+    const bot = this.#bots.get(id)!;
+    return {
+      configurable,
+      config: bot.config,
+      ...(bot.reopenSession ? { withinMs: bot.reopenSession.withinMs } : {}),
+      version: this.#settings.get(id)?.version ?? 0,
+    };
+  }
+
+  async updateSettings(id: string, input: unknown): Promise<BotSettings> {
+    const defined = this.#defined.get(id);
+    if (!defined || !hasSettings(defined))
+      throw new DynamicBotError("no_bot_settings", `Bot "${id}" has no settings.`);
+    const parsed = updateBotSettingsInput.safeParse(input);
+    if (!parsed.success)
+      throw new DynamicBotError(
+        "invalid_bot_config",
+        "Bot settings require the saved version and valid values.",
+        parsed.error.issues,
+      );
+    const { version, ...settings } = parsed.data;
+    if (settings.withinMs !== undefined && !defined.reopenSession)
+      throw new DynamicBotError("invalid_bot_config", `Bot "${id}" does not reopen sessions.`);
+    try {
+      configureBot(defined, settings);
+    } catch (error) {
+      if (!(error instanceof z.ZodError)) throw error;
+      throw new DynamicBotError(
+        "invalid_bot_config",
+        `Invalid settings for bot "${id}".`,
+        error.issues.map((issue) => ({ ...issue, path: ["config", ...issue.path] })),
+      );
+    }
+    try {
+      const [event] = await this.#log.append(BotSettingsUpdated.create({ id, ...settings }), {
+        origin: "api",
+        streamId: `bot-settings:${id}`,
+        expectedVersion: version,
+      });
+      this.#apply(event!);
+      return this.settings(id)!;
+    } catch (error) {
+      if (error instanceof ConcurrencyError)
+        throw new DynamicBotError(
+          "bot_update_conflict",
+          "Bot settings changed. Reopen the settings and try again.",
+        );
+      throw error;
+    }
   }
 
   async create(input: unknown): Promise<DynamicBotInstance> {
@@ -241,7 +320,28 @@ export class DynamicBotRegistry {
     return new Error(`Bot ID "${id}" is already in use.`);
   }
 
+  #applySettings(event: Envelope<z.output<typeof BotSettingsUpdated.schema>>): void {
+    const { id, ...settings } = event.payload;
+    const previous = this.#settings.get(id);
+    if ((previous?.position ?? -1) >= event.position) return;
+    this.#settings.set(id, {
+      position: event.position,
+      version: event.version ?? (previous?.version ?? 0) + 1,
+    });
+    const defined = this.#defined.get(id);
+    if (!defined) return this.#warn(`Saved settings name bot "${id}", which is not configured.`);
+    try {
+      this.#bots.set(id, configureBot(defined, settings));
+    } catch (error) {
+      this.#bots.set(id, defined);
+      this.#warn(
+        `Bot "${id}" saved settings are invalid, so it runs with its defaults: ${reason(error)}`,
+      );
+    }
+  }
+
   #apply(event: Envelope): void {
+    if (BotSettingsUpdated.is(event)) return this.#applySettings(event);
     if (!DynamicBotCreated.is(event) && !DynamicBotUpdated.is(event)) return;
     const instance = event.payload;
     const { id } = instance;
@@ -260,16 +360,24 @@ export class DynamicBotRegistry {
     try {
       const template = this.#templates.get(instance.template);
       if (!template) throw new Error(`Template "${instance.template}" is not configured.`);
-      if ((!existing && this.#bots.has(id)) || this.#reserved.has(id)) throw this.#duplicate(id);
+      if ((!existing && this.#bots.has(id)) || this.#defined.has(id)) throw this.#duplicate(id);
       this.#bots.set(
         id,
         instantiateDynamicBot(template, id, instance.name, instance.config, instance),
       );
     } catch (error) {
-      if (existing && !this.#reserved.has(id)) this.#bots.delete(id);
+      if (existing && !this.#defined.has(id)) this.#bots.delete(id);
       this.#warn(`Dynamic bot "${id}" is unavailable: ${reason(error)}`);
     }
   }
+}
+
+function hasSettings(bot: BotDef): boolean {
+  return Object.keys(bot.configurable).length > 0 || bot.reopenSession !== undefined;
+}
+
+function configSchema(configurable: z.ZodRawShape) {
+  return z.toJSONSchema(z.strictObject(configurable), { io: "input", unrepresentable: "any" });
 }
 
 function templateView(template: DynamicBotTemplateDef) {
@@ -278,9 +386,6 @@ function templateView(template: DynamicBotTemplateDef) {
     ...dynamicBotPromptDefaults(template),
     reopens: template.reopenSession !== undefined,
     withinMs: template.reopenSession?.withinMs,
-    configurable: z.toJSONSchema(z.strictObject(template.configurable), {
-      io: "input",
-      unrepresentable: "any",
-    }),
+    configurable: configSchema(template.configurable),
   };
 }

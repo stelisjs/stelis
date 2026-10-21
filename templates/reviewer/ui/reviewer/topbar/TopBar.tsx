@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import type { Review } from "../../../events/projection.ts";
 import type { Mode } from "../../../events/schema.ts";
-import { guidesSidebar } from "../guides/GuidesSidebar.tsx";
+import { guidesDot } from "../guides/GuidesSidebar.tsx";
 import { StatusDot } from "../shared/ChunkControls.tsx";
 import type { ThemePreference } from "../shared/theme.ts";
 import { selectedRanges, currentReview, reviewsByDate } from "../store/selectors.ts";
@@ -67,7 +67,7 @@ function SyncButton({ review }: { review: Review }) {
 
 function GuideButton() {
   const shown = useStore((state) => state.topbar.prefs.guides === "show");
-  const { dot } = useStore(guidesSidebar);
+  const dot = useStore(guidesDot);
   const { ChangePrefs } = useCommands();
   const label = shown ? "Hide the guides" : "Show the guides";
   return (

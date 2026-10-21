@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "vitest";
 import { testApp, type TestApp, type TestAppOptions } from "stelisjs/testing";
 import type { Envelope } from "stelisjs/events";
 import { join } from "node:path";
-import config, { reviewsDir } from "../config.ts";
+import config from "../config.ts";
+import { reviewsDir } from "../handlers/reviews.ts";
 import {
   CreateChunk,
   LoadDiff,

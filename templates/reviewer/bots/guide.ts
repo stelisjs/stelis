@@ -10,7 +10,7 @@ import {
 } from "../commands/commands.ts";
 import { FileSummary, GUIDE_BOT, Part } from "../events/schema.ts";
 import { reviewsDir } from "../handlers/reviews.ts";
-import { claudeCommand, reopenTerminal } from "./claude.ts";
+import { claudeSession, claudeSettings } from "./claude.ts";
 
 const GuideRequest = z.object({
   reviewId: z.string(),
@@ -59,13 +59,13 @@ function requestBlock(request: GuideRequest): string {
 }
 
 function guideState(session: BotSessionContext) {
-  const messages = session.getPendingMessages();
-  const requests = messages
-    .map((message) => parseRequest(message.content))
-    .filter((request) => request !== undefined);
-  const asked = messages
-    .filter((message) => !parseRequest(message.content))
-    .map((message) => message.content);
+  const requests: GuideRequest[] = [];
+  const asked: string[] = [];
+  for (const { content } of session.getPendingMessages()) {
+    const request = parseRequest(content);
+    if (request) requests.push(request);
+    else asked.push(content);
+  }
   const repos = [...new Set(requests.map((request) => request.repo))];
   return { requests, asked, repos: existsSync(reviewsDir) ? [reviewsDir, ...repos] : repos };
 }
@@ -89,22 +89,11 @@ function prompt(state: State): string {
   ].join("\n\n");
 }
 
-export const guide = defineBot<State>({
+export const guide = defineBot<State, typeof claudeSettings>({
   id: GUIDE_BOT,
   name: "Guide",
   state: guideState,
   newSessionPrompt: prompt,
   reopenedSessionPrompt: prompt,
-  newSession: (session, state) => claudeCommand(session, { repos: state.repos, tools: TOOLS }),
-  reopenSession: {
-    withinMs: 5 * 60_000,
-    command: (session, state) =>
-      claudeCommand(
-        session,
-        { repos: state.repos, tools: TOOLS },
-        session.sessions[0] ?? session.runId,
-      ),
-  },
-  reopenTerminal,
-  mcpTools: TOOLS,
+  ...claudeSession(TOOLS),
 });

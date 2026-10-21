@@ -25,7 +25,7 @@ import {
 } from "../shared/patch-model.ts";
 import type { ResolvedTheme } from "../shared/theme.ts";
 
-export interface Focus {
+interface Focus {
   side: Side;
   start: number;
   end: number;

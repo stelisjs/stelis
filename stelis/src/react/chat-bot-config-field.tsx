@@ -37,6 +37,34 @@ export function configDefaults(properties: Record<string, BotConfigSchema>, requ
   );
 }
 
+export function configFormValues(
+  properties: Record<string, BotConfigSchema>,
+  required: string[],
+  saved: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    ...configDefaults(properties, required),
+    ...Object.fromEntries(
+      Object.entries(saved).map(([name, value]) => [
+        name,
+        properties[name] && configFieldKind(properties[name]) === "json"
+          ? JSON.stringify(value, null, 2)
+          : value,
+      ]),
+    ),
+  };
+}
+
+export function detailIssues(details: readonly { path?: unknown; message?: unknown }[]) {
+  const issues: Record<string, string> = {};
+  for (const issue of details) {
+    if (!Array.isArray(issue.path) || typeof issue.message !== "string") continue;
+    const key = issue.path[0] === "config" ? issue.path[1] : issue.path[0];
+    if (typeof key === "string") issues[key] = issue.message;
+  }
+  return issues;
+}
+
 export function ChatBotConfigField({
   name,
   schema,

@@ -20,7 +20,7 @@ import { GuideChosen, ReviewSelected } from "../events/events.ts";
 import { NO_GUIDE, reviewProjection, UNFINISHED, type Review } from "../events/projection.ts";
 import type { GuideLocation } from "../events/schema.ts";
 import type { GuideRequest } from "../bots/guide.ts";
-import { guidesSidebar } from "../ui/reviewer/guides/GuidesSidebar.tsx";
+import { guidesDot, guidesSidebar } from "../ui/reviewer/guides/GuidesSidebar.tsx";
 import { guideFocus, guideView } from "../ui/reviewer/main/GuidePanel.tsx";
 import { apply, dispatch, foldStore } from "./store.ts";
 
@@ -220,8 +220,8 @@ describe("the guides", () => {
     expect(guidesSidebar(viewing)).toMatchObject({
       guides: [],
       requests: [{ instructions: "Focus on errors.", status: "failed", reason: NO_GUIDE }],
-      dot: "failed",
     });
+    expect(guidesDot(viewing)).toBe("failed");
   });
 
   test("a reload with the same code keeps the guides current", async () => {

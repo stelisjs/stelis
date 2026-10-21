@@ -62,10 +62,10 @@ test("the registered template applies chosen settings to fresh and reopened cook
   const terminal = bot.reopenTerminal;
   if (typeof terminal !== "function") throw new Error("The template reopens no terminal.");
   const state = await resolveBotState(bot, session);
-  expect(terminal({ ...session, prompt: "" }, state)).toBe(
+  expect(terminal({ ...session, prompt: "" }, state, bot.config)).toBe(
     "claude --model claude-opus-5 --effort low --resume run",
   );
-  expect(terminal({ ...session, sessions: ["first"], prompt: "" }, state)).toBe(
+  expect(terminal({ ...session, sessions: ["first"], prompt: "" }, state, bot.config)).toBe(
     "claude --model claude-opus-5 --effort low --resume first",
   );
 });

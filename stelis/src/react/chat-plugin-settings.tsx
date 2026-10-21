@@ -5,8 +5,7 @@ import { reason } from "../shared/reason.js";
 import { useStelisClient } from "./provider.js";
 import {
   ChatBotConfigField,
-  configDefaults,
-  configFieldKind,
+  configFormValues,
   parseConfigFields,
 } from "./chat-bot-config-field.js";
 import type { BotConfigSchema } from "./dynamic-chat-bots.js";
@@ -186,16 +185,11 @@ function PluginIcon({
 const SECRET_MASK = "\u2022".repeat(8);
 
 function formValues(plugin: PluginView) {
-  const properties = plugin.schema?.properties ?? {};
   return {
-    ...configDefaults(properties, plugin.schema?.required ?? []),
-    ...Object.fromEntries(
-      Object.entries(plugin.values).map(([name, value]) => [
-        name,
-        properties[name] && configFieldKind(properties[name]) === "json"
-          ? JSON.stringify(value, null, 2)
-          : value,
-      ]),
+    ...configFormValues(
+      plugin.schema?.properties ?? {},
+      plugin.schema?.required ?? [],
+      plugin.values,
     ),
     ...Object.fromEntries(Object.keys(plugin.savedSecrets).map((name) => [name, SECRET_MASK])),
   };

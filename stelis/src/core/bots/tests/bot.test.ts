@@ -24,6 +24,8 @@ describe("defineBot", () => {
     expect(bot).toEqual({
       id: "helper",
       name: "helper",
+      configurable: {},
+      config: {},
       state: undefined,
       newSessionPrompt: undefined,
       reopenedSessionPrompt: undefined,

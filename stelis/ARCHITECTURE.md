@@ -123,21 +123,21 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 
 ### `core/bots/`: bots and chat
 
-| File                      | What it holds                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------- |
-| `bot.ts`                  | `defineBot`, chat messages, bot sessions, bot tools                                         |
-| `bot-session-host.ts`     | `BotSessionHost`: runs one session process per chat through a `ProcessHost`                 |
-| `chat-board.ts`           | `ChatBoard`: chat state folded from the log                                                 |
-| `chat-history.ts`         | Paged chat history reads                                                                    |
-| `chat-service.ts`         | **Use case.** `ChatService`: post messages, receive uploads, deliver replies, run bot tools |
-| `send-chat-message.ts`    | The built-in handlers behind the send-message and bot-reply commands                        |
-| `attachment.ts`           | Attachment schema, upload limits                                                            |
-| `attachment-urls.ts`      | `AttachmentUrls`: the URL and on-disk path a bot sees for each attachment                   |
-| `dynamic-bot.ts`          | Dynamic bot templates                                                                       |
-| `dynamic-bot-registry.ts` | `DynamicBotRegistry`: bots created at runtime from templates; `DynamicBotError(code)`       |
-| `dynamic-bot-preview.ts`  | Renders a template's prompts and state before the bot is created                            |
-| `bot-avatars.ts`          | Avatar ids                                                                                  |
-| `ports.ts`                | **`AttachmentStore`** port, and the `AttachmentSource` it reads from                        |
+| File                      | What it holds                                                                                                                                 |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bot.ts`                  | `defineBot`, chat messages, bot sessions, bot tools                                                                                           |
+| `bot-session-host.ts`     | `BotSessionHost`: runs one session process per chat through a `ProcessHost`                                                                   |
+| `chat-board.ts`           | `ChatBoard`: chat state folded from the log                                                                                                   |
+| `chat-history.ts`         | Paged chat history reads                                                                                                                      |
+| `chat-service.ts`         | **Use case.** `ChatService`: post messages, receive uploads, deliver replies, run bot tools                                                   |
+| `send-chat-message.ts`    | The built-in handlers behind the send-message and bot-reply commands                                                                          |
+| `attachment.ts`           | Attachment schema, upload limits                                                                                                              |
+| `attachment-urls.ts`      | `AttachmentUrls`: the URL and on-disk path a bot sees for each attachment                                                                     |
+| `dynamic-bot.ts`          | Dynamic bot templates                                                                                                                         |
+| `dynamic-bot-registry.ts` | `DynamicBotRegistry`: bots created at runtime from templates, and saved settings that override config bots' defaults; `DynamicBotError(code)` |
+| `dynamic-bot-preview.ts`  | Renders a template's prompts and state before the bot is created                                                                              |
+| `bot-avatars.ts`          | Avatar ids                                                                                                                                    |
+| `ports.ts`                | **`AttachmentStore`** port, and the `AttachmentSource` it reads from                                                                          |
 
 An upload reaches the store as an async iterable of sources, each of which opens as an async iterable of bytes. The store writes one file at a time and never needs the whole upload in memory.
 

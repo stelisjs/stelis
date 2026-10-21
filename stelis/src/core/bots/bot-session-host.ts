@@ -678,11 +678,11 @@ function arrivedWithinReopenWindow(
 
 function renderSessionCommand<State>(
   bot: BotDef,
-  shape: BotCli<State>,
+  shape: BotCli<State, unknown>,
   botSession: BotSession,
   state: State,
 ): string {
-  const command = typeof shape === "function" ? shape(botSession, state) : shape;
+  const command = typeof shape === "function" ? shape(botSession, state, bot.config) : shape;
   if (typeof command !== "string") {
     throw new TypeError(`Bot "${bot.name}" CLI must return a shell string.`);
   }
@@ -696,7 +696,7 @@ function renderReopenTerminal<State extends Record<string, unknown>>(
 ): string | undefined {
   const reopenTerminal =
     typeof bot.reopenTerminal === "function"
-      ? bot.reopenTerminal(botSession, state)
+      ? bot.reopenTerminal(botSession, state, bot.config)
       : bot.reopenTerminal;
   if (reopenTerminal !== undefined && typeof reopenTerminal !== "string") {
     throw new TypeError(`Bot "${bot.name}" reopenTerminal must return a shell string.`);

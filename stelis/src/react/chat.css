@@ -635,6 +635,9 @@
   min-height: 0;
   min-width: 0;
 }
+.stelis-chat-bot-settings {
+  grid-template-columns: minmax(0, 1fr);
+}
 .stelis-chat-create-nav {
   display: flex;
   flex-direction: column;

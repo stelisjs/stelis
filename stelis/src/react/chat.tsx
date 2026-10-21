@@ -41,6 +41,7 @@ import { ChatTerminalModal } from "./chat-terminal-modal.js";
 import { useChatStatus } from "./chat-status.js";
 import { useDynamicChatBots } from "./dynamic-chat-bots.js";
 import { ChatCreateBot } from "./chat-create-bot.js";
+import { ChatBotSettings, useBotSettings } from "./chat-bot-settings.js";
 import { ChatTriggers } from "./chat-triggers.js";
 import { ChatMonitoring, monitoringLabels, type MonitoringLabels } from "./chat-monitoring.js";
 import {
@@ -73,6 +74,7 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels, Mo
   botAvatar: string;
   editBot: string;
   editBotHelp: string;
+  botSettingsHelp: string;
   botProfile: string;
   cliCommands: string;
   saveBot: string;
@@ -212,6 +214,7 @@ const defaultLabels: ChatLabels = {
   botAvatar: "Avatar",
   editBot: "Settings",
   editBotHelp: "Update the avatar, prompts, and settings for this bot.",
+  botSettingsHelp: "Choose how this bot runs its sessions.",
   botProfile: "Bot profile",
   cliCommands: "CLI commands",
   saveBot: "Save changes",
@@ -401,6 +404,7 @@ function ChatWidget(props: ChatProps) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = props.open ?? localOpen;
   const dynamic = useDynamicChatBots(props.dynamicBots === true, open);
+  const botSettings = useBotSettings(open);
   const bots = [
     ...configuredBots,
     ...dynamic.bots.filter((bot) => !configuredBots.some((entry) => entry.bot === bot.bot)),
@@ -421,9 +425,11 @@ function ChatWidget(props: ChatProps) {
   const [plugin, setPlugin] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<DynamicBotInstance>();
+  const [configuring, setConfiguring] = useState<string>();
   const [selected, setSelected] = useState<string>();
   const current = bots.find((bot) => bot.bot === selected) ?? bots[0];
-  const active = creating || editing ? undefined : current;
+  const configured = bots.find((bot) => bot.bot === configuring);
+  const active = creating || editing || configured ? undefined : current;
   const activeBot = active?.bot;
   const panel = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -452,9 +458,10 @@ function ChatWidget(props: ChatProps) {
       setSelected(undefined);
       setCreating(false);
       setEditing(undefined);
+      setConfiguring(undefined);
     }
   }
-  const preparedBot = "bot" in props && props.draft?.trim() ? props : undefined;
+  const preparedBot = preparedBotOf(props);
   const preparedName = preparedBot?.bot;
   const preparedDraft = preparedBot?.draft;
   useEffect(() => {
@@ -469,8 +476,8 @@ function ChatWidget(props: ChatProps) {
       const target =
         panel.current?.querySelector<HTMLElement>(
           screen === "chat"
-            ? creating || editing
-              ? ".stelis-chat-create input"
+            ? creating || editing || configured
+              ? ".stelis-chat-create input, .stelis-chat-bot-settings button"
               : activeBot === undefined
                 ? ".stelis-chat-bot-row, .stelis-chat-new-bot"
                 : "textarea"
@@ -482,12 +489,9 @@ function ChatWidget(props: ChatProps) {
         ) ?? panel.current?.querySelector<HTMLElement>("button");
       target?.focus();
     }
-  }, [open, activeBot, creating, editing, screen, workspace]);
+  }, [open, activeBot, creating, editing, configured, screen, workspace]);
 
-  const title =
-    screen === "chat"
-      ? (active?.title ?? active?.bot ?? labels.bots)
-      : screens.find(([key]) => key === screen)![1];
+  const title = panelTitle(screen, screens, labels, active);
 
   return (
     <TooltipProvider>
@@ -517,6 +521,7 @@ function ChatWidget(props: ChatProps) {
               onCreate={() => {
                 setCreating(true);
                 setEditing(undefined);
+                setConfiguring(undefined);
                 setSelected(undefined);
               }}
               onRetry={dynamic.retry}
@@ -543,6 +548,19 @@ function ChatWidget(props: ChatProps) {
                     setSelected(instance.id);
                   }}
                   onTriggersSaved={dynamic.triggersSaved}
+                />
+              ) : configured ? (
+                <ChatBotSettings
+                  key={configured.bot}
+                  bot={configured}
+                  settings={botSettings.settings[configured.bot]!}
+                  labels={labels}
+                  onCancel={() => setConfiguring(undefined)}
+                  onClose={() => setOpen(false)}
+                  onSaved={(saved) => {
+                    botSettings.saved(configured.bot, saved);
+                    setConfiguring(undefined);
+                  }}
                 />
               ) : active === undefined ? (
                 <header className="stelis-chat-header stelis-chat-toolbar stelis-chat-toolbar-empty">
@@ -618,11 +636,13 @@ function ChatWidget(props: ChatProps) {
             onSelect={() => {
               setCreating(false);
               setEditing(undefined);
+              setConfiguring(undefined);
               setSelected(bot.bot);
             }}
-            onEdit={
-              dynamic.editable[bot.bot] ? () => setEditing(dynamic.editable[bot.bot]) : undefined
-            }
+            onEdit={editAction(bot.bot, dynamic.editable, botSettings.settings, {
+              edit: setEditing,
+              configure: setConfiguring,
+            })}
             onClose={() => setOpen(false)}
             onUnreadChange={reportUnread}
           />
@@ -630,6 +650,32 @@ function ChatWidget(props: ChatProps) {
       </Dialog>
     </TooltipProvider>
   );
+}
+
+function panelTitle(
+  screen: Screen,
+  screens: [Screen, string, LucideIcon][],
+  labels: ChatLabels,
+  active?: ChatBot,
+) {
+  if (screen !== "chat") return screens.find(([key]) => key === screen)![1];
+  return active?.title ?? active?.bot ?? labels.bots;
+}
+
+function editAction(
+  bot: string,
+  editable: Record<string, DynamicBotInstance>,
+  settings: Record<string, unknown>,
+  { edit, configure }: { edit(instance: DynamicBotInstance): void; configure(bot: string): void },
+) {
+  const instance = editable[bot];
+  if (instance) return () => edit(instance);
+  if (settings[bot]) return () => configure(bot);
+  return undefined;
+}
+
+function preparedBotOf(props: ChatProps): ChatBot | undefined {
+  return "bot" in props && props.draft?.trim() ? props : undefined;
 }
 
 function configuredBotsOf(props: ChatProps): readonly ChatBot[] {

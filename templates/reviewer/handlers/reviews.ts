@@ -8,6 +8,7 @@ import { CheckPullRequest, ListRefs, OpenReview, ReadReviewPatch } from "../comm
 import { ReviewOpened } from "../events/events.ts";
 import { reviewProjection } from "../events/projection.ts";
 import { gitHubRepo, type Mode, type PartSnapshot, type Refs } from "../events/schema.ts";
+import { findReview } from "./chunks.ts";
 import { pullRequestHead, listRefs as readRefs } from "../scripts/review-git.ts";
 
 const projectRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -95,8 +96,7 @@ export const readReviewPatch = defineHandler({
 export const checkPullRequest = defineHandler({
   trigger: CheckPullRequest,
   handler: async ({ payload }, { fold }) => {
-    const review = (await fold(reviewProjection)).reviews[payload.reviewId];
-    if (!review) throw new Error(`There is no review ${payload.reviewId}.`);
+    const review = await findReview(fold, payload.reviewId);
     if (review.mode !== "pr" || !review.refs.pr)
       throw new Error("The review is not of a pull request.");
     return { head: await pullRequestHead(review.repo, review.refs.pr) };

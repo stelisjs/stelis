@@ -31,6 +31,7 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
         name: bot.name,
         tools: bot.mcpTools.map((tool) => tool.name),
         ...chats?.dynamicBotInstance(bot.id),
+        settings: chats?.botSettings(bot.id),
       })),
     });
   });
@@ -51,6 +52,10 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
 
   router.put("/api/bots/:bot", async (req, res) => {
     res.json(await chatService().updateDynamicBot(req.params.bot, req.body));
+  });
+
+  router.put("/api/bots/:bot/settings", async (req, res) => {
+    res.json(await chatService().updateBotSettings(req.params.bot, req.body));
   });
 
   router.post("/api/bots/:bot/chats", async (req, res) => {

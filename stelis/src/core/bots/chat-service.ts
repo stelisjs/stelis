@@ -38,6 +38,7 @@ import { readChatHistory, type ChatHistoryOptions, type ChatHistoryPage } from "
 import type { NextMessageOptions, RunningSession } from "./bot-session-host.js";
 import {
   DynamicBotError,
+  type BotSettings,
   type DynamicBotRegistry,
   type DynamicBotInstance,
 } from "./dynamic-bot-registry.js";
@@ -158,6 +159,16 @@ export class ChatService {
 
   dynamicBotInstance(name: string) {
     return this.#botRegistry?.instance(name);
+  }
+
+  botSettings(id: string) {
+    return this.#botRegistry?.settings(id);
+  }
+
+  async updateBotSettings(id: string, input: unknown): Promise<BotSettings> {
+    if (!this.#botRegistry)
+      throw new DynamicBotError("no_bot_settings", `Bot "${id}" has no settings.`);
+    return this.#botRegistry.updateSettings(id, input);
   }
 
   async updateDynamicBot(name: string, input: unknown): Promise<DynamicBotInstance> {

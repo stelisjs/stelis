@@ -7,6 +7,7 @@ import {
   Route,
   X,
 } from "lucide-react";
+import { useShallow } from "stelisjs/react";
 import type { Guide } from "../../../events/projection.ts";
 import type { GuideLocation } from "../../../events/schema.ts";
 import { StatusDot } from "../shared/ChunkControls.tsx";
@@ -15,7 +16,7 @@ import { currentReview } from "../store/selectors.ts";
 import type { State } from "../store/state.ts";
 import { useCommands, useStore } from "../store/store.ts";
 
-export interface GuideView {
+interface GuideView {
   guide: Guide;
   index: number;
   folded: boolean;
@@ -48,7 +49,7 @@ function locationLabel({ file, side, start, end }: GuideLocation): string {
 }
 
 export function GuidePanel() {
-  const view = useStore(guideView);
+  const view = useStore(useShallow(guideView));
   const { CloseGuide, FoldGuide, ShowGuideStep } = useCommands();
   if (!view) return null;
   const { guide, index, folded, outdated } = view;

@@ -1,17 +1,17 @@
 import { useRef } from "react";
-import type { Guide, GuideRequest, RequestStatus } from "../../../events/projection.ts";
+import type { Guide, GuideRequest, RequestStatus, Review } from "../../../events/projection.ts";
 import { StatusDot } from "../shared/ChunkControls.tsx";
 import { TimeAgo } from "../shared/TimeAgo.tsx";
+import { requestDot } from "../store/chunks.ts";
 import { currentReview } from "../store/selectors.ts";
 import type { State } from "../store/state.ts";
 import { useCommands, useStore } from "../store/store.ts";
 
-export interface GuidesData {
+interface GuidesData {
   reviewId?: string;
   loaded: boolean;
   guides: { guide: Guide; active: boolean }[];
   requests: GuideRequest[];
-  dot?: RequestStatus;
 }
 
 export function guidesSidebar(state: State): GuidesData {
@@ -23,20 +23,21 @@ export function guidesSidebar(state: State): GuidesData {
       guide,
       active: guide.guideId === state.guide.activeId,
     }));
-  const requests = (review?.guideRequests ?? []).filter((request) => request.status !== "done");
-  const statuses = new Set([
-    ...guides.map(({ guide }) => guide.status),
-    ...requests.map((request) => request.status),
-  ]);
-  const dot: RequestStatus | undefined =
-    statuses.has("requested") || statuses.has("running")
-      ? "running"
-      : statuses.has("failed")
-        ? "failed"
-        : statuses.has("done")
-          ? "done"
-          : undefined;
-  return { reviewId: review?.reviewId, loaded: snapshotId !== undefined, guides, requests, dot };
+  return {
+    reviewId: review?.reviewId,
+    loaded: snapshotId !== undefined,
+    guides,
+    requests: pendingRequests(review),
+  };
+}
+
+function pendingRequests(review: Review | undefined) {
+  return (review?.guideRequests ?? []).filter((request) => request.status !== "done");
+}
+
+export function guidesDot(state: State): RequestStatus | undefined {
+  const review = currentReview(state);
+  return requestDot([...Object.values(review?.guides ?? {}), ...pendingRequests(review)]);
 }
 
 function AskForm({ reviewId }: { reviewId: string }) {

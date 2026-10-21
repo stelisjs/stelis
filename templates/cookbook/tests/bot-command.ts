@@ -20,7 +20,7 @@ export async function botCommand(bot: BotDef, context: BotSessionContext): Promi
   };
   const cli =
     context.sessions.length > 0 ? (bot.reopenSession?.command ?? bot.newSession) : bot.newSession;
-  return typeof cli === "function" ? cli(session, state) : cli;
+  return typeof cli === "function" ? cli(session, state, bot.config) : cli;
 }
 
 export function messageQuery(

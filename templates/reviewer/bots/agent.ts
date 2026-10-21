@@ -2,7 +2,7 @@ import { defineBot, type BotSessionContext } from "stelisjs";
 import { z } from "zod";
 import { ProposeRefactor, RecordExplanation } from "../commands/commands.ts";
 import { BOT, Range } from "../events/schema.ts";
-import { claudeCommand, reopenTerminal } from "./claude.ts";
+import { claudeSession, claudeSettings } from "./claude.ts";
 
 const AgentRequest = z.object({
   chunkId: z.string(),
@@ -67,22 +67,11 @@ function prompt(state: State): string {
   ].join("\n\n");
 }
 
-export const agent = defineBot<State>({
+export const agent = defineBot<State, typeof claudeSettings>({
   id: BOT,
   name: "Agent",
   state: agentState,
   newSessionPrompt: prompt,
   reopenedSessionPrompt: prompt,
-  newSession: (session, state) => claudeCommand(session, { repos: state.repos, tools: TOOLS }),
-  reopenSession: {
-    withinMs: 5 * 60_000,
-    command: (session, state) =>
-      claudeCommand(
-        session,
-        { repos: state.repos, tools: TOOLS },
-        session.sessions[0] ?? session.runId,
-      ),
-  },
-  reopenTerminal,
-  mcpTools: TOOLS,
+  ...claudeSession(TOOLS),
 });
