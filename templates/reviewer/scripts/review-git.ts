@@ -207,6 +207,13 @@ interface PullRequestView {
   baseRefOid: string;
 }
 
+export async function pullRequestHead(repo: string, number: number): Promise<string> {
+  const view = JSON.parse(
+    await gh(["pr", "view", String(number), "--repo", repo, "--json", "headRefOid"]),
+  ) as { headRefOid: string };
+  return view.headRefOid;
+}
+
 async function fetchPullRequest(
   repo: string,
   clone: string,

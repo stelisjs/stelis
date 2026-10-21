@@ -1,15 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineHandler } from "stelisjs";
-import { ListRefs, OpenReview, ReadReviewPatch } from "../commands/commands.ts";
+import { CheckPullRequest, ListRefs, OpenReview, ReadReviewPatch } from "../commands/commands.ts";
 import { ReviewOpened } from "../events/events.ts";
 import { reviewProjection } from "../events/projection.ts";
-import { gitHubRepo, type Mode, type Refs } from "../events/schema.ts";
-import { listRefs as readRefs } from "../scripts/review-git.ts";
+import { gitHubRepo, type Mode, type PartSnapshot, type Refs } from "../events/schema.ts";
+import { pullRequestHead, listRefs as readRefs } from "../scripts/review-git.ts";
 
 const projectRoot = fileURLToPath(new URL("..", import.meta.url));
+
+export const reviewsDir = process.env["REVIEWS_DIR"] ?? join(homedir(), "reviews");
+
+export function readPart({ patchFile }: PartSnapshot): Promise<string> {
+  return readFile(resolve(projectRoot, patchFile), "utf8");
+}
 
 const safe = (ref: string) => ref.replace(/[^\w.-]+/g, "-");
 
@@ -81,6 +88,17 @@ export const readReviewPatch = defineHandler({
       throw new Error("That snapshot is not the review's current one. Reload the review.");
     const loaded = snapshot.parts.find((candidate) => candidate.part === part);
     if (!loaded) throw new Error(`The snapshot has no ${part} part.`);
-    return { patch: await readFile(resolve(projectRoot, loaded.patchFile), "utf8") };
+    return { patch: await readPart(loaded) };
+  },
+});
+
+export const checkPullRequest = defineHandler({
+  trigger: CheckPullRequest,
+  handler: async ({ payload }, { fold }) => {
+    const review = (await fold(reviewProjection)).reviews[payload.reviewId];
+    if (!review) throw new Error(`There is no review ${payload.reviewId}.`);
+    if (review.mode !== "pr" || !review.refs.pr)
+      throw new Error("The review is not of a pull request.");
+    return { head: await pullRequestHead(review.repo, review.refs.pr) };
   },
 });

@@ -12,6 +12,7 @@ import {
   RepoRefs,
   DefinitionLookup,
   DefinitionTarget,
+  GuideLocation,
   Tab,
   TreeFile,
 } from "./schema.ts";
@@ -93,6 +94,47 @@ export const RefactorProposed = event(
     patch: z.string().min(1),
   }),
 );
+export const GuideRequested = event(
+  "GuideRequested",
+  z.object({
+    reviewId: z.uuid(),
+    requestId: z.uuid(),
+    chatId: z.string().min(1),
+    messageId: z.string().min(1),
+    instructions: z.string().min(1).optional(),
+    requestedAt: z.iso.datetime(),
+  }),
+);
+export const GuideCreated = event(
+  "GuideCreated",
+  z.object({
+    reviewId: z.uuid(),
+    guideId: z.uuid(),
+    snapshotId: z.uuid(),
+    title: z.string().min(1),
+    chatId: z.string().min(1),
+    runId: z.string().min(1),
+    createdAt: z.iso.datetime(),
+  }),
+);
+export const GuideStepAdded = event(
+  "GuideStepAdded",
+  z.object({
+    reviewId: z.uuid(),
+    guideId: z.uuid(),
+    title: z.string().min(1),
+    body: z.string().min(1),
+    location: GuideLocation.optional(),
+  }),
+);
+export const GuidesOutdated = event(
+  "GuidesOutdated",
+  z.object({ reviewId: z.uuid(), guideIds: z.array(z.uuid()).min(1) }),
+);
+export const GuideFinished = event(
+  "GuideFinished",
+  z.object({ reviewId: z.uuid(), guideId: z.uuid() }),
+);
 
 export const ViewRestored = uiEvent(
   "ViewRestored",
@@ -171,3 +213,17 @@ export const DefinitionFailed = uiEvent(
 );
 export const WentBack = uiEvent("WentBack", z.object({}));
 export const DefinitionsClosed = uiEvent("DefinitionsClosed", z.object({}));
+export const GuideChosen = uiEvent("GuideChosen", z.object({ guideId: z.uuid() }));
+export const GuideClosed = uiEvent("GuideClosed", z.object({}));
+export const GuideFolded = uiEvent("GuideFolded", z.object({ folded: z.boolean() }));
+export const AskingForGuide = uiEvent("AskingForGuide", z.object({}));
+export const AskedForGuide = uiEvent("AskedForGuide", z.object({}));
+export const AskForGuideFailed = uiEvent("AskForGuideFailed", z.object({ reason: z.string() }));
+export const PullRequestChecked = uiEvent(
+  "PullRequestChecked",
+  z.object({ reviewId: z.uuid(), head: z.string().min(1) }),
+);
+export const GuideStepShown = uiEvent(
+  "GuideStepShown",
+  z.object({ index: z.number().int().nonnegative() }),
+);

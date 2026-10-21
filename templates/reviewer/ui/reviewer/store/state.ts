@@ -18,6 +18,13 @@ import {
   DefinitionsClosed,
   DefinitionsFound,
   FileSelected,
+  AskedForGuide,
+  AskForGuideFailed,
+  AskingForGuide,
+  GuideChosen,
+  GuideClosed,
+  GuideFolded,
+  GuideStepShown,
   LinesSorted,
   LoadRejected,
   LoadRequested,
@@ -30,6 +37,7 @@ import {
   PatchesRead,
   PatchesRequested,
   PrefsChanged,
+  PullRequestChecked,
   PullRequestOpened,
   QuestionClosed,
   QuestionOpened,
@@ -61,6 +69,7 @@ import type {
   TreeFile,
 } from "../../../events/schema.ts";
 import { parsePatch, type PatchFile } from "../shared/patch-model.ts";
+import { treeFile } from "./chunks.ts";
 
 export const StoreEvent = eventUnion(
   ReviewEvent,
@@ -83,6 +92,7 @@ export const StoreEvent = eventUnion(
   FileSelected,
   SidebarResized,
   PullRequestOpened,
+  PullRequestChecked,
   ChunkOpened,
   ChunkClosed,
   QuestionOpened,
@@ -101,6 +111,13 @@ export const StoreEvent = eventUnion(
   DefinitionFailed,
   WentBack,
   DefinitionsClosed,
+  GuideChosen,
+  GuideClosed,
+  GuideFolded,
+  GuideStepShown,
+  AskingForGuide,
+  AskedForGuide,
+  AskForGuideFailed,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
@@ -134,6 +151,15 @@ export interface Definition {
   status: "finding" | "found" | "failed";
   error?: string;
 }
+export interface GuideState {
+  activeId?: string;
+  folded: boolean;
+  steps: Record<string, number>;
+  shown: number;
+  asking: boolean;
+  askError?: string;
+  asked: number;
+}
 export interface NewReview {
   open?: boolean;
   repo: string;
@@ -148,7 +174,12 @@ export interface State {
   chats: Chats;
   patches: Patches;
   app: { reviewId?: string; notice?: string };
-  topbar: { loads: Record<string, Load>; prefs: Prefs; newReview: NewReview };
+  topbar: {
+    loads: Record<string, Load>;
+    heads: Record<string, string>;
+    prefs: Prefs;
+    newReview: NewReview;
+  };
   sidebar: {
     tab: Tab;
     selected?: TreeFile;
@@ -163,6 +194,7 @@ export interface State {
     sortError?: string;
     definitions: Definition[];
   };
+  guide: GuideState;
 }
 
 export const initial: State = {
@@ -172,7 +204,8 @@ export const initial: State = {
   app: {},
   topbar: {
     loads: {},
-    prefs: { diffStyle: "split", unmodified: "show", theme: "system" },
+    heads: {},
+    prefs: { diffStyle: "split", unmodified: "show", theme: "system", guides: "hide" },
     newReview: {
       repo: "",
       mode: "working",
@@ -186,6 +219,7 @@ export const initial: State = {
     width: SIDEBAR_WIDTH.initial,
   },
   main: { selection: { ranges: [] }, sorting: false, definitions: [] },
+  guide: { folded: false, steps: {}, shown: 0, asking: false, asked: 0 },
 };
 
 export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
@@ -210,6 +244,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
         app: { ...state.app, reviewId: event.payload.reviewId },
         sidebar: { ...state.sidebar, selected: undefined, pullRequest: false },
         main: away(state.main),
+        guide: { ...state.guide, activeId: undefined, asking: false, askError: undefined },
       };
     case "CommandFailed":
       return { ...state, app: { ...state.app, notice: event.payload.reason } };
@@ -220,6 +255,10 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return withTopbar(state, { prefs: { ...state.topbar.prefs, ...event.payload.prefs } });
     case "LoadRequested":
       return withLoad(state, event.payload.reviewId, { loading: true });
+    case "PullRequestChecked": {
+      const { reviewId, head } = event.payload;
+      return withTopbar(state, { heads: { ...state.topbar.heads, [reviewId]: head } });
+    }
     case "LoadRejected":
       return withLoad(state, event.payload.reviewId, {
         loading: false,
@@ -345,6 +384,21 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
     case "DefinitionsClosed":
       return withMain(state, { definitions: [] });
 
+    case "GuideChosen":
+      return withGuide(state, { activeId: event.payload.guideId, folded: false });
+    case "GuideClosed":
+      return withGuide(state, { activeId: undefined });
+    case "GuideFolded":
+      return withGuide(state, { folded: event.payload.folded });
+    case "GuideStepShown":
+      return guideStep(state, event.payload.index);
+    case "AskingForGuide":
+      return withGuide(state, { asking: true, askError: undefined });
+    case "AskedForGuide":
+      return withGuide(state, { asking: false, asked: state.guide.asked + 1 });
+    case "AskForGuideFailed":
+      return withGuide(state, { asking: false, askError: event.payload.reason });
+
     case "stelis.ChatOpened":
     case "stelis.ChatMessageSent":
       return { ...state, chats: chats(state.chats, event, envelope) };
@@ -380,6 +434,35 @@ function withDefinition(
       definition.id === id ? { ...definition, ...change(definition) } : definition,
     ),
   });
+}
+
+function withGuide(state: State, guide: Partial<GuideState>): State {
+  return { ...state, guide: { ...state.guide, ...guide } };
+}
+
+function guideStep(state: State, index: number): State {
+  const review = state.app.reviewId ? state.reviews.reviews[state.app.reviewId] : undefined;
+  const { activeId } = state.guide;
+  const guide = activeId ? review?.guides[activeId] : undefined;
+  if (!guide) return state;
+  const shown = withGuide(state, {
+    folded: false,
+    steps: { ...state.guide.steps, [guide.guideId]: index },
+    shown: state.guide.shown + 1,
+  });
+  const location = guide.steps[index]?.location;
+  if (!location) return shown;
+  const { part, file: path } = location;
+  return {
+    ...shown,
+    sidebar: {
+      ...state.sidebar,
+      tab: "review",
+      selected: treeFile(review, part, path),
+      pullRequest: false,
+    },
+    main: away(state.main),
+  };
 }
 
 function withTopbar(state: State, topbar: Partial<State["topbar"]>): State {

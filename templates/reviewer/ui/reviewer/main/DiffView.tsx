@@ -25,6 +25,13 @@ import {
 } from "../shared/patch-model.ts";
 import type { ResolvedTheme } from "../shared/theme.ts";
 
+export interface Focus {
+  side: Side;
+  start: number;
+  end: number;
+  shown: number;
+}
+
 export interface Gutter {
   status(lines: LineSelection[]): { undone: boolean; done: boolean };
   run(action: GutterAction, lines: LineSelection[]): void;
@@ -99,10 +106,23 @@ function rangeDecorations(
   });
 }
 
+function focusedRanges(file: PatchFile, focus: Focus | undefined): Range[] {
+  if (!focus) return [];
+  const { side, start, end } = focus;
+  return [{ part: file.part, file: file.path, side, start, end, lines: [] }];
+}
+
 const rangesKey = (ranges: readonly Range[]) =>
   ranges
     .map(({ part, file, side, start, end }) => `${part}:${file}:${side}:${start}-${end}`)
     .join();
+
+function focusRows(side: DiffSide, { side: on, start, end }: Focus): number[] {
+  return side.lines.flatMap((line, index) => {
+    const number = line && numberOn(line, on);
+    return number !== undefined && number >= start && number <= end ? [index + 1] : [];
+  });
+}
 
 function linesOn(
   side: DiffSide,
@@ -233,6 +253,7 @@ export function DiffView({
   gutter,
   picked = [],
   done = [],
+  focus,
   onDefinition,
 }: {
   file: PatchFile;
@@ -244,6 +265,7 @@ export function DiffView({
   gutter?: Gutter;
   picked?: readonly Range[];
   done?: readonly Range[];
+  focus?: Focus;
   onDefinition?: (side: Side, click: DefinitionClick) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -255,6 +277,8 @@ export function DiffView({
   const pickedLines = useRef(picked);
   const doneLines = useRef(done);
   const refreshDone = useRef<() => void>(undefined);
+  const focused = useRef(focus);
+  const revealFocus = useRef<() => boolean>(undefined);
   const marks = useRef<
     { side: DiffSide; on: Side; collection: editor.IEditorDecorationsCollection }[]
   >([]);
@@ -262,6 +286,7 @@ export function DiffView({
   const content = serializePatch([file]);
   const pickedKey = rangesKey(picked);
   const doneKey = rangesKey(done);
+  const focusKey = focus ? `${focus.side}:${focus.start}-${focus.end}:${focus.shown}` : "";
   useEffect(() => {
     actions.current = gutter;
     definition.current = onDefinition;
@@ -269,6 +294,7 @@ export function DiffView({
     shown.current = file;
     pickedLines.current = picked;
     doneLines.current = done;
+    focused.current = focus;
   });
 
   useEffect(() => {
@@ -303,9 +329,31 @@ export function DiffView({
     const blocks = changeBlocks(file);
     const forgetPatch = diffFromPatch(modified, blocks);
     current.setModel({ original, modified });
+    revealFocus.current = () => {
+      const target = focused.current;
+      const rows = target
+        ? focusRows(target.side === "additions" ? sides.modified : sides.original, target)
+        : [];
+      const first = rows[0];
+      if (!target || first === undefined) return false;
+      if (target.side === "additions" || view.current.sideBySide) {
+        const pane =
+          target.side === "additions" ? current.getModifiedEditor() : current.getOriginalEditor();
+        pane.revealLinesNearTop(first, rows.at(-1)!);
+        return true;
+      }
+      const removed = sides.original.lines[first - 1]!;
+      const below = sides.modified.lines.findIndex(
+        (line) => line?.newNo !== undefined && line.newNo >= removed.newAt,
+      );
+      current
+        .getModifiedEditor()
+        .revealLineNearTop(below === -1 ? sides.modified.lines.length : below + 1);
+      return true;
+    };
     const restoreScroll = current.onDidUpdateDiff(() => {
       restoreScroll.dispose();
-      current.getModifiedEditor().setScrollTop(scrollTop.current);
+      if (!revealFocus.current?.()) current.getModifiedEditor().setScrollTop(scrollTop.current);
     });
     const selectedLines = () => {
       const selection = current.getModifiedEditor().getSelection();
@@ -417,6 +465,7 @@ export function DiffView({
     return () => {
       scrollTop.current = current.getModifiedEditor().getScrollTop();
       restoreScroll.dispose();
+      revealFocus.current = undefined;
       zoneWatch.disconnect();
       refreshDone.current = undefined;
       gutter?.detach();
@@ -441,9 +490,23 @@ export function DiffView({
         ...rangeDecorations(shown.current, side, on, pickedLines.current, {
           marginClassName: "diff-picked",
         }),
+        ...rangeDecorations(
+          shown.current,
+          side,
+          on,
+          focusedRanges(shown.current, focused.current),
+          {
+            className: "diff-guided",
+            marginClassName: "diff-guided",
+          },
+        ),
       ]);
     refreshDone.current?.();
-  }, [pickedKey, doneKey, content, fit]);
+  }, [pickedKey, doneKey, focusKey, content, fit]);
+
+  useEffect(() => {
+    if (focusKey) revealFocus.current?.();
+  }, [focusKey]);
 
   return <div ref={host} className={className} />;
 }

@@ -26,13 +26,12 @@ export function inFile(views: readonly ChunkView[], file: { part: Part; path: st
   );
 }
 
+export function treeFile(review: Review | undefined, part: Part, path: string): TreeFile {
+  return { part, path, treePath: review?.mode === "working" ? `${part}/${path}` : path };
+}
+
 export function treeFiles(review: Review | undefined, files: readonly PatchFile[]): TreeFile[] {
-  const working = review?.mode === "working";
-  return files.map(({ part, path }) => ({
-    part,
-    path,
-    treePath: working ? `${part}/${path}` : path,
-  }));
+  return files.map(({ part, path }) => treeFile(review, part, path));
 }
 
 export function requestDot(views: readonly ChunkView[]): RequestStatus | undefined {

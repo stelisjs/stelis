@@ -23,6 +23,18 @@ function question(prompt: string | undefined): string {
   return asked;
 }
 
+export async function messageBot(
+  bot: string,
+  content: string,
+  send: HandlerContext["send"],
+): Promise<{ chatId: string; messageId: string }> {
+  const outcome = await send(SendChatMessage.create({ bot, content }), { await: true });
+  const { chatId, messageId } = (outcome.result ?? {}) as { chatId?: string; messageId?: string };
+  if (outcome.status !== "done" || !chatId || !messageId)
+    throw new Error(outcome.reason ?? `The ${bot} bot did not take the message.`);
+  return { chatId, messageId };
+}
+
 export async function askAbout(
   review: Review,
   { chunkId, ranges }: { chunkId: string; ranges: Range[] },
@@ -31,10 +43,7 @@ export async function askAbout(
 ): Promise<{ requestId: string }> {
   const requestId = randomUUID();
   const content = JSON.stringify({ chunkId, requestId, repo: review.dir, prompt, ranges });
-  const outcome = await send(SendChatMessage.create({ bot: BOT, content }), { await: true });
-  const { chatId, messageId } = (outcome.result ?? {}) as { chatId?: string; messageId?: string };
-  if (outcome.status !== "done" || !chatId || !messageId)
-    throw new Error(outcome.reason ?? "The agent did not take the question.");
+  const { chatId, messageId } = await messageBot(BOT, content, send);
   await emit(
     AgentAsked.create({
       reviewId: review.reviewId,

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   Columns2,
   FoldVertical,
@@ -7,6 +8,7 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  Route,
   Rows2,
   Sun,
   UnfoldVertical,
@@ -14,6 +16,8 @@ import {
 } from "lucide-react";
 import type { Review } from "../../../events/projection.ts";
 import type { Mode } from "../../../events/schema.ts";
+import { guidesSidebar } from "../guides/GuidesSidebar.tsx";
+import { StatusDot } from "../shared/ChunkControls.tsx";
 import type { ThemePreference } from "../shared/theme.ts";
 import { selectedRanges, currentReview, reviewsByDate } from "../store/selectors.ts";
 import type { Load, State } from "../store/state.ts";
@@ -22,6 +26,62 @@ import { useCommands, useStore } from "../store/store.ts";
 export function currentLoad(state: State): Load {
   const { reviewId } = state.app;
   return (reviewId && state.topbar.loads[reviewId]) || { loading: false };
+}
+
+const CHECK_EVERY_MS = 60_000;
+
+export function newCommits(state: State): boolean {
+  const review = currentReview(state);
+  const head = review && state.topbar.heads[review.reviewId];
+  const loaded = review?.snapshot?.parts[0]?.trees.additions;
+  return review?.mode === "pr" && !!head && !!loaded && head !== loaded;
+}
+
+function SyncButton({ review }: { review: Review }) {
+  const behind = useStore(newCommits);
+  const { loading } = useStore(currentLoad);
+  const { CheckForCommits, ReloadDiff } = useCommands();
+  const { reviewId, mode } = review;
+  useEffect(() => {
+    if (mode !== "pr") return;
+    const check = () => CheckForCommits({ reviewId });
+    check();
+    const timer = setInterval(check, CHECK_EVERY_MS);
+    window.addEventListener("focus", check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [CheckForCommits, reviewId, mode]);
+  if (!behind || loading) return null;
+  return (
+    <button
+      className="primary sync-button"
+      onClick={() => ReloadDiff({ reviewId })}
+      title="The pull request has commits the loaded diff does not show"
+    >
+      New commits · Sync
+    </button>
+  );
+}
+
+function GuideButton() {
+  const shown = useStore((state) => state.topbar.prefs.guides === "show");
+  const { dot } = useStore(guidesSidebar);
+  const { ChangePrefs } = useCommands();
+  const label = shown ? "Hide the guides" : "Show the guides";
+  return (
+    <button
+      className="icon-button guide-button"
+      onClick={() => ChangePrefs({ prefs: { guides: shown ? "hide" : "show" } })}
+      aria-pressed={shown}
+      aria-label={label}
+      title={label}
+    >
+      <Route size={16} />
+      <StatusDot status={dot} />
+    </button>
+  );
 }
 
 function newReviewShown(state: State): boolean {
@@ -173,7 +233,7 @@ export function TopBar() {
           onClick={() => review && ReloadDiff({ reviewId: review.reviewId })}
           disabled={!review || loading}
           aria-label="Reload"
-          title="Reload the diff"
+          title={review?.mode === "pr" ? "Sync with the pull request on GitHub" : "Reload the diff"}
         >
           <RefreshCw size={16} className={loading ? "spin" : undefined} />
         </button>
@@ -185,6 +245,8 @@ export function TopBar() {
         >
           <Plus size={16} />
         </button>
+        <GuideButton />
+        {review && <SyncButton key={review.reviewId} review={review} />}
         {error && (
           <span className="load-error" role="alert" title={error}>
             {error}

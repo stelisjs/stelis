@@ -2,17 +2,23 @@ import { defineUiHandler, type PendingCommand, type UiHandlerContext } from "ste
 import { reason, type CommandOutcome } from "stelisjs/react";
 import {
   AddToSelection,
+  AskForGuide,
   ChangePrefs,
+  CheckForCommits,
+  CheckPullRequest,
+  ChooseGuide,
   ChooseMode,
   ChooseTab,
   ClearSelection,
   CloseChunk,
   CloseDefinitions,
+  CloseGuide,
   CloseNewReview,
   CloseQuestion,
   CreateChunk,
   DismissNotice,
   FindDefinitions,
+  FoldGuide,
   GoBack,
   GoToDefinition,
   ListRefs,
@@ -26,17 +32,22 @@ import {
   ReadPatches,
   ReadReviewPatch,
   ReloadDiff,
+  RequestGuide,
   ResizeSidebar,
   RestoreView,
   ReturnLines,
   SelectFile,
   SelectReview,
   ShowDefinition,
+  ShowGuideStep,
   SortLines,
   StartReview,
   UnsortLines,
 } from "../../../commands/commands.ts";
 import {
+  AskedForGuide,
+  AskForGuideFailed,
+  AskingForGuide,
   SelectionCleared,
   ChunkClosed,
   ChunkOpened,
@@ -46,6 +57,10 @@ import {
   DefinitionsClosed,
   DefinitionsFound,
   FileSelected,
+  GuideClosed,
+  GuideFolded,
+  GuideChosen,
+  GuideStepShown,
   LinesSorted,
   LoadRejected,
   LoadRequested,
@@ -58,6 +73,7 @@ import {
   PatchesRead,
   PatchesRequested,
   PrefsChanged,
+  PullRequestChecked,
   PullRequestOpened,
   QuestionClosed,
   QuestionOpened,
@@ -147,6 +163,16 @@ export const changePrefs = defineUiHandler({
 export const reloadDiff = defineUiHandler({
   trigger: ReloadDiff,
   handler: ({ payload }, context) => reload(payload.reviewId, context),
+});
+
+export const checkForCommits = defineUiHandler({
+  trigger: CheckForCommits,
+  handler: async ({ payload }, { emit, send }) => {
+    const outcome = await ask(send, CheckPullRequest.create(payload));
+    const head = outcome.result?.["head"];
+    if (outcome.status === "done" && typeof head === "string")
+      await emit(PullRequestChecked.create({ reviewId: payload.reviewId, head }));
+  },
 });
 
 export const openNewReview = defineUiHandler({
@@ -367,5 +393,46 @@ export const closeDefinitions = defineUiHandler({
   trigger: CloseDefinitions,
   handler: async (_, { emit }) => {
     await emit(DefinitionsClosed.create({}));
+  },
+});
+
+export const askForGuide = defineUiHandler({
+  trigger: AskForGuide,
+  handler: async ({ payload }, { emit, send }) => {
+    await emit(AskingForGuide.create({}));
+    const outcome = await ask(send, RequestGuide.create(payload));
+    await emit(
+      outcome.status === "done"
+        ? AskedForGuide.create({})
+        : AskForGuideFailed.create({ reason: outcome.reason ?? "The guide bot was not asked." }),
+    );
+  },
+});
+
+export const chooseGuide = defineUiHandler({
+  trigger: ChooseGuide,
+  handler: async ({ payload }, { emit }) => {
+    await emit(GuideChosen.create(payload));
+  },
+});
+
+export const closeGuide = defineUiHandler({
+  trigger: CloseGuide,
+  handler: async (_, { emit }) => {
+    await emit(GuideClosed.create({}));
+  },
+});
+
+export const foldGuide = defineUiHandler({
+  trigger: FoldGuide,
+  handler: async ({ payload }, { emit }) => {
+    await emit(GuideFolded.create(payload));
+  },
+});
+
+export const showGuideStep = defineUiHandler({
+  trigger: ShowGuideStep,
+  handler: async ({ payload }, { emit }) => {
+    await emit(GuideStepShown.create(payload));
   },
 });

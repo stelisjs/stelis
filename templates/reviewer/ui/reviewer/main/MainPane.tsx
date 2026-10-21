@@ -7,6 +7,7 @@ import { useStore } from "../store/store.ts";
 import { ChunkPane } from "./ChunkPane.tsx";
 import { DefinitionPane, openDefinition } from "./DefinitionPane.tsx";
 import { DiffPane } from "./DiffPane.tsx";
+import { GuidePanel } from "./GuidePanel.tsx";
 import { PullRequestPane } from "./PullRequestPane.tsx";
 
 export interface Diff {
@@ -58,6 +59,7 @@ export function MainPane() {
     <main className="main">
       <Body />
       {definition && <DefinitionPane key={definition.id} definition={definition} />}
+      <GuidePanel />
     </main>
   );
 }

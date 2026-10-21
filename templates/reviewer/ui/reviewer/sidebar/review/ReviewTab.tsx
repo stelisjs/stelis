@@ -58,7 +58,7 @@ function PullRequestItem() {
 
 export function ReviewTab() {
   const { tree, done } = useStore(reviewTab);
-  const pullRequest = useStore((state) => state.sidebar.pullRequest);
+  const { pullRequest, selected } = useStore((state) => state.sidebar);
   const { SelectFile } = useCommands();
   const theme = useTheme();
   return (
@@ -68,6 +68,7 @@ export function ReviewTab() {
         <Tree
           files={tree}
           done={done}
+          selected={pullRequest ? undefined : selected?.treePath}
           active={!pullRequest}
           style={theme.treeStyles}
           onSelect={(file) => SelectFile({ file })}

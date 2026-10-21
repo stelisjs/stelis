@@ -15,6 +15,11 @@ import {
   DiffLoaded,
   DiffLoadFailed,
   ExplanationRecorded,
+  GuideCreated,
+  GuideFinished,
+  GuideRequested,
+  GuidesOutdated,
+  GuideStepAdded,
   LinesReturned,
   PullRequestRead,
   RefactorProposed,
@@ -22,7 +27,9 @@ import {
 } from "./events.ts";
 import {
   BOT,
+  GUIDE_BOT,
   type Category,
+  type GuideLocation,
   type Mode,
   type PartSnapshot,
   type PullRequest,
@@ -42,6 +49,11 @@ export const ReviewEvent = eventUnion(
   AgentAsked,
   ExplanationRecorded,
   RefactorProposed,
+  GuideRequested,
+  GuideCreated,
+  GuideStepAdded,
+  GuideFinished,
+  GuidesOutdated,
   ChatMessageReceived,
   RunStarted,
   RunSucceeded,
@@ -70,6 +82,33 @@ export interface Chunk {
   ranges: Range[];
   requests: Request[];
 }
+export interface GuideStep {
+  title: string;
+  body: string;
+  location?: GuideLocation;
+}
+export interface Guide {
+  guideId: string;
+  snapshotId: string;
+  title: string;
+  status: RequestStatus;
+  chatId: string;
+  createdAt: string;
+  runId: string;
+  reason?: string;
+  outdated?: boolean;
+  steps: GuideStep[];
+}
+export interface GuideRequest {
+  requestId: string;
+  status: RequestStatus;
+  chatId: string;
+  messageId: string;
+  instructions?: string;
+  requestedAt: string;
+  runId?: string;
+  reason?: string;
+}
 export interface Snapshot {
   snapshotId: string;
   loadedAt: string;
@@ -86,12 +125,15 @@ export interface Review {
   snapshot?: Snapshot;
   loadError?: string;
   chunks: Record<string, Chunk>;
+  guides: Record<string, Guide>;
+  guideRequests: GuideRequest[];
 }
 interface Sessions {
   waiting: Record<string, string[]>;
   runOf: Record<string, string>;
   ended: Record<string, string>;
   requestOf: Record<string, { reviewId: string; chunkId: string; requestId: string }>;
+  guideOf: Record<string, { reviewId: string; requestId: string }>;
 }
 export interface State {
   reviews: Record<string, Review>;
@@ -99,10 +141,12 @@ export interface State {
 }
 export const initial: State = {
   reviews: {},
-  sessions: { waiting: {}, runOf: {}, ended: {}, requestOf: {} },
+  sessions: { waiting: {}, runOf: {}, ended: {}, requestOf: {}, guideOf: {} },
 };
 
 export const UNANSWERED = "the session ended without recording an answer";
+export const UNFINISHED = "the session ended without finishing the guide";
+export const NO_GUIDE = "the session ended without creating a guide";
 
 export function reviews(state: State, event: ReviewEvent): State {
   switch (event.type) {
@@ -110,7 +154,10 @@ export function reviews(state: State, event: ReviewEvent): State {
       const { reviewId, ...review } = event.payload;
       return {
         ...state,
-        reviews: { ...state.reviews, [reviewId]: { reviewId, ...review, chunks: {} } },
+        reviews: {
+          ...state.reviews,
+          [reviewId]: { reviewId, ...review, chunks: {}, guides: {}, guideRequests: [] },
+        },
       };
     }
     case "DiffLoaded": {
@@ -175,9 +222,56 @@ export function reviews(state: State, event: ReviewEvent): State {
         patch,
       }));
     }
+    case "GuideRequested": {
+      const { reviewId, ...request } = event.payload;
+      const next = withSessions(state, {
+        guideOf: {
+          ...state.sessions.guideOf,
+          [request.messageId]: { reviewId, requestId: request.requestId },
+        },
+      });
+      return withReview(next, reviewId, (review) => ({
+        ...review,
+        guideRequests: [
+          ...review.guideRequests,
+          settleGuideRequest(next, reviewId, { ...request, status: "requested" }),
+        ],
+      }));
+    }
+    case "GuideCreated": {
+      const { reviewId, ...guide } = event.payload;
+      return withReview(state, reviewId, (review) => ({
+        ...review,
+        guides: {
+          ...review.guides,
+          [guide.guideId]: settle(state, { ...guide, status: "requested", steps: [] }, UNFINISHED),
+        },
+      }));
+    }
+    case "GuideStepAdded": {
+      const { reviewId, guideId, ...step } = event.payload;
+      return withGuide(state, { reviewId, guideId }, (guide) => ({
+        ...guide,
+        steps: [...guide.steps, step],
+      }));
+    }
+    case "GuideFinished":
+      return withGuide(state, event.payload, (guide) => ({
+        ...guide,
+        status: "done",
+        reason: undefined,
+      }));
+    case "GuidesOutdated": {
+      const { reviewId, guideIds } = event.payload;
+      return guideIds.reduce(
+        (next, guideId) =>
+          withGuide(next, { reviewId, guideId }, (guide) => ({ ...guide, outdated: true })),
+        state,
+      );
+    }
     case "stelis.ChatMessageReceived": {
       const { bot, chatId, messageId } = event.payload;
-      if (bot !== BOT) return state;
+      if (bot !== BOT && bot !== GUIDE_BOT) return state;
       const waiting = [...(state.sessions.waiting[chatId] ?? []), messageId];
       return withSessions(state, { waiting: { ...state.sessions.waiting, [chatId]: waiting } });
     }
@@ -190,7 +284,7 @@ export function reviews(state: State, event: ReviewEvent): State {
     case "stelis.RunFailed": {
       const { runId, data } = event.payload;
       if (!Object.values(state.sessions.runOf).includes(runId)) return state;
-      return ended(state, runId, event.type === "stelis.RunFailed" ? failure(data) : UNANSWERED);
+      return ended(state, runId, event.type === "stelis.RunFailed" ? failure(data) : "");
     }
   }
 }
@@ -212,19 +306,37 @@ function started(state: State, chatId: string, runId: string): State {
   if (!taken?.length) return state;
   const runOf = { ...state.sessions.runOf };
   for (const messageId of taken) runOf[messageId] = runId;
-  let next = withSessions(state, { waiting: { ...state.sessions.waiting, [chatId]: [] }, runOf });
-  for (const messageId of taken) {
-    const key = next.sessions.requestOf[messageId];
-    if (key) next = withRequest(next, key, (request) => settle(next, request));
-  }
-  return next;
+  const next = withSessions(state, {
+    waiting: { ...state.sessions.waiting, [chatId]: [] },
+    runOf,
+  });
+  return settleMessages(next, taken);
 }
 
 function ended(state: State, runId: string, reason: string): State {
-  let next = withSessions(state, { ended: { ...state.sessions.ended, [runId]: reason } });
-  for (const [messageId, run] of Object.entries(next.sessions.runOf)) {
-    const key = run === runId ? next.sessions.requestOf[messageId] : undefined;
-    if (key) next = withRequest(next, key, (request) => settle(next, request));
+  const next = withSessions(state, { ended: { ...state.sessions.ended, [runId]: reason } });
+  const taken = Object.entries(next.sessions.runOf)
+    .filter(([, run]) => run === runId)
+    .map(([messageId]) => messageId);
+  let settled = next;
+  for (const { reviewId, guides } of Object.values(next.reviews))
+    for (const { guideId } of Object.values(guides).filter((guide) => guide.runId === runId))
+      settled = withGuide(settled, { reviewId, guideId }, (found) =>
+        settle(settled, found, UNFINISHED),
+      );
+  return settleMessages(settled, taken);
+}
+
+function settleMessages(state: State, messageIds: readonly string[]): State {
+  let next = state;
+  for (const messageId of messageIds) {
+    const request = next.sessions.requestOf[messageId];
+    if (request) next = withRequest(next, request, (found) => settle(next, found, UNANSWERED));
+    const guide = next.sessions.guideOf[messageId];
+    if (guide)
+      next = withGuideRequest(next, guide, (found) =>
+        settleGuideRequest(next, guide.reviewId, found),
+      );
   }
   return next;
 }
@@ -240,18 +352,33 @@ function requested(
   });
   return withChunk(next, reviewId, chunkId, (chunk) => ({
     ...chunk,
-    requests: [...chunk.requests, settle(next, { ...request, status: "requested" })],
+    requests: [...chunk.requests, settle(next, { ...request, status: "requested" }, UNANSWERED)],
   }));
 }
 
-function settle(state: State, request: Request): Request {
-  if (request.status === "done") return request;
-  const runId = state.sessions.runOf[request.messageId];
-  if (runId === undefined) return request;
+function settle<Asked extends Request | Guide | GuideRequest>(
+  state: State,
+  asked: Asked,
+  unanswered: string,
+): Asked {
+  if (asked.status === "done") return asked;
+  const runId =
+    asked.runId ?? ("messageId" in asked ? state.sessions.runOf[asked.messageId] : undefined);
+  if (runId === undefined) return asked;
   const reason = state.sessions.ended[runId];
   return reason === undefined
-    ? { ...request, runId, status: "running" }
-    : { ...request, runId, status: "failed", reason };
+    ? { ...asked, runId, status: "running" }
+    : { ...asked, runId, status: "failed", reason: reason || unanswered };
+}
+
+function settleGuideRequest(state: State, reviewId: string, request: GuideRequest): GuideRequest {
+  const settled = settle(state, request, NO_GUIDE);
+  const { runId } = settled;
+  if (settled.status !== "failed" || !runId || state.sessions.ended[runId] !== "") return settled;
+  const guides = Object.values(state.reviews[reviewId]?.guides ?? {});
+  return guides.some((guide) => guide.runId === runId)
+    ? { ...settled, status: "done", reason: undefined }
+    : settled;
 }
 
 function withSessions(state: State, sessions: Partial<Sessions>): State {
@@ -290,6 +417,32 @@ function withRequest(
   }));
 }
 
+function withGuide(
+  state: State,
+  { reviewId, guideId }: { reviewId: string; guideId: string },
+  update: (guide: Guide) => Guide,
+): State {
+  const guide = state.reviews[reviewId]?.guides[guideId];
+  if (!guide) return state;
+  return withReview(state, reviewId, (review) => ({
+    ...review,
+    guides: { ...review.guides, [guideId]: update(guide) },
+  }));
+}
+
+function withGuideRequest(
+  state: State,
+  { reviewId, requestId }: { reviewId: string; requestId: string },
+  update: (request: GuideRequest) => GuideRequest,
+): State {
+  return withReview(state, reviewId, (review) => ({
+    ...review,
+    guideRequests: review.guideRequests.map((request) =>
+      request.requestId === requestId ? update(request) : request,
+    ),
+  }));
+}
+
 export function latestRequest(chunk: Chunk): Request | undefined {
   return chunk.requests.at(-1);
 }
@@ -301,6 +454,17 @@ export function findChunk(
   for (const review of Object.values(state.reviews)) {
     const chunk = review.chunks[chunkId];
     if (chunk) return { review, chunk };
+  }
+  return undefined;
+}
+
+export function findGuide(
+  state: State,
+  guideId: string,
+): { review: Review; guide: Guide } | undefined {
+  for (const review of Object.values(state.reviews)) {
+    const guide = review.guides[guideId];
+    if (guide) return { review, guide };
   }
   return undefined;
 }

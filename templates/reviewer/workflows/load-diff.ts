@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { defineWorkflow, shellQuote, WorkflowStepFailure } from "stelisjs";
 import { z } from "zod";
 import { LoadDiff } from "../commands/commands.ts";
-import { DiffLoaded, DiffLoadFailed, PullRequestRead } from "../events/events.ts";
+import { DiffLoaded, DiffLoadFailed, GuidesOutdated, PullRequestRead } from "../events/events.ts";
 import { reviewProjection, type Review } from "../events/projection.ts";
 import { PartSnapshot, PullRequest } from "../events/schema.ts";
+import { readPart } from "../handlers/reviews.ts";
 
 export function diffCommand(review: Review, out: string): string {
   const { commit, base, head, pr } = review.refs;
@@ -41,11 +42,32 @@ export const loadDiff = defineWorkflow({
       if (pullRequest) await emit(PullRequestRead.create({ reviewId, pullRequest }));
       const loadedAt = new Date().toISOString();
       await emit(DiffLoaded.create({ reviewId, snapshotId, loadedAt, parts }));
+      const guideIds = Object.values(review.guides)
+        .filter((guide) => !guide.outdated)
+        .map((guide) => guide.guideId);
+      if (guideIds.length && !(await samePatches(review.snapshot?.parts ?? [], parts)))
+        await emit(GuidesOutdated.create({ reviewId, guideIds }));
     } catch (error) {
       await emit(DiffLoadFailed.create({ reviewId, reason: reason(error) }));
     }
   },
 });
+
+async function samePatches(
+  before: readonly PartSnapshot[],
+  after: readonly PartSnapshot[],
+): Promise<boolean> {
+  if (before.length !== after.length) return false;
+  try {
+    for (const part of after) {
+      const earlier = before.find((candidate) => candidate.part === part.part);
+      if (!earlier || (await readPart(earlier)) !== (await readPart(part))) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function reason(error: unknown): string {
   if (error instanceof WorkflowStepFailure && typeof error.data["reason"] === "string")

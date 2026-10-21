@@ -1,7 +1,8 @@
-import { defineBot, shellQuote, type BotSession, type BotSessionContext } from "stelisjs";
+import { defineBot, type BotSessionContext } from "stelisjs";
 import { z } from "zod";
 import { ProposeRefactor, RecordExplanation } from "../commands/commands.ts";
 import { BOT, Range } from "../events/schema.ts";
+import { claudeCommand, reopenTerminal } from "./claude.ts";
 
 const AgentRequest = z.object({
   chunkId: z.string(),
@@ -66,31 +67,22 @@ function prompt(state: State): string {
   ].join("\n\n");
 }
 
-function claudeCommand(session: BotSession, state: State, resume?: string): string {
-  const allowed = ["Read", "Grep", "Glob", ...TOOLS.map((tool) => `mcp__stelis__${tool.name}`)];
-  return [
-    "claude --model claude-opus-5-5 --effort medium --mcp-config .mcp.json --strict-mcp-config",
-    ...(state.repos.length ? [`--add-dir ${state.repos.map(shellQuote).join(" ")}`] : []),
-    `--allowedTools ${shellQuote(allowed.join(","))} --permission-mode dontAsk`,
-    "--settings .claude/bot-hooks.json",
-    resume === undefined ? `--session-id ${session.runId}` : `--resume ${resume}`,
-    shellQuote(session.prompt),
-  ].join(" ");
-}
-
 export const agent = defineBot<State>({
   id: BOT,
   name: "Agent",
   state: agentState,
   newSessionPrompt: prompt,
   reopenedSessionPrompt: prompt,
-  newSession: (session, state) => claudeCommand(session, state),
+  newSession: (session, state) => claudeCommand(session, { repos: state.repos, tools: TOOLS }),
   reopenSession: {
     withinMs: 5 * 60_000,
     command: (session, state) =>
-      claudeCommand(session, state, session.sessions[0] ?? session.runId),
+      claudeCommand(
+        session,
+        { repos: state.repos, tools: TOOLS },
+        session.sessions[0] ?? session.runId,
+      ),
   },
-  reopenTerminal: (session) =>
-    `claude --model claude-opus-5-5 --resume ${session.sessions[0] ?? session.runId}`,
+  reopenTerminal,
   mcpTools: TOOLS,
 });

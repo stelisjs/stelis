@@ -417,6 +417,12 @@ button.link {
 .monaco-diff-editor .gutter > div:has(> .gutterItem) {
   display: none;
 }
+.monaco-editor .diff-guided {
+  background: color-mix(in srgb, var(--wait) 16%, transparent);
+}
+.monaco-editor .margin-view-overlays .diff-guided {
+  box-shadow: inset 3px 0 var(--wait);
+}
 .gutter-buttons {
   inset: 0;
 }
@@ -701,4 +707,173 @@ button.link {
 .markdown pre code {
   background: none;
   padding: 0;
+}
+
+.guide-button {
+  position: relative;
+}
+.guide-button .dot {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.15rem;
+  width: 0.4rem;
+  height: 0.4rem;
+}
+.guide-button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.guide {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 5rem;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  width: min(26rem, calc(100% - 2.5rem));
+  max-height: 45%;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--wait);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.guide > header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.3rem 0.3rem 0.6rem;
+}
+.guide:not(.folded) > header {
+  border-bottom: 1px solid var(--border);
+}
+.guide-actions {
+  display: flex;
+  margin-left: auto;
+}
+.guide-actions > :first-child {
+  margin-right: 0.5rem;
+}
+.guide-body {
+  overflow: auto;
+  padding: 0.6rem 0.75rem 0.75rem;
+}
+.guide-body h3 {
+  margin: 0 0 0.3rem;
+  font-size: 15px;
+}
+.guide-location {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+  padding: 0;
+}
+.guide-steps {
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.4rem;
+}
+.guide-steps summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.guide-steps ol {
+  margin: 0.4rem 0 0;
+  padding-left: 1.5rem;
+}
+.guide-steps button {
+  width: 100%;
+  padding: 0.15rem 0.3rem;
+  border: none;
+  background: none;
+  text-align: left;
+}
+.guide-steps button:hover {
+  background: var(--hover);
+}
+.guide-steps button[aria-current="true"] {
+  font-weight: 600;
+  color: var(--accent);
+}
+.guide-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.guides-sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 15rem;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+}
+.guides-header {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.guide-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.guide-ask textarea {
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+  resize: vertical;
+}
+.guide-ask .form-error {
+  white-space: normal;
+}
+.guide-list {
+  margin: 0;
+  padding: 0.3rem 0;
+  list-style: none;
+}
+.guide-item,
+.guide-request {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.35rem 0.75rem;
+}
+.guide-item {
+  border: none;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+.guide-item:hover {
+  background: var(--hover);
+}
+.guide-item[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.guide-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+}
+.guide-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.guide-request .request-failed {
+  color: var(--bad);
 }

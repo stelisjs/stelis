@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   Category,
   DefinitionLookup,
+  GuideLocation,
   Mode,
   Part,
   Prefs,
@@ -18,6 +19,7 @@ export const OpenReview = command(
 );
 export const ListRefs = command("ListRefs", z.object({ repo: z.string().min(1) }));
 export const LoadDiff = command("LoadDiff", z.object({ reviewId: z.uuid() }));
+export const CheckPullRequest = command("CheckPullRequest", z.object({ reviewId: z.uuid() }));
 export const ReadReviewPatch = command(
   "ReadReviewPatch",
   z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), part: Part }),
@@ -77,6 +79,50 @@ export const ProposeRefactor = command(
       .describe("A unified diff against the current file contents, with a/ and b/ prefixes."),
   }),
 );
+export const RequestGuide = command(
+  "RequestGuide",
+  z.object({ reviewId: z.uuid(), instructions: z.string().optional() }),
+);
+export const ListReviews = command("ListReviews", z.object({}));
+const ReviewId = z.uuid().describe("The reviewId from the request or from ListReviews.");
+export const CreateGuide = command(
+  "CreateGuide",
+  z.object({
+    reviewId: ReviewId,
+    title: z
+      .string()
+      .min(1)
+      .describe("What the guide walks through, in a few words, such as a use case or a flow."),
+  }),
+);
+const GuideId = z.uuid().describe("The guideId CreateGuide returned.");
+export const ReadGuideDiff = command(
+  "ReadGuideDiff",
+  z.object({
+    reviewId: ReviewId,
+    files: z
+      .array(z.string().min(1))
+      .optional()
+      .describe("Paths to read. Leave out to read every file the diff touches."),
+  }),
+);
+export const AddGuideStep = command(
+  "AddGuideStep",
+  z.object({
+    guideId: GuideId,
+    title: z.string().min(1).describe("A few words naming what this step looks at."),
+    body: z
+      .string()
+      .min(1)
+      .describe(
+        "Markdown: what these lines change, how they connect to the steps before, and what to check.",
+      ),
+    location: GuideLocation.optional().describe(
+      "The lines of the diff this step is about. Leave out for a step about the change as a whole.",
+    ),
+  }),
+);
+export const FinishGuide = command("FinishGuide", z.object({ guideId: GuideId }));
 
 export const RestoreView = uiCommand("RestoreView", z.object({}));
 export const SelectReview = uiCommand(
@@ -86,6 +132,7 @@ export const SelectReview = uiCommand(
 export const DismissNotice = uiCommand("DismissNotice", z.object({}));
 export const ChangePrefs = uiCommand("ChangePrefs", z.object({ prefs: Prefs.partial() }));
 export const ReloadDiff = uiCommand("ReloadDiff", z.object({ reviewId: z.uuid() }));
+export const CheckForCommits = uiCommand("CheckForCommits", z.object({ reviewId: z.uuid() }));
 export const OpenNewReview = uiCommand("OpenNewReview", z.object({}));
 export const CloseNewReview = uiCommand("CloseNewReview", z.object({}));
 export const ChooseMode = uiCommand("ChooseMode", z.object({ mode: Mode }));
@@ -123,3 +170,11 @@ export const ShowDefinition = uiCommand(
 );
 export const GoBack = uiCommand("GoBack", z.object({}));
 export const CloseDefinitions = uiCommand("CloseDefinitions", z.object({}));
+export const AskForGuide = uiCommand("AskForGuide", RequestGuide.schema);
+export const ChooseGuide = uiCommand("ChooseGuide", z.object({ guideId: z.uuid() }));
+export const CloseGuide = uiCommand("CloseGuide", z.object({}));
+export const FoldGuide = uiCommand("FoldGuide", z.object({ folded: z.boolean() }));
+export const ShowGuideStep = uiCommand(
+  "ShowGuideStep",
+  z.object({ index: z.number().int().nonnegative() }),
+);
