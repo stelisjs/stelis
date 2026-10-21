@@ -15,24 +15,43 @@ export interface PendingCommand<Payload = unknown, Name extends string = string>
 
 export type Pending<Payload = unknown> = PendingEvent<Payload> | PendingCommand<Payload>;
 
-export interface CommandDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {
+export interface CommandDef<
+  Name extends string = string,
+  Schema extends z.ZodType = z.ZodType,
+  Result extends z.ZodObject | undefined = z.ZodObject | undefined,
+> {
   readonly kind: "command";
   readonly name: Name;
   readonly schema: Schema;
+  /** What the command's handler returns; a return that does not parse fails the command. */
+  readonly result?: Result;
   create(payload: z.input<Schema>): PendingCommand<z.infer<Schema>, Name>;
   is(e: Envelope): e is Envelope<z.infer<Schema>>;
 }
 
+/** The result a handler for `Def` returns, or any JSON object when the command declares none. */
+export type CommandResult<Def extends CommandDef> = Def extends { result?: infer Result }
+  ? Result extends z.ZodObject
+    ? z.infer<Result>
+    : Record<string, unknown>
+  : Record<string, unknown>;
+
+export interface CommandOptions<Result extends z.ZodObject | undefined> {
+  result?: Result;
+}
+
 export type EntryDef = EventDef | CommandDef;
 
-function makeCommandDef<Name extends string, Schema extends z.ZodType>(
-  name: Name,
-  schema: Schema,
-): CommandDef<Name, Schema> {
+function makeCommandDef<
+  Name extends string,
+  Schema extends z.ZodType,
+  Result extends z.ZodObject | undefined,
+>(name: Name, schema: Schema, options: CommandOptions<Result>): CommandDef<Name, Schema, Result> {
   return {
     kind: "command",
     name,
     schema,
+    ...(options.result === undefined ? {} : { result: options.result }),
     create(payload) {
       return { kind: "command", type: name, payload: schema.parse(payload) };
     },
@@ -42,23 +61,37 @@ function makeCommandDef<Name extends string, Schema extends z.ZodType>(
   };
 }
 
-export function command<Name extends string, Schema extends z.ZodType>(
+/**
+ * A command definition. `result` declares what its handler returns:
+ *
+ * ```ts
+ * const AddTodo = command("AddTodo", z.object({ text: z.string() }), {
+ *   result: z.object({ todoId: z.uuid() }),
+ * });
+ * ```
+ */
+export function command<
+  Name extends string,
+  Schema extends z.ZodType,
+  Result extends z.ZodObject | undefined = undefined,
+>(
   name: Name,
   schema: Schema,
-): CommandDef<Name, Schema> {
+  options: CommandOptions<Result> = {},
+): CommandDef<Name, Schema, Result> {
   if (isReservedEventName(name)) {
     throw new Error(
       `Command name "${name}" is reserved: the "${RESERVED_EVENT_PREFIX}" namespace belongs to Stelis.`,
     );
   }
-  return makeCommandDef(name, schema);
+  return makeCommandDef(name, schema, options);
 }
 
 export function systemCommand<Name extends string, Schema extends z.ZodType>(
   name: Name,
   schema: Schema,
-): CommandDef<Name, Schema> {
-  return makeCommandDef(name, schema);
+): CommandDef<Name, Schema, undefined> {
+  return makeCommandDef(name, schema, {});
 }
 
 export interface UiCommandDef<Name extends string = string, Schema extends z.ZodType = z.ZodType> {

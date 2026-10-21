@@ -3,7 +3,7 @@ import type { SecretMemo } from "../events/secret-ref.js";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import type { Envelope, PendingEvent } from "../events/event.js";
-import type { CommandOutcome, PendingCommand } from "../events/command.js";
+import { isCommandDef, type CommandOutcome, type PendingCommand } from "../events/command.js";
 import type { EventLog } from "../events/event-log.js";
 import {
   CronTriggered,
@@ -86,6 +86,8 @@ export interface WorkflowRouterOptions {
   attachments?: HandlerContext["attachments"];
   executor: StepExecutor;
   warn?: WarningHook;
+  /** What handlers and workflows fold with; by default a fold over `log`. */
+  fold?: Fold;
 }
 
 /**
@@ -127,7 +129,7 @@ export class WorkflowRouter {
 
   constructor(options: WorkflowRouterOptions) {
     this.#log = options.log;
-    this.#fold = createLogFold(options.log);
+    this.#fold = options.fold ?? createLogFold(options.log);
     this.#attachments = options.attachments;
     this.#executor = options.executor;
     this.#warn = options.warn ?? noop;
@@ -564,12 +566,18 @@ export class WorkflowRouter {
         }),
       )
       .then(
-        (returned) => {
+        async (returned) => {
           if (live.controller.signal.aborted) return;
-          this.#settle(command, {
-            status: "done",
-            ...(isJsonObject(returned) ? { result: returned } : {}),
-          });
+          const result = isJsonObject(returned) ? returned : undefined;
+          const schema = isCommandDef(def.trigger) ? def.trigger.result : undefined;
+          const parsed = schema?.safeParse(result);
+          if (parsed !== undefined && !parsed.success) {
+            const why = `Handler for "${def.trigger.name}" returned no valid result: ${z.prettifyError(parsed.error)}`;
+            this.#warn(why);
+            await this.#conclude(metadata.origin, command, live, why);
+            return;
+          }
+          this.#settle(command, { status: "done", ...(result ? { result } : {}) });
         },
         async (err: unknown) => {
           if (live.controller.signal.aborted) return;

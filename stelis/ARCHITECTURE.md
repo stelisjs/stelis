@@ -248,21 +248,37 @@ This is the only directory that names concrete adapters next to each other, so s
 
 ### `testing/`
 
-| File                         | What it holds                                                                              |
-| ---------------------------- | ------------------------------------------------------------------------------------------ |
-| `index.ts`                   | `testLog`, `testFold`, plus everything below                                               |
-| `memory-store.ts`            | `MemoryStore`: an in-memory `EventLogStore`                                                |
-| `fake-process-host.ts`       | `FakeProcessHost`: records each spawn and exits as a script says; nothing is actually run  |
-| `memory-attachment-store.ts` | `MemoryAttachmentStore`: an in-memory `AttachmentStore`                                    |
-| `test-app.ts`                | `testApp`: a project's handlers, workflows and bots on the fakes above, driven by commands |
+| File                         | What it holds                                                                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`                   | `testLog`, `testFold`, plus everything below                                                                                                   |
+| `memory-store.ts`            | `MemoryStore`: an in-memory `EventLogStore`                                                                                                    |
+| `fake-process-host.ts`       | `FakeProcessHost`: records each spawn and exits as a script says; nothing is actually run                                                      |
+| `memory-attachment-store.ts` | `MemoryAttachmentStore`: an in-memory `AttachmentStore`                                                                                        |
+| `test-app.ts`                | `testApp`: a project's handlers, workflows and bots on the fakes above, driven by commands; `seed` starts a projection from a given state      |
+| `harness.ts`                 | `setupApp` boots a `testApp` per test; `given`, `dispatch`, `expectProjection`, `expectEvent`, `expectTypes` and friends drive the current one |
+| `match.ts`                   | `matches` and `assertMatches`: the partial matching the expectations use, with a diff of only what was named                                   |
+
+A project's tests name a setup file in vitest's `setupFiles`:
 
 ```ts
-const processes = new FakeProcessHost(() => undefined);
-const host = new BotSessionHost({ processes, ... });
-// a message arrives and a session starts
-expect(processes.specs).toHaveLength(1);
-processes.processes[0].exit(0);
+setupApp(config, { beforeEach, afterEach });
 ```
+
+and then read as what they dispatch and what it leaves behind:
+
+```ts
+given(todoList, [archived]);
+const { todoId } = await dispatch(AddTodo, { text: "Buy milk" });
+expectTypes(AddTodo, TodoAdded);
+expectProjection(todoList, [archived, { todoId, text: "Buy milk" }]);
+await expectRejected(
+  EditTodo,
+  { todoId: archived.todoId, text: "x" },
+  "An archived todo cannot be edited.",
+);
+```
+
+`dispatch` waits for everything the command sets off, bot sessions included, and returns the result typed by the command's `result` schema. `steps` and `bots` script workflow steps and bot sessions; `app()` is the `testApp` underneath.
 
 ## Tests
 

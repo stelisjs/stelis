@@ -6,6 +6,27 @@ export { FakeProcess, FakeProcessHost, type FakeProcessScript } from "./fake-pro
 export { MemoryAttachmentStore } from "./memory-attachment-store.js";
 export { MemoryStore } from "./memory-store.js";
 export {
+  app,
+  appended,
+  bots,
+  dispatch,
+  emit,
+  expectEvent,
+  expectEvents,
+  expectFailed,
+  expectProjection,
+  expectRejected,
+  expectTypes,
+  given,
+  reset,
+  start,
+  state,
+  steps,
+  setupApp,
+  type TestHooks,
+} from "./harness.js";
+export { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
+export {
   testApp,
   type FakeBot,
   type FakeBotSession,

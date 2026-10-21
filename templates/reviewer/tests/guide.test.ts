@@ -2,9 +2,16 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { SendChatMessage, type BotToolResult } from "stelisjs";
-import { testApp, type FakeBot, type FakeBotSession, type TestApp } from "stelisjs/testing";
-import config from "../config.ts";
+import { SendChatMessage, type BotToolResult, type CommandResult } from "stelisjs";
+import {
+  app,
+  bots,
+  dispatch,
+  state,
+  steps,
+  type FakeBot,
+  type FakeBotSession,
+} from "stelisjs/testing";
 import {
   AddGuideStep,
   CreateGuide,
@@ -22,7 +29,7 @@ import type { GuideLocation } from "../events/schema.ts";
 import type { GuideRequest } from "../bots/guide.ts";
 import { guidesDot, guidesSidebar } from "../ui/reviewer/guides/GuidesSidebar.tsx";
 import { guideFocus, guideView } from "../ui/reviewer/main/GuidePanel.tsx";
-import { apply, dispatch, foldStore } from "./store.ts";
+import { apply, foldStore, uiDispatch } from "./store.ts";
 
 const patch = [
   "diff --git a/src/auth.ts b/src/auth.ts",
@@ -47,7 +54,6 @@ const added: GuideLocation = {
 
 let dir: string;
 let loaded: string[];
-let app: TestApp;
 
 beforeEach(async () => {
   loaded = patch;
@@ -55,7 +61,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await app?.stop();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -68,34 +73,33 @@ function outcome(result: BotToolResult) {
 }
 
 async function open(guide: FakeBot) {
-  app = await testApp(config, {
-    bots: { guide },
-    steps: async ({ runId }) => {
-      const patchFile = join(dir, `${runId}.patch`);
-      await writeFile(patchFile, `${loaded.join("\n")}\n`);
-      return {
-        parts: [
-          {
-            part: "diff",
-            patchFile,
-            files: [{ path: "src/auth.ts", status: "modified", additions: 2, deletions: 1 }],
-            trees: { deletions: "index", additions: "worktree" },
-          },
-        ],
-      };
-    },
+  bots({ guide });
+  steps(async ({ runId }) => {
+    const patchFile = join(dir, `${runId}.patch`);
+    await writeFile(patchFile, `${loaded.join("\n")}\n`);
+    return {
+      parts: [
+        {
+          part: "diff",
+          patchFile,
+          files: [{ path: "src/auth.ts", status: "modified", additions: 2, deletions: 1 }],
+          trees: { deletions: "index", additions: "worktree" },
+        },
+      ],
+    };
   });
-  const opened = await app.send(
-    OpenReview.create({ repo: "me/app", mode: "commit", refs: { commit: "abc123" } }),
-  );
-  const { reviewId } = opened.result as { reviewId: string };
-  await app.send(LoadDiff.create({ reviewId }));
+  const { reviewId } = await dispatch(OpenReview, {
+    repo: "me/app",
+    mode: "commit",
+    refs: { commit: "abc123" },
+  });
+  await dispatch(LoadDiff, { reviewId });
   return reviewId;
 }
 
 async function reviewOf(reviewId: string): Promise<Review> {
-  await app.settled();
-  return (await app.fold(reviewProjection)).reviews[reviewId]!;
+  await app().settled();
+  return state(reviewProjection).reviews[reviewId]!;
 }
 
 async function guidesOf(reviewId: string) {
@@ -104,7 +108,7 @@ async function guidesOf(reviewId: string) {
 
 async function create(session: FakeBotSession, reviewId: string, title: string) {
   const created = outcome(await session.tool(CreateGuide, { reviewId, title }));
-  return (created.result as { guideId: string }).guideId;
+  return (created.result as CommandResult<typeof CreateGuide>).guideId;
 }
 
 async function write(session: FakeBotSession, reviewId: string, title: string) {
@@ -134,7 +138,7 @@ describe("the guides", () => {
         await write(session, reviewId, "Signing out");
       }
     });
-    await app.send(RequestGuide.create({ reviewId, instructions: "  One guide per use case.  " }));
+    await dispatch(RequestGuide, { reviewId, instructions: "  One guide per use case.  " });
     expect(asked).toMatchObject([
       { reviewId, instructions: "One guide per use case.", files: [{ path: "src/auth.ts" }] },
     ]);
@@ -154,9 +158,8 @@ describe("the guides", () => {
 
   test("asking again adds guides next to the earlier ones", async () => {
     const reviewId = await open(tour);
-    await app.send(RequestGuide.create({ reviewId }));
-    await app.settled();
-    await app.send(RequestGuide.create({ reviewId, instructions: "Only the tests." }));
+    await dispatch(RequestGuide, { reviewId });
+    await dispatch(RequestGuide, { reviewId, instructions: "Only the tests." });
     expect((await guidesOf(reviewId)).map(({ status }) => status)).toEqual(["done", "done"]);
     expect((await reviewOf(reviewId)).guideRequests).toHaveLength(2);
   });
@@ -168,8 +171,7 @@ describe("the guides", () => {
       const read = outcome(await session.tool(ReadGuideDiff, { reviewId }));
       diff = String(read.result?.["diff"]);
     });
-    await app.send(RequestGuide.create({ reviewId }));
-    await app.settled();
+    await dispatch(RequestGuide, { reviewId });
     expect(diff.split("\n")).toEqual([
       "## src/auth.ts (part diff)",
       "…",
@@ -196,7 +198,7 @@ describe("the guides", () => {
         location: { ...added, start: 40, end: 41 },
       });
     });
-    await app.send(RequestGuide.create({ reviewId }));
+    await dispatch(RequestGuide, { reviewId });
     expect(await guidesOf(reviewId)).toMatchObject([{ steps: [] }]);
     expect(refused).toMatchObject({ status: "rejected", reason: expect.stringMatching(/40–41/) });
   });
@@ -207,7 +209,7 @@ describe("the guides", () => {
       const guideId = await create(session, reviewId, "Start");
       await session.tool(AddGuideStep, { guideId, title: "Start", body: "Begin." });
     });
-    await app.send(RequestGuide.create({ reviewId }));
+    await dispatch(RequestGuide, { reviewId });
     expect(await guidesOf(reviewId)).toMatchObject([
       { status: "failed", reason: UNFINISHED, steps: [{ title: "Start" }] },
     ]);
@@ -215,8 +217,8 @@ describe("the guides", () => {
 
   test("a request whose session writes no guide fails and stays in the sidebar", async () => {
     const reviewId = await open(() => undefined);
-    await app.send(RequestGuide.create({ reviewId, instructions: "Focus on errors." }));
-    const viewing = apply(await foldStore(app), ReviewSelected.create({ reviewId }));
+    await dispatch(RequestGuide, { reviewId, instructions: "Focus on errors." });
+    const viewing = apply(foldStore(), ReviewSelected.create({ reviewId }));
     expect(guidesSidebar(viewing)).toMatchObject({
       guides: [],
       requests: [{ instructions: "Focus on errors.", status: "failed", reason: NO_GUIDE }],
@@ -237,9 +239,9 @@ describe("the guides", () => {
       await reloaded;
       added = await session.tool(AddGuideStep, { guideId, title: "Later", body: "Later." });
     });
-    await app.send(RequestGuide.create({ reviewId }));
+    await dispatch(RequestGuide, { reviewId });
     await guideExists;
-    await app.send(LoadDiff.create({ reviewId }));
+    await dispatch(LoadDiff, { reviewId });
     release();
     const [guide] = await guidesOf(reviewId);
     expect(guide?.outdated).toBeUndefined();
@@ -260,17 +262,17 @@ describe("the guides", () => {
       await reloaded;
       refused = await session.tool(AddGuideStep, { guideId, title: "Late", body: "Late." });
     });
-    await app.send(RequestGuide.create({ reviewId }));
+    await dispatch(RequestGuide, { reviewId });
     await guideExists;
     loaded = patch.map((line) => line.replace("const b = 3;", "const b = 4;"));
-    await app.send(LoadDiff.create({ reviewId }));
+    await dispatch(LoadDiff, { reviewId });
     release();
     expect(await guidesOf(reviewId)).toMatchObject([{ outdated: true, steps: [] }]);
     expect(refused).toMatchObject({
       status: "rejected",
       reason: expect.stringMatching(/changed/),
     });
-    const viewing = apply(await foldStore(app), ReviewSelected.create({ reviewId }));
+    const viewing = apply(foldStore(), ReviewSelected.create({ reviewId }));
     const [guide] = await guidesOf(reviewId);
     expect(
       guideView(apply(viewing, GuideChosen.create({ guideId: guide!.guideId }))),
@@ -280,12 +282,10 @@ describe("the guides", () => {
   test("a reviewer who asks in the chat gets guides the bot creates for their review", async () => {
     const reviewId = await open(async (session) => {
       const listed = outcome(await session.tool(ListReviews, {}));
-      const [review] = (listed.result as { reviews: { reviewId: string }[] }).reviews;
+      const [review] = (listed.result as CommandResult<typeof ListReviews>).reviews;
       await write(session, review!.reviewId, "Login flow");
     });
-    await app.send(
-      SendChatMessage.create({ bot: "guide", content: "a guide per use case please" }),
-    );
+    await dispatch(SendChatMessage, { bot: "guide", content: "a guide per use case please" });
     expect(await guidesOf(reviewId)).toMatchObject([{ title: "Login flow", status: "done" }]);
   });
 
@@ -296,16 +296,16 @@ describe("the guides", () => {
         await write(session, reviewId, "Second");
       }
     });
-    await app.send(RequestGuide.create({ reviewId }));
+    await dispatch(RequestGuide, { reviewId });
     const [first, second] = await guidesOf(reviewId);
-    const viewing = apply(await foldStore(app), ReviewSelected.create({ reviewId }));
+    const viewing = apply(foldStore(), ReviewSelected.create({ reviewId }));
     expect(guideView(viewing)).toBeUndefined();
 
     const chosen = apply(viewing, GuideChosen.create({ guideId: first!.guideId }));
     expect(guideView(chosen)).toMatchObject({ guide: { title: "First" }, index: 0 });
     expect(chosen.sidebar.selected).toBeUndefined();
 
-    const stepped = await dispatch(app, chosen, ShowGuideStep.create({ index: 1 }));
+    const stepped = await uiDispatch(chosen, ShowGuideStep.create({ index: 1 }));
     expect(stepped.sidebar).toMatchObject({
       tab: "review",
       selected: { part: "diff", path: "src/auth.ts", treePath: "src/auth.ts" },

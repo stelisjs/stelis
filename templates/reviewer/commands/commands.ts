@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   Category,
   DefinitionLookup,
+  DefinitionTarget,
   GuideLocation,
   Mode,
   Part,
@@ -16,6 +17,7 @@ import {
 export const OpenReview = command(
   "OpenReview",
   z.object({ repo: z.string().min(1), mode: Mode, refs: Refs }),
+  { result: z.object({ reviewId: z.uuid() }) },
 );
 export const ListRefs = command("ListRefs", z.object({ repo: z.string().min(1) }));
 export const LoadDiff = command("LoadDiff", z.object({ reviewId: z.uuid() }));
@@ -24,7 +26,9 @@ export const ReadReviewPatch = command(
   "ReadReviewPatch",
   z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), part: Part }),
 );
-export const FindDefinitions = command("FindDefinitions", DefinitionLookup);
+export const FindDefinitions = command("FindDefinitions", DefinitionLookup, {
+  result: z.object({ targets: z.array(DefinitionTarget), files: z.record(z.string(), z.string()) }),
+});
 const Prompt = z.string().min(1).describe("The reviewer's question about the lines.");
 
 export const CreateChunk = command(
@@ -36,6 +40,7 @@ export const CreateChunk = command(
     ranges: z.array(Range),
     prompt: Prompt.optional(),
   }),
+  { result: z.object({ chunkId: z.uuid() }) },
 );
 export const MoveChunk = command(
   "MoveChunk",
@@ -83,7 +88,22 @@ export const RequestGuide = command(
   "RequestGuide",
   z.object({ reviewId: z.uuid(), instructions: z.string().optional() }),
 );
-export const ListReviews = command("ListReviews", z.object({}));
+export const ListReviews = command("ListReviews", z.object({}), {
+  result: z.object({
+    reviews: z.array(
+      z.object({
+        reviewId: z.uuid(),
+        repo: z.string(),
+        mode: Mode,
+        refs: Refs,
+        openedAt: z.string(),
+        pullRequest: z.string().optional(),
+        loaded: z.boolean(),
+        guides: z.array(z.object({ title: z.string(), status: z.string() })),
+      }),
+    ),
+  }),
+});
 const ReviewId = z.uuid().describe("The reviewId from the request or from ListReviews.");
 export const CreateGuide = command(
   "CreateGuide",
@@ -94,6 +114,7 @@ export const CreateGuide = command(
       .min(1)
       .describe("What the guide walks through, in a few words, such as a use case or a flow."),
   }),
+  { result: z.object({ guideId: z.uuid() }) },
 );
 const GuideId = z.uuid().describe("The guideId CreateGuide returned.");
 export const ReadGuideDiff = command(

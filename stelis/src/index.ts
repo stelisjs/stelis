@@ -18,6 +18,7 @@ export { command, uiCommand, buildCommandRegistry } from "./core/events/command.
 export { secret } from "./core/events/secret.js";
 export type {
   CommandDef,
+  CommandResult,
   UiCommandDef,
   CommandOutcome,
   CommandRegistry,

@@ -1,38 +1,48 @@
-import { afterEach, describe, expect, test } from "vitest";
-import { testApp, type TestApp } from "stelisjs/testing";
-import config from "../config.ts";
+import { describe, expect, test } from "vitest";
+import { dispatch, expectProjection, expectRejected, expectTypes, given } from "stelisjs/testing";
 import { AddTodo, ArchiveTodo, CompleteTodo, EditTodo } from "../commands/commands.ts";
-import { EditingStarted, FilterChanged, TodoAdded, TodoEdited } from "../events/events.ts";
+import {
+  EditingStarted,
+  FilterChanged,
+  TodoAdded,
+  TodoArchived,
+  TodoEdited,
+} from "../events/events.ts";
 import { todoList } from "../events/projection.ts";
 import { initial, reduce } from "../ui/todos/state.ts";
 
-let app: TestApp;
-
-afterEach(async () => {
-  await app?.stop();
-});
+const archived = {
+  todoId: crypto.randomUUID(),
+  text: "Buy bread",
+  completed: true,
+  archived: true,
+};
 
 describe("the server", () => {
   test("adds, edits, completes and archives a todo", async () => {
-    app = await testApp(config);
-    const added = await app.send(AddTodo.create({ text: "Buy milk" }));
-    const { todoId } = added.result as { todoId: string };
-    await app.send(EditTodo.create({ todoId, text: "Buy oat milk" }));
-    await app.send(CompleteTodo.create({ todoId }));
-    await app.send(ArchiveTodo.create({ todoId }));
-    expect(await app.fold(todoList)).toEqual([
-      { todoId, text: "Buy oat milk", completed: true, archived: true },
-    ]);
+    const { todoId } = await dispatch(AddTodo, { text: "Buy milk" });
+    expectTypes(AddTodo, TodoAdded);
+    await dispatch(EditTodo, { todoId, text: "Buy oat milk" });
+    await dispatch(CompleteTodo, { todoId });
+    await dispatch(ArchiveTodo, { todoId });
+    expectTypes(ArchiveTodo, TodoArchived);
+    expectProjection(todoList, [{ todoId, text: "Buy oat milk", completed: true, archived: true }]);
+  });
+
+  test("adds next to the todos already there", async () => {
+    given(todoList, [archived]);
+    await dispatch(AddTodo, { text: "Buy milk" });
+    expectProjection(todoList, [archived, { text: "Buy milk", completed: false }]);
   });
 
   test("rejects editing an archived todo", async () => {
-    app = await testApp(config);
-    const added = await app.send(AddTodo.create({ text: "Buy milk" }));
-    const { todoId } = added.result as { todoId: string };
-    await app.send(ArchiveTodo.create({ todoId }));
-    const edit = await app.send(EditTodo.create({ todoId, text: "Buy oat milk" }));
-    expect(edit.status).toBe("rejected");
-    expect(edit.reason).toBe("An archived todo cannot be edited.");
+    given(todoList, [archived]);
+    await expectRejected(
+      EditTodo,
+      { todoId: archived.todoId, text: "Buy oat milk" },
+      "An archived todo cannot be edited.",
+    );
+    expectProjection(todoList, [archived]);
   });
 });
 

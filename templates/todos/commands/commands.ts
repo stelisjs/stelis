@@ -2,7 +2,9 @@ import { command, uiCommand } from "stelisjs/events";
 import { z } from "zod";
 import { Filter } from "../events/schema.ts";
 
-export const AddTodo = command("AddTodo", z.object({ text: z.string().trim().min(1) }));
+export const AddTodo = command("AddTodo", z.object({ text: z.string().trim().min(1) }), {
+  result: z.object({ todoId: z.uuid() }),
+});
 export const EditTodo = command(
   "EditTodo",
   z.object({ todoId: z.uuid(), text: z.string().trim().min(1) }),

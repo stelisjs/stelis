@@ -2,9 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { testApp, type TestApp } from "stelisjs/testing";
-import config from "../config.ts";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { dispatch, state, steps } from "stelisjs/testing";
 import { reviewsDir } from "../handlers/reviews.ts";
 import { FindDefinitions, LoadDiff, OpenReview } from "../commands/commands.ts";
 import { reviewProjection } from "../events/projection.ts";
@@ -12,14 +11,7 @@ import type { DefinitionTarget, Mode, Origin, Refs } from "../events/schema.ts";
 import { stopLanguageServers } from "../handlers/language-server.ts";
 import { collectDiff } from "../scripts/review-git.ts";
 
-await vi.hoisted(async () => {
-  const { mkdtemp } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
-  process.env["REVIEWS_DIR"] = await mkdtemp(`${tmpdir()}/reviewer-reviews-`);
-});
-
 let origin: string;
-let app: TestApp;
 
 const git = (repo: string, ...args: string[]) =>
   execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
@@ -52,7 +44,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await app?.stop();
   await stopLanguageServers();
   await rm(origin, { recursive: true, force: true });
   await rm(join(reviewsDir, "me"), { recursive: true, force: true });
@@ -62,37 +53,29 @@ const old: Origin = { part: "diff", side: "deletions" };
 const current: Origin = { part: "diff", side: "additions" };
 
 async function review(mode: Mode, refs: Refs) {
-  app = await testApp(config, {
-    steps: async () => {
-      const [review] = Object.values((await app.fold(reviewProjection)).reviews);
-      const out = join(reviewsDir, "me", "patches");
-      return collectDiff({ repo: "me/app", dir: review!.dir, mode, out, ...refs });
-    },
+  steps(() => {
+    const [review] = Object.values(state(reviewProjection).reviews);
+    const out = join(reviewsDir, "me", "patches");
+    return collectDiff({ repo: "me/app", dir: review!.dir, mode, out, ...refs });
   });
-  const opened = await app.send(OpenReview.create({ repo: "me/app", mode, refs }));
-  const { reviewId } = opened.result as { reviewId: string };
-  await app.send(LoadDiff.create({ reviewId }));
-  const { dir, snapshot, loadError } = (await app.fold(reviewProjection)).reviews[reviewId]!;
+  const { reviewId } = await dispatch(OpenReview, { repo: "me/app", mode, refs });
+  await dispatch(LoadDiff, { reviewId });
+  const { dir, snapshot, loadError } = state(reviewProjection).reviews[reviewId]!;
   if (!snapshot) throw new Error(loadError);
   const find = (side: Origin, path: string, line: number, column: number) =>
-    app.send(
-      FindDefinitions.create({
-        reviewId,
-        snapshotId: snapshot.snapshotId,
-        origin: side,
-        path,
-        line,
-        column,
-      }),
-    );
-  return { dir, find, reload: () => app.send(LoadDiff.create({ reviewId })) };
+    dispatch(FindDefinitions, {
+      reviewId,
+      snapshotId: snapshot.snapshotId,
+      origin: side,
+      path,
+      line,
+      column,
+    });
+  return { dir, find, reload: () => dispatch(LoadDiff, { reviewId }) };
 }
 
-const targets = (outcome: { result?: Record<string, unknown> }) =>
-  (outcome.result!["targets"] as DefinitionTarget[]).map(({ path, line, column, origin }) => ({
-    at: `${path}:${line}:${column}`,
-    origin,
-  }));
+const targets = (found: DefinitionTarget[]) =>
+  found.map(({ path, line, column, origin }) => ({ at: `${path}:${line}:${column}`, origin }));
 
 describe("review folders", { timeout: 60_000 }, () => {
   test("a commit review checks the commit out into its own folder", async () => {
@@ -125,19 +108,18 @@ describe("finding definitions with the language server", { timeout: 60_000 }, ()
     const first = git(origin, "rev-parse", "HEAD~1");
     const { find } = await review("commit", { commit: first });
 
-    const outcome = await find(current, "src/main.ts", 2, 1);
-    expect(targets(outcome)).toEqual([{ at: "src/greet.ts:1:17", origin: "disk" }]);
-    const files = outcome.result?.["files"] as Record<string, string>;
-    expect(files["src/greet.ts"]).not.toContain("helper");
+    const found = await find(current, "src/main.ts", 2, 1);
+    expect(targets(found.targets)).toEqual([{ at: "src/greet.ts:1:17", origin: "disk" }]);
+    expect(found.files["src/greet.ts"]).not.toContain("helper");
   });
 
   test("each side of the diff is read as that side's text", async () => {
     const { find } = await review("commit", { commit: git(origin, "rev-parse", "HEAD") });
 
-    expect(targets(await find(current, "src/greet.ts", 4, 10))).toEqual([
+    expect(targets((await find(current, "src/greet.ts", 4, 10)).targets)).toEqual([
       { at: "src/greet.ts:1:10", origin: current },
     ]);
-    expect(targets(await find(old, "src/greet.ts", 1, 17))).toEqual([
+    expect(targets((await find(old, "src/greet.ts", 1, 17)).targets)).toEqual([
       { at: "src/greet.ts:1:17", origin: old },
     ]);
   });
@@ -145,8 +127,7 @@ describe("finding definitions with the language server", { timeout: 60_000 }, ()
   test("library declarations outside the folder are returned by absolute path", async () => {
     const { find } = await review("commit", { commit: git(origin, "rev-parse", "HEAD") });
 
-    const outcome = await find(current, "src/main.ts", 3, 15);
-    const found = outcome.result?.["targets"] as DefinitionTarget[];
+    const { targets: found } = await find(current, "src/main.ts", 3, 15);
     expect(found.length).toBeGreaterThan(0);
     expect(found.every((target) => !target.inRepo && target.path.endsWith(".d.ts"))).toBe(true);
   });
@@ -154,16 +135,16 @@ describe("finding definitions with the language server", { timeout: 60_000 }, ()
   test("files no language server reads are refused", async () => {
     const { find } = await review("commit", { commit: git(origin, "rev-parse", "HEAD") });
 
-    const outcome = await find(current, "notes.py", 1, 5);
-    expect(outcome.status).not.toBe("done");
-    expect(outcome.reason).toMatch(/No language server reads \.py files/);
+    await expect(find(current, "notes.py", 1, 5)).rejects.toThrow(
+      /No language server reads \.py files/,
+    );
   });
 
   test("a path outside the folder is refused", async () => {
     const { find } = await review("commit", { commit: git(origin, "rev-parse", "HEAD") });
 
-    const outcome = await find("disk", "../outside.ts", 1, 1);
-    expect(outcome.status).not.toBe("done");
-    expect(outcome.reason).toMatch(/not a path inside the repository/);
+    await expect(find("disk", "../outside.ts", 1, 1)).rejects.toThrow(
+      /not a path inside the repository/,
+    );
   });
 });

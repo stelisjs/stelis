@@ -16,7 +16,7 @@ import {
 import { buildEventRegistry, type Envelope, type PendingEvent } from "../core/events/event.js";
 import { EventLog } from "../core/events/event-log.js";
 import { createLogFold } from "../core/events/fold.js";
-import type { Fold } from "../core/events/projection.js";
+import { typeNames, type Fold, type Projection } from "../core/events/projection.js";
 import type { BotToolResult } from "../core/events/send-command.js";
 import type { ProcessHost, ProcessSpec } from "../core/runs/ports.js";
 import { RunBoard } from "../core/runs/run-board.js";
@@ -60,7 +60,7 @@ export interface TestAppOptions {
    * The data each workflow step succeeds with. A throw fails the step with the
    * error's message as its `reason`.
    */
-  steps?(step: TestStep): Record<string, unknown> | Promise<Record<string, unknown>>;
+  steps?: (step: TestStep) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /** Fake bots by bot id. A session of any other bot runs until a test exits its process. */
   bots?: Record<string, FakeBot>;
 }
@@ -71,6 +71,16 @@ export interface TestApp {
   emit(event: PendingEvent): Promise<Envelope>;
   /** Every event and command in the log, in order. */
   events(): Promise<Envelope[]>;
+  /** Every event and command appended so far, kept in step with the log as it grows. */
+  readonly log: readonly Envelope[];
+  /**
+   * Makes every fold of `projection`, by a handler or by the test, start from a
+   * copy of `state` instead of its `initial()`, reducing only events appended
+   * from now on. The log stays as it is.
+   */
+  seed<State>(projection: Projection<State>, state: State): void;
+  /** The projection folded over `log` as it stands, from its seed if it has one. */
+  state<State>(projection: Projection<State>): State;
   fold: Fold;
   /** The bot session processes: `sessions.processes[0].exit(0)` ends the first session. */
   sessions: FakeProcessHost;
@@ -105,11 +115,24 @@ export async function testApp(
     commands: new Map([...buildCommandRegistry(stelisCommands), ...commands]),
     secrets: resolved.secretManager,
   });
+  const entries: Envelope[] = [];
+  const started: (() => void | Promise<void>)[] = [];
+  started.push(log.subscribe((entry) => entries.push(entry)));
   for (const { streamId, ...event } of resolved.seedData) {
     await log.append(event, { origin: "seedData", streamId });
   }
-  const fold = createLogFold(log);
-  const started: (() => void | Promise<void>)[] = [];
+  const seeds = new Map<Projection<unknown>, { state: unknown; from: number }>();
+  const logFold = createLogFold(log);
+  const fold = ((source, initialOrOptions, options) => {
+    const seed = typeof source === "function" ? undefined : seeds.get(source);
+    if (seed === undefined) return logFold(source, initialOrOptions as never, options);
+    const { reduce, types } = source as unknown as Projection<unknown>;
+    return logFold(
+      (state, event) => (event.position > seed.from ? reduce(state, event) : state),
+      structuredClone(seed.state),
+      { types, ...(initialOrOptions as object) },
+    );
+  }) as Fold;
 
   const runBoard = new RunBoard({ log });
   await runBoard.start();
@@ -191,6 +214,7 @@ export async function testApp(
   });
   const router = new WorkflowRouter({
     attachments,
+    fold,
     log,
     workflows: resolved.workflows,
     handlers: [
@@ -198,7 +222,7 @@ export async function testApp(
       sendChatMessageHandler((): ChatService => chats),
       sendBotReplyHandler((): ChatService => chats),
     ],
-    executor: new ScriptedSteps(log, runBoard, runService, schemas, options.steps),
+    executor: new ScriptedSteps(log, runBoard, runService, schemas, options),
   });
   const chats = new ChatService({
     attachments,
@@ -238,6 +262,23 @@ export async function testApp(
       return envelope!;
     },
     events: read,
+    log: entries,
+    seed(projection, state) {
+      seeds.set(projection as Projection<unknown>, { state, from: entries.at(-1)?.position ?? 0 });
+    },
+    state(projection) {
+      const seed = seeds.get(projection as Projection<unknown>);
+      const types = typeNames(projection.types);
+      return entries
+        .filter(
+          (entry) => entry.kind === "event" && (types === undefined || types.includes(entry.type)),
+        )
+        .filter((entry) => seed === undefined || entry.position > seed.from)
+        .reduce(
+          (acc, entry) => projection.reduce(acc, entry),
+          seed === undefined ? projection.initial() : structuredClone(seed.state as never),
+        );
+    },
     fold,
     sessions,
     async settled() {
@@ -261,7 +302,7 @@ class ScriptedSteps implements StepExecutor {
   readonly board: RunBoard;
   readonly service: RunService;
   readonly schemas: Map<string, z.ZodObject>;
-  readonly script: TestAppOptions["steps"];
+  readonly options: TestAppOptions;
   #counter = 0;
 
   constructor(
@@ -269,13 +310,13 @@ class ScriptedSteps implements StepExecutor {
     board: RunBoard,
     service: RunService,
     schemas: Map<string, z.ZodObject>,
-    script: TestAppOptions["steps"],
+    options: TestAppOptions,
   ) {
     this.log = log;
     this.board = board;
     this.service = service;
     this.schemas = schemas;
-    this.script = script;
+    this.options = options;
   }
 
   async run(step: StepRun, options: StepRunOptions = {}) {
@@ -305,8 +346,9 @@ class ScriptedSteps implements StepExecutor {
 
   async #complete(step: TestStep): Promise<void> {
     try {
-      if (!this.script) throw new Error("testApp was given no `steps` to run.");
-      await this.service.succeed(step.runId, await this.script(step));
+      const script = this.options.steps;
+      if (!script) throw new Error("testApp was given no `steps` to run.");
+      await this.service.succeed(step.runId, await script(step));
     } catch (err) {
       await this.service.fail(step.runId, { reason: reason(err) });
     }

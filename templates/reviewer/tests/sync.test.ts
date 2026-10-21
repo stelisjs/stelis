@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, test } from "vitest";
-import { testApp, type TestApp } from "stelisjs/testing";
-import config from "../config.ts";
+import { describe, expect, test } from "vitest";
+import { dispatch, steps } from "stelisjs/testing";
 import { LoadDiff, OpenReview } from "../commands/commands.ts";
 import { PullRequestChecked, ReviewSelected } from "../events/events.ts";
 import type { Mode, Refs } from "../events/schema.ts";
@@ -10,29 +9,20 @@ import { apply, foldStore } from "./store.ts";
 const loadedHead = "a".repeat(40);
 const newerHead = "b".repeat(40);
 
-let app: TestApp;
-
-afterEach(async () => {
-  await app?.stop();
-});
-
 async function viewing(mode: Mode, refs: Refs) {
-  app = await testApp(config, {
-    steps: () => ({
-      parts: [
-        {
-          part: "diff",
-          patchFile: "diff.patch",
-          files: [],
-          trees: { deletions: "c".repeat(40), additions: loadedHead },
-        },
-      ],
-    }),
-  });
-  const opened = await app.send(OpenReview.create({ repo: "me/app", mode, refs }));
-  const { reviewId } = opened.result as { reviewId: string };
-  await app.send(LoadDiff.create({ reviewId }));
-  return { reviewId, state: apply(await foldStore(app), ReviewSelected.create({ reviewId })) };
+  steps(() => ({
+    parts: [
+      {
+        part: "diff",
+        patchFile: "diff.patch",
+        files: [],
+        trees: { deletions: "c".repeat(40), additions: loadedHead },
+      },
+    ],
+  }));
+  const { reviewId } = await dispatch(OpenReview, { repo: "me/app", mode, refs });
+  await dispatch(LoadDiff, { reviewId });
+  return { reviewId, state: apply(foldStore(), ReviewSelected.create({ reviewId })) };
 }
 
 describe("syncing a pull request", () => {

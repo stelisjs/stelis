@@ -1,8 +1,7 @@
 import { BOT_SESSION_RUN_TYPE, RunStarted } from "stelisjs/events";
-import { afterEach, describe, expect, test } from "vitest";
-import { testApp, type FakeBot, type TestApp } from "stelisjs/testing";
+import { describe, expect, test } from "vitest";
+import { app, bots, dispatch, state, steps, type FakeBot } from "stelisjs/testing";
 import { join } from "node:path";
-import config from "../config.ts";
 import { reviewsDir } from "../handlers/reviews.ts";
 import { CreateChunk, LoadDiff, OpenReview } from "../commands/commands.ts";
 import { reviewProjection } from "../events/projection.ts";
@@ -15,40 +14,31 @@ const ranges: Range[] = [
   { part: "diff", file: "src/auth.ts", side: "additions", start: 11, end: 11, lines: ["+b"] },
 ];
 
-let app: TestApp;
-
-afterEach(async () => {
-  await app?.stop();
-});
-
 async function askAbout(bot: FakeBot) {
-  app = await testApp(config, {
-    bots: { agent: bot },
-    steps: () => ({
-      parts: [
-        {
-          part: "diff",
-          patchFile: "diff.patch",
-          files: [],
-          trees: { deletions: "index", additions: "worktree" },
-        },
-      ],
-    }),
+  bots({ agent: bot });
+  steps(() => ({
+    parts: [
+      {
+        part: "diff",
+        patchFile: "diff.patch",
+        files: [],
+        trees: { deletions: "index", additions: "worktree" },
+      },
+    ],
+  }));
+  const { reviewId } = await dispatch(OpenReview, {
+    repo: "me/app",
+    mode: "commit",
+    refs: { commit: "abc123" },
   });
-  const opened = await app.send(
-    OpenReview.create({ repo: "me/app", mode: "commit", refs: { commit: "abc123" } }),
-  );
-  const { reviewId } = opened.result as { reviewId: string };
-  await app.send(LoadDiff.create({ reviewId }));
-  const { snapshotId } = (await app.fold(reviewProjection)).reviews[reviewId]!.snapshot!;
-  await app.send(
-    CreateChunk.create({ reviewId, snapshotId, category: "agent", ranges, prompt: "Why?" }),
-  );
+  await dispatch(LoadDiff, { reviewId });
+  const { snapshotId } = state(reviewProjection).reviews[reviewId]!.snapshot!;
+  await dispatch(CreateChunk, { reviewId, snapshotId, category: "agent", ranges, prompt: "Why?" });
 }
 
 async function panel() {
-  await app.settled();
-  const [chat] = chatBots(await foldStore(app));
+  await app().settled();
+  const [chat] = chatBots(foldStore());
   return chat!;
 }
 
@@ -84,8 +74,8 @@ describe("the chat panel", () => {
       { from: "user", text: expect.stringContaining("requestId") },
       { from: "bot", text: "Recorded one explanation." },
     ]);
-    const session = (await app.events())
-      .filter((event) => RunStarted.is(event))
+    const session = app()
+      .log.filter((event) => RunStarted.is(event))
       .find((event) => event.payload.runType === BOT_SESSION_RUN_TYPE);
     expect(chat.entries[1]!.runId).toBe(session?.payload.runId);
   });

@@ -2,8 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { testApp, type FakeBot, type TestApp } from "stelisjs/testing";
-import config from "../config.ts";
+import { app, bots, dispatch, expectRejected, steps, type FakeBot } from "stelisjs/testing";
 import {
   CreateChunk,
   LoadDiff,
@@ -35,7 +34,7 @@ import { doneRanges, reviewDiff, reviewTab } from "../ui/reviewer/sidebar/review
 import { tabs } from "../ui/reviewer/sidebar/Sidebar.tsx";
 import { chunkViews } from "../ui/reviewer/store/selectors.ts";
 import { agent } from "./bots.ts";
-import { apply, dispatch, foldStore } from "./store.ts";
+import { apply, foldStore, uiDispatch } from "./store.ts";
 
 const auth = [
   "diff --git a/src/auth.ts b/src/auth.ts",
@@ -61,7 +60,6 @@ const session = (ttl: number) => [
 ];
 
 let dir: string;
-let app: TestApp;
 let reviewId: string;
 const edit = [
   "diff --git a/src/edit.ts b/src/edit.ts",
@@ -82,48 +80,42 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await app?.stop();
   await rm(dir, { recursive: true, force: true });
 });
 
 async function open(
   mode: Mode,
   files: Partial<Record<Part, string[]>>,
-  bots: Record<string, FakeBot> = { agent },
+  fakes: Record<string, FakeBot> = { agent },
 ) {
   patches = files;
-  app = await testApp(config, {
-    bots,
-    steps: async ({ runId }) => ({
-      parts: await Promise.all(
-        Object.entries(patches).map(async ([part, lines]) => {
-          const patchFile = join(dir, `${runId}-${part}.patch`);
-          await writeFile(patchFile, `${lines.join("\n")}\n`);
-          return {
-            part,
-            patchFile,
-            files: [],
-            trees: { deletions: "index", additions: "worktree" },
-          };
-        }),
-      ),
-    }),
-  });
+  bots(fakes);
+  steps(async ({ runId }) => ({
+    parts: await Promise.all(
+      Object.entries(patches).map(async ([part, lines]) => {
+        const patchFile = join(dir, `${runId}-${part}.patch`);
+        await writeFile(patchFile, `${lines.join("\n")}\n`);
+        return {
+          part,
+          patchFile,
+          files: [],
+          trees: { deletions: "index", additions: "worktree" },
+        };
+      }),
+    ),
+  }));
   const refs = mode === "commit" ? { commit: "abc123" } : {};
-  const opened = await app.send(
-    OpenReview.create({ repo: mode === "working" ? "/Users/me/git/app" : "me/app", mode, refs }),
-  );
-  reviewId = (opened.result as { reviewId: string }).reviewId;
-  await app.send(LoadDiff.create({ reviewId }));
+  const repo = mode === "working" ? "/Users/me/git/app" : "me/app";
+  ({ reviewId } = await dispatch(OpenReview, { repo, mode, refs }));
+  await dispatch(LoadDiff, { reviewId });
 }
 
 async function screen(tab: Tab = "review") {
-  await app.settled();
-  const folded = await foldStore(app);
+  await app().settled();
+  const folded = foldStore();
   const { snapshotId, parts } = folded.reviews.reviews[reviewId]!.snapshot!;
   const viewing = apply(folded, ReviewSelected.create({ reviewId }), TabChosen.create({ tab }));
-  const state = await dispatch(
-    app,
+  const state = await uiDispatch(
     viewing,
     ReadPatches.create({ reviewId, snapshotId, parts: parts.map(({ part }) => part) }),
   );
@@ -156,10 +148,14 @@ async function sort(
   const { files, snapshotId } = await screen();
   const file = findFile(files, "diff", path)!;
   const ranges = rangesFromSelection(file, { side, start, end });
-  const outcome = await app.send(
-    CreateChunk.create({ reviewId, snapshotId, category, ranges, prompt }),
-  );
-  return (outcome.result as { chunkId: string }).chunkId;
+  const { chunkId } = await dispatch(CreateChunk, {
+    reviewId,
+    snapshotId,
+    category,
+    ranges,
+    prompt,
+  });
+  return chunkId;
 }
 
 const paths = (files: readonly { treePath: string }[]) => files.map((file) => file.treePath);
@@ -228,7 +224,7 @@ describe("the review tree", () => {
   test("moving a done chunk back to review returns its file", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     const chunkId = await sort("src/session.ts", "additions", 1, 2, "done");
-    await app.send(MoveChunk.create({ reviewId, chunkId, category: "review" }));
+    await dispatch(MoveChunk, { reviewId, chunkId, category: "review" });
     const { tree, done } = (await screen()).review;
     expect(paths(tree)).toEqual(["src/auth.ts", "src/session.ts"]);
     expect(done).toEqual([]);
@@ -238,7 +234,7 @@ describe("the review tree", () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     await sort("src/session.ts", "additions", 1, 2, "done");
     patches = { diff: [...auth, ...session(120)] };
-    await app.send(LoadDiff.create({ reviewId }));
+    await dispatch(LoadDiff, { reviewId });
     const { review, chunks } = await screen();
     const { tree, done } = review;
     expect(chunks.map((view) => view.stale)).toEqual([true]);
@@ -390,8 +386,7 @@ describe("sorting lines", () => {
       QuestionOpened.create({ snapshotId, ranges: asked }),
     );
     const ranges = [...picked.main.selection.ranges, ...picked.main.question!.ranges];
-    const sorted = await dispatch(
-      app,
+    const sorted = await uiDispatch(
       picked,
       SortLines.create({ reviewId, snapshotId, category: "agent", ranges, prompt: "Why?" }),
     );
@@ -410,8 +405,7 @@ describe("sorting lines", () => {
     const ranges = rangesFromSelection(file, { side: "additions", start: 11, end: 11 });
     const question = { snapshotId, ranges };
     const picked = apply(state, QuestionOpened.create(question));
-    const sorted = await dispatch(
-      app,
+    const sorted = await uiDispatch(
       picked,
       SortLines.create({
         reviewId: crypto.randomUUID(),
@@ -426,17 +420,17 @@ describe("sorting lines", () => {
 });
 
 describe("returning lines from done", () => {
-  async function returnLines(path: string, side: Side, start: number, end: number) {
+  async function selection(path: string, side: Side, start: number, end: number) {
     const { files, snapshotId } = await screen();
     const file = findFile(files, "diff", path)!;
     const ranges = rangesFromSelection(file, { side, start, end });
-    return await app.send(ReturnLines.create({ reviewId, snapshotId, ranges }));
+    return { reviewId, snapshotId, ranges };
   }
 
   test("returned lines go back to review and the rest of the chunk stays done", async () => {
     await open("commit", { diff: auth });
     const chunkId = await sort("src/auth.ts", "additions", 11, 12, "done");
-    await returnLines("src/auth.ts", "additions", 12, 12);
+    await dispatch(ReturnLines, await selection("src/auth.ts", "additions", 12, 12));
     const current = await screen();
     const { review, chunks } = current;
     expect(lines(review.left, "src/auth.ts")).toEqual(["+const c = 3;"]);
@@ -449,7 +443,7 @@ describe("returning lines from done", () => {
   test("returning every line of a chunk removes it and its file is no longer done", async () => {
     await open("commit", { diff: [...auth, ...session(60)] });
     await sort("src/session.ts", "additions", 1, 2, "done");
-    await returnLines("src/session.ts", "additions", 1, 2);
+    await dispatch(ReturnLines, await selection("src/session.ts", "additions", 1, 2));
     const { review, chunks } = await screen();
     expect(paths(review.tree)).toEqual(["src/auth.ts", "src/session.ts"]);
     expect(review.done).toEqual([]);
@@ -458,8 +452,7 @@ describe("returning lines from done", () => {
 
   test("lines that are not done are rejected", async () => {
     await open("commit", { diff: auth });
-    const outcome = await returnLines("src/auth.ts", "additions", 11, 11);
-    expect(outcome.status).toBe("rejected");
+    await expectRejected(ReturnLines, await selection("src/auth.ts", "additions", 11, 11));
   });
 
   test("returning lines from the diff goes through the page's handler", async () => {
@@ -468,8 +461,7 @@ describe("returning lines from done", () => {
     const current = await screen();
     const file = diffOf(current, current.review.tree[0])!;
     const ranges = rangesFromSelection(file, { side: "additions", start: 11, end: 12 });
-    const returned = await dispatch(
-      app,
+    const returned = await uiDispatch(
       current.state,
       UnsortLines.create({ reviewId, snapshotId: current.snapshotId, ranges }),
     );
