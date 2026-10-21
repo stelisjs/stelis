@@ -23,7 +23,7 @@ import {
   AskingForGuide,
   GuideChosen,
   GuideClosed,
-  GuideFolded,
+  GuidesResized,
   GuideStepShown,
   LinesSorted,
   LoadRejected,
@@ -114,7 +114,7 @@ export const StoreEvent = eventUnion(
   DefinitionsClosed,
   GuideChosen,
   GuideClosed,
-  GuideFolded,
+  GuidesResized,
   GuideStepShown,
   AskingForGuide,
   AskedForGuide,
@@ -123,6 +123,7 @@ export const StoreEvent = eventUnion(
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export const SIDEBAR_WIDTH = { min: 224, max: 640, initial: 288 };
+export const GUIDES_WIDTH = { min: 200, max: 640, initial: 240 };
 
 export interface Load {
   loading: boolean;
@@ -154,7 +155,7 @@ export interface Definition {
 }
 export interface GuideState {
   activeId?: string;
-  folded: boolean;
+  width: number;
   steps: Record<string, number>;
   shown: number;
   asking: boolean;
@@ -220,13 +221,13 @@ export const initial: State = {
     width: SIDEBAR_WIDTH.initial,
   },
   main: { selection: { ranges: [] }, sorting: false, definitions: [] },
-  guide: { folded: false, steps: {}, shown: 0, asking: false, asked: 0 },
+  guide: { width: GUIDES_WIDTH.initial, steps: {}, shown: 0, asking: false, asked: 0 },
 };
 
 export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
   switch (event.type) {
     case "ViewRestored": {
-      const { reviewId, prefs, repo, sidebarWidth } = event.payload;
+      const { reviewId, prefs, repo, sidebarWidth, guidesWidth } = event.payload;
       return {
         ...state,
         app: { ...state.app, reviewId },
@@ -236,6 +237,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
           newReview: { ...state.topbar.newReview, repo },
         },
         sidebar: { ...state.sidebar, width: sidebarWidth ?? state.sidebar.width },
+        guide: { ...state.guide, width: guidesWidth ?? state.guide.width },
       };
     }
     case "ReviewSelected":
@@ -386,11 +388,11 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return withMain(state, { definitions: [] });
 
     case "GuideChosen":
-      return withGuide(state, { activeId: event.payload.guideId, folded: false });
+      return withGuide(state, { activeId: event.payload.guideId });
     case "GuideClosed":
       return withGuide(state, { activeId: undefined });
-    case "GuideFolded":
-      return withGuide(state, { folded: event.payload.folded });
+    case "GuidesResized":
+      return withGuide(state, { width: event.payload.width });
     case "GuideStepShown":
       return guideStep(state, event.payload.index);
     case "AskingForGuide":
@@ -447,7 +449,6 @@ function guideStep(state: State, index: number): State {
   const guide = activeId ? review?.guides[activeId] : undefined;
   if (!guide) return state;
   const shown = withGuide(state, {
-    folded: false,
     steps: { ...state.guide.steps, [guide.guideId]: index },
     shown: state.guide.shown + 1,
   });

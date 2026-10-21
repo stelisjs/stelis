@@ -18,7 +18,6 @@ import {
   CreateChunk,
   DismissNotice,
   FindDefinitions,
-  FoldGuide,
   GoBack,
   GoToDefinition,
   ListRefs,
@@ -33,6 +32,7 @@ import {
   ReadReviewPatch,
   ReloadDiff,
   RequestGuide,
+  ResizeGuides,
   ResizeSidebar,
   RestoreView,
   ReturnLines,
@@ -58,7 +58,7 @@ import {
   DefinitionsFound,
   FileSelected,
   GuideClosed,
-  GuideFolded,
+  GuidesResized,
   GuideChosen,
   GuideStepShown,
   LinesSorted,
@@ -90,12 +90,13 @@ import {
 } from "../../../events/events.ts";
 import { gitHubRepo, Prefs, type DefinitionTarget, type RepoRefs } from "../../../events/schema.ts";
 import { readHash } from "./location.ts";
-import { SIDEBAR_WIDTH } from "./state.ts";
+import { GUIDES_WIDTH, SIDEBAR_WIDTH } from "./state.ts";
 
 type Outcome = Pick<CommandOutcome, "status" | "reason" | "result">;
 
 const REPO_KEY = "reviewer.repo";
 const WIDTH_KEY = "reviewer.sidebarWidth";
+const GUIDES_WIDTH_KEY = "reviewer.guidesWidth";
 const prefKey = (key: string) => `reviewer.${key}`;
 
 async function ask(send: UiHandlerContext["send"], command: PendingCommand): Promise<Outcome> {
@@ -134,6 +135,7 @@ export const restoreView = defineUiHandler({
         prefs,
         repo: localStorage.getItem(REPO_KEY) ?? "",
         sidebarWidth: Number(localStorage.getItem(WIDTH_KEY)) || undefined,
+        guidesWidth: Number(localStorage.getItem(GUIDES_WIDTH_KEY)) || undefined,
       }),
     );
   },
@@ -423,10 +425,13 @@ export const closeGuide = defineUiHandler({
   },
 });
 
-export const foldGuide = defineUiHandler({
-  trigger: FoldGuide,
+export const resizeGuides = defineUiHandler({
+  trigger: ResizeGuides,
   handler: async ({ payload }, { emit }) => {
-    await emit(GuideFolded.create(payload));
+    const { min, max } = GUIDES_WIDTH;
+    const width = Math.round(Math.min(max, Math.max(min, payload.width)));
+    localStorage.setItem(GUIDES_WIDTH_KEY, String(width));
+    await emit(GuidesResized.create({ width }));
   },
 });
 

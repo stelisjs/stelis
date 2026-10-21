@@ -143,6 +143,7 @@ export const ViewRestored = uiEvent(
     prefs: Prefs.partial(),
     repo: z.string(),
     sidebarWidth: z.number().optional(),
+    guidesWidth: z.number().optional(),
   }),
 );
 export const ReviewSelected = uiEvent(
@@ -215,7 +216,7 @@ export const WentBack = uiEvent("WentBack", z.object({}));
 export const DefinitionsClosed = uiEvent("DefinitionsClosed", z.object({}));
 export const GuideChosen = uiEvent("GuideChosen", z.object({ guideId: z.uuid() }));
 export const GuideClosed = uiEvent("GuideClosed", z.object({}));
-export const GuideFolded = uiEvent("GuideFolded", z.object({ folded: z.boolean() }));
+export const GuidesResized = uiEvent("GuidesResized", z.object({ width: z.number() }));
 export const AskingForGuide = uiEvent("AskingForGuide", z.object({}));
 export const AskedForGuide = uiEvent("AskedForGuide", z.object({}));
 export const AskForGuideFailed = uiEvent("AskForGuideFailed", z.object({ reason: z.string() }));

@@ -13,7 +13,7 @@ import { useTheme } from "../shared/theme.ts";
 import { selectedRanges, currentReview, openQuestion } from "../store/selectors.ts";
 import { useCommands, useStore } from "../store/store.ts";
 import { DiffView } from "./DiffView.tsx";
-import { guideFocus } from "./GuidePanel.tsx";
+import { guideFocus } from "../guides/Guide.tsx";
 import type { Diff } from "./MainPane.tsx";
 import type { GutterAction } from "./monaco.ts";
 

@@ -194,7 +194,7 @@ export const CloseDefinitions = uiCommand("CloseDefinitions", z.object({}));
 export const AskForGuide = uiCommand("AskForGuide", RequestGuide.schema);
 export const ChooseGuide = uiCommand("ChooseGuide", z.object({ guideId: z.uuid() }));
 export const CloseGuide = uiCommand("CloseGuide", z.object({}));
-export const FoldGuide = uiCommand("FoldGuide", z.object({ folded: z.boolean() }));
+export const ResizeGuides = uiCommand("ResizeGuides", z.object({ width: z.number() }));
 export const ShowGuideStep = uiCommand(
   "ShowGuideStep",
   z.object({ index: z.number().int().nonnegative() }),

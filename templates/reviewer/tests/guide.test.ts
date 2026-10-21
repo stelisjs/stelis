@@ -28,7 +28,7 @@ import { NO_GUIDE, reviewProjection, UNFINISHED, type Review } from "../events/p
 import type { GuideLocation } from "../events/schema.ts";
 import type { GuideRequest } from "../bots/guide.ts";
 import { guidesDot, guidesSidebar } from "../ui/reviewer/guides/GuidesSidebar.tsx";
-import { guideFocus, guideView } from "../ui/reviewer/main/GuidePanel.tsx";
+import { guideFocus, guideView } from "../ui/reviewer/guides/Guide.tsx";
 import { apply, foldStore, uiDispatch } from "./store.ts";
 
 const patch = [

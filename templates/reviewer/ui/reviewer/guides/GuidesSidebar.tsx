@@ -1,28 +1,28 @@
 import { useRef } from "react";
+import { useShallow } from "stelisjs/react";
 import type { Guide, GuideRequest, RequestStatus, Review } from "../../../events/projection.ts";
 import { StatusDot } from "../shared/ChunkControls.tsx";
 import { TimeAgo } from "../shared/TimeAgo.tsx";
+import { Resizer } from "../sidebar/Resizer.tsx";
 import { requestDot } from "../store/chunks.ts";
 import { currentReview } from "../store/selectors.ts";
-import type { State } from "../store/state.ts";
+import { GUIDES_WIDTH, type State } from "../store/state.ts";
 import { useCommands, useStore } from "../store/store.ts";
+import { GuidePane, guideView } from "./Guide.tsx";
 
 interface GuidesData {
   reviewId?: string;
   loaded: boolean;
-  guides: { guide: Guide; active: boolean }[];
+  guides: Guide[];
   requests: GuideRequest[];
 }
 
 export function guidesSidebar(state: State): GuidesData {
   const review = currentReview(state);
   const snapshotId = review?.snapshot?.snapshotId;
-  const guides = Object.values(review?.guides ?? {})
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((guide) => ({
-      guide,
-      active: guide.guideId === state.guide.activeId,
-    }));
+  const guides = Object.values(review?.guides ?? {}).sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  );
   return {
     reviewId: review?.reviewId,
     loaded: snapshotId !== undefined,
@@ -75,11 +75,11 @@ function AskForm({ reviewId }: { reviewId: string }) {
   );
 }
 
-export function GuidesSidebar() {
+function GuideList() {
   const { reviewId, loaded, guides, requests } = useStore(guidesSidebar);
-  const { ChooseGuide, CloseGuide } = useCommands();
+  const { ChooseGuide } = useCommands();
   return (
-    <aside className="guides-sidebar" aria-label="Guides">
+    <div className="guides-list">
       <header className="guides-header">Guides</header>
       {reviewId && loaded ? (
         <AskForm reviewId={reviewId} />
@@ -102,12 +102,11 @@ export function GuidesSidebar() {
             </span>
           </li>
         ))}
-        {guides.map(({ guide, active }) => (
+        {guides.map((guide) => (
           <li key={guide.guideId}>
             <button
               className="guide-item"
-              aria-pressed={active}
-              onClick={() => (active ? CloseGuide() : ChooseGuide({ guideId: guide.guideId }))}
+              onClick={() => ChooseGuide({ guideId: guide.guideId })}
               title={guide.reason ?? guide.title}
             >
               <StatusDot status={guide.status} />
@@ -123,6 +122,25 @@ export function GuidesSidebar() {
         ))}
       </ul>
       {reviewId && !guides.length && !requests.length && <p className="empty">No guides yet.</p>}
+    </div>
+  );
+}
+
+export function GuidesSidebar() {
+  const width = useStore((state) => state.guide.width);
+  const view = useStore(useShallow(guideView));
+  const { ResizeGuides } = useCommands();
+  return (
+    <aside className="guides-sidebar" aria-label="Guides" style={{ width }}>
+      <Resizer
+        className="sidebar-resizer"
+        label="Resize guides"
+        axis="x"
+        size={width}
+        bounds={GUIDES_WIDTH}
+        onResize={(next) => ResizeGuides({ width: next })}
+      />
+      {view ? <GuidePane view={view} /> : <GuideList />}
     </aside>
   );
 }
