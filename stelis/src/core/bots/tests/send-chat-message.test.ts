@@ -31,6 +31,7 @@ const sessions: ChatSessions = {
   stopSession: () => false,
   done: () => false,
   status: () => ({ queued: 0 }),
+  activity: () => false,
   session: vi.fn(() => undefined),
   onChange: () => () => {},
 };

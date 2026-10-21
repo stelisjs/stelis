@@ -10,6 +10,7 @@ import { optionalEnum, parseBody, single, waitTimeout } from "../parse.js";
 const chatMessageBody = z.object({ content: z.string() });
 const sayBody = z.strictObject({ runId: z.string().min(1), content: z.string() });
 const doneBody = z.strictObject({ runId: z.string().min(1) });
+const activityBody = z.strictObject({ runId: z.string().min(1), text: z.string().optional() });
 const toolBody = z.object({
   runId: z.string().min(1),
   tool: z.string().min(1),
@@ -128,6 +129,11 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
     const { runId, content } = parseBody(sayBody, req.body ?? {}, "{ runId, content }");
     await chatService().say(req.params.id, runId, content);
     res.status(202).json({});
+  });
+
+  router.post("/api/chats/:id/activity", (req, res) => {
+    const { runId, text } = parseBody(activityBody, req.body ?? {}, "{ runId, text? }");
+    res.json(chatService().activity(req.params.id, runId, text || undefined));
   });
 
   router.post("/api/chats/:id/done", async (req, res) => {

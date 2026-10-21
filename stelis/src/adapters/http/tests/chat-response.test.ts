@@ -29,6 +29,37 @@ test("say answers 202 once the reply command is saved", async () => {
   }
 });
 
+test("activity passes the session's status along, and an empty text takes it down", async () => {
+  const activity = vi.fn<ChatService["activity"]>(() => ({ shown: true }));
+  const server = createStelisServer({
+    log: {} as EventLog,
+    events: new Map(),
+    runService: {} as RunService,
+    chats: { activity } as unknown as ChatService,
+  });
+  const port = await server.listen(0);
+  const post = (body: unknown) =>
+    fetch(`http://127.0.0.1:${port}/api/chats/chat/activity`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  try {
+    const response = await post({ runId: "run", text: "Bash: npm test" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ shown: true });
+    expect(activity).toHaveBeenLastCalledWith("chat", "run", "Bash: npm test");
+    await post({ runId: "run" });
+    expect(activity).toHaveBeenLastCalledWith("chat", "run", undefined);
+    await post({ runId: "run", text: "" });
+    expect(activity).toHaveBeenLastCalledWith("chat", "run", undefined);
+    expect((await post({ text: "Bash: ls" })).status).toBe(400);
+    expect(activity).toHaveBeenCalledTimes(3);
+  } finally {
+    await server.close();
+  }
+});
+
 test("the done endpoint defers termination until after acknowledging completion", async () => {
   let doneReturned = false;
   let returnedBeforeTermination = false;

@@ -410,21 +410,34 @@
 }
 .stelis-chat-typing {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 10px;
   padding: 12px 14px;
 }
-.stelis-chat-typing span {
+.stelis-chat-typing-dots {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.stelis-chat-typing-dots span {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: #9ca3af;
   animation: stelis-chat-bounce 1.2s infinite;
 }
-.stelis-chat-typing span:nth-child(2) {
+.stelis-chat-typing-dots span:nth-child(2) {
   animation-delay: 0.15s;
 }
-.stelis-chat-typing span:nth-child(3) {
+.stelis-chat-typing-dots span:nth-child(3) {
   animation-delay: 0.3s;
+}
+.stelis-chat-typing small {
+  overflow: hidden;
+  color: var(--stelis-chat-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .stelis-chat-error {

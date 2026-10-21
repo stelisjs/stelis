@@ -67,6 +67,7 @@ class FakeSessions implements ChatSessions {
   finished: string[] = [];
   readonly listeners = new Set<() => void>();
   waiter: ((message: ChatMessage | undefined) => void) | undefined;
+  shown: string | undefined;
 
   received(message: ChatMessage): void {
     this.handed.push(message);
@@ -101,16 +102,24 @@ class FakeSessions implements ChatSessions {
   #end(): boolean {
     const had = this.running !== undefined;
     this.running = undefined;
+    this.shown = undefined;
     for (const listener of this.listeners) listener();
     return had;
   }
   status(chatId: string) {
+    const mine = this.running?.chatId === chatId;
     return {
-      running: this.running?.chatId === chatId ? this.running.runId : undefined,
+      running: mine ? this.running!.runId : undefined,
       queued: this.queue.length,
       queuedMessageIds: this.queue.map((message) => message.messageId),
-      waitingForMessage: this.running?.chatId === chatId && this.waiter !== undefined,
+      waitingForMessage: mine && this.waiter !== undefined,
+      activity: mine ? this.shown : undefined,
     };
+  }
+  activity(chatId: string, runId: string, text: string | undefined): boolean {
+    if (this.running?.chatId !== chatId || this.running.runId !== runId) return false;
+    this.shown = text;
+    return true;
   }
   session(runId: string) {
     return this.running?.runId === runId ? this.running : undefined;
@@ -542,6 +551,18 @@ describe("ChatService", () => {
     expect(await next).toMatchObject({ message: { messageId, from: "user" } });
     expect(service.get(chatId)).toMatchObject({ status: "running", waitingForMessage: false });
     await expect(service.wait(chatId, { runId: "other" })).rejects.toThrow(NotAChatSession);
+  });
+
+  test("activity is part of the summary for the running session only", async () => {
+    const { chatId } = await service.open("helper");
+    expect(service.activity(chatId, "s1", "Bash: npm test")).toEqual({ shown: false });
+    expect(service.get(chatId)).not.toHaveProperty("activity");
+    sessions.run({ runId: "s1", chatId, bot: "helper", lastMessageId: "m0" });
+    expect(service.activity(chatId, "s1", "Bash: npm test")).toEqual({ shown: true });
+    expect(service.get(chatId)).toMatchObject({ running: "s1", activity: "Bash: npm test" });
+    expect(service.activity(chatId, "s1", undefined)).toEqual({ shown: true });
+    expect(service.get(chatId)).not.toHaveProperty("activity");
+    expect(() => service.activity("nope", "s1", "Read: a.md")).toThrow(UnknownChat);
   });
 
   test("stop kills the running session and says whether there was one", async () => {

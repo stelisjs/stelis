@@ -57,7 +57,9 @@ export interface ChatSessions {
     queued: number;
     queuedMessageIds?: string[];
     waitingForMessage?: boolean;
+    activity?: string;
   };
+  activity(chatId: string, runId: string, text: string | undefined): boolean;
   session(runId: string): RunningSession | undefined;
   onChange(listener: () => void): () => void;
 }
@@ -93,6 +95,8 @@ export interface ChatSummary {
   running?: string;
   /** The running bot is listening for the next user message. */
   waitingForMessage: boolean;
+  /** What the running bot reports it is doing, such as the tool it is calling. */
+  activity?: string;
   queued: number;
   queuedMessageIds: string[];
   messages: number;
@@ -342,6 +346,12 @@ export class ChatService {
     return { chatId, messageId };
   }
 
+  /** Shows `text` as the chat's status while `runId` runs; undefined clears it. */
+  activity(chatId: string, runId: string, text: string | undefined): { shown: boolean } {
+    const chat = this.#chat(chatId);
+    return { shown: this.#sessions.activity(chat.chatId, runId, text) };
+  }
+
   async done(
     chatId: string,
     runId: string,
@@ -514,6 +524,7 @@ export class ChatService {
       queued,
       queuedMessageIds = [],
       waitingForMessage = false,
+      activity,
     } = this.#sessions.status(chat.chatId);
     return {
       chatId: chat.chatId,
@@ -522,6 +533,7 @@ export class ChatService {
       status: running === undefined ? "idle" : "running",
       ...(running === undefined ? {} : { running }),
       waitingForMessage,
+      ...(activity === undefined ? {} : { activity }),
       queued,
       queuedMessageIds,
       messages: chat.messages.length,

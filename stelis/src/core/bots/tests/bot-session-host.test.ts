@@ -447,3 +447,32 @@ describe("reopening a finished session's terminal", () => {
     ]);
   });
 });
+
+describe("bot session activity", () => {
+  test("shows what the running session reports until it is cleared or the session ends", async () => {
+    const bot = defineBot({ id: "helper", name: "helper", newSession: "true" });
+    const { host, receive } = await start(bot);
+    processes.script = () => undefined;
+    receive(message("first"));
+    await vi.waitFor(() => expect(processes.processes).toHaveLength(1));
+    const runId = host.status("chat").running!;
+    const changed = vi.fn();
+    host.onChange(changed);
+
+    expect(host.activity("chat", "other", "Bash: ls")).toBe(false);
+    expect(host.status("chat")).not.toHaveProperty("activity");
+    expect(changed).not.toHaveBeenCalled();
+
+    expect(host.activity("chat", runId, "Bash: ls")).toBe(true);
+    expect(host.status("chat").activity).toBe("Bash: ls");
+    expect(changed).toHaveBeenCalledOnce();
+    expect(host.activity("chat", runId, undefined)).toBe(true);
+    expect(host.status("chat")).not.toHaveProperty("activity");
+
+    host.activity("chat", runId, "Read: notes.md");
+    processes.processes.at(-1)!.exit(0);
+    await idle(host);
+    expect(host.status("chat")).not.toHaveProperty("activity");
+    expect(host.activity("chat", runId, "late")).toBe(false);
+  });
+});

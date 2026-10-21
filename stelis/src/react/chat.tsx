@@ -982,7 +982,7 @@ function BotChat({
   const messages = useRef<HTMLDivElement>(null);
   const [chatId, setOpened] = useOpenedChat(projectedChatId);
 
-  const { thinking, awaitingReply, waitingRunIds, queued, runningRunId } = useChatStatus(
+  const { thinking, activity, awaitingReply, waitingRunIds, queued, runningRunId } = useChatStatus(
     chatId,
     running,
   );
@@ -1093,7 +1093,7 @@ function BotChat({
     }
   };
 
-  const activity = chatActivity(labels, catchingUp, awaitingReply, thinking);
+  const status = chatStatusText(labels, catchingUp, awaitingReply, thinking, activity);
 
   const row =
     sidebar &&
@@ -1108,7 +1108,7 @@ function BotChat({
         <span className="stelis-chat-bot-summary">
           <strong>{title}</strong>
           <span className={thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"}>
-            {activity ?? (entryText(entries.at(-1)) || emptyMessage)}
+            {status ?? (entryText(entries.at(-1)) || emptyMessage)}
           </span>
         </span>
         <UnreadBadge
@@ -1135,7 +1135,7 @@ function BotChat({
                   className={`stelis-chat-dot${thinking ? " thinking" : ""}`}
                   aria-hidden="true"
                 />
-                {activity ?? labels.idle}
+                {status ?? labels.idle}
               </small>
             </div>
             {onEdit && (
@@ -1209,6 +1209,7 @@ function BotChat({
               {thinking ? (
                 <ChatTyping
                   labels={labels}
+                  activity={activity}
                   runId={workingRunId}
                   command={workingCommand}
                   live={workingRunId !== undefined && live(workingRunId)}
@@ -1314,15 +1315,17 @@ function BotChat({
   );
 }
 
-function chatActivity(
+function chatStatusText(
   labels: ChatLabels,
   catchingUp: boolean,
   awaitingReply: boolean,
   thinking: boolean,
+  activity: string | undefined,
 ): string | undefined {
   if (catchingUp) return labels.loading;
   if (awaitingReply) return labels.awaitingReply;
-  return thinking ? labels.thinking : undefined;
+  if (!thinking) return undefined;
+  return activity ?? labels.thinking;
 }
 
 function sessionCommand(session?: { command?: string }): string | undefined {
@@ -1339,12 +1342,14 @@ function ChatAvatar({ avatar, title }: { avatar?: string; title: string }) {
 
 function ChatTyping({
   labels,
+  activity,
   runId,
   command,
   live,
   onWatch,
 }: {
   labels: ChatLabels;
+  activity?: string;
   runId?: string;
   command?: string;
   live: boolean;
@@ -1352,10 +1357,16 @@ function ChatTyping({
 }) {
   return (
     <div className="stelis-chat-bot-message">
-      <div className="stelis-chat-bubble bot stelis-chat-typing" aria-label={labels.thinking}>
-        <span />
-        <span />
-        <span />
+      <div
+        className="stelis-chat-bubble bot stelis-chat-typing"
+        aria-label={activity ?? labels.thinking}
+      >
+        <span className="stelis-chat-typing-dots" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+        {activity ? <small>{activity}</small> : null}
       </div>
       {runId !== undefined ? (
         <Button

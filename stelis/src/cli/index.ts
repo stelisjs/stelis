@@ -9,6 +9,7 @@ import { logs, type LogsOptions } from "./logs.js";
 import { run, type RunOptions } from "./run.js";
 import { runs, type RunsOptions } from "./runs.js";
 import { say, type SayOptions } from "./say.js";
+import { activity, type ActivityOptions } from "./activity.js";
 import { start } from "./start.js";
 import { exitWithError, stelisVersion } from "./shared.js";
 
@@ -72,7 +73,7 @@ dataCommand("events")
   .option("--last <n>", "only the last <n> matches (default 20, unless --from is given)")
   .option("--json", "print whole envelopes as JSON, for jq")
   .action(async (options: EventsOptions, command: Command) => {
-    if (helpRequested(command.args)) return void command.outputHelp();
+    if (helpRequested(command.args)) return command.outputHelp();
     await events(command.args, options);
   });
 
@@ -128,6 +129,20 @@ program
   .option("--wait", "block until the user's next message arrives, and print it")
   .option("--server <url>", SERVER_FLAG)
   .action(async (text: string | undefined, options: SayOptions) => await say(text, options));
+
+program
+  .command("activity")
+  .description("from a bot session: show what it is doing as the chat's status, until cleared")
+  .usage('[--chat <id>] [--clear | --from-hook] "text"')
+  .argument("[text]", "the status, such as the tool being called")
+  .option("--clear", "take the status down")
+  .option("--from-hook", "read a Claude Code PreToolUse or PostToolUse hook from stdin instead")
+  .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
+  .option("--run <id>", "the session (default: STELIS_RUN_ID)")
+  .option("--server <url>", SERVER_FLAG)
+  .action(
+    async (text: string | undefined, options: ActivityOptions) => await activity(text, options),
+  );
 
 program
   .command("end-session")

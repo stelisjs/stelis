@@ -90,6 +90,29 @@ test("opens the modal, remembers read replies, and opens a session terminal", as
   expect(reloaded.querySelector(".stelis-chat-badge")).toBeNull();
 });
 
+test("shows what the bot is doing as the status and beside the typing dots", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      json({ waitingForMessage: false, running: "s1", activity: "Bash: npm test" }),
+    ),
+  );
+  const container = await render({
+    chatId: "one",
+    open: true,
+    thinking: true,
+    entries: [{ id: "u", from: "user", text: "Run the tests" }],
+  });
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  await vi.waitFor(() =>
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("Bash: npm test"),
+  );
+  expect(container.querySelector(".stelis-chat-preview")?.textContent).toBe("Bash: npm test");
+  const typing = container.querySelector(".stelis-chat-typing");
+  expect(typing?.getAttribute("aria-label")).toBe("Bash: npm test");
+  expect(typing?.querySelector("small")?.textContent).toBe("Bash: npm test");
+});
+
 test("marks queued messages while the bot works, and interrupt stops the running session", async () => {
   const fetch = vi.fn(async (url: string) =>
     url.endsWith("/stop")

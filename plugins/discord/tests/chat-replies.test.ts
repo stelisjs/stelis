@@ -44,6 +44,7 @@ test.each([undefined, "Here is the answer"])(
         return true;
       },
       status: () => ({ running, queued: 0 }),
+      activity: () => false,
       session: () => ({ runId: "session", chatId, bot: "helper", lastMessageId: "" }),
       onChange: () => () => {},
     };

@@ -99,6 +99,7 @@ interface Session {
   lastMessageId: string;
   reopenTerminal?: string;
   reopened?: true;
+  activity?: string;
   waiter?: (message: ChatMessage | undefined) => void;
   end?: "done" | "stopped";
   killTimer?: ReturnType<typeof setTimeout>;
@@ -287,6 +288,7 @@ export class BotSessionHost {
     queued: number;
     queuedMessageIds: string[];
     waitingForMessage: boolean;
+    activity?: string;
   } {
     const chat = this.#chats.get(chatId);
     return {
@@ -294,7 +296,21 @@ export class BotSessionHost {
       queued: chat?.queue.length ?? 0,
       queuedMessageIds: chat?.queue.map((message) => message.messageId) ?? [],
       waitingForMessage: chat?.running?.waiter !== undefined,
+      ...(chat?.running?.activity === undefined ? {} : { activity: chat.running.activity }),
     };
+  }
+
+  /**
+   * What the running session `runId` is doing right now, shown until it is
+   * cleared with undefined or the session ends. False when `runId` is not the
+   * chat's running session.
+   */
+  activity(chatId: string, runId: string, text: string | undefined): boolean {
+    const session = this.#chats.get(chatId)?.running;
+    if (session === undefined || session.runId !== runId) return false;
+    session.activity = text;
+    this.#notify();
+    return true;
   }
 
   session(runId: string): RunningSession | undefined {

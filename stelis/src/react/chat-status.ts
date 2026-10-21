@@ -6,6 +6,7 @@ interface Snapshot {
   value: boolean;
   runId?: string;
   queued: string[];
+  activity?: string;
 }
 
 export function useChatStatus(chatId: string | undefined, running: boolean) {
@@ -30,6 +31,7 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
           waitingForMessage?: boolean;
           running?: string;
           queuedMessageIds?: string[];
+          activity?: string;
         };
         if (!controller.signal.aborted) {
           setWaiting({
@@ -37,6 +39,7 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
             value: snapshot.waitingForMessage === true,
             runId: snapshot.running,
             queued: snapshot.queuedMessageIds ?? [],
+            activity: snapshot.activity,
           });
         }
       } catch {
@@ -56,13 +59,13 @@ export function useChatStatus(chatId: string | undefined, running: boolean) {
   const queued: ReadonlySet<string> = new Set(
     running && waiting !== undefined && waiting.chatId === chatId ? waiting.queued : [],
   );
-  const runningRunId =
-    running && waiting !== undefined && waiting.chatId === chatId ? waiting.runId : undefined;
+  const current = running && waiting !== undefined && waiting.chatId === chatId;
   return {
     thinking: running && !awaitingReply,
+    activity: current ? waiting.activity : undefined,
     awaitingReply,
     waitingRunIds,
     queued,
-    runningRunId,
+    runningRunId: current ? waiting.runId : undefined,
   };
 }
