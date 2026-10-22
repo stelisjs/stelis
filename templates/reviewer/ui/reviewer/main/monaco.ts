@@ -2,6 +2,7 @@ import "monaco-editor/features/codicon/register";
 import "monaco-editor/features/clipboard/register";
 import "monaco-editor/features/diffEditor/register";
 import "monaco-editor/features/find/register";
+import "monaco-editor/features/hover/register";
 import "monaco-editor/basic-languages/monaco.contribution";
 import { editor, languages, Range } from "monaco-editor/editor";
 import { IDiffProviderFactoryService } from "monaco-editor/editor/browser/widget/diffEditor/diffProviderFactoryService.js";
@@ -13,6 +14,8 @@ import {
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices.js";
 import { MenuId, MenuRegistry } from "monaco-editor/platform/actions/common/actions.js";
 import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands.js";
+import { variablePattern, type Breakpoint } from "../../../events/schema.ts";
+import type { BreakpointMark } from "../guides/Guide.tsx";
 import type { ChangeBlock, LineSpan } from "../shared/patch-model.ts";
 import type { ResolvedTheme } from "../shared/theme.ts";
 
@@ -413,6 +416,49 @@ export function attachDefinitionClicks(
     for (const subscription of subscriptions) subscription.dispose();
     link.clear();
   };
+}
+
+const fenced = (language: string | undefined, text: string) =>
+  ["```" + (language ?? ""), text, "```"].join("\n");
+
+export function breakpointDecorations(
+  model: editor.ITextModel,
+  { line, variables }: Breakpoint,
+  marks: readonly BreakpointMark[],
+  language: string | undefined,
+): editor.IModelDeltaDecoration[] {
+  const paused: editor.IModelDeltaDecoration = {
+    range: new Range(line, 1, line, 1),
+    options: { isWholeLine: true, className: "breakpoint-line" },
+  };
+  const glyphs = marks.map((mark): editor.IModelDeltaDecoration => ({
+    range: new Range(mark.line, 1, mark.line, 1),
+    options: {
+      glyphMarginClassName: mark.line === line ? "breakpoint-glyph current" : "breakpoint-glyph",
+      glyphMarginHoverMessage: {
+        value:
+          mark.line === line
+            ? `Paused at breakpoint ${mark.index + 1}: ${mark.title}`
+            : `Breakpoint ${mark.index + 1}: ${mark.title}. Click to jump there.`,
+      },
+    },
+  }));
+  if (!variables.length) return [paused, ...glyphs];
+  const pattern = variablePattern(
+    variables.map((variable) => variable.name),
+    "g",
+  );
+  const valueOf = new Map(variables.map(({ name, value }) => [name, value]));
+  const values = model.getLinesContent().flatMap((content, index) =>
+    [...content.matchAll(pattern)].map((match): editor.IModelDeltaDecoration => ({
+      range: new Range(index + 1, match.index + 1, index + 1, match.index + 1 + match[0].length),
+      options: {
+        inlineClassName: "debug-variable",
+        hoverMessage: { value: fenced(language, `${match[0]} = ${valueOf.get(match[0])}`) },
+      },
+    })),
+  );
+  return [paused, ...glyphs, ...values];
 }
 
 export { editor };

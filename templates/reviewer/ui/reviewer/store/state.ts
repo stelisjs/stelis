@@ -48,6 +48,9 @@ import {
   SidebarResized,
   SortFailed,
   SortRequested,
+  SourceFailed,
+  SourceRead,
+  SourceRequested,
   TabChosen,
   ViewRestored,
   WentBack,
@@ -119,6 +122,9 @@ export const StoreEvent = eventUnion(
   AskingForGuide,
   AskedForGuide,
   AskForGuideFailed,
+  SourceRequested,
+  SourceRead,
+  SourceFailed,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
@@ -135,6 +141,12 @@ export interface Patches {
   files: PatchFile[];
   error?: string;
 }
+export interface Source {
+  status: "reading" | "read" | "failed";
+  text?: string;
+  error?: string;
+}
+export const sourceKey = (snapshotId: string, path: string) => `${snapshotId}:${path}`;
 export interface Chats {
   entries: Record<string, ChatEntry[]>;
   latest: Record<string, string>;
@@ -175,6 +187,7 @@ export interface State {
   reviews: Reviews;
   chats: Chats;
   patches: Patches;
+  sources: Record<string, Source>;
   app: { reviewId?: string; notice?: string };
   topbar: {
     loads: Record<string, Load>;
@@ -190,6 +203,7 @@ export interface State {
   };
   main: {
     openChunkId?: string;
+    breakpoint?: { guideId: string; index: number };
     selection: { snapshotId?: string; ranges: Range[] };
     question?: Question;
     sorting: boolean;
@@ -203,6 +217,7 @@ export const initial: State = {
   reviews: initialReviews,
   chats: { entries: {}, latest: {}, running: {} },
   patches: { status: "reading", files: [] },
+  sources: {},
   app: {},
   topbar: {
     loads: {},
@@ -388,9 +403,9 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return withMain(state, { definitions: [] });
 
     case "GuideChosen":
-      return withGuide(state, { activeId: event.payload.guideId });
+      return guideChosen(state, event.payload.guideId);
     case "GuideClosed":
-      return withGuide(state, { activeId: undefined });
+      return withMain(withGuide(state, { activeId: undefined }), { breakpoint: undefined });
     case "GuidesResized":
       return withGuide(state, { width: event.payload.width });
     case "GuideStepShown":
@@ -401,6 +416,13 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return withGuide(state, { asking: false, asked: state.guide.asked + 1 });
     case "AskForGuideFailed":
       return withGuide(state, { asking: false, askError: event.payload.reason });
+
+    case "SourceRequested":
+      return withSource(state, event.payload, { status: "reading" });
+    case "SourceRead":
+      return withSource(state, event.payload, { status: "read", text: event.payload.text });
+    case "SourceFailed":
+      return withSource(state, event.payload, { status: "failed", error: event.payload.reason });
 
     case "stelis.ChatOpened":
     case "stelis.ChatMessageSent":
@@ -420,7 +442,15 @@ function closed(main: State["main"]): State["main"] {
 }
 
 function away(main: State["main"]): State["main"] {
-  return { ...closed(main), openChunkId: undefined, definitions: [] };
+  return { ...closed(main), openChunkId: undefined, breakpoint: undefined, definitions: [] };
+}
+
+function withSource(
+  state: State,
+  { snapshotId, path }: { snapshotId: string; path: string },
+  source: Source,
+): State {
+  return { ...state, sources: { ...state.sources, [sourceKey(snapshotId, path)]: source } };
 }
 
 function withMain(state: State, main: Partial<State["main"]>): State {
@@ -443,6 +473,22 @@ function withGuide(state: State, guide: Partial<GuideState>): State {
   return { ...state, guide: { ...state.guide, ...guide } };
 }
 
+function guideChosen(state: State, guideId: string): State {
+  const chosen = withGuide(state, { activeId: guideId });
+  const guide = currentReview(state)?.guides[guideId];
+  if (guide?.kind !== "debug") return chosen;
+  const last = Math.max(0, guide.steps.length - 1);
+  return atBreakpoint(chosen, guideId, Math.min(state.guide.steps[guideId] ?? 0, last));
+}
+
+function atBreakpoint(state: State, guideId: string, index: number): State {
+  return {
+    ...state,
+    sidebar: { ...state.sidebar, selected: undefined, pullRequest: false },
+    main: { ...away(state.main), breakpoint: { guideId, index } },
+  };
+}
+
 function guideStep(state: State, index: number): State {
   const review = currentReview(state);
   const { activeId } = state.guide;
@@ -452,9 +498,10 @@ function guideStep(state: State, index: number): State {
     steps: { ...state.guide.steps, [guide.guideId]: index },
     shown: state.guide.shown + 1,
   });
-  const location = guide.steps[index]?.location;
-  if (!location) return shown;
-  const { part, file: path } = location;
+  const step = guide.steps[index];
+  if (step?.breakpoint) return atBreakpoint(shown, guide.guideId, index);
+  if (!step?.location) return shown;
+  const { part, file: path } = step.location;
   return {
     ...shown,
     sidebar: {

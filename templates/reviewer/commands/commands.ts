@@ -1,9 +1,11 @@
 import { command, uiCommand } from "stelisjs/events";
 import { z } from "zod";
 import {
+  Breakpoint,
   Category,
   DefinitionLookup,
   DefinitionTarget,
+  GuideKind,
   GuideLocation,
   Mode,
   Part,
@@ -86,7 +88,12 @@ export const ProposeRefactor = command(
 );
 export const RequestGuide = command(
   "RequestGuide",
-  z.object({ reviewId: z.uuid(), instructions: z.string().optional() }),
+  z.object({ reviewId: z.uuid(), kind: GuideKind, instructions: z.string().optional() }),
+);
+export const ReadReviewFile = command(
+  "ReadReviewFile",
+  z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), path: z.string().min(1) }),
+  { result: z.object({ text: z.string() }) },
 );
 export const ListReviews = command("ListReviews", z.object({}), {
   result: z.object({
@@ -99,7 +106,7 @@ export const ListReviews = command("ListReviews", z.object({}), {
         openedAt: z.string(),
         pullRequest: z.string().optional(),
         loaded: z.boolean(),
-        guides: z.array(z.object({ title: z.string(), status: z.string() })),
+        guides: z.array(z.object({ kind: GuideKind, title: z.string(), status: z.string() })),
       }),
     ),
   }),
@@ -141,6 +148,39 @@ export const AddGuideStep = command(
     location: GuideLocation.optional().describe(
       "The lines of the diff this step is about. Leave out for a step about the change as a whole.",
     ),
+  }),
+);
+export const CreateDebugGuide = command(
+  "CreateDebugGuide",
+  z.object({
+    reviewId: ReviewId,
+    title: z
+      .string()
+      .min(1)
+      .describe(
+        "The use case the run follows, in a few words, such as: signing in with an expired token.",
+      ),
+    scenario: z
+      .string()
+      .min(1)
+      .describe(
+        "A few short lines of markdown: the inputs and state the run starts from, such as the request, the user and the records involved.",
+      ),
+  }),
+  { result: z.object({ guideId: z.uuid() }) },
+);
+export const AddBreakpoint = command(
+  "AddBreakpoint",
+  z.object({
+    guideId: GuideId.describe("The guideId CreateDebugGuide returned."),
+    title: z.string().min(1).describe("A few words naming this moment of the run."),
+    body: z
+      .string()
+      .min(1)
+      .describe(
+        "One or two short sentences: what happens at this line and where the run goes next. Do not restate the variables.",
+      ),
+    breakpoint: Breakpoint,
   }),
 );
 export const FinishGuide = command("FinishGuide", z.object({ guideId: GuideId }));
@@ -199,3 +239,4 @@ export const ShowGuideStep = uiCommand(
   "ShowGuideStep",
   z.object({ index: z.number().int().nonnegative() }),
 );
+export const ReadSource = uiCommand("ReadSource", ReadReviewFile.schema);

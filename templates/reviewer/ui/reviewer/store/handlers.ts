@@ -29,7 +29,9 @@ import {
   OpenQuestion,
   OpenReview,
   ReadPatches,
+  ReadReviewFile,
   ReadReviewPatch,
+  ReadSource,
   ReloadDiff,
   RequestGuide,
   ResizeGuides,
@@ -84,6 +86,9 @@ import {
   SidebarResized,
   SortFailed,
   SortRequested,
+  SourceFailed,
+  SourceRead,
+  SourceRequested,
   TabChosen,
   ViewRestored,
   WentBack,
@@ -351,6 +356,25 @@ export const readPatches = defineUiHandler({
     } catch (error) {
       await emit(PatchesFailed.create({ snapshotId, reason: reason(error) }));
     }
+  },
+});
+
+export const readSource = defineUiHandler({
+  trigger: ReadSource,
+  handler: async ({ payload }, { emit, send }) => {
+    const { snapshotId, path } = payload;
+    await emit(SourceRequested.create({ snapshotId, path }));
+    const outcome = await ask(send, ReadReviewFile.create(payload));
+    const text = outcome.result?.["text"];
+    await emit(
+      outcome.status === "done" && typeof text === "string"
+        ? SourceRead.create({ snapshotId, path, text })
+        : SourceFailed.create({
+            snapshotId,
+            path,
+            reason: outcome.reason ?? `Could not read ${path}.`,
+          }),
+    );
   },
 });
 

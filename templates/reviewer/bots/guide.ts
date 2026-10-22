@@ -1,6 +1,4 @@
-import { existsSync } from "node:fs";
-import { defineBot, type BotSessionContext } from "stelisjs";
-import { z } from "zod";
+import { defineBot } from "stelisjs";
 import {
   AddGuideStep,
   CreateGuide,
@@ -8,74 +6,16 @@ import {
   ListReviews,
   ReadGuideDiff,
 } from "../commands/commands.ts";
-import { FileSummary, GUIDE_BOT, Part } from "../events/schema.ts";
-import { reviewsDir } from "../handlers/reviews.ts";
+import { GUIDE_BOT } from "../events/schema.ts";
 import { claudeSession, claudeSettings } from "./claude.ts";
-
-const GuideRequest = z.object({
-  reviewId: z.string(),
-  repo: z.string(),
-  pullRequest: z.object({ title: z.string(), body: z.string() }).optional(),
-  files: z.array(FileSummary.extend({ part: Part })),
-  instructions: z.string().optional(),
-});
-export type GuideRequest = z.infer<typeof GuideRequest>;
+import { guideState, requestBlocks, requestsParagraph, type GuideBotState } from "./requests.ts";
 
 const TOOLS = [ListReviews, CreateGuide, ReadGuideDiff, AddGuideStep, FinishGuide];
 
-function parseRequest(content: string): GuideRequest | undefined {
-  try {
-    return GuideRequest.safeParse(JSON.parse(content)).data;
-  } catch {
-    return undefined;
-  }
-}
-
-function fileLine({
-  part,
-  path,
-  previousPath,
-  status,
-  additions,
-  deletions,
-}: GuideRequest["files"][number]) {
-  const renamed = previousPath ? ` from ${previousPath}` : "";
-  return `- \`${path}\` (part ${part}, ${status}${renamed}, +${additions} −${deletions})`;
-}
-
-function requestBlock(request: GuideRequest): string {
-  const { pullRequest, instructions } = request;
-  return [
-    `## Request for review ${request.reviewId}`,
-    `reviewId: ${request.reviewId}`,
-    `repo: ${request.repo}`,
-    ...(instructions ? [`The reviewer's instructions:\n\n${instructions}`] : []),
-    ...(pullRequest
-      ? [`Pull request: ${pullRequest.title}`, pullRequest.body.trim() || "(no description)"]
-      : []),
-    "Files:",
-    request.files.map(fileLine).join("\n"),
-  ].join("\n\n");
-}
-
-function guideState(session: BotSessionContext) {
-  const requests: GuideRequest[] = [];
-  const asked: string[] = [];
-  for (const { content } of session.getPendingMessages()) {
-    const request = parseRequest(content);
-    if (request) requests.push(request);
-    else asked.push(content);
-  }
-  const repos = [...new Set(requests.map((request) => request.repo))];
-  return { requests, asked, repos: existsSync(reviewsDir) ? [reviewsDir, ...repos] : repos };
-}
-
-type State = ReturnType<typeof guideState>;
-
-function prompt(state: State): string {
+function prompt(state: GuideBotState): string {
   return [
     "You write guided tours of code changes for a reviewer who has not seen them. The reviewer reads the diff beside a guide, one step at a time, and each step takes them to the lines it talks about. Order the steps so the change is easiest to understand, not in file order.",
-    "Requests come two ways. A Request block below names the review, its repo and files, and may carry the reviewer's instructions. A message from the reviewer in their own words names no review: call `ListReviews` and pick the review they mean (when they do not say, the most recently opened one that is loaded), and tell them with `stelis_say` which one you picked, or ask with `stelis_say` when no loaded review fits. A message that asks for something other than guides gets a short answer with `stelis_say`.",
+    requestsParagraph("guides"),
     "For each review asked about:",
     "1. Call `ReadGuideDiff` with the reviewId. It returns the diff with the old and new line number of every line, and the pull request if there is one.",
     "2. Read the surrounding code under the repo with `Read`, `Grep` and `Glob` wherever the diff alone does not show why a change is there.",
@@ -84,12 +24,11 @@ function prompt(state: State): string {
     "5. Call `AddGuideStep` once per step, in order. The title names the step in a few words. The body is markdown: what these lines do, how they connect to the steps before, and anything the reviewer should check. Give a location for every step except the opening one: the part and file as listed, `additions` with new line numbers for added or kept code, `deletions` with old line numbers only for code the change removed. Keep a location to the lines the step is about, usually one change block.",
     "6. Call `FinishGuide` with the guideId, then go on to the next guide.",
     "Never change a file yourself: guides live in the steps you add, not in chat.",
-    ...state.requests.map(requestBlock),
-    ...state.asked.map((text) => `## Message from the reviewer\n\n${text}`),
+    ...requestBlocks(state),
   ].join("\n\n");
 }
 
-export const guide = defineBot<State, typeof claudeSettings>({
+export const guide = defineBot<GuideBotState, typeof claudeSettings>({
   id: GUIDE_BOT,
   name: "Guide",
   state: guideState,

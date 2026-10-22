@@ -472,6 +472,47 @@ button.link {
 .monaco-editor .definition-name {
   font-weight: bold;
 }
+.monaco-editor .breakpoint-line {
+  background: color-mix(in srgb, var(--wait) 22%, transparent);
+}
+.monaco-editor .margin-view-overlays .breakpoint-line {
+  box-shadow: inset 3px 0 var(--wait);
+}
+.monaco-editor .breakpoint-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.monaco-editor .breakpoint-glyph::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--bad);
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.monaco-editor .breakpoint-glyph.current::before {
+  background: var(--bad);
+  cursor: default;
+}
+.monaco-editor .debug-variable {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-bottom: 1px dashed var(--accent);
+  border-radius: 2px;
+  cursor: help;
+}
+.breakpoint-pane {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.breakpoint-icon {
+  flex: none;
+  color: var(--bad);
+}
 .definition-pane {
   position: absolute;
   inset: 0;
@@ -750,6 +791,25 @@ button.link {
   gap: 0.3rem;
   margin-bottom: 0.5rem;
   padding: 0;
+}
+.guide-kind {
+  flex: none;
+  color: var(--muted);
+}
+.guide-scenario {
+  margin-bottom: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.guide-scenario summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.guide-end {
+  margin-top: 0.6rem;
+  font-style: italic;
 }
 .guide-steps {
   margin-top: 0.5rem;

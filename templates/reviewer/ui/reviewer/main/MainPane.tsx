@@ -1,9 +1,12 @@
+import { useShallow } from "stelisjs/react";
 import type { PatchFile } from "../shared/patch-model.ts";
 import { reviewDiff } from "../sidebar/review/ReviewTab.tsx";
 import type { ChunkView } from "../store/chunks.ts";
 import { chunkViews, currentReview, patchFiles } from "../store/selectors.ts";
 import type { State } from "../store/state.ts";
 import { useStore } from "../store/store.ts";
+import { breakpointView } from "../guides/Guide.tsx";
+import { BreakpointPane } from "./BreakpointPane.tsx";
 import { ChunkPane } from "./ChunkPane.tsx";
 import { DefinitionPane, openDefinition } from "./DefinitionPane.tsx";
 import { DiffPane } from "./DiffPane.tsx";
@@ -28,6 +31,7 @@ function Body() {
   const review = useStore(currentReview);
   const { ready, error } = useStore(patchFiles);
   const open = useStore(openChunk);
+  const breakpoint = useStore(useShallow(breakpointView));
   const diff = useStore(currentDiff);
   const { tab, pullRequest: pullRequestOpen } = useStore((state) => state.sidebar);
   if (!review) return <p className="empty">Open a review: pick a repository with the + button.</p>;
@@ -44,6 +48,10 @@ function Body() {
       </p>
     );
   if (!ready) return <p className="empty">Reading the patch…</p>;
+  if (breakpoint)
+    return (
+      <BreakpointPane key={`${breakpoint.guide.guideId}:${breakpoint.index}`} view={breakpoint} />
+    );
   if (open) return <ChunkPane view={open} />;
   if (pullRequestOpen && review.pullRequest)
     return <PullRequestPane pullRequest={review.pullRequest} />;

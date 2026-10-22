@@ -1,6 +1,7 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useShallow } from "stelisjs/react";
 import type { Guide, GuideRequest, RequestStatus, Review } from "../../../events/projection.ts";
+import type { GuideKind } from "../../../events/schema.ts";
 import { StatusDot } from "../shared/ChunkControls.tsx";
 import { TimeAgo } from "../shared/TimeAgo.tsx";
 import { Resizer } from "../sidebar/Resizer.tsx";
@@ -8,7 +9,26 @@ import { requestDot } from "../store/chunks.ts";
 import { currentReview } from "../store/selectors.ts";
 import { GUIDES_WIDTH, type State } from "../store/state.ts";
 import { useCommands, useStore } from "../store/store.ts";
-import { GuidePane, guideView } from "./Guide.tsx";
+import { GuidePane, guideView, KindIcon, stepsLabel } from "./Guide.tsx";
+
+const KINDS: Record<
+  GuideKind,
+  { label: string; placeholder: string; submit: string; unnamed: string }
+> = {
+  tour: {
+    label: "Tour",
+    placeholder: "Optional instructions, such as: one guide per use case",
+    submit: "Ask for a guide",
+    unnamed: "A guide to the change",
+  },
+  debug: {
+    label: "Debugger",
+    placeholder:
+      "Optional: the use case to step through, such as: a user signs in with an expired token",
+    submit: "Ask for a debugging session",
+    unnamed: "A debugging session",
+  },
+};
 
 interface GuidesData {
   reviewId?: string;
@@ -43,6 +63,7 @@ export function guidesDot(state: State): RequestStatus | undefined {
 function AskForm({ reviewId }: { reviewId: string }) {
   const { asking, askError, asked } = useStore((state) => state.guide);
   const { AskForGuide } = useCommands();
+  const [kind, setKind] = useState<GuideKind>("tour");
   const text = useRef<HTMLTextAreaElement>(null);
   return (
     <form
@@ -51,20 +72,34 @@ function AskForm({ reviewId }: { reviewId: string }) {
       aria-label="Ask for a guide"
       onSubmit={(event) => {
         event.preventDefault();
-        AskForGuide({ reviewId, instructions: text.current?.value });
+        AskForGuide({ reviewId, kind, instructions: text.current?.value });
       }}
     >
+      <div className="presets" role="radiogroup" aria-label="Kind of guide">
+        {(Object.keys(KINDS) as GuideKind[]).map((candidate) => (
+          <label key={candidate}>
+            <input
+              type="radio"
+              name="kind"
+              value={candidate}
+              checked={candidate === kind}
+              onChange={() => setKind(candidate)}
+            />
+            {KINDS[candidate].label}
+          </label>
+        ))}
+      </div>
       <textarea
         ref={text}
         rows={3}
-        placeholder="Optional instructions, such as: one guide per use case"
+        placeholder={KINDS[kind].placeholder}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
             event.currentTarget.form?.requestSubmit();
         }}
       />
       <button type="submit" className="primary" disabled={asking}>
-        Ask for a guide
+        {KINDS[kind].submit}
       </button>
       {askError && (
         <span className="form-error" role="alert">
@@ -90,8 +125,11 @@ function GuideList() {
         {requests.map((request) => (
           <li key={request.requestId} className="guide-request">
             <StatusDot status={request.status} />
+            <KindIcon kind={request.kind} />
             <span className="guide-text">
-              <span className="guide-name">{request.instructions ?? "A guide to the change"}</span>
+              <span className="guide-name">
+                {request.instructions ?? KINDS[request.kind].unnamed}
+              </span>
               {request.status === "failed" ? (
                 <span className="request-failed">{request.reason}</span>
               ) : (
@@ -110,11 +148,10 @@ function GuideList() {
               title={guide.reason ?? guide.title}
             >
               <StatusDot status={guide.status} />
+              <KindIcon kind={guide.kind} />
               <span className="guide-text">
                 <span className="guide-name">{guide.title}</span>
-                <span className="muted">
-                  {guide.steps.length} {guide.steps.length === 1 ? "step" : "steps"}
-                </span>
+                <span className="muted">{stepsLabel(guide.kind, guide.steps.length)}</span>
               </span>
               {guide.outdated && <span className="badge stale">outdated</span>}
             </button>

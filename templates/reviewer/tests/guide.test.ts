@@ -26,7 +26,7 @@ import {
 import { GuideChosen, ReviewSelected } from "../events/events.ts";
 import { NO_GUIDE, reviewProjection, UNFINISHED, type Review } from "../events/projection.ts";
 import type { GuideLocation } from "../events/schema.ts";
-import type { GuideRequest } from "../bots/guide.ts";
+import type { GuideRequest } from "../bots/requests.ts";
 import { guidesDot, guidesSidebar } from "../ui/reviewer/guides/GuidesSidebar.tsx";
 import { guideFocus, guideView } from "../ui/reviewer/guides/Guide.tsx";
 import { apply, foldStore, uiDispatch } from "./store.ts";
@@ -138,7 +138,11 @@ describe("the guides", () => {
         await write(session, reviewId, "Signing out");
       }
     });
-    await dispatch(RequestGuide, { reviewId, instructions: "  One guide per use case.  " });
+    await dispatch(RequestGuide, {
+      reviewId,
+      kind: "tour",
+      instructions: "  One guide per use case.  ",
+    });
     expect(asked).toMatchObject([
       { reviewId, instructions: "One guide per use case.", files: [{ path: "src/auth.ts" }] },
     ]);
@@ -158,8 +162,8 @@ describe("the guides", () => {
 
   test("asking again adds guides next to the earlier ones", async () => {
     const reviewId = await open(tour);
-    await dispatch(RequestGuide, { reviewId });
-    await dispatch(RequestGuide, { reviewId, instructions: "Only the tests." });
+    await dispatch(RequestGuide, { reviewId, kind: "tour" });
+    await dispatch(RequestGuide, { reviewId, kind: "tour", instructions: "Only the tests." });
     expect((await guidesOf(reviewId)).map(({ status }) => status)).toEqual(["done", "done"]);
     expect((await reviewOf(reviewId)).guideRequests).toHaveLength(2);
   });
@@ -171,7 +175,7 @@ describe("the guides", () => {
       const read = outcome(await session.tool(ReadGuideDiff, { reviewId }));
       diff = String(read.result?.["diff"]);
     });
-    await dispatch(RequestGuide, { reviewId });
+    await dispatch(RequestGuide, { reviewId, kind: "tour" });
     expect(diff.split("\n")).toEqual([
       "## src/auth.ts (part diff)",
       "…",
@@ -198,7 +202,7 @@ describe("the guides", () => {
         location: { ...added, start: 40, end: 41 },
       });
     });
-    await dispatch(RequestGuide, { reviewId });
+    await dispatch(RequestGuide, { reviewId, kind: "tour" });
     expect(await guidesOf(reviewId)).toMatchObject([{ steps: [] }]);
     expect(refused).toMatchObject({ status: "rejected", reason: expect.stringMatching(/40–41/) });
   });
@@ -209,7 +213,7 @@ describe("the guides", () => {
       const guideId = await create(session, reviewId, "Start");
       await session.tool(AddGuideStep, { guideId, title: "Start", body: "Begin." });
     });
-    await dispatch(RequestGuide, { reviewId });
+    await dispatch(RequestGuide, { reviewId, kind: "tour" });
     expect(await guidesOf(reviewId)).toMatchObject([
       { status: "failed", reason: UNFINISHED, steps: [{ title: "Start" }] },
     ]);
@@ -217,7 +221,7 @@ describe("the guides", () => {
 
   test("a request whose session writes no guide fails and stays in the sidebar", async () => {
     const reviewId = await open(() => undefined);
-    await dispatch(RequestGuide, { reviewId, instructions: "Focus on errors." });
+    await dispatch(RequestGuide, { reviewId, kind: "tour", instructions: "Focus on errors." });
     const viewing = apply(foldStore(), ReviewSelected.create({ reviewId }));
     expect(guidesSidebar(viewing)).toMatchObject({
       guides: [],
@@ -239,7 +243,7 @@ describe("the guides", () => {
       await reloaded;
       added = await session.tool(AddGuideStep, { guideId, title: "Later", body: "Later." });
     });
-    await dispatch(RequestGuide, { reviewId });
+    await dispatch(RequestGuide, { reviewId, kind: "tour" });
     await guideExists;
     await dispatch(LoadDiff, { reviewId });
     release();
@@ -262,7 +266,7 @@ describe("the guides", () => {
       await reloaded;
       refused = await session.tool(AddGuideStep, { guideId, title: "Late", body: "Late." });
     });
-    await dispatch(RequestGuide, { reviewId });
+    await dispatch(RequestGuide, { reviewId, kind: "tour" });
     await guideExists;
     loaded = patch.map((line) => line.replace("const b = 3;", "const b = 4;"));
     await dispatch(LoadDiff, { reviewId });
@@ -296,7 +300,7 @@ describe("the guides", () => {
         await write(session, reviewId, "Second");
       }
     });
-    await dispatch(RequestGuide, { reviewId });
+    await dispatch(RequestGuide, { reviewId, kind: "tour" });
     const [first, second] = await guidesOf(reviewId);
     const viewing = apply(foldStore(), ReviewSelected.create({ reviewId }));
     expect(guideView(viewing)).toBeUndefined();

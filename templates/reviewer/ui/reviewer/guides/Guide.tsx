@@ -1,10 +1,16 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Crosshair } from "lucide-react";
-import type { Guide } from "../../../events/projection.ts";
-import type { GuideLocation } from "../../../events/schema.ts";
+import { ArrowLeft, Bug, ChevronLeft, ChevronRight, CirclePause, Crosshair } from "lucide-react";
+import type { Guide, GuideStep } from "../../../events/projection.ts";
+import {
+  runningPart,
+  type Breakpoint,
+  type GuideKind,
+  type GuideLocation,
+  type Part,
+} from "../../../events/schema.ts";
 import { StatusDot } from "../shared/ChunkControls.tsx";
 import { Markdown } from "../shared/Markdown.tsx";
 import { currentReview } from "../store/selectors.ts";
-import type { State } from "../store/state.ts";
+import { sourceKey, type Source, type State } from "../store/state.ts";
 import { useCommands } from "../store/store.ts";
 
 export interface GuideView {
@@ -32,17 +38,98 @@ export function guideFocus(state: State): (GuideLocation & { shown: number }) | 
   return location && !view.outdated ? { ...location, shown: state.guide.shown } : undefined;
 }
 
+export interface BreakpointMark {
+  index: number;
+  line: number;
+  title: string;
+}
+export interface BreakpointView {
+  reviewId: string;
+  snapshotId: string;
+  part: Part;
+  guide: Guide;
+  index: number;
+  title: string;
+  breakpoint: Breakpoint;
+  marks: BreakpointMark[];
+  outdated: boolean;
+  source?: Source;
+}
+
+export function breakpointMarks(guide: Guide, file: string): BreakpointMark[] {
+  return guide.steps.flatMap(({ title, breakpoint }, index) =>
+    breakpoint?.file === file ? [{ index, line: breakpoint.line, title }] : [],
+  );
+}
+
+export function breakpointView(state: State): BreakpointView | undefined {
+  const review = currentReview(state);
+  const open = state.main.breakpoint;
+  if (!review || !open) return undefined;
+  const guide = review.guides[open.guideId];
+  const snapshot = review.snapshot;
+  const part = runningPart(snapshot?.parts ?? []);
+  const step = guide?.steps[open.index];
+  if (!guide || !snapshot || !part || !step?.breakpoint) return undefined;
+  const { breakpoint } = step;
+  return {
+    reviewId: review.reviewId,
+    snapshotId: snapshot.snapshotId,
+    part: part.part,
+    guide,
+    index: open.index,
+    title: step.title,
+    breakpoint,
+    marks: breakpointMarks(guide, breakpoint.file),
+    outdated: !!guide.outdated,
+    source: state.sources[sourceKey(snapshot.snapshotId, breakpoint.file)],
+  };
+}
+
 function locationLabel({ file, side, start, end }: GuideLocation): string {
   const lines = start === end ? `${start}` : `${start}–${end}`;
   return `${file}:${lines}${side === "deletions" ? " (removed)" : ""}`;
 }
 
+const STEP: Record<GuideKind, { one: string; many: string }> = {
+  tour: { one: "step", many: "steps" },
+  debug: { one: "breakpoint", many: "breakpoints" },
+};
+
+export function stepsLabel(kind: GuideKind, count: number): string {
+  return `${count} ${count === 1 ? STEP[kind].one : STEP[kind].many}`;
+}
+
+export function KindIcon({ kind }: { kind: GuideKind }) {
+  if (kind !== "debug") return null;
+  return <Bug size={13} aria-label="Debugging session" className="guide-kind" />;
+}
+
+function StepPlace({ step, show }: { step: GuideStep; show: () => void }) {
+  const { location, breakpoint } = step;
+  if (!location && !breakpoint) return null;
+  return (
+    <button
+      className="link guide-location"
+      onClick={show}
+      title={breakpoint ? "Open the file at this breakpoint" : "Show these lines"}
+    >
+      {breakpoint ? <CirclePause size={12} aria-hidden /> : <Crosshair size={12} aria-hidden />}
+      <span className="file-path">
+        {breakpoint ? `${breakpoint.file}:${breakpoint.line}` : locationLabel(location!)}
+      </span>
+    </button>
+  );
+}
+
 export function GuidePane({ view }: { view: GuideView }) {
   const { CloseGuide, ShowGuideStep } = useCommands();
   const { guide, index, outdated } = view;
-  const { title, steps, status, reason } = guide;
+  const { kind, title, scenario, steps, status, reason } = guide;
   const step = steps[index];
   const writing = status === "requested" || status === "running";
+  const last = index >= steps.length - 1;
+  const { one } = STEP[kind];
   return (
     <section className="guide" aria-label={`Guide: ${title}`}>
       <header className="guides-header">
@@ -54,6 +141,7 @@ export function GuidePane({ view }: { view: GuideView }) {
         >
           <ArrowLeft size={14} />
         </button>
+        <KindIcon kind={kind} />
         <strong className="guide-title" title={title}>
           {title}
         </strong>
@@ -64,44 +152,44 @@ export function GuidePane({ view }: { view: GuideView }) {
           </span>
         )}
       </header>
-      <nav className="guide-nav" aria-label="Steps">
+      <nav className="guide-nav" aria-label={STEP[kind].many}>
         <button
           className="icon-button"
           disabled={index === 0}
           onClick={() => ShowGuideStep({ index: index - 1 })}
-          aria-label="Previous step"
-          title="Previous step"
+          aria-label={`Previous ${one}`}
+          title={`Previous ${one}`}
         >
           <ChevronLeft size={14} />
         </button>
         <span className="muted">
-          {steps.length ? `${index + 1} / ${steps.length}` : "No steps yet"}
+          {steps.length ? `${index + 1} / ${steps.length}` : `No ${STEP[kind].many} yet`}
         </span>
         <button
           className="icon-button"
-          disabled={index >= steps.length - 1}
+          disabled={last}
           onClick={() => ShowGuideStep({ index: index + 1 })}
-          aria-label="Next step"
-          title="Next step"
+          aria-label={`Next ${one}`}
+          title={`Next ${one}`}
         >
           <ChevronRight size={14} />
         </button>
       </nav>
       <div className="guide-body" key={index}>
+        {scenario && (
+          <details className="guide-scenario" open={index === 0}>
+            <summary>Scenario</summary>
+            <Markdown text={scenario} />
+          </details>
+        )}
         {step ? (
           <>
             <h3>{step.title}</h3>
-            {step.location && (
-              <button
-                className="link guide-location"
-                onClick={() => ShowGuideStep({ index })}
-                title="Show these lines"
-              >
-                <Crosshair size={12} aria-hidden />
-                <span className="file-path">{locationLabel(step.location)}</span>
-              </button>
-            )}
+            <StepPlace step={step} show={() => ShowGuideStep({ index })} />
             <Markdown text={step.body} />
+            {kind === "debug" && last && status === "done" && (
+              <p className="muted guide-end">The run ends here.</p>
+            )}
           </>
         ) : (
           status !== "failed" && <p className="muted">Reading the change…</p>
@@ -115,7 +203,8 @@ export function GuidePane({ view }: { view: GuideView }) {
         {steps.length > 1 && (
           <details className="guide-steps">
             <summary>
-              All steps{writing && <span className="muted"> · more on the way</span>}
+              All {STEP[kind].many}
+              {writing && <span className="muted"> · more on the way</span>}
             </summary>
             <ol>
               {steps.map((candidate, position) => (

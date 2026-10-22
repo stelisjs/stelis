@@ -1,5 +1,5 @@
 import { Chat, type ChatBot } from "stelisjs/react";
-import { BOT, GUIDE_BOT } from "../../../events/schema.ts";
+import { BOT, DEBUGGER_BOT, GUIDE_BOT } from "../../../events/schema.ts";
 import type { State } from "../store/state.ts";
 import { useCatchingUp, useStore } from "../store/store.ts";
 
@@ -8,6 +8,7 @@ export function chatBots(state: State): Omit<ChatBot, "catchingUp">[] {
   const bots = [
     { bot: BOT, title: "Agent" },
     { bot: GUIDE_BOT, title: "Guide" },
+    { bot: DEBUGGER_BOT, title: "Debugger" },
   ];
   return bots.map(({ bot, title }) => {
     const chatId = latest[bot];

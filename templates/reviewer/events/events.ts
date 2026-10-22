@@ -1,7 +1,9 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
 import {
+  Breakpoint,
   Category,
+  GuideKind,
   Mode,
   PartPatch,
   PartSnapshot,
@@ -99,6 +101,7 @@ export const GuideRequested = event(
   z.object({
     reviewId: z.uuid(),
     requestId: z.uuid(),
+    kind: GuideKind,
     chatId: z.string().min(1),
     messageId: z.string().min(1),
     instructions: z.string().min(1).optional(),
@@ -111,7 +114,9 @@ export const GuideCreated = event(
     reviewId: z.uuid(),
     guideId: z.uuid(),
     snapshotId: z.uuid(),
+    kind: GuideKind,
     title: z.string().min(1),
+    scenario: z.string().min(1).optional(),
     chatId: z.string().min(1),
     runId: z.string().min(1),
     createdAt: z.iso.datetime(),
@@ -125,6 +130,16 @@ export const GuideStepAdded = event(
     title: z.string().min(1),
     body: z.string().min(1),
     location: GuideLocation.optional(),
+  }),
+);
+export const BreakpointAdded = event(
+  "BreakpointAdded",
+  z.object({
+    reviewId: z.uuid(),
+    guideId: z.uuid(),
+    title: z.string().min(1),
+    body: z.string().min(1),
+    breakpoint: Breakpoint,
   }),
 );
 export const GuidesOutdated = event(
@@ -227,4 +242,16 @@ export const PullRequestChecked = uiEvent(
 export const GuideStepShown = uiEvent(
   "GuideStepShown",
   z.object({ index: z.number().int().nonnegative() }),
+);
+export const SourceRequested = uiEvent(
+  "SourceRequested",
+  z.object({ snapshotId: z.uuid(), path: z.string().min(1) }),
+);
+export const SourceRead = uiEvent(
+  "SourceRead",
+  z.object({ snapshotId: z.uuid(), path: z.string().min(1), text: z.string() }),
+);
+export const SourceFailed = uiEvent(
+  "SourceFailed",
+  z.object({ snapshotId: z.uuid(), path: z.string().min(1), reason: z.string() }),
 );

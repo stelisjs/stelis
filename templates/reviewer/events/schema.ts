@@ -52,6 +52,42 @@ export const GuideLocation = z
   })
   .refine((location) => location.end >= location.start, "A location ends at or after its start.");
 export type GuideLocation = z.infer<typeof GuideLocation>;
+export const GuideKind = z.enum(["tour", "debug"]);
+export type GuideKind = z.infer<typeof GuideKind>;
+export const Variable = z.object({
+  name: z
+    .string()
+    .min(1)
+    .describe("The variable as the code at the breakpoint writes it, such as user or req.body."),
+  value: z
+    .string()
+    .min(1)
+    .describe(
+      'Its value when the run pauses here, written as the file\'s language would: "alice", 42, undefined. Spread an object or array with more than a few fields over several lines.',
+    ),
+});
+export type Variable = z.infer<typeof Variable>;
+export const Breakpoint = z.object({
+  file: z.string().min(1).describe("The file's path relative to the repo."),
+  line: z
+    .number()
+    .int()
+    .positive()
+    .describe("The line the run pauses on, numbered as the file is now."),
+  variables: z
+    .array(Variable)
+    .describe(
+      "The variables to inspect here, with the values they hold at this moment: the parameters of the enclosing function, the arguments of any call on the line, and whatever else the line reads or changes.",
+    ),
+});
+export type Breakpoint = z.infer<typeof Breakpoint>;
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function variablePattern(names: readonly string[], flags = ""): RegExp {
+  const longestFirst = [...names].sort((a, b) => b.length - a.length).map(escaped);
+  return new RegExp(`(?<![\\w$])(?:${longestFirst.join("|")})(?![\\w$])`, flags);
+}
 
 export function overlaps(a: Range, b: Range): boolean {
   return sameLines(a, b) && a.start <= b.end && b.start <= a.end;
@@ -105,9 +141,14 @@ export type PullRequest = z.infer<typeof PullRequest>;
 
 export const BOT = "agent";
 export const GUIDE_BOT = "guide";
+export const DEBUGGER_BOT = "debugger";
 
 export function modeParts(mode: Mode): Part[] {
   return mode === "working" ? ["staged", "unstaged"] : ["diff"];
+}
+
+export function runningPart(parts: readonly PartSnapshot[]): PartSnapshot | undefined {
+  return parts.at(-1);
 }
 
 export const Tab = z.enum(["review", "agent"]);

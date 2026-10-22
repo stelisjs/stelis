@@ -10,6 +10,7 @@ import {
 import type { z } from "zod";
 import {
   AgentAsked,
+  BreakpointAdded,
   ChunkCreated,
   ChunkMoved,
   DiffLoaded,
@@ -27,8 +28,11 @@ import {
 } from "./events.ts";
 import {
   BOT,
+  DEBUGGER_BOT,
   GUIDE_BOT,
+  type Breakpoint,
   type Category,
+  type GuideKind,
   type GuideLocation,
   type Mode,
   type PartSnapshot,
@@ -52,6 +56,7 @@ export const ReviewEvent = eventUnion(
   GuideRequested,
   GuideCreated,
   GuideStepAdded,
+  BreakpointAdded,
   GuideFinished,
   GuidesOutdated,
   ChatMessageReceived,
@@ -86,11 +91,14 @@ export interface GuideStep {
   title: string;
   body: string;
   location?: GuideLocation;
+  breakpoint?: Breakpoint;
 }
 export interface Guide {
   guideId: string;
   snapshotId: string;
+  kind: GuideKind;
   title: string;
+  scenario?: string;
   status: RequestStatus;
   chatId: string;
   createdAt: string;
@@ -101,6 +109,7 @@ export interface Guide {
 }
 export interface GuideRequest {
   requestId: string;
+  kind: GuideKind;
   status: RequestStatus;
   chatId: string;
   messageId: string;
@@ -248,7 +257,8 @@ export function reviews(state: State, event: ReviewEvent): State {
         },
       }));
     }
-    case "GuideStepAdded": {
+    case "GuideStepAdded":
+    case "BreakpointAdded": {
       const { reviewId, guideId, ...step } = event.payload;
       return withGuide(state, { reviewId, guideId }, (guide) => ({
         ...guide,
@@ -271,7 +281,7 @@ export function reviews(state: State, event: ReviewEvent): State {
     }
     case "stelis.ChatMessageReceived": {
       const { bot, chatId, messageId } = event.payload;
-      if (bot !== BOT && bot !== GUIDE_BOT) return state;
+      if (bot !== BOT && bot !== GUIDE_BOT && bot !== DEBUGGER_BOT) return state;
       const waiting = [...(state.sessions.waiting[chatId] ?? []), messageId];
       return withSessions(state, { waiting: { ...state.sessions.waiting, [chatId]: waiting } });
     }

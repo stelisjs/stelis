@@ -10,7 +10,13 @@ import {
 } from "../commands/commands.ts";
 import { GuideCreated, GuideFinished, GuideRequested, GuideStepAdded } from "../events/events.ts";
 import { findGuide, reviewProjection, type Review } from "../events/projection.ts";
-import { GUIDE_BOT, type GuideLocation, type Part } from "../events/schema.ts";
+import {
+  DEBUGGER_BOT,
+  GUIDE_BOT,
+  type GuideKind,
+  type GuideLocation,
+  type Part,
+} from "../events/schema.ts";
 import {
   findFile,
   linesAt,
@@ -34,13 +40,19 @@ async function readFiles(review: Review, only?: Part): Promise<PatchFile[]> {
   return read.flat();
 }
 
-async function openGuide(fold: HandlerContext["fold"], guideId: string) {
+const WRONG_KIND: Record<GuideKind, string> = {
+  tour: "is a tour; add its steps with AddGuideStep.",
+  debug: "is a debugging session; add its breakpoints with AddBreakpoint.",
+};
+
+export async function openGuide(fold: HandlerContext["fold"], guideId: string, kind?: GuideKind) {
   const found = findGuide(await fold(reviewProjection), guideId);
-  if (!found) throw new Error(`There is no guide ${guideId}. Use a guideId CreateGuide returned.`);
+  if (!found) throw new Error(`There is no guide ${guideId}. Use the guideId you were given.`);
   const { review, guide } = found;
   if (guide.outdated)
     throw new Error("The code under review changed after this guide was created. Stop.");
   if (guide.status === "done") throw new Error(`Guide ${guideId} is already finished.`);
+  if (kind && guide.kind !== kind) throw new Error(`Guide ${guideId} ${WRONG_KIND[guide.kind]}`);
   return { review, guide, key: { reviewId: review.reviewId, guideId } };
 }
 
@@ -80,7 +92,7 @@ function locate(files: readonly PatchFile[], { part, file, side, start, end }: G
     );
 }
 
-async function loadedReview(fold: HandlerContext["fold"], reviewId: string) {
+export async function loadedReview(fold: HandlerContext["fold"], reviewId: string) {
   const review = await findReview(fold, reviewId);
   if (!review.snapshot) throw new Error("Load the diff before asking for a guide.");
   return { review, snapshot: review.snapshot };
@@ -93,7 +105,7 @@ function pullRequestOf({ pullRequest }: Review) {
 export const requestGuide = defineHandler({
   trigger: RequestGuide,
   handler: async ({ payload }, { fold, send, emit }) => {
-    const { reviewId } = payload;
+    const { reviewId, kind } = payload;
     const instructions = payload.instructions?.trim() || undefined;
     const { review, snapshot } = await loadedReview(fold, reviewId);
     const requestId = randomUUID();
@@ -104,11 +116,13 @@ export const requestGuide = defineHandler({
       files: snapshot.parts.flatMap(({ part, files }) => files.map((file) => ({ part, ...file }))),
       instructions,
     });
-    const { chatId, messageId } = await messageBot(GUIDE_BOT, content, send);
+    const bot = kind === "debug" ? DEBUGGER_BOT : GUIDE_BOT;
+    const { chatId, messageId } = await messageBot(bot, content, send);
     await emit(
       GuideRequested.create({
         reviewId,
         requestId,
+        kind,
         chatId,
         messageId,
         instructions,
@@ -132,7 +146,7 @@ export const listReviews = defineHandler({
         openedAt,
         ...(pullRequest && { pullRequest: pullRequest.title }),
         loaded: snapshot !== undefined,
-        guides: Object.values(guides).map(({ title, status }) => ({ title, status })),
+        guides: Object.values(guides).map(({ kind, title, status }) => ({ kind, title, status })),
       }));
     return { reviews };
   },
@@ -150,6 +164,7 @@ export const createGuide = defineHandler({
         reviewId,
         guideId,
         snapshotId: snapshot.snapshotId,
+        kind: "tour",
         title,
         chatId: correlationId,
         runId,
@@ -198,7 +213,7 @@ export const addGuideStep = defineHandler({
   trigger: AddGuideStep,
   handler: async ({ payload }, { fold, emit }) => {
     const { guideId, title, body, location } = payload;
-    const { review, key } = await openGuide(fold, guideId);
+    const { review, key } = await openGuide(fold, guideId, "tour");
     if (location) locate(await readFiles(review, location.part), location);
     await emit(GuideStepAdded.create({ ...key, title, body, location }));
     return { added: title };

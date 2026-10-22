@@ -1,9 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { defineHandler } from "stelisjs";
-import { FindDefinitions } from "../commands/commands.ts";
-import { reviewProjection, type State } from "../events/projection.ts";
-import type { DefinitionLookup, DefinitionTarget, Tree } from "../events/schema.ts";
+import { FindDefinitions, ReadReviewFile } from "../commands/commands.ts";
+import { reviewProjection, type Review, type State } from "../events/projection.ts";
+import {
+  runningPart,
+  type DefinitionLookup,
+  type DefinitionTarget,
+  type Tree,
+} from "../events/schema.ts";
 import { git } from "../scripts/review-git.ts";
 import { definitionsAt } from "./language-server.ts";
 
@@ -30,6 +35,29 @@ async function readLookedUp(state: State, lookup: DefinitionLookup) {
   if (!loaded) throw new Error(`The snapshot has no ${origin.part} part.`);
   return { repo, path, text: await readTree(repo, loaded.trees[origin.side], path) };
 }
+
+export async function readRunningFile(review: Review, path: string): Promise<string> {
+  const part = runningPart(review.snapshot?.parts ?? []);
+  if (!part) throw new Error("Load the diff before reading the code under review.");
+  const inside = inRepo(review.dir, path);
+  if (!inside) throw new Error(`${path} is not a path inside the repository.`);
+  try {
+    return await readTree(review.dir, part.trees.additions, inside);
+  } catch {
+    throw new Error(`The code under review has no file ${path}.`);
+  }
+}
+
+export const readReviewFile = defineHandler({
+  trigger: ReadReviewFile,
+  handler: async ({ payload }, { fold }) => {
+    const { reviewId, snapshotId, path } = payload;
+    const review = (await fold(reviewProjection)).reviews[reviewId];
+    if (review?.snapshot?.snapshotId !== snapshotId)
+      throw new Error("That snapshot is not the review's current one. Reload the review.");
+    return { text: await readRunningFile(review, path) };
+  },
+});
 
 export const findDefinitions = defineHandler({
   trigger: FindDefinitions,
