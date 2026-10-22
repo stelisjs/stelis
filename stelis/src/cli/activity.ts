@@ -22,21 +22,29 @@ export async function activity(
       `\`stelis activity\` reports for a session: --chat and --run, or STELIS_CHAT_ID and STELIS_RUN_ID in the environment. Usage: ${USAGE}`,
     );
   }
-  let status: string | undefined;
+  const chat = `/api/chats/${encodeURIComponent(chatId)}`;
   if (options.fromHook === true) {
-    const hook = await readHook(options.stdin ?? process.stdin);
-    if (hook === undefined) return;
-    status = hook.text;
-  } else if (options.clear === true) {
+    const call = toolCallFromHook(await readHook(options.stdin ?? process.stdin));
+    if (call === undefined) return;
+    const baseUrl = await resolveBaseUrl(options.server);
+    const path =
+      call.phase === "started"
+        ? `${chat}/tool-calls`
+        : `${chat}/tool-calls/${encodeURIComponent(call.callId)}/finished`;
+    await request(baseUrl, path, { method: "POST", body: { runId, ...call.body } });
+    return;
+  }
+
+  let status: string | undefined;
+  if (options.clear === true) {
     if (text !== undefined) throw new CliError(`--clear takes no text. Usage: ${USAGE}`);
   } else if (text === undefined || text.trim() === "") {
     throw new CliError(`Nothing to show. Usage: ${USAGE}`);
   } else {
     status = text.trim();
   }
-
   const baseUrl = await resolveBaseUrl(options.server);
-  await request(baseUrl, `/api/chats/${encodeURIComponent(chatId)}/activity`, {
+  await request(baseUrl, `${chat}/activity`, {
     method: "POST",
     body: { runId, ...(status === undefined ? {} : { text: status }) },
   });
@@ -46,23 +54,87 @@ interface HookInput {
   hook_event_name?: string;
   tool_name?: string;
   tool_input?: unknown;
+  tool_use_id?: string;
+  tool_response?: unknown;
+  error?: string;
+  duration_ms?: number;
   cwd?: string;
 }
 
-async function readHook(stdin: NodeJS.ReadableStream): Promise<{ text?: string } | undefined> {
+export type HookToolCall =
+  | {
+      phase: "started";
+      callId: string;
+      body: { callId: string; tool: string; summary: string; input?: Record<string, unknown> };
+    }
+  | {
+      phase: "finished";
+      callId: string;
+      body: { output?: string; error?: string; durationMs?: number };
+    };
+
+async function readHook(stdin: NodeJS.ReadableStream): Promise<HookInput> {
   let raw = "";
   for await (const chunk of stdin) raw += chunk;
-  let hook: HookInput;
   try {
-    hook = JSON.parse(raw) as HookInput;
+    return JSON.parse(raw) as HookInput;
   } catch {
     throw new CliError(
       "`stelis activity --from-hook` expects a Claude Code hook as JSON on stdin.",
     );
   }
-  if (hook.hook_event_name === "PostToolUse") return {};
-  if (hook.hook_event_name !== "PreToolUse" || typeof hook.tool_name !== "string") return undefined;
-  return { text: describeToolCall(hook.tool_name, hook.tool_input, hook.cwd) };
+}
+
+export function toolCallFromHook(hook: HookInput): HookToolCall | undefined {
+  if (typeof hook.tool_name !== "string" || typeof hook.tool_use_id !== "string") return undefined;
+  const callId = hook.tool_use_id;
+  const durationMs = typeof hook.duration_ms === "number" ? { durationMs: hook.duration_ms } : {};
+  switch (hook.hook_event_name) {
+    case "PreToolUse":
+      return {
+        phase: "started",
+        callId,
+        body: {
+          callId,
+          tool: hook.tool_name,
+          summary: describeToolCall(hook.tool_name, hook.tool_input, hook.cwd),
+          ...(isRecord(hook.tool_input) ? { input: hook.tool_input } : {}),
+        },
+      };
+    case "PostToolUse": {
+      const output = clip(renderOutput(hook.tool_response));
+      return {
+        phase: "finished",
+        callId,
+        body: { ...(output === undefined ? {} : { output }), ...durationMs },
+      };
+    }
+    case "PostToolUseFailure":
+      return {
+        phase: "finished",
+        callId,
+        body: { error: clip(hook.error) ?? "failed", ...durationMs },
+      };
+    default:
+      return undefined;
+  }
+}
+
+const OUTPUT_LIMIT = 4_000;
+
+function renderOutput(response: unknown): string | undefined {
+  if (response === undefined || response === null) return undefined;
+  if (typeof response === "string") return response;
+  return JSON.stringify(response, null, 2);
+}
+
+function clip(text: string | undefined): string | undefined {
+  if (text === undefined || text === "") return undefined;
+  return text.length > OUTPUT_LIMIT ? `${text.slice(0, OUTPUT_LIMIT - 1)}…` : text;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 const DETAIL_KEYS = ["command", "file_path", "pattern", "query", "url", "description", "path"];

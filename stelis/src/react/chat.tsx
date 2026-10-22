@@ -55,9 +55,16 @@ import {
 import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
 import { reason } from "../shared/reason.js";
 
+export interface ChatToolCall {
+  name: string;
+  input?: Record<string, unknown>;
+  status: "running" | "done" | "failed";
+  output?: string;
+}
+
 export interface ChatEntry {
   id: string;
-  from: "user" | "bot" | "system";
+  from: "user" | "bot" | "system" | "tool";
   text: string;
   notice?: "session-finished";
   attachments?: Attachment[];
@@ -65,6 +72,8 @@ export interface ChatEntry {
   status?: "failed";
   /** The bot session that sent this message, offered for attaching or reopening. */
   runId?: string;
+  /** The call a "tool" entry records; `text` is its one-line summary. */
+  tool?: ChatToolCall;
 }
 
 export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels, MonitoringLabels {
@@ -174,6 +183,11 @@ export interface ChatLabels extends PluginSettingsLabels, FieldOptionsLabels, Mo
   awaitingReply: string;
   queued: string;
   interrupt: string;
+  toolRunning: string;
+  toolDone: string;
+  toolFailed: string;
+  toolInput: string;
+  toolOutput: string;
   exited: string;
   sessionRunning: string;
   sessionsRunning: string;
@@ -328,6 +342,11 @@ const defaultLabels: ChatLabels = {
   awaitingReply: "Waiting for your reply",
   queued: "queued until the bot finishes",
   interrupt: "interrupt",
+  toolRunning: "running",
+  toolDone: "done",
+  toolFailed: "failed",
+  toolInput: "Input",
+  toolOutput: "Output",
   sessionRunning: "session running",
   sessionsRunning: "sessions running",
   sessionWaiting: "session waiting",
@@ -1008,7 +1027,9 @@ function BotChat({
       />
     ));
   const firstQueued = entries.find((entry) => queued.has(entry.id))?.id;
-  const arrived = entries.filter((entry) => entry.from !== "user").length;
+  const arrived = entries.filter((entry) => entry.from !== "user" && entry.from !== "tool").length;
+  const runningTool = entries.findLast((entry) => entry.tool?.status === "running");
+  const lastMessage = entries.findLast((entry) => entry.from !== "tool");
 
   const read = useReadCount(
     chatId === undefined ? undefined : `${readStoragePrefix}:${chatId}`,
@@ -1093,7 +1114,13 @@ function BotChat({
     }
   };
 
-  const status = chatStatusText(labels, catchingUp, awaitingReply, thinking, activity);
+  const status = chatStatusText(
+    labels,
+    catchingUp,
+    awaitingReply,
+    thinking,
+    activity ?? runningTool?.text,
+  );
 
   const row =
     sidebar &&
@@ -1108,7 +1135,7 @@ function BotChat({
         <span className="stelis-chat-bot-summary">
           <strong>{title}</strong>
           <span className={thinking ? "stelis-chat-preview thinking" : "stelis-chat-preview"}>
-            {status ?? (entryText(entries.at(-1)) || emptyMessage)}
+            {status ?? (entryText(lastMessage) || emptyMessage)}
           </span>
         </span>
         <UnreadBadge
@@ -1167,7 +1194,9 @@ function BotChat({
             <div className="stelis-chat-messages" role="log" aria-label={title} ref={messages}>
               {entries.length === 0 ? <p className="stelis-chat-empty">{emptyMessage}</p> : null}
               {entries.map((entry) =>
-                queued.has(entry.id) ? (
+                entry.tool !== undefined ? (
+                  <ChatToolEntry key={entry.id} entry={entry} tool={entry.tool} labels={labels} />
+                ) : queued.has(entry.id) ? (
                   <div key={entry.id} className="stelis-chat-queued">
                     <div className={`stelis-chat-bubble ${entry.from} queued`}>
                       {entryText(entry)}
@@ -1337,6 +1366,41 @@ function ChatAvatar({ avatar, title }: { avatar?: string; title: string }) {
     <span className="stelis-chat-avatar" aria-hidden="true">
       {avatar ? <img src={avatar} alt="" /> : title.trim().slice(0, 2).toLocaleUpperCase()}
     </span>
+  );
+}
+
+function ChatToolEntry({
+  entry,
+  tool,
+  labels,
+}: {
+  entry: ChatEntry;
+  tool: ChatToolCall;
+  labels: ChatLabels;
+}) {
+  const status =
+    tool.status === "running"
+      ? labels.toolRunning
+      : tool.status === "failed"
+        ? labels.toolFailed
+        : labels.toolDone;
+  const sections = [
+    tool.input === undefined ? undefined : [labels.toolInput, JSON.stringify(tool.input, null, 2)],
+    tool.output === undefined ? undefined : [labels.toolOutput, tool.output],
+  ].filter((section) => section !== undefined);
+  return (
+    <details className={`stelis-chat-tool ${tool.status}`}>
+      <summary title={entry.text}>
+        <span className="stelis-chat-tool-mark" role="img" aria-label={status} />
+        <span className="stelis-chat-tool-text">{entry.text}</span>
+      </summary>
+      {sections.map(([title, body]) => (
+        <section key={title}>
+          <h4>{title}</h4>
+          <pre>{body}</pre>
+        </section>
+      ))}
+    </details>
   );
 }
 

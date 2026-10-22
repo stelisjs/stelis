@@ -6,6 +6,8 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
+  ChatToolFinished,
+  ChatToolStarted,
   DynamicBotCreated,
   DynamicBotUpdated,
   RunFailed,
@@ -17,7 +19,7 @@ import {
 import { foldTrigger } from "../core/triggers/trigger-fold.js";
 import type { TriggerList } from "../core/triggers/trigger-registry.js";
 import { BOT_SESSION_RUN_TYPE } from "../core/system/stelis-runs.js";
-import type { ChatBot, ChatEntry } from "./chat.js";
+import type { ChatBot, ChatEntry, ChatToolCall } from "./chat.js";
 import { useStelisClient } from "./provider.js";
 import type { DynamicBotInstance } from "../core/bots/dynamic-bot-registry.js";
 import { defaultBotAvatar } from "../core/bots/bot-avatars.js";
@@ -117,6 +119,45 @@ function appendEntry(chats: Map<string, ChatEntry[]>, chatId: string, entry: Cha
   if (entries) chats.set(chatId, [...entries, entry]);
 }
 
+function finishTools(
+  chats: Map<string, ChatEntry[]>,
+  chatId: string,
+  callId: string | undefined,
+  result: Partial<ChatToolCall>,
+) {
+  const entries = chats.get(chatId);
+  if (!entries) return;
+  chats.set(
+    chatId,
+    entries.map((entry) =>
+      entry.tool?.status === "running" && (callId === undefined || entry.id === callId)
+        ? { ...entry, tool: { ...entry.tool, ...result } }
+        : entry,
+    ),
+  );
+}
+
+function foldToolEvent(chats: Map<string, ChatEntry[]>, event: Envelope) {
+  if (ChatToolStarted.is(event)) {
+    const { chatId, callId, tool, summary, input } = event.payload;
+    appendEntry(chats, chatId, {
+      id: callId,
+      from: "tool",
+      text: summary,
+      tool: { name: tool, status: "running", ...(input ? { input } : {}) },
+    });
+  }
+  if (ChatToolFinished.is(event)) {
+    const { chatId, callId, output, error } = event.payload;
+    finishTools(chats, chatId, callId, toolResult(output, error));
+  }
+}
+
+function toolResult(output: string | undefined, error: string | undefined): Partial<ChatToolCall> {
+  if (error !== undefined) return { status: "failed", output: error };
+  return output === undefined ? { status: "done" } : { status: "done", output };
+}
+
 function foldChatEvent({ chats, latest, running }: ChatProjection, event: Envelope) {
   if (ChatOpened.is(event)) {
     const { chatId, bot } = event.payload;
@@ -125,11 +166,13 @@ function foldChatEvent({ chats, latest, running }: ChatProjection, event: Envelo
   }
   const message = chatMessage(event);
   if (message) appendEntry(chats, message.chatId, message.entry);
+  foldToolEvent(chats, event);
   if (RunStarted.is(event) && event.payload.runType === BOT_SESSION_RUN_TYPE) {
     running.set(event.payload.runId, String(event.payload.input.chatId));
   }
   if (RunSucceeded.is(event) || RunFailed.is(event)) {
     const chatId = running.get(event.payload.runId);
+    if (chatId !== undefined) finishTools(chats, chatId, undefined, { status: "done" });
     if (RunFailed.is(event) && chatId !== undefined) {
       appendEntry(chats, chatId, { id: event.id, from: "system", text: "", status: "failed" });
     }

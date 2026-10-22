@@ -60,6 +60,56 @@ test("activity passes the session's status along, and an empty text takes it dow
   }
 });
 
+test("tool calls are recorded as started and finished for the session", async () => {
+  const toolStarted = vi.fn<ChatService["toolStarted"]>(async () => {});
+  const toolFinished = vi.fn<ChatService["toolFinished"]>(async () => {});
+  const server = createStelisServer({
+    log: {} as EventLog,
+    events: new Map(),
+    runService: {} as RunService,
+    chats: { toolStarted, toolFinished } as unknown as ChatService,
+  });
+  const port = await server.listen(0);
+  const post = (path: string, body: unknown) =>
+    fetch(`http://127.0.0.1:${port}/api/chats/chat/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  try {
+    const started = await post("tool-calls", {
+      runId: "run",
+      callId: "toolu_1",
+      tool: "Bash",
+      summary: "Bash: npm test",
+      input: { command: "npm test" },
+    });
+    expect(started.status).toBe(202);
+    expect(toolStarted).toHaveBeenCalledWith("chat", "run", {
+      callId: "toolu_1",
+      tool: "Bash",
+      summary: "Bash: npm test",
+      input: { command: "npm test" },
+    });
+    const finished = await post("tool-calls/toolu_1/finished", {
+      runId: "run",
+      error: "Exit code 1",
+      durationMs: 4,
+    });
+    expect(finished.status).toBe(202);
+    expect(toolFinished).toHaveBeenCalledWith("chat", "run", "toolu_1", {
+      error: "Exit code 1",
+      durationMs: 4,
+    });
+    expect((await post("tool-calls", { runId: "run", tool: "Bash" })).status).toBe(400);
+    expect((await post("tool-calls/toolu_1/finished", { output: "x" })).status).toBe(400);
+    expect(toolStarted).toHaveBeenCalledTimes(1);
+    expect(toolFinished).toHaveBeenCalledTimes(1);
+  } finally {
+    await server.close();
+  }
+});
+
 test("the done endpoint defers termination until after acknowledging completion", async () => {
   let doneReturned = false;
   let returnedBeforeTermination = false;

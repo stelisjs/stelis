@@ -13,7 +13,14 @@ export { createStore, useShallow } from "./store.js";
 export type { StoreApi, StoreCommands, StoreSpec } from "./store.js";
 
 export { Chat } from "./chat.js";
-export type { ChatProps, ChatBot, ChatWidgetProps, ChatEntry, ChatLabels } from "./chat.js";
+export type {
+  ChatProps,
+  ChatBot,
+  ChatWidgetProps,
+  ChatEntry,
+  ChatToolCall,
+  ChatLabels,
+} from "./chat.js";
 
 export { SessionTerminal } from "./terminal.js";
 export type { SessionTerminalProps, TerminalProps } from "./terminal.js";

@@ -8,6 +8,8 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
+  ChatToolFinished,
+  ChatToolStarted,
   CommandRejected,
   SendBotReply,
   stelisCommands,
@@ -290,6 +292,48 @@ describe("ChatService", () => {
     expect(sent.causationId).toBe(command.id);
     expect(service.messages(chatId, messageId, "bot").map((m) => m.content)).toEqual(["answer"]);
     await expect(service.say(chatId, "not-a-session", "x")).rejects.toThrow(NotAChatSession);
+  });
+
+  test("tool calls are recorded under the session's lineage and stay out of the messages", async () => {
+    const { chatId } = await service.open("helper");
+    const { messageId } = await service.receive(chatId, "question");
+    sessions.run({ runId: "s1", chatId, bot: "helper", lastMessageId: messageId });
+
+    await service.toolStarted(chatId, "s1", {
+      callId: "toolu_1",
+      tool: "Bash",
+      summary: "Bash: npm test",
+      input: { command: "npm test" },
+    });
+    await service.toolFinished(chatId, "s1", "toolu_1", { output: "ok", durationMs: 12 });
+    const [started, finished] = (await logged()).filter(
+      (e) => ChatToolStarted.is(e) || ChatToolFinished.is(e),
+    );
+    expect(started).toMatchObject({
+      runId: "s1",
+      correlationId: chatId,
+      causationId: board.eventIdOf(messageId),
+      payload: {
+        chatId,
+        bot: "helper",
+        callId: "toolu_1",
+        tool: "Bash",
+        summary: "Bash: npm test",
+        input: { command: "npm test" },
+      },
+    });
+    expect(finished).toMatchObject({
+      runId: "s1",
+      correlationId: chatId,
+      payload: { chatId, bot: "helper", callId: "toolu_1", output: "ok", durationMs: 12 },
+    });
+    expect(service.messages(chatId)).toHaveLength(1);
+    await expect(
+      service.toolStarted(chatId, "not-a-session", { callId: "t", tool: "Bash", summary: "Bash" }),
+    ).rejects.toThrow(NotAChatSession);
+    await expect(service.toolFinished(chatId, "not-a-session", "t")).rejects.toThrow(
+      NotAChatSession,
+    );
   });
 
   test("say resolves before the handler runs; the reply lands once the router delivers it", async () => {

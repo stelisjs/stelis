@@ -20,6 +20,16 @@
         ]
       }
     ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "stelis activity --from-hook"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

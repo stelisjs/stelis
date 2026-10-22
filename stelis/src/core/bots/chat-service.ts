@@ -22,6 +22,8 @@ import {
   ChatMessageReceived,
   ChatMessageSent,
   ChatOpened,
+  ChatToolFinished,
+  ChatToolStarted,
   SendBotReply,
 } from "../system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE } from "../system/stelis-runs.js";
@@ -116,6 +118,12 @@ export type ChatWaitResult =
   | { message: ChatMessage }
   | { status: ChatStatus; running?: string }
   | { pending: true };
+
+export type ChatToolCall = Omit<z.infer<typeof ChatToolStarted.schema>, "chatId" | "bot">;
+export type ChatToolResult = Omit<
+  z.infer<typeof ChatToolFinished.schema>,
+  "chatId" | "bot" | "callId"
+>;
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
 const DEFAULT_SESSION_FINISHED_DELAY_MS = 5_000;
@@ -325,6 +333,29 @@ export class ChatService {
   async say(chatId: string, runId: string, content: string): Promise<void> {
     const lineage = this.#sessionLineage(this.#chat(chatId), runId);
     await this.#log.append(SendBotReply.create({ chatId, runId, content }), lineage);
+  }
+
+  async toolStarted(chatId: string, runId: string, call: ChatToolCall): Promise<void> {
+    const chat = this.#chat(chatId);
+    const lineage = this.#sessionLineage(chat, runId);
+    await this.#log.append(
+      ChatToolStarted.create({ chatId: chat.chatId, bot: chat.bot, ...call }),
+      lineage,
+    );
+  }
+
+  async toolFinished(
+    chatId: string,
+    runId: string,
+    callId: string,
+    result: ChatToolResult = {},
+  ): Promise<void> {
+    const chat = this.#chat(chatId);
+    const lineage = this.#sessionLineage(chat, runId);
+    await this.#log.append(
+      ChatToolFinished.create({ chatId: chat.chatId, bot: chat.bot, callId, ...result }),
+      lineage,
+    );
   }
 
   async deliverReply(

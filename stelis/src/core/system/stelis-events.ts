@@ -90,6 +90,33 @@ export const chatEvents = { ChatOpened, ChatMessageReceived, ChatMessageSent } a
 
 export const CHAT_EVENT_TYPES: readonly string[] = Object.values(chatEvents).map((def) => def.name);
 
+/** A bot session began a tool call; `summary` is the one-line form the chat shows. */
+export const ChatToolStarted = systemEvent(
+  "stelis.ChatToolStarted",
+  z.object({
+    chatId: z.string(),
+    bot: z.string(),
+    callId: z.string().min(1),
+    tool: z.string().min(1),
+    summary: z.string(),
+    input: inputObject.optional(),
+  }),
+);
+
+export const ChatToolFinished = systemEvent(
+  "stelis.ChatToolFinished",
+  z.object({
+    chatId: z.string(),
+    bot: z.string(),
+    callId: z.string().min(1),
+    output: z.string().optional(),
+    error: z.string().optional(),
+    durationMs: z.number().nonnegative().optional(),
+  }),
+);
+
+export const chatToolEvents = { ChatToolStarted, ChatToolFinished } as const;
+
 export const BotSessionSucceeded = systemEvent(
   "stelis.BotSessionSucceeded",
   z.looseObject({ exitCode: z.number().optional() }),
@@ -230,6 +257,7 @@ export const stelisEvents = {
   ...workflowStepEvents,
   ...commandEvents,
   ...chatEvents,
+  ...chatToolEvents,
   ...botSessionEvents,
   ...workflowEvents,
   ...triggerEvents,

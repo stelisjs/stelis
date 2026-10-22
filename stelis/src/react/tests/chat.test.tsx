@@ -113,6 +113,60 @@ test("shows what the bot is doing as the status and beside the typing dots", asy
   expect(typing?.querySelector("small")?.textContent).toBe("Bash: npm test");
 });
 
+test("tool calls stay in the conversation, show their details, and the running one is the status", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => json({ waitingForMessage: false, running: "s1" })),
+  );
+  const container = await render({
+    chatId: "one",
+    open: true,
+    thinking: true,
+    entries: [
+      { id: "u", from: "user", text: "Run the tests" },
+      {
+        id: "t1",
+        from: "tool",
+        text: "Read: package.json",
+        tool: { name: "Read", status: "done", input: { file_path: "package.json" }, output: "{}" },
+      },
+      {
+        id: "t2",
+        from: "tool",
+        text: "Bash: npm test",
+        tool: { name: "Bash", status: "running", input: { command: "npm test" } },
+      },
+    ],
+  });
+  expect(container.querySelector(".stelis-chat-badge")).toBeNull();
+  await click(container.querySelector(".stelis-chat-bot-row"));
+  await vi.waitFor(() =>
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("Bash: npm test"),
+  );
+  const tools = [...container.querySelectorAll('[role="log"] .stelis-chat-tool')];
+  expect(tools.map((tool) => tool.className)).toEqual([
+    "stelis-chat-tool done",
+    "stelis-chat-tool running",
+  ]);
+  expect(tools.map((tool) => tool.querySelector("summary")?.textContent)).toEqual([
+    "Read: package.json",
+    "Bash: npm test",
+  ]);
+  expect(
+    tools.map((tool) => tool.querySelector(".stelis-chat-tool-mark")?.getAttribute("aria-label")),
+  ).toEqual(["done", "running"]);
+  expect([...tools[0]!.querySelectorAll("h4")].map((title) => title.textContent)).toEqual([
+    "Input",
+    "Output",
+  ]);
+  expect([...tools[0]!.querySelectorAll("pre")].map((body) => body.textContent)).toEqual([
+    '{\n  "file_path": "package.json"\n}',
+    "{}",
+  ]);
+  expect(tools[1]!.querySelectorAll("h4")).toHaveLength(1);
+  expect(container.querySelector(".stelis-chat-typing small")).toBeNull();
+});
+
 test("marks queued messages while the bot works, and interrupt stops the running session", async () => {
   const fetch = vi.fn(async (url: string) =>
     url.endsWith("/stop")

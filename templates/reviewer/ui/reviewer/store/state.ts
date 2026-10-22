@@ -2,10 +2,12 @@ import {
   BOT_SESSION_RUN_TYPE,
   ChatMessageSent,
   ChatOpened,
+  ChatToolFinished,
+  ChatToolStarted,
   eventUnion,
   type Envelope,
 } from "stelisjs/events";
-import type { ChatEntry } from "stelisjs/react";
+import type { ChatEntry, ChatToolCall } from "stelisjs/react";
 import type { z } from "zod";
 import {
   SelectionCleared,
@@ -79,6 +81,8 @@ export const StoreEvent = eventUnion(
   ReviewEvent,
   ChatOpened,
   ChatMessageSent,
+  ChatToolStarted,
+  ChatToolFinished,
   ViewRestored,
   ReviewSelected,
   CommandFailed,
@@ -426,6 +430,8 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
 
     case "stelis.ChatOpened":
     case "stelis.ChatMessageSent":
+    case "stelis.ChatToolStarted":
+    case "stelis.ChatToolFinished":
       return { ...state, chats: chats(state.chats, event, envelope) };
     default:
       return {
@@ -538,6 +544,27 @@ function append(state: Chats, chatId: string, entry: ChatEntry): Chats {
   return { ...state, entries: { ...state.entries, [chatId]: [...entries, entry] } };
 }
 
+function finishTools(
+  state: Chats,
+  chatId: string,
+  callId: string | undefined,
+  result: Partial<ChatToolCall>,
+): Chats {
+  const entries = state.entries[chatId];
+  if (!entries) return state;
+  const finished = entries.map((entry) =>
+    entry.tool?.status === "running" && (callId === undefined || entry.id === callId)
+      ? { ...entry, tool: { ...entry.tool, ...result } }
+      : entry,
+  );
+  return { ...state, entries: { ...state.entries, [chatId]: finished } };
+}
+
+function toolResult(output: string | undefined, error: string | undefined): Partial<ChatToolCall> {
+  if (error !== undefined) return { status: "failed", output: error };
+  return output === undefined ? { status: "done" } : { status: "done", output };
+}
+
 function chats(state: Chats, event: StoreEvent, envelope?: Envelope): Chats {
   switch (event.type) {
     case "stelis.ChatOpened": {
@@ -562,6 +589,19 @@ function chats(state: Chats, event: StoreEvent, envelope?: Envelope): Chats {
         runId: envelope?.runId,
       });
     }
+    case "stelis.ChatToolStarted": {
+      const { chatId, callId, tool, summary, input } = event.payload;
+      return append(state, chatId, {
+        id: callId,
+        from: "tool",
+        text: summary,
+        tool: { name: tool, status: "running", ...(input ? { input } : {}) },
+      });
+    }
+    case "stelis.ChatToolFinished": {
+      const { chatId, callId, output, error } = event.payload;
+      return finishTools(state, chatId, callId, toolResult(output, error));
+    }
     case "stelis.RunStarted": {
       const { runType, runId, input } = event.payload;
       if (runType !== BOT_SESSION_RUN_TYPE) return state;
@@ -571,7 +611,7 @@ function chats(state: Chats, event: StoreEvent, envelope?: Envelope): Chats {
     case "stelis.RunFailed": {
       const { [event.payload.runId]: chatId, ...running } = state.running;
       if (chatId === undefined) return state;
-      const ended = { ...state, running };
+      const ended = finishTools({ ...state, running }, chatId, undefined, { status: "done" });
       return event.type === "stelis.RunFailed"
         ? append(ended, chatId, {
             id: `${event.payload.runId}:failed`,

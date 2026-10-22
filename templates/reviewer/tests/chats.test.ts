@@ -1,4 +1,10 @@
-import { BOT_SESSION_RUN_TYPE, RunStarted } from "stelisjs/events";
+import {
+  BOT_SESSION_RUN_TYPE,
+  ChatToolFinished,
+  ChatToolStarted,
+  RunStarted,
+  RunSucceeded,
+} from "stelisjs/events";
 import { describe, expect, test } from "vitest";
 import { app, bots, dispatch, state, steps, type FakeBot } from "stelisjs/testing";
 import { join } from "node:path";
@@ -8,7 +14,7 @@ import { reviewProjection } from "../events/projection.ts";
 import type { Range } from "../events/schema.ts";
 import { chatBots } from "../ui/reviewer/chat/ChatPanel.tsx";
 import { agent, requests } from "./bots.ts";
-import { foldStore } from "./store.ts";
+import { apply, foldStore } from "./store.ts";
 
 const ranges: Range[] = [
   { part: "diff", file: "src/auth.ts", side: "additions", start: 11, end: 11, lines: ["+b"] },
@@ -78,6 +84,57 @@ describe("the chat panel", () => {
       .log.filter((event) => RunStarted.is(event))
       .find((event) => event.payload.runType === BOT_SESSION_RUN_TYPE);
     expect(chat.entries[1]!.runId).toBe(session?.payload.runId);
+  });
+
+  test("the session's tool calls show between the messages and finish with the session", async () => {
+    await askAbout(async (session) => {
+      await agent(session);
+      await session.say("Done.");
+    });
+    const chat = await panel();
+    const chatId = chat.chatId!;
+    const runId = app()
+      .log.filter((event) => RunStarted.is(event))
+      .find((event) => event.payload.runType === BOT_SESSION_RUN_TYPE)!.payload.runId;
+    const started = apply(
+      foldStore(),
+      ChatToolStarted.create({
+        chatId,
+        bot: "agent",
+        callId: "toolu_1",
+        tool: "Read",
+        summary: "Read: src/auth.ts",
+        input: { file_path: "src/auth.ts" },
+      }),
+      ChatToolStarted.create({
+        chatId,
+        bot: "agent",
+        callId: "toolu_2",
+        tool: "Bash",
+        summary: "Bash: npm test",
+      }),
+      ChatToolFinished.create({ chatId, bot: "agent", callId: "toolu_2", error: "Exit code 1" }),
+    );
+    expect(started.chats.entries[chatId]!.slice(2)).toEqual([
+      {
+        id: "toolu_1",
+        from: "tool",
+        text: "Read: src/auth.ts",
+        tool: { name: "Read", status: "running", input: { file_path: "src/auth.ts" } },
+      },
+      {
+        id: "toolu_2",
+        from: "tool",
+        text: "Bash: npm test",
+        tool: { name: "Bash", status: "failed", output: "Exit code 1" },
+      },
+    ]);
+    const ended = apply(
+      { ...started, chats: { ...started.chats, running: { [runId]: chatId } } },
+      RunSucceeded.create({ runId, data: {} }),
+    );
+    expect(ended.chats.entries[chatId]![2]!.tool).toMatchObject({ status: "done" });
+    expect(ended.chats.running).toEqual({});
   });
 
   test("a crashed session leaves a failed marker in the chat", async () => {

@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { startStubServer, type StubServer } from "../../../test/helpers/stub-server.js";
-import { activity, describeToolCall } from "../activity.js";
+import { activity, describeToolCall, toolCallFromHook } from "../activity.js";
 
 let stub: StubServer;
 
@@ -41,7 +41,7 @@ describe("stelis activity", () => {
     expect(stub.requests).toEqual([]);
   });
 
-  test("--from-hook shows a PreToolUse call, clears on PostToolUse and ignores other hooks", async () => {
+  test("--from-hook records a PreToolUse call, finishes it on PostToolUse and ignores other hooks", async () => {
     await activity(undefined, {
       fromHook: true,
       server: stub.url,
@@ -49,22 +49,99 @@ describe("stelis activity", () => {
         hook_event_name: "PreToolUse",
         tool_name: "Bash",
         tool_input: { command: "npm test" },
+        tool_use_id: "toolu_1",
       }),
     });
     await activity(undefined, {
       fromHook: true,
       server: stub.url,
-      stdin: hook({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_response: {} }),
+      stdin: hook({
+        hook_event_name: "PostToolUse",
+        tool_name: "Bash",
+        tool_response: {},
+        tool_use_id: "toolu_1",
+      }),
+    });
+    await activity(undefined, {
+      fromHook: true,
+      server: stub.url,
+      stdin: hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {} }),
     });
     await activity(undefined, {
       fromHook: true,
       server: stub.url,
       stdin: hook({ hook_event_name: "Stop" }),
     });
-    expect(stub.requests).toEqual(["POST /api/chats/c1/activity", "POST /api/chats/c1/activity"]);
+    expect(stub.requests).toEqual([
+      "POST /api/chats/c1/tool-calls",
+      "POST /api/chats/c1/tool-calls/toolu_1/finished",
+    ]);
     await expect(
       activity(undefined, { fromHook: true, server: stub.url, stdin: Readable.from(["nope"]) }),
     ).rejects.toThrow(/JSON on stdin/);
+  });
+});
+
+describe("toolCallFromHook", () => {
+  test("a PreToolUse hook starts a call with its summary and input", () => {
+    expect(
+      toolCallFromHook({
+        hook_event_name: "PreToolUse",
+        tool_name: "Read",
+        tool_input: { file_path: "/repo/src/a.ts" },
+        tool_use_id: "toolu_1",
+        cwd: "/repo",
+      }),
+    ).toEqual({
+      phase: "started",
+      callId: "toolu_1",
+      body: {
+        callId: "toolu_1",
+        tool: "Read",
+        summary: "Read: src/a.ts",
+        input: { file_path: "/repo/src/a.ts" },
+      },
+    });
+  });
+
+  test("PostToolUse finishes with the response as text, clipped; PostToolUseFailure with the error", () => {
+    expect(
+      toolCallFromHook({
+        hook_event_name: "PostToolUse",
+        tool_name: "Bash",
+        tool_response: { stdout: "ok" },
+        tool_use_id: "toolu_1",
+        duration_ms: 12,
+      }),
+    ).toEqual({
+      phase: "finished",
+      callId: "toolu_1",
+      body: { output: JSON.stringify({ stdout: "ok" }, null, 2), durationMs: 12 },
+    });
+    const long = toolCallFromHook({
+      hook_event_name: "PostToolUse",
+      tool_name: "Bash",
+      tool_response: "x".repeat(10_000),
+      tool_use_id: "toolu_1",
+    });
+    expect(long?.body).toMatchObject({ output: expect.stringMatching(/^x{3999}…$/) });
+    expect(
+      toolCallFromHook({
+        hook_event_name: "PostToolUseFailure",
+        tool_name: "Bash",
+        tool_use_id: "toolu_1",
+        error: "Exit code 1",
+      }),
+    ).toEqual({ phase: "finished", callId: "toolu_1", body: { error: "Exit code 1" } });
+  });
+
+  test("hooks without a tool use id or for other events are not recorded", () => {
+    expect(
+      toolCallFromHook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {} }),
+    ).toBeUndefined();
+    expect(
+      toolCallFromHook({ hook_event_name: "Notification", tool_name: "Bash", tool_use_id: "t" }),
+    ).toBeUndefined();
   });
 
   test("a refused status reaches the hook", async () => {
