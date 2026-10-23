@@ -133,13 +133,9 @@ program
 program
   .command("activity")
   .description("from a bot session: show what it is doing as the chat's status, until cleared")
-  .usage('[--chat <id>] [--clear | --from-hook] "text"')
+  .usage('[--chat <id>] [--clear] "text"')
   .argument("[text]", "the status")
   .option("--clear", "take the status down")
-  .option(
-    "--from-hook",
-    "record the tool call a Claude Code PreToolUse, PostToolUse or PostToolUseFailure hook reports on stdin, as a chat entry",
-  )
   .option("--chat <id>", "the chat (default: STELIS_CHAT_ID)")
   .option("--run <id>", "the session (default: STELIS_RUN_ID)")
   .option("--server <url>", SERVER_FLAG)

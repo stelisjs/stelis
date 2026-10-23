@@ -11,19 +11,6 @@ const chatMessageBody = z.object({ content: z.string() });
 const sayBody = z.strictObject({ runId: z.string().min(1), content: z.string() });
 const doneBody = z.strictObject({ runId: z.string().min(1) });
 const activityBody = z.strictObject({ runId: z.string().min(1), text: z.string().optional() });
-const toolStartedBody = z.strictObject({
-  runId: z.string().min(1),
-  callId: z.string().min(1),
-  tool: z.string().min(1),
-  summary: z.string(),
-  input: z.record(z.string(), z.unknown()).optional(),
-});
-const toolFinishedBody = z.strictObject({
-  runId: z.string().min(1),
-  output: z.string().optional(),
-  error: z.string().optional(),
-  durationMs: z.number().nonnegative().optional(),
-});
 const toolBody = z.object({
   runId: z.string().min(1),
   tool: z.string().min(1),
@@ -147,26 +134,6 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
   router.post("/api/chats/:id/activity", (req, res) => {
     const { runId, text } = parseBody(activityBody, req.body ?? {}, "{ runId, text? }");
     res.json(chatService().activity(req.params.id, runId, text || undefined));
-  });
-
-  router.post("/api/chats/:id/tool-calls", async (req, res) => {
-    const { runId, ...call } = parseBody(
-      toolStartedBody,
-      req.body ?? {},
-      "{ runId, callId, tool, summary, input? }",
-    );
-    await chatService().toolStarted(req.params.id, runId, call);
-    res.status(202).json({});
-  });
-
-  router.post("/api/chats/:id/tool-calls/:callId/finished", async (req, res) => {
-    const { runId, ...result } = parseBody(
-      toolFinishedBody,
-      req.body ?? {},
-      "{ runId, output?, error?, durationMs? }",
-    );
-    await chatService().toolFinished(req.params.id, runId, req.params.callId, result);
-    res.status(202).json({});
   });
 
   router.post("/api/chats/:id/done", async (req, res) => {

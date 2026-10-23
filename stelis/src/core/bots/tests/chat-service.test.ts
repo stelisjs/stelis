@@ -294,46 +294,57 @@ describe("ChatService", () => {
     await expect(service.say(chatId, "not-a-session", "x")).rejects.toThrow(NotAChatSession);
   });
 
-  test("tool calls are recorded under the session's lineage and stay out of the messages", async () => {
+  test("a tool call is recorded around its command, under the session's lineage, outside the messages", async () => {
     const { chatId } = await service.open("helper");
-    const { messageId } = await service.receive(chatId, "question");
+    const { messageId } = await service.receive(chatId, "save please");
     sessions.run({ runId: "s1", chatId, bot: "helper", lastMessageId: messageId });
 
-    await service.toolStarted(chatId, "s1", {
-      callId: "toolu_1",
-      tool: "Bash",
-      summary: "Bash: npm test",
-      input: { command: "npm test" },
-    });
-    await service.toolFinished(chatId, "s1", "toolu_1", { output: "ok", durationMs: 12 });
-    const [started, finished] = (await logged()).filter(
-      (e) => ChatToolStarted.is(e) || ChatToolFinished.is(e),
-    );
+    const outcome = await service.runTool(chatId, "s1", "Direct", { action: "save" }, never);
+    const events = await logged();
+    const started = events.find((e) => ChatToolStarted.is(e))!;
+    const finished = events.find((e) => ChatToolFinished.is(e))!;
+    const sent = events.find((e) => e.id === outcome.commandId)!;
+    expect(events.indexOf(started)).toBeLessThan(events.indexOf(sent));
+    expect(events.indexOf(sent)).toBeLessThan(events.indexOf(finished));
     expect(started).toMatchObject({
+      origin: "bot:helper",
       runId: "s1",
       correlationId: chatId,
       causationId: board.eventIdOf(messageId),
       payload: {
         chatId,
         bot: "helper",
-        callId: "toolu_1",
-        tool: "Bash",
-        summary: "Bash: npm test",
-        input: { command: "npm test" },
+        tool: "Direct",
+        summary: "Direct",
+        input: { action: "save" },
       },
     });
     expect(finished).toMatchObject({
       runId: "s1",
       correlationId: chatId,
-      payload: { chatId, bot: "helper", callId: "toolu_1", output: "ok", durationMs: 12 },
+      payload: { chatId, bot: "helper", callId: started.payload["callId"] },
     });
+    expect(finished.payload["error"]).toBeUndefined();
+    expect(finished.payload["output"]).toContain('"status": "done"');
+    expect(finished.payload["durationMs"]).toEqual(expect.any(Number));
     expect(service.messages(chatId)).toHaveLength(1);
-    await expect(
-      service.toolStarted(chatId, "not-a-session", { callId: "t", tool: "Bash", summary: "Bash" }),
-    ).rejects.toThrow(NotAChatSession);
-    await expect(service.toolFinished(chatId, "not-a-session", "t")).rejects.toThrow(
-      NotAChatSession,
+  });
+
+  test("input the schema rejects is recorded as a failed call; a foreign session records nothing", async () => {
+    const { chatId } = await service.open("helper");
+    sessions.run({ runId: "s1", chatId, bot: "helper" });
+    await expect(service.runTool(chatId, "s1", "Direct", {}, never)).rejects.toThrow(
+      ToolInputError,
     );
+    const calls = (await logged()).filter((e) => ChatToolStarted.is(e) || ChatToolFinished.is(e));
+    expect(calls.map((e) => e.type)).toEqual(["stelis.ChatToolStarted", "stelis.ChatToolFinished"]);
+    expect(calls.find((e) => ChatToolFinished.is(e))!.payload.error).toMatch(/Direct/);
+    await expect(
+      service.runTool(chatId, "other", "Direct", { action: "read" }, never),
+    ).rejects.toThrow(NotAChatSession);
+    expect(
+      (await logged()).filter((e) => ChatToolStarted.is(e) || ChatToolFinished.is(e)),
+    ).toHaveLength(2);
   });
 
   test("say resolves before the handler runs; the reply lands once the router delivers it", async () => {

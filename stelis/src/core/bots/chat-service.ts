@@ -10,7 +10,6 @@ import { sendTool, type BotToolResult, type CommandRouter } from "../events/send
 import {
   ChatNotReady,
   NotAChatSession,
-  ToolInputError,
   UnknownBot,
   UnknownAttachment,
   UnknownChat,
@@ -29,7 +28,6 @@ import {
 import { BOT_SESSION_RUN_TYPE } from "../system/stelis-runs.js";
 import {
   botOrigin,
-  parseToolInput,
   type BotChatMessage,
   type BotDef,
   type BotTool,
@@ -118,12 +116,6 @@ export type ChatWaitResult =
   | { message: ChatMessage }
   | { status: ChatStatus; running?: string }
   | { pending: true };
-
-export type ChatToolCall = Omit<z.infer<typeof ChatToolStarted.schema>, "chatId" | "bot">;
-export type ChatToolResult = Omit<
-  z.infer<typeof ChatToolFinished.schema>,
-  "chatId" | "bot" | "callId"
->;
 
 const DEFAULT_FOLD_TIMEOUT_MS = 5_000;
 const DEFAULT_SESSION_FINISHED_DELAY_MS = 5_000;
@@ -335,29 +327,6 @@ export class ChatService {
     await this.#log.append(SendBotReply.create({ chatId, runId, content }), lineage);
   }
 
-  async toolStarted(chatId: string, runId: string, call: ChatToolCall): Promise<void> {
-    const chat = this.#chat(chatId);
-    const lineage = this.#sessionLineage(chat, runId);
-    await this.#log.append(
-      ChatToolStarted.create({ chatId: chat.chatId, bot: chat.bot, ...call }),
-      lineage,
-    );
-  }
-
-  async toolFinished(
-    chatId: string,
-    runId: string,
-    callId: string,
-    result: ChatToolResult = {},
-  ): Promise<void> {
-    const chat = this.#chat(chatId);
-    const lineage = this.#sessionLineage(chat, runId);
-    await this.#log.append(
-      ChatToolFinished.create({ chatId: chat.chatId, bot: chat.bot, callId, ...result }),
-      lineage,
-    );
-  }
-
   async deliverReply(
     command: Envelope<z.infer<typeof SendBotReply.schema>>,
   ): Promise<{ chatId: string; messageId: string }> {
@@ -511,14 +480,44 @@ export class ChatService {
     if (bot === undefined) throw new UnknownBot(chat.bot);
     const tool = bot.mcpTools.find((candidate) => candidate.name === toolName);
     if (tool === undefined) throw new UnknownTool(bot.name, toolName);
-    const parsed = parseToolInput(tool, input);
-    if (!parsed.success) throw new ToolInputError(toolName, parsed.issues);
     const lineage = this.#sessionLineage(chat, runId);
-    if (this.#workflows === undefined) {
+    const workflows = this.#workflows;
+    if (workflows === undefined) {
       throw new Error("This server has no command router for bot tools.");
     }
 
-    return await sendTool(this.#log, this.#workflows, tool, input, lineage, signal);
+    const callId = uuidv7();
+    const startedAt = Date.now();
+    await this.#log.append(
+      ChatToolStarted.create({
+        chatId: chat.chatId,
+        bot: chat.bot,
+        callId,
+        tool: toolName,
+        summary: toolName,
+        ...(isRecord(input) ? { input } : {}),
+      }),
+      lineage,
+    );
+    const finished = (result: { output?: string; error?: string }) =>
+      this.#log.append(
+        ChatToolFinished.create({
+          chatId: chat.chatId,
+          bot: chat.bot,
+          callId,
+          ...result,
+          durationMs: Date.now() - startedAt,
+        }),
+        lineage,
+      );
+    try {
+      const outcome = await sendTool(this.#log, workflows, tool, input, lineage, signal);
+      await finished({ output: clip(JSON.stringify(outcome, null, 2)) });
+      return outcome;
+    } catch (err) {
+      await finished({ error: clip(reason(err)) });
+      throw err;
+    }
   }
 
   #chat(chatId: string): ChatState {
@@ -590,4 +589,14 @@ export class ChatService {
       });
     });
   }
+}
+
+const TOOL_OUTPUT_LIMIT = 4_000;
+
+function clip(text: string): string {
+  return text.length > TOOL_OUTPUT_LIMIT ? `${text.slice(0, TOOL_OUTPUT_LIMIT - 1)}…` : text;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
