@@ -1,6 +1,5 @@
 import { useRef } from "react";
 import { MessageSquareText, X } from "lucide-react";
-import { useShallow } from "stelisjs/react";
 import { withoutLines, type Range } from "../../../events/schema.ts";
 import { rangesLabel } from "../shared/ChunkControls.tsx";
 import {
@@ -13,7 +12,6 @@ import { useTheme } from "../shared/theme.ts";
 import { selectedRanges, currentReview, openQuestion } from "../store/selectors.ts";
 import { useCommands, useStore } from "../store/store.ts";
 import { DiffView } from "./DiffView.tsx";
-import { guideFocus } from "../guides/Guide.tsx";
 import type { Diff } from "./MainPane.tsx";
 import type { GutterAction } from "./monaco.ts";
 
@@ -118,7 +116,6 @@ export function DiffPane({ diff }: { diff: Diff }) {
   const reviewId = useStore((state) => state.app.reviewId);
   const selection = useStore(selectedRanges);
   const done = useStore(doneRanges);
-  const guided = useStore(useShallow(guideFocus));
   const { AddToSelection, CloseQuestion, GoToDefinition, OpenQuestion, SortLines, UnsortLines } =
     useCommands();
 
@@ -182,9 +179,6 @@ export function DiffPane({ diff }: { diff: Diff }) {
           gutter={{ status, run }}
           picked={question ? [...selection, ...question.ranges] : selection}
           done={done}
-          focus={
-            guided && guided.part === file.part && guided.file === file.path ? guided : undefined
-          }
           onDefinition={(side, click) =>
             reviewId &&
             snapshotId &&

@@ -12,17 +12,15 @@ import {
 import { askAgent, createChunk, moveChunk, returnLines } from "./handlers/chunks.ts";
 import { findDefinitions, readReviewFile } from "./handlers/source.ts";
 import {
-  addGuideStep,
+  addBreakpoint,
   createGuide,
   finishGuide,
   listReviews,
   readGuideDiff,
   requestGuide,
 } from "./handlers/guide.ts";
-import { addBreakpoint, createDebugGuide } from "./handlers/debugger.ts";
 import { proposeRefactor, recordExplanation } from "./handlers/tools.ts";
 import { agent } from "./bots/agent.ts";
-import { guide } from "./bots/guide.ts";
 import { debuggerBot } from "./bots/debugger.ts";
 
 export default {
@@ -48,12 +46,10 @@ export default {
     listReviews,
     createGuide,
     readGuideDiff,
-    addGuideStep,
-    finishGuide,
-    createDebugGuide,
     addBreakpoint,
+    finishGuide,
   ],
-  bots: [agent, guide, debuggerBot],
+  bots: [agent, debuggerBot],
   mcp: {
     tools: [
       commands.RecordExplanation,
@@ -61,10 +57,8 @@ export default {
       commands.ListReviews,
       commands.CreateGuide,
       commands.ReadGuideDiff,
-      commands.AddGuideStep,
-      commands.FinishGuide,
-      commands.CreateDebugGuide,
       commands.AddBreakpoint,
+      commands.FinishGuide,
     ],
   },
   ui: [{ port: 1236, entrypoint: "./ui/reviewer" }],

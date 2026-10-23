@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import {
+  Bug,
   Columns2,
   FoldVertical,
   FolderGit2,
@@ -8,7 +9,6 @@ import {
   Moon,
   Plus,
   RefreshCw,
-  Route,
   Rows2,
   Sun,
   UnfoldVertical,
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import type { Review } from "../../../events/projection.ts";
 import type { Mode } from "../../../events/schema.ts";
-import { guidesDot } from "../guides/GuidesSidebar.tsx";
+import { guidesDot } from "../guides/Guide.tsx";
 import { StatusDot } from "../shared/ChunkControls.tsx";
 import type { ThemePreference } from "../shared/theme.ts";
 import { selectedRanges, currentReview, reviewsByDate } from "../store/selectors.ts";
@@ -65,20 +65,18 @@ function SyncButton({ review }: { review: Review }) {
   );
 }
 
-function GuideButton() {
-  const shown = useStore((state) => state.topbar.prefs.guides === "show");
+function DebuggerButton() {
   const dot = useStore(guidesDot);
-  const { ChangePrefs } = useCommands();
-  const label = shown ? "Hide the guides" : "Show the guides";
+  const { OpenDebugger } = useCommands();
   return (
     <button
       className="icon-button guide-button"
-      onClick={() => ChangePrefs({ prefs: { guides: shown ? "hide" : "show" } })}
-      aria-pressed={shown}
-      aria-label={label}
-      title={label}
+      onClick={OpenDebugger}
+      aria-haspopup="dialog"
+      aria-label="Debugger"
+      title="Debugger"
     >
-      <Route size={16} />
+      <Bug size={16} />
       <StatusDot status={dot} />
     </button>
   );
@@ -245,7 +243,7 @@ export function TopBar() {
         >
           <Plus size={16} />
         </button>
-        <GuideButton />
+        <DebuggerButton />
         {review && <SyncButton key={review.reviewId} review={review} />}
         {error && (
           <span className="load-error" role="alert" title={error}>

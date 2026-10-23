@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   Breakpoint,
   Category,
-  GuideKind,
   Mode,
   PartPatch,
   PartSnapshot,
@@ -14,7 +13,6 @@ import {
   RepoRefs,
   DefinitionLookup,
   DefinitionTarget,
-  GuideLocation,
   Tab,
   TreeFile,
 } from "./schema.ts";
@@ -101,7 +99,6 @@ export const GuideRequested = event(
   z.object({
     reviewId: z.uuid(),
     requestId: z.uuid(),
-    kind: GuideKind,
     chatId: z.string().min(1),
     messageId: z.string().min(1),
     instructions: z.string().min(1).optional(),
@@ -114,22 +111,11 @@ export const GuideCreated = event(
     reviewId: z.uuid(),
     guideId: z.uuid(),
     snapshotId: z.uuid(),
-    kind: GuideKind,
     title: z.string().min(1),
-    scenario: z.string().min(1).optional(),
+    scenario: z.string().min(1),
     chatId: z.string().min(1),
     runId: z.string().min(1),
     createdAt: z.iso.datetime(),
-  }),
-);
-export const GuideStepAdded = event(
-  "GuideStepAdded",
-  z.object({
-    reviewId: z.uuid(),
-    guideId: z.uuid(),
-    title: z.string().min(1),
-    body: z.string().min(1),
-    location: GuideLocation.optional(),
   }),
 );
 export const BreakpointAdded = event(
@@ -158,7 +144,6 @@ export const ViewRestored = uiEvent(
     prefs: Prefs.partial(),
     repo: z.string(),
     sidebarWidth: z.number().optional(),
-    guidesWidth: z.number().optional(),
   }),
 );
 export const ReviewSelected = uiEvent(
@@ -231,7 +216,8 @@ export const WentBack = uiEvent("WentBack", z.object({}));
 export const DefinitionsClosed = uiEvent("DefinitionsClosed", z.object({}));
 export const GuideChosen = uiEvent("GuideChosen", z.object({ guideId: z.uuid() }));
 export const GuideClosed = uiEvent("GuideClosed", z.object({}));
-export const GuidesResized = uiEvent("GuidesResized", z.object({ width: z.number() }));
+export const DebuggerOpened = uiEvent("DebuggerOpened", z.object({}));
+export const DebuggerClosed = uiEvent("DebuggerClosed", z.object({}));
 export const AskingForGuide = uiEvent("AskingForGuide", z.object({}));
 export const AskedForGuide = uiEvent("AskedForGuide", z.object({}));
 export const AskForGuideFailed = uiEvent("AskForGuideFailed", z.object({ reason: z.string() }));

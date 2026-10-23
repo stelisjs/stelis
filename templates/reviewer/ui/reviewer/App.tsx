@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { ChatPanel } from "./chat/ChatPanel.tsx";
-import { GuidesSidebar } from "./guides/GuidesSidebar.tsx";
+import { DebuggerDialog } from "./guides/DebuggerDialog.tsx";
 import { MainPane } from "./main/MainPane.tsx";
 import { useTheme } from "./shared/theme.ts";
 import { Sidebar } from "./sidebar/Sidebar.tsx";
@@ -13,7 +13,6 @@ import "./review.css";
 export function App() {
   const catchingUp = useCatchingUp();
   const notice = useStore((state) => state.app.notice);
-  const guides = useStore((state) => state.topbar.prefs.guides === "show");
   const review = useStore(currentReview);
   const { resolved } = useTheme();
   const { DismissNotice, ReadPatches, RestoreView, SelectReview } = useCommands();
@@ -53,11 +52,11 @@ export function App() {
         </p>
       )}
       <div className="workspace">
-        {guides && <GuidesSidebar />}
         <Sidebar />
         <MainPane />
       </div>
       <ChatPanel />
+      <DebuggerDialog />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   ClearSelection,
   CloseChunk,
   CloseDefinitions,
+  CloseDebugger,
   CloseGuide,
   CloseNewReview,
   CloseQuestion,
@@ -24,6 +25,7 @@ import {
   ListRepoRefs,
   LoadDiff,
   OpenChunk,
+  OpenDebugger,
   OpenNewReview,
   OpenPullRequest,
   OpenQuestion,
@@ -34,7 +36,6 @@ import {
   ReadSource,
   ReloadDiff,
   RequestGuide,
-  ResizeGuides,
   ResizeSidebar,
   RestoreView,
   ReturnLines,
@@ -59,8 +60,9 @@ import {
   DefinitionsClosed,
   DefinitionsFound,
   FileSelected,
+  DebuggerClosed,
+  DebuggerOpened,
   GuideClosed,
-  GuidesResized,
   GuideChosen,
   GuideStepShown,
   LinesSorted,
@@ -95,13 +97,12 @@ import {
 } from "../../../events/events.ts";
 import { gitHubRepo, Prefs, type DefinitionTarget, type RepoRefs } from "../../../events/schema.ts";
 import { readHash } from "./location.ts";
-import { GUIDES_WIDTH, SIDEBAR_WIDTH } from "./state.ts";
+import { SIDEBAR_WIDTH } from "./state.ts";
 
 type Outcome = Pick<CommandOutcome, "status" | "reason" | "result">;
 
 const REPO_KEY = "reviewer.repo";
 const WIDTH_KEY = "reviewer.sidebarWidth";
-const GUIDES_WIDTH_KEY = "reviewer.guidesWidth";
 const prefKey = (key: string) => `reviewer.${key}`;
 
 async function ask(send: UiHandlerContext["send"], command: PendingCommand): Promise<Outcome> {
@@ -140,7 +141,6 @@ export const restoreView = defineUiHandler({
         prefs,
         repo: localStorage.getItem(REPO_KEY) ?? "",
         sidebarWidth: Number(localStorage.getItem(WIDTH_KEY)) || undefined,
-        guidesWidth: Number(localStorage.getItem(GUIDES_WIDTH_KEY)) || undefined,
       }),
     );
   },
@@ -430,8 +430,22 @@ export const askForGuide = defineUiHandler({
     await emit(
       outcome.status === "done"
         ? AskedForGuide.create({})
-        : AskForGuideFailed.create({ reason: outcome.reason ?? "The guide bot was not asked." }),
+        : AskForGuideFailed.create({ reason: outcome.reason ?? "The debugger was not asked." }),
     );
+  },
+});
+
+export const openDebugger = defineUiHandler({
+  trigger: OpenDebugger,
+  handler: async (_, { emit }) => {
+    await emit(DebuggerOpened.create({}));
+  },
+});
+
+export const closeDebugger = defineUiHandler({
+  trigger: CloseDebugger,
+  handler: async (_, { emit }) => {
+    await emit(DebuggerClosed.create({}));
   },
 });
 
@@ -446,16 +460,6 @@ export const closeGuide = defineUiHandler({
   trigger: CloseGuide,
   handler: async (_, { emit }) => {
     await emit(GuideClosed.create({}));
-  },
-});
-
-export const resizeGuides = defineUiHandler({
-  trigger: ResizeGuides,
-  handler: async ({ payload }, { emit }) => {
-    const { min, max } = GUIDES_WIDTH;
-    const width = Math.round(Math.min(max, Math.max(min, payload.width)));
-    localStorage.setItem(GUIDES_WIDTH_KEY, String(width));
-    await emit(GuidesResized.create({ width }));
   },
 });
 

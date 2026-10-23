@@ -5,8 +5,6 @@ import {
   Category,
   DefinitionLookup,
   DefinitionTarget,
-  GuideKind,
-  GuideLocation,
   Mode,
   Part,
   Prefs,
@@ -88,7 +86,7 @@ export const ProposeRefactor = command(
 );
 export const RequestGuide = command(
   "RequestGuide",
-  z.object({ reviewId: z.uuid(), kind: GuideKind, instructions: z.string().optional() }),
+  z.object({ reviewId: z.uuid(), instructions: z.string().optional() }),
 );
 export const ReadReviewFile = command(
   "ReadReviewFile",
@@ -106,7 +104,7 @@ export const ListReviews = command("ListReviews", z.object({}), {
         openedAt: z.string(),
         pullRequest: z.string().optional(),
         loaded: z.boolean(),
-        guides: z.array(z.object({ kind: GuideKind, title: z.string(), status: z.string() })),
+        guides: z.array(z.object({ title: z.string(), status: z.string() })),
       }),
     ),
   }),
@@ -114,44 +112,6 @@ export const ListReviews = command("ListReviews", z.object({}), {
 const ReviewId = z.uuid().describe("The reviewId from the request or from ListReviews.");
 export const CreateGuide = command(
   "CreateGuide",
-  z.object({
-    reviewId: ReviewId,
-    title: z
-      .string()
-      .min(1)
-      .describe("What the guide walks through, in a few words, such as a use case or a flow."),
-  }),
-  { result: z.object({ guideId: z.uuid() }) },
-);
-const GuideId = z.uuid().describe("The guideId CreateGuide returned.");
-export const ReadGuideDiff = command(
-  "ReadGuideDiff",
-  z.object({
-    reviewId: ReviewId,
-    files: z
-      .array(z.string().min(1))
-      .optional()
-      .describe("Paths to read. Leave out to read every file the diff touches."),
-  }),
-);
-export const AddGuideStep = command(
-  "AddGuideStep",
-  z.object({
-    guideId: GuideId,
-    title: z.string().min(1).describe("A few words naming what this step looks at."),
-    body: z
-      .string()
-      .min(1)
-      .describe(
-        "Markdown: what these lines change, how they connect to the steps before, and what to check.",
-      ),
-    location: GuideLocation.optional().describe(
-      "The lines of the diff this step is about. Leave out for a step about the change as a whole.",
-    ),
-  }),
-);
-export const CreateDebugGuide = command(
-  "CreateDebugGuide",
   z.object({
     reviewId: ReviewId,
     title: z
@@ -169,10 +129,21 @@ export const CreateDebugGuide = command(
   }),
   { result: z.object({ guideId: z.uuid() }) },
 );
+const GuideId = z.uuid().describe("The guideId CreateGuide returned.");
+export const ReadGuideDiff = command(
+  "ReadGuideDiff",
+  z.object({
+    reviewId: ReviewId,
+    files: z
+      .array(z.string().min(1))
+      .optional()
+      .describe("Paths to read. Leave out to read every file the diff touches."),
+  }),
+);
 export const AddBreakpoint = command(
   "AddBreakpoint",
   z.object({
-    guideId: GuideId.describe("The guideId CreateDebugGuide returned."),
+    guideId: GuideId,
     title: z.string().min(1).describe("A few words naming this moment of the run."),
     body: z
       .string()
@@ -232,9 +203,10 @@ export const ShowDefinition = uiCommand(
 export const GoBack = uiCommand("GoBack", z.object({}));
 export const CloseDefinitions = uiCommand("CloseDefinitions", z.object({}));
 export const AskForGuide = uiCommand("AskForGuide", RequestGuide.schema);
+export const OpenDebugger = uiCommand("OpenDebugger", z.object({}));
+export const CloseDebugger = uiCommand("CloseDebugger", z.object({}));
 export const ChooseGuide = uiCommand("ChooseGuide", z.object({ guideId: z.uuid() }));
 export const CloseGuide = uiCommand("CloseGuide", z.object({}));
-export const ResizeGuides = uiCommand("ResizeGuides", z.object({ width: z.number() }));
 export const ShowGuideStep = uiCommand(
   "ShowGuideStep",
   z.object({ index: z.number().int().nonnegative() }),

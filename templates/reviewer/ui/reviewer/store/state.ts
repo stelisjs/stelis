@@ -23,9 +23,10 @@ import {
   AskedForGuide,
   AskForGuideFailed,
   AskingForGuide,
+  DebuggerClosed,
+  DebuggerOpened,
   GuideChosen,
   GuideClosed,
-  GuidesResized,
   GuideStepShown,
   LinesSorted,
   LoadRejected,
@@ -74,7 +75,6 @@ import type {
   TreeFile,
 } from "../../../events/schema.ts";
 import { parsePatch, type PatchFile } from "../shared/patch-model.ts";
-import { treeFile } from "./chunks.ts";
 import { currentReview } from "./selectors.ts";
 
 export const StoreEvent = eventUnion(
@@ -119,9 +119,10 @@ export const StoreEvent = eventUnion(
   DefinitionFailed,
   WentBack,
   DefinitionsClosed,
+  DebuggerClosed,
+  DebuggerOpened,
   GuideChosen,
   GuideClosed,
-  GuidesResized,
   GuideStepShown,
   AskingForGuide,
   AskedForGuide,
@@ -133,7 +134,6 @@ export const StoreEvent = eventUnion(
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export const SIDEBAR_WIDTH = { min: 224, max: 640, initial: 288 };
-export const GUIDES_WIDTH = { min: 200, max: 640, initial: 240 };
 
 export interface Load {
   loading: boolean;
@@ -170,10 +170,8 @@ export interface Definition {
   error?: string;
 }
 export interface GuideState {
-  activeId?: string;
-  width: number;
+  open: boolean;
   steps: Record<string, number>;
-  shown: number;
   asking: boolean;
   askError?: string;
   asked: number;
@@ -226,7 +224,7 @@ export const initial: State = {
   topbar: {
     loads: {},
     heads: {},
-    prefs: { diffStyle: "split", unmodified: "show", theme: "system", guides: "hide" },
+    prefs: { diffStyle: "split", unmodified: "show", theme: "system" },
     newReview: {
       repo: "",
       mode: "working",
@@ -240,13 +238,13 @@ export const initial: State = {
     width: SIDEBAR_WIDTH.initial,
   },
   main: { selection: { ranges: [] }, sorting: false, definitions: [] },
-  guide: { width: GUIDES_WIDTH.initial, steps: {}, shown: 0, asking: false, asked: 0 },
+  guide: { open: false, steps: {}, asking: false, asked: 0 },
 };
 
 export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
   switch (event.type) {
     case "ViewRestored": {
-      const { reviewId, prefs, repo, sidebarWidth, guidesWidth } = event.payload;
+      const { reviewId, prefs, repo, sidebarWidth } = event.payload;
       return {
         ...state,
         app: { ...state.app, reviewId },
@@ -256,7 +254,6 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
           newReview: { ...state.topbar.newReview, repo },
         },
         sidebar: { ...state.sidebar, width: sidebarWidth ?? state.sidebar.width },
-        guide: { ...state.guide, width: guidesWidth ?? state.guide.width },
       };
     }
     case "ReviewSelected":
@@ -266,7 +263,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
         app: { ...state.app, reviewId: event.payload.reviewId },
         sidebar: { ...state.sidebar, selected: undefined, pullRequest: false },
         main: away(state.main),
-        guide: { ...state.guide, activeId: undefined, asking: false, askError: undefined },
+        guide: { ...state.guide, open: false, asking: false, askError: undefined },
       };
     case "CommandFailed":
       return { ...state, app: { ...state.app, notice: event.payload.reason } };
@@ -406,12 +403,14 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
     case "DefinitionsClosed":
       return withMain(state, { definitions: [] });
 
+    case "DebuggerOpened":
+      return withGuide(state, { open: true, askError: undefined });
+    case "DebuggerClosed":
+      return withGuide(state, { open: false });
     case "GuideChosen":
       return guideChosen(state, event.payload.guideId);
     case "GuideClosed":
-      return withMain(withGuide(state, { activeId: undefined }), { breakpoint: undefined });
-    case "GuidesResized":
-      return withGuide(state, { width: event.payload.width });
+      return withMain(state, { breakpoint: undefined });
     case "GuideStepShown":
       return guideStep(state, event.payload.index);
     case "AskingForGuide":
@@ -480,11 +479,11 @@ function withGuide(state: State, guide: Partial<GuideState>): State {
 }
 
 function guideChosen(state: State, guideId: string): State {
-  const chosen = withGuide(state, { activeId: guideId });
   const guide = currentReview(state)?.guides[guideId];
-  if (guide?.kind !== "debug") return chosen;
+  if (!guide) return state;
   const last = Math.max(0, guide.steps.length - 1);
-  return atBreakpoint(chosen, guideId, Math.min(state.guide.steps[guideId] ?? 0, last));
+  const index = Math.min(state.guide.steps[guideId] ?? 0, last);
+  return atBreakpoint(withGuide(state, { open: false }), guideId, index);
 }
 
 function atBreakpoint(state: State, guideId: string, index: number): State {
@@ -496,28 +495,11 @@ function atBreakpoint(state: State, guideId: string, index: number): State {
 }
 
 function guideStep(state: State, index: number): State {
-  const review = currentReview(state);
-  const { activeId } = state.guide;
-  const guide = activeId ? review?.guides[activeId] : undefined;
-  if (!guide) return state;
-  const shown = withGuide(state, {
-    steps: { ...state.guide.steps, [guide.guideId]: index },
-    shown: state.guide.shown + 1,
-  });
-  const step = guide.steps[index];
-  if (step?.breakpoint) return atBreakpoint(shown, guide.guideId, index);
-  if (!step?.location) return shown;
-  const { part, file: path } = step.location;
-  return {
-    ...shown,
-    sidebar: {
-      ...state.sidebar,
-      tab: "review",
-      selected: treeFile(review, part, path),
-      pullRequest: false,
-    },
-    main: away(state.main),
-  };
+  const open = state.main.breakpoint;
+  const guide = open && currentReview(state)?.guides[open.guideId];
+  if (!guide?.steps[index]) return state;
+  const steps = { ...state.guide.steps, [guide.guideId]: index };
+  return atBreakpoint(withGuide(state, { steps }), guide.guideId, index);
 }
 
 function withTopbar(state: State, topbar: Partial<State["topbar"]>): State {

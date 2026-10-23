@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
-import { CirclePause } from "lucide-react";
+import { CirclePause, CircleStop, Info, StepBack, StepForward } from "lucide-react";
 import type { Breakpoint } from "../../../events/schema.ts";
 import type { BreakpointMark, BreakpointView } from "../guides/Guide.tsx";
+import { Markdown } from "../shared/Markdown.tsx";
 import { useTheme, type ResolvedTheme } from "../shared/theme.ts";
 import { useCommands } from "../store/store.ts";
 import {
@@ -78,11 +79,71 @@ function SourceEditor({
   return <div ref={host} className="source-view" />;
 }
 
+function DebugToolbar({ index, count }: { index: number; count: number }) {
+  const { CloseGuide, ShowGuideStep } = useCommands();
+  return (
+    <nav className="debug-toolbar" aria-label="Debugger">
+      <button
+        className="icon-button"
+        disabled={index === 0}
+        onClick={() => ShowGuideStep({ index: index - 1 })}
+        aria-label="Previous breakpoint"
+        title="Previous breakpoint"
+      >
+        <StepBack size={15} />
+      </button>
+      <span className="debug-position" aria-label={`Breakpoint ${index + 1} of ${count}`}>
+        {index + 1} / {count}
+      </span>
+      <button
+        className="icon-button"
+        disabled={index >= count - 1}
+        onClick={() => ShowGuideStep({ index: index + 1 })}
+        aria-label="Next breakpoint"
+        title="Next breakpoint"
+      >
+        <StepForward size={15} />
+      </button>
+      <button
+        className="icon-button debug-stop"
+        onClick={CloseGuide}
+        aria-label="Stop debugging"
+        title="Stop debugging"
+      >
+        <CircleStop size={15} />
+      </button>
+    </nav>
+  );
+}
+
+function BreakpointNotice({ view }: { view: BreakpointView }) {
+  const { guide, index, title, body } = view;
+  const last = index >= guide.steps.length - 1;
+  const writing = guide.status === "requested" || guide.status === "running";
+  return (
+    <aside className="breakpoint-notice" role="note" aria-label={`Breakpoint: ${title}`}>
+      <Info size={15} aria-hidden className="breakpoint-notice-icon" />
+      <div className="breakpoint-notice-text">
+        <strong>{title}</strong>
+        <Markdown text={body} />
+        {guide.scenario && (
+          <details className="breakpoint-scenario">
+            <summary>Scenario</summary>
+            <Markdown text={guide.scenario} />
+          </details>
+        )}
+        {last && guide.status === "done" && <p className="muted guide-end">The run ends here.</p>}
+        {last && writing && <p className="muted guide-end">More breakpoints on the way…</p>}
+      </div>
+      <DebugToolbar index={index} count={guide.steps.length} />
+    </aside>
+  );
+}
+
 export function BreakpointPane({ view }: { view: BreakpointView }) {
   const theme = useTheme().resolved;
   const { GoToDefinition, ReadSource, ShowGuideStep } = useCommands();
-  const { reviewId, snapshotId, part, guide, index, title, breakpoint, marks, outdated, source } =
-    view;
+  const { reviewId, snapshotId, part, title, breakpoint, marks, outdated, source } = view;
   const { file, line } = breakpoint;
   useEffect(() => {
     if (!source) ReadSource({ reviewId, snapshotId, path: file });
@@ -94,40 +155,40 @@ export function BreakpointPane({ view }: { view: BreakpointView }) {
         <span className="file-path">
           {file}:{line}
         </span>
-        <span className="badge">
-          breakpoint {index + 1} / {guide.steps.length}
-        </span>
         {outdated && (
           <span className="badge stale" title="The code changed after this session was written">
             outdated
           </span>
         )}
       </header>
-      {source?.status === "read" && source.text !== undefined ? (
-        <SourceEditor
-          text={source.text}
-          breakpoint={breakpoint}
-          marks={marks}
-          highlight={!outdated}
-          theme={theme}
-          onMark={(mark) => ShowGuideStep({ index: mark.index })}
-          onDefinition={(click) =>
-            GoToDefinition({
-              reviewId,
-              snapshotId,
-              origin: { part, side: "additions" },
-              path: file,
-              ...click,
-            })
-          }
-        />
-      ) : source?.status === "failed" ? (
-        <p className="empty" role="alert">
-          {source.error}
-        </p>
-      ) : (
-        <p className="empty">Reading {file}…</p>
-      )}
+      <BreakpointNotice view={view} />
+      <div className="breakpoint-body">
+        {source?.status === "read" && source.text !== undefined ? (
+          <SourceEditor
+            text={source.text}
+            breakpoint={breakpoint}
+            marks={marks}
+            highlight={!outdated}
+            theme={theme}
+            onMark={(mark) => ShowGuideStep({ index: mark.index })}
+            onDefinition={(click) =>
+              GoToDefinition({
+                reviewId,
+                snapshotId,
+                origin: { part, side: "additions" },
+                path: file,
+                ...click,
+              })
+            }
+          />
+        ) : source?.status === "failed" ? (
+          <p className="empty" role="alert">
+            {source.error}
+          </p>
+        ) : (
+          <p className="empty">Reading {file}…</p>
+        )}
+      </div>
     </section>
   );
 }

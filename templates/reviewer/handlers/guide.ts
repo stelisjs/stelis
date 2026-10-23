@@ -1,58 +1,40 @@
 import { randomUUID } from "node:crypto";
 import { defineHandler, type HandlerContext } from "stelisjs";
 import {
-  AddGuideStep,
+  AddBreakpoint,
   CreateGuide,
   FinishGuide,
   ListReviews,
   ReadGuideDiff,
   RequestGuide,
 } from "../commands/commands.ts";
-import { GuideCreated, GuideFinished, GuideRequested, GuideStepAdded } from "../events/events.ts";
+import { BreakpointAdded, GuideCreated, GuideFinished, GuideRequested } from "../events/events.ts";
 import { findGuide, reviewProjection, type Review } from "../events/projection.ts";
-import {
-  DEBUGGER_BOT,
-  GUIDE_BOT,
-  type GuideKind,
-  type GuideLocation,
-  type Part,
-} from "../events/schema.ts";
-import {
-  findFile,
-  linesAt,
-  parsePatch,
-  type PatchFile,
-  type PatchHunk,
-} from "../ui/reviewer/shared/patch-model.ts";
+import { DEBUGGER_BOT, variablePattern, type Breakpoint } from "../events/schema.ts";
+import { parsePatch, type PatchFile, type PatchHunk } from "../ui/reviewer/shared/patch-model.ts";
 import { findReview, messageBot } from "./chunks.ts";
 import { readPart } from "./reviews.ts";
+import { readRunningFile } from "./source.ts";
 
 const CONTEXT = 3;
 const MAX_DIFF = 80_000;
 const LEGEND =
   "Each line shows its old line number, its new line number and the patch line with its +, - or space prefix. … stands for unchanged lines left out.";
 
-async function readFiles(review: Review, only?: Part): Promise<PatchFile[]> {
-  const parts = (review.snapshot?.parts ?? []).filter(({ part }) => !only || part === only);
+async function readFiles(review: Review): Promise<PatchFile[]> {
   const read = await Promise.all(
-    parts.map(async (part) => parsePatch(part.part, await readPart(part))),
+    (review.snapshot?.parts ?? []).map(async (part) => parsePatch(part.part, await readPart(part))),
   );
   return read.flat();
 }
 
-const WRONG_KIND: Record<GuideKind, string> = {
-  tour: "is a tour; add its steps with AddGuideStep.",
-  debug: "is a debugging session; add its breakpoints with AddBreakpoint.",
-};
-
-export async function openGuide(fold: HandlerContext["fold"], guideId: string, kind?: GuideKind) {
+async function openGuide(fold: HandlerContext["fold"], guideId: string) {
   const found = findGuide(await fold(reviewProjection), guideId);
   if (!found) throw new Error(`There is no guide ${guideId}. Use the guideId you were given.`);
   const { review, guide } = found;
   if (guide.outdated)
     throw new Error("The code under review changed after this guide was created. Stop.");
   if (guide.status === "done") throw new Error(`Guide ${guideId} is already finished.`);
-  if (kind && guide.kind !== kind) throw new Error(`Guide ${guideId} ${WRONG_KIND[guide.kind]}`);
   return { review, guide, key: { reviewId: review.reviewId, guideId } };
 }
 
@@ -83,16 +65,18 @@ function numbered(file: PatchFile): string {
   return [`## ${file.path} (part ${file.part}${renamed})`, body].join("\n");
 }
 
-function locate(files: readonly PatchFile[], { part, file, side, start, end }: GuideLocation) {
-  const found = findFile(files, part, file);
-  if (!found) throw new Error(`The diff has no ${part} file ${file}.`);
-  if (!linesAt(found, side, start, end).length)
-    throw new Error(
-      `${file} has no ${side} lines ${start}–${end} in the diff. Use the numbers ReadGuideDiff shows: the old one for deletions, the new one for additions.`,
-    );
+async function checkBreakpoint(review: Review, { file, line, variables }: Breakpoint) {
+  const text = await readRunningFile(review, file);
+  const lines = text.split("\n").length;
+  if (line > lines) throw new Error(`${file} has ${lines} lines, so there is no line ${line}.`);
+  for (const { name } of variables)
+    if (!variablePattern([name]).test(text))
+      throw new Error(
+        `${file} never mentions ${name}. Name variables as the code at the breakpoint writes them.`,
+      );
 }
 
-export async function loadedReview(fold: HandlerContext["fold"], reviewId: string) {
+async function loadedReview(fold: HandlerContext["fold"], reviewId: string) {
   const review = await findReview(fold, reviewId);
   if (!review.snapshot) throw new Error("Load the diff before asking for a guide.");
   return { review, snapshot: review.snapshot };
@@ -105,7 +89,7 @@ function pullRequestOf({ pullRequest }: Review) {
 export const requestGuide = defineHandler({
   trigger: RequestGuide,
   handler: async ({ payload }, { fold, send, emit }) => {
-    const { reviewId, kind } = payload;
+    const { reviewId } = payload;
     const instructions = payload.instructions?.trim() || undefined;
     const { review, snapshot } = await loadedReview(fold, reviewId);
     const requestId = randomUUID();
@@ -116,13 +100,11 @@ export const requestGuide = defineHandler({
       files: snapshot.parts.flatMap(({ part, files }) => files.map((file) => ({ part, ...file }))),
       instructions,
     });
-    const bot = kind === "debug" ? DEBUGGER_BOT : GUIDE_BOT;
-    const { chatId, messageId } = await messageBot(bot, content, send);
+    const { chatId, messageId } = await messageBot(DEBUGGER_BOT, content, send);
     await emit(
       GuideRequested.create({
         reviewId,
         requestId,
-        kind,
         chatId,
         messageId,
         instructions,
@@ -146,7 +128,7 @@ export const listReviews = defineHandler({
         openedAt,
         ...(pullRequest && { pullRequest: pullRequest.title }),
         loaded: snapshot !== undefined,
-        guides: Object.values(guides).map(({ kind, title, status }) => ({ kind, title, status })),
+        guides: Object.values(guides).map(({ title, status }) => ({ title, status })),
       }));
     return { reviews };
   },
@@ -156,7 +138,7 @@ export const createGuide = defineHandler({
   trigger: CreateGuide,
   handler: async ({ payload, runId, correlationId }, { fold, emit }) => {
     if (!runId) throw new Error("CreateGuide starts a guide for the bot session that calls it.");
-    const { reviewId, title } = payload;
+    const { reviewId, title, scenario } = payload;
     const { snapshot } = await loadedReview(fold, reviewId);
     const guideId = randomUUID();
     await emit(
@@ -164,8 +146,8 @@ export const createGuide = defineHandler({
         reviewId,
         guideId,
         snapshotId: snapshot.snapshotId,
-        kind: "tour",
         title,
+        scenario,
         chatId: correlationId,
         runId,
         createdAt: new Date().toISOString(),
@@ -209,13 +191,13 @@ export const readGuideDiff = defineHandler({
   },
 });
 
-export const addGuideStep = defineHandler({
-  trigger: AddGuideStep,
+export const addBreakpoint = defineHandler({
+  trigger: AddBreakpoint,
   handler: async ({ payload }, { fold, emit }) => {
-    const { guideId, title, body, location } = payload;
-    const { review, key } = await openGuide(fold, guideId, "tour");
-    if (location) locate(await readFiles(review, location.part), location);
-    await emit(GuideStepAdded.create({ ...key, title, body, location }));
+    const { guideId, title, body, breakpoint } = payload;
+    const { review, key } = await openGuide(fold, guideId);
+    await checkBreakpoint(review, breakpoint);
+    await emit(BreakpointAdded.create({ ...key, title, body, breakpoint }));
     return { added: title };
   },
 });
@@ -224,7 +206,7 @@ export const finishGuide = defineHandler({
   trigger: FinishGuide,
   handler: async ({ payload }, { fold, emit }) => {
     const { guide, key } = await openGuide(fold, payload.guideId);
-    if (!guide.steps.length) throw new Error("Add the guide's steps before finishing it.");
+    if (!guide.steps.length) throw new Error("Add the guide's breakpoints before finishing it.");
     await emit(GuideFinished.create(key));
     return { finished: payload.guideId };
   },

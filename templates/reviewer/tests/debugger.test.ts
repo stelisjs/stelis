@@ -1,191 +1,55 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { BotToolResult, CommandResult } from "stelisjs";
-import {
-  app,
-  bots,
-  dispatch,
-  expectRejected,
-  state,
-  steps,
-  type FakeBot,
-  type FakeBotSession,
-} from "stelisjs/testing";
+import { dispatch, expectRejected } from "stelisjs/testing";
 import {
   AddBreakpoint,
-  AddGuideStep,
-  CreateDebugGuide,
-  CreateGuide,
-  FinishGuide,
   ListReviews,
-  LoadDiff,
-  OpenReview,
   ReadReviewFile,
   ReadSource,
   RequestGuide,
   ShowGuideStep,
 } from "../commands/commands.ts";
-import { FileSelected, GuideChosen, ReviewSelected } from "../events/events.ts";
-import { reviewProjection, type Review } from "../events/projection.ts";
+import {
+  DebuggerOpened,
+  FileSelected,
+  GuideChosen,
+  GuideClosed,
+  ReviewSelected,
+} from "../events/events.ts";
 import type { Breakpoint } from "../events/schema.ts";
 import type { GuideRequest } from "../bots/requests.ts";
-import { breakpointView, guideView } from "../ui/reviewer/guides/Guide.tsx";
-import { guidesSidebar } from "../ui/reviewer/guides/GuidesSidebar.tsx";
+import { breakpointView, debuggerView } from "../ui/reviewer/guides/Guide.tsx";
+import {
+  create,
+  guidesOf,
+  lookup,
+  makeRepo,
+  open,
+  outcome,
+  refused,
+  requests,
+  reviewOf,
+  session,
+  source,
+  write,
+} from "./guides.ts";
 import { apply, foldStore, uiDispatch } from "./store.ts";
-
-const source = [
-  "export function login(email: string, password: string) {",
-  "  const user = findUser(email);",
-  "  if (!user) return { ok: false };",
-  "  const token = sign(user.id, password);",
-  "  return { ok: true, token };",
-  "}",
-  "",
-];
-const patch = [
-  "diff --git a/src/auth.ts b/src/auth.ts",
-  "index 1111111..2222222 100644",
-  "--- a/src/auth.ts",
-  "+++ b/src/auth.ts",
-  "@@ -1,5 +1,6 @@",
-  " export function login(email: string, password: string) {",
-  "   const user = findUser(email);",
-  "+  if (!user) return { ok: false };",
-  "   const token = sign(user.id, password);",
-  "   return { ok: true, token };",
-  " }",
-];
-const lookup: Breakpoint = {
-  file: "src/auth.ts",
-  line: 2,
-  variables: [
-    { name: "email", value: '"alice@example.com"' },
-    { name: "user", value: "undefined" },
-  ],
-};
-const refused: Breakpoint = {
-  file: "src/auth.ts",
-  line: 3,
-  variables: [{ name: "user", value: "undefined" }],
-};
 
 let repo: string;
 
 beforeEach(async () => {
-  repo = await mkdtemp(join(tmpdir(), "reviewer-debugger-"));
-  await mkdir(join(repo, "src"));
-  await writeFile(join(repo, "src/auth.ts"), source.join("\n"));
+  repo = await makeRepo();
 });
 
 afterEach(async () => {
   await rm(repo, { recursive: true, force: true });
 });
 
-const requests = (messages: readonly { content: string }[]) =>
-  messages.map((message) => JSON.parse(message.content) as GuideRequest);
-
-function outcome(result: BotToolResult) {
-  if (!("status" in result)) throw new Error("The tool started a workflow.");
-  return result;
-}
-
-async function open(debuggerBot: FakeBot, guide: FakeBot = () => undefined) {
-  bots({ debugger: debuggerBot, guide });
-  steps(async ({ runId }) => {
-    const patchFile = join(repo, `${runId}.patch`);
-    await writeFile(patchFile, `${patch.join("\n")}\n`);
-    return {
-      parts: [
-        {
-          part: "unstaged",
-          patchFile,
-          files: [{ path: "src/auth.ts", status: "modified", additions: 1, deletions: 0 }],
-          trees: { deletions: "index", additions: "worktree" },
-        },
-      ],
-    };
-  });
-  const { reviewId } = await dispatch(OpenReview, { repo, mode: "working", refs: {} });
-  await dispatch(LoadDiff, { reviewId });
-  return reviewId;
-}
-
-async function reviewOf(reviewId: string): Promise<Review> {
-  await app().settled();
-  return state(reviewProjection).reviews[reviewId]!;
-}
-
-async function guidesOf(reviewId: string) {
-  return Object.values((await reviewOf(reviewId)).guides);
-}
-
-async function create(session: FakeBotSession, reviewId: string, title: string) {
-  const created = outcome(
-    await session.tool(CreateDebugGuide, { reviewId, title, scenario: `Alice tries ${title}.` }),
-  );
-  return (created.result as CommandResult<typeof CreateDebugGuide>).guideId;
-}
-
-async function write(session: FakeBotSession, reviewId: string, title: string) {
-  const guideId = await create(session, reviewId, title);
-  await session.tool(AddBreakpoint, {
-    guideId,
-    title: "Looking the user up",
-    body: "The email is not registered.",
-    breakpoint: lookup,
-  });
-  await session.tool(AddBreakpoint, {
-    guideId,
-    title: "Refusing the login",
-    body: "Nothing was found, so the run leaves here.",
-    breakpoint: refused,
-  });
-  await session.tool(FinishGuide, { guideId });
-  return guideId;
-}
-
-const session: FakeBot = async (session) => {
-  for (const { reviewId } of requests(session.messages))
-    await write(session, reviewId, "Unknown email");
-};
-
-describe("the debugging sessions", () => {
-  test("a debugger request goes to the debugger bot, which steps one use case through the code", async () => {
-    let asked: GuideRequest[] = [];
-    let toured = false;
-    const reviewId = await open(
-      async (session) => {
-        asked = requests(session.messages);
-        for (const { reviewId } of asked) await write(session, reviewId, "Unknown email");
-      },
-      () => {
-        toured = true;
-      },
-    );
-    await dispatch(RequestGuide, { reviewId, kind: "debug", instructions: " Unknown email. " });
-    const review = await reviewOf(reviewId);
-    expect(toured).toBe(false);
-    expect(asked).toMatchObject([{ reviewId, instructions: "Unknown email." }]);
-    expect(Object.values(review.guides)).toMatchObject([
-      {
-        kind: "debug",
-        title: "Unknown email",
-        scenario: "Alice tries Unknown email.",
-        status: "done",
-        steps: [
-          { title: "Looking the user up", breakpoint: lookup },
-          { title: "Refusing the login", breakpoint: refused },
-        ],
-      },
-    ]);
-    expect(review.guideRequests).toMatchObject([{ kind: "debug", status: "done" }]);
-  });
-
+describe("the debugger", () => {
   test("a breakpoint past the end of the file, in a missing file or on a variable the file never names is refused", async () => {
     const refusals: BotToolResult[] = [];
-    const reviewId = await open(async (session) => {
+    const reviewId = await open(repo, async (session) => {
       const [{ reviewId }] = requests(session.messages) as [GuideRequest];
       const guideId = await create(session, reviewId, "Somewhere");
       const attempt = (breakpoint: Breakpoint) =>
@@ -196,7 +60,7 @@ describe("the debugging sessions", () => {
         await attempt({ ...lookup, variables: [{ name: "session", value: "{}" }] }),
       );
     });
-    await dispatch(RequestGuide, { reviewId, kind: "debug" });
+    await dispatch(RequestGuide, { reviewId });
     expect(await guidesOf(reviewId)).toMatchObject([{ steps: [] }]);
     expect(refusals).toMatchObject([
       { status: "rejected", reason: expect.stringMatching(/7 lines.*line 40/) },
@@ -205,49 +69,35 @@ describe("the debugging sessions", () => {
     ]);
   });
 
-  test("tour steps and breakpoints each go to their own kind of guide", async () => {
-    let debugId = "";
-    let tourId = "";
-    const reviewId = await open(
-      async (session) => {
-        const [{ reviewId }] = requests(session.messages) as [GuideRequest];
-        debugId = await create(session, reviewId, "Debug");
-      },
-      async (session) => {
-        const [{ reviewId }] = requests(session.messages) as [GuideRequest];
-        const tour = outcome(await session.tool(CreateGuide, { reviewId, title: "Tour" }));
-        tourId = (tour.result as CommandResult<typeof CreateGuide>).guideId;
-      },
-    );
-    await dispatch(RequestGuide, { reviewId, kind: "debug" });
-    await dispatch(RequestGuide, { reviewId, kind: "tour" });
-    await expectRejected(
-      AddGuideStep,
-      { guideId: debugId, title: "Step", body: "Step." },
-      /debugging session.*AddBreakpoint/,
-    );
+  test("a finished session takes no more breakpoints", async () => {
+    let guideId = "";
+    const reviewId = await open(repo, async (session) => {
+      const [{ reviewId }] = requests(session.messages) as [GuideRequest];
+      guideId = await write(session, reviewId, "Unknown email");
+    });
+    await dispatch(RequestGuide, { reviewId });
     await expectRejected(
       AddBreakpoint,
-      { guideId: tourId, title: "Pause", body: "Pause.", breakpoint: lookup },
-      /tour.*AddGuideStep/,
+      { guideId, title: "Late", body: "Late.", breakpoint: lookup },
+      /already finished/,
     );
   });
 
-  test("the bot sees the kind of each guide when it lists the reviews", async () => {
+  test("the bot sees each session when it lists the reviews", async () => {
     let listed: CommandResult<typeof ListReviews> | undefined;
-    const reviewId = await open(async (session) => {
+    const reviewId = await open(repo, async (session) => {
       const [{ reviewId }] = requests(session.messages) as [GuideRequest];
       await write(session, reviewId, "Unknown email");
       listed = outcome(await session.tool(ListReviews, {})).result as typeof listed;
     });
-    await dispatch(RequestGuide, { reviewId, kind: "debug" });
+    await dispatch(RequestGuide, { reviewId });
     expect(listed?.reviews).toMatchObject([
-      { reviewId, guides: [{ kind: "debug", title: "Unknown email", status: "done" }] },
+      { reviewId, guides: [{ title: "Unknown email", status: "done" }] },
     ]);
   });
 
   test("the code at a breakpoint is read from the tree the diff adds to", async () => {
-    const reviewId = await open(session);
+    const reviewId = await open(repo, session);
     const { snapshot } = await reviewOf(reviewId);
     const read = await dispatch(ReadReviewFile, {
       reviewId,
@@ -262,19 +112,25 @@ describe("the debugging sessions", () => {
     );
   });
 
-  test("choosing a session opens its breakpoint in the main pane, stepping moves it, and a file from the tree puts the diff back", async () => {
-    const reviewId = await open(session);
-    await dispatch(RequestGuide, { reviewId, kind: "debug" });
+  test("choosing a session in the dialog closes it and opens the breakpoint in the main pane, stepping moves it, and a file from the tree puts the diff back", async () => {
+    const reviewId = await open(repo, session);
+    await dispatch(RequestGuide, { reviewId });
     const [guide] = await guidesOf(reviewId);
     const viewing = apply(foldStore(), ReviewSelected.create({ reviewId }));
-    expect(guidesSidebar(viewing).guides).toMatchObject([{ kind: "debug" }]);
     expect(breakpointView(viewing)).toBeUndefined();
 
-    const chosen = apply(viewing, GuideChosen.create({ guideId: guide!.guideId }));
-    expect(guideView(chosen)).toMatchObject({ index: 0 });
+    const opened = apply(viewing, DebuggerOpened.create({}));
+    expect(debuggerView(opened)).toMatchObject({
+      open: true,
+      guides: [{ title: "Unknown email" }],
+    });
+    const chosen = apply(opened, GuideChosen.create({ guideId: guide!.guideId }));
+    expect(debuggerView(chosen).open).toBe(false);
     expect(breakpointView(chosen)).toMatchObject({
       index: 0,
       part: "unstaged",
+      title: "Looking the user up",
+      body: "The email is not registered.",
       breakpoint: lookup,
       marks: [
         { index: 0, line: 2, title: "Looking the user up" },
@@ -283,19 +139,24 @@ describe("the debugging sessions", () => {
       source: undefined,
     });
 
+    const snapshotId = chosen.reviews.reviews[reviewId]!.snapshot!.snapshotId;
     const read = await uiDispatch(
       chosen,
-      ReadSource.create({
-        reviewId,
-        snapshotId: chosen.reviews.reviews[reviewId]!.snapshot!.snapshotId,
-        path: "src/auth.ts",
-      }),
+      ReadSource.create({ reviewId, snapshotId, path: "src/auth.ts" }),
     );
     expect(breakpointView(read)?.source).toMatchObject({ status: "read", text: source.join("\n") });
 
     const stepped = await uiDispatch(read, ShowGuideStep.create({ index: 1 }));
-    expect(breakpointView(stepped)).toMatchObject({ index: 1, breakpoint: refused });
+    expect(breakpointView(stepped)).toMatchObject({
+      index: 1,
+      title: "Refusing the login",
+      body: "Nothing was found, so the run leaves here.",
+      breakpoint: refused,
+    });
     expect(stepped.sidebar.selected).toBeUndefined();
+    expect(
+      breakpointView(await uiDispatch(stepped, ShowGuideStep.create({ index: 2 }))),
+    ).toMatchObject({ index: 1 });
 
     const file = {
       treePath: "unstaged/src/auth.ts",
@@ -304,9 +165,27 @@ describe("the debugging sessions", () => {
     };
     const diffed = apply(stepped, FileSelected.create({ file }));
     expect(breakpointView(diffed)).toBeUndefined();
-    expect(guideView(diffed)).toMatchObject({ index: 1 });
 
     const back = apply(diffed, GuideChosen.create({ guideId: guide!.guideId }));
     expect(breakpointView(back)).toMatchObject({ index: 1 });
+    expect(breakpointView(apply(back, GuideClosed.create({})))).toBeUndefined();
+  });
+
+  test("each session keeps its own breakpoint", async () => {
+    const reviewId = await open(repo, async (session) => {
+      for (const { reviewId } of requests(session.messages)) {
+        await write(session, reviewId, "First");
+        await write(session, reviewId, "Second");
+      }
+    });
+    await dispatch(RequestGuide, { reviewId });
+    const [first, second] = await guidesOf(reviewId);
+    const viewing = apply(foldStore(), ReviewSelected.create({ reviewId }));
+    const chosen = apply(viewing, GuideChosen.create({ guideId: first!.guideId }));
+    const stepped = await uiDispatch(chosen, ShowGuideStep.create({ index: 1 }));
+    const switched = apply(stepped, GuideChosen.create({ guideId: second!.guideId }));
+    expect(breakpointView(switched)).toMatchObject({ guide: { title: "Second" }, index: 0 });
+    const back = apply(switched, GuideChosen.create({ guideId: first!.guideId }));
+    expect(breakpointView(back)).toMatchObject({ guide: { title: "First" }, index: 1 });
   });
 });

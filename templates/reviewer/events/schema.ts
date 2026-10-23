@@ -40,20 +40,6 @@ export type Range = z.infer<typeof Range>;
 const sameLines = (a: Range, b: Range) =>
   a.part === b.part && a.file === b.file && a.side === b.side;
 
-export const GuideLocation = z
-  .object({
-    part: Part,
-    file: z.string().min(1).describe("The file's path relative to the repo, as the diff names it."),
-    side: Side.describe(
-      "additions for lines of the new version, deletions for lines the change removed.",
-    ),
-    start: z.number().int().positive().describe("The first line number on that side."),
-    end: z.number().int().positive().describe("The last line number on that side."),
-  })
-  .refine((location) => location.end >= location.start, "A location ends at or after its start.");
-export type GuideLocation = z.infer<typeof GuideLocation>;
-export const GuideKind = z.enum(["tour", "debug"]);
-export type GuideKind = z.infer<typeof GuideKind>;
 export const Variable = z.object({
   name: z
     .string()
@@ -140,7 +126,6 @@ export const PullRequest = z.object({
 export type PullRequest = z.infer<typeof PullRequest>;
 
 export const BOT = "agent";
-export const GUIDE_BOT = "guide";
 export const DEBUGGER_BOT = "debugger";
 
 export function modeParts(mode: Mode): Part[] {
@@ -157,7 +142,6 @@ export const Prefs = z.object({
   diffStyle: z.enum(["split", "unified"]),
   unmodified: z.enum(["show", "hide"]),
   theme: z.enum(["system", "light", "dark"]),
-  guides: z.enum(["show", "hide"]),
 });
 export type Prefs = z.infer<typeof Prefs>;
 export const TreeFile = z.object({ treePath: z.string(), part: Part, path: z.string() });
