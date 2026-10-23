@@ -490,6 +490,26 @@ button.link {
   background: var(--bad);
   cursor: default;
 }
+.monaco-editor .gutter-added,
+.monaco-editor .gutter-deleted {
+  width: 3px !important;
+  margin-left: 4px;
+}
+.monaco-editor .gutter-added {
+  background: var(--ok);
+}
+.monaco-editor .gutter-deleted::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: -2px;
+  border: 4px solid transparent;
+  border-left: 5px solid var(--bad);
+}
+.monaco-editor .gutter-deleted.after::before {
+  top: auto;
+  bottom: -4px;
+}
 .monaco-editor .debug-variable {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   border-bottom: 1px dashed var(--accent);

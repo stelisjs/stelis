@@ -3,6 +3,7 @@ import { CirclePause, CircleStop, Info, StepBack, StepForward } from "lucide-rea
 import type { Breakpoint } from "../../../events/schema.ts";
 import type { BreakpointMark, BreakpointView } from "../guides/Guide.tsx";
 import { Markdown } from "../shared/Markdown.tsx";
+import type { GutterChange } from "../shared/patch-model.ts";
 import { useTheme, type ResolvedTheme } from "../shared/theme.ts";
 import { useCommands } from "../store/store.ts";
 import {
@@ -10,6 +11,7 @@ import {
   breakpointDecorations,
   EDITOR_THEMES,
   editor,
+  gutterDecorations,
   languageOf,
   type DefinitionClick,
 } from "./monaco.ts";
@@ -18,6 +20,7 @@ function SourceEditor({
   text,
   breakpoint,
   marks,
+  changes,
   highlight,
   theme,
   onDefinition,
@@ -26,6 +29,7 @@ function SourceEditor({
   text: string;
   breakpoint: Breakpoint;
   marks: readonly BreakpointMark[];
+  changes: readonly GutterChange[];
   highlight: boolean;
   theme: ResolvedTheme;
   onDefinition: (click: DefinitionClick) => void;
@@ -54,6 +58,7 @@ function SourceEditor({
       minimap: { enabled: false },
       glyphMargin: true,
     });
+    view.createDecorationsCollection(gutterDecorations(model, changes));
     if (highlight)
       view.createDecorationsCollection(breakpointDecorations(model, breakpoint, marks, language));
     view.setPosition({ lineNumber: breakpoint.line, column: 1 });
@@ -74,7 +79,7 @@ function SourceEditor({
       view.dispose();
       model.dispose();
     };
-  }, [text, breakpoint, marks, highlight]);
+  }, [text, breakpoint, marks, changes, highlight]);
 
   return <div ref={host} className="source-view" />;
 }
@@ -143,7 +148,7 @@ function BreakpointNotice({ view }: { view: BreakpointView }) {
 export function BreakpointPane({ view }: { view: BreakpointView }) {
   const theme = useTheme().resolved;
   const { GoToDefinition, ReadSource, ShowGuideStep } = useCommands();
-  const { reviewId, snapshotId, part, title, breakpoint, marks, outdated, source } = view;
+  const { reviewId, snapshotId, part, title, breakpoint, marks, changes, outdated, source } = view;
   const { file, line } = breakpoint;
   useEffect(() => {
     if (!source) ReadSource({ reviewId, snapshotId, path: file });
@@ -168,6 +173,7 @@ export function BreakpointPane({ view }: { view: BreakpointView }) {
             text={source.text}
             breakpoint={breakpoint}
             marks={marks}
+            changes={changes}
             highlight={!outdated}
             theme={theme}
             onMark={(mark) => ShowGuideStep({ index: mark.index })}

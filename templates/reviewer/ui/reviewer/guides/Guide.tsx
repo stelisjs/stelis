@@ -1,7 +1,8 @@
 import type { Guide, GuideRequest, RequestStatus, Review } from "../../../events/projection.ts";
 import { runningPart, type Breakpoint, type Part } from "../../../events/schema.ts";
+import { findFile, gutterChanges, type GutterChange } from "../shared/patch-model.ts";
 import { requestDot } from "../store/chunks.ts";
-import { currentReview } from "../store/selectors.ts";
+import { currentReview, patchFiles } from "../store/selectors.ts";
 import { sourceKey, type Source, type State } from "../store/state.ts";
 
 export interface DebuggerView {
@@ -54,10 +55,12 @@ export interface BreakpointView {
   body: string;
   breakpoint: Breakpoint;
   marks: BreakpointMark[];
+  changes: GutterChange[];
   outdated: boolean;
   source?: Source;
 }
 
+const NO_CHANGES: GutterChange[] = [];
 const marksCache = new WeakMap<Guide, Map<string, BreakpointMark[]>>();
 
 export function breakpointMarks(guide: Guide, file: string): BreakpointMark[] {
@@ -82,6 +85,7 @@ export function breakpointView(state: State): BreakpointView | undefined {
   const step = guide?.steps[open.index];
   if (!guide || !snapshot || !part || !step) return undefined;
   const { breakpoint } = step;
+  const patch = findFile(patchFiles(state).files, part.part, breakpoint.file);
   return {
     reviewId: review.reviewId,
     snapshotId: snapshot.snapshotId,
@@ -92,6 +96,7 @@ export function breakpointView(state: State): BreakpointView | undefined {
     body: step.body,
     breakpoint,
     marks: breakpointMarks(guide, breakpoint.file),
+    changes: patch ? gutterChanges(patch) : NO_CHANGES,
     outdated: !!guide.outdated,
     source: state.sources[sourceKey(snapshot.snapshotId, breakpoint.file)],
   };

@@ -16,7 +16,7 @@ import { MenuId, MenuRegistry } from "monaco-editor/platform/actions/common/acti
 import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands.js";
 import { variablePattern, type Breakpoint } from "../../../events/schema.ts";
 import type { BreakpointMark } from "../guides/Guide.tsx";
-import type { ChangeBlock, LineSpan } from "../shared/patch-model.ts";
+import type { ChangeBlock, GutterChange, LineSpan } from "../shared/patch-model.ts";
 import type { ResolvedTheme } from "../shared/theme.ts";
 
 const patchBlocks = new Map<string, ChangeBlock[]>();
@@ -420,6 +420,26 @@ export function attachDefinitionClicks(
 
 const fenced = (language: string | undefined, text: string) =>
   ["```" + (language ?? ""), text, "```"].join("\n");
+
+export function gutterDecorations(
+  model: editor.ITextModel,
+  changes: readonly GutterChange[],
+): editor.IModelDeltaDecoration[] {
+  const last = model.getLineCount();
+  const classes = new Map<number, string[]>();
+  for (const { line, kind } of changes) {
+    const at = Math.min(line, last);
+    const names = classes.get(at) ?? [];
+    names.push(
+      kind === "added" ? "gutter-added" : line > last ? "gutter-deleted after" : "gutter-deleted",
+    );
+    classes.set(at, names);
+  }
+  return [...classes].map(([line, names]) => ({
+    range: new Range(line, 1, line, 1),
+    options: { linesDecorationsClassName: names.join(" ") },
+  }));
+}
 
 export function breakpointDecorations(
   model: editor.ITextModel,

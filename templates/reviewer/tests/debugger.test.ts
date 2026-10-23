@@ -6,6 +6,7 @@ import {
   AddBreakpoint,
   ListReviews,
   ReadReviewFile,
+  ReadPatches,
   ReadSource,
   RequestGuide,
   ShowGuideStep,
@@ -20,6 +21,7 @@ import {
 import type { Breakpoint } from "../events/schema.ts";
 import type { GuideRequest } from "../bots/requests.ts";
 import { breakpointView, debuggerView } from "../ui/reviewer/guides/Guide.tsx";
+import { gutterChanges, parsePatch } from "../ui/reviewer/shared/patch-model.ts";
 import {
   create,
   guidesOf,
@@ -47,6 +49,35 @@ afterEach(async () => {
 });
 
 describe("the debugger", () => {
+  test("the gutter marks each added line and the spot a removed block left, in the new file's numbering", () => {
+    const [file] = parsePatch(
+      "unstaged",
+      [
+        "diff --git a/src/a.ts b/src/a.ts",
+        "--- a/src/a.ts",
+        "+++ b/src/a.ts",
+        "@@ -1,4 +1,4 @@",
+        " a",
+        "-old",
+        "-older",
+        "+new",
+        " b",
+        "-c",
+        "+d",
+        "@@ -20,2 +20,1 @@",
+        " y",
+        "-z",
+      ].join("\n"),
+    );
+    expect(gutterChanges(file!)).toEqual([
+      { line: 2, kind: "deleted" },
+      { line: 2, kind: "added" },
+      { line: 4, kind: "deleted" },
+      { line: 4, kind: "added" },
+      { line: 21, kind: "deleted" },
+    ]);
+  });
+
   test("a breakpoint past the end of the file, in a missing file or on a variable the file never names is refused", async () => {
     const refusals: BotToolResult[] = [];
     const reviewId = await open(repo, async (session) => {
@@ -136,12 +167,18 @@ describe("the debugger", () => {
         { index: 0, line: 2, title: "Looking the user up" },
         { index: 1, line: 3, title: "Refusing the login" },
       ],
+      changes: [],
       source: undefined,
     });
 
     const snapshotId = chosen.reviews.reviews[reviewId]!.snapshot!.snapshotId;
-    const read = await uiDispatch(
+    const patched = await uiDispatch(
       chosen,
+      ReadPatches.create({ reviewId, snapshotId, parts: ["unstaged"] }),
+    );
+    expect(breakpointView(patched)?.changes).toEqual([{ line: 3, kind: "added" }]);
+    const read = await uiDispatch(
+      patched,
       ReadSource.create({ reviewId, snapshotId, path: "src/auth.ts" }),
     );
     expect(breakpointView(read)?.source).toMatchObject({ status: "read", text: source.join("\n") });

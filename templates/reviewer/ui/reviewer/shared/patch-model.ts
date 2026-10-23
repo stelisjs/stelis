@@ -340,6 +340,26 @@ export function diffSides(file: PatchFile): { original: DiffSide; modified: Diff
   return { original: side(original), modified: side(modified) };
 }
 
+export interface GutterChange {
+  line: number;
+  kind: "added" | "deleted";
+}
+
+const gutterCache = new WeakMap<PatchFile, GutterChange[]>();
+
+export function gutterChanges(file: PatchFile): GutterChange[] {
+  const cached = gutterCache.get(file);
+  if (cached) return cached;
+  const changes: GutterChange[] = [];
+  for (const { kind, newNo, newAt } of file.hunks.flatMap((hunk) => hunk.lines)) {
+    if (kind === "addition") changes.push({ line: newNo!, kind: "added" });
+    else if (kind === "deletion" && changes.at(-1)?.line !== newAt)
+      changes.push({ line: newAt, kind: "deleted" });
+  }
+  gutterCache.set(file, changes);
+  return changes;
+}
+
 export interface LineSpan {
   startLineNumber: number;
   endLineNumberExclusive: number;
