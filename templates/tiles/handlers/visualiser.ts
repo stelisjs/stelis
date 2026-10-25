@@ -71,7 +71,7 @@ const shown = ({ glaze }: Sample, index: number) => `image ${index + 2} in ${gla
 
 const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   { payload, runId, correlationId: chatId },
-  { fold, attachments, send, signal },
+  { fold, attachments, log, send, signal },
 ) => {
   const upload = (await fold(uploads)).get(`${chatId}/${payload.photoId}`);
   if (runId === undefined || !upload)
@@ -96,23 +96,31 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   });
   if (!attachments) throw new Error("Server nema gdje spremiti sliku.");
 
-  const image = await render(
+  const prompt = [
+    payload.prompt,
+    `The first image is the client's room; edit it. The other images show the ${tile.name} tile in other glazes: ${samples.map(shown).join("; ")}. Copy its outline, its proportions and the way the pieces are laid, but not its glaze. Each tile measures ${tile.size}.`,
+    `Glaze the tiles ${payload.finish === "sjaj" ? "glossy" : "matte"} in these colours instead, in this order: ${colours.map(swatch).join(", ")}.`,
+  ].join("\n\n");
+  const pictures = [
+    { bytes: await attachments.read(upload.attachmentId), mediaType: upload.mediaType },
+    ...(await Promise.all(
+      samples.map(async ({ file }) => ({
+        bytes: await readFile(samplePath(file)),
+        mediaType: "image/jpeg",
+      })),
+    )),
+  ];
+  log(
     [
-      payload.prompt,
-      `The first image is the client's room; edit it. The other images show the ${tile.name} tile in other glazes: ${samples.map(shown).join("; ")}. Copy its outline, its proportions and the way the pieces are laid, but not its glaze. Each tile measures ${tile.size}.`,
-      `Glaze the tiles ${payload.finish === "sjaj" ? "glossy" : "matte"} in these colours instead, in this order: ${colours.map(swatch).join(", ")}.`,
-    ].join("\n\n"),
-    [
-      { bytes: await attachments.read(upload.attachmentId), mediaType: upload.mediaType },
-      ...(await Promise.all(
-        samples.map(async ({ file }) => ({
-          bytes: await readFile(samplePath(file)),
-          mediaType: "image/jpeg",
-        })),
-      )),
-    ],
-    signal,
+      `${MODEL} request for chat ${chatId}`,
+      ...[upload.filename, ...payload.samples].map(
+        (name, index) =>
+          `image ${index + 1}: ${name} (${pictures[index]!.mediaType}, ${pictures[index]!.bytes.byteLength} bytes)`,
+      ),
+      `prompt:\n${prompt}`,
+    ].join("\n"),
   );
+  const image = await render(prompt, pictures, signal);
   const [file] = await attachments.write(
     [
       {
