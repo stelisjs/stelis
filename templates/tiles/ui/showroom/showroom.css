@@ -717,17 +717,6 @@ textarea:focus {
   padding: 18px 22px 22px;
 }
 
-.where summary {
-  font-size: 0.9rem;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.where input {
-  width: 100%;
-  margin-top: 10px;
-}
-
 .cta {
   display: flex;
   align-items: center;

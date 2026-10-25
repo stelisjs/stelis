@@ -34,7 +34,7 @@ export interface Choice {
   layout?: Layout;
 }
 
-export function request({ tile, colours, finish, shape, layout }: Choice, note: string): string {
+export function request({ tile, colours, finish, shape, layout }: Choice, note = ""): string {
   return [
     `Pločica: ${tile.name} (${tile.tileId})`,
     `Boje: ${colours.join(", ")}`,

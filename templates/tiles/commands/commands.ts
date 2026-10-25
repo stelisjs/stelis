@@ -95,7 +95,7 @@ export const GenerateImage = command(
         "The tile's samples by the names in backticks under the client's message, not their paths, the best first.",
       ),
     prompt: Text.describe(
-      "The editing instruction for the image model, in English: which surface gets the tiles, what stays untouched, and the scale.",
+      "The editing instruction for the image model, in English: the surface you chose for the tiles, what stays untouched, and the scale.",
     ),
   }),
   { result: z.object({ attachmentId: Id }) },

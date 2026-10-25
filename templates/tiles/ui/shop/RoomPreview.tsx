@@ -89,14 +89,16 @@ export function RoomPreview(choice: Choice) {
               onChange={(event) => setPhoto(event.target.files?.[0])}
             />
           </label>
-          <label>
-            {room ? "Što da promijenimo?" : "Gdje idu pločice? (po želji)"}
-            <input
-              value={note}
-              placeholder={room ? "Samo zid iza štednjaka" : "Zid iznad radne ploče"}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </label>
+          {room && (
+            <label>
+              Što da promijenimo?
+              <input
+                value={note}
+                placeholder="Samo zid iza štednjaka"
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </label>
+          )}
         </div>
         <button className="quiet" disabled={!ready || working}>
           {choice.colours.length === 0

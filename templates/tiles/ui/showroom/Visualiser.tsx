@@ -32,7 +32,6 @@ export function Visualiser({
   const [choices, setChoices] = useState<Record<string, string[]>>({});
   const [layouts, setLayouts] = useState<Record<string, number>>({});
   const [finish, setFinish] = useState<Finish>("sjaj");
-  const [note, setNote] = useState("");
   const [selected, setSelected] = useState<string>();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
@@ -74,7 +73,7 @@ export function Visualiser({
     try {
       const id = chatId ?? (await openRoom(client.url));
       setChatId(id);
-      const content = request({ tile, colours, finish, shape, layout }, note);
+      const content = request({ tile, colours, finish, shape, layout });
       await ask(client.url, id, content, photo.sent ? undefined : await fileOf(photo));
       setPhoto({ ...photo, sent: true });
     } catch (err) {
@@ -114,7 +113,6 @@ export function Visualiser({
           layout={layout}
           colours={colours}
           finish={finish}
-          note={note}
           busy={busy}
           rendered={renders.length > 0}
           onShape={(id) => Navigate({ location: { page: "tile", tileId: id } })}
@@ -122,7 +120,6 @@ export function Visualiser({
           onColours={(codes) => tile && setChoices({ ...choices, [tile.tileId]: codes })}
           onFinish={setFinish}
           onLayout={(index) => tile && setLayouts({ ...layouts, [tile.tileId]: index })}
-          onNote={setNote}
           onVisualise={() => void visualise()}
           onEnquire={() => tile && Navigate({ location: { page: "enquiry", tileId: tile.tileId } })}
         />

@@ -202,7 +202,6 @@ export function Picker({
   layout,
   colours,
   finish,
-  note,
   busy,
   rendered,
   onShape,
@@ -210,7 +209,6 @@ export function Picker({
   onColours,
   onFinish,
   onLayout,
-  onNote,
   onVisualise,
   onEnquire,
 }: {
@@ -220,7 +218,6 @@ export function Picker({
   layout?: Layout;
   colours: string[];
   finish: Finish;
-  note: string;
   busy: boolean;
   rendered: boolean;
   onShape: (tileId: string) => void;
@@ -228,7 +225,6 @@ export function Picker({
   onColours: (colours: string[]) => void;
   onFinish: (finish: Finish) => void;
   onLayout: (index: number) => void;
-  onNote: (note: string) => void;
   onVisualise: () => void;
   onEnquire: () => void;
 }) {
@@ -322,15 +318,6 @@ export function Picker({
       </section>
 
       <footer className="go">
-        <details className="where">
-          <summary>Gdje točno idu pločice?</summary>
-          <input
-            aria-label="Gdje idu pločice"
-            value={note}
-            placeholder="Zid iznad radne ploče, do prozora"
-            onChange={(event) => onNote(event.target.value)}
-          />
-        </details>
         <button type="button" className="primary" disabled={!tile || busy} onClick={onVisualise}>
           {busy
             ? "Slažemo pločice…"
