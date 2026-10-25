@@ -15,26 +15,32 @@ const panel = () => page().getByRole("complementary", { name: "Vaš odabir" });
 
 async function upload() {
   await page()
-    .getByLabel("Fotografija prostora")
+    .getByLabel("Učitajte svoju fotografiju")
     .setInputFiles({ name: "kuhinja.jpg", mimeType: "image/jpeg", buffer: kitchen });
 }
 
 describe("the showroom", () => {
-  test("opens the visualiser from the page and asks for a photo first", async () => {
-    expect(await page().getByLabel("Fotografija prostora").count()).toBe(0);
-    await page().getByRole("button", { name: "Isprobajte u svom prostoru" }).first().click();
-    await page().getByText("Povucite fotografiju kuhinje ovdje").waitFor();
-    expect(await panel().count()).toBe(0);
-
-    await upload();
-    await page().getByRole("img", { name: "Vaša fotografija" }).waitFor();
+  test("shows the visualiser on a sample kitchen until the client uploads a photo", async () => {
+    expect(
+      await page().getByRole("img", { name: "Vaš prostor prije" }).getAttribute("src"),
+    ).toMatch(/primjer-prije/);
+    expect(
+      await page().getByRole("img", { name: "Vaš prostor s pločicama" }).getAttribute("src"),
+    ).toMatch(/primjer-poslije/);
+    await page().getByText("izrađen pomoću umjetne inteligencije").waitFor();
     await panel()
       .getByRole("button", { name: /^Module/ })
       .waitFor();
+
+    await upload();
+    await page().getByRole("img", { name: "Vaša fotografija" }).waitFor();
+    expect(await page().getByRole("img", { name: "Vaš prostor s pločicama" }).count()).toBe(0);
+    expect(await page().getByText("izrađen pomoću umjetne inteligencije").count()).toBe(0);
   });
 
   test("shows a shape's details from the catalogue and tries it on", async () => {
     await page()
+      .locator("#kolekcije")
       .getByRole("button", { name: /^Module/ })
       .click();
     const sheet = page().getByRole("dialog", { name: "Module" });
@@ -45,7 +51,7 @@ describe("the showroom", () => {
       .poll(async () => (await pageState<State>()).location)
       .toEqual({ page: "tile", tileId: moduleId });
     expect(await sheet.count()).toBe(0);
-    await page().getByText("Odabrani oblik: Module").waitFor();
+    await panel().getByText("Module", { exact: true }).waitFor();
   });
 
   test("picks a shape with its default colours already chosen", async () => {
@@ -127,6 +133,50 @@ describe("the showroom", () => {
       await expect
         .poll(async () => (await pageState<State>()).location)
         .toEqual({ page: "enquiry", tileId: arabesqueId });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("lays the chosen tile over the sample kitchen without an upload", async () => {
+    const passThrough = globalThis.fetch;
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    vi.stubGlobal("fetch", (url: string | URL, init?: RequestInit) =>
+      String(url).startsWith("https://openrouter.ai/")
+        ? Promise.resolve(
+            Response.json({
+              data: [{ b64_json: kitchen.toString("base64"), media_type: "image/jpeg" }],
+            }),
+          )
+        : passThrough(url, init),
+    );
+    const attached: string[] = [];
+    bots({
+      [VISUALISER]: async (session) => {
+        const [message] = session.messages;
+        const photo = message!.attachments![0]!;
+        attached.push(photo.mediaType);
+        await session.tool(GenerateImage, {
+          photoId: photo.attachmentId,
+          tileId: arabesqueId,
+          colours: ["004"],
+          finish: "sjaj",
+          samples: ["arabesque.jpg"],
+          prompt: "Tile the backsplash between the worktop and the wall cabinets.",
+        });
+      },
+    });
+    try {
+      await dispatch(Navigate, { location: { page: "tile", tileId: arabesqueId } });
+      await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
+
+      await expect
+        .poll(async () =>
+          page().getByRole("img", { name: "Vaš prostor s pločicama" }).getAttribute("src"),
+        )
+        .toMatch(/\/api\/chats\/.*\/attachments\//);
+      expect(attached).toEqual(["image/jpeg"]);
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();

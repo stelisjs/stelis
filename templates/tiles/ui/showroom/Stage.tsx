@@ -39,21 +39,6 @@ function FileInput({ label, onFile }: { label: string; onFile: (file: File) => v
   );
 }
 
-function Dropzone({ onPhoto }: { onPhoto: (file: File) => void }) {
-  const { over, handlers } = useDrop(onPhoto);
-  return (
-    <label className={over ? "dropzone over" : "dropzone"} {...handlers}>
-      <FileInput label="Fotografija prostora" onFile={onPhoto} />
-      <ImagePlus className="drop-icon" aria-hidden />
-      <strong>Povucite fotografiju kuhinje ovdje</strong>
-      <span>
-        ili <u>odaberite je s uređaja</u>
-      </span>
-      <small>JPG, PNG ili WebP · snimljeno ravno prema zidu, uz dnevno svjetlo</small>
-    </label>
-  );
-}
-
 function Working({ swatches }: { swatches: string[] }) {
   const [started] = useState(() => Date.now());
   const [now, setNow] = useState(started);
@@ -122,7 +107,7 @@ export function Stage({
   onPhoto,
   onSelect,
 }: {
-  photo?: Photo;
+  photo: Photo;
   render?: Render;
   renders: Render[];
   busy: boolean;
@@ -132,7 +117,6 @@ export function Stage({
   onSelect: (renderId: string) => void;
 }) {
   const { over, handlers } = useDrop(onPhoto);
-  if (!photo) return <Dropzone onPhoto={onPhoto} />;
   return (
     <section className="stage" aria-label="Vaš prostor">
       <div className={over ? "frame over" : "frame"} {...handlers}>
@@ -143,12 +127,18 @@ export function Stage({
         )}
         {busy && <Working swatches={swatches} />}
         {!busy && (
-          <label className="replace glass">
-            <FileInput label="Nova fotografija" onFile={onPhoto} />
-            Nova fotografija
+          <label className="upload">
+            <FileInput label="Učitajte svoju fotografiju" onFile={onPhoto} />
+            <ImagePlus aria-hidden />
+            Učitajte svoju fotografiju
           </label>
         )}
       </div>
+      {render && (
+        <p className="disclaimer">
+          Prikaz je izrađen pomoću umjetne inteligencije i može sadržavati pogreške.
+        </p>
+      )}
       {notice && <p className="caption">{notice}</p>}
       {renders.length > 1 && (
         <ul className="renders" aria-label="Vaše vizualizacije">

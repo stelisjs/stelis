@@ -82,14 +82,12 @@ function Process() {
 export function Showroom({ tileId, enquiring }: { tileId?: string; enquiring: boolean }) {
   const tiles = useStore((state) => state.ledger.tiles);
   const { Navigate } = useCommands();
-  const [opened, setOpened] = useState(false);
   const [info, setInfo] = useState<string>();
   const visualiser = useRef<HTMLElement>(null);
   const listed = Object.values(tiles).filter((tile) => !tile.retired);
   const shown = info ? tiles[info] : undefined;
 
   const tryOn = (id?: string) => {
-    setOpened(true);
     setInfo(undefined);
     if (id) Navigate({ location: { page: "tile", tileId: id } });
     visualiser.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -120,13 +118,7 @@ export function Showroom({ tileId, enquiring }: { tileId?: string; enquiring: bo
       <Pillars />
 
       <section id="vas-prostor" ref={visualiser} className="visualiser">
-        <Visualiser
-          tileId={tileId}
-          enquiring={enquiring}
-          open={opened || tileId !== undefined}
-          onOpen={() => tryOn()}
-          onInfo={setInfo}
-        />
+        <Visualiser tileId={tileId} enquiring={enquiring} onInfo={setInfo} />
       </section>
 
       <Collections tiles={listed} onInfo={setInfo} />
