@@ -48,6 +48,7 @@ export default defineConfig({
       ],
       "stelis/public-doc-comments": "error",
       "stelis/no-inline-svg": "error",
+      "stelis/no-cross-ui-imports": "error",
       "sonarjs/cognitive-complexity": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
     },
@@ -152,7 +153,11 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
-          include: ["stelis/src/**/tests/**/*.test.{ts,tsx}", "plugins/**/tests/**/*.test.ts"],
+          include: [
+            "stelis/src/**/tests/**/*.test.{ts,tsx}",
+            "plugins/**/tests/**/*.test.ts",
+            "eslint-rules/tests/*.test.ts",
+          ],
           exclude: ["stelis/src/**/tests/**/*.integration.test.{ts,tsx}"],
         },
       },
