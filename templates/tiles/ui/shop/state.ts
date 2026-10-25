@@ -41,6 +41,7 @@ export function reduce(state: State, event: StoreEvent): State {
       return { ...state, error: undefined };
     case "stelis.ChatMessageReceived":
     case "stelis.ChatMessageSent":
+    case "stelis.ChatToolStarted":
     case "stelis.RunStarted":
     case "stelis.RunSucceeded":
     case "stelis.RunFailed":

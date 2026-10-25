@@ -203,6 +203,44 @@ describe("the visualiser", () => {
     expect(openrouter).not.toHaveBeenCalled();
   });
 
+  test("keeps waiting for a picture that arrives after the session ends", async () => {
+    let finish!: () => void;
+    const rendering = new Promise<void>((started) =>
+      openrouter.mockImplementation(() => {
+        started();
+        return new Promise((done) => {
+          finish = () =>
+            done(
+              reply({ data: [{ b64_json: rendered.toString("base64"), media_type: "image/png" }] }),
+            );
+        });
+      }),
+    );
+    bots({
+      [VISUALISER]: async (session) => {
+        const [photo] = session.messages[0]!.attachments!;
+        void session.tool(GenerateImage, {
+          photoId: photo!.attachmentId,
+          tileId: arabesqueId,
+          colours: ["004"],
+          finish: "mat",
+          samples: ["arabesque.jpg"],
+          prompt: "Tile the wall.",
+        });
+        await rendering;
+      },
+    });
+    const { chatId } = await sendKitchen("Boje: 004");
+    await vi.waitFor(() => expect(shop().rooms[chatId]!.running).toEqual([]));
+    expect(shop().rooms[chatId]).toMatchObject({ generating: true, failed: false });
+
+    finish();
+    await app().settled();
+    const room = shop().rooms[chatId]!;
+    expect(room).toMatchObject({ generating: false, failed: false });
+    expect(room.messages.at(-1)!.files).toHaveLength(1);
+  });
+
   test("counts a session that ends without a picture as failed", async () => {
     bots({ [VISUALISER]: async () => {} });
     const { chatId } = await sendKitchen("Boje: 004");

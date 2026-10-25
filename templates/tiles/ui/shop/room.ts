@@ -2,6 +2,7 @@ import {
   BOT_SESSION_RUN_TYPE,
   ChatMessageReceived,
   ChatMessageSent,
+  ChatToolStarted,
   eventUnion,
   RunFailed,
   RunStarted,
@@ -9,6 +10,7 @@ import {
   type Attachment,
 } from "stelisjs/events";
 import type { z } from "zod";
+import { GenerateImage } from "../../commands/commands.ts";
 import type { ListedTile } from "../../events/projection.ts";
 import { VISUALISER, type Finish } from "../../events/schema.ts";
 import { FINISH_NAMES } from "./format.ts";
@@ -17,6 +19,7 @@ import type { Layout, Shape } from "./shapes.ts";
 export const RoomEvent = eventUnion(
   ChatMessageReceived,
   ChatMessageSent,
+  ChatToolStarted,
   RunStarted,
   RunSucceeded,
   RunFailed,
@@ -54,6 +57,7 @@ export interface RoomMessage {
 export interface Room {
   messages: RoomMessage[];
   running: string[];
+  generating: boolean;
   failed: boolean;
 }
 
@@ -64,9 +68,9 @@ export function repliesToLastAsk(room: Room): RoomMessage[] | undefined {
   return asked < 0 ? undefined : room.messages.slice(asked + 1);
 }
 
-function message(rooms: Rooms, chatId: string, added: RoomMessage): Rooms {
+function update(rooms: Rooms, chatId: string, change: (room: Room) => Partial<Room>): Rooms {
   const room = rooms[chatId];
-  return room ? { ...rooms, [chatId]: { ...room, messages: [...room.messages, added] } } : rooms;
+  return room ? { ...rooms, [chatId]: { ...room, ...change(room) } } : rooms;
 }
 
 export function reduceRooms(rooms: Rooms, event: RoomEvent): Rooms {
@@ -74,23 +78,37 @@ export function reduceRooms(rooms: Rooms, event: RoomEvent): Rooms {
     case "stelis.ChatMessageReceived": {
       const { bot, chatId, messageId, content, attachments = [] } = event.payload;
       if (bot !== VISUALISER) return rooms;
-      const room = rooms[chatId] ?? { messages: [], running: [], failed: false };
-      return message({ ...rooms, [chatId]: { ...room, failed: false } }, chatId, {
-        id: messageId,
-        from: "client",
-        text: content,
-        files: attachments,
-      });
+      const room = rooms[chatId] ?? { messages: [], running: [], generating: false, failed: false };
+      return {
+        ...rooms,
+        [chatId]: {
+          ...room,
+          generating: false,
+          failed: false,
+          messages: [
+            ...room.messages,
+            { id: messageId, from: "client", text: content, files: attachments },
+          ],
+        },
+      };
     }
     case "stelis.ChatMessageSent": {
       const { chatId, messageId, content, notice, attachments = [] } = event.payload;
       if (notice) return rooms;
-      return message(rooms, chatId, {
-        id: messageId,
-        from: "studio",
-        text: content,
-        files: attachments,
-      });
+      return update(rooms, chatId, (room) => ({
+        generating: false,
+        failed: false,
+        messages: [
+          ...room.messages,
+          { id: messageId, from: "studio", text: content, files: attachments },
+        ],
+      }));
+    }
+    case "stelis.ChatToolStarted": {
+      const { chatId, tool } = event.payload;
+      return tool === GenerateImage.name
+        ? update(rooms, chatId, () => ({ generating: true }))
+        : rooms;
     }
     case "stelis.RunStarted": {
       const { runType, runId, input } = event.payload;
@@ -111,7 +129,9 @@ export function reduceRooms(rooms: Rooms, event: RoomEvent): Rooms {
         [chatId]: {
           ...room,
           running: room.running.filter((id) => id !== runId),
-          failed: event.type === "stelis.RunFailed" || repliesToLastAsk(room)?.length === 0,
+          failed:
+            event.type === "stelis.RunFailed" ||
+            (!room.generating && repliesToLastAsk(room)?.length === 0),
         },
       };
     }
