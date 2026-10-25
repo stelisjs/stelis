@@ -4,8 +4,17 @@ import { CustomerPage } from "../shop/CustomerPage.tsx";
 import { QuotePage } from "../shop/QuotePage.tsx";
 import { useCommands, useStore } from "../shop/store.ts";
 import { hashOf, parseHash } from "../shop/ui.ts";
+import { jump } from "./jump.ts";
 import { Showroom } from "./Showroom.tsx";
+import "../shop/shop.css";
 import "./showroom.css";
+
+const SECTIONS = [
+  ["vas-prostor", "Vaš prostor"],
+  ["kolekcije", "Kolekcije"],
+  ["proces", "Proces narudžbe"],
+  ["o-nama", "O nama"],
+];
 
 export function App() {
   const location = useStore((state) => state.location);
@@ -24,14 +33,21 @@ export function App() {
     if (window.location.hash !== hash) window.location.hash = hash;
   }, [hash]);
 
+  const client = location.page === "customer" || location.page === "quote";
+
   return (
     <>
-      <header className="bar">
+      <header className="masthead">
         <a href="#/" className="brand">
-          Pločica <span>u vašem prostoru</span>
+          Pločica
         </a>
         <nav>
-          <a href={INSTAGRAM_URL}>@{INSTAGRAM}</a>
+          {!client &&
+            SECTIONS.map(([id, label]) => (
+              <a key={id} href={`#${id}`} onClick={jump}>
+                {label}
+              </a>
+            ))}
           <a href={`mailto:${EMAIL}`}>Kontakt</a>
         </nav>
       </header>
@@ -43,7 +59,7 @@ export function App() {
       )}
       <main>
         {location.page === "customer" ? (
-          <CustomerPage customerId={location.customerId} home="Vizualizator" />
+          <CustomerPage customerId={location.customerId} home="Početna" />
         ) : location.page === "quote" ? (
           <QuotePage quoteId={location.quoteId} />
         ) : (
@@ -53,6 +69,16 @@ export function App() {
           />
         )}
       </main>
+      <footer className="colophon">
+        <div>
+          <strong>Pločica</strong>
+          <span>Ručno rađene keramičke pločice, Samobor</span>
+        </div>
+        <div>
+          <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+          <a href={INSTAGRAM_URL}>@{INSTAGRAM}</a>
+        </div>
+      </footer>
     </>
   );
 }

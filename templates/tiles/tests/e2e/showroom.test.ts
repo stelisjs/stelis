@@ -11,6 +11,8 @@ const kitchen = await readFile(
   new URL("../../ui/shop/images/arabesque-kuhinja.jpg", import.meta.url),
 );
 
+const panel = () => page().getByRole("complementary", { name: "Vaš odabir" });
+
 async function upload() {
   await page()
     .getByLabel("Fotografija prostora")
@@ -18,24 +20,38 @@ async function upload() {
 }
 
 describe("the showroom", () => {
-  test("asks for a photo before anything else", async () => {
+  test("opens the visualiser from the page and asks for a photo first", async () => {
+    expect(await page().getByLabel("Fotografija prostora").count()).toBe(0);
+    await page().getByRole("button", { name: "Isprobajte u svom prostoru" }).first().click();
     await page().getByText("Povucite fotografiju kuhinje ovdje").waitFor();
-    expect(
-      await page()
-        .getByRole("button", { name: /^Module/ })
-        .count(),
-    ).toBe(0);
+    expect(await panel().count()).toBe(0);
 
     await upload();
     await page().getByRole("img", { name: "Vaša fotografija" }).waitFor();
-    await page()
+    await panel()
       .getByRole("button", { name: /^Module/ })
       .waitFor();
   });
 
-  test("picks a shape with its default colours already chosen", async () => {
-    await upload();
+  test("shows a shape's details from the catalogue and tries it on", async () => {
     await page()
+      .getByRole("button", { name: /^Module/ })
+      .click();
+    const sheet = page().getByRole("dialog", { name: "Module" });
+    await sheet.getByText("Shema slaganja").waitFor();
+    await sheet.getByRole("button", { name: "Isprobajte u svom prostoru" }).click();
+
+    await expect
+      .poll(async () => (await pageState<State>()).location)
+      .toEqual({ page: "tile", tileId: moduleId });
+    expect(await sheet.count()).toBe(0);
+    await page().getByText("Odabrani oblik: Module").waitFor();
+  });
+
+  test("picks a shape with its default colours already chosen", async () => {
+    await page().getByRole("button", { name: "Isprobajte u svom prostoru" }).first().click();
+    await upload();
+    await panel()
       .getByRole("button", { name: /^Module/ })
       .click();
     await expect
@@ -89,7 +105,6 @@ describe("the showroom", () => {
           finish: "sjaj",
           prompt: "Tile the backsplash between the worktop and the wall cabinets.",
         });
-        await session.say("Pločice smo postavili na zid iznad radne ploče.");
       },
     });
     try {
@@ -100,7 +115,7 @@ describe("the showroom", () => {
       await page().getByRole("status").getByText("Slažemo pločice na vaš zid").waitFor();
       release();
 
-      await page().getByText("Pločice smo postavili na zid iznad radne ploče.").waitFor();
+      await page().getByRole("img", { name: "Vaš prostor s pločicama" }).waitFor();
       expect(asked).toEqual([expect.stringMatching(/^Boje: 004$/m)]);
       const [chatId, room] = Object.entries((await pageState<State>()).rooms)[0]!;
       const image = room.messages.find((message) => message.from === "studio")!.files[0]!;
@@ -111,6 +126,56 @@ describe("the showroom", () => {
       await expect
         .poll(async () => (await pageState<State>()).location)
         .toEqual({ page: "enquiry", tileId: arabesqueId });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("tries other colours on the photo it already sent", async () => {
+    const passThrough = globalThis.fetch;
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    vi.stubGlobal("fetch", (url: string | URL, init?: RequestInit) =>
+      String(url).startsWith("https://openrouter.ai/")
+        ? Promise.resolve(
+            Response.json({
+              data: [{ b64_json: kitchen.toString("base64"), media_type: "image/jpeg" }],
+            }),
+          )
+        : passThrough(url, init),
+    );
+    const asked: string[] = [];
+    let photoId: string | undefined;
+    bots({
+      [VISUALISER]: async (session) => {
+        for (const message of session.messages) {
+          asked.push(message.content);
+          photoId = message.attachments?.[0]?.attachmentId ?? photoId;
+          await session.tool(GenerateImage, {
+            photoId: photoId!,
+            tileId: arabesqueId,
+            colours: message.content.match(/^Boje: (.*)$/m)![1]!.split(", "),
+            finish: "sjaj",
+            prompt: "Tile the backsplash between the worktop and the wall cabinets.",
+          });
+        }
+      },
+    });
+    try {
+      await dispatch(Navigate, { location: { page: "tile", tileId: arabesqueId } });
+      await upload();
+      await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
+      await page().getByRole("img", { name: "Vaš prostor s pločicama" }).waitFor();
+
+      await page().getByRole("button", { name: "Boja, boja 004" }).click();
+      await page().getByRole("button", { name: "Boja 017", exact: true }).click();
+      await page().getByRole("button", { name: "Prikaži s ovim odabirom" }).click();
+
+      await page().getByRole("button", { name: "Vizualizacija 2" }).waitFor();
+      expect(asked).toEqual([
+        expect.stringMatching(/^Boje: 004$/m),
+        expect.stringMatching(/^Boje: 017$/m),
+      ]);
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();

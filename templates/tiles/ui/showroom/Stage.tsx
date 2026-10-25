@@ -133,7 +133,6 @@ export function Stage({
 }) {
   const { over, handlers } = useDrop(onPhoto);
   if (!photo) return <Dropzone onPhoto={onPhoto} />;
-  const caption = notice ?? (busy ? undefined : render?.caption);
   return (
     <section className="stage" aria-label="Vaš prostor">
       <div className={over ? "frame over" : "frame"} {...handlers}>
@@ -150,7 +149,7 @@ export function Stage({
           </label>
         )}
       </div>
-      {caption && <p className="caption">{caption}</p>}
+      {notice && <p className="caption">{notice}</p>}
       {renders.length > 1 && (
         <ul className="renders" aria-label="Vaše vizualizacije">
           {renders.map((option, index) => (

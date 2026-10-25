@@ -59,6 +59,11 @@ export interface Room {
 
 export type Rooms = Record<string, Room>;
 
+export function repliesToLastAsk(room: Room): RoomMessage[] | undefined {
+  const asked = room.messages.findLastIndex((message) => message.from === "client");
+  return asked < 0 ? undefined : room.messages.slice(asked + 1);
+}
+
 function message(rooms: Rooms, chatId: string, added: RoomMessage): Rooms {
   const room = rooms[chatId];
   return room ? { ...rooms, [chatId]: { ...room, messages: [...room.messages, added] } } : rooms;
@@ -106,7 +111,7 @@ export function reduceRooms(rooms: Rooms, event: RoomEvent): Rooms {
         [chatId]: {
           ...room,
           running: room.running.filter((id) => id !== runId),
-          failed: event.type === "stelis.RunFailed",
+          failed: event.type === "stelis.RunFailed" || repliesToLastAsk(room)?.length === 0,
         },
       };
     }

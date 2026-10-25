@@ -26,6 +26,90 @@ function TileCard({ tile }: { tile: ListedTile }) {
   );
 }
 
+export function Pillars() {
+  return (
+    <section className="pillars">
+      <div>
+        <h2>Ručni rad. Osjeti se.</h2>
+        <p>
+          Ne kupujete gotov, generičan proizvod, već sudjelujete u procesu stvaranja kroz odabir
+          svakog detalja: boja, finiš, konačni dojam.
+        </p>
+      </div>
+      <div>
+        <h2>Rezultat koji nadilazi očekivanja</h2>
+        <p>
+          Kupci često tek pri postavljanju do kraja vide puni efekt, i tada dolazi onaj pravi „wow“.
+        </p>
+      </div>
+      <div>
+        <h2>Iz radione u Samoboru</h2>
+        <p>Svaka narudžba nastaje ručno u našoj radioni. Rok izrade najčešće je 6 do 8 tjedana.</p>
+      </div>
+    </section>
+  );
+}
+
+export function Faq() {
+  return (
+    <section className="faq">
+      <h2>Najčešća pitanja</h2>
+      <dl>
+        {FAQ.map(({ q, a }) => (
+          <div key={q}>
+            <dt>{q}</dt>
+            <dd>{a}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+export function About() {
+  return (
+    <section id="o-nama" className="about">
+      <div>
+        <h2>O nama</h2>
+        <p>
+          Mi smo Lorena i Mihael, duo iza studija Pločica. Kroz spoj kreativnog i tehničkog pristupa
+          razvijamo keramičke pločice.
+        </p>
+        <p>
+          Lorena dolazi iz umjetničkog svijeta i fokus stavlja na formu, boju, kompoziciju i
+          detalje, dok Mihael razvija proizvodni proces i tehničku izvedbu koja omogućuje da svaka
+          ideja zaživi u prostoru.
+        </p>
+        <p>
+          <strong>Vjerujemo da kreativnost nije rezervirana samo za umjetnike i dizajnere.</strong>{" "}
+          Kroz handmade proces i mogućnost kombiniranja boja i formata stvaramo pločice koje ljudima
+          daju slobodu da oblikuju prostor na osoban način.
+        </p>
+      </div>
+      <img src={founders} alt="Lorena i Mihael u radioni" loading="lazy" />
+    </section>
+  );
+}
+
+export function Contact() {
+  return (
+    <section className="contact">
+      <img src={workshop} alt="Uzorci pločica na polici u radioni" loading="lazy" />
+      <div>
+        <h2>Stvorimo nešto zajedno</h2>
+        <p>
+          Ako imate pitanje, želite savjet oko odabira pločica ili planirate custom projekt, javite
+          nam se. Kartu boja možete pogledati i uživo: dogovorimo termin posjeta radioni.
+        </p>
+        <p className="links">
+          <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+          <a href={INSTAGRAM_URL}>@{INSTAGRAM}</a>
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export function Catalogue() {
   const tiles = useStore((state) => state.ledger.tiles);
   const listed = Object.values(tiles).filter((tile) => !tile.retired);
@@ -51,28 +135,7 @@ export function Catalogue() {
         <img src={cover} alt="Fish scale pločice u nijansama plave i zelene" />
       </section>
 
-      <section className="pillars">
-        <div>
-          <h2>Ručni rad. Osjeti se.</h2>
-          <p>
-            Ne kupujete gotov, generičan proizvod, već sudjelujete u procesu stvaranja kroz odabir
-            svakog detalja: boja, finiš, konačni dojam.
-          </p>
-        </div>
-        <div>
-          <h2>Rezultat koji nadilazi očekivanja</h2>
-          <p>
-            Kupci često tek pri postavljanju do kraja vide puni efekt, i tada dolazi onaj pravi
-            „wow“.
-          </p>
-        </div>
-        <div>
-          <h2>Iz radione u Samoboru</h2>
-          <p>
-            Svaka narudžba nastaje ručno u našoj radioni. Rok izrade najčešće je 6 do 8 tjedana.
-          </p>
-        </div>
-      </section>
+      <Pillars />
 
       <section id="kolekcije" className="collections">
         {COLLECTIONS.map((collection) => {
@@ -132,55 +195,9 @@ export function Catalogue() {
         </div>
       </section>
 
-      <section className="faq">
-        <h2>Najčešća pitanja</h2>
-        <dl>
-          {FAQ.map(({ q, a }) => (
-            <div key={q}>
-              <dt>{q}</dt>
-              <dd>{a}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section id="o-nama" className="about">
-        <div>
-          <h2>O nama</h2>
-          <p>
-            Mi smo Lorena i Mihael, duo iza studija Pločica. Kroz spoj kreativnog i tehničkog
-            pristupa razvijamo keramičke pločice.
-          </p>
-          <p>
-            Lorena dolazi iz umjetničkog svijeta i fokus stavlja na formu, boju, kompoziciju i
-            detalje, dok Mihael razvija proizvodni proces i tehničku izvedbu koja omogućuje da svaka
-            ideja zaživi u prostoru.
-          </p>
-          <p>
-            <strong>
-              Vjerujemo da kreativnost nije rezervirana samo za umjetnike i dizajnere.
-            </strong>{" "}
-            Kroz handmade proces i mogućnost kombiniranja boja i formata stvaramo pločice koje
-            ljudima daju slobodu da oblikuju prostor na osoban način.
-          </p>
-        </div>
-        <img src={founders} alt="Lorena i Mihael u radioni" loading="lazy" />
-      </section>
-
-      <section className="contact">
-        <img src={workshop} alt="Uzorci pločica na polici u radioni" loading="lazy" />
-        <div>
-          <h2>Stvorimo nešto zajedno</h2>
-          <p>
-            Ako imate pitanje, želite savjet oko odabira pločica ili planirate custom projekt,
-            javite nam se. Kartu boja možete pogledati i uživo: dogovorimo termin posjeta radioni.
-          </p>
-          <p className="links">
-            <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
-            <a href={INSTAGRAM_URL}>@{INSTAGRAM}</a>
-          </p>
-        </div>
-      </section>
+      <Faq />
+      <About />
+      <Contact />
     </>
   );
 }

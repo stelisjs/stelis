@@ -11,7 +11,7 @@ export const STEPS: Step[] = [
   {
     number: "01",
     title: "Odabir kolekcije i oblika",
-    text: "Na stranici odabira usporedite oblike u istom mjerilu, njihove sheme slaganja i primjere boja iz kataloga te odaberete oblik ili motiv pločice. Ako niste sigurni što najbolje odgovara vašem prostoru, javite nam se pa zajedno pronađemo rješenje. Uzorak vam rado šaljemo poštom.",
+    text: "Usporedite oblike, njihove sheme slaganja i primjere boja iz kataloga te odaberite oblik ili motiv pločice. Ako niste sigurni što najbolje odgovara vašem prostoru, javite nam se pa zajedno pronađemo rješenje. Uzorak vam rado šaljemo poštom.",
   },
   {
     number: "02",

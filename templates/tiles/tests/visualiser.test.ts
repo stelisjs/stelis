@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SendChatMessage } from "stelisjs/events";
 import { app, bots, dispatch, expectRejected } from "stelisjs/testing";
 import { GenerateImage } from "../commands/commands.ts";
-import { VISUALISER } from "../events/schema.ts";
+import { VISUALISATION_FAILED, VISUALISER } from "../events/schema.ts";
 import { arabesqueId } from "../seedData.ts";
 import { initial, reduce, StoreEvent } from "../ui/shop/state.ts";
 
@@ -62,7 +62,6 @@ describe("the visualiser", () => {
           prompt: "Tile the backsplash between the worktop and the wall cabinets, 9 tiles across.",
         });
         expect(generated).toMatchObject({ status: "done" });
-        await session.say("Pločice su na zidu iznad radne ploče.");
       },
     });
 
@@ -92,7 +91,6 @@ describe("the visualiser", () => {
     ).toEqual([
       { from: "client", text: "Pločica: Arabesque\nBoje: 004, 017", files: 1 },
       { from: "studio", text: "Arabesque, boje 004, 017", files: 1 },
-      { from: "studio", text: "Pločice su na zidu iznad radne ploče.", files: 0 },
     ]);
     const image = room.messages[1]!.files[0]!;
     expect(image.mediaType).toBe("image/png");
@@ -101,7 +99,7 @@ describe("the visualiser", () => {
     );
   });
 
-  test("passes on why the image model refused", async () => {
+  test("tells the client it failed and keeps the image model's reason for the bot", async () => {
     openrouter.mockResolvedValue(reply({ error: { message: "quota exceeded" } }, 429));
     let outcome: unknown;
     bots({
@@ -116,12 +114,46 @@ describe("the visualiser", () => {
         });
       },
     });
-    await sendKitchen("Boje: 004");
+    const { chatId } = await sendKitchen("Boje: 004");
     await app().settled();
     expect(outcome).toMatchObject({
-      status: "rejected",
+      status: "failed",
       reason: "Model za slike nije vratio sliku: quota exceeded",
     });
+    expect(shop().rooms[chatId]!.messages.at(-1)).toMatchObject({
+      from: "studio",
+      text: VISUALISATION_FAILED,
+      files: [],
+    });
+  });
+
+  test("tells the client which colour is not on the chart", async () => {
+    bots({
+      [VISUALISER]: async (session) => {
+        const [photo] = session.messages[0]!.attachments!;
+        await session.tool(GenerateImage, {
+          photoId: photo!.attachmentId,
+          tileId: arabesqueId,
+          colours: ["999"],
+          finish: "mat",
+          prompt: "Tile the wall.",
+        });
+      },
+    });
+    const { chatId } = await sendKitchen("Boje: 999");
+    await app().settled();
+    expect(shop().rooms[chatId]!.messages.at(-1)).toMatchObject({
+      from: "studio",
+      text: "Boje 999 nema na karti boja.",
+    });
+    expect(openrouter).not.toHaveBeenCalled();
+  });
+
+  test("counts a session that ends without a picture as failed", async () => {
+    bots({ [VISUALISER]: async () => {} });
+    const { chatId } = await sendKitchen("Boje: 004");
+    await app().settled();
+    expect(shop().rooms[chatId]).toMatchObject({ running: [], failed: true });
   });
 
   test("refuses outside a visualiser chat", async () => {

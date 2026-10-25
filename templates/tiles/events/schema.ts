@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const ASSISTANT = "assistant";
 export const VISUALISER = "visualiser";
+export const VISUALISATION_FAILED = "Vizualizacija nije uspjela. Pokušajte ponovno.";
 
 export const Id = z.uuid();
 export const Text = z.string().trim().min(1);

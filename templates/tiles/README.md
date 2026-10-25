@@ -34,7 +34,7 @@ A client's page shows each enquiry against those five steps, with the current on
 
 Step 02 ends with **Pogledajte pločice u svom prostoru**. The client uploads a photo of their kitchen or bathroom and, optionally, says which wall the tiles go on. The shop opens a chat with the visualiser bot and sends the photo along with the tile, the colour codes, the finish and the laying pattern. The picture shows up under the form when it is ready. Later messages in the same panel ask for changes, such as "samo zid iza štednjaka" or a different colour, and they reuse the last photo unless the client uploads a new one.
 
-The visualiser is a Claude Code session defined in `bots/visualiser.ts`. It looks at the client's photo and at the tile's catalogue photo, decides which surface to tile and at what scale, and writes the editing instruction. Its only project tool is `GenerateImage`. The handler in `handlers/visualiser.ts` checks that the photo was uploaded to that chat, then sends the instruction, the photo and the tile's catalogue photo to Meta's Muse Image model (`meta/muse-image`) through OpenRouter. It adds the tile's size and the exact hex of each chosen colour to the instruction. The picture that comes back is stored like an upload and posted into the chat as the bot's reply, and the bot adds a sentence in Croatian.
+The visualiser is a Claude Code session defined in `bots/visualiser.ts`. It looks at the client's photo and at the tile's catalogue photo, decides which surface to tile and at what scale, and writes the editing instruction. Its only project tool is `GenerateImage`. The handler in `handlers/visualiser.ts` checks that the photo was uploaded to that chat, then sends the instruction, the photo and the tile's catalogue photo to Meta's Muse Image model (`meta/muse-image`) through OpenRouter. It adds the tile's size and the exact hex of each chosen colour to the instruction. The picture that comes back is stored like an upload and posted into the chat as the bot's reply. The bot itself writes nothing to the client. When the handler fails, it posts one of a fixed set of Croatian messages instead: the reason, if the client can do something about it (a colour that is not on the chart, a tile that cannot be shown yet), and otherwise _Vizualizacija nije uspjela. Pokušajte ponovno._ The full reason stays on the command's outcome. The shop shows the same message when the session ends without a picture.
 
 The handler needs an OpenRouter API key:
 
@@ -42,11 +42,13 @@ The handler needs an OpenRouter API key:
 OPENROUTER_API_KEY=... pnpm stelis start
 ```
 
-Without one, `GenerateImage` refuses, and the client sees why. The visualiser may read only the uploads and the shop's images; it has no shell.
+Without one, `GenerateImage` fails and the client sees the general message. The visualiser may read only the uploads and the shop's images; it has no shell.
 
 ## The showroom
 
-The showroom sells the same tiles as the shop, starting from the client's own kitchen. Its home page is a drop zone for a photo. Once a photo is in, a panel beside it asks for one thing at a time: the shape, then its colours. Each shape comes with colours already chosen, so **Prikaži u mom prostoru** works straight away. The client taps a colour to swap it for one from the chart, adds or removes colours within the tile's range, and picks the finish and, where the shape has more than one, the laying pattern.
+The showroom is the workshop's public page: the shop's hero, collections, ordering process, questions, the story of Lorena and Mihael, and contact details. Each collection shows the catalogue photo of every shape with its starting price; **Više informacija** opens the full details over the page, with dimensions, laying patterns, price tiers and the colourways already made.
+
+**Isprobajte u svom prostoru** opens the visualiser, which starts with a drop zone for a photo of the client's own wall. Once a photo is in, a panel beside it asks for one thing at a time. First comes the shape, chosen from the catalogue photos, each with a button for its details. Then come the colours. Each shape comes with colours already chosen, so **Prikaži u mom prostoru** works straight away. The client taps a colour to swap it for one from the chart, adds or removes colours within the tile's range, and picks the finish and, where the shape has more than one, the laying pattern.
 
 While the visualiser works, the photo blurs under a progress card. The finished picture sits over the original with a slider between them, and earlier pictures from the same visit stay as thumbnails below. **Zatražite ponudu** opens the enquiry over the page with the colours on screen; the same form can ask for a sample instead.
 

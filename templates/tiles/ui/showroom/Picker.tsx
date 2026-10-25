@@ -1,13 +1,14 @@
 import { useState } from "react";
+import { Info } from "lucide-react";
 import { chartColour, COLOUR_CHART } from "../../events/colourChart.ts";
 import { leastColours, tierFor } from "../../events/estimate.ts";
 import type { ListedTile } from "../../events/projection.ts";
 import type { Finish } from "../../events/schema.ts";
 import { COLLECTIONS } from "../shop/content.ts";
 import { FINISH_NAMES, perSqm, priceFrom } from "../shop/format.ts";
+import { photoOf } from "../shop/images.ts";
 import type { Layout, Shape } from "../shop/shapes.ts";
-import { shapeOf } from "../shop/shapes.ts";
-import { ShapeOutline, TilePreview } from "../shop/TileDrawing.tsx";
+import { TilePreview } from "../shop/TileDrawing.tsx";
 import { colourOrder } from "./defaults.ts";
 
 const hex = (code: string) => chartColour(code)?.hex ?? "transparent";
@@ -55,15 +56,17 @@ function Shapes({
   tiles,
   chosen,
   onShape,
+  onInfo,
 }: {
   tiles: ListedTile[];
   chosen?: string;
   onShape: (tileId: string) => void;
+  onInfo: (tileId: string) => void;
 }) {
   return (
     <ul className="shape-grid">
       {tiles.map((tile) => {
-        const shape = shapeOf(tile.tileId);
+        const photo = photoOf(tile.tileId);
         return (
           <li key={tile.tileId}>
             <button
@@ -71,15 +74,21 @@ function Shapes({
               aria-pressed={tile.tileId === chosen}
               onClick={() => onShape(tile.tileId)}
             >
-              <span className="icon">
-                {shape ? (
-                  <ShapeOutline shape={shape} scale={2.2} />
-                ) : (
-                  <span className="swatch" style={{ background: tile.colour }} />
-                )}
-              </span>
+              {photo ? (
+                <img src={photo} alt="" loading="lazy" />
+              ) : (
+                <span className="swatch" style={{ background: tile.colour }} />
+              )}
               <span className="name">{tile.name}</span>
               <small>{priceFrom(tile)}</small>
+            </button>
+            <button
+              type="button"
+              className="info"
+              aria-label={`Više o obliku ${tile.name}`}
+              onClick={() => onInfo(tile.tileId)}
+            >
+              <Info aria-hidden />
             </button>
           </li>
         );
@@ -197,6 +206,7 @@ export function Picker({
   busy,
   rendered,
   onShape,
+  onInfo,
   onColours,
   onFinish,
   onLayout,
@@ -214,6 +224,7 @@ export function Picker({
   busy: boolean;
   rendered: boolean;
   onShape: (tileId: string) => void;
+  onInfo: (tileId: string) => void;
   onColours: (colours: string[]) => void;
   onFinish: (finish: Finish) => void;
   onLayout: (index: number) => void;
@@ -228,14 +239,17 @@ export function Picker({
   const shapesOpen = !tile || choosing;
 
   return (
-    <aside className="panel glass" aria-label="Vaš odabir">
+    <aside className="panel" aria-label="Vaš odabir">
       <section className="step">
         <header>
-          <span className="index">1</span>
-          <h2>Oblik</h2>
+          <span className="number">01</span>
+          <h3>Oblik</h3>
           {!shapesOpen && (
             <>
               <span className="value">{tile.name}</span>
+              <button type="button" className="link" onClick={() => onInfo(tile.tileId)}>
+                Više
+              </button>
               <button type="button" className="link" onClick={() => setChoosing(true)}>
                 Promijeni
               </button>
@@ -250,14 +264,15 @@ export function Picker({
               setChoosing(false);
               onShape(tileId);
             }}
+            onInfo={onInfo}
           />
         )}
       </section>
 
       <section className="step">
         <header>
-          <span className="index">2</span>
-          <h2>Boje</h2>
+          <span className="number">02</span>
+          <h3>Boje</h3>
           {tile && shapesOpen && (
             <span className="value dots">
               {colours.map((code) => (
@@ -269,7 +284,7 @@ export function Picker({
         {tile && !shapesOpen && (
           <div className="colours">
             {shape && layout && (
-              <div className="sample">
+              <div className="tile-sample">
                 <TilePreview
                   shape={shape}
                   layout={layout}
@@ -331,7 +346,7 @@ export function Picker({
               <strong>Sviđa vam se?</strong>
               <span>{perSqm(tierFor(tile, colours.length).pricePerSqm)} za ove boje</span>
             </div>
-            <button type="button" className="ghost" onClick={onEnquire}>
+            <button type="button" className="quiet" onClick={onEnquire}>
               Zatražite ponudu
             </button>
           </div>

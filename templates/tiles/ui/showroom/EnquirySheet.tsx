@@ -136,7 +136,7 @@ export function EnquirySheet({
         </p>
         <div className="actions">
           <button className="primary">Zatraži ponudu</button>
-          <button className="ghost" name="intent" value="sample">
+          <button className="quiet" name="intent" value="sample">
             Prvo uzorak, poštom
           </button>
         </div>

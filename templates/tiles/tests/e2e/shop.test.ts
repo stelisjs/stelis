@@ -156,7 +156,6 @@ describe("the shop", () => {
           finish: "sjaj",
           prompt: "Tile the backsplash between the worktop and the wall cabinets.",
         });
-        await session.say("Pločice smo postavili na zid iznad radne ploče.");
       },
     });
     try {
@@ -167,7 +166,7 @@ describe("the shop", () => {
         .setInputFiles({ name: "kuhinja.jpg", mimeType: "image/jpeg", buffer: kitchen });
       await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
 
-      await page().getByText("Pločice smo postavili na zid iznad radne ploče.").waitFor();
+      await page().getByRole("img", { name: "Arabesque, boje 004" }).waitFor();
       const [chatId, room] = Object.entries((await pageState<State>()).rooms)[0]!;
       expect(room).toMatchObject({ running: [], failed: false });
       const image = room.messages.find((message) => message.from === "studio")!.files[0]!;

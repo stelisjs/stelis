@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent } from "react";
 import { reason, useStelisClient } from "stelisjs/react";
-import { VISUALISER } from "../../events/schema.ts";
+import { VISUALISATION_FAILED } from "../../events/schema.ts";
 import { request, type Choice, type RoomMessage } from "./room.ts";
 import { useStore } from "./store.ts";
+import { ask, openRoom } from "./visualise.ts";
 
 function Message({ message, url }: { message: RoomMessage; url: (id: string) => string }) {
   const note = message.text.match(/^Napomena: (.*)$/m)?.[1];
@@ -35,12 +36,6 @@ export function RoomPreview(choice: Choice) {
   const [error, setError] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
 
-  const post = async <T,>(path: string, body?: FormData): Promise<T> => {
-    const response = await fetch(`${client.url}${path}`, { method: "POST", body });
-    const json = (await response.json()) as T & { error?: { message: string } };
-    if (!response.ok) throw new Error(json.error?.message ?? `${response.status}`);
-    return json;
-  };
   const url = (attachmentId: string) =>
     `${client.url}/api/chats/${chatId}/attachments/${attachmentId}`;
 
@@ -49,12 +44,9 @@ export function RoomPreview(choice: Choice) {
     setSending(true);
     setError(undefined);
     try {
-      const id = chatId ?? (await post<{ chatId: string }>(`/api/bots/${VISUALISER}/chats`)).chatId;
+      const id = chatId ?? (await openRoom(client.url));
       setChatId(id);
-      const form = new FormData();
-      form.append("content", request(choice, note));
-      if (photo) form.append("files", photo);
-      await post(`/api/chats/${id}/messages`, form);
+      await ask(client.url, id, request(choice, note), photo);
       setPhoto(undefined);
       setNote("");
       if (input.current) input.current.value = "";
@@ -83,9 +75,7 @@ export function RoomPreview(choice: Choice) {
         </ol>
       )}
       {working && <p className="note">Slažemo pločice u vaš prostor, to traje do minute…</p>}
-      {room?.failed && !working && (
-        <p className="note">Vizualizacija nije uspjela. Pošaljite zahtjev ponovno.</p>
-      )}
+      {room?.failed && !working && <p className="note">{VISUALISATION_FAILED}</p>}
       {error && <p className="note">{error}</p>}
       <form onSubmit={(event) => void submit(event)}>
         <div className="row">

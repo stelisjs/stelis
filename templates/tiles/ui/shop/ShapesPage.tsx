@@ -32,7 +32,7 @@ function ShapeChoice({ tile, chosen }: { tile: ListedTile; chosen: boolean }) {
   );
 }
 
-function Gallery({ tile }: { tile: ListedTile }) {
+export function Gallery({ tile }: { tile: ListedTile }) {
   const pictures = galleryOf(tile.tileId, tile.name);
   const [shown, setShown] = useState(0);
   const main = pictures[shown];
@@ -60,8 +60,60 @@ function Gallery({ tile }: { tile: ListedTile }) {
   );
 }
 
-function ShapeDetail({ tile }: { tile: ListedTile }) {
+export function ShapeFacts({ tile }: { tile: ListedTile }) {
   const shape = shapeOf(tile.tileId);
+  return (
+    <dl className="facts">
+      <dt>Dimenzija</dt>
+      <dd>
+        {shape && <ShapeDimensions shape={shape} />}
+        <span>{tile.size}</span>
+      </dd>
+      {shape && (
+        <>
+          <dt>Shema slaganja</dt>
+          <dd className="schemes">
+            {shape.layouts.map((layout) => (
+              <figure key={layout.name}>
+                <TilePreview shape={shape} layout={layout} />
+                <figcaption>{layout.name}</figcaption>
+              </figure>
+            ))}
+          </dd>
+        </>
+      )}
+      <dt>Završna obrada</dt>
+      <dd>mat i sjajno</dd>
+      <dt>Boje</dt>
+      <dd>
+        {colourRange(leastColours(tile), tile.maxColours)} iz karte s {COLOUR_CHART.length} boja
+      </dd>
+      <dt>Cijena</dt>
+      <dd>
+        {tile.pricing.map((tier, index) => {
+          const next = tile.pricing[index + 1];
+          return (
+            <span key={tier.colours}>
+              {tile.collection === "reljefne" ? "od " : ""}
+              {perSqm(tier.pricePerSqm)}{" "}
+              {tierLabel(tier.colours, next ? next.colours - 1 : tile.maxColours)}
+            </span>
+          );
+        })}
+        {tile.mesh === "optional" && (
+          <span className="note">
+            Moguća usluga lijepljenja na mrežice radi lakšeg postavljanja, {perSqm(MESH_PER_SQM)}
+          </span>
+        )}
+        {tile.mesh === "included" && (
+          <span className="note">Lijepljenje na mrežice uključeno je u cijenu</span>
+        )}
+      </dd>
+    </dl>
+  );
+}
+
+function ShapeDetail({ tile }: { tile: ListedTile }) {
   const collection = COLLECTIONS.find((candidate) => candidate.id === tile.collection);
   const colourways = colourwaysOf(tile.tileId);
   return (
@@ -72,55 +124,7 @@ function ShapeDetail({ tile }: { tile: ListedTile }) {
           {collection && <small>{collection.title}</small>}
           <h2>{tile.name}</h2>
           <p>{tile.description}</p>
-          <dl className="facts">
-            <dt>Dimenzija</dt>
-            <dd>
-              {shape && <ShapeDimensions shape={shape} />}
-              <span>{tile.size}</span>
-            </dd>
-            {shape && (
-              <>
-                <dt>Shema slaganja</dt>
-                <dd className="schemes">
-                  {shape.layouts.map((layout) => (
-                    <figure key={layout.name}>
-                      <TilePreview shape={shape} layout={layout} />
-                      <figcaption>{layout.name}</figcaption>
-                    </figure>
-                  ))}
-                </dd>
-              </>
-            )}
-            <dt>Završna obrada</dt>
-            <dd>mat i sjajno</dd>
-            <dt>Boje</dt>
-            <dd>
-              {colourRange(leastColours(tile), tile.maxColours)} iz karte s {COLOUR_CHART.length}{" "}
-              boja
-            </dd>
-            <dt>Cijena</dt>
-            <dd>
-              {tile.pricing.map((tier, index) => {
-                const next = tile.pricing[index + 1];
-                return (
-                  <span key={tier.colours}>
-                    {tile.collection === "reljefne" ? "od " : ""}
-                    {perSqm(tier.pricePerSqm)}{" "}
-                    {tierLabel(tier.colours, next ? next.colours - 1 : tile.maxColours)}
-                  </span>
-                );
-              })}
-              {tile.mesh === "optional" && (
-                <span className="note">
-                  Moguća usluga lijepljenja na mrežice radi lakšeg postavljanja,{" "}
-                  {perSqm(MESH_PER_SQM)}
-                </span>
-              )}
-              {tile.mesh === "included" && (
-                <span className="note">Lijepljenje na mrežice uključeno je u cijenu</span>
-              )}
-            </dd>
-          </dl>
+          <ShapeFacts tile={tile} />
           <p className="actions">
             <a className="button" href={`#/plocice/${tile.tileId}`}>
               Nastavite na odabir boja

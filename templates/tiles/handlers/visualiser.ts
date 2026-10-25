@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { defineHandler } from "stelisjs";
+import { defineHandler, type HandlerSpec } from "stelisjs";
 import { ChatMessageReceived, projection, SendBotReply, type Attachment } from "stelisjs/events";
 import { GenerateImage } from "../commands/commands.ts";
 import { chartColour, type ChartColour } from "../events/colourChart.ts";
 import { ledger } from "../events/projection.ts";
+import { VISUALISATION_FAILED } from "../events/schema.ts";
 import {
   arabesqueId,
   carvedReliefId,
@@ -46,6 +47,8 @@ const uploads = projection([ChatMessageReceived], {
   },
 });
 
+class Refusal extends Error {}
+
 interface Picture {
   bytes: Uint8Array;
   mediaType: string;
@@ -58,8 +61,7 @@ interface Generation {
 
 async function render(prompt: string, pictures: Picture[], signal: AbortSignal): Promise<Picture> {
   const key = process.env["OPENROUTER_API_KEY"];
-  if (!key)
-    throw new Error("Vizualizacija nije uključena: na serveru nedostaje OPENROUTER_API_KEY.");
+  if (!key) throw new Error("Na serveru nedostaje OPENROUTER_API_KEY.");
   const response = await fetch(IMAGES, {
     method: "POST",
     signal,
@@ -87,63 +89,80 @@ async function render(prompt: string, pictures: Picture[], signal: AbortSignal):
 
 const swatch = ({ code, hex }: ChartColour) => `${code} (${hex})`;
 
+const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
+  { payload, runId, correlationId: chatId },
+  { fold, attachments, send, signal },
+) => {
+  const upload = (await fold(uploads)).get(`${chatId}/${payload.photoId}`);
+  if (runId === undefined || !upload)
+    throw new Error("Ta fotografija nije poslana u ovaj razgovor.");
+  if (!upload.mediaType.startsWith("image/"))
+    throw new Refusal("Pošaljite fotografiju prostora, ne drugu datoteku.");
+  const tile = (await fold(ledger)).tiles[payload.tileId];
+  if (!tile || tile.retired) throw new Refusal("Te pločice nema u katalogu.");
+  const reference = REFERENCE_PHOTOS[tile.tileId];
+  if (!reference) throw new Refusal(`${tile.name} još ne možemo prikazati u prostoru.`);
+  const colours = payload.colours.map((code) => {
+    const colour = chartColour(code);
+    if (!colour) throw new Refusal(`Boje ${code} nema na karti boja.`);
+    return colour;
+  });
+  if (!attachments) throw new Error("Server nema gdje spremiti sliku.");
+
+  const image = await render(
+    [
+      payload.prompt,
+      `The first image is the client's room; edit it. The second image shows the ${tile.name} tile: copy its outline, its proportions and the way the pieces are laid, but not its glaze colour. Each tile measures ${tile.size}.`,
+      `Glaze the tiles ${payload.finish === "sjaj" ? "glossy" : "matte"} in these colours, in this order: ${colours.map(swatch).join(", ")}.`,
+    ].join("\n\n"),
+    [
+      { bytes: await attachments.read(upload.attachmentId), mediaType: upload.mediaType },
+      { bytes: await readFile(reference), mediaType: "image/jpeg" },
+    ],
+    signal,
+  );
+  const [file] = await attachments.write(
+    [
+      {
+        filename: `${tile.name.toLowerCase().replace(/\W+/g, "-")}-${payload.colours.join("-")}.${image.mediaType.split("/")[1] ?? "png"}`,
+        mediaType: image.mediaType,
+        open: async () => Readable.from([image.bytes]),
+      },
+    ],
+    signal,
+  );
+  try {
+    await send(
+      SendBotReply.create({
+        chatId,
+        runId,
+        content: `${tile.name}, boje ${payload.colours.join(", ")}`,
+        attachments: [file!],
+      }),
+    );
+  } catch (error) {
+    await attachments.remove([file!]);
+    throw error;
+  }
+  return { attachmentId: file!.attachmentId };
+};
+
 export const generateImage = defineHandler({
   trigger: GenerateImage,
-  handler: async (
-    { payload, runId, correlationId: chatId },
-    { fold, attachments, send, signal },
-  ) => {
-    const upload = (await fold(uploads)).get(`${chatId}/${payload.photoId}`);
-    if (runId === undefined || !upload)
-      throw new Error("Ta fotografija nije poslana u ovaj razgovor.");
-    if (!upload.mediaType.startsWith("image/"))
-      throw new Error("Pošaljite fotografiju prostora, ne drugu datoteku.");
-    const tile = (await fold(ledger)).tiles[payload.tileId];
-    if (!tile || tile.retired) throw new Error("Te pločice nema u katalogu.");
-    const reference = REFERENCE_PHOTOS[tile.tileId];
-    if (!reference) throw new Error(`Za ${tile.name} nemamo fotografiju uzorka.`);
-    const colours = payload.colours.map((code) => {
-      const colour = chartColour(code);
-      if (!colour) throw new Error(`Boje ${code} nema na karti boja.`);
-      return colour;
-    });
-    if (!attachments) throw new Error("Server nema gdje spremiti sliku.");
-
-    const image = await render(
-      [
-        payload.prompt,
-        `The first image is the client's room; edit it. The second image shows the ${tile.name} tile: copy its outline, its proportions and the way the pieces are laid, but not its glaze colour. Each tile measures ${tile.size}.`,
-        `Glaze the tiles ${payload.finish === "sjaj" ? "glossy" : "matte"} in these colours, in this order: ${colours.map(swatch).join(", ")}.`,
-      ].join("\n\n"),
-      [
-        { bytes: await attachments.read(upload.attachmentId), mediaType: upload.mediaType },
-        { bytes: await readFile(reference), mediaType: "image/jpeg" },
-      ],
-      signal,
-    );
-    const [file] = await attachments.write(
-      [
-        {
-          filename: `${tile.name.toLowerCase().replace(/\W+/g, "-")}-${payload.colours.join("-")}.${image.mediaType.split("/")[1] ?? "png"}`,
-          mediaType: image.mediaType,
-          open: async () => Readable.from([image.bytes]),
-        },
-      ],
-      signal,
-    );
+  handler: async (command, context) => {
     try {
-      await send(
-        SendBotReply.create({
-          chatId,
-          runId,
-          content: `${tile.name}, boje ${payload.colours.join(", ")}`,
-          attachments: [file!],
-        }),
-      );
+      return await generate(command, context);
     } catch (error) {
-      await attachments.remove([file!]);
+      const { runId, correlationId: chatId } = command;
+      if (runId !== undefined && !context.signal.aborted)
+        await context.send(
+          SendBotReply.create({
+            chatId,
+            runId,
+            content: error instanceof Refusal ? error.message : VISUALISATION_FAILED,
+          }),
+        );
       throw error;
     }
-    return { attachmentId: file!.attachmentId };
   },
 });
