@@ -92,7 +92,7 @@ export const GenerateImage = command(
       .min(1)
       .max(3)
       .describe(
-        "Files of the tile's samples, as listed under the client's message, the best first.",
+        "The tile's samples by the names in backticks under the client's message, not their paths, the best first.",
       ),
     prompt: Text.describe(
       "The editing instruction for the image model, in English: which surface gets the tiles, what stays untouched, and the scale.",

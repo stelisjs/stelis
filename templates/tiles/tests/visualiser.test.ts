@@ -4,6 +4,7 @@ import { SendChatMessage } from "stelisjs/events";
 import { app, bots, dispatch, expectRejected } from "stelisjs/testing";
 import { GenerateImage } from "../commands/commands.ts";
 import { VISUALISATION_FAILED, VISUALISER } from "../events/schema.ts";
+import { samplePath } from "../handlers/visualiser.ts";
 import { arabesqueId } from "../seedData.ts";
 import { initial, reduce, StoreEvent } from "../ui/shop/state.ts";
 
@@ -152,6 +153,29 @@ describe("the visualiser", () => {
       text: "Boje 999 nema na karti boja.",
     });
     expect(openrouter).not.toHaveBeenCalled();
+  });
+
+  test("accepts a sample by the path the bot read it from", async () => {
+    let outcome: unknown;
+    bots({
+      [VISUALISER]: async (session) => {
+        const [photo] = session.messages[0]!.attachments!;
+        outcome = await session.tool(GenerateImage, {
+          photoId: photo!.attachmentId,
+          tileId: arabesqueId,
+          colours: ["004"],
+          finish: "mat",
+          samples: [samplePath("arabesque.jpg")],
+          prompt: "Tile the wall.",
+        });
+      },
+    });
+    await sendKitchen("Boje: 004");
+    await app().settled();
+    expect(outcome).toMatchObject({ status: "done" });
+    expect(JSON.parse(openrouter.mock.calls[0]![1]!.body as string).prompt).toContain(
+      "image 2 in a single deep wine red",
+    );
   });
 
   test("fails a sample that belongs to another tile without telling the client why", async () => {

@@ -83,7 +83,9 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   const known = SAMPLES[tile.tileId];
   if (!known) throw new Refusal(`${tile.name} još ne možemo prikazati u prostoru.`);
   const samples = payload.samples.map((file) => {
-    const sample = known.find((candidate) => candidate.file === file);
+    const sample = known.find(
+      (candidate) => candidate.file === file || samplePath(candidate.file) === file,
+    );
     if (!sample) throw new Error(`${file} nije uzorak pločice ${tile.name}.`);
     return sample;
   });
