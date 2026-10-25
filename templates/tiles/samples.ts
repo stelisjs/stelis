@@ -13,9 +13,14 @@ import {
 export interface Sample {
   file: string;
   glaze: string;
+  layout?: string;
 }
 
-const colourway = (file: string, glaze: string): Sample => ({ file: `boje/${file}.jpg`, glaze });
+const colourway = (file: string, glaze: string, layout?: string): Sample => ({
+  file: `boje/${file}.jpg`,
+  glaze,
+  layout,
+});
 
 export const COLOURWAYS: Record<string, Sample[]> = {
   [arabesqueId]: [
@@ -27,12 +32,12 @@ export const COLOURWAYS: Record<string, Sample[]> = {
     colourway("arabesque-indigo-gold", "Indigo Gold"),
   ],
   [ovalId]: [
-    colourway("oval-beige", "Beige"),
-    colourway("oval-bisque", "Bisque"),
-    colourway("oval-white", "White"),
-    colourway("oval-clay-rose-moss", "Clay Rose x Moss"),
-    colourway("oval-beige-watergreen", "Beige x Watergreen"),
-    colourway("oval-bisque-beige", "Bisque x Beige"),
+    colourway("oval-beige", "Beige", "Ravno"),
+    colourway("oval-bisque", "Bisque", "Ravno"),
+    colourway("oval-white", "White", "Ravno"),
+    colourway("oval-clay-rose-moss", "Clay Rose x Moss", "Ravno"),
+    colourway("oval-beige-watergreen", "Beige x Watergreen", "Ravno"),
+    colourway("oval-bisque-beige", "Bisque x Beige", "Ravno"),
   ],
   [fishScaleId]: [
     colourway("fish-scale-deep-green", "Deep Green"),
@@ -46,12 +51,12 @@ export const COLOURWAYS: Record<string, Sample[]> = {
     colourway("fish-scale-cobalt-sky-blue-bluegrey", "Cobalt x Sky blue x Bluegrey"),
   ],
   [lineaId]: [
-    colourway("linea-terra", "Terra"),
-    colourway("linea-honey", "Honey"),
-    colourway("linea-white", "White"),
-    colourway("linea-bisque", "Bisque"),
-    colourway("linea-warm-yellow", "Warm Yellow"),
-    colourway("linea-deep-green", "Deep Green"),
+    colourway("linea-terra", "Terra", "Ravno"),
+    colourway("linea-honey", "Honey", "Ravno"),
+    colourway("linea-white", "White", "Ravno"),
+    colourway("linea-bisque", "Bisque", "Ravno"),
+    colourway("linea-warm-yellow", "Warm Yellow", "Ravno"),
+    colourway("linea-deep-green", "Deep Green", "Ravno"),
   ],
   [moduleId]: [
     colourway("module-blue-sky-brown", "Blue sky x Brown"),
@@ -70,16 +75,34 @@ const PHOTOS: Record<string, Sample[]> = {
     { file: "arabesque-kuhinja.jpg", glaze: "a single sage green, on a kitchen wall" },
   ],
   [ovalId]: [
-    { file: "oval.jpg", glaze: "greens from pale celadon to bottle green, mixed at random" },
-    { file: "oval-prostor.jpg", glaze: "beige and white in a checkerboard, on a bathroom wall" },
+    {
+      file: "oval.jpg",
+      glaze: "greens from pale celadon to bottle green, mixed at random",
+      layout: "Ravno",
+    },
+    {
+      file: "oval-u-pomaku-ilustracija.jpg",
+      glaze: "sage greens and terracotta, mixed at random, as a flat illustration",
+      layout: "U pomaku",
+    },
+    {
+      file: "oval-prostor.jpg",
+      glaze: "beige and white, mixed at random, on a bathroom wall",
+      layout: "U pomaku",
+    },
+    {
+      file: "oval-u-pomaku.jpg",
+      glaze: "beige and white, mixed at random, on a bathroom wall",
+      layout: "U pomaku",
+    },
   ],
   [fishScaleId]: [
     { file: "fish-scale.jpg", glaze: "pale aqua, sky blue and mint, mixed at random" },
     { file: "fish-scale-prostor.jpg", glaze: "a single sea green, on a kitchen backsplash" },
   ],
   [lineaId]: [
-    { file: "linea.jpg", glaze: "a single cream" },
-    { file: "linea-prostor.jpg", glaze: "a single warm sand, on a kitchen wall" },
+    { file: "linea.jpg", glaze: "a single cream", layout: "Ravno" },
+    { file: "linea-prostor.jpg", glaze: "a single warm sand, on a kitchen wall", layout: "Ravno" },
   ],
   [moduleId]: [
     { file: "module.jpg", glaze: "a white ground with a plum motif" },
