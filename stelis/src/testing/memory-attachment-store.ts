@@ -43,6 +43,12 @@ export class MemoryAttachmentStore implements AttachmentStore, AttachmentWriter 
     return attachments;
   }
 
+  async read(attachmentId: string): Promise<Uint8Array> {
+    const bytes = this.files.get(attachmentId);
+    if (bytes === undefined) throw new UnknownAttachment();
+    return bytes;
+  }
+
   async remove(attachments: readonly Attachment[]): Promise<void> {
     for (const { attachmentId } of attachments) this.files.delete(attachmentId);
   }

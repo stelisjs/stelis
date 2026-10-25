@@ -1,0 +1,132 @@
+import { randomUUID } from "node:crypto";
+import { defineHandler, type HandlerContext } from "stelisjs";
+import {
+  AddNote,
+  RequestSample,
+  ShipSample,
+  SubmitEnquiry,
+  UpdateCustomer,
+} from "../commands/commands.ts";
+import {
+  CustomerRegistered,
+  CustomerUpdated,
+  EnquiryReceived,
+  NoteAdded,
+  SampleRequested,
+  SampleShipped,
+} from "../events/events.ts";
+import { chartColour } from "../events/colourChart.ts";
+import { leastColours } from "../events/estimate.ts";
+import { ledger, type Ledger } from "../events/projection.ts";
+import type { Contact } from "../events/schema.ts";
+
+function listedTile(state: Ledger, tileId: string) {
+  const tile = state.tiles[tileId];
+  if (!tile || tile.retired) throw new Error("Te pločice nema u katalogu.");
+  return tile;
+}
+
+async function customerFor(
+  state: Ledger,
+  contact: Contact,
+  emit: HandlerContext["emit"],
+): Promise<string> {
+  const known = Object.values(state.customers).find((customer) => customer.email === contact.email);
+  if (known) return known.customerId;
+  const customerId = randomUUID();
+  await emit(CustomerRegistered.create({ customerId, ...contact }));
+  return customerId;
+}
+
+export const requestSample = defineHandler({
+  trigger: RequestSample,
+  handler: async ({ payload }, { fold, emit }) => {
+    const state = await fold(ledger);
+    const tile = listedTile(state, payload.tileId);
+    const customerId = await customerFor(state, payload, emit);
+    const sampleId = randomUUID();
+    await emit(
+      SampleRequested.create({
+        sampleId,
+        customerId,
+        tileId: tile.tileId,
+        at: new Date().toISOString(),
+      }),
+    );
+    return { customerId, sampleId };
+  },
+});
+
+export const shipSample = defineHandler({
+  trigger: ShipSample,
+  handler: async ({ payload }, { fold, emit }) => {
+    const sample = (await fold(ledger)).samples[payload.sampleId];
+    if (!sample) throw new Error("Taj zahtjev za uzorak ne postoji.");
+    if (sample.shippedAt) throw new Error("Uzorak je već poslan.");
+    await emit(
+      SampleShipped.create({
+        sampleId: sample.sampleId,
+        at: new Date().toISOString(),
+      }),
+    );
+  },
+});
+
+export const submitEnquiry = defineHandler({
+  trigger: SubmitEnquiry,
+  handler: async ({ payload }, { fold, emit }) => {
+    const state = await fold(ledger);
+    const tile = listedTile(state, payload.tileId);
+    const unknown = payload.colours.find((code) => chartColour(code) === undefined);
+    if (unknown) throw new Error(`Boje ${unknown} nema na karti boja.`);
+    if (new Set(payload.colours).size < payload.colours.length)
+      throw new Error("Svaku boju možete odabrati samo jednom.");
+    if (payload.colours.length < leastColours(tile))
+      throw new Error(`${tile.name}: najmanji broj boja je ${leastColours(tile)}.`);
+    if (payload.colours.length > tile.maxColours)
+      throw new Error(`${tile.name}: najveći broj boja je ${tile.maxColours}.`);
+    if (payload.mesh && tile.mesh !== "optional")
+      throw new Error(`${tile.name} ne dolazi s mrežicom po izboru.`);
+    const { name: _name, email: _email, ...enquiry } = payload;
+    const customerId = await customerFor(state, payload, emit);
+    const enquiryId = randomUUID();
+    await emit(
+      EnquiryReceived.create({
+        ...enquiry,
+        enquiryId,
+        customerId,
+        tileId: tile.tileId,
+        at: new Date().toISOString(),
+      }),
+    );
+    return { customerId, enquiryId };
+  },
+});
+
+export const updateCustomer = defineHandler({
+  trigger: UpdateCustomer,
+  handler: async ({ payload }, { fold, emit }) => {
+    const { customers } = await fold(ledger);
+    const known = customers[payload.customerId];
+    if (!known) throw new Error("Taj klijent ne postoji.");
+    const customer = { ...known, ...payload };
+    if (
+      Object.values(customers).some(
+        (other) => other.customerId !== customer.customerId && other.email === customer.email,
+      )
+    )
+      throw new Error("Tu e-mail adresu već koristi drugi klijent.");
+    await emit(CustomerUpdated.create(customer));
+  },
+});
+
+export const addNote = defineHandler({
+  trigger: AddNote,
+  handler: async ({ payload }, { fold, emit }) => {
+    if (!(await fold(ledger)).customers[payload.customerId])
+      throw new Error("Taj klijent ne postoji.");
+    const noteId = randomUUID();
+    await emit(NoteAdded.create({ noteId, ...payload, at: new Date().toISOString() }));
+    return { noteId };
+  },
+});

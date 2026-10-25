@@ -1,5 +1,5 @@
 import { createWriteStream } from "node:fs";
-import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -32,6 +32,15 @@ export class FileAttachmentStore implements AttachmentStore, AttachmentWriter {
   path(attachmentId: string): string {
     if (!isAttachmentId(attachmentId)) throw new UnknownAttachment();
     return join(this.dir, attachmentId);
+  }
+
+  async read(attachmentId: string): Promise<Uint8Array> {
+    try {
+      return await readFile(this.path(attachmentId));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new UnknownAttachment();
+      throw error;
+    }
   }
 
   async remove(attachments: readonly Attachment[]): Promise<void> {

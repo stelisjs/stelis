@@ -83,6 +83,7 @@ export const ChatMessageSent = systemEvent(
     messageId: z.string(),
     content: z.string(),
     notice: z.literal("session-finished").optional(),
+    attachments: z.array(attachmentSchema).optional(),
   }),
 );
 
@@ -191,6 +192,7 @@ export const SendBotReply = systemCommand(
     runId: z.string().min(1),
     content: z.string(),
     notice: z.literal("session-finished").optional(),
+    attachments: z.array(attachmentSchema).optional(),
   }),
 );
 

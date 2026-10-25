@@ -99,7 +99,7 @@ function chatMessage(event: Envelope): { chatId: string; entry: ChatEntry } | un
     };
   }
   if (ChatMessageSent.is(event)) {
-    const { chatId, messageId, content, notice } = event.payload;
+    const { chatId, messageId, content, notice, attachments } = event.payload;
     return {
       chatId,
       entry: {
@@ -107,6 +107,7 @@ function chatMessage(event: Envelope): { chatId: string; entry: ChatEntry } | un
         from: "bot",
         text: content,
         ...(notice ? { notice } : {}),
+        ...(attachments ? { attachments } : {}),
         ...(event.runId !== undefined ? { runId: event.runId } : {}),
       },
     };

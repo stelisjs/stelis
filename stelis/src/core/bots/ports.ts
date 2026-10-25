@@ -19,5 +19,6 @@ export interface AttachmentWriter {
   readonly maxFileSize: number;
   readonly maxFiles: number;
   write(sources: readonly AttachmentSource[], signal?: AbortSignal): Promise<Attachment[]>;
+  read(attachmentId: string): Promise<Uint8Array>;
   remove(attachments: readonly Attachment[]): Promise<void>;
 }

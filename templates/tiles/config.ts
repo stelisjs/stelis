@@ -1,0 +1,70 @@
+import type { StelisConfig } from "stelisjs";
+import * as events from "./events/events.ts";
+import * as commands from "./commands/commands.ts";
+import {
+  addMaterial,
+  countStock,
+  listTile,
+  receiveStock,
+  retireTile,
+  updateMaterial,
+  updateTile,
+} from "./handlers/catalogue.ts";
+import {
+  addNote,
+  requestSample,
+  shipSample,
+  submitEnquiry,
+  updateCustomer,
+} from "./handlers/customers.ts";
+import {
+  acceptQuote,
+  declineQuote,
+  draftQuote,
+  reviseQuote,
+  sendQuote,
+} from "./handlers/quotes.ts";
+import { recordFiring, scheduleBatch, shipOrder } from "./handlers/production.ts";
+import { readStudio } from "./handlers/studio.ts";
+import { generateImage } from "./handlers/visualiser.ts";
+import { seedData } from "./seedData.ts";
+import { assistant, TOOLS } from "./bots/assistant.ts";
+import { visualiser, TOOLS as VISUALISER_TOOLS } from "./bots/visualiser.ts";
+
+export default {
+  port: 1234,
+  db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
+  events,
+  commands,
+  seedData,
+  handlers: [
+    readStudio,
+    listTile,
+    updateTile,
+    retireTile,
+    addMaterial,
+    updateMaterial,
+    receiveStock,
+    countStock,
+    requestSample,
+    shipSample,
+    submitEnquiry,
+    updateCustomer,
+    addNote,
+    draftQuote,
+    reviseQuote,
+    sendQuote,
+    acceptQuote,
+    declineQuote,
+    scheduleBatch,
+    recordFiring,
+    shipOrder,
+    generateImage,
+  ],
+  bots: [assistant, visualiser],
+  mcp: { tools: [...TOOLS, ...VISUALISER_TOOLS] },
+  ui: [
+    { port: 1236, entrypoint: "./ui/shop" },
+    { port: 1237, entrypoint: "./ui/studio" },
+  ],
+} satisfies StelisConfig;

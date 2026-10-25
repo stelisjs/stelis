@@ -1,0 +1,115 @@
+import {
+  defineBot,
+  shellQuote,
+  type BotConfig,
+  type BotSession,
+  type BotSessionContext,
+} from "stelisjs";
+import { z } from "zod";
+import {
+  AddMaterial,
+  AddNote,
+  CountStock,
+  DraftQuote,
+  ListTile,
+  ReadStudio,
+  ReceiveStock,
+  RecordFiring,
+  RetireTile,
+  ReviseQuote,
+  ScheduleBatch,
+  SendQuote,
+  ShipOrder,
+  ShipSample,
+  UpdateCustomer,
+  UpdateMaterial,
+  UpdateTile,
+} from "../commands/commands.ts";
+import { ASSISTANT } from "../events/schema.ts";
+
+export const TOOLS = [
+  ReadStudio,
+  UpdateCustomer,
+  AddNote,
+  ShipSample,
+  ListTile,
+  UpdateTile,
+  RetireTile,
+  AddMaterial,
+  UpdateMaterial,
+  ReceiveStock,
+  CountStock,
+  DraftQuote,
+  ReviseQuote,
+  SendQuote,
+  ScheduleBatch,
+  RecordFiring,
+  ShipOrder,
+];
+
+const settings = {
+  model: z
+    .enum(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"])
+    .default("claude-sonnet-5-5")
+    .meta({ title: "Model" }),
+  effort: z
+    .enum(["low", "medium", "high", "xhigh", "max"])
+    .default("medium")
+    .meta({ title: "Effort" }),
+};
+
+type Settings = BotConfig<typeof settings>;
+
+const allowedTools = [...TOOLS.map((tool) => tool.name), "stelis_say", "stelis_chat_history"].map(
+  (name) => `mcp__stelis__${name}`,
+);
+
+function messages(session: BotSessionContext) {
+  return {
+    messages: session.getPendingMessages().map((message) => message.content),
+  };
+}
+
+type State = ReturnType<typeof messages>;
+
+const messageBlocks = ({ messages }: State) =>
+  messages.map((text) => `## Message from the owner\n\n${text}`);
+
+const instructions = [
+  "You keep the records of a tile workshop's studio for its owner: the tile catalogue, clay and glaze stock, clients and their notes, samples, enquiries, quotes, orders and kiln batches. The owner asks in chat for changes they would otherwise make by hand in the studio, or asks about the records.",
+  "For each message:",
+  "1. Call `ReadStudio` for the current records and find what the message is about. The owner names things by name, email or description; the tools take the ids `ReadStudio` returns.",
+  "2. Make the change with the tool for it. The update tools take only the fields to change. Ask with `stelis_say` before changing anything when more than one record fits, when the message leaves a value open, or before retiring a tile.",
+  "3. A tool that comes back rejected or failed says why. Tell the owner the reason instead of working around it.",
+  "4. Answer with `stelis_say` in a sentence or two: what you changed, with the old and new values, or the answer to the question.",
+  "The owners run the workshop in Croatian. Write every reply in Croatian, whatever language the message is in.",
+  "`ReceiveStock` adds a delivery to what is on hand. `CountStock` sets what is on hand to a figure counted in the store room. A tile's `pricing` lists euro prices per square metre by the number of colours in the combination, lowest first; an enquiry is priced at the highest tier at or under the colours the client chose. Clients choose colours by code from the chart (001 to 028); a tile's `colour` is only the hex of its showcase photo.",
+].join("\n\n");
+
+function claude(session: BotSession, { model, effort }: Settings, resume?: string) {
+  return [
+    `claude --model ${model} --effort ${effort} --mcp-config .mcp.json --strict-mcp-config`,
+    `--allowedTools ${shellQuote(allowedTools.join(","))} --permission-mode dontAsk`,
+    "--settings .claude/bot-hooks.json",
+    resume === undefined ? `--session-id ${session.runId}` : `--resume ${resume}`,
+    shellQuote(session.prompt),
+  ].join(" ");
+}
+
+export const assistant = defineBot<State, typeof settings>({
+  id: ASSISTANT,
+  name: "Assistant",
+  configurable: settings,
+  state: messages,
+  newSessionPrompt: (state) => [instructions, ...messageBlocks(state)].join("\n\n"),
+  reopenedSessionPrompt: (state) => messageBlocks(state).join("\n\n"),
+  newSession: (session, _state, config) => claude(session, config),
+  reopenSession: {
+    withinMs: 10 * 60_000,
+    command: (session, _state, config) =>
+      claude(session, config, session.sessions[0] ?? session.runId),
+  },
+  reopenTerminal: (session, _state, { model }) =>
+    `claude --model ${model} --resume ${session.sessions[0] ?? session.runId}`,
+  mcpTools: TOOLS,
+});

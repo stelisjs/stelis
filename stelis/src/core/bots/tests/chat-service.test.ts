@@ -52,6 +52,7 @@ const directHandler = defineHandler({
     return { branch: payload.branch };
   },
 });
+const Draw = command("Draw", z.object({}));
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
 const rebaseFlow = defineWorkflow({
   name: "rebaseFlow",
@@ -180,7 +181,7 @@ describe("ChatService", () => {
     log = new EventLog({
       store: new MemoryStore(),
       registry,
-      commands: buildCommandRegistry({ ...stelisCommands, Rebase, Direct }),
+      commands: buildCommandRegistry({ ...stelisCommands, Rebase, Direct, Draw }),
     });
     warn = vi.fn<(message: string) => void>();
     board = new ChatBoard({ log, warn });
@@ -292,6 +293,64 @@ describe("ChatService", () => {
     expect(sent.causationId).toBe(command.id);
     expect(service.messages(chatId, messageId, "bot").map((m) => m.content)).toEqual(["answer"]);
     await expect(service.say(chatId, "not-a-session", "x")).rejects.toThrow(NotAChatSession);
+  });
+
+  test("a tool's handler replies in the chat with a file it wrote", async () => {
+    const store = new MemoryAttachmentStore();
+    const drawer = defineHandler({
+      trigger: Draw,
+      async handler(drawn, { attachments, send }) {
+        const files = await attachments!.write([
+          {
+            filename: "tiles.png",
+            mediaType: "image/png",
+            open: async () =>
+              (async function* () {
+                yield Uint8Array.of(1);
+              })(),
+          },
+        ]);
+        await send(
+          SendBotReply.create({
+            chatId: drawn.correlationId,
+            runId: drawn.runId!,
+            content: "",
+            attachments: files,
+          }),
+        );
+      },
+    });
+    const drawing = new WorkflowRouter({
+      log,
+      workflows: [],
+      handlers: [drawer],
+      executor: { run: () => Promise.reject(new Error("no steps here")) },
+      attachments: store,
+      warn,
+    });
+    await drawing.start();
+    try {
+      const { chatId } = await service.open("helper");
+      const { messageId } = await service.receive(chatId, "draw it");
+      sessions.run({ runId: "s1", chatId, bot: "helper", lastMessageId: messageId });
+      await log.append(Draw.create({}), {
+        origin: "bot:helper",
+        runId: "s1",
+        correlationId: chatId,
+      });
+
+      await until(() => service.messages(chatId, undefined, "bot").length === 1, "the drawing");
+      const [reply] = service.messages(chatId, undefined, "bot");
+      expect(reply).toMatchObject({
+        content: "",
+        runId: "s1",
+        attachments: [{ filename: "tiles.png", mediaType: "image/png", size: 1 }],
+      });
+      const { attachmentId } = reply!.attachments![0]!;
+      expect(await store.read(attachmentId)).toEqual(Uint8Array.of(1));
+    } finally {
+      await drawing.stop();
+    }
   });
 
   test("a tool call is recorded around its command, under the session's lineage, outside the messages", async () => {

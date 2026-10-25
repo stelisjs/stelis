@@ -186,6 +186,28 @@ describe("stelis create", () => {
     await expect(read("my-reviewer", "node_modules/stelisjs/package.json")).rejects.toThrow();
   });
 
+  test("scaffolds the tile workshop with its shop and studio UIs", async () => {
+    await create("my-workshop", { template: "tiles" }, cwd);
+    expect(await templates()).toContain("tiles");
+    const pkg = JSON.parse(await read("my-workshop", "package.json"));
+    expect(pkg.name).toBe("my-workshop");
+    expect(pkg.dependencies.stelisjs).toBe(stelisVersion);
+    for (const file of [
+      "seedData.ts",
+      "events/estimate.ts",
+      "ui/shop/index.html",
+      "ui/studio/index.html",
+      "bots/assistant.ts",
+      ".mcp.json",
+      ".claude/bot-hooks.json",
+      ".gitignore",
+    ]) {
+      await expect(read("my-workshop", file)).resolves.toBeTypeOf("string");
+    }
+    expect(await read("my-workshop", "README.md")).toContain("# my-workshop");
+    await expect(read("my-workshop", "node_modules/stelisjs/package.json")).rejects.toThrow();
+  });
+
   test("ships the default template", async () => {
     expect(await templates()).toContain(DEFAULT_TEMPLATE);
   });

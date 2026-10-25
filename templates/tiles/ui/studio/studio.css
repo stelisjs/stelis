@@ -1,0 +1,310 @@
+body {
+  margin: 0;
+  background: #f4f4f1;
+  color: #1f1f1f;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+
+a {
+  color: inherit;
+}
+
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1.4rem;
+  margin: 0 0 12px;
+}
+
+h1 small,
+h2 small {
+  font-weight: normal;
+  color: #666;
+  margin-left: 0.5em;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 24px 0 8px;
+}
+
+button {
+  font: inherit;
+  padding: 5px 12px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  background: white;
+  cursor: pointer;
+}
+
+button:disabled {
+  color: #999;
+  cursor: default;
+}
+
+input:not([type="checkbox"]):not([type="color"]),
+select,
+textarea {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: white;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: #444;
+}
+
+.studio {
+  display: flex;
+  min-height: 100vh;
+}
+
+.views {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 160px;
+  flex: none;
+  padding: 16px 12px;
+  background: #1f1f1f;
+  color: #ddd;
+}
+
+.views .brand {
+  padding: 4px 10px 16px;
+  font-weight: 600;
+  color: white;
+}
+
+.views a {
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-decoration: none;
+  text-transform: capitalize;
+}
+
+.views a[aria-current="true"] {
+  background: #444;
+  color: white;
+}
+
+main {
+  flex: 1;
+  padding: 24px 32px;
+  min-width: 0;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 32px;
+}
+
+.index {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.index a {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+.index a span {
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.index a[aria-current="true"] {
+  background: #e3e3dc;
+}
+
+.stage {
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #7a6f63;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+}
+
+.facts dt {
+  color: #666;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 15%);
+}
+
+.prose {
+  white-space: pre-wrap;
+}
+
+.quote-form,
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.row input[type="number"] {
+  width: 110px;
+}
+
+.notes,
+.rows {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes li {
+  padding: 6px 0;
+  border-bottom: 1px solid #e4e4e0;
+}
+
+.notes time {
+  display: block;
+  font-size: 0.8rem;
+  color: #666;
+}
+
+.rows li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid #e4e4e0;
+}
+
+.rows em {
+  color: #666;
+}
+
+.stats {
+  display: flex;
+  gap: 32px;
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  background: white;
+  border-radius: 8px;
+}
+
+.stats dt {
+  font-size: 0.8rem;
+  color: #666;
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.card {
+  margin-bottom: 24px;
+  padding: 16px 20px;
+  background: white;
+  border-radius: 8px;
+}
+
+.card h2 {
+  margin-top: 0;
+}
+
+table {
+  width: 100%;
+  margin: 8px 0 16px;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid #e4e4e0;
+}
+
+th {
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: #666;
+}
+
+tr.low td {
+  background: #fff4e0;
+}
+
+tr.retired td {
+  color: #999;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16px 32px 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fde8e8;
+  color: #8a1c1c;
+}
+
+.empty {
+  color: #888;
+}
+
+.colours {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.colours > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

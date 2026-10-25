@@ -85,6 +85,8 @@ export interface TestApp {
   fold: Fold;
   /** The bot session processes: `sessions.processes[0].exit(0)` ends the first session. */
   sessions: FakeProcessHost;
+  /** Where chat uploads and files handlers write are kept. */
+  attachments: MemoryAttachmentStore;
   /** Resolves once the log has stopped growing. */
   settled(): Promise<void>;
   /** Listens on a loopback port, so a browser or a client can reach the app over HTTP. */
@@ -295,6 +297,7 @@ export async function testApp(
     },
     fold,
     sessions,
+    attachments,
     async settled() {
       let count = -1;
       let quiet = 0;

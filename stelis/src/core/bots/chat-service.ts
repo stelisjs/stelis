@@ -74,7 +74,7 @@ export interface ChatServiceOptions {
   sessions: ChatSessions;
   runBoard: { get(runId: string): RunState | undefined };
   workflows?: CommandRouter;
-  warn?(message: string): void;
+  warn?: (message: string) => void;
   foldTimeoutMs?: number;
   sessionFinishedDelayMs?: number;
 }
@@ -330,7 +330,7 @@ export class ChatService {
   async deliverReply(
     command: Envelope<z.infer<typeof SendBotReply.schema>>,
   ): Promise<{ chatId: string; messageId: string }> {
-    const { chatId, runId, content, notice } = command.payload;
+    const { chatId, runId, content, notice, attachments } = command.payload;
     const chat = this.#chat(chatId);
     const messageId = uuidv7();
     await this.#log.append(
@@ -340,6 +340,7 @@ export class ChatService {
         messageId,
         content,
         ...(notice ? { notice } : {}),
+        ...(attachments?.length ? { attachments } : {}),
       }),
       { ...this.#sessionLineage(chat, runId), causationId: command.id },
     );

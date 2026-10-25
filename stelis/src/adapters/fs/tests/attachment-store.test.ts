@@ -39,6 +39,13 @@ test("batch writes enforce configured limits and roll back earlier files on fail
   expect(await readFile(store.path(files[0].attachmentId), "utf8")).toBe("good");
 });
 
+test("reads a stored attachment back and refuses one it never wrote", async () => {
+  const [file] = await store.write([source("tile")]);
+  expect(new TextDecoder().decode(await store.read(file!.attachmentId))).toBe("tile");
+  await expect(store.read(uuidv7())).rejects.toThrow("Unknown attachment.");
+  await expect(store.read("../escape")).rejects.toThrow("Unknown attachment.");
+});
+
 test.each(["delayed", "failed", "cancelled"])(
   "%s replay cannot trigger the startup sweep",
   async (mode) => {
