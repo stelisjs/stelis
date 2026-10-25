@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import type { ListedTile } from "../../events/projection.ts";
-import { About, Contact, Faq, Pillars } from "../shop/Catalogue.tsx";
+import { About, Contact, Faq } from "../shop/Catalogue.tsx";
 import { COLLECTIONS } from "../shop/content.ts";
 import { priceFrom } from "../shop/format.ts";
-import { cover, glazeShelf, photoOf } from "../shop/images.ts";
+import { glazeShelf, photoOf } from "../shop/images.ts";
 import { STEPS } from "../shop/steps.ts";
 import { useCommands, useStore } from "../shop/store.ts";
+import cover from "./images/naslovna.jpg";
 import { jump } from "./jump.ts";
 import { ShapeSheet } from "./ShapeSheet.tsx";
 import { Visualiser } from "./Visualiser.tsx";
@@ -98,24 +99,22 @@ export function Showroom({ tileId, enquiring }: { tileId?: string; enquiring: bo
       <section className="hero">
         <div>
           <small>Ručno rađene pločice iz Samobora</small>
-          <h1>Kako bi izgledale u vašem prostoru?</h1>
+          <h1>Pločice po vašoj mjeri, boji i obliku.</h1>
           <p>
-            Svaka pločica prolazi kroz ručni proces izrade. Pošaljite nam fotografiju svog zida i
-            pogledajte ih složene na njemu prije nego što zatražite ponudu.
+            Za kuhinje, kupaonice i svaki zid između. Odaberite oblik iz naše kolekcije i boje iz
+            karte boja, ili zatražite pločicu po vlastitoj zamisli.
           </p>
           <p className="actions">
             <button type="button" onClick={() => tryOn()}>
               Isprobajte u svom prostoru
             </button>
-            <a className="button quiet" href="#kolekcije" onClick={jump}>
+            <a className="link" href="#kolekcije" onClick={jump}>
               Pogledajte kolekcije
             </a>
           </p>
         </div>
-        <img src={cover} alt="Fish scale pločice u nijansama plave i zelene" />
+        <img src={cover} alt="Kuhinjski zid s pločicama Curve u plavoj, oker, terakota i crnoj" />
       </section>
-
-      <Pillars />
 
       <section id="vas-prostor" ref={visualiser} className="visualiser">
         <Visualiser tileId={tileId} enquiring={enquiring} onInfo={setInfo} />

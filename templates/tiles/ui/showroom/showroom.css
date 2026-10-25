@@ -69,6 +69,52 @@ textarea:focus {
   border-bottom-color: var(--ink);
 }
 
+/* hero */
+
+.hero {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 64px;
+  margin-top: 80px;
+}
+
+.hero h1 {
+  font-size: clamp(2.5rem, 5.5vw, 4.5rem);
+  letter-spacing: -0.02em;
+}
+
+.hero p {
+  margin-top: 24px;
+  font-size: 1.2rem;
+  line-height: 1.6;
+}
+
+.hero .actions {
+  align-items: center;
+  gap: 32px;
+  margin-top: 40px;
+}
+
+.hero .actions button {
+  padding: 14px 28px;
+}
+
+.hero .actions .link {
+  font-size: 1rem;
+}
+
+.hero img {
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+}
+
+@media (max-width: 960px) {
+  .hero {
+    grid-template-columns: 1fr;
+    gap: 40px;
+    margin-top: 48px;
+  }
+}
+
 .toast {
   position: fixed;
   z-index: 30;

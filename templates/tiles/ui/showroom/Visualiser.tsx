@@ -90,8 +90,8 @@ export function Visualiser({
         <h2>Vaš prostor s našim pločicama</h2>
         {!photo.file && (
           <p className="lede">
-            Primjer prikazuje Oval u bojama 000 i 003. Učitajte fotografiju svog zida, snimljenu
-            ravno i uz dnevno svjetlo, pa odaberite oblik i boje.
+            Primjer prikazuje Arabesque u boji 004. Učitajte fotografiju svog zida, snimljenu ravno
+            i uz dnevno svjetlo, pa odaberite oblik i boje.
           </p>
         )}
       </header>
