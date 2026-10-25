@@ -7,16 +7,19 @@ import { useCommands, useStore } from "./store.ts";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function QuotePage({ quoteId }: { quoteId: string }) {
-  const ledger = useStore((state) => state.ledger);
+  const catalogue = useStore((state) => state.catalogue);
+  const clients = useStore((state) => state.clients);
+  const sales = useStore((state) => state.sales);
+  const production = useStore((state) => state.production);
   const { AcceptQuote, DeclineQuote } = useCommands();
-  const quote = ledger.quotes[quoteId];
-  const enquiry = quote && ledger.enquiries[quote.enquiryId];
-  const customer = enquiry && ledger.customers[enquiry.customerId];
-  const tile = enquiry && ledger.tiles[enquiry.tileId];
+  const quote = sales.quotes[quoteId];
+  const enquiry = quote && sales.enquiries[quote.enquiryId];
+  const customer = enquiry && clients.customers[enquiry.customerId];
+  const tile = enquiry && catalogue.tiles[enquiry.tileId];
   if (!quote || !enquiry || !customer || !tile || quote.status === "draft")
     return <p className="empty">Ta ponuda još nije spremna.</p>;
 
-  const order = quote.orderId ? ledger.orders[quote.orderId] : undefined;
+  const order = quote.orderId ? production.orders[quote.orderId] : undefined;
   const expected =
     quote.decidedAt &&
     day(new Date(Date.parse(quote.decidedAt) + quote.leadTimeDays * DAY_MS).toISOString());

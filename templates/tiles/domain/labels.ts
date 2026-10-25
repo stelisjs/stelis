@@ -1,4 +1,4 @@
-import type { Stage } from "../events/projection.ts";
+import type { Stage } from "./stage.ts";
 import type { Finish, QuoteStatus } from "../events/schema.ts";
 
 export const QUOTE_STATUS_NAMES: Record<QuoteStatus, string> = {

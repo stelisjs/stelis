@@ -1,4 +1,5 @@
-import type { Ledger, Stock } from "../events/projection.ts";
+import type { Stock } from "../projections/catalogue.ts";
+import type { Production } from "../projections/production.ts";
 import type { PriceTier, Tile } from "../events/schema.ts";
 
 export const CUTTING_WASTE = 0.1;
@@ -34,10 +35,10 @@ export function priceFor(
   return Math.round(areaSqm * (1 + CUTTING_WASTE) * perSqm * 100) / 100;
 }
 
-export function kilnYield(ledger: Ledger): number {
+export function kilnYield(production: Production): number {
   let good = 0;
   let fired = 0;
-  for (const batch of Object.values(ledger.batches)) {
+  for (const batch of Object.values(production.batches)) {
     if (batch.good === undefined || batch.rejected === undefined) continue;
     good += batch.good;
     fired += batch.good + batch.rejected;
@@ -45,14 +46,14 @@ export function kilnYield(ledger: Ledger): number {
   return fired === 0 ? DEFAULT_YIELD : good / fired;
 }
 
-export function piecesToMake(ledger: Ledger, pieces: number): number {
-  return Math.ceil(pieces / kilnYield(ledger));
+export function piecesToMake(production: Production, pieces: number): number {
+  return Math.ceil(pieces / kilnYield(production));
 }
 
-export function daysPerPiece(ledger: Ledger): number {
+export function daysPerPiece(production: Production): number {
   let days = 0;
   let pieces = 0;
-  for (const order of Object.values(ledger.orders)) {
+  for (const order of Object.values(production.orders)) {
     if (order.shippedAt === undefined) continue;
     days += (Date.parse(order.shippedAt) - Date.parse(order.placedAt)) / DAY_MS;
     pieces += order.pieces;
@@ -60,15 +61,15 @@ export function daysPerPiece(ledger: Ledger): number {
   return pieces === 0 ? DEFAULT_DAYS_PER_PIECE : days / pieces;
 }
 
-export function piecesQueued(ledger: Ledger): number {
-  return Object.values(ledger.orders)
+export function piecesQueued(production: Production): number {
+  return Object.values(production.orders)
     .filter((order) => order.shippedAt === undefined)
     .reduce((sum, order) => sum + order.pieces, 0);
 }
 
-export function leadTimeDays(ledger: Ledger, pieces: number): number {
-  const making = piecesQueued(ledger) + piecesToMake(ledger, pieces);
-  return BASE_DAYS + Math.ceil(making * daysPerPiece(ledger));
+export function leadTimeDays(production: Production, pieces: number): number {
+  const making = piecesQueued(production) + piecesToMake(production, pieces);
+  return BASE_DAYS + Math.ceil(making * daysPerPiece(production));
 }
 
 export function shortfall(material: Stock, pieces: number): number {

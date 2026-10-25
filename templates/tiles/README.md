@@ -62,7 +62,7 @@ Without one, `GenerateImage` fails and the client sees the general message. The 
 
 The studio has a chat in its corner. The owner writes what they would otherwise change by hand, such as "Anna Keller sad ima e-mail anna@keller.studio", "prebrojali smo 212 kg gline" or "podigni Arabesque na 320 po kvadratu", and the assistant makes the change with the same commands the studio's buttons send. It answers questions about the records too, always in Croatian.
 
-The assistant is a Claude Code session defined in `bots/assistant.ts`. It runs `claude` on your machine, so Claude Code has to be installed and signed in. Its tools are the studio's commands, served to it over MCP from `.mcp.json`, plus `ReadStudio`, which returns the whole ledger so it can look up ids by name. It can call nothing else: no shell and no files. A command it sends is checked by the same handler as a button press, and when a handler refuses, the assistant passes the reason on. Each call shows in the chat as it runs.
+The assistant is a Claude Code session defined in `bots/assistant.ts`. It runs `claude` on your machine, so Claude Code has to be installed and signed in. Its tools are the studio's commands, served to it over MCP from `.mcp.json`, plus `ReadStudio`, which returns every record from the four projections so it can look up ids by name. It can call nothing else: no shell and no files. A command it sends is checked by the same handler as a button press, and when a handler refuses, the assistant passes the reason on. Each call shows in the chat as it runs.
 
 Some commands exist only for the assistant, for corrections the studio has no form for:
 
@@ -77,7 +77,7 @@ The settings button in the chat picks the model and effort.
 
 ## How the estimates work
 
-`domain/estimate.ts` holds every number the two pages predict, as plain functions over the folded ledger:
+`domain/estimate.ts` holds every number the two pages predict, as plain functions over a tile and the folded orders and firings:
 
 - **Pieces** add a tenth for cutting waste.
 - **Price** is the tile's tier for the number of colours chosen, the highest tier at or under that count, plus mesh backing per square metre where the client asked for it and the tile offers it.
@@ -89,23 +89,27 @@ Until something has been fired or shipped the functions fall back to defaults, a
 
 ## Where things live
 
-| Piece                        | File                     |
-| ---------------------------- | ------------------------ |
-| Events                       | `events/events.ts`       |
-| Commands                     | `commands/commands.ts`   |
-| The ledger both pages fold   | `events/projection.ts`   |
-| Prices, yield and lead times | `domain/estimate.ts`     |
-| The colour chart             | `domain/colourChart.ts`  |
-| Croatian names for statuses  | `domain/labels.ts`       |
-| Money and date formatting    | `utils/format.ts`        |
-| Server handlers              | `handlers/`              |
-| Studio assistant             | `bots/assistant.ts`      |
-| Room visualiser              | `bots/visualiser.ts`     |
-| Image generation             | `handlers/visualiser.ts` |
-| Studio page                  | `ui/studio/`             |
-| Showroom page                | `ui/showroom/`           |
+| Piece                        | File                        |
+| ---------------------------- | --------------------------- |
+| Events                       | `events/events.ts`          |
+| Commands                     | `commands/commands.ts`      |
+| Tiles and stock              | `projections/catalogue.ts`  |
+| Clients, notes and samples   | `projections/clients.ts`    |
+| Enquiries and quotes         | `projections/sales.ts`      |
+| Orders and kiln batches      | `projections/production.ts` |
+| Enquiry stages               | `domain/stage.ts`           |
+| Prices, yield and lead times | `domain/estimate.ts`        |
+| The colour chart             | `domain/colourChart.ts`     |
+| Croatian names for statuses  | `domain/labels.ts`          |
+| Money and date formatting    | `utils/format.ts`           |
+| Server handlers              | `handlers/`                 |
+| Studio assistant             | `bots/assistant.ts`         |
+| Room visualiser              | `bots/visualiser.ts`        |
+| Image generation             | `handlers/visualiser.ts`    |
+| Studio page                  | `ui/studio/`                |
+| Showroom page                | `ui/showroom/`              |
 
-Each page keeps its own UI commands and events in its `ui.ts`: navigation, errors and, in the showroom, the two form submissions that move the client to their page afterwards. Its store in `store.ts` merges them with the server commands, and its reducer in `state.ts` hands every server event to the shared ledger reducer. Navigation follows the address bar, so a client can bookmark their page or a quote and the owner can link straight to an enquiry or client.
+Each page keeps its own UI commands and events in its `ui.ts`: navigation, errors and, in the showroom, the two form submissions that move the client to their page afterwards. Its store in `store.ts` merges them with the server commands, and its reducer in `state.ts` hands every server event to the four projection reducers. Navigation follows the address bar, so a client can bookmark their page or a quote and the owner can link straight to an enquiry or client.
 
 ```sh
 pnpm test

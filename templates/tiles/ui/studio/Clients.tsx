@@ -1,11 +1,12 @@
 import { STAGE_NAMES } from "../../domain/labels.ts";
-import { stageOf, type Customer } from "../../events/projection.ts";
+import { stageOf } from "../../domain/stage.ts";
+import type { Customer } from "../../projections/clients.ts";
 import { day } from "../../utils/format.ts";
 import { moment } from "./format.ts";
 import { useCommands, useStore } from "./store.ts";
 
 export function Clients({ customerId }: { customerId?: string }) {
-  const customers = useStore((state) => state.ledger.customers);
+  const customers = useStore((state) => state.clients.customers);
   const list = Object.values(customers).reverse();
   return (
     <div className="split">
@@ -35,12 +36,15 @@ export function Clients({ customerId }: { customerId?: string }) {
 }
 
 function ClientDetail({ customer }: { customer: Customer }) {
-  const ledger = useStore((state) => state.ledger);
+  const catalogue = useStore((state) => state.catalogue);
+  const clients = useStore((state) => state.clients);
+  const sales = useStore((state) => state.sales);
+  const production = useStore((state) => state.production);
   const { AddNote, ShipSample } = useCommands();
   const { customerId } = customer;
-  const notes = ledger.notes.filter((note) => note.customerId === customerId).reverse();
-  const samples = Object.values(ledger.samples).filter((s) => s.customerId === customerId);
-  const enquiries = Object.values(ledger.enquiries).filter((e) => e.customerId === customerId);
+  const notes = clients.notes.filter((note) => note.customerId === customerId).reverse();
+  const samples = Object.values(clients.samples).filter((s) => s.customerId === customerId);
+  const enquiries = Object.values(sales.enquiries).filter((e) => e.customerId === customerId);
 
   return (
     <>
@@ -78,7 +82,7 @@ function ClientDetail({ customer }: { customer: Customer }) {
       <ul className="rows">
         {samples.map((sample) => (
           <li key={sample.sampleId}>
-            <span>{ledger.tiles[sample.tileId]?.name}</span>
+            <span>{catalogue.tiles[sample.tileId]?.name}</span>
             {sample.shippedAt ? (
               <em>poslano {day(sample.shippedAt)}</em>
             ) : (
@@ -96,9 +100,9 @@ function ClientDetail({ customer }: { customer: Customer }) {
         {enquiries.map((enquiry) => (
           <li key={enquiry.enquiryId}>
             <a href={`#/enquiries/${enquiry.enquiryId}`}>
-              {ledger.tiles[enquiry.tileId]?.name}, {enquiry.areaSqm} m²
+              {catalogue.tiles[enquiry.tileId]?.name}, {enquiry.areaSqm} m²
             </a>
-            <em className="stage">{STAGE_NAMES[stageOf(ledger, enquiry)]}</em>
+            <em className="stage">{STAGE_NAMES[stageOf(sales, production, enquiry)]}</em>
           </li>
         ))}
         {enquiries.length === 0 && <li className="empty">Nema upita.</li>}

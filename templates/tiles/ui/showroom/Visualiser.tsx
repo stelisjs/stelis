@@ -24,7 +24,7 @@ export function Visualiser({
   onInfo: (tileId: string) => void;
 }) {
   const client = useStelisClient();
-  const tiles = useStore((state) => state.ledger.tiles);
+  const tiles = useStore((state) => state.catalogue.tiles);
   const { Navigate } = useCommands();
   const [photo, setPhoto] = useState<Photo>(samplePhoto);
   const [chatId, setChatId] = useState<string>();

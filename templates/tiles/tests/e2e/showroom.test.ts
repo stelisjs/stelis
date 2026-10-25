@@ -246,7 +246,7 @@ describe("the showroom", () => {
 
     await expect.poll(async () => (await pageState<State>()).location.page).toBe("customer");
     await expect
-      .poll(async () => Object.values((await pageState<State>()).ledger.enquiries))
+      .poll(async () => Object.values((await pageState<State>()).sales.enquiries))
       .toMatchObject([{ tileId: fishScaleId, colours: ["000"], finish: "sjaj", areaSqm: 2 }]);
   });
 });

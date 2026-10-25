@@ -11,7 +11,12 @@ import {
   shortfall,
   tierFor,
 } from "../domain/estimate.ts";
-import { initial, type Batch, type Ledger, type Order } from "../events/projection.ts";
+import {
+  noProduction,
+  type Batch,
+  type Order,
+  type Production,
+} from "../projections/production.ts";
 
 const order = (orderId: string, pieces: number, placedAt: string, shippedAt?: string): Order => ({
   orderId,
@@ -35,8 +40,7 @@ const batch = (batchId: string, good: number, rejected: number): Batch => ({
   firedAt: "2026-01-06T00:00:00.000Z",
 });
 
-const history: Ledger = {
-  ...initial,
+const history: Production = {
   orders: {
     shipped: order("shipped", 100, "2026-01-01T00:00:00.000Z", "2026-01-21T00:00:00.000Z"),
     open: order("open", 50, "2026-02-01T00:00:00.000Z"),
@@ -84,10 +88,10 @@ describe("sizing an enquiry", () => {
 
 describe("predicting the kiln", () => {
   test("falls back to defaults before anything has shipped", () => {
-    expect(kilnYield(initial)).toBe(0.85);
-    expect(daysPerPiece(initial)).toBe(0.01);
-    expect(piecesToMake(initial, 253)).toBe(298);
-    expect(leadTimeDays(initial, 253)).toBe(45);
+    expect(kilnYield(noProduction)).toBe(0.85);
+    expect(daysPerPiece(noProduction)).toBe(0.01);
+    expect(piecesToMake(noProduction, 253)).toBe(298);
+    expect(leadTimeDays(noProduction, 253)).toBe(45);
   });
 
   test("learns yield and pace from firings and shipped orders", () => {

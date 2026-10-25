@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { leadTimeDays, MESH_PER_SQM, piecesFor, priceFor } from "../../domain/estimate.ts";
-import type { ListedTile } from "../../events/projection.ts";
+import type { ListedTile } from "../../projections/catalogue.ts";
 import type { Finish } from "../../events/schema.ts";
 import { ColourDots } from "./ColourDots.tsx";
 import { FINISH_NAMES } from "../../domain/labels.ts";
@@ -21,7 +21,7 @@ export function EnquirySheet({
   picture: ReactNode;
   onClose: () => void;
 }) {
-  const ledger = useStore((state) => state.ledger);
+  const production = useStore((state) => state.production);
   const { SendEnquiry, SendSampleRequest } = useCommands();
   const [areaSqm, setAreaSqm] = useState(2);
   const [mesh, setMesh] = useState(false);
@@ -129,7 +129,7 @@ export function EnquirySheet({
           </div>
           <div>
             <dt>Gotovo za</dt>
-            <dd>{leadTimeDays(ledger, pieces)} dana</dd>
+            <dd>{leadTimeDays(production, pieces)} dana</dd>
           </div>
         </dl>
         <p className="hint">

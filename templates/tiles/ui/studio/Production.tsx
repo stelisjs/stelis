@@ -1,5 +1,5 @@
 import { daysPerPiece, kilnYield, piecesQueued } from "../../domain/estimate.ts";
-import type { Batch, Order } from "../../events/projection.ts";
+import type { Batch, Order } from "../../projections/production.ts";
 import { Colours } from "./Enquiries.tsx";
 import { day } from "../../utils/format.ts";
 import { amount } from "./format.ts";
@@ -9,19 +9,21 @@ import { useCommands, useStore } from "./store.ts";
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function Production() {
-  const ledger = useStore((state) => state.ledger);
-  const orders = Object.values(ledger.orders);
+  const catalogue = useStore((state) => state.catalogue);
+  const clients = useStore((state) => state.clients);
+  const production = useStore((state) => state.production);
+  const orders = Object.values(production.orders);
   const open = orders.filter((order) => !order.shippedAt);
   const shipped = orders.filter((order) => order.shippedAt).reverse();
   return (
     <>
       <dl className="stats">
         <dt>Iskoristivost peći</dt>
-        <dd>{Math.round(kilnYield(ledger) * 100)}%</dd>
+        <dd>{Math.round(kilnYield(production) * 100)}%</dd>
         <dt>Dana po komadu</dt>
-        <dd>{amount(daysPerPiece(ledger))}</dd>
+        <dd>{amount(daysPerPiece(production))}</dd>
         <dt>Komada u redu</dt>
-        <dd>{piecesQueued(ledger)}</dd>
+        <dd>{piecesQueued(production)}</dd>
       </dl>
 
       <h1>U izradi</h1>
@@ -35,8 +37,8 @@ export function Production() {
         {shipped.map((order) => (
           <li key={order.orderId}>
             <span>
-              {ledger.customers[order.customerId]?.name}, {order.pieces} ×{" "}
-              {ledger.tiles[order.tileId]?.name}
+              {clients.customers[order.customerId]?.name}, {order.pieces} ×{" "}
+              {catalogue.tiles[order.tileId]?.name}
             </span>
             <em>{order.shippedAt && day(order.shippedAt)}</em>
           </li>
@@ -48,14 +50,16 @@ export function Production() {
 }
 
 function OrderCard({ order }: { order: Order }) {
-  const ledger = useStore((state) => state.ledger);
+  const catalogue = useStore((state) => state.catalogue);
+  const clients = useStore((state) => state.clients);
+  const production = useStore((state) => state.production);
   const { ScheduleBatch, ShipOrder } = useCommands();
   const { orderId } = order;
-  const batches = Object.values(ledger.batches).filter((batch) => batch.orderId === orderId);
+  const batches = Object.values(production.batches).filter((batch) => batch.orderId === orderId);
   const good = batches.reduce((sum, batch) => sum + (batch.good ?? 0), 0);
   const scheduled = batches.reduce((sum, batch) => sum + batch.pieces, 0);
-  const customer = ledger.customers[order.customerId];
-  const tile = ledger.tiles[order.tileId];
+  const customer = clients.customers[order.customerId];
+  const tile = catalogue.tiles[order.tileId];
 
   return (
     <section className="card">

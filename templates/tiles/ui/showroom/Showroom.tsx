@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { ListedTile } from "../../events/projection.ts";
+import type { ListedTile } from "../../projections/catalogue.ts";
 import { About, Contact, Faq } from "./Sections.tsx";
 import { COLLECTIONS } from "./content.ts";
 import { priceFrom } from "./format.ts";
@@ -81,7 +81,7 @@ function Process() {
 }
 
 export function Showroom({ tileId, enquiring }: { tileId?: string; enquiring: boolean }) {
-  const tiles = useStore((state) => state.ledger.tiles);
+  const tiles = useStore((state) => state.catalogue.tiles);
   const { Navigate } = useCommands();
   const [info, setInfo] = useState<string>();
   const visualiser = useRef<HTMLElement>(null);

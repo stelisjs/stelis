@@ -1,16 +1,15 @@
 import { eventUnion } from "stelisjs/events";
 import type { z } from "zod";
-import {
-  initial as emptyLedger,
-  LedgerEvent,
-  reduce as ledger,
-  type Ledger,
-} from "../../events/projection.ts";
+import { DomainEvent } from "../../events/domainEvent.ts";
+import { noCatalogue, reduceCatalogue, type Catalogue } from "../../projections/catalogue.ts";
+import { noClients, reduceClients, type Clients } from "../../projections/clients.ts";
+import { noProduction, reduceProduction, type Production } from "../../projections/production.ts";
+import { noSales, reduceSales, type Sales } from "../../projections/sales.ts";
 import { reduceRooms, RoomEvent, type Rooms } from "./room.ts";
 import { CommandFailed, ErrorDismissed, Navigated, type Location } from "./ui.ts";
 
 export const StoreEvent = eventUnion(
-  LedgerEvent,
+  DomainEvent,
   RoomEvent,
   Navigated,
   CommandFailed,
@@ -19,14 +18,20 @@ export const StoreEvent = eventUnion(
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export interface State {
-  ledger: Ledger;
+  catalogue: Catalogue;
+  clients: Clients;
+  sales: Sales;
+  production: Production;
   rooms: Rooms;
   location: Location;
   error?: string;
 }
 
 export const initial: State = {
-  ledger: emptyLedger,
+  catalogue: noCatalogue,
+  clients: noClients,
+  sales: noSales,
+  production: noProduction,
   rooms: {},
   location: { page: "home" },
 };
@@ -47,6 +52,12 @@ export function reduce(state: State, event: StoreEvent): State {
     case "stelis.RunFailed":
       return { ...state, rooms: reduceRooms(state.rooms, event) };
     default:
-      return { ...state, ledger: ledger(state.ledger, event) };
+      return {
+        ...state,
+        catalogue: reduceCatalogue(state.catalogue, event),
+        clients: reduceClients(state.clients, event),
+        sales: reduceSales(state.sales, event),
+        production: reduceProduction(state.production, event),
+      };
   }
 }

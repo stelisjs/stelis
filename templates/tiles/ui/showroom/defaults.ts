@@ -1,6 +1,6 @@
 import { COLOUR_CHART } from "../../domain/colourChart.ts";
 import { leastColours } from "../../domain/estimate.ts";
-import type { ListedTile } from "../../events/projection.ts";
+import type { ListedTile } from "../../projections/catalogue.ts";
 import {
   arabesqueId,
   carvedReliefId,

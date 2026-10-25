@@ -28,10 +28,14 @@ import {
   SampleRequested,
   StockUsed,
 } from "../events/events.ts";
-import { initial, ledger, reduce, stageOf } from "../events/projection.ts";
+import { stageOf } from "../domain/stage.ts";
+import { catalogue, noCatalogue, reduceCatalogue } from "../projections/catalogue.ts";
+import { clients } from "../projections/clients.ts";
+import { production } from "../projections/production.ts";
+import { sales } from "../projections/sales.ts";
 import { arabesqueId, clayId, fishScaleId, glossGlazeId, ovalId, seedData } from "../seedData.ts";
 
-const seeded = seedData.reduce((folded, event) => reduce(folded, event), initial);
+const seeded = seedData.reduce((folded, event) => reduceCatalogue(folded, event), noCatalogue);
 
 const anna = { name: "Anna Keller", email: "anna@example.com" };
 const oneColour = { colours: ["004"], finish: "sjaj" as const, mesh: false };
@@ -54,7 +58,7 @@ describe("the showroom", () => {
     expectTypes(SubmitEnquiry, EnquiryReceived);
 
     await dispatch(ShipSample, { sampleId });
-    expectProjection(ledger, {
+    expectProjection(clients, {
       customers: {
         [customerId]: { name: "Anna Keller", email: "anna@example.com" },
       },
@@ -70,7 +74,7 @@ describe("the showroom", () => {
 
   test("turns away a retired tile", async () => {
     const tile = seeded.tiles[arabesqueId]!;
-    given(ledger, {
+    given(catalogue, {
       ...seeded,
       tiles: { ...seeded.tiles, [tile.tileId]: { ...tile, retired: true } },
     });
@@ -141,9 +145,11 @@ describe("the studio", () => {
   test("quotes an enquiry and places the order the client accepts", async () => {
     const { customerId, enquiryId, quoteId, orderId } = await placeOrder();
     expectTypes(AcceptQuote, QuoteAccepted, OrderPlaced);
-    expectProjection(ledger, {
+    expectProjection(sales, {
       enquiries: { [enquiryId]: { quoteId } },
       quotes: { [quoteId]: { status: "accepted", orderId, ...terms } },
+    });
+    expectProjection(production, {
       orders: {
         [orderId]: {
           customerId,
@@ -163,7 +169,7 @@ describe("the studio", () => {
       tileId: arabesqueId,
     });
     await dispatch(AddNote, { customerId, text: "Prefers matte glazes." });
-    expectProjection(ledger, {
+    expectProjection(clients, {
       notes: [{ customerId, text: "Prefers matte glazes." }],
     });
   });
@@ -176,8 +182,10 @@ describe("the studio", () => {
       kilnDate: "2026-11-02",
     });
     expectTypes(ScheduleBatch, BatchScheduled, StockUsed, StockUsed);
-    expectProjection(ledger, {
+    expectProjection(catalogue, {
       materials: { [clayId]: { onHand: 180 }, [glossGlazeId]: { onHand: 15 } },
+    });
+    expectProjection(production, {
       batches: { [batchId]: { orderId, pieces: 100, kilnDate: "2026-11-02" } },
     });
   });
@@ -226,10 +234,10 @@ describe("the studio", () => {
     });
     await dispatch(ShipOrder, { orderId });
 
-    expectProjection(ledger, {
+    expectProjection(production, {
       orders: { [orderId]: { shippedAt: expect.any(String) } },
     });
-    const folded = state(ledger);
-    expect(stageOf(folded, folded.enquiries[enquiryId]!)).toBe("shipped");
+    const enquiry = state(sales).enquiries[enquiryId]!;
+    expect(stageOf(state(sales), state(production), enquiry)).toBe("shipped");
   });
 });

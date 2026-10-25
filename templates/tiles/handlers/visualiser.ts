@@ -5,7 +5,7 @@ import { defineHandler, type HandlerSpec } from "stelisjs";
 import { ChatMessageReceived, projection, SendBotReply, type Attachment } from "stelisjs/events";
 import { GenerateImage } from "../commands/commands.ts";
 import { chartColour, type ChartColour } from "../domain/colourChart.ts";
-import { ledger } from "../events/projection.ts";
+import { catalogue } from "../projections/catalogue.ts";
 import { VISUALISATION_FAILED } from "../events/schema.ts";
 import { SAMPLES, type Sample } from "../samples.ts";
 
@@ -78,7 +78,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
     throw new Error("Ta fotografija nije poslana u ovaj razgovor.");
   if (!upload.mediaType.startsWith("image/"))
     throw new Refusal("Pošaljite fotografiju prostora, ne drugu datoteku.");
-  const tile = (await fold(ledger)).tiles[payload.tileId];
+  const tile = (await fold(catalogue)).tiles[payload.tileId];
   if (!tile || tile.retired) throw new Refusal("Te pločice nema u katalogu.");
   const known = SAMPLES[tile.tileId];
   if (!known) throw new Refusal(`${tile.name} još ne možemo prikazati u prostoru.`);

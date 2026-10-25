@@ -16,9 +16,9 @@ const MESH_NAMES: Record<Mesh, string> = {
 };
 
 export function Catalogue() {
-  const ledger = useStore((state) => state.ledger);
+  const catalogue = useStore((state) => state.catalogue);
   const { ListTile, RetireTile } = useCommands();
-  const materials = Object.values(ledger.materials);
+  const materials = Object.values(catalogue.materials);
   return (
     <>
       <h1>Pločice</h1>
@@ -36,7 +36,7 @@ export function Catalogue() {
           </tr>
         </thead>
         <tbody>
-          {Object.values(ledger.tiles).map((tile) => (
+          {Object.values(catalogue.tiles).map((tile) => (
             <tr key={tile.tileId} className={tile.retired ? "retired" : undefined}>
               <td>
                 <span className="swatch" style={{ background: tile.colour }} />

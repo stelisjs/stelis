@@ -55,7 +55,7 @@ describe("the studio", () => {
       message: "Dear Anna",
     });
     await expectPage<State>({
-      ledger: {
+      sales: {
         enquiries: { [enquiryId]: { quoteId } },
         quotes: { [quoteId]: { status: "draft", pieces: 143 } },
       },
@@ -63,7 +63,7 @@ describe("the studio", () => {
 
     await dispatch(SendQuote, { quoteId });
     await expectPage<State>({
-      ledger: { quotes: { [quoteId]: { status: "sent" } } },
+      sales: { quotes: { [quoteId]: { status: "sent" } } },
     });
   });
 
@@ -72,7 +72,7 @@ describe("the studio", () => {
     await dispatch(Navigate, { location: { view: "clients", customerId } });
     await dispatch(AddNote, { customerId, text: "Prefers matte glazes." });
     await expectPage<State>({
-      ledger: { notes: [{ customerId, text: "Prefers matte glazes." }] },
+      clients: { notes: [{ customerId, text: "Prefers matte glazes." }] },
     });
   });
 
@@ -109,16 +109,14 @@ describe("the studio", () => {
       kilnDate: "2026-11-02",
     });
     await expectPage<State>({
-      ledger: {
-        materials: { [clayId]: { onHand: 168 } },
-        batches: { [batchId]: { pieces: 120 } },
-      },
+      catalogue: { materials: { [clayId]: { onHand: 168 } } },
+      production: { batches: { [batchId]: { pieces: 120 } } },
     });
 
     await dispatch(RecordFiring, { batchId, good: 104, rejected: 16 });
     await dispatch(ShipOrder, { orderId });
     await expectPage<State>({
-      ledger: {
+      production: {
         batches: { [batchId]: { good: 104, rejected: 16 } },
         orders: { [orderId]: { shippedAt: expect.any(String) } },
       },
@@ -129,7 +127,7 @@ describe("the studio", () => {
     await dispatch(Navigate, { location: { view: "inventory" } });
     await dispatch(ReceiveStock, { materialId: clayId, quantity: 60 });
     await expectPage<State>({
-      ledger: { materials: { [clayId]: { onHand: 300 } } },
+      catalogue: { materials: { [clayId]: { onHand: 300 } } },
     });
   });
 });

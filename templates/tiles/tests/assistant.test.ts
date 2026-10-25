@@ -12,7 +12,8 @@ import {
   UpdateMaterial,
   UpdateTile,
 } from "../commands/commands.ts";
-import { ledger, type Ledger } from "../events/projection.ts";
+import { catalogue } from "../projections/catalogue.ts";
+import { clients, type Clients } from "../projections/clients.ts";
 import { ASSISTANT } from "../events/schema.ts";
 import { arabesqueId, clayId, matteGlazeId } from "../seedData.ts";
 import { assistantBot } from "../ui/studio/chat.ts";
@@ -27,7 +28,7 @@ describe("hand edits", () => {
       tileId: arabesqueId,
     });
     await dispatch(UpdateCustomer, { customerId, email: "Anna@Keller.Studio" });
-    expectProjection(ledger, {
+    expectProjection(clients, {
       customers: {
         [customerId]: { name: "Anna Keller", email: "anna@keller.studio" },
       },
@@ -49,7 +50,7 @@ describe("hand edits", () => {
     await dispatch(CountStock, { materialId: clayId, onHand: 212.5 });
     await dispatch(ReceiveStock, { materialId: clayId, quantity: 50 });
     await dispatch(UpdateMaterial, { materialId: clayId, reorderLevel: 120 });
-    expectProjection(ledger, {
+    expectProjection(catalogue, {
       materials: {
         [clayId]: { name: "Glina za kameninu", onHand: 262.5, reorderLevel: 120 },
       },
@@ -62,7 +63,7 @@ describe("hand edits", () => {
       pricing: [{ colours: 1, pricePerSqm: 320 }],
       glazeId: matteGlazeId,
     });
-    expectProjection(ledger, {
+    expectProjection(catalogue, {
       tiles: {
         [arabesqueId]: {
           pricing: [{ colours: 1, pricePerSqm: 320 }],
@@ -98,7 +99,7 @@ describe("the assistant", () => {
       [ASSISTANT]: async (session) => {
         const read = await session.tool(ReadStudio, {});
         if (!("result" in read)) throw new Error("ReadStudio returned no records.");
-        const { customers } = read.result as unknown as Ledger;
+        const { customers } = read.result as unknown as Clients;
         const client = Object.values(customers).find((customer) => customer.name === anna.name)!;
         await session.tool(UpdateCustomer, {
           customerId: client.customerId,
@@ -114,7 +115,7 @@ describe("the assistant", () => {
     });
     await app().settled();
 
-    expect(state(ledger).customers[customerId]).toMatchObject({
+    expect(state(clients).customers[customerId]).toMatchObject({
       email: "anna@keller.studio",
     });
     const studio = app().log.reduce((folded, envelope) => {

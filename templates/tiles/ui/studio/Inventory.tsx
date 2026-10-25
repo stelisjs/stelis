@@ -1,10 +1,10 @@
 import { reorderQuantity } from "../../domain/estimate.ts";
-import type { Stock } from "../../events/projection.ts";
+import type { Stock } from "../../projections/catalogue.ts";
 import { amount } from "./format.ts";
 import { useCommands, useStore } from "./store.ts";
 
 export function Inventory() {
-  const materials = useStore((state) => state.ledger.materials);
+  const materials = useStore((state) => state.catalogue.materials);
   const { AddMaterial } = useCommands();
   return (
     <>

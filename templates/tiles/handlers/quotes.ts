@@ -15,11 +15,11 @@ import {
   QuoteRevised,
   QuoteSent,
 } from "../events/events.ts";
-import { ledger, type Ledger, type Quote } from "../events/projection.ts";
+import { sales, type Quote, type Sales } from "../projections/sales.ts";
 import { QUOTE_STATUS_NAMES } from "../domain/labels.ts";
 import type { QuoteStatus } from "../events/schema.ts";
 
-function quoteIn(state: Ledger, quoteId: string, status: QuoteStatus): Quote {
+function quoteIn(state: Sales, quoteId: string, status: QuoteStatus): Quote {
   const quote = state.quotes[quoteId];
   if (!quote) throw new Error("Ta ponuda ne postoji.");
   if (quote.status !== status)
@@ -32,7 +32,7 @@ function quoteIn(state: Ledger, quoteId: string, status: QuoteStatus): Quote {
 export const draftQuote = defineHandler({
   trigger: DraftQuote,
   handler: async ({ payload }, { fold, emit }) => {
-    const enquiry = (await fold(ledger)).enquiries[payload.enquiryId];
+    const enquiry = (await fold(sales)).enquiries[payload.enquiryId];
     if (!enquiry) throw new Error("Taj upit ne postoji.");
     if (enquiry.quoteId) throw new Error("Upit već ima ponudu.");
     const quoteId = randomUUID();
@@ -44,7 +44,7 @@ export const draftQuote = defineHandler({
 export const reviseQuote = defineHandler({
   trigger: ReviseQuote,
   handler: async ({ payload }, { fold, emit }) => {
-    quoteIn(await fold(ledger), payload.quoteId, "draft");
+    quoteIn(await fold(sales), payload.quoteId, "draft");
     await emit(QuoteRevised.create(payload));
   },
 });
@@ -52,7 +52,7 @@ export const reviseQuote = defineHandler({
 export const sendQuote = defineHandler({
   trigger: SendQuote,
   handler: async ({ payload }, { fold, emit }) => {
-    quoteIn(await fold(ledger), payload.quoteId, "draft");
+    quoteIn(await fold(sales), payload.quoteId, "draft");
     await emit(
       QuoteSent.create({
         quoteId: payload.quoteId,
@@ -65,7 +65,7 @@ export const sendQuote = defineHandler({
 export const acceptQuote = defineHandler({
   trigger: AcceptQuote,
   handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(ledger);
+    const state = await fold(sales);
     const quote = quoteIn(state, payload.quoteId, "sent");
     const enquiry = state.enquiries[quote.enquiryId];
     if (!enquiry) throw new Error("Upit iz ponude ne postoji.");
@@ -91,7 +91,7 @@ export const acceptQuote = defineHandler({
 export const declineQuote = defineHandler({
   trigger: DeclineQuote,
   handler: async ({ payload }, { fold, emit }) => {
-    quoteIn(await fold(ledger), payload.quoteId, "sent");
+    quoteIn(await fold(sales), payload.quoteId, "sent");
     await emit(
       QuoteDeclined.create({
         quoteId: payload.quoteId,

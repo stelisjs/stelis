@@ -1,7 +1,8 @@
 import { chartColour } from "../../domain/colourChart.ts";
 import { leadTimeDays, piecesFor, piecesToMake, priceFor } from "../../domain/estimate.ts";
 import { FINISH_NAMES, QUOTE_STATUS_NAMES, STAGE_NAMES } from "../../domain/labels.ts";
-import { stageOf, type Enquiry, type Quote } from "../../events/projection.ts";
+import { stageOf } from "../../domain/stage.ts";
+import type { Enquiry, Quote } from "../../projections/sales.ts";
 import type { QuoteTerms } from "../../events/schema.ts";
 import { money } from "../../utils/format.ts";
 import { moment } from "./format.ts";
@@ -23,8 +24,11 @@ export function Colours({ codes }: { codes: string[] }) {
 const SHOP_URL = "http://localhost:1236/";
 
 export function Enquiries({ enquiryId }: { enquiryId?: string }) {
-  const ledger = useStore((state) => state.ledger);
-  const enquiries = Object.values(ledger.enquiries).reverse();
+  const catalogue = useStore((state) => state.catalogue);
+  const clients = useStore((state) => state.clients);
+  const sales = useStore((state) => state.sales);
+  const production = useStore((state) => state.production);
+  const enquiries = Object.values(sales.enquiries).reverse();
   return (
     <div className="split">
       <ul className="index">
@@ -34,19 +38,19 @@ export function Enquiries({ enquiryId }: { enquiryId?: string }) {
               href={`#/enquiries/${enquiry.enquiryId}`}
               aria-current={enquiry.enquiryId === enquiryId}
             >
-              <strong>{ledger.customers[enquiry.customerId]?.name}</strong>
+              <strong>{clients.customers[enquiry.customerId]?.name}</strong>
               <span>
-                {ledger.tiles[enquiry.tileId]?.name}, {enquiry.areaSqm} m²
+                {catalogue.tiles[enquiry.tileId]?.name}, {enquiry.areaSqm} m²
               </span>
-              <em className="stage">{STAGE_NAMES[stageOf(ledger, enquiry)]}</em>
+              <em className="stage">{STAGE_NAMES[stageOf(sales, production, enquiry)]}</em>
             </a>
           </li>
         ))}
         {enquiries.length === 0 && <li className="empty">Još nema upita.</li>}
       </ul>
       <section className="detail">
-        {enquiryId && ledger.enquiries[enquiryId] ? (
-          <EnquiryDetail enquiry={ledger.enquiries[enquiryId]} />
+        {enquiryId && sales.enquiries[enquiryId] ? (
+          <EnquiryDetail enquiry={sales.enquiries[enquiryId]} />
         ) : (
           <p className="empty">Odaberite upit.</p>
         )}
@@ -56,14 +60,17 @@ export function Enquiries({ enquiryId }: { enquiryId?: string }) {
 }
 
 function EnquiryDetail({ enquiry }: { enquiry: Enquiry }) {
-  const ledger = useStore((state) => state.ledger);
-  const customer = ledger.customers[enquiry.customerId];
-  const tile = ledger.tiles[enquiry.tileId];
-  const quote = enquiry.quoteId ? ledger.quotes[enquiry.quoteId] : undefined;
+  const catalogue = useStore((state) => state.catalogue);
+  const clients = useStore((state) => state.clients);
+  const sales = useStore((state) => state.sales);
+  const production = useStore((state) => state.production);
+  const customer = clients.customers[enquiry.customerId];
+  const tile = catalogue.tiles[enquiry.tileId];
+  const quote = enquiry.quoteId ? sales.quotes[enquiry.quoteId] : undefined;
   if (!customer || !tile) return null;
 
   const pieces = piecesFor(enquiry.areaSqm, tile);
-  const days = leadTimeDays(ledger, pieces);
+  const days = leadTimeDays(production, pieces);
   const suggested: QuoteTerms = {
     pieces,
     total: priceFor(enquiry.areaSqm, tile, enquiry.colours.length, enquiry.mesh),
@@ -83,7 +90,7 @@ function EnquiryDetail({ enquiry }: { enquiry: Enquiry }) {
     <>
       <h1>
         <a href={`#/clients/${customer.customerId}`}>{customer.name}</a>
-        <em className="stage">{STAGE_NAMES[stageOf(ledger, enquiry)]}</em>
+        <em className="stage">{STAGE_NAMES[stageOf(sales, production, enquiry)]}</em>
       </h1>
       <dl className="facts">
         <dt>Pločica</dt>
@@ -118,7 +125,7 @@ function EnquiryDetail({ enquiry }: { enquiry: Enquiry }) {
         <dt>Komada za prodaju</dt>
         <dd>{pieces}</dd>
         <dt>Komada za izradu</dt>
-        <dd>{piecesToMake(ledger, pieces)}, uz trenutnu iskoristivost peći</dd>
+        <dd>{piecesToMake(production, pieces)}, uz trenutnu iskoristivost peći</dd>
         <dt>Rok izrade</dt>
         <dd>{suggested.leadTimeDays} dana, prema redu izrade i dosadašnjim narudžbama</dd>
         <dt>Okvirna cijena</dt>

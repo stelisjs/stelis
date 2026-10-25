@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Info } from "lucide-react";
 import { chartColour, COLOUR_CHART } from "../../domain/colourChart.ts";
 import { leastColours, tierFor } from "../../domain/estimate.ts";
-import type { ListedTile } from "../../events/projection.ts";
+import type { ListedTile } from "../../projections/catalogue.ts";
 import type { Finish } from "../../events/schema.ts";
 import { COLLECTIONS } from "./content.ts";
 import { FINISH_NAMES } from "../../domain/labels.ts";

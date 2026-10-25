@@ -1,4 +1,6 @@
-import { stageOf, type Enquiry, type Ledger, type Stage } from "../../events/projection.ts";
+import { stageOf, type Stage } from "../../domain/stage.ts";
+import type { Production } from "../../projections/production.ts";
+import type { Enquiry, Sales } from "../../projections/sales.ts";
 import { ColourDots } from "./ColourDots.tsx";
 import { FINISH_NAMES } from "../../domain/labels.ts";
 import { STEPS } from "./steps.ts";
@@ -38,13 +40,13 @@ function Progress({ stage }: { stage: Stage }) {
   );
 }
 
-function enquiryStatus(ledger: Ledger, enquiry: Enquiry) {
-  const quote = enquiry.quoteId ? ledger.quotes[enquiry.quoteId] : undefined;
+function enquiryStatus(sales: Sales, production: Production, enquiry: Enquiry) {
+  const quote = enquiry.quoteId ? sales.quotes[enquiry.quoteId] : undefined;
   if (!quote || quote.status === "draft") return <span>Pripremamo vašu ponudu.</span>;
   const link = <a href={`#/ponude/${quote.quoteId}`}>Pogledajte ponudu</a>;
   if (quote.status === "sent") return <span>Ponuda je spremna. {link}</span>;
   if (quote.status === "declined") return <span>Odbili ste ponudu. {link}</span>;
-  const order = quote.orderId ? ledger.orders[quote.orderId] : undefined;
+  const order = quote.orderId ? production.orders[quote.orderId] : undefined;
   return (
     <span>
       {order?.shippedAt ? "Vaše pločice su isporučene." : "Vaše pločice su u izradi."} {link}
@@ -59,12 +61,15 @@ export function CustomerPage({
   customerId: string;
   home?: string;
 }) {
-  const ledger = useStore((state) => state.ledger);
-  const customer = ledger.customers[customerId];
+  const catalogue = useStore((state) => state.catalogue);
+  const clients = useStore((state) => state.clients);
+  const sales = useStore((state) => state.sales);
+  const production = useStore((state) => state.production);
+  const customer = clients.customers[customerId];
   if (!customer) return <p className="empty">Još vas nemamo u evidenciji.</p>;
 
-  const samples = Object.values(ledger.samples).filter((s) => s.customerId === customerId);
-  const enquiries = Object.values(ledger.enquiries).filter((e) => e.customerId === customerId);
+  const samples = Object.values(clients.samples).filter((s) => s.customerId === customerId);
+  const enquiries = Object.values(sales.enquiries).filter((e) => e.customerId === customerId);
 
   return (
     <section className="customer">
@@ -82,7 +87,7 @@ export function CustomerPage({
       <ul className="list">
         {samples.map((sample) => (
           <li key={sample.sampleId}>
-            <strong>{ledger.tiles[sample.tileId]?.name}</strong>
+            <strong>{catalogue.tiles[sample.tileId]?.name}</strong>
             <span>{sample.shippedAt ? "Poslano poštom" : "Pakiramo"}</span>
           </li>
         ))}
@@ -95,16 +100,16 @@ export function CustomerPage({
           <li key={enquiry.enquiryId}>
             <div className="summary">
               <strong>
-                {ledger.tiles[enquiry.tileId]?.name}, {enquiry.areaSqm} m²
+                {catalogue.tiles[enquiry.tileId]?.name}, {enquiry.areaSqm} m²
               </strong>
               <span>
                 <ColourDots codes={enquiry.colours} />, {FINISH_NAMES[enquiry.finish]}
                 {enquiry.mesh && ", na mrežici"}
                 {enquiry.customColour && `, custom nijansa: ${enquiry.customColour}`}
               </span>
-              {enquiryStatus(ledger, enquiry)}
+              {enquiryStatus(sales, production, enquiry)}
             </div>
-            <Progress stage={stageOf(ledger, enquiry)} />
+            <Progress stage={stageOf(sales, production, enquiry)} />
           </li>
         ))}
       </ul>

@@ -17,21 +17,22 @@ import {
 } from "../events/events.ts";
 import { chartColour } from "../domain/colourChart.ts";
 import { leastColours } from "../domain/estimate.ts";
-import { ledger, type Ledger } from "../events/projection.ts";
+import { catalogue, type Catalogue } from "../projections/catalogue.ts";
+import { clients, type Clients } from "../projections/clients.ts";
 import type { Contact } from "../events/schema.ts";
 
-function listedTile(state: Ledger, tileId: string) {
-  const tile = state.tiles[tileId];
+function listedTile({ tiles }: Catalogue, tileId: string) {
+  const tile = tiles[tileId];
   if (!tile || tile.retired) throw new Error("Te pločice nema u katalogu.");
   return tile;
 }
 
 async function customerFor(
-  state: Ledger,
+  { customers }: Clients,
   contact: Contact,
   emit: HandlerContext["emit"],
 ): Promise<string> {
-  const known = Object.values(state.customers).find((customer) => customer.email === contact.email);
+  const known = Object.values(customers).find((customer) => customer.email === contact.email);
   if (known) return known.customerId;
   const customerId = randomUUID();
   await emit(CustomerRegistered.create({ customerId, ...contact }));
@@ -41,9 +42,8 @@ async function customerFor(
 export const requestSample = defineHandler({
   trigger: RequestSample,
   handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(ledger);
-    const tile = listedTile(state, payload.tileId);
-    const customerId = await customerFor(state, payload, emit);
+    const tile = listedTile(await fold(catalogue), payload.tileId);
+    const customerId = await customerFor(await fold(clients), payload, emit);
     const sampleId = randomUUID();
     await emit(
       SampleRequested.create({
@@ -60,7 +60,7 @@ export const requestSample = defineHandler({
 export const shipSample = defineHandler({
   trigger: ShipSample,
   handler: async ({ payload }, { fold, emit }) => {
-    const sample = (await fold(ledger)).samples[payload.sampleId];
+    const sample = (await fold(clients)).samples[payload.sampleId];
     if (!sample) throw new Error("Taj zahtjev za uzorak ne postoji.");
     if (sample.shippedAt) throw new Error("Uzorak je već poslan.");
     await emit(
@@ -75,8 +75,7 @@ export const shipSample = defineHandler({
 export const submitEnquiry = defineHandler({
   trigger: SubmitEnquiry,
   handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(ledger);
-    const tile = listedTile(state, payload.tileId);
+    const tile = listedTile(await fold(catalogue), payload.tileId);
     const unknown = payload.colours.find((code) => chartColour(code) === undefined);
     if (unknown) throw new Error(`Boje ${unknown} nema na karti boja.`);
     if (new Set(payload.colours).size < payload.colours.length)
@@ -88,7 +87,7 @@ export const submitEnquiry = defineHandler({
     if (payload.mesh && tile.mesh !== "optional")
       throw new Error(`${tile.name} ne dolazi s mrežicom po izboru.`);
     const { name: _name, email: _email, ...enquiry } = payload;
-    const customerId = await customerFor(state, payload, emit);
+    const customerId = await customerFor(await fold(clients), payload, emit);
     const enquiryId = randomUUID();
     await emit(
       EnquiryReceived.create({
@@ -106,7 +105,7 @@ export const submitEnquiry = defineHandler({
 export const updateCustomer = defineHandler({
   trigger: UpdateCustomer,
   handler: async ({ payload }, { fold, emit }) => {
-    const { customers } = await fold(ledger);
+    const { customers } = await fold(clients);
     const known = customers[payload.customerId];
     if (!known) throw new Error("Taj klijent ne postoji.");
     const customer = { ...known, ...payload };
@@ -123,7 +122,7 @@ export const updateCustomer = defineHandler({
 export const addNote = defineHandler({
   trigger: AddNote,
   handler: async ({ payload }, { fold, emit }) => {
-    if (!(await fold(ledger)).customers[payload.customerId])
+    if (!(await fold(clients)).customers[payload.customerId])
       throw new Error("Taj klijent ne postoji.");
     const noteId = randomUUID();
     await emit(NoteAdded.create({ noteId, ...payload, at: new Date().toISOString() }));
