@@ -64,19 +64,12 @@ describe("the showroom", () => {
 
   test("lays the chosen tile over the client's photo", async () => {
     const passThrough = globalThis.fetch;
-    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
     vi.stubGlobal("fetch", (url: string | URL, init?: RequestInit) =>
-      String(url).startsWith("https://generativelanguage.googleapis.com/")
+      String(url).startsWith("https://openrouter.ai/")
         ? Promise.resolve(
             Response.json({
-              steps: [
-                {
-                  type: "model_output",
-                  content: [
-                    { type: "image", mime_type: "image/jpeg", data: kitchen.toString("base64") },
-                  ],
-                },
-              ],
+              data: [{ b64_json: kitchen.toString("base64"), media_type: "image/jpeg" }],
             }),
           )
         : passThrough(url, init),

@@ -18,8 +18,8 @@ import {
   waveId,
 } from "../seedData.ts";
 
-const MODEL = "gemini-nano-banana-2.1";
-const INTERACTIONS = "https://generativelanguage.googleapis.com/v1beta/interactions";
+const MODEL = "meta/muse-image";
+const IMAGES = "https://openrouter.ai/api/v1/images";
 
 const photo = (file: string) =>
   fileURLToPath(new URL(`../ui/shop/images/${file}`, import.meta.url));
@@ -51,41 +51,38 @@ interface Picture {
   mediaType: string;
 }
 
-interface Interaction {
-  steps?: { type?: string; content?: { type?: string; data?: string; mime_type?: string }[] }[];
-  errors?: { message?: string }[];
+interface Generation {
+  data?: { b64_json?: string; media_type?: string }[];
   error?: { message?: string };
 }
 
 async function render(prompt: string, pictures: Picture[], signal: AbortSignal): Promise<Picture> {
-  const key = process.env["GEMINI_API_KEY"];
-  if (!key) throw new Error("Vizualizacija nije uključena: na serveru nedostaje GEMINI_API_KEY.");
-  const response = await fetch(INTERACTIONS, {
+  const key = process.env["OPENROUTER_API_KEY"];
+  if (!key)
+    throw new Error("Vizualizacija nije uključena: na serveru nedostaje OPENROUTER_API_KEY.");
+  const response = await fetch(IMAGES, {
     method: "POST",
     signal,
-    headers: { "content-type": "application/json", "x-goog-api-key": key },
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
     body: JSON.stringify({
       model: MODEL,
-      input: [
-        { type: "text", text: prompt },
-        ...pictures.map(({ bytes, mediaType }) => ({
-          type: "image",
-          mime_type: mediaType,
-          data: Buffer.from(bytes).toString("base64"),
-        })),
-      ],
-      response_format: { type: "image" },
+      prompt,
+      input_references: pictures.map(({ bytes, mediaType }) => ({
+        type: "image_url",
+        image_url: { url: `data:${mediaType};base64,${Buffer.from(bytes).toString("base64")}` },
+      })),
     }),
   });
-  const body = (await response.json().catch(() => ({}))) as Interaction;
-  const image = body.steps
-    ?.flatMap((step) => (step.type === "model_output" ? (step.content ?? []) : []))
-    .find((part) => part.type === "image" && part.data);
-  if (!response.ok || !image?.data) {
-    const why = body.error?.message ?? body.errors?.[0]?.message ?? `HTTP ${response.status}`;
+  const body = (await response.json().catch(() => ({}))) as Generation;
+  const image = body.data?.find((item) => item.b64_json);
+  if (!response.ok || !image?.b64_json) {
+    const why = body.error?.message ?? `HTTP ${response.status}`;
     throw new Error(`Model za slike nije vratio sliku: ${why}`);
   }
-  return { bytes: Buffer.from(image.data, "base64"), mediaType: image.mime_type ?? "image/png" };
+  return {
+    bytes: Buffer.from(image.b64_json, "base64"),
+    mediaType: image.media_type ?? "image/png",
+  };
 }
 
 const swatch = ({ code, hex }: ChartColour) => `${code} (${hex})`;

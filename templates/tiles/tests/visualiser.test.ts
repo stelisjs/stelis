@@ -11,22 +11,14 @@ const rendered = Buffer.from("rendered kitchen");
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-let gemini: ReturnType<typeof vi.fn<typeof fetch>>;
+let openrouter: ReturnType<typeof vi.fn<typeof fetch>>;
 
 beforeEach(() => {
-  vi.stubEnv("GEMINI_API_KEY", "test-key");
-  gemini = vi.fn<typeof fetch>(async () =>
-    reply({
-      status: "completed",
-      steps: [
-        {
-          type: "model_output",
-          content: [{ type: "image", mime_type: "image/png", data: rendered.toString("base64") }],
-        },
-      ],
-    }),
+  vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+  openrouter = vi.fn<typeof fetch>(async () =>
+    reply({ data: [{ b64_json: rendered.toString("base64"), media_type: "image/png" }] }),
   );
-  vi.stubGlobal("fetch", gemini);
+  vi.stubGlobal("fetch", openrouter);
 });
 
 afterEach(() => {
@@ -77,21 +69,21 @@ describe("the visualiser", () => {
     const { chatId } = await sendKitchen("Pločica: Arabesque\nBoje: 004, 017");
     await app().settled();
 
-    const [url, init] = gemini.mock.calls[0]!;
-    expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/interactions");
-    expect(init?.headers).toMatchObject({ "x-goog-api-key": "test-key" });
+    const [url, init] = openrouter.mock.calls[0]!;
+    expect(url).toBe("https://openrouter.ai/api/v1/images");
+    expect(init?.headers).toMatchObject({ authorization: "Bearer test-key" });
     const body = JSON.parse(init!.body as string);
-    expect(body.model).toBe("gemini-nano-banana-2.1");
-    expect(body.input.map((part: { type: string }) => part.type)).toEqual([
-      "text",
-      "image",
-      "image",
-    ]);
-    expect(body.input[0].text).toContain("9 tiles across");
-    expect(body.input[0].text).toContain("004 (#90231f)");
-    expect(body.input[0].text).toContain("glossy");
-    expect(Buffer.from(body.input[1].data, "base64").toString()).toBe("client kitchen");
-    expect(body.input[2].mime_type).toBe("image/jpeg");
+    expect(body.model).toBe("meta/muse-image");
+    expect(body.prompt).toContain("9 tiles across");
+    expect(body.prompt).toContain("004 (#90231f)");
+    expect(body.prompt).toContain("glossy");
+    const [photo, reference] = body.input_references.map(
+      (part: { image_url: { url: string } }) => part.image_url.url,
+    );
+    expect(photo).toBe(
+      `data:image/jpeg;base64,${Buffer.from("client kitchen").toString("base64")}`,
+    );
+    expect(reference).toMatch(/^data:image\/jpeg;base64,/);
 
     const room = shop().rooms[chatId]!;
     expect(room.running).toEqual([]);
@@ -110,7 +102,7 @@ describe("the visualiser", () => {
   });
 
   test("passes on why the image model refused", async () => {
-    gemini.mockResolvedValue(reply({ error: { message: "quota exceeded" } }, 429));
+    openrouter.mockResolvedValue(reply({ error: { message: "quota exceeded" } }, 429));
     let outcome: unknown;
     bots({
       [VISUALISER]: async (session) => {
@@ -139,6 +131,6 @@ describe("the visualiser", () => {
       { photoId, tileId: arabesqueId, colours: ["004"], finish: "mat", prompt: "Tile the wall." },
       "Ta fotografija nije poslana u ovaj razgovor.",
     );
-    expect(gemini).not.toHaveBeenCalled();
+    expect(openrouter).not.toHaveBeenCalled();
   });
 });

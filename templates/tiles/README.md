@@ -34,12 +34,12 @@ A client's page shows each enquiry against those five steps, with the current on
 
 Step 02 ends with **Pogledajte pločice u svom prostoru**. The client uploads a photo of their kitchen or bathroom and, optionally, says which wall the tiles go on. The shop opens a chat with the visualiser bot and sends the photo along with the tile, the colour codes, the finish and the laying pattern. The picture shows up under the form when it is ready. Later messages in the same panel ask for changes, such as "samo zid iza štednjaka" or a different colour, and they reuse the last photo unless the client uploads a new one.
 
-The visualiser is a Claude Code session defined in `bots/visualiser.ts`. It looks at the client's photo and at the tile's catalogue photo, decides which surface to tile and at what scale, and writes the editing instruction. Its only project tool is `GenerateImage`. The handler in `handlers/visualiser.ts` checks that the photo was uploaded to that chat, then sends the instruction, the photo and the tile's catalogue photo to Google's `gemini-nano-banana-2.1` image model. It adds the tile's size and the exact hex of each chosen colour to the instruction. The picture that comes back is stored like an upload and posted into the chat as the bot's reply, and the bot adds a sentence in Croatian.
+The visualiser is a Claude Code session defined in `bots/visualiser.ts`. It looks at the client's photo and at the tile's catalogue photo, decides which surface to tile and at what scale, and writes the editing instruction. Its only project tool is `GenerateImage`. The handler in `handlers/visualiser.ts` checks that the photo was uploaded to that chat, then sends the instruction, the photo and the tile's catalogue photo to Meta's Muse Image model (`meta/muse-image`) through OpenRouter. It adds the tile's size and the exact hex of each chosen colour to the instruction. The picture that comes back is stored like an upload and posted into the chat as the bot's reply, and the bot adds a sentence in Croatian.
 
-The handler needs a Gemini API key from Google AI Studio:
+The handler needs an OpenRouter API key:
 
 ```sh
-GEMINI_API_KEY=... pnpm stelis start
+OPENROUTER_API_KEY=... pnpm stelis start
 ```
 
 Without one, `GenerateImage` refuses, and the client sees why. The visualiser may read only the uploads and the shop's images; it has no shell.
