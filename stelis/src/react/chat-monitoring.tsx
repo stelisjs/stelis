@@ -411,7 +411,7 @@ function LogRow({
   labels: ChatLabels;
 }) {
   const detailsId = `stelis-activity-${item.id}`;
-  const runName = run === undefined ? item.runId : activityTitle(run);
+  const runName = run === undefined ? item.text.split("\n", 1)[0] : activityTitle(run);
   const output = useRef<HTMLPreElement>(null);
   useEffect(() => {
     if (output.current) output.current.scrollTop = output.current.scrollHeight;

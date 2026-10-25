@@ -40,6 +40,7 @@ import {
 } from "../workflow.js";
 import { WorkflowRouter, type WorkflowInstance } from "../workflow-router.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
+import { plainText } from "../../../shared/plain-text.js";
 
 const IssueAssigned = event("IssueAssigned", z.object({ url: z.string() }));
 const PlanReady = event("PlanReady", z.object({ url: z.string() }));
@@ -182,8 +183,19 @@ describe("WorkflowRouter", () => {
   const recorded = (workflowId: string): WorkflowInstance =>
     instances().find((i) => i.workflowId === workflowId)!;
 
-  async function startRouter(workflows: WorkflowDef[], handlers?: HandlerDef[]): Promise<void> {
-    router = new WorkflowRouter({ log, workflows, handlers, executor, warn });
+  async function startRouter(
+    workflows: WorkflowDef[],
+    handlers?: HandlerDef[],
+    recordOutput?: (runId: string, chunk: string) => void,
+  ): Promise<void> {
+    router = new WorkflowRouter({
+      log,
+      workflows,
+      handlers,
+      executor,
+      warn,
+      recordOutput,
+    });
     await router.start();
   }
 
@@ -261,6 +273,26 @@ describe("WorkflowRouter", () => {
 
     expect(executor.steps[0]?.cwd).toBe("../the-repo");
     expect(executor.steps[0]?.reopen).toBe("claude --resume abc");
+  });
+
+  test("an instance's log lines are recorded under its workflow id", async () => {
+    const output = new Map<string, string>();
+    const flow = defineWorkflow({
+      name: "issueFlow",
+      trigger: IssueAssigned,
+      handler: async (issue, { log: write }) => {
+        write("triaging", issue.payload.url);
+      },
+    });
+    await startRouter([flow], [], (runId, chunk) =>
+      output.set(runId, (output.get(runId) ?? "") + chunk),
+    );
+    const instance = await triggerIssue();
+    await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+
+    expect(plainText(output.get(instance.workflowId) ?? "")).toBe(
+      `[stelis] workflow "issueFlow" (${instance.workflowId})\ntriaging https://issues/1\n`,
+    );
   });
 
   test("every step's start carries the instance's lineage", async () => {
@@ -625,6 +657,24 @@ describe("WorkflowRouter", () => {
       );
       const urls = (await loggedEvents()).filter((e) => PlanReady.is(e)).map((e) => e.payload.url);
       expect(urls).toEqual(["1", "2", "3"]);
+    });
+
+    test("records what it logs under a header naming its trigger", async () => {
+      const recorded: [string, string][] = [];
+      const hide = defineHandler({
+        trigger: Summarize,
+        handler: async (sent, { log: write }) => {
+          write("summarising", { url: sent.payload.url });
+        },
+      });
+      await startRouter([], [hide], (runId, chunk) => recorded.push([runId, chunk]));
+      const sent = await sendSummarize();
+
+      await until(() => recorded.length === 2, "the header and the line");
+      const [[key, header], [sameKey, line]] = recorded as [[string, string], [string, string]];
+      expect(sameKey).toBe(key);
+      expect(plainText(header)).toBe(`[stelis] handler for command Summarize (${sent.id})\n`);
+      expect(line).toBe('summarising {\n  "url": "https://issues/9"\n}\n');
     });
 
     test("two handlers for one command are refused", () => {

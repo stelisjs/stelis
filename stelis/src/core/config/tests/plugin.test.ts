@@ -47,6 +47,7 @@ describe("plugins", () => {
         throw new Error("Unexpected command");
       },
       fold: testFold([]),
+      log: () => {},
       signal: new AbortController().signal,
     });
     expect(emitted).toEqual([{ type: "first.Happened", payload: { value: "hello" } }]);

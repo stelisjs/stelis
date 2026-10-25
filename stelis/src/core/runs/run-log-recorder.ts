@@ -111,6 +111,10 @@ export class RunLogRecorder {
   }
 }
 
+export function note(text: string): string {
+  return `\x1b[2m[stelis] ${text}\x1b[0m\r\n`;
+}
+
 const encoder = new TextEncoder();
 
 function byteLength(chunk: string): number {

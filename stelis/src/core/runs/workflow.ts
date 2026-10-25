@@ -170,6 +170,8 @@ export interface HandlerContext {
   attachments?: AttachmentWriter;
   fold: Fold;
   emit: WorkflowEmit;
+  /** Appends a line to this invocation's entry under Logs in the chat's History. */
+  log(...values: unknown[]): void;
   send: WorkflowSend;
   signal: AbortSignal;
 }

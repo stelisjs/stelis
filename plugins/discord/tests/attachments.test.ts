@@ -55,6 +55,7 @@ beforeEach(async () => {
     signal: controller.signal,
     send: vi.fn(),
     fold: testFold(events),
+    log: () => {},
     emit: async (pending) => {
       const event = envelope(pending);
       events.push(event);

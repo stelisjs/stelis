@@ -6,6 +6,7 @@ import type { RunOutcome, WaitOptions, WaitResult } from "../run-service.js";
 import type { Lineage, StepRun } from "../workflow.js";
 import { WorkflowStepHost, type WorkflowStepLog } from "../workflow-step-host.js";
 import { PtyProcessHost } from "../../../adapters/pty/pty-process-host.js";
+import { plainText } from "../../../shared/plain-text.js";
 
 const STELIS_URL = "http://localhost:4242";
 
@@ -175,6 +176,9 @@ describe("WorkflowStepHost", () => {
     );
 
     const written = output.get(runId) ?? "";
+    expect(plainText(written).split("\n", 1)[0]).toBe(
+      '[stelis] workflow "issueFlow" (w-1) step: echo "URL=$STELIS_URL ID=$STELIS_RUN_ID CORR=$STELIS_CORRELATION_ID"',
+    );
     expect(written).toContain(`URL=${STELIS_URL}`);
     expect(written).toContain(`ID=${runId}`);
     expect(written).toContain("CORR=corr-1");

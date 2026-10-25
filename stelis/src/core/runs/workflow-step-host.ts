@@ -7,6 +7,7 @@ import { WORKFLOW_STEP_RUN_TYPE } from "../system/stelis-runs.js";
 import type { ProcessHost } from "./ports.js";
 import { RunTerminal, type ReopenRefusal, type SessionHealth } from "./terminals.js";
 import { reason } from "../../shared/reason.js";
+import { note } from "./run-log-recorder.js";
 
 export interface WorkflowStepLog {
   started(
@@ -206,6 +207,10 @@ export class WorkflowStepHost implements StepExecutor {
       this.#runs.set(runId, run);
     }
 
+    this.#options.recordOutput?.(
+      runId,
+      note(`workflow "${String(state.input["workflow"])}" step reopened: ${reopen}`),
+    );
     run.health = { runId, runType: WORKFLOW_STEP_RUN_TYPE, status: "running" };
     run.finishedAt = undefined;
     this.#notify();
@@ -294,6 +299,10 @@ export class WorkflowStepHost implements StepExecutor {
 
     const { recordOutput } = this.#options;
     if (recordOutput !== undefined) {
+      recordOutput(
+        runId,
+        note(`workflow "${step.workflow}" (${step.workflowId}) step: ${command}`),
+      );
       terminal.subscribe((chunk) => recordOutput(runId, chunk));
     }
 
@@ -449,10 +458,6 @@ export class WorkflowStepHost implements StepExecutor {
     }
     this.#notify();
   }
-}
-
-function note(text: string): string {
-  return `\x1b[2m[stelis] ${text}\x1b[0m\r\n`;
 }
 
 function preparationCancelled(runId: string): Error {

@@ -123,6 +123,7 @@ async function system(
   const received = () => Array.fromAsync(log.read({ types: [MessageReceived.name] }));
   const context: WorkflowContext = {
     fold: createLogFold(log),
+    log: () => {},
     emit: async (pending) => (await log.append(pending, { origin: "test" }))[0]!,
     send: (async (pending: PendingCommand, options?: { await?: boolean }) => {
       const [command] = await log.append(pending, { origin: "test" });

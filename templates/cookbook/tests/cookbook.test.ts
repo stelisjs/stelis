@@ -47,6 +47,7 @@ function kitchen() {
     .mockRejectedValue(new Error("Cookbook commands must not launch another agent."));
   const context: WorkflowContext = {
     fold: testFold(events),
+    log: () => {},
     emit: async (pending) => {
       const event = log(pending);
       events.push(event);

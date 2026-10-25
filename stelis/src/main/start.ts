@@ -168,6 +168,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       workflows: config.workflows,
       handlers,
       executor: stepHost,
+      recordOutput: (runId, chunk) => runLogRecorder.record(runId, chunk),
       warn,
     });
 

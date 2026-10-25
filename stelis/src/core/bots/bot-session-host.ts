@@ -19,6 +19,7 @@ import {
   type ResolvedBotState,
 } from "./bot.js";
 import { reason } from "../../shared/reason.js";
+import { note } from "../runs/run-log-recorder.js";
 
 export interface BotSessionLog {
   started(
@@ -385,6 +386,7 @@ export class BotSessionHost {
     }
 
     const session = run;
+    this.#options.recordOutput?.(runId, note(`bot "${session.bot.id}" reopened: ${command}`));
     session.reopened = true;
     session.health = { runId, runType: BOT_SESSION_RUN_TYPE, status: "running" };
     session.finishedAt = undefined;
@@ -592,6 +594,7 @@ export class BotSessionHost {
 
     const { recordOutput } = this.#options;
     if (recordOutput !== undefined) {
+      recordOutput(runId, note(sessionSource(bot.id, chatId, command)));
       session.terminal.subscribe((chunk) => recordOutput(runId, chunk));
     }
 
@@ -720,6 +723,7 @@ function renderReopenTerminal<State extends Record<string, unknown>>(
   return reopenTerminal;
 }
 
-function note(text: string): string {
-  return `\x1b[2m[stelis] ${text}\x1b[0m\r\n`;
+function sessionSource(botId: string, chatId: string, command: string): string {
+  const source = `bot "${botId}" in chat ${chatId}`;
+  return command === "" ? source : `${source}: ${command}`;
 }

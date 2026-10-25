@@ -35,6 +35,7 @@ import {
 } from "./workflow.js";
 import { reason } from "../../shared/reason.js";
 import { WorkflowScheduler } from "./workflow-scheduler.js";
+import { note } from "./run-log-recorder.js";
 
 export type WorkflowStatus = "running" | "queued" | "done" | "failed" | "cancelled" | "abandoned";
 
@@ -86,6 +87,7 @@ export interface WorkflowRouterOptions {
   attachments?: HandlerContext["attachments"];
   executor: StepExecutor;
   warn?: WarningHook;
+  recordOutput?(runId: string, chunk: string): void;
   /** What handlers and workflows fold with; by default a fold over `log`. */
   fold?: Fold;
 }
@@ -104,6 +106,7 @@ export class WorkflowRouter {
   readonly #scheduled = new Map<string, WorkflowDef>();
   readonly #executor: StepExecutor;
   readonly #warn: WarningHook;
+  readonly #recordOutput: WorkflowRouterOptions["recordOutput"];
   readonly #byTrigger = new Map<string, WorkflowDef[]>();
   readonly #handlers = new Map<string, HandlerDef[]>();
   readonly #commandHandlers = new Set<string>();
@@ -133,6 +136,7 @@ export class WorkflowRouter {
     this.#attachments = options.attachments;
     this.#executor = options.executor;
     this.#warn = options.warn ?? noop;
+    this.#recordOutput = options.recordOutput;
 
     this.#workflows = options.workflows;
     this.#scheduler = new WorkflowScheduler(this.#log, options.workflows, this.#warn);
@@ -562,7 +566,11 @@ export class WorkflowRouter {
       .then(() =>
         this.#withSecrets(command, (resolved) => {
           live.controller.signal.throwIfAborted();
-          return def.handler(resolved, this.#base(metadata, live));
+          const log = this.#logger(
+            uuidv7(),
+            `handler for ${command.kind} ${command.type} (${command.id})`,
+          );
+          return def.handler(resolved, this.#base(metadata, live, log));
         }),
       )
       .then(
@@ -610,11 +618,12 @@ export class WorkflowRouter {
     }
   }
 
-  #base(metadata: Lineage, live: Live): HandlerContext {
+  #base(metadata: Lineage, live: Live, log: HandlerContext["log"]): HandlerContext {
     return {
       attachments: this.#attachments,
       fold: this.#fold,
       emit: this.#emitter(metadata, live),
+      log,
       send: (async (command: PendingCommand, options?: { await?: boolean }) => {
         live.controller.signal.throwIfAborted();
         const [envelope] = await this.#log.append(command, metadata);
@@ -630,6 +639,17 @@ export class WorkflowRouter {
         return { ...outcome, caused };
       }) as WorkflowSend,
       signal: live.controller.signal,
+    };
+  }
+
+  #logger(key: string, source: string): HandlerContext["log"] {
+    const record = this.#recordOutput;
+    if (record === undefined) return () => {};
+    let started = false;
+    return (...values) => {
+      if (!started) record(key, note(source));
+      started = true;
+      record(key, `${values.map(logText).join(" ")}\n`);
     };
   }
 
@@ -690,7 +710,8 @@ export class WorkflowRouter {
       return outcome.data;
     }) as Execute;
 
-    return { ...this.#base(metadata, live), execute, workflowId: record.workflowId };
+    const log = this.#logger(record.workflowId, `workflow "${def.name}" (${record.workflowId})`);
+    return { ...this.#base(metadata, live, log), execute, workflowId: record.workflowId };
   }
 
   async #reject(origin: string, trigger: Envelope, why: string): Promise<void> {
@@ -817,4 +838,14 @@ function awaitKeyed<T>(
     set.add(waiter);
     signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+function logText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.stack ?? value.message;
+  try {
+    return JSON.stringify(value, null, 2) ?? String(value);
+  } catch {
+    return String(value);
+  }
 }
