@@ -66,5 +66,6 @@ export default {
   ui: [
     { port: 1236, entrypoint: "./ui/shop" },
     { port: 1237, entrypoint: "./ui/studio" },
+    { port: 1238, entrypoint: "./ui/showroom" },
   ],
 } satisfies StelisConfig;

@@ -4,6 +4,7 @@ export interface ChartColour {
 }
 
 export const COLOUR_CHART: ChartColour[] = [
+  { code: "000", hex: "#f3efe6" },
   { code: "001", hex: "#59371c" },
   { code: "002", hex: "#dec457" },
   { code: "003", hex: "#e1c857" },

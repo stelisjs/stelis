@@ -1,32 +1,8 @@
 import { useRef, useState, type FormEvent } from "react";
 import { reason, useStelisClient } from "stelisjs/react";
-import type { ListedTile } from "../../events/projection.ts";
-import { VISUALISER, type Finish } from "../../events/schema.ts";
-import { FINISH_NAMES } from "./format.ts";
-import type { RoomMessage } from "./room.ts";
-import type { Layout, Shape } from "./shapes.ts";
+import { VISUALISER } from "../../events/schema.ts";
+import { request, type Choice, type RoomMessage } from "./room.ts";
 import { useStore } from "./store.ts";
-
-interface Choice {
-  tile: ListedTile;
-  colours: string[];
-  finish: Finish;
-  shape?: Shape;
-  layout?: Layout;
-}
-
-function request({ tile, colours, finish, shape, layout }: Choice, note: string): string {
-  return [
-    `Pločica: ${tile.name} (${tile.tileId})`,
-    `Boje: ${colours.join(", ")}`,
-    `Završna obrada: ${FINISH_NAMES[finish]}`,
-    ...(layout && shape && shape.layouts.length > 1 ? [`Slaganje: ${layout.name}`] : []),
-    ...(shape?.motifs.length && colours.length > 1
-      ? ["Prva boja je podloga, ostale su motiv."]
-      : []),
-    ...(note.trim() ? [`Napomena: ${note.trim()}`] : []),
-  ].join("\n");
-}
 
 function Message({ message, url }: { message: RoomMessage; url: (id: string) => string }) {
   const note = message.text.match(/^Napomena: (.*)$/m)?.[1];

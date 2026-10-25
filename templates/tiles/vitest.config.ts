@@ -23,6 +23,7 @@ export default defineConfig({
       },
       page("shop"),
       page("studio"),
+      page("showroom"),
     ],
   },
 });

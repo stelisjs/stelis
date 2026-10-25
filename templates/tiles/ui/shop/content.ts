@@ -1,3 +1,4 @@
+import { COLOUR_CHART } from "../../events/colourChart.ts";
 import type { Collection } from "../../events/schema.ts";
 
 export const COLLECTIONS: {
@@ -37,7 +38,7 @@ export const FAQ: { q: string; a: string }[] = [
   { q: "Koliko traje izrada?", a: "Rok izrade je okvirno 6 do 8 tjedana." },
   {
     q: "Mogu li dobiti pločice u točno određenoj nijansi?",
-    a: "Da, uz 28 boja iz karte boja možemo razviti i pločice u nijansi koju ste zamislili, uz nadoplatu ovisno o projektu.",
+    a: `Da, uz ${COLOUR_CHART.length} boja iz karte boja možemo razviti i pločice u nijansi koju ste zamislili, uz nadoplatu ovisno o projektu.`,
   },
   {
     q: "Koja je razlika između vaše i industrijske pločice?",

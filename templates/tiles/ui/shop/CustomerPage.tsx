@@ -52,7 +52,13 @@ function enquiryStatus(ledger: Ledger, enquiry: Enquiry) {
   );
 }
 
-export function CustomerPage({ customerId }: { customerId: string }) {
+export function CustomerPage({
+  customerId,
+  home = "Katalog",
+}: {
+  customerId: string;
+  home?: string;
+}) {
   const ledger = useStore((state) => state.ledger);
   const customer = ledger.customers[customerId];
   if (!customer) return <p className="empty">Još vas nemamo u evidenciji.</p>;
@@ -63,7 +69,7 @@ export function CustomerPage({ customerId }: { customerId: string }) {
   return (
     <section className="customer">
       <a href="#/" className="back">
-        ← Katalog
+        ← {home}
       </a>
       <h1>{customer.name}</h1>
       <p className="lede">

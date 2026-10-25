@@ -8,12 +8,13 @@ docker compose up -d
 pnpm stelis start
 ```
 
-| Page   | Address               | Who uses it                          |
-| ------ | --------------------- | ------------------------------------ |
-| Shop   | http://localhost:1236 | Clients                              |
-| Studio | http://localhost:1237 | The owner and anyone in the workshop |
+| Page     | Address               | Who uses it                          |
+| -------- | --------------------- | ------------------------------------ |
+| Shop     | http://localhost:1236 | Clients                              |
+| Studio   | http://localhost:1237 | The owner and anyone in the workshop |
+| Showroom | http://localhost:1238 | Clients who start from a photo       |
 
-The log starts with the workshop's 2026 catalogue from `seedData.ts`: seven shapes across the Oblici and Ručno oslikane collections, two relief tiles, a stoneware clay and two glaze bases. The 28 colours of the colour chart live in `events/colourChart.ts`, as code and hex.
+The log starts with the workshop's 2026 catalogue from `seedData.ts`: seven shapes across the Oblici and Ručno oslikane collections, two relief tiles, a stoneware clay and two glaze bases. The colour chart lives in `events/colourChart.ts`, as code and hex: white base glaze `000` and the 28 colours of the printed chart.
 
 ## The shop
 
@@ -42,6 +43,14 @@ GEMINI_API_KEY=... pnpm stelis start
 ```
 
 Without one, `GenerateImage` refuses, and the client sees why. The visualiser may read only the uploads and the shop's images; it has no shell.
+
+## The showroom
+
+The showroom sells the same tiles as the shop, starting from the client's own kitchen. Its home page is a drop zone for a photo. Once a photo is in, a panel beside it asks for one thing at a time: the shape, then its colours. Each shape comes with colours already chosen, so **Prikaži u mom prostoru** works straight away. The client taps a colour to swap it for one from the chart, adds or removes colours within the tile's range, and picks the finish and, where the shape has more than one, the laying pattern.
+
+While the visualiser works, the photo blurs under a progress card. The finished picture sits over the original with a slider between them, and earlier pictures from the same visit stay as thumbnails below. **Zatražite ponudu** opens the enquiry over the page with the colours on screen; the same form can ask for a sample instead.
+
+The showroom shares the shop's store, routes and visualiser chat, so `#/plocice/<id>` opens it with that shape chosen and enquiries land on the same client page. Its default colours per shape are in `ui/showroom/defaults.ts`.
 
 ## One order, end to end
 
@@ -98,6 +107,7 @@ Until something has been fired or shipped the functions fall back to defaults, a
 | Image generation             | `handlers/visualiser.ts` |
 | Shop page                    | `ui/shop/`               |
 | Studio page                  | `ui/studio/`             |
+| Showroom page                | `ui/showroom/`           |
 
 Each page keeps its own UI commands and events in its `ui.ts`: navigation, errors and, in the shop, the two form submissions that move the client to their page afterwards. Its store in `store.ts` merges them with the server commands, and its reducer in `state.ts` hands every server event to the shared ledger reducer. Navigation follows the address bar, so a client can bookmark their page or a quote and the owner can link straight to an enquiry or client.
 
