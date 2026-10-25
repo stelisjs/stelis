@@ -1,4 +1,4 @@
-import { chartColour } from "../../events/colourChart.ts";
+import { chartColour } from "../../domain/colourChart.ts";
 
 export function ColourDots({ codes }: { codes: string[] }) {
   return (

@@ -1,4 +1,4 @@
-import { COLOUR_CHART } from "../../events/colourChart.ts";
+import { COLOUR_CHART } from "../../domain/colourChart.ts";
 import type { Collection } from "../../events/schema.ts";
 
 export const COLLECTIONS: {

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { defineHandler } from "stelisjs";
 import { RecordFiring, ScheduleBatch, ShipOrder } from "../commands/commands.ts";
 import { BatchFired, BatchScheduled, OrderShipped, StockUsed } from "../events/events.ts";
-import { shortfall } from "../events/estimate.ts";
+import { shortfall } from "../domain/estimate.ts";
 import { ledger, type Ledger, type Order } from "../events/projection.ts";
 
 function openOrder(state: Ledger, orderId: string): Order {

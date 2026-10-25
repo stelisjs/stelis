@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineHandler, type HandlerSpec } from "stelisjs";
 import { ChatMessageReceived, projection, SendBotReply, type Attachment } from "stelisjs/events";
 import { GenerateImage } from "../commands/commands.ts";
-import { chartColour, type ChartColour } from "../events/colourChart.ts";
+import { chartColour, type ChartColour } from "../domain/colourChart.ts";
 import { ledger } from "../events/projection.ts";
 import { VISUALISATION_FAILED } from "../events/schema.ts";
 import { SAMPLES, type Sample } from "../samples.ts";

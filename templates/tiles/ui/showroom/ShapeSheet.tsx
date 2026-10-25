@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { COLOUR_CHART } from "../../events/colourChart.ts";
-import { leastColours, MESH_PER_SQM } from "../../events/estimate.ts";
+import { COLOUR_CHART } from "../../domain/colourChart.ts";
+import { leastColours, MESH_PER_SQM } from "../../domain/estimate.ts";
 import type { ListedTile } from "../../events/projection.ts";
 import { COLLECTIONS } from "./content.ts";
 import { colourRange, perSqm, tierLabel } from "./format.ts";

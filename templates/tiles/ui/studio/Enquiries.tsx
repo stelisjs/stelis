@@ -1,9 +1,10 @@
-import { chartColour } from "../../events/colourChart.ts";
-import { leadTimeDays, piecesFor, piecesToMake, priceFor } from "../../events/estimate.ts";
-import { QUOTE_STATUS_NAMES, STAGE_NAMES } from "../../events/names.ts";
+import { chartColour } from "../../domain/colourChart.ts";
+import { leadTimeDays, piecesFor, piecesToMake, priceFor } from "../../domain/estimate.ts";
+import { FINISH_NAMES, QUOTE_STATUS_NAMES, STAGE_NAMES } from "../../domain/labels.ts";
 import { stageOf, type Enquiry, type Quote } from "../../events/projection.ts";
 import type { QuoteTerms } from "../../events/schema.ts";
-import { FINISH_NAMES, moment, money } from "./format.ts";
+import { money } from "../../utils/format.ts";
+import { moment } from "./format.ts";
 import { useCommands, useStore } from "./store.ts";
 
 export function Colours({ codes }: { codes: string[] }) {

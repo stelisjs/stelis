@@ -1,6 +1,7 @@
-import { STAGE_NAMES } from "../../events/names.ts";
+import { STAGE_NAMES } from "../../domain/labels.ts";
 import { stageOf, type Customer } from "../../events/projection.ts";
-import { day, moment } from "./format.ts";
+import { day } from "../../utils/format.ts";
+import { moment } from "./format.ts";
 import { useCommands, useStore } from "./store.ts";
 
 export function Clients({ customerId }: { customerId?: string }) {

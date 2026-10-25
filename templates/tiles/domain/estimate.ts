@@ -1,5 +1,5 @@
-import type { Ledger, Stock } from "./projection.ts";
-import type { PriceTier, Tile } from "./schema.ts";
+import type { Ledger, Stock } from "../events/projection.ts";
+import type { PriceTier, Tile } from "../events/schema.ts";
 
 export const CUTTING_WASTE = 0.1;
 export const MESH_PER_SQM = 30;

@@ -1,6 +1,6 @@
 import { stageOf, type Enquiry, type Ledger, type Stage } from "../../events/projection.ts";
 import { ColourDots } from "./ColourDots.tsx";
-import { FINISH_NAMES } from "./format.ts";
+import { FINISH_NAMES } from "../../domain/labels.ts";
 import { STEPS } from "./steps.ts";
 import { useStore } from "./store.ts";
 

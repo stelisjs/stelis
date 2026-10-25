@@ -1,5 +1,5 @@
-import { COLOUR_CHART } from "../../events/colourChart.ts";
-import { leastColours } from "../../events/estimate.ts";
+import { COLOUR_CHART } from "../../domain/colourChart.ts";
+import { leastColours } from "../../domain/estimate.ts";
 import type { ListedTile } from "../../events/projection.ts";
 import {
   arabesqueId,

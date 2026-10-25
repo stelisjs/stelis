@@ -13,7 +13,7 @@ import type { z } from "zod";
 import { GenerateImage } from "../../commands/commands.ts";
 import type { ListedTile } from "../../events/projection.ts";
 import { VISUALISER, type Finish } from "../../events/schema.ts";
-import { FINISH_NAMES } from "./format.ts";
+import { FINISH_NAMES } from "../../domain/labels.ts";
 import type { Layout, Shape } from "./shapes.ts";
 
 export const RoomEvent = eventUnion(

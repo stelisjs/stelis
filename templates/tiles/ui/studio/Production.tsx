@@ -1,7 +1,9 @@
-import { daysPerPiece, kilnYield, piecesQueued } from "../../events/estimate.ts";
+import { daysPerPiece, kilnYield, piecesQueued } from "../../domain/estimate.ts";
 import type { Batch, Order } from "../../events/projection.ts";
 import { Colours } from "./Enquiries.tsx";
-import { amount, day, FINISH_NAMES } from "./format.ts";
+import { day } from "../../utils/format.ts";
+import { amount } from "./format.ts";
+import { FINISH_NAMES } from "../../domain/labels.ts";
 import { useCommands, useStore } from "./store.ts";
 
 const today = () => new Date().toISOString().slice(0, 10);

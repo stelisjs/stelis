@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Info } from "lucide-react";
-import { chartColour, COLOUR_CHART } from "../../events/colourChart.ts";
-import { leastColours, tierFor } from "../../events/estimate.ts";
+import { chartColour, COLOUR_CHART } from "../../domain/colourChart.ts";
+import { leastColours, tierFor } from "../../domain/estimate.ts";
 import type { ListedTile } from "../../events/projection.ts";
 import type { Finish } from "../../events/schema.ts";
 import { COLLECTIONS } from "./content.ts";
-import { FINISH_NAMES, perSqm, priceFrom } from "./format.ts";
+import { FINISH_NAMES } from "../../domain/labels.ts";
+import { perSqm, priceFrom } from "./format.ts";
 import { photoOf } from "./images.ts";
 import type { Layout, Shape } from "./shapes.ts";
 import { TilePreview } from "./TileDrawing.tsx";

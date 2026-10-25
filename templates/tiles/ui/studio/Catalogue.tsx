@@ -1,4 +1,4 @@
-import { leastColours } from "../../events/estimate.ts";
+import { leastColours } from "../../domain/estimate.ts";
 import { Collection, Mesh } from "../../events/schema.ts";
 import { colourCount } from "./format.ts";
 import { useCommands, useStore } from "./store.ts";

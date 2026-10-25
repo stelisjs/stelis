@@ -13,7 +13,7 @@ pnpm stelis start
 | Showroom | http://localhost:1238 | Clients                              |
 | Studio   | http://localhost:1237 | The owner and anyone in the workshop |
 
-The log starts with the workshop's 2026 catalogue from `seedData.ts`: seven shapes across the Oblici and Ručno oslikane collections, two relief tiles, a stoneware clay and two glaze bases. The colour chart lives in `events/colourChart.ts`, as code and hex: white base glaze `000` and the 28 colours of the printed chart.
+The log starts with the workshop's 2026 catalogue from `seedData.ts`: seven shapes across the Oblici and Ručno oslikane collections, two relief tiles, a stoneware clay and two glaze bases. The colour chart lives in `domain/colourChart.ts`, as code and hex: white base glaze `000` and the 28 colours of the printed chart.
 
 ## The showroom
 
@@ -77,7 +77,7 @@ The settings button in the chat picks the model and effort.
 
 ## How the estimates work
 
-`events/estimate.ts` holds every number the two pages predict, as plain functions over the folded ledger:
+`domain/estimate.ts` holds every number the two pages predict, as plain functions over the folded ledger:
 
 - **Pieces** add a tenth for cutting waste.
 - **Price** is the tile's tier for the number of colours chosen, the highest tier at or under that count, plus mesh backing per square metre where the client asked for it and the tile offers it.
@@ -94,8 +94,10 @@ Until something has been fired or shipped the functions fall back to defaults, a
 | Events                       | `events/events.ts`       |
 | Commands                     | `commands/commands.ts`   |
 | The ledger both pages fold   | `events/projection.ts`   |
-| Prices, yield and lead times | `events/estimate.ts`     |
-| The colour chart             | `events/colourChart.ts`  |
+| Prices, yield and lead times | `domain/estimate.ts`     |
+| The colour chart             | `domain/colourChart.ts`  |
+| Croatian names for statuses  | `domain/labels.ts`       |
+| Money and date formatting    | `utils/format.ts`        |
 | Server handlers              | `handlers/`              |
 | Studio assistant             | `bots/assistant.ts`      |
 | Room visualiser              | `bots/visualiser.ts`     |

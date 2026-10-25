@@ -10,7 +10,7 @@ import {
   reorderQuantity,
   shortfall,
   tierFor,
-} from "../events/estimate.ts";
+} from "../domain/estimate.ts";
 import { initial, type Batch, type Ledger, type Order } from "../events/projection.ts";
 
 const order = (orderId: string, pieces: number, placedAt: string, shippedAt?: string): Order => ({

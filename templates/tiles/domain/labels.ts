@@ -1,5 +1,5 @@
-import type { Stage } from "./projection.ts";
-import type { QuoteStatus } from "./schema.ts";
+import type { Stage } from "../events/projection.ts";
+import type { Finish, QuoteStatus } from "../events/schema.ts";
 
 export const QUOTE_STATUS_NAMES: Record<QuoteStatus, string> = {
   draft: "u pripremi",
@@ -16,3 +16,5 @@ export const STAGE_NAMES: Record<Stage, string> = {
   "in production": "u izradi",
   shipped: "isporučeno",
 };
+
+export const FINISH_NAMES: Record<Finish, string> = { mat: "mat", sjaj: "sjajno" };

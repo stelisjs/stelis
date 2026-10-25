@@ -16,7 +16,7 @@ import {
   QuoteSent,
 } from "../events/events.ts";
 import { ledger, type Ledger, type Quote } from "../events/projection.ts";
-import { QUOTE_STATUS_NAMES } from "../events/names.ts";
+import { QUOTE_STATUS_NAMES } from "../domain/labels.ts";
 import type { QuoteStatus } from "../events/schema.ts";
 
 function quoteIn(state: Ledger, quoteId: string, status: QuoteStatus): Quote {

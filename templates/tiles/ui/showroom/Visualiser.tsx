@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { reason, useStelisClient } from "stelisjs/react";
-import { chartColour } from "../../events/colourChart.ts";
+import { chartColour } from "../../domain/colourChart.ts";
 import { VISUALISATION_FAILED, type Finish } from "../../events/schema.ts";
 import { request } from "./room.ts";
 import { shapeOf } from "./shapes.ts";

@@ -15,8 +15,8 @@ import {
   SampleRequested,
   SampleShipped,
 } from "../events/events.ts";
-import { chartColour } from "../events/colourChart.ts";
-import { leastColours } from "../events/estimate.ts";
+import { chartColour } from "../domain/colourChart.ts";
+import { leastColours } from "../domain/estimate.ts";
 import { ledger, type Ledger } from "../events/projection.ts";
 import type { Contact } from "../events/schema.ts";
 

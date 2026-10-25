@@ -1,4 +1,4 @@
-import { COLOUR_CHART } from "../../events/colourChart.ts";
+import { COLOUR_CHART } from "../../domain/colourChart.ts";
 
 export interface Step {
   number: string;

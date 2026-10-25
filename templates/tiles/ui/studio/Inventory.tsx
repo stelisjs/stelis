@@ -1,4 +1,4 @@
-import { reorderQuantity } from "../../events/estimate.ts";
+import { reorderQuantity } from "../../domain/estimate.ts";
 import type { Stock } from "../../events/projection.ts";
 import { amount } from "./format.ts";
 import { useCommands, useStore } from "./store.ts";
