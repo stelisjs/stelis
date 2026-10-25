@@ -13,7 +13,7 @@ const MODEL = "meta/muse-image";
 const IMAGES = "https://openrouter.ai/api/v1/images";
 
 export const samplePath = (file: string) =>
-  fileURLToPath(new URL(`../ui/shop/images/${file}`, import.meta.url));
+  fileURLToPath(new URL(`../ui/showroom/images/${file}`, import.meta.url));
 
 const uploads = projection([ChatMessageReceived], {
   initial: () => new Map<string, Attachment>(),

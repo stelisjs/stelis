@@ -20,7 +20,7 @@ function shade(hex: string, amount: number): string {
   return `rgb(${channel(16)} ${channel(8)} ${channel(0)})`;
 }
 
-export function ShapeOutline({ shape, scale }: { shape: Shape; scale: number }) {
+function ShapeOutline({ shape, scale }: { shape: Shape; scale: number }) {
   const pad = 1.5 / scale;
   return (
     <svg

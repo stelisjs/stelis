@@ -2,9 +2,9 @@ import { useState, type ReactNode } from "react";
 import { leadTimeDays, MESH_PER_SQM, piecesFor, priceFor } from "../../events/estimate.ts";
 import type { ListedTile } from "../../events/projection.ts";
 import type { Finish } from "../../events/schema.ts";
-import { ColourDots } from "../shop/ColourChart.tsx";
-import { FINISH_NAMES, money, perSqm } from "../shop/format.ts";
-import { useCommands, useStore } from "../shop/store.ts";
+import { ColourDots } from "./ColourDots.tsx";
+import { FINISH_NAMES, money, perSqm } from "./format.ts";
+import { useCommands, useStore } from "./store.ts";
 
 export function EnquirySheet({
   tile,

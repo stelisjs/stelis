@@ -4,11 +4,11 @@ import { chartColour, COLOUR_CHART } from "../../events/colourChart.ts";
 import { leastColours, tierFor } from "../../events/estimate.ts";
 import type { ListedTile } from "../../events/projection.ts";
 import type { Finish } from "../../events/schema.ts";
-import { COLLECTIONS } from "../shop/content.ts";
-import { FINISH_NAMES, perSqm, priceFrom } from "../shop/format.ts";
-import { photoOf } from "../shop/images.ts";
-import type { Layout, Shape } from "../shop/shapes.ts";
-import { TilePreview } from "../shop/TileDrawing.tsx";
+import { COLLECTIONS } from "./content.ts";
+import { FINISH_NAMES, perSqm, priceFrom } from "./format.ts";
+import { photoOf } from "./images.ts";
+import type { Layout, Shape } from "./shapes.ts";
+import { TilePreview } from "./TileDrawing.tsx";
 import { colourOrder } from "./defaults.ts";
 
 const hex = (code: string) => chartColour(code)?.hex ?? "transparent";

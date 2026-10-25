@@ -6,7 +6,7 @@ import { GenerateImage } from "../commands/commands.ts";
 import { VISUALISATION_FAILED, VISUALISER } from "../events/schema.ts";
 import { samplePath } from "../handlers/visualiser.ts";
 import { arabesqueId } from "../seedData.ts";
-import { initial, reduce, StoreEvent } from "../ui/shop/state.ts";
+import { initial, reduce, StoreEvent } from "../ui/showroom/state.ts";
 
 const rendered = Buffer.from("rendered kitchen");
 const reply = (body: unknown, status = 200) =>
@@ -43,7 +43,7 @@ async function sendKitchen(content: string) {
   return { chatId, photoId: files[0]!.attachmentId };
 }
 
-function shop() {
+function showroom() {
   return app().log.reduce((folded, envelope) => {
     const event = StoreEvent.safeParse(envelope);
     return event.success ? reduce(folded, event.data) : folded;
@@ -51,7 +51,7 @@ function shop() {
 }
 
 describe("the visualiser", () => {
-  test("tiles the client's photo with the chosen shape and colours and shows it in the shop", async () => {
+  test("tiles the client's photo with the chosen shape and colours and shows it in the showroom", async () => {
     bots({
       [VISUALISER]: async (session) => {
         const [photo] = session.messages[0]!.attachments!;
@@ -88,7 +88,7 @@ describe("the visualiser", () => {
     expect(samples).toHaveLength(2);
     expect(samples[0]).toMatch(/^data:image\/jpeg;base64,/);
 
-    const room = shop().rooms[chatId]!;
+    const room = showroom().rooms[chatId]!;
     expect(room.running).toEqual([]);
     expect(
       room.messages.map(({ from, text, files }) => ({ from, text, files: files.length })),
@@ -125,7 +125,7 @@ describe("the visualiser", () => {
       status: "failed",
       reason: "Model za slike nije vratio sliku: quota exceeded",
     });
-    expect(shop().rooms[chatId]!.messages.at(-1)).toMatchObject({
+    expect(showroom().rooms[chatId]!.messages.at(-1)).toMatchObject({
       from: "studio",
       text: VISUALISATION_FAILED,
       files: [],
@@ -148,7 +148,7 @@ describe("the visualiser", () => {
     });
     const { chatId } = await sendKitchen("Boje: 999");
     await app().settled();
-    expect(shop().rooms[chatId]!.messages.at(-1)).toMatchObject({
+    expect(showroom().rooms[chatId]!.messages.at(-1)).toMatchObject({
       from: "studio",
       text: "Boje 999 nema na karti boja.",
     });
@@ -199,7 +199,7 @@ describe("the visualiser", () => {
       status: "failed",
       reason: "oval.jpg nije uzorak pločice Arabesque.",
     });
-    expect(shop().rooms[chatId]!.messages.at(-1)).toMatchObject({ text: VISUALISATION_FAILED });
+    expect(showroom().rooms[chatId]!.messages.at(-1)).toMatchObject({ text: VISUALISATION_FAILED });
     expect(openrouter).not.toHaveBeenCalled();
   });
 
@@ -231,12 +231,12 @@ describe("the visualiser", () => {
       },
     });
     const { chatId } = await sendKitchen("Boje: 004");
-    await vi.waitFor(() => expect(shop().rooms[chatId]!.running).toEqual([]));
-    expect(shop().rooms[chatId]).toMatchObject({ generating: true, failed: false });
+    await vi.waitFor(() => expect(showroom().rooms[chatId]!.running).toEqual([]));
+    expect(showroom().rooms[chatId]).toMatchObject({ generating: true, failed: false });
 
     finish();
     await app().settled();
-    const room = shop().rooms[chatId]!;
+    const room = showroom().rooms[chatId]!;
     expect(room).toMatchObject({ generating: false, failed: false });
     expect(room.messages.at(-1)!.files).toHaveLength(1);
   });
@@ -245,7 +245,7 @@ describe("the visualiser", () => {
     bots({ [VISUALISER]: async () => {} });
     const { chatId } = await sendKitchen("Boje: 004");
     await app().settled();
-    expect(shop().rooms[chatId]).toMatchObject({ running: [], failed: true });
+    expect(showroom().rooms[chatId]).toMatchObject({ running: [], failed: true });
   });
 
   test("refuses outside a visualiser chat", async () => {

@@ -21,7 +21,6 @@ export default defineConfig({
           setupFiles: ["tests/setup.ts"],
         },
       },
-      page("shop"),
       page("studio"),
       page("showroom"),
     ],

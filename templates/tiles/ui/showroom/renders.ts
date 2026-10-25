@@ -1,4 +1,4 @@
-import { repliesToLastAsk, type Room } from "../shop/room.ts";
+import { repliesToLastAsk, type Room } from "./room.ts";
 
 export interface Render {
   id: string;

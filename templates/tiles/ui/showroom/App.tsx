@@ -1,12 +1,12 @@
 import { useEffect } from "react";
-import { EMAIL, INSTAGRAM, INSTAGRAM_URL } from "../shop/contact.ts";
-import { CustomerPage } from "../shop/CustomerPage.tsx";
-import { QuotePage } from "../shop/QuotePage.tsx";
-import { useCommands, useStore } from "../shop/store.ts";
-import { hashOf, parseHash } from "../shop/ui.ts";
+import { EMAIL, INSTAGRAM, INSTAGRAM_URL } from "./contact.ts";
+import { CustomerPage } from "./CustomerPage.tsx";
+import { QuotePage } from "./QuotePage.tsx";
+import { useCommands, useStore } from "./store.ts";
+import { hashOf, parseHash } from "./ui.ts";
 import { jump } from "./jump.ts";
 import { Showroom } from "./Showroom.tsx";
-import "../shop/shop.css";
+import "./base.css";
 import "./showroom.css";
 
 const SECTIONS = [

@@ -4,9 +4,7 @@ import { RequestSample, SubmitEnquiry } from "../../commands/commands.ts";
 import { EnquiryForm, Id, SampleForm } from "../../events/schema.ts";
 
 export const Location = z.discriminatedUnion("page", [
-  z.object({ page: z.literal("catalogue") }),
-  z.object({ page: z.literal("process") }),
-  z.object({ page: z.literal("shapes"), tileId: Id.optional() }),
+  z.object({ page: z.literal("home") }),
   z.object({ page: z.literal("tile"), tileId: Id }),
   z.object({ page: z.literal("enquiry"), tileId: Id }),
   z.object({ page: z.literal("customer"), customerId: Id }),
@@ -32,28 +30,20 @@ function route(hash: string) {
       return { page: "customer", customerId: id };
     case "ponude":
       return { page: "quote", quoteId: id };
-    case "proces":
-      return { page: "process" };
-    case "odabir":
-      return { page: "shapes", tileId: id || undefined };
     default:
-      return { page: "catalogue" };
+      return { page: "home" };
   }
 }
 
 export function parseHash(hash: string): Location {
   const parsed = Location.safeParse(route(hash));
-  return parsed.success ? parsed.data : { page: "catalogue" };
+  return parsed.success ? parsed.data : { page: "home" };
 }
 
 export function hashOf(location: Location): string {
   switch (location.page) {
-    case "catalogue":
+    case "home":
       return "#/";
-    case "process":
-      return "#/proces";
-    case "shapes":
-      return location.tileId ? `#/odabir/${location.tileId}` : "#/odabir";
     case "tile":
       return `#/plocice/${location.tileId}`;
     case "enquiry":

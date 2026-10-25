@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import type { ListedTile } from "../../events/projection.ts";
-import { About, Contact, Faq } from "../shop/Catalogue.tsx";
-import { COLLECTIONS } from "../shop/content.ts";
-import { priceFrom } from "../shop/format.ts";
-import { glazeShelf, photoOf } from "../shop/images.ts";
-import { STEPS } from "../shop/steps.ts";
-import { useCommands, useStore } from "../shop/store.ts";
+import { About, Contact, Faq } from "./Sections.tsx";
+import { COLLECTIONS } from "./content.ts";
+import { priceFrom } from "./format.ts";
+import { glazeShelf, photoOf } from "./images.ts";
+import { STEPS } from "./steps.ts";
+import { useCommands, useStore } from "./store.ts";
 import cover from "./images/naslovna.jpg";
 import { jump } from "./jump.ts";
 import { ShapeSheet } from "./ShapeSheet.tsx";

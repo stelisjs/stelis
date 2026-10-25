@@ -36,7 +36,7 @@ const seeded = seedData.reduce((folded, event) => reduce(folded, event), initial
 const anna = { name: "Anna Keller", email: "anna@example.com" };
 const oneColour = { colours: ["004"], finish: "sjaj" as const, mesh: false };
 
-describe("the shop", () => {
+describe("the showroom", () => {
   test("registers a customer once and tracks their sample", async () => {
     const { customerId, sampleId } = await dispatch(RequestSample, {
       ...anna,

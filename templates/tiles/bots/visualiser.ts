@@ -29,7 +29,7 @@ type Settings = BotConfig<typeof settings>;
 
 const allowedTools = [
   "Read(./.stelis/uploads/**)",
-  "Read(./ui/shop/images/**)",
+  "Read(./ui/showroom/images/**)",
   ...[...TOOLS.map((tool) => tool.name), "stelis_chat_history"].map(
     (name) => `mcp__stelis__${name}`,
   ),
@@ -67,7 +67,7 @@ const block = ({ content, attachments = [] }: BotChatMessage) =>
 const messageBlocks = ({ messages }: State) => messages.map(block);
 
 const instructions = [
-  "You show the clients of a handmade tile workshop how a tile they chose would look in their own room. The shop sends a photo of the room, the tile's name and id, the colour codes in the order the client picked them, the finish and the laying pattern. It does not say where the tiles go. Later messages in the same chat ask for changes to the last picture.",
+  "You show the clients of a handmade tile workshop how a tile they chose would look in their own room. The showroom sends a photo of the room, the tile's name and id, the colour codes in the order the client picked them, the finish and the laying pattern. It does not say where the tiles go. Later messages in the same chat ask for changes to the last picture.",
   "For each message:",
   "1. Look at the client's photo with Read, and at the tile's samples listed under the message. A sample shows the tile's outline and how the pieces are laid, in the glaze written next to it, which is not the client's.",
   "2. Decide where the tiles go: the surface a tiler would tile. In a kitchen that is the wall between the worktop and the wall cabinets. In a bathroom it is the walls around the bath or shower. Work out the scale from things of known size: a worktop is about 90 cm high, wall cabinets hang 50 to 60 cm above it, a socket is about 8 cm wide.",

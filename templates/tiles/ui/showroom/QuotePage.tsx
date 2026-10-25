@@ -1,4 +1,4 @@
-import { ColourDots } from "./ColourChart.tsx";
+import { ColourDots } from "./ColourDots.tsx";
 import { day, FINISH_NAMES, money } from "./format.ts";
 import { photoOf } from "./images.ts";
 import { useCommands, useStore } from "./store.ts";

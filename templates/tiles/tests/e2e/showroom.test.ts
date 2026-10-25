@@ -4,11 +4,11 @@ import { bots, dispatch, page, pageState } from "stelisjs/testing";
 import { GenerateImage } from "../../commands/commands.ts";
 import { VISUALISER } from "../../events/schema.ts";
 import { arabesqueId, fishScaleId, moduleId } from "../../seedData.ts";
-import type { State } from "../../ui/shop/state.ts";
-import { Navigate } from "../../ui/shop/ui.ts";
+import type { State } from "../../ui/showroom/state.ts";
+import { Navigate } from "../../ui/showroom/ui.ts";
 
 const kitchen = await readFile(
-  new URL("../../ui/shop/images/arabesque-kuhinja.jpg", import.meta.url),
+  new URL("../../ui/showroom/images/arabesque-kuhinja.jpg", import.meta.url),
 );
 
 const panel = () => page().getByRole("complementary", { name: "Vaš odabir" });

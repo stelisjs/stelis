@@ -9,7 +9,7 @@
   "scripts": {
     "start": "stelis start",
     "test": "vitest run --project unit",
-    "test:e2e": "vitest run --project shop --project studio --project showroom",
+    "test:e2e": "vitest run --project studio --project showroom",
     "typecheck": "tsc"
   },
   "dependencies": {

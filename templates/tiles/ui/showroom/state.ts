@@ -28,7 +28,7 @@ export interface State {
 export const initial: State = {
   ledger: emptyLedger,
   rooms: {},
-  location: { page: "catalogue" },
+  location: { page: "home" },
 };
 
 export function reduce(state: State, event: StoreEvent): State {

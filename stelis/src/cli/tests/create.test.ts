@@ -186,7 +186,7 @@ describe("stelis create", () => {
     await expect(read("my-reviewer", "node_modules/stelisjs/package.json")).rejects.toThrow();
   });
 
-  test("scaffolds the tile workshop with its shop and studio UIs", async () => {
+  test("scaffolds the tile workshop with its showroom and studio UIs", async () => {
     await create("my-workshop", { template: "tiles" }, cwd);
     expect(await templates()).toContain("tiles");
     const pkg = JSON.parse(await read("my-workshop", "package.json"));
@@ -195,7 +195,7 @@ describe("stelis create", () => {
     for (const file of [
       "seedData.ts",
       "events/estimate.ts",
-      "ui/shop/index.html",
+      "ui/showroom/index.html",
       "ui/studio/index.html",
       "bots/assistant.ts",
       ".mcp.json",

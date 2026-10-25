@@ -28,11 +28,9 @@ import oval from "./images/oval.jpg";
 import waveRoom from "./images/wave-prostor.jpg";
 import wave from "./images/wave.jpg";
 
-export { default as cover } from "./images/naslovna.jpg";
 export { default as workshop } from "./images/radiona.jpg";
 export { default as glazeShelf } from "./images/proces.jpg";
 export { default as founders } from "./images/o-nama.jpg";
-export { default as sign } from "./images/kontakt.jpg";
 export { kitchen };
 
 const photos: Record<string, string> = {
