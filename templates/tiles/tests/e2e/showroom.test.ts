@@ -103,6 +103,7 @@ describe("the showroom", () => {
           tileId: arabesqueId,
           colours: message!.content.match(/^Boje: (.*)$/m)![1]!.split(", "),
           finish: "sjaj",
+          samples: ["arabesque.jpg"],
           prompt: "Tile the backsplash between the worktop and the wall cabinets.",
         });
       },
@@ -156,6 +157,7 @@ describe("the showroom", () => {
             tileId: arabesqueId,
             colours: message.content.match(/^Boje: (.*)$/m)![1]!.split(", "),
             finish: "sjaj",
+            samples: ["arabesque.jpg"],
             prompt: "Tile the backsplash between the worktop and the wall cabinets.",
           });
         }

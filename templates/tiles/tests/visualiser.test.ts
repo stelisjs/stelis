@@ -59,6 +59,7 @@ describe("the visualiser", () => {
           tileId: arabesqueId,
           colours: ["004", "017"],
           finish: "sjaj",
+          samples: ["arabesque.jpg", "boje/arabesque-moss.jpg"],
           prompt: "Tile the backsplash between the worktop and the wall cabinets, 9 tiles across.",
         });
         expect(generated).toMatchObject({ status: "done" });
@@ -76,13 +77,15 @@ describe("the visualiser", () => {
     expect(body.prompt).toContain("9 tiles across");
     expect(body.prompt).toContain("004 (#90231f)");
     expect(body.prompt).toContain("glossy");
-    const [photo, reference] = body.input_references.map(
+    expect(body.prompt).toContain("image 2 in a single deep wine red; image 3 in Moss");
+    const [photo, ...samples] = body.input_references.map(
       (part: { image_url: { url: string } }) => part.image_url.url,
     );
     expect(photo).toBe(
       `data:image/jpeg;base64,${Buffer.from("client kitchen").toString("base64")}`,
     );
-    expect(reference).toMatch(/^data:image\/jpeg;base64,/);
+    expect(samples).toHaveLength(2);
+    expect(samples[0]).toMatch(/^data:image\/jpeg;base64,/);
 
     const room = shop().rooms[chatId]!;
     expect(room.running).toEqual([]);
@@ -110,6 +113,7 @@ describe("the visualiser", () => {
           tileId: arabesqueId,
           colours: ["004"],
           finish: "mat",
+          samples: ["arabesque.jpg"],
           prompt: "Tile the wall.",
         });
       },
@@ -136,6 +140,7 @@ describe("the visualiser", () => {
           tileId: arabesqueId,
           colours: ["999"],
           finish: "mat",
+          samples: ["arabesque.jpg"],
           prompt: "Tile the wall.",
         });
       },
@@ -146,6 +151,31 @@ describe("the visualiser", () => {
       from: "studio",
       text: "Boje 999 nema na karti boja.",
     });
+    expect(openrouter).not.toHaveBeenCalled();
+  });
+
+  test("fails a sample that belongs to another tile without telling the client why", async () => {
+    let outcome: unknown;
+    bots({
+      [VISUALISER]: async (session) => {
+        const [photo] = session.messages[0]!.attachments!;
+        outcome = await session.tool(GenerateImage, {
+          photoId: photo!.attachmentId,
+          tileId: arabesqueId,
+          colours: ["004"],
+          finish: "mat",
+          samples: ["oval.jpg"],
+          prompt: "Tile the wall.",
+        });
+      },
+    });
+    const { chatId } = await sendKitchen("Boje: 004");
+    await app().settled();
+    expect(outcome).toMatchObject({
+      status: "failed",
+      reason: "oval.jpg nije uzorak pločice Arabesque.",
+    });
+    expect(shop().rooms[chatId]!.messages.at(-1)).toMatchObject({ text: VISUALISATION_FAILED });
     expect(openrouter).not.toHaveBeenCalled();
   });
 
@@ -160,7 +190,14 @@ describe("the visualiser", () => {
     const { photoId } = await sendKitchen("Boje: 004");
     await expectRejected(
       GenerateImage,
-      { photoId, tileId: arabesqueId, colours: ["004"], finish: "mat", prompt: "Tile the wall." },
+      {
+        photoId,
+        tileId: arabesqueId,
+        colours: ["004"],
+        finish: "mat",
+        samples: ["arabesque.jpg"],
+        prompt: "Tile the wall.",
+      },
       "Ta fotografija nije poslana u ovaj razgovor.",
     );
     expect(openrouter).not.toHaveBeenCalled();

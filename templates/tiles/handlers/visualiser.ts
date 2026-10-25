@@ -7,35 +7,13 @@ import { GenerateImage } from "../commands/commands.ts";
 import { chartColour, type ChartColour } from "../events/colourChart.ts";
 import { ledger } from "../events/projection.ts";
 import { VISUALISATION_FAILED } from "../events/schema.ts";
-import {
-  arabesqueId,
-  carvedReliefId,
-  curveId,
-  fishScaleId,
-  lineaId,
-  moduleId,
-  mouldedReliefId,
-  ovalId,
-  waveId,
-} from "../seedData.ts";
+import { SAMPLES, type Sample } from "../samples.ts";
 
 const MODEL = "meta/muse-image";
 const IMAGES = "https://openrouter.ai/api/v1/images";
 
-const photo = (file: string) =>
+export const samplePath = (file: string) =>
   fileURLToPath(new URL(`../ui/shop/images/${file}`, import.meta.url));
-
-export const REFERENCE_PHOTOS: Record<string, string> = {
-  [arabesqueId]: photo("arabesque.jpg"),
-  [ovalId]: photo("oval.jpg"),
-  [fishScaleId]: photo("fish-scale.jpg"),
-  [lineaId]: photo("linea.jpg"),
-  [moduleId]: photo("module.jpg"),
-  [curveId]: photo("curve.jpg"),
-  [waveId]: photo("wave.jpg"),
-  [mouldedReliefId]: photo("reljefne-kalup.jpg"),
-  [carvedReliefId]: photo("reljefne-rezbarene.jpg"),
-};
 
 const uploads = projection([ChatMessageReceived], {
   initial: () => new Map<string, Attachment>(),
@@ -89,6 +67,8 @@ async function render(prompt: string, pictures: Picture[], signal: AbortSignal):
 
 const swatch = ({ code, hex }: ChartColour) => `${code} (${hex})`;
 
+const shown = ({ glaze }: Sample, index: number) => `image ${index + 2} in ${glaze}`;
+
 const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   { payload, runId, correlationId: chatId },
   { fold, attachments, send, signal },
@@ -100,8 +80,13 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
     throw new Refusal("Pošaljite fotografiju prostora, ne drugu datoteku.");
   const tile = (await fold(ledger)).tiles[payload.tileId];
   if (!tile || tile.retired) throw new Refusal("Te pločice nema u katalogu.");
-  const reference = REFERENCE_PHOTOS[tile.tileId];
-  if (!reference) throw new Refusal(`${tile.name} još ne možemo prikazati u prostoru.`);
+  const known = SAMPLES[tile.tileId];
+  if (!known) throw new Refusal(`${tile.name} još ne možemo prikazati u prostoru.`);
+  const samples = payload.samples.map((file) => {
+    const sample = known.find((candidate) => candidate.file === file);
+    if (!sample) throw new Error(`${file} nije uzorak pločice ${tile.name}.`);
+    return sample;
+  });
   const colours = payload.colours.map((code) => {
     const colour = chartColour(code);
     if (!colour) throw new Refusal(`Boje ${code} nema na karti boja.`);
@@ -112,12 +97,17 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   const image = await render(
     [
       payload.prompt,
-      `The first image is the client's room; edit it. The second image shows the ${tile.name} tile: copy its outline, its proportions and the way the pieces are laid, but not its glaze colour. Each tile measures ${tile.size}.`,
-      `Glaze the tiles ${payload.finish === "sjaj" ? "glossy" : "matte"} in these colours, in this order: ${colours.map(swatch).join(", ")}.`,
+      `The first image is the client's room; edit it. The other images show the ${tile.name} tile in other glazes: ${samples.map(shown).join("; ")}. Copy its outline, its proportions and the way the pieces are laid, but not its glaze. Each tile measures ${tile.size}.`,
+      `Glaze the tiles ${payload.finish === "sjaj" ? "glossy" : "matte"} in these colours instead, in this order: ${colours.map(swatch).join(", ")}.`,
     ].join("\n\n"),
     [
       { bytes: await attachments.read(upload.attachmentId), mediaType: upload.mediaType },
-      { bytes: await readFile(reference), mediaType: "image/jpeg" },
+      ...(await Promise.all(
+        samples.map(async ({ file }) => ({
+          bytes: await readFile(samplePath(file)),
+          mediaType: "image/jpeg",
+        })),
+      )),
     ],
     signal,
   );

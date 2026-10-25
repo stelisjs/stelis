@@ -87,6 +87,13 @@ export const GenerateImage = command(
     tileId: Id,
     colours: z.array(ColourCode).min(1).max(6),
     finish: Finish,
+    samples: z
+      .array(Text)
+      .min(1)
+      .max(3)
+      .describe(
+        "Files of the tile's samples, as listed under the client's message, the best first.",
+      ),
     prompt: Text.describe(
       "The editing instruction for the image model, in English: which surface gets the tiles, what stays untouched, and the scale.",
     ),

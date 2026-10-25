@@ -9,7 +9,8 @@ import {
 import { z } from "zod";
 import { GenerateImage } from "../commands/commands.ts";
 import { VISUALISER } from "../events/schema.ts";
-import { REFERENCE_PHOTOS } from "../handlers/visualiser.ts";
+import { samplePath } from "../handlers/visualiser.ts";
+import { SAMPLES } from "../samples.ts";
 
 export const TOOLS = [GenerateImage];
 
@@ -40,6 +41,16 @@ function messages(session: BotSessionContext) {
 
 type State = ReturnType<typeof messages>;
 
+const samples = (content: string) =>
+  Object.entries(SAMPLES)
+    .filter(([tileId]) => content.includes(tileId))
+    .map(([tileId, list]) =>
+      [
+        `Samples of tile ${tileId}, each with the glaze it shows:`,
+        ...list.map(({ file, glaze }) => `- \`${file}\`, at ${samplePath(file)}: ${glaze}`),
+      ].join("\n"),
+    );
+
 const block = ({ content, attachments = [] }: BotChatMessage) =>
   [
     "## Message from the client",
@@ -47,6 +58,7 @@ const block = ({ content, attachments = [] }: BotChatMessage) =>
     ...attachments.map(
       (file) => `Photo \`${file.attachmentId}\` (${file.mediaType}), at ${file.path}`,
     ),
+    ...samples(content),
   ].join("\n\n");
 
 const messageBlocks = ({ messages }: State) => messages.map(block);
@@ -54,15 +66,11 @@ const messageBlocks = ({ messages }: State) => messages.map(block);
 const instructions = [
   "You show the clients of a handmade tile workshop how a tile they chose would look in their own room. The shop sends a photo of the room, the tile's name and id, the colour codes in the order the client picked them, the finish and the laying pattern. Later messages in the same chat ask for changes to the last picture.",
   "For each message:",
-  "1. Look at the client's photo with Read, and at the tile's reference photo from the list below. The reference shows the tile's outline and how the pieces are laid. Its glaze colour is not the client's.",
+  "1. Look at the client's photo with Read, and at the tile's samples listed under the message. A sample shows the tile's outline and how the pieces are laid, in the glaze written next to it, which is not the client's.",
   "2. Decide where the tiles go: the surface the client names, otherwise the surface a tiler would tile. In a kitchen that is the wall between the worktop and the wall cabinets. In a bathroom it is the walls around the bath or shower. Work out the scale from things of known size: a worktop is about 90 cm high, wall cabinets hang 50 to 60 cm above it, a socket is about 8 cm wide.",
-  "3. Call `GenerateImage` with the photo's id, the tile id, the colour codes in the client's order, the finish, and a `prompt` in English for an image-editing model. The prompt names the surface and its edges, how many tiles fit across its width and down its height, the laying pattern, and how several colours are mixed: at random, unless the message says the first colour is the ground and the others the motif. It tells the model to keep everything else exactly as it is: cabinets, appliances, worktop, sockets, taps, light, shadows and the camera angle. The tool adds the photos, the tile's size and the exact colours itself.",
+  "3. Call `GenerateImage` with the photo's id, the tile id, the colour codes in the client's order, the finish, up to three `samples` that show the outline and the laying best (prefer ones with as many colours as the client chose), and a `prompt` in English for an image-editing model. The prompt names the surface and its edges, how many tiles fit across its width and down its height, the laying pattern, and how several colours are mixed: at random, unless the message says the first colour is the ground and the others the motif. It tells the model to keep everything else exactly as it is: cabinets, appliances, worktop, sockets, taps, light, shadows and the camera angle. The tool adds the photos, the tile's size and the exact colours itself.",
   "The tool posts the picture, or what went wrong, in the chat. Do not write to the client yourself.",
   "A message without a photo is about the last photo in the chat; find it with `stelis_chat_history`. Call `GenerateImage` once per message, and stop after it, whether it succeeded or failed.",
-  [
-    "Reference photos by tile id:",
-    ...Object.entries(REFERENCE_PHOTOS).map(([tileId, path]) => `- ${tileId}: ${path}`),
-  ].join("\n"),
 ].join("\n\n");
 
 function claude(session: BotSession, { model, effort }: Settings, resume?: string) {

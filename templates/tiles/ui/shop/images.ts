@@ -9,6 +9,7 @@ import {
   ovalId,
   waveId,
 } from "../../seedData.ts";
+import { COLOURWAYS } from "../../samples.ts";
 import kitchen from "./images/arabesque-kuhinja.jpg";
 import arabesque from "./images/arabesque.jpg";
 import carved from "./images/reljefne-rezbarene.jpg";
@@ -78,56 +79,9 @@ const swatches = import.meta.glob<string>("./images/boje/*.jpg", {
   import: "default",
 });
 
-const colourways: Record<string, [file: string, name: string][]> = {
-  [arabesqueId]: [
-    ["arabesque-moss", "Moss"],
-    ["arabesque-warm-sun", "Warm Sun"],
-    ["arabesque-aqua", "Aqua"],
-    ["arabesque-clay-rose", "Clay Rose"],
-    ["arabesque-sour-cherry", "Sour Cherry"],
-    ["arabesque-indigo-gold", "Indigo Gold"],
-  ],
-  [ovalId]: [
-    ["oval-beige", "Beige"],
-    ["oval-bisque", "Bisque"],
-    ["oval-white", "White"],
-    ["oval-clay-rose-moss", "Clay Rose x Moss"],
-    ["oval-beige-watergreen", "Beige x Watergreen"],
-    ["oval-bisque-beige", "Bisque x Beige"],
-  ],
-  [fishScaleId]: [
-    ["fish-scale-deep-green", "Deep Green"],
-    ["fish-scale-honey", "Honey"],
-    ["fish-scale-white", "White"],
-    ["fish-scale-deep-green-beige", "Deep Green x Beige"],
-    ["fish-scale-clay-rose-cherry", "Clay Rose x Cherry"],
-    ["fish-scale-cherry-beige", "Cherry x Beige"],
-    ["fish-scale-aquamarine-watergreen-petrolej", "Aquamarine x Watergreen x Petrolej"],
-    ["fish-scale-rose-beige-green", "Rose x Beige x Green"],
-    ["fish-scale-cobalt-sky-blue-bluegrey", "Cobalt x Sky blue x Bluegrey"],
-  ],
-  [lineaId]: [
-    ["linea-terra", "Terra"],
-    ["linea-honey", "Honey"],
-    ["linea-white", "White"],
-    ["linea-bisque", "Bisque"],
-    ["linea-warm-yellow", "Warm Yellow"],
-    ["linea-deep-green", "Deep Green"],
-  ],
-  [moduleId]: [
-    ["module-blue-sky-brown", "Blue sky x Brown"],
-    ["module-white-red", "White x Red"],
-  ],
-  [waveId]: [
-    ["wave-black-white", "Black x White"],
-    ["wave-white-red", "White x Red, mat"],
-    ["wave-blue-white", "Blue x White, mat"],
-  ],
-};
-
 export function colourwaysOf(tileId: string): Picture[] {
-  return (colourways[tileId] ?? []).flatMap(([file, name]) => {
-    const src = swatches[`./images/boje/${file}.jpg`];
-    return src ? [{ src, alt: name }] : [];
+  return (COLOURWAYS[tileId] ?? []).flatMap(({ file, glaze }) => {
+    const src = swatches[`./images/${file}`];
+    return src ? [{ src, alt: glaze }] : [];
   });
 }
