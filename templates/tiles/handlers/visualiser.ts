@@ -37,7 +37,12 @@ interface Generation {
   error?: { message?: string };
 }
 
-async function render(prompt: string, pictures: Picture[], signal: AbortSignal): Promise<Picture> {
+async function render(
+  prompt: string,
+  pictures: Picture[],
+  signal: AbortSignal,
+  log: (text: string) => void,
+): Promise<Picture> {
   const key = process.env["OPENROUTER_API_KEY"];
   if (!key) throw new Error("Na serveru nedostaje OPENROUTER_API_KEY.");
   const response = await fetch(IMAGES, {
@@ -53,9 +58,11 @@ async function render(prompt: string, pictures: Picture[], signal: AbortSignal):
       })),
     }),
   });
+  const raw = response.clone();
   const body = (await response.json().catch(() => ({}))) as Generation;
   const image = body.data?.find((item) => item.b64_json);
   if (!response.ok || !image?.b64_json) {
+    log(`${MODEL} answered HTTP ${response.status}:\n${await raw.text()}`);
     const why = body.error?.message ?? `HTTP ${response.status}`;
     throw new Error(`Model za slike nije vratio sliku: ${why}`);
   }
@@ -120,7 +127,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
       `prompt:\n${prompt}`,
     ].join("\n"),
   );
-  const image = await render(prompt, pictures, signal);
+  const image = await render(prompt, pictures, signal, log);
   const [file] = await attachments.write(
     [
       {
