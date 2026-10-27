@@ -2,7 +2,7 @@ import { useState } from "react";
 import { reason, useStelisClient } from "stelisjs/react";
 import { VISUALISATION_FAILED } from "../../events/schema.ts";
 import type { ListedTile } from "../../projections/catalogue.ts";
-import { ACCEPTED, fileOf, SAMPLE, samplePhoto, type Photo } from "./photo.ts";
+import { ACCEPTED, fileOf, samplePhoto, type Photo } from "./photo.ts";
 import { refusal, rendersOf, waiting, type Render } from "./renders.ts";
 import { request, type Choice } from "./room.ts";
 import { useStore } from "./store.ts";
@@ -32,8 +32,7 @@ export function useVisualiser(): Visualiser {
     `${client.url}/api/chats/${chatId}/attachments/${attachmentId}`;
   const renders = rendersOf(room, url);
   const render =
-    renders.find((option) => option.id === selected) ??
-    (photo.sent ? renders.at(-1) : photo.file ? undefined : SAMPLE);
+    renders.find((option) => option.id === selected) ?? (photo.sent ? renders.at(-1) : undefined);
   const busy = sending || waiting(room);
   const notice =
     error ??
@@ -69,8 +68,5 @@ export function useVisualiser(): Visualiser {
   return { photo, render, renders, busy, notice, choosePhoto, select: setSelected, visualise };
 }
 
-export function visualiseLabel(tile: ListedTile | undefined, { busy, renders }: Visualiser) {
-  if (busy) return "Slažemo pločice…";
-  if (!tile) return "Odaberite oblik";
-  return renders.length > 0 ? "Prikaži s ovim odabirom" : "Prikaži u mom prostoru";
-}
+export const visualiseLabel = (tile: ListedTile | undefined) =>
+  tile ? "Generiraj sliku" : "Najprije odaberite oblik";

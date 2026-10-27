@@ -1,5 +1,5 @@
-import { useEffect, useState, type CSSProperties, type DragEvent } from "react";
-import { ImagePlus } from "lucide-react";
+import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { ImagePlus, Sparkles } from "lucide-react";
 import { ACCEPTED, type Photo } from "./photo.ts";
 import type { Render } from "./renders.ts";
 
@@ -23,12 +23,21 @@ function useDrop(onFile: (file: File) => void) {
   };
 }
 
-function FileInput({ label, onFile }: { label: string; onFile: (file: File) => void }) {
+function FileInput({
+  label,
+  disabled,
+  onFile,
+}: {
+  label: string;
+  disabled: boolean;
+  onFile: (file: File) => void;
+}) {
   return (
     <input
       type="file"
       className="hidden-input"
       aria-label={label}
+      disabled={disabled}
       accept={ACCEPTED.join(",")}
       onChange={(event) => {
         const file = event.target.files?.[0];
@@ -97,6 +106,51 @@ function Compare({ render }: { render: Render }) {
   );
 }
 
+function ActionIcon({ icon }: { icon?: ReactNode }) {
+  return icon ? (
+    <span className="chosen" aria-hidden>
+      {icon}
+    </span>
+  ) : (
+    <Sparkles aria-hidden />
+  );
+}
+
+function Pending({
+  photo,
+  action,
+  icon,
+  canVisualise,
+  onVisualise,
+}: {
+  photo: Photo;
+  action: string;
+  icon?: ReactNode;
+  canVisualise: boolean;
+  onVisualise: () => void;
+}) {
+  return (
+    <div className="compare pending">
+      <img className="photo" src={photo.url} alt="Vaša fotografija" />
+      <div className="after-slot">
+        <img src={photo.url} alt="" aria-hidden />
+        <div className="slot-body">
+          <button type="button" disabled={!canVisualise} onClick={onVisualise}>
+            <ActionIcon icon={icon} />
+            {action}
+          </button>
+        </div>
+      </div>
+      <span className="tag" aria-hidden>
+        Prije
+      </span>
+      <span className="tag after" aria-hidden>
+        Poslije
+      </span>
+    </div>
+  );
+}
+
 export function Stage({
   photo,
   render,
@@ -104,8 +158,12 @@ export function Stage({
   busy,
   swatches,
   notice,
+  action,
+  icon,
+  canVisualise,
   onPhoto,
   onSelect,
+  onVisualise,
 }: {
   photo: Photo;
   render?: Render;
@@ -113,8 +171,12 @@ export function Stage({
   busy: boolean;
   swatches: string[];
   notice?: string;
+  action: string;
+  icon?: ReactNode;
+  canVisualise: boolean;
   onPhoto: (file: File) => void;
   onSelect: (renderId: string) => void;
+  onVisualise: () => void;
 }) {
   const { over, handlers } = useDrop(onPhoto);
   return (
@@ -123,17 +185,29 @@ export function Stage({
         {render ? (
           <Compare key={render.id} render={render} />
         ) : (
-          <img className="photo" src={photo.url} alt="Vaša fotografija" />
+          <Pending
+            photo={photo}
+            action={action}
+            icon={icon}
+            canVisualise={canVisualise && !busy}
+            onVisualise={onVisualise}
+          />
         )}
         {busy && <Working swatches={swatches} />}
-        {!busy && (
-          <label className="upload">
-            <FileInput label="Učitajte svoju fotografiju" onFile={onPhoto} />
-            <ImagePlus aria-hidden />
-            Učitajte svoju fotografiju
-          </label>
-        )}
       </div>
+      <p className="upload-row">
+        {render && (
+          <button type="button" disabled={!canVisualise || busy} onClick={onVisualise}>
+            <ActionIcon icon={icon} />
+            {action}
+          </button>
+        )}
+        <label className={busy ? "upload disabled" : "upload"}>
+          <FileInput label="Učitajte svoju fotografiju" disabled={busy} onFile={onPhoto} />
+          <ImagePlus aria-hidden />
+          Učitajte svoju fotografiju
+        </label>
+      </p>
       {render && (
         <p className="disclaimer">
           Prikaz je izrađen pomoću umjetne inteligencije i može sadržavati pogreške.

@@ -24,18 +24,16 @@ describe("the showroom", () => {
   test("shows a sample kitchen in the order form until the client uploads a photo", async () => {
     await dispatch(Navigate, { location: { page: "order" } });
     await section(/Pogledajte u svom prostoru/);
-    expect(
-      await page().getByRole("img", { name: "Vaš prostor prije" }).getAttribute("src"),
-    ).toMatch(/primjer-prije/);
-    expect(
-      await page().getByRole("img", { name: "Vaš prostor s pločicama" }).getAttribute("src"),
-    ).toMatch(/primjer-poslije/);
-    await page().getByText("izrađen pomoću umjetne inteligencije").waitFor();
-
-    await upload();
-    await page().getByRole("img", { name: "Vaša fotografija" }).waitFor();
+    const photo = page().getByRole("img", { name: "Vaša fotografija" });
+    expect(await photo.getAttribute("src")).toMatch(/primjer-prije/);
     expect(await page().getByRole("img", { name: "Vaš prostor s pločicama" }).count()).toBe(0);
     expect(await page().getByText("izrađen pomoću umjetne inteligencije").count()).toBe(0);
+    expect(
+      await page().getByRole("button", { name: "Najprije odaberite oblik" }).isDisabled(),
+    ).toBe(true);
+
+    await upload();
+    await expect.poll(() => photo.getAttribute("src")).toMatch(/^blob:/);
   });
 
   test("orders a shape online from its details in the catalogue", async () => {
@@ -67,9 +65,7 @@ describe("the showroom", () => {
     await page().getByRole("button", { name: "Podloga, boja 026" }).waitFor();
     await page().getByRole("button", { name: "Motiv, boja 001" }).waitFor();
     await section(/Pogledajte u svom prostoru/);
-    expect(await page().getByRole("button", { name: "Prikaži u mom prostoru" }).isEnabled()).toBe(
-      true,
-    );
+    expect(await page().getByRole("button", { name: "Generiraj sliku" }).isEnabled()).toBe(true);
   });
 
   test("swaps a colour from the chart", async () => {
@@ -118,7 +114,7 @@ describe("the showroom", () => {
       await dispatch(Navigate, { location: { page: "order", tileId: arabesqueId } });
       await section(/Pogledajte u svom prostoru/);
       await upload();
-      await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
+      await page().getByRole("button", { name: "Generiraj sliku" }).click();
 
       await page().getByRole("status").getByText("Slažemo pločice na vaš zid").waitFor();
       release();
@@ -167,7 +163,7 @@ describe("the showroom", () => {
     try {
       await dispatch(Navigate, { location: { page: "order", tileId: arabesqueId } });
       await section(/Pogledajte u svom prostoru/);
-      await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
+      await page().getByRole("button", { name: "Generiraj sliku" }).click();
 
       await expect
         .poll(async () =>
@@ -215,14 +211,14 @@ describe("the showroom", () => {
       await dispatch(Navigate, { location: { page: "order", tileId: arabesqueId } });
       await section(/Pogledajte u svom prostoru/);
       await upload();
-      await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
+      await page().getByRole("button", { name: "Generiraj sliku" }).click();
       await page().getByRole("img", { name: "Vaš prostor s pločicama" }).waitFor();
 
       await section(/Boje i završna obrada/);
       await page().getByRole("button", { name: "Boja, boja 004" }).click();
       await page().getByRole("button", { name: "Boja 017", exact: true }).click();
       await section(/Pogledajte u svom prostoru/);
-      await page().getByRole("button", { name: "Prikaži s ovim odabirom" }).click();
+      await page().getByRole("button", { name: "Generiraj sliku" }).click();
 
       await page().getByRole("button", { name: "Vizualizacija 2" }).waitFor();
       expect(asked).toEqual([
@@ -263,10 +259,9 @@ describe("the showroom", () => {
     await page().getByRole("radio", { name: "Ravno" }).check();
     await page().getByRole("radio", { name: "mat" }).check();
     await next();
+    await next();
     await page().getByLabel("Površina u m²").fill("3");
     await page().getByLabel("Zalijepljeno na mrežice", { exact: false }).check();
-    await next();
-    await next();
     await page().getByLabel("Adresa dostave").fill("Ilica 1, 10000 Zagreb");
     await page().getByLabel("Pošaljite mi prvo uzorak poštom").check();
     await page().getByLabel("Ime i prezime").fill("Anna Keller");
@@ -326,7 +321,7 @@ describe("the showroom", () => {
         .getByRole("button", { name: /Pogledajte u svom prostoru/ })
         .click();
       await upload();
-      await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
+      await page().getByRole("button", { name: "Generiraj sliku" }).click();
 
       await page().getByRole("img", { name: "Vaš prostor s pločicama" }).waitFor();
       expect(asked).toEqual([expect.stringContaining("Oval")]);

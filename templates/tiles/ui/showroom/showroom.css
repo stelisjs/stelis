@@ -283,26 +283,113 @@ textarea:focus {
   right: 16px;
 }
 
-.upload {
+.after-slot {
   position: absolute;
-  bottom: 20px;
-  right: 20px;
-  flex-direction: row;
+  inset: 0;
+  overflow: hidden;
+  clip-path: inset(0 0 0 50%);
+}
+
+.after-slot > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(14px) brightness(0.55);
+  transform: scale(1.08);
+}
+
+.slot-body {
+  position: absolute;
+  top: 50%;
+  left: 75%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: calc(50% - 48px);
+  max-width: 260px;
+  transform: translate(-50%, -50%);
+}
+
+.slot-body button {
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 26px;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 1rem;
+  padding: 14px 24px;
   font-weight: 600;
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
-  cursor: pointer;
   transition: background-color 0.2s;
 }
 
-.upload:hover {
+.slot-body button:not(:disabled):hover {
+  border-color: var(--accent);
   background: var(--accent);
+}
+
+.chosen {
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 30px;
+  overflow: hidden;
+  border: 2px solid var(--paper);
+  border-radius: 6px;
+}
+
+.chosen .preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pending::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--card);
+  box-shadow: 0 0 8px rgb(0 0 0 / 30%);
+  pointer-events: none;
+}
+
+.slot-body svg:not(.preview),
+.upload-row svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.upload-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.upload {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.upload:hover {
+  background: var(--paper);
 }
 
 .upload:focus-within {
@@ -310,9 +397,10 @@ textarea:focus {
   outline-offset: 2px;
 }
 
-.upload svg {
-  width: 22px;
-  height: 22px;
+.upload.disabled {
+  border-color: var(--muted);
+  color: var(--muted);
+  cursor: default;
 }
 
 .working {
@@ -885,13 +973,13 @@ textarea:focus {
   color: var(--muted);
 }
 
-.step-head svg:last-child {
+.step-head > svg {
   flex: none;
   color: var(--muted);
   transition: transform 0.15s;
 }
 
-.step-head[aria-expanded="true"] svg:last-child {
+.step-head[aria-expanded="true"] > svg {
   transform: rotate(180deg);
 }
 
@@ -911,7 +999,7 @@ textarea:focus {
   font-size: 0.95rem;
 }
 
-.order-step > .hint + .stage,
+.order-step .hint + .stage,
 .order-step .segmented + label,
 .order-step .segmented + .hint,
 .order-step .fields + .toggle,

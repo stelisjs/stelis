@@ -27,14 +27,17 @@ const DELIVERY_NAMES: Record<Delivery, string> = {
 const STEPS = [
   { id: "shape", title: "Oblik ili motiv", blurb: "Odaberite pločicu iz kataloga" },
   { id: "colours", title: "Boje i završna obrada", blurb: "Boje s karte, slaganje, mat ili sjaj" },
-  { id: "area", title: "Površina", blurb: "Koliko kvadrata treba popločiti" },
   {
     id: "room",
     title: "Pogledajte u svom prostoru",
     blurb: "Učitajte fotografiju zida",
     optional: true,
   },
-  { id: "contact", title: "Isporuka i kontakt", blurb: "Kamo šaljemo i kome se javljamo" },
+  {
+    id: "contact",
+    title: "Isporuka i kontakt",
+    blurb: "Kvadratura, kamo šaljemo i kome se javljamo",
+  },
 ] as const;
 
 type StepId = (typeof STEPS)[number]["id"];
@@ -215,7 +218,7 @@ export function OrderPage({ tileId }: { tileId?: string }) {
 
   const gaps: [boolean, StepId, string][] = [
     [!tile, "shape", "Odaberite oblik ili motiv"],
-    [areaSqm <= 0, "area", "Upišite površinu"],
+    [areaSqm <= 0, "contact", "Upišite površinu"],
     [delivery === "courier" && !address.trim(), "contact", "Upišite adresu dostave"],
     [!name.trim(), "contact", "Upišite ime i prezime"],
     [!email.valid, "contact", "Upišite ispravan e-mail"],
@@ -374,8 +377,44 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                         <p className="hint">Najprije odaberite oblik ili motiv.</p>
                       ))}
 
-                    {id === "area" && (
+                    {id === "room" && (
                       <>
+                        <p className="hint">
+                          Učitajte fotografiju svog zida, snimljenu ravno i uz dnevno svjetlo, ili
+                          isprobajte odabir na primjeru kuhinje.
+                        </p>
+                        <Stage
+                          photo={room.photo}
+                          render={room.render}
+                          renders={room.renders}
+                          busy={room.busy}
+                          swatches={swatches}
+                          notice={room.notice}
+                          action={visualiseLabel(tile)}
+                          icon={
+                            shape &&
+                            layout && (
+                              <TilePreview
+                                shape={shape}
+                                layout={layout}
+                                colours={swatches}
+                                gloss={finish === "sjaj"}
+                              />
+                            )
+                          }
+                          canVisualise={!!tile}
+                          onPhoto={room.choosePhoto}
+                          onSelect={room.select}
+                          onVisualise={() =>
+                            tile && void room.visualise({ tile, colours, finish, shape, layout })
+                          }
+                        />
+                      </>
+                    )}
+
+                    {id === "contact" && (
+                      <>
+                        <h3>Površina</h3>
                         <div className="fields">
                           <label>
                             Površina u m²
@@ -403,69 +442,34 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                           Na kvadraturu dodajemo desetinu za rezanje i lom; točan broj komada vidite
                           u sažetku.
                         </p>
-                      </>
-                    )}
-
-                    {id === "room" && (
-                      <>
-                        <p className="hint">
-                          {!room.photo.file && "Primjer prikazuje Arabesque u boji 004. "}
-                          Učitajte fotografiju svog zida, snimljenu ravno i uz dnevno svjetlo, ili
-                          isprobajte odabir na primjeru kuhinje.
-                        </p>
-                        <Stage
-                          photo={room.photo}
-                          render={room.render}
-                          renders={room.renders}
-                          busy={room.busy}
-                          swatches={swatches}
-                          notice={room.notice}
-                          onPhoto={room.choosePhoto}
-                          onSelect={room.select}
-                        />
-                        <p className="actions">
-                          <button
-                            type="button"
-                            className="quiet"
-                            disabled={!tile || room.busy}
-                            onClick={() =>
-                              tile && void room.visualise({ tile, colours, finish, shape, layout })
-                            }
-                          >
-                            {visualiseLabel(tile, room)}
-                          </button>
-                        </p>
-                      </>
-                    )}
-
-                    {id === "contact" && (
-                      <>
-                        <h3>Isporuka</h3>
-                        <Segmented
-                          legend="Isporuka"
-                          options={(Object.keys(DELIVERY_NAMES) as Delivery[]).map((option) => [
-                            option,
-                            DELIVERY_NAMES[option],
-                          ])}
-                          value={delivery}
-                          onChange={setDelivery}
-                        />
-                        {delivery === "courier" ? (
-                          <label>
-                            Adresa dostave
-                            <textarea
-                              rows={2}
-                              value={address}
-                              onChange={(event) => setAddress(event.target.value)}
-                              placeholder="Ulica i broj, poštanski broj i mjesto"
-                              required
-                            />
-                          </label>
-                        ) : (
-                          <p className="hint">
-                            Radiona je u Samoboru; javit ćemo vam kad su pločice gotove.
-                          </p>
-                        )}
+                        <div className="order-part">
+                          <h3>Isporuka</h3>
+                          <Segmented
+                            legend="Isporuka"
+                            options={(Object.keys(DELIVERY_NAMES) as Delivery[]).map((option) => [
+                              option,
+                              DELIVERY_NAMES[option],
+                            ])}
+                            value={delivery}
+                            onChange={setDelivery}
+                          />
+                          {delivery === "courier" ? (
+                            <label>
+                              Adresa dostave
+                              <textarea
+                                rows={2}
+                                value={address}
+                                onChange={(event) => setAddress(event.target.value)}
+                                placeholder="Ulica i broj, poštanski broj i mjesto"
+                                required
+                              />
+                            </label>
+                          ) : (
+                            <p className="hint">
+                              Radiona je u Samoboru; javit ćemo vam kad su pločice gotove.
+                            </p>
+                          )}
+                        </div>
                         <div className="order-part">
                           <h3>
                             Uzorak <span className="optional">po želji</span>
