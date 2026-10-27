@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { EMAIL, INSTAGRAM, INSTAGRAM_URL } from "./contact.ts";
 import { CustomerPage } from "./CustomerPage.tsx";
 import { OrderPage } from "./OrderPage.tsx";
@@ -29,8 +29,10 @@ export function App() {
   }, [Navigate]);
 
   const hash = hashOf(location);
+  const arrived = useRef(false);
   useEffect(() => {
-    if (window.location.hash !== hash) window.location.hash = hash;
+    arrived.current ||= hash === hashOf(parseHash(window.location.hash));
+    if (arrived.current && window.location.hash !== hash) window.location.hash = hash;
   }, [hash]);
 
   const home = location.page === "home";
