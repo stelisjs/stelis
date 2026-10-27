@@ -121,11 +121,12 @@ describe("the showroom", () => {
 
       await page().getByRole("img", { name: "Vaš prostor s pločicama" }).waitFor();
       expect(asked).toEqual([expect.stringMatching(/^Boje: 004$/m)]);
-      const [chatId, room] = Object.entries((await pageState<State>()).rooms)[0]!;
-      const image = room.messages.find((message) => message.from === "studio")!.files[0]!;
+      const [shown] = Object.values((await pageState<State>()).visualisations);
+      expect(shown).toMatchObject({ tileId: arabesqueId, colours: ["004"], status: "rendered" });
+      const { chatId, imageId } = shown as { chatId: string; imageId: string };
       expect(
         await page().getByRole("img", { name: "Vaš prostor s pločicama" }).getAttribute("src"),
-      ).toMatch(new RegExp(`/api/chats/${chatId}/attachments/${image.attachmentId}$`));
+      ).toMatch(new RegExp(`/api/chats/${chatId}/attachments/${imageId}$`));
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();
@@ -225,6 +226,71 @@ describe("the showroom", () => {
         expect.stringMatching(/^Boje: 004$/m),
         expect.stringMatching(/^Boje: 017$/m),
       ]);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("keeps the enquiry's pictures and how long the next one has taken across a reload", async () => {
+    const passThrough = globalThis.fetch;
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    vi.stubGlobal("fetch", (url: string | URL, init?: RequestInit) =>
+      String(url).startsWith("https://openrouter.ai/")
+        ? Promise.resolve(
+            Response.json({
+              data: [{ b64_json: kitchen.toString("base64"), media_type: "image/jpeg" }],
+            }),
+          )
+        : passThrough(url, init),
+    );
+    const held: (() => void)[] = [];
+    let photoId: string | undefined;
+    bots({
+      [VISUALISER]: async (session) => {
+        for (const message of session.messages) {
+          photoId = message.attachments?.[0]?.attachmentId ?? photoId;
+          if (message.content.includes("Boje: 017"))
+            await new Promise<void>((resolve) => held.push(resolve));
+          await session.tool(GenerateImage, {
+            photoId: photoId!,
+            tileId: arabesqueId,
+            colours: message.content.match(/^Boje: (.*)$/m)![1]!.split(", "),
+            finish: "sjaj",
+            samples: ["arabesque.jpg"],
+            prompt: "Tile the backsplash between the worktop and the wall cabinets.",
+          });
+        }
+      },
+    });
+    try {
+      await dispatch(Navigate, { location: { page: "order", tileId: arabesqueId } });
+      await section(/Pogledajte u svom prostoru/);
+      await page().getByRole("button", { name: "Generiraj sliku" }).click();
+      await page().getByRole("img", { name: "Vaš prostor s pločicama" }).waitFor();
+
+      await section(/Boje i završna obrada/);
+      await page().getByRole("button", { name: "Boja, boja 004" }).click();
+      await page().getByRole("button", { name: "Boja 017", exact: true }).click();
+      await section(/Pogledajte u svom prostoru/);
+      await page().getByRole("button", { name: "Generiraj sliku" }).click();
+      await expect.poll(() => held.length).toBe(1);
+
+      await page().reload();
+      await section(/Pogledajte u svom prostoru/);
+      const working = page()
+        .getByRole("status")
+        .getByText(/Obično traje do minute · \d+ s/);
+      await working.waitFor();
+      const [first, second] = Object.values((await pageState<State>()).visualisations);
+      expect(second).toMatchObject({ status: "pending", enquiryId: first!.enquiryId });
+      expect(await page().evaluate(() => document.cookie)).toContain(
+        `plocica_client=${first!.clientId}`,
+      );
+
+      held[0]!();
+      await page().getByRole("button", { name: "Vizualizacija 2" }).waitFor();
+      expect(await working.count()).toBe(0);
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();

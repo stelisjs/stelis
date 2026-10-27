@@ -19,6 +19,7 @@ import { chartColour } from "../domain/colourChart.ts";
 import { leastColours } from "../domain/estimate.ts";
 import { catalogue, type Catalogue } from "../projections/catalogue.ts";
 import { clients, type Clients } from "../projections/clients.ts";
+import { sales } from "../projections/sales.ts";
 import type { Contact } from "../events/schema.ts";
 
 function listedTile({ tiles }: Catalogue, tileId: string) {
@@ -86,18 +87,17 @@ export const submitEnquiry = defineHandler({
       throw new Error(`${tile.name}: najveći broj boja je ${tile.maxColours}.`);
     if (payload.mesh && tile.mesh !== "optional")
       throw new Error(`${tile.name} ne dolazi s mrežicom po izboru.`);
+    if ((await fold(sales)).enquiries[payload.enquiryId])
+      throw new Error("Taj je upit već poslan.");
     const { name: _name, email: _email, sample, ...enquiry } = payload;
     const customerId = await customerFor(await fold(clients), payload, emit);
-    const enquiryId = randomUUID();
     const at = new Date().toISOString();
-    await emit(
-      EnquiryReceived.create({ ...enquiry, enquiryId, customerId, tileId: tile.tileId, at }),
-    );
+    await emit(EnquiryReceived.create({ ...enquiry, customerId, tileId: tile.tileId, at }));
     if (sample)
       await emit(
         SampleRequested.create({ sampleId: randomUUID(), customerId, tileId: tile.tileId, at }),
       );
-    return { customerId, enquiryId };
+    return { customerId, enquiryId: payload.enquiryId };
   },
 });
 

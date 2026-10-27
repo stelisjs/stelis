@@ -16,6 +16,7 @@ import { Stage } from "./Stage.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { TilePreview } from "./TileDrawing.tsx";
 import { useVisualiser, visualiseLabel } from "./useVisualiser.ts";
+import { enquiryId } from "./visitor.ts";
 
 type Delivery = "courier" | "pickup";
 
@@ -190,7 +191,8 @@ function chosen(
 export function OrderPage({ tileId }: { tileId?: string }) {
   const tiles = useStore((state) => state.catalogue.tiles);
   const { Navigate, SendEnquiry } = useCommands();
-  const room = useVisualiser();
+  const [enquiry] = useState(enquiryId);
+  const room = useVisualiser(enquiry);
   const panel = useRef<HTMLFieldSetElement>(null);
   const [step, setStep] = useState<StepId | undefined>(tileId ? "colours" : "shape");
   const [seen, setSeen] = useState<ReadonlySet<StepId>>(new Set());
@@ -257,6 +259,7 @@ export function OrderPage({ tileId }: { tileId?: string }) {
           event.preventDefault();
           if (!tile || missing.length > 0) return;
           SendEnquiry({
+            enquiryId: enquiry,
             tileId: tile.tileId,
             name: name.trim(),
             email: email.value.trim(),
@@ -388,6 +391,7 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                           render={room.render}
                           renders={room.renders}
                           busy={room.busy}
+                          since={room.since}
                           swatches={swatches}
                           notice={room.notice}
                           action={visualiseLabel(tile)}

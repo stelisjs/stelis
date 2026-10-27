@@ -5,16 +5,14 @@ import { noCatalogue, reduceCatalogue, type Catalogue } from "../../projections/
 import { noClients, reduceClients, type Clients } from "../../projections/clients.ts";
 import { noProduction, reduceProduction, type Production } from "../../projections/production.ts";
 import { noSales, reduceSales, type Sales } from "../../projections/sales.ts";
-import { reduceRooms, RoomEvent, type Rooms } from "./room.ts";
+import {
+  noVisualisations,
+  reduceVisualisations,
+  type Visualisations,
+} from "../../projections/visualisations.ts";
 import { CommandFailed, ErrorDismissed, Navigated, type Location } from "./ui.ts";
 
-export const StoreEvent = eventUnion(
-  DomainEvent,
-  RoomEvent,
-  Navigated,
-  CommandFailed,
-  ErrorDismissed,
-);
+export const StoreEvent = eventUnion(DomainEvent, Navigated, CommandFailed, ErrorDismissed);
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export interface State {
@@ -22,7 +20,7 @@ export interface State {
   clients: Clients;
   sales: Sales;
   production: Production;
-  rooms: Rooms;
+  visualisations: Visualisations;
   location: Location;
   error?: string;
 }
@@ -32,7 +30,7 @@ export const initial: State = {
   clients: noClients,
   sales: noSales,
   production: noProduction,
-  rooms: {},
+  visualisations: noVisualisations,
   location: { page: "home" },
 };
 
@@ -44,13 +42,6 @@ export function reduce(state: State, event: StoreEvent): State {
       return { ...state, error: event.payload.reason };
     case "ErrorDismissed":
       return { ...state, error: undefined };
-    case "stelis.ChatMessageReceived":
-    case "stelis.ChatMessageSent":
-    case "stelis.ChatToolStarted":
-    case "stelis.RunStarted":
-    case "stelis.RunSucceeded":
-    case "stelis.RunFailed":
-      return { ...state, rooms: reduceRooms(state.rooms, event) };
     default:
       return {
         ...state,
@@ -58,6 +49,7 @@ export function reduce(state: State, event: StoreEvent): State {
         clients: reduceClients(state.clients, event),
         sales: reduceSales(state.sales, event),
         production: reduceProduction(state.production, event),
+        visualisations: reduceVisualisations(state.visualisations, event),
       };
   }
 }

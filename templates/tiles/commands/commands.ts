@@ -1,4 +1,4 @@
-import { command } from "stelisjs/events";
+import { attachmentSchema, command } from "stelisjs/events";
 import { z } from "zod";
 import {
   ColourCode,
@@ -79,6 +79,24 @@ export const RecordFiring = command(
   z.object({ batchId: Id, good: Count, rejected: Count }),
 );
 export const ShipOrder = command("ShipOrder", z.object({ orderId: Id }));
+
+export const RequestVisualisation = command(
+  "RequestVisualisation",
+  z.object({
+    enquiryId: Id,
+    clientId: Id,
+    chatId: Id,
+    tileId: Id,
+    colours: z.array(ColourCode).min(1).max(6),
+    finish: Finish,
+    layout: Text.optional(),
+    message: Text.describe("What the visualiser bot reads."),
+    photo: attachmentSchema
+      .optional()
+      .describe("A photo already uploaded; without one the bot takes the chat's last photo."),
+  }),
+  { result: z.object({ visualisationId: Id }) },
+);
 
 export const GenerateImage = command(
   "GenerateImage",

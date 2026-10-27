@@ -1,3 +1,4 @@
+import type { Attachment } from "stelisjs/events";
 import { VISUALISER } from "../../events/schema.ts";
 
 async function post<T>(url: string, body?: FormData | object): Promise<T> {
@@ -16,9 +17,12 @@ export async function openRoom(server: string): Promise<string> {
   return (await post<{ chatId: string }>(`${server}/api/bots/${VISUALISER}/chats`)).chatId;
 }
 
-export async function ask(server: string, chatId: string, content: string, photo?: File) {
+export async function upload(server: string, photo: File): Promise<Attachment> {
   const form = new FormData();
-  form.append("content", content);
-  if (photo) form.append("files", photo);
-  await post(`${server}/api/chats/${chatId}/messages`, photo ? form : { content });
+  form.append("files", photo);
+  const { attachments } = await post<{ attachments: Attachment[] }>(
+    `${server}/api/attachments`,
+    form,
+  );
+  return attachments[0]!;
 }

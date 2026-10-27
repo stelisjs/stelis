@@ -1,10 +1,12 @@
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { SendChatMessage } from "stelisjs/events";
-import { app, bots, dispatch, expectRejected } from "stelisjs/testing";
-import { GenerateImage } from "../commands/commands.ts";
-import { VISUALISATION_FAILED, VISUALISER } from "../events/schema.ts";
+import { randomUUID } from "node:crypto";
+import { ChatOpened, SendChatMessage, type Attachment } from "stelisjs/events";
+import { app, bots, dispatch, emit, expectRejected, state } from "stelisjs/testing";
+import { GenerateImage, RequestVisualisation } from "../commands/commands.ts";
+import { ASSISTANT, VISUALISATION_FAILED, VISUALISER } from "../events/schema.ts";
 import { samplePath } from "../handlers/visualiser.ts";
+import { ofEnquiry, visualisations } from "../projections/visualisations.ts";
 import { arabesqueId } from "../seedData.ts";
 import { initial, reduce, StoreEvent } from "../ui/showroom/state.ts";
 
@@ -27,21 +29,61 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const enquiryId = randomUUID();
+const clientId = randomUUID();
+
+async function openChat(bot = VISUALISER) {
+  const chatId = randomUUID();
+  await emit(ChatOpened, { chatId, bot });
+  return chatId;
+}
+
+const kitchen = async (mediaType = "image/jpeg") =>
+  (
+    await app().attachments.write([
+      {
+        filename: "kuhinja.jpg",
+        mediaType,
+        open: async () => Readable.from([Buffer.from("client kitchen")]),
+      },
+    ])
+  )[0]!;
+
+const asked = (chatId: string, message = "Boje: 004", photo?: Attachment) => ({
+  enquiryId,
+  clientId,
+  chatId,
+  tileId: arabesqueId,
+  colours: ["004", "017"],
+  finish: "sjaj" as const,
+  layout: "Ravno",
+  message,
+  photo,
+});
+
+const request = (chatId: string, message?: string, photo?: Attachment) =>
+  dispatch(RequestVisualisation, asked(chatId, message, photo)) as Promise<{
+    visualisationId: string;
+  }>;
+
 async function sendKitchen(content: string) {
-  const files = await app().attachments.write([
-    {
-      filename: "kuhinja.jpg",
-      mediaType: "image/jpeg",
-      open: async () => Readable.from([Buffer.from("client kitchen")]),
-    },
-  ]);
+  const photo = await kitchen();
   const { chatId } = (await dispatch(SendChatMessage, {
     bot: VISUALISER,
     content,
-    attachments: files,
+    attachments: [photo],
   })) as { chatId: string };
-  return { chatId, photoId: files[0]!.attachmentId };
+  return { chatId, photoId: photo.attachmentId };
 }
+
+async function visualiseKitchen(content: string) {
+  const chatId = await openChat();
+  const photo = await kitchen();
+  const { visualisationId } = await request(chatId, content, photo);
+  return { chatId, photoId: photo.attachmentId, visualisationId };
+}
+
+const visualisation = (visualisationId: string) => state(visualisations)[visualisationId];
 
 function showroom() {
   return app().log.reduce((folded, envelope) => {
@@ -67,7 +109,9 @@ describe("the visualiser", () => {
       },
     });
 
-    const { chatId } = await sendKitchen("Pločica: Arabesque\nBoje: 004, 017");
+    const { chatId, photoId, visualisationId } = await visualiseKitchen(
+      "Pločica: Arabesque\nBoje: 004, 017",
+    );
     await app().settled();
 
     const [url, init] = openrouter.mock.calls[0]!;
@@ -88,19 +132,19 @@ describe("the visualiser", () => {
     expect(samples).toHaveLength(2);
     expect(samples[0]).toMatch(/^data:image\/jpeg;base64,/);
 
-    const room = showroom().rooms[chatId]!;
-    expect(room.running).toEqual([]);
-    expect(
-      room.messages.map(({ from, text, files }) => ({ from, text, files: files.length })),
-    ).toEqual([
-      { from: "client", text: "Pločica: Arabesque\nBoje: 004, 017", files: 1 },
-      { from: "studio", text: "Arabesque, boje 004, 017", files: 1 },
-    ]);
-    const image = room.messages[1]!.files[0]!;
-    expect(image.mediaType).toBe("image/png");
-    expect(Buffer.from(await app().attachments.read(image.attachmentId)).toString()).toBe(
-      "rendered kitchen",
-    );
+    const [shown] = ofEnquiry(showroom().visualisations, enquiryId);
+    expect(shown).toMatchObject({
+      visualisationId,
+      clientId,
+      chatId,
+      tileId: arabesqueId,
+      colours: ["004", "017"],
+      layout: "Ravno",
+      status: "rendered",
+      photoId,
+    });
+    const { imageId } = shown as { imageId: string };
+    expect(Buffer.from(await app().attachments.read(imageId)).toString()).toBe("rendered kitchen");
   });
 
   test("tells the client it failed and keeps the image model's reason for the bot", async () => {
@@ -119,16 +163,15 @@ describe("the visualiser", () => {
         });
       },
     });
-    const { chatId } = await sendKitchen("Boje: 004");
+    const { visualisationId } = await visualiseKitchen("Boje: 004");
     await app().settled();
     expect(outcome).toMatchObject({
       status: "failed",
       reason: "Model za slike nije vratio sliku: quota exceeded",
     });
-    expect(showroom().rooms[chatId]!.messages.at(-1)).toMatchObject({
-      from: "studio",
-      text: VISUALISATION_FAILED,
-      files: [],
+    expect(visualisation(visualisationId)).toMatchObject({
+      status: "failed",
+      reason: VISUALISATION_FAILED,
     });
   });
 
@@ -146,11 +189,11 @@ describe("the visualiser", () => {
         });
       },
     });
-    const { chatId } = await sendKitchen("Boje: 999");
+    const { visualisationId } = await visualiseKitchen("Boje: 999");
     await app().settled();
-    expect(showroom().rooms[chatId]!.messages.at(-1)).toMatchObject({
-      from: "studio",
-      text: "Boje 999 nema na karti boja.",
+    expect(visualisation(visualisationId)).toMatchObject({
+      status: "failed",
+      reason: "Boje 999 nema na karti boja.",
     });
     expect(openrouter).not.toHaveBeenCalled();
   });
@@ -193,13 +236,13 @@ describe("the visualiser", () => {
         });
       },
     });
-    const { chatId } = await sendKitchen("Boje: 004");
+    const { visualisationId } = await visualiseKitchen("Boje: 004");
     await app().settled();
     expect(outcome).toMatchObject({
       status: "failed",
       reason: "oval.jpg nije uzorak pločice Arabesque.",
     });
-    expect(showroom().rooms[chatId]!.messages.at(-1)).toMatchObject({ text: VISUALISATION_FAILED });
+    expect(visualisation(visualisationId)).toMatchObject({ reason: VISUALISATION_FAILED });
     expect(openrouter).not.toHaveBeenCalled();
   });
 
@@ -230,22 +273,78 @@ describe("the visualiser", () => {
         await rendering;
       },
     });
-    const { chatId } = await sendKitchen("Boje: 004");
-    await vi.waitFor(() => expect(showroom().rooms[chatId]!.running).toEqual([]));
-    expect(showroom().rooms[chatId]).toMatchObject({ generating: true, failed: false });
+    const { visualisationId } = await visualiseKitchen("Boje: 004");
+    await vi.waitFor(() =>
+      expect(app().log.some((entry) => entry.type === "stelis.RunSucceeded")).toBe(true),
+    );
+    await app().settled();
+    expect(visualisation(visualisationId)).toMatchObject({ status: "pending" });
 
     finish();
     await app().settled();
-    const room = showroom().rooms[chatId]!;
-    expect(room).toMatchObject({ generating: false, failed: false });
-    expect(room.messages.at(-1)!.files).toHaveLength(1);
+    expect(visualisation(visualisationId)).toMatchObject({ status: "rendered" });
   });
 
   test("counts a session that ends without a picture as failed", async () => {
     bots({ [VISUALISER]: async () => {} });
-    const { chatId } = await sendKitchen("Boje: 004");
+    const { visualisationId } = await visualiseKitchen("Boje: 004");
     await app().settled();
-    expect(showroom().rooms[chatId]).toMatchObject({ running: [], failed: true });
+    expect(visualisation(visualisationId)).toMatchObject({
+      status: "failed",
+      reason: VISUALISATION_FAILED,
+    });
+  });
+
+  test("keeps the enquiry and the client on every visualisation and when it was asked for", async () => {
+    const chatId = await openChat();
+    const { visualisationId } = await request(chatId);
+    expect(visualisation(visualisationId)).toMatchObject({
+      enquiryId,
+      clientId,
+      chatId,
+      status: "pending",
+      requestedAt: expect.any(String),
+    });
+  });
+
+  test("takes one visualisation at a time in a chat", async () => {
+    const chatId = await openChat();
+    await request(chatId);
+    await expectRejected(RequestVisualisation, asked(chatId), "Prethodna slika još se izrađuje.");
+  });
+
+  test("takes visualisations only in a visualiser chat", async () => {
+    const chatId = await openChat(ASSISTANT);
+    await expectRejected(
+      RequestVisualisation,
+      asked(chatId),
+      "Taj razgovor nije s vizualizatorom.",
+    );
+  });
+
+  test("delivers the request and its photo to the visualiser in one step", async () => {
+    let delivered: unknown;
+    bots({ [VISUALISER]: async (session) => void (delivered = session.messages[0]) });
+    const { photoId } = await visualiseKitchen("Boje: 004");
+    await app().settled();
+    expect(delivered).toMatchObject({
+      content: "Boje: 004",
+      attachments: [{ attachmentId: photoId }],
+    });
+    const types = app().log.map(({ type }) => type);
+    expect(types.indexOf("VisualisationRequested")).toBeLessThan(
+      types.indexOf("stelis.ChatMessageReceived"),
+    );
+  });
+
+  test("refuses a file that is not a photo before asking for anything", async () => {
+    const chatId = await openChat();
+    await expectRejected(
+      RequestVisualisation,
+      asked(chatId, "Boje: 004", await kitchen("application/pdf")),
+      "Pošaljite fotografiju prostora, ne drugu datoteku.",
+    );
+    expect(state(visualisations)).toEqual({});
   });
 
   test("refuses outside a visualiser chat", async () => {

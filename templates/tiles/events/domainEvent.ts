@@ -24,6 +24,9 @@ import {
   TileListed,
   TileRetired,
   TileUpdated,
+  VisualisationFailed,
+  VisualisationRendered,
+  VisualisationRequested,
 } from "./events.ts";
 
 export const DomainEvent = eventUnion(
@@ -50,5 +53,8 @@ export const DomainEvent = eventUnion(
   BatchScheduled,
   BatchFired,
   OrderShipped,
+  VisualisationRequested,
+  VisualisationRendered,
+  VisualisationFailed,
 );
 export type DomainEvent = z.infer<typeof DomainEvent>;

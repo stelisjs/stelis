@@ -1,12 +1,31 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { defineHandler, type HandlerSpec } from "stelisjs";
-import { ChatMessageReceived, projection, SendBotReply, type Attachment } from "stelisjs/events";
-import { GenerateImage } from "../commands/commands.ts";
+import { defineHandler, type HandlerContext, type HandlerSpec } from "stelisjs";
+import {
+  BOT_SESSION_RUN_TYPE,
+  ChatMessageReceived,
+  ChatOpened,
+  ChatToolStarted,
+  projection,
+  RunFailed,
+  RunStarted,
+  RunSucceeded,
+  SendBotReply,
+  SendChatMessage,
+  type Attachment,
+} from "stelisjs/events";
+import { GenerateImage, RequestVisualisation } from "../commands/commands.ts";
 import { chartColour, type ChartColour } from "../domain/colourChart.ts";
+import {
+  VisualisationFailed,
+  VisualisationRendered,
+  VisualisationRequested,
+} from "../events/events.ts";
 import { catalogue } from "../projections/catalogue.ts";
-import { VISUALISATION_FAILED } from "../events/schema.ts";
+import { pendingIn, visualisations } from "../projections/visualisations.ts";
+import { VISUALISATION_FAILED, VISUALISER } from "../events/schema.ts";
 import { SAMPLES, type Sample } from "../samples.ts";
 
 const MODEL = "meta/muse-image";
@@ -24,6 +43,98 @@ const uploads = projection([ChatMessageReceived], {
     return files;
   },
 });
+
+const visualiserChats = projection([ChatOpened], {
+  initial: () => new Set<string>(),
+  reduce: (chats, event) => {
+    if (ChatOpened.is(event) && event.payload.bot === VISUALISER) chats.add(event.payload.chatId);
+    return chats;
+  },
+});
+
+interface Attempt {
+  runs: string[];
+  generating: boolean;
+}
+
+const attempts = projection(
+  [VisualisationRequested, VisualisationRendered, VisualisationFailed, RunStarted, ChatToolStarted],
+  {
+    initial: () => ({ chats: new Map<string, string>(), pending: new Map<string, Attempt>() }),
+    reduce: (state, event) => {
+      if (VisualisationRequested.is(event)) {
+        state.chats.set(event.payload.chatId, event.payload.visualisationId);
+        state.pending.set(event.payload.visualisationId, { runs: [], generating: false });
+      } else if (VisualisationRendered.is(event) || VisualisationFailed.is(event)) {
+        state.pending.delete(event.payload.visualisationId);
+      } else if (RunStarted.is(event) && event.payload.runType === BOT_SESSION_RUN_TYPE) {
+        const chatId = event.payload.input["chatId"];
+        const visualisationId = typeof chatId === "string" ? state.chats.get(chatId) : undefined;
+        state.pending.get(visualisationId ?? "")?.runs.push(event.payload.runId);
+      } else if (ChatToolStarted.is(event) && event.payload.tool === GenerateImage.name) {
+        const attempt = state.pending.get(state.chats.get(event.payload.chatId) ?? "");
+        if (attempt) attempt.generating = true;
+      }
+      return state;
+    },
+  },
+);
+
+const now = () => new Date().toISOString();
+
+interface Asked {
+  visualisationId: string;
+  enquiryId: string;
+  clientId: string;
+}
+
+const failed = ({ visualisationId, enquiryId, clientId }: Asked, reason: string) =>
+  VisualisationFailed.create({ visualisationId, enquiryId, clientId, reason, at: now() });
+
+export const requestVisualisation = defineHandler({
+  trigger: RequestVisualisation,
+  handler: async ({ payload }, { fold, emit, send }) => {
+    const { message, photo, ...asked } = payload;
+    if (!(await fold(visualiserChats)).has(asked.chatId))
+      throw new Error("Taj razgovor nije s vizualizatorom.");
+    if (pendingIn(await fold(visualisations), asked.chatId))
+      throw new Error("Prethodna slika još se izrađuje.");
+    const tile = (await fold(catalogue)).tiles[asked.tileId];
+    if (!tile || tile.retired) throw new Error("Te pločice nema u katalogu.");
+    if (photo && !photo.mediaType.startsWith("image/"))
+      throw new Error("Pošaljite fotografiju prostora, ne drugu datoteku.");
+    const visualisation = { visualisationId: randomUUID(), ...asked };
+    await emit(VisualisationRequested.create({ ...visualisation, at: now() }));
+    const delivered = await send(
+      SendChatMessage.create({
+        bot: VISUALISER,
+        chatId: asked.chatId,
+        content: message,
+        attachments: photo && [photo],
+      }),
+      { await: true },
+    );
+    if (delivered.status !== "done") {
+      await emit(failed(visualisation, VISUALISATION_FAILED));
+      throw new Error(delivered.reason ?? VISUALISATION_FAILED);
+    }
+    return { visualisationId: visualisation.visualisationId };
+  },
+});
+
+const sessionEnded = async (
+  { payload }: { payload: { runId: string } },
+  { fold, emit }: HandlerContext,
+) => {
+  const ended = [...(await fold(attempts)).pending].find(
+    ([, attempt]) => attempt.runs.includes(payload.runId) && !attempt.generating,
+  );
+  const visualisation = ended && (await fold(visualisations))[ended[0]];
+  if (visualisation) await emit(failed(visualisation, VISUALISATION_FAILED));
+};
+
+export const visualiserSucceeded = defineHandler({ trigger: RunSucceeded, handler: sessionEnded });
+export const visualiserFailed = defineHandler({ trigger: RunFailed, handler: sessionEnded });
 
 class Refusal extends Error {}
 
@@ -78,7 +189,7 @@ const shown = ({ glaze }: Sample, index: number) => `image ${index + 2} in ${gla
 
 const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   { payload, runId, correlationId: chatId },
-  { fold, attachments, log, send, signal },
+  { fold, attachments, log, send, emit, signal },
 ) => {
   const upload = (await fold(uploads)).get(`${chatId}/${payload.photoId}`);
   if (runId === undefined || !upload)
@@ -151,6 +262,20 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
     await attachments.remove([file!]);
     throw error;
   }
+  const visualisation = pendingIn(await fold(visualisations), chatId);
+  if (visualisation) {
+    const { visualisationId, enquiryId, clientId } = visualisation;
+    await emit(
+      VisualisationRendered.create({
+        visualisationId,
+        enquiryId,
+        clientId,
+        photoId: upload.attachmentId,
+        imageId: file!.attachmentId,
+        at: now(),
+      }),
+    );
+  }
   return { attachmentId: file!.attachmentId };
 };
 
@@ -161,12 +286,15 @@ export const generateImage = defineHandler({
       return await generate(command, context);
     } catch (error) {
       const { runId, correlationId: chatId } = command;
+      const reason = error instanceof Refusal ? error.message : VISUALISATION_FAILED;
+      const visualisation = pendingIn(await context.fold(visualisations), chatId);
+      if (visualisation) await context.emit(failed(visualisation, reason));
       if (runId !== undefined && !context.signal.aborted)
         await context.send(
           SendBotReply.create({
             chatId,
             runId,
-            content: error instanceof Refusal ? error.message : VISUALISATION_FAILED,
+            content: reason,
           }),
         );
       throw error;

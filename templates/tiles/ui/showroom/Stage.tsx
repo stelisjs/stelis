@@ -48,9 +48,8 @@ function FileInput({
   );
 }
 
-function Working({ swatches }: { swatches: string[] }) {
-  const [started] = useState(() => Date.now());
-  const [now, setNow] = useState(started);
+function Working({ swatches, since }: { swatches: string[]; since: number }) {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -71,7 +70,7 @@ function Working({ swatches }: { swatches: string[] }) {
           ))}
         </div>
         <strong>Slažemo pločice na vaš zid</strong>
-        <span>Obično traje do minute · {Math.floor((now - started) / 1000)} s</span>
+        <span>Obično traje do minute · {Math.max(0, Math.floor((now - since) / 1000))} s</span>
       </div>
     </div>
   );
@@ -82,26 +81,22 @@ function Compare({ render }: { render: Render }) {
   return (
     <div className="compare" style={{ "--split": `${split}%` } as CSSProperties}>
       <img src={render.after} alt="Vaš prostor s pločicama" />
-      {render.before && (
-        <>
-          <img className="before" src={render.before} alt="Vaš prostor prije" />
-          <span className="tag" aria-hidden>
-            Prije
-          </span>
-          <span className="tag after" aria-hidden>
-            Poslije
-          </span>
-          <span className="handle" aria-hidden />
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={split}
-            aria-label="Usporedba prije i poslije"
-            onChange={(event) => setSplit(Number(event.target.value))}
-          />
-        </>
-      )}
+      <img className="before" src={render.before} alt="Vaš prostor prije" />
+      <span className="tag" aria-hidden>
+        Prije
+      </span>
+      <span className="tag after" aria-hidden>
+        Poslije
+      </span>
+      <span className="handle" aria-hidden />
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={split}
+        aria-label="Usporedba prije i poslije"
+        onChange={(event) => setSplit(Number(event.target.value))}
+      />
     </div>
   );
 }
@@ -156,6 +151,7 @@ export function Stage({
   render,
   renders,
   busy,
+  since,
   swatches,
   notice,
   action,
@@ -169,6 +165,7 @@ export function Stage({
   render?: Render;
   renders: Render[];
   busy: boolean;
+  since?: number;
   swatches: string[];
   notice?: string;
   action: string;
@@ -193,7 +190,7 @@ export function Stage({
             onVisualise={onVisualise}
           />
         )}
-        {busy && <Working swatches={swatches} />}
+        {busy && since !== undefined && <Working swatches={swatches} since={since} />}
       </div>
       <p className="upload-row">
         {render && (

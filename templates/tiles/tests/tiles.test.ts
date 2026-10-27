@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import {
   dispatch,
@@ -50,6 +51,7 @@ describe("the showroom", () => {
 
     await dispatch(SubmitEnquiry, {
       ...anna,
+      enquiryId: randomUUID(),
       ...oneColour,
       tileId: ovalId,
       areaSqm: 2,
@@ -75,6 +77,7 @@ describe("the showroom", () => {
   test("asks for a sample along with the order and keeps the delivery address", async () => {
     const { customerId } = await dispatch(SubmitEnquiry, {
       ...anna,
+      enquiryId: randomUUID(),
       ...oneColour,
       tileId: ovalId,
       areaSqm: 3,
@@ -98,13 +101,26 @@ describe("the showroom", () => {
     });
     await expectRejected(
       SubmitEnquiry,
-      { ...anna, ...oneColour, tileId: arabesqueId, areaSqm: 1, message: "" },
+      {
+        ...anna,
+        ...oneColour,
+        enquiryId: randomUUID(),
+        tileId: arabesqueId,
+        areaSqm: 1,
+        message: "",
+      },
       "Te pločice nema u katalogu.",
     );
   });
 
   test("holds an enquiry to the tile's colour chart and combination", async () => {
-    const enquiry = { ...anna, tileId: fishScaleId, areaSqm: 1, message: "" };
+    const enquiry = {
+      ...anna,
+      enquiryId: randomUUID(),
+      tileId: fishScaleId,
+      areaSqm: 1,
+      message: "",
+    };
     await expectRejected(
       SubmitEnquiry,
       { ...enquiry, ...oneColour, colours: ["004", "029"] },
@@ -134,6 +150,16 @@ describe("the showroom", () => {
     });
     expectTypes(SubmitEnquiry, CustomerRegistered, EnquiryReceived);
   });
+
+  test("takes an enquiry once", async () => {
+    const enquiry = { ...anna, ...oneColour, enquiryId: randomUUID(), tileId: ovalId, areaSqm: 2 };
+    await dispatch(SubmitEnquiry, { ...enquiry, message: "" });
+    await expectRejected(
+      SubmitEnquiry,
+      { ...enquiry, message: "Još jednom" },
+      "Taj je upit već poslan.",
+    );
+  });
 });
 
 describe("the studio", () => {
@@ -147,6 +173,7 @@ describe("the studio", () => {
   async function placeOrder() {
     const { customerId, enquiryId } = await dispatch(SubmitEnquiry, {
       ...anna,
+      enquiryId: randomUUID(),
       tileId: arabesqueId,
       areaSqm: 2,
       colours: ["004"],

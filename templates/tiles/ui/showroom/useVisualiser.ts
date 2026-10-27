@@ -1,42 +1,47 @@
 import { useState } from "react";
 import { reason, useStelisClient } from "stelisjs/react";
-import { VISUALISATION_FAILED } from "../../events/schema.ts";
+import { RequestVisualisation } from "../../commands/commands.ts";
 import type { ListedTile } from "../../projections/catalogue.ts";
+import { ofEnquiry } from "../../projections/visualisations.ts";
 import { ACCEPTED, fileOf, samplePhoto, type Photo } from "./photo.ts";
-import { refusal, rendersOf, waiting, type Render } from "./renders.ts";
+import { rendersOf, type Render } from "./renders.ts";
 import { request, type Choice } from "./room.ts";
 import { useStore } from "./store.ts";
-import { ask, openRoom } from "./visualise.ts";
+import { openRoom, upload } from "./visualise.ts";
+import { clientId } from "./visitor.ts";
 
 export interface Visualiser {
   photo: Photo;
   render?: Render;
   renders: Render[];
   busy: boolean;
+  since?: number;
   notice?: string;
   choosePhoto: (file: File) => void;
   select: (renderId: string) => void;
   visualise: (choice: Choice) => Promise<void>;
 }
 
-export function useVisualiser(): Visualiser {
+export function useVisualiser(enquiryId: string): Visualiser {
   const client = useStelisClient();
+  const all = useStore((state) => state.visualisations);
   const [photo, setPhoto] = useState<Photo>(samplePhoto);
-  const [chatId, setChatId] = useState<string>();
-  const room = useStore((state) => (chatId ? state.rooms[chatId] : undefined));
   const [selected, setSelected] = useState<string>();
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<number>();
   const [error, setError] = useState<string>();
 
-  const url = (attachmentId: string) =>
+  const asked = ofEnquiry(all, enquiryId);
+  const latest = asked.at(-1);
+  const pending = latest?.status === "pending" ? latest : undefined;
+  const url = (chatId: string, attachmentId: string) =>
     `${client.url}/api/chats/${chatId}/attachments/${attachmentId}`;
-  const renders = rendersOf(room, url);
+  const renders = rendersOf(asked, url);
+  const fresh = !!photo.file && !photo.sent;
   const render =
-    renders.find((option) => option.id === selected) ?? (photo.sent ? renders.at(-1) : undefined);
-  const busy = sending || waiting(room);
-  const notice =
-    error ??
-    (busy ? undefined : (refusal(room) ?? (room?.failed ? VISUALISATION_FAILED : undefined)));
+    renders.find((option) => option.id === selected) ?? (fresh ? undefined : renders.at(-1));
+  const busy = sending !== undefined || !!pending;
+  const since = pending ? Date.parse(pending.requestedAt) : sending;
+  const notice = error ?? (busy || latest?.status !== "failed" ? undefined : latest.reason);
 
   const choosePhoto = (file: File) => {
     if (!ACCEPTED.includes(file.type)) {
@@ -50,22 +55,46 @@ export function useVisualiser(): Visualiser {
   };
 
   const visualise = async (choice: Choice) => {
-    setSending(true);
+    setSending(Date.now());
     setError(undefined);
     setSelected(undefined);
     try {
-      const id = chatId ?? (await openRoom(client.url));
-      setChatId(id);
-      await ask(client.url, id, request(choice), photo.sent ? undefined : await fileOf(photo));
+      const chatId = latest?.chatId ?? (await openRoom(client.url));
+      const uploading = fresh || renders.length === 0;
+      const { status, reason: why } = await client.send(
+        RequestVisualisation.create({
+          enquiryId,
+          clientId: clientId(),
+          chatId,
+          tileId: choice.tile.tileId,
+          colours: choice.colours,
+          finish: choice.finish,
+          layout: choice.shape && choice.shape.layouts.length > 1 ? choice.layout?.name : undefined,
+          message: request(choice),
+          photo: uploading ? await upload(client.url, await fileOf(photo)) : undefined,
+        }),
+        { await: true },
+      );
+      if (status !== "done") throw new Error(why ?? status);
       setPhoto({ ...photo, sent: true });
     } catch (err) {
       setError(reason(err));
     } finally {
-      setSending(false);
+      setSending(undefined);
     }
   };
 
-  return { photo, render, renders, busy, notice, choosePhoto, select: setSelected, visualise };
+  return {
+    photo,
+    render,
+    renders,
+    busy,
+    since,
+    notice,
+    choosePhoto,
+    select: setSelected,
+    visualise,
+  };
 }
 
 export const visualiseLabel = (tile: ListedTile | undefined) =>

@@ -26,7 +26,12 @@ import {
 } from "./handlers/quotes.ts";
 import { recordFiring, scheduleBatch, shipOrder } from "./handlers/production.ts";
 import { readStudio } from "./handlers/studio.ts";
-import { generateImage } from "./handlers/visualiser.ts";
+import {
+  generateImage,
+  requestVisualisation,
+  visualiserFailed,
+  visualiserSucceeded,
+} from "./handlers/visualiser.ts";
 import { seedData } from "./seedData.ts";
 import { assistant, TOOLS } from "./bots/assistant.ts";
 import { visualiser, TOOLS as VISUALISER_TOOLS } from "./bots/visualiser.ts";
@@ -59,7 +64,10 @@ export default {
     scheduleBatch,
     recordFiring,
     shipOrder,
+    requestVisualisation,
     generateImage,
+    visualiserSucceeded,
+    visualiserFailed,
   ],
   bots: [assistant, visualiser],
   mcp: { tools: [...TOOLS, ...VISUALISER_TOOLS] },

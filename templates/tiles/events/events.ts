@@ -98,3 +98,33 @@ export const BatchFired = event(
   z.object({ batchId: Id, good: Count, rejected: Count, at: Timestamp }),
 );
 export const OrderShipped = event("OrderShipped", z.object({ orderId: Id, at: Timestamp }));
+
+export const VisualisationRequested = event(
+  "VisualisationRequested",
+  z.object({
+    visualisationId: Id,
+    enquiryId: Id,
+    clientId: Id,
+    chatId: Id,
+    tileId: Id,
+    colours: z.array(ColourCode).min(1),
+    finish: Finish,
+    layout: Text.optional(),
+    at: Timestamp,
+  }),
+);
+export const VisualisationRendered = event(
+  "VisualisationRendered",
+  z.object({
+    visualisationId: Id,
+    enquiryId: Id,
+    clientId: Id,
+    photoId: Id,
+    imageId: Id,
+    at: Timestamp,
+  }),
+);
+export const VisualisationFailed = event(
+  "VisualisationFailed",
+  z.object({ visualisationId: Id, enquiryId: Id, clientId: Id, reason: Text, at: Timestamp }),
+);

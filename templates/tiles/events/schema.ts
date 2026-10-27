@@ -69,6 +69,7 @@ export type Choice = z.infer<typeof Choice>;
 
 export const EnquiryForm = z.object({
   ...Contact.shape,
+  enquiryId: Id,
   tileId: Id,
   areaSqm: Quantity,
   ...Choice.shape,

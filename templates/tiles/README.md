@@ -17,27 +17,28 @@ The log starts with the workshop's 2026 catalogue from `seedData.ts`: seven shap
 
 ## Where things live
 
-| Piece                        | File                        |
-| ---------------------------- | --------------------------- |
-| Events                       | `events/events.ts`          |
-| Commands                     | `commands/commands.ts`      |
-| Tiles and stock              | `projections/catalogue.ts`  |
-| Clients, notes and samples   | `projections/clients.ts`    |
-| Enquiries and quotes         | `projections/sales.ts`      |
-| Orders and kiln batches      | `projections/production.ts` |
-| Enquiry stages               | `domain/stage.ts`           |
-| Prices, yield and lead times | `domain/estimate.ts`        |
-| The colour chart             | `domain/colourChart.ts`     |
-| Croatian names for statuses  | `domain/labels.ts`          |
-| Money and date formatting    | `utils/format.ts`           |
-| Server handlers              | `handlers/`                 |
-| Studio assistant             | `bots/assistant.ts`         |
-| Room visualiser              | `bots/visualiser.ts`        |
-| Image generation             | `handlers/visualiser.ts`    |
-| Studio page                  | `ui/studio/`                |
-| Showroom page                | `ui/showroom/`              |
+| Piece                        | File                            |
+| ---------------------------- | ------------------------------- |
+| Events                       | `events/events.ts`              |
+| Commands                     | `commands/commands.ts`          |
+| Tiles and stock              | `projections/catalogue.ts`      |
+| Clients, notes and samples   | `projections/clients.ts`        |
+| Enquiries and quotes         | `projections/sales.ts`          |
+| Orders and kiln batches      | `projections/production.ts`     |
+| Room visualisations          | `projections/visualisations.ts` |
+| Enquiry stages               | `domain/stage.ts`               |
+| Prices, yield and lead times | `domain/estimate.ts`            |
+| The colour chart             | `domain/colourChart.ts`         |
+| Croatian names for statuses  | `domain/labels.ts`              |
+| Money and date formatting    | `utils/format.ts`               |
+| Server handlers              | `handlers/`                     |
+| Studio assistant             | `bots/assistant.ts`             |
+| Room visualiser              | `bots/visualiser.ts`            |
+| Image generation             | `handlers/visualiser.ts`        |
+| Studio page                  | `ui/studio/`                    |
+| Showroom page                | `ui/showroom/`                  |
 
-Each page keeps its own UI commands and events in its `ui.ts`: navigation, errors and, in the showroom, the order submission that moves the client to their page afterwards. The order form's room visualising, the photo, the chat with the bot and the pictures that come back, lives in `ui/showroom/useVisualiser.ts`. Its store in `store.ts` merges them with the server commands, and its reducer in `state.ts` hands every server event to the four projection reducers. Navigation follows the address bar, so a client can bookmark their page or a quote and the owner can link straight to an enquiry or client.
+Each page keeps its own UI commands and events in its `ui.ts`: navigation, errors and, in the showroom, the order submission that moves the client to their page afterwards. The order form's room visualising, the photo, the chat with the bot and the pictures that come back, lives in `ui/showroom/useVisualiser.ts`. The enquiry's id is made in the browser when the client opens the order form and kept in local storage until they send it, so the pictures they ask for before sending already belong to it. The browser uploads the photo first, then sends one `RequestVisualisation`, whose handler records a `VisualisationRequested` event, carrying that id and the client's id, kept in the `plocica_client` cookie, and only then hands the message and photo to the bot; `VisualisationRendered` or `VisualisationFailed` closes it. The order form shows every picture of its enquiry from those events, and the time a pending one has taken since it was asked for, so both survive a reload. Its store in `store.ts` merges them with the server commands, and its reducer in `state.ts` hands every server event to the five projection reducers. Navigation follows the address bar, so a client can bookmark their page or a quote and the owner can link straight to an enquiry or client.
 
 ```sh
 pnpm test

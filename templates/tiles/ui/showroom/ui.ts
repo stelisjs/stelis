@@ -2,6 +2,7 @@ import { defineUiHandler, uiCommand, uiEvent, type UiHandlerContext } from "stel
 import { z } from "zod";
 import { SubmitEnquiry } from "../../commands/commands.ts";
 import { EnquiryForm, Id } from "../../events/schema.ts";
+import { closeEnquiry } from "./visitor.ts";
 
 export const Location = z.discriminatedUnion("page", [
   z.object({ page: z.literal("home") }),
@@ -75,6 +76,7 @@ export const sendEnquiry = defineUiHandler({
       send,
       SubmitEnquiry.create(payload),
     );
+    closeEnquiry();
     await emit(Navigated.create({ location: { page: "customer", customerId } }));
   },
 });
