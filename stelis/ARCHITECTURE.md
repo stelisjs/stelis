@@ -141,7 +141,7 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `bot-avatars.ts`          | Avatar ids                                                                                                                                    |
 | `ports.ts`                | **`AttachmentStore`** port, and the `AttachmentSource` it reads from                                                                          |
 
-An upload reaches the store as an async iterable of sources, each of which opens as an async iterable of bytes. The store writes one file at a time and never needs the whole upload in memory.
+An upload reaches the store as an async iterable of sources, each of which opens as an async iterable of bytes. The store writes one file at a time and never needs the whole upload in memory. An upload either arrives with a chat message (`POST /api/chats/:id/messages`) or on its own (`POST /api/attachments`), for a command to carry to a bot later through `SendChatMessage`; a file no chat message ever carried is swept when the server starts.
 
 ### `core/triggers/`
 

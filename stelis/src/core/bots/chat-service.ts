@@ -286,6 +286,13 @@ export class ChatService {
     return readChatHistory(this.#chat(chatId).messages, options);
   }
 
+  /** Stores files a later message or command can carry, without a message of their own. */
+  async upload(files: AsyncIterable<AttachmentSource>): Promise<Attachment[]> {
+    const attachments = await this.#attachments.write(files);
+    if (attachments.length === 0) throw new UploadRefused("Attach at least one file.");
+    return attachments;
+  }
+
   async receiveUpload(chatId: string, upload: ChatUpload): Promise<{ messageId: string }> {
     this.get(chatId);
     const attachments = await this.#attachments.write(upload.files);

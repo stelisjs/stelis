@@ -86,6 +86,13 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
     res.status(202).json(await service.receiveUpload(req.params.id, readMultipart(req, uploads)));
   });
 
+  router.post("/api/attachments", async (req, res) => {
+    if (!req.is("multipart/form-data"))
+      throw new HttpError(400, "invalid_body", "Expected a multipart/form-data body of files.");
+    const attachments = await chatService().upload(readMultipart(req, uploads).files);
+    res.status(201).json({ attachments });
+  });
+
   router.get("/api/chats/:id/attachments/:attachmentId", (req, res, next) => {
     const attachment = chatService().attachment(req.params.id, req.params.attachmentId);
     res.setHeader("X-Content-Type-Options", "nosniff");

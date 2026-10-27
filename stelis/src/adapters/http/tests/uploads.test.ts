@@ -8,6 +8,7 @@ import { FileAttachmentStore } from "../../fs/attachment-store.js";
 import { AttachmentUrls } from "../../../core/bots/attachment-urls.js";
 import { ChatBoard } from "../../../core/bots/chat-board.js";
 import { ChatService, type ChatSessions } from "../../../core/bots/chat-service.js";
+import type { Attachment } from "../../../core/bots/attachment.js";
 import { defineBot } from "../../../core/bots/bot.js";
 import { EventLog } from "../../../core/events/event-log.js";
 import { buildEventRegistry } from "../../../core/events/event.js";
@@ -300,4 +301,33 @@ test("HTTP waits add paths and URLs only for bot sessions", async () => {
   expect(await readFile(localPath, "utf8")).toBe("hello");
   expect(await (await fetch(session.message.attachments[0].url)).text()).toBe("hello");
   expect(chats.messages(chatId)[0]).toEqual(ordinary.message);
+});
+
+const uploadAlone = (body: BodyInit) => fetch(`${base}/api/attachments`, { method: "POST", body });
+
+test("stores files for a later message without a message of their own", async () => {
+  const response = await uploadAlone(form());
+  expect(response.status).toBe(201);
+  const {
+    attachments: [file],
+  } = (await response.json()) as { attachments: Attachment[] };
+  expect(file).toMatchObject({ filename: "note.txt", size: 5, mediaType: "text/plain" });
+  expect(chats.messages(chatId)).toEqual([]);
+  expect(received).not.toHaveBeenCalled();
+
+  await chats.receive(chatId, "here it is", undefined, [file!]);
+  expect(await (await download(file!.attachmentId)).text()).toBe("hello");
+});
+
+test("refuses an upload without files", async () => {
+  expect((await uploadAlone(form([]))).status).toBe(400);
+});
+
+test("sweeps a stored file no message carried when the server restarts", async () => {
+  await uploadAlone(form());
+  await server.close();
+  chats.stop();
+  board.stop();
+  await boot();
+  expect(await readdir(attachments.dir)).toEqual([]);
 });
