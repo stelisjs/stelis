@@ -86,18 +86,17 @@ export const submitEnquiry = defineHandler({
       throw new Error(`${tile.name}: najveći broj boja je ${tile.maxColours}.`);
     if (payload.mesh && tile.mesh !== "optional")
       throw new Error(`${tile.name} ne dolazi s mrežicom po izboru.`);
-    const { name: _name, email: _email, ...enquiry } = payload;
+    const { name: _name, email: _email, sample, ...enquiry } = payload;
     const customerId = await customerFor(await fold(clients), payload, emit);
     const enquiryId = randomUUID();
+    const at = new Date().toISOString();
     await emit(
-      EnquiryReceived.create({
-        ...enquiry,
-        enquiryId,
-        customerId,
-        tileId: tile.tileId,
-        at: new Date().toISOString(),
-      }),
+      EnquiryReceived.create({ ...enquiry, enquiryId, customerId, tileId: tile.tileId, at }),
     );
+    if (sample)
+      await emit(
+        SampleRequested.create({ sampleId: randomUUID(), customerId, tileId: tile.tileId, at }),
+      );
     return { customerId, enquiryId };
   },
 });

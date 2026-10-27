@@ -63,6 +63,7 @@ export const Choice = z.object({
   finish: Finish,
   mesh: z.boolean(),
   customColour: Text.optional(),
+  layout: Text.optional(),
 });
 export type Choice = z.infer<typeof Choice>;
 
@@ -71,6 +72,8 @@ export const EnquiryForm = z.object({
   tileId: Id,
   areaSqm: Quantity,
   ...Choice.shape,
+  address: Text.optional(),
+  sample: z.boolean().optional(),
   message: z.string().trim(),
 });
 export type EnquiryForm = z.infer<typeof EnquiryForm>;

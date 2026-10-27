@@ -27,6 +27,7 @@ export interface Enquiry extends Choice {
   customerId: string;
   tileId: string;
   areaSqm: number;
+  address?: string;
   message: string;
   receivedAt: string;
   quoteId?: string;

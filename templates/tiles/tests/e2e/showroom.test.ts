@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { bots, dispatch, page, pageState } from "stelisjs/testing";
 import { GenerateImage } from "../../commands/commands.ts";
 import { VISUALISER } from "../../events/schema.ts";
-import { arabesqueId, fishScaleId, moduleId } from "../../seedData.ts";
+import { arabesqueId, fishScaleId, moduleId, ovalId } from "../../seedData.ts";
 import type { State } from "../../ui/showroom/state.ts";
 import { Navigate } from "../../ui/showroom/ui.ts";
 
@@ -11,7 +11,8 @@ const kitchen = await readFile(
   new URL("../../ui/showroom/images/arabesque-kuhinja.jpg", import.meta.url),
 );
 
-const panel = () => page().getByRole("complementary", { name: "Vaš odabir" });
+const section = (title: RegExp) => page().getByRole("button", { name: title }).click();
+const summary = () => page().getByRole("complementary", { name: "Sažetak narudžbe" });
 
 async function upload() {
   await page()
@@ -20,7 +21,9 @@ async function upload() {
 }
 
 describe("the showroom", () => {
-  test("shows the visualiser on a sample kitchen until the client uploads a photo", async () => {
+  test("shows a sample kitchen in the order form until the client uploads a photo", async () => {
+    await dispatch(Navigate, { location: { page: "order" } });
+    await section(/Pogledajte u svom prostoru/);
     expect(
       await page().getByRole("img", { name: "Vaš prostor prije" }).getAttribute("src"),
     ).toMatch(/primjer-prije/);
@@ -28,9 +31,6 @@ describe("the showroom", () => {
       await page().getByRole("img", { name: "Vaš prostor s pločicama" }).getAttribute("src"),
     ).toMatch(/primjer-poslije/);
     await page().getByText("izrađen pomoću umjetne inteligencije").waitFor();
-    await panel()
-      .getByRole("button", { name: /^Module/ })
-      .waitFor();
 
     await upload();
     await page().getByRole("img", { name: "Vaša fotografija" }).waitFor();
@@ -38,42 +38,42 @@ describe("the showroom", () => {
     expect(await page().getByText("izrađen pomoću umjetne inteligencije").count()).toBe(0);
   });
 
-  test("shows a shape's details from the catalogue and tries it on", async () => {
+  test("orders a shape online from its details in the catalogue", async () => {
     await page()
       .locator("#kolekcije")
       .getByRole("button", { name: /^Module/ })
       .click();
     const sheet = page().getByRole("dialog", { name: "Module" });
     await sheet.getByText("Shema slaganja").waitFor();
-    await sheet.getByRole("button", { name: "Isprobajte u svom prostoru" }).click();
+    await sheet.getByRole("button", { name: "Naruči online" }).click();
 
     await expect
       .poll(async () => (await pageState<State>()).location)
-      .toEqual({ page: "tile", tileId: moduleId });
+      .toEqual({ page: "order", tileId: moduleId });
     expect(await sheet.count()).toBe(0);
-    await panel().getByText("Module", { exact: true }).waitFor();
+    await summary().getByText("Module", { exact: true }).waitFor();
   });
 
   test("picks a shape with its default colours already chosen", async () => {
-    await page().getByRole("button", { name: "Isprobajte u svom prostoru" }).first().click();
-    await upload();
-    await panel()
+    await page().getByRole("button", { name: "Naruči online" }).click();
+    await expect.poll(async () => (await pageState<State>()).location).toEqual({ page: "order" });
+    await page()
       .getByRole("button", { name: /^Module/ })
       .click();
     await expect
       .poll(async () => (await pageState<State>()).location)
-      .toEqual({ page: "tile", tileId: moduleId });
+      .toEqual({ page: "order", tileId: moduleId });
 
     await page().getByRole("button", { name: "Podloga, boja 026" }).waitFor();
     await page().getByRole("button", { name: "Motiv, boja 001" }).waitFor();
+    await section(/Pogledajte u svom prostoru/);
     expect(await page().getByRole("button", { name: "Prikaži u mom prostoru" }).isEnabled()).toBe(
       true,
     );
   });
 
   test("swaps a colour from the chart", async () => {
-    await dispatch(Navigate, { location: { page: "tile", tileId: moduleId } });
-    await upload();
+    await dispatch(Navigate, { location: { page: "order", tileId: moduleId } });
     await page().getByRole("button", { name: "Podloga, boja 026" }).click();
     await page().getByRole("button", { name: "Boja 012", exact: true }).click();
     await page().getByRole("button", { name: "Podloga, boja 012" }).waitFor();
@@ -115,7 +115,8 @@ describe("the showroom", () => {
       },
     });
     try {
-      await dispatch(Navigate, { location: { page: "tile", tileId: arabesqueId } });
+      await dispatch(Navigate, { location: { page: "order", tileId: arabesqueId } });
+      await section(/Pogledajte u svom prostoru/);
       await upload();
       await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
 
@@ -129,10 +130,6 @@ describe("the showroom", () => {
       expect(
         await page().getByRole("img", { name: "Vaš prostor s pločicama" }).getAttribute("src"),
       ).toMatch(new RegExp(`/api/chats/${chatId}/attachments/${image.attachmentId}$`));
-      await page().getByRole("button", { name: "Zatražite ponudu" }).click();
-      await expect
-        .poll(async () => (await pageState<State>()).location)
-        .toEqual({ page: "enquiry", tileId: arabesqueId });
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();
@@ -168,7 +165,8 @@ describe("the showroom", () => {
       },
     });
     try {
-      await dispatch(Navigate, { location: { page: "tile", tileId: arabesqueId } });
+      await dispatch(Navigate, { location: { page: "order", tileId: arabesqueId } });
+      await section(/Pogledajte u svom prostoru/);
       await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
 
       await expect
@@ -214,13 +212,16 @@ describe("the showroom", () => {
       },
     });
     try {
-      await dispatch(Navigate, { location: { page: "tile", tileId: arabesqueId } });
+      await dispatch(Navigate, { location: { page: "order", tileId: arabesqueId } });
+      await section(/Pogledajte u svom prostoru/);
       await upload();
       await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
       await page().getByRole("img", { name: "Vaš prostor s pločicama" }).waitFor();
 
+      await section(/Boje i završna obrada/);
       await page().getByRole("button", { name: "Boja, boja 004" }).click();
       await page().getByRole("button", { name: "Boja 017", exact: true }).click();
+      await section(/Pogledajte u svom prostoru/);
       await page().getByRole("button", { name: "Prikaži s ovim odabirom" }).click();
 
       await page().getByRole("button", { name: "Vizualizacija 2" }).waitFor();
@@ -234,19 +235,107 @@ describe("the showroom", () => {
     }
   });
 
-  test("sends an enquiry with the colours on screen, white included", async () => {
-    await dispatch(Navigate, { location: { page: "tile", tileId: fishScaleId } });
-    await upload();
+  test("sends an order with the colours on screen, white included", async () => {
+    await dispatch(Navigate, { location: { page: "order", tileId: fishScaleId } });
     await page().getByRole("button", { name: "Boja, boja 012" }).click();
     await page().getByRole("button", { name: "Boja 000", exact: true }).click();
-    await dispatch(Navigate, { location: { page: "enquiry", tileId: fishScaleId } });
+    await section(/Isporuka i kontakt/);
+    await page().getByLabel("Adresa dostave").fill("Ilica 1, 10000 Zagreb");
     await page().getByLabel("Ime i prezime").fill("Anna Keller");
     await page().getByLabel("E-mail").fill("anna@example.com");
-    await page().getByRole("button", { name: "Zatraži ponudu" }).click();
+    await page().getByRole("button", { name: "Pošalji narudžbu" }).click();
 
     await expect.poll(async () => (await pageState<State>()).location.page).toBe("customer");
     await expect
       .poll(async () => Object.values((await pageState<State>()).sales.enquiries))
       .toMatchObject([{ tileId: fishScaleId, colours: ["000"], finish: "sjaj", areaSqm: 2 }]);
+  });
+
+  test("takes an order from the form, with a sample first", async () => {
+    await dispatch(Navigate, { location: { page: "order" } });
+    await page().getByRole("button", { name: /^Oval/ }).click();
+    await expect
+      .poll(async () => (await pageState<State>()).location)
+      .toEqual({ page: "order", tileId: ovalId });
+    const next = () => page().getByRole("button", { name: "Sljedeći korak" }).click();
+    await summary().getByText("Oval", { exact: true }).waitFor();
+
+    await page().getByRole("radio", { name: "Ravno" }).check();
+    await page().getByRole("radio", { name: "mat" }).check();
+    await next();
+    await page().getByLabel("Površina u m²").fill("3");
+    await page().getByLabel("Zalijepljeno na mrežice", { exact: false }).check();
+    await next();
+    await next();
+    await page().getByLabel("Adresa dostave").fill("Ilica 1, 10000 Zagreb");
+    await page().getByLabel("Pošaljite mi prvo uzorak poštom").check();
+    await page().getByLabel("Ime i prezime").fill("Anna Keller");
+    await page().getByLabel("E-mail").fill("anna@example.com");
+    await summary().getByText("Ravno").waitFor();
+    await page().getByRole("button", { name: "Pošalji narudžbu" }).click();
+
+    await expect.poll(async () => (await pageState<State>()).location.page).toBe("customer");
+    const state = await pageState<State>();
+    expect(Object.values(state.sales.enquiries)).toMatchObject([
+      {
+        tileId: ovalId,
+        colours: ["023"],
+        finish: "mat",
+        layout: "Ravno",
+        mesh: true,
+        areaSqm: 3,
+        address: "Ilica 1, 10000 Zagreb",
+      },
+    ]);
+    expect(Object.values(state.clients.samples)).toMatchObject([{ tileId: ovalId }]);
+    await page().getByText("Pakiramo").waitFor();
+  });
+
+  test("shows the order form's choices in the client's room", async () => {
+    const passThrough = globalThis.fetch;
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    vi.stubGlobal("fetch", (url: string | URL, init?: RequestInit) =>
+      String(url).startsWith("https://openrouter.ai/")
+        ? Promise.resolve(
+            Response.json({
+              data: [{ b64_json: kitchen.toString("base64"), media_type: "image/jpeg" }],
+            }),
+          )
+        : passThrough(url, init),
+    );
+    const asked: string[] = [];
+    bots({
+      [VISUALISER]: async (session) => {
+        const [message] = session.messages;
+        asked.push(message!.content);
+        await session.tool(GenerateImage, {
+          photoId: message!.attachments![0]!.attachmentId,
+          tileId: ovalId,
+          colours: ["023"],
+          finish: "mat",
+          samples: ["oval.jpg"],
+          prompt: "Tile the backsplash between the worktop and the wall cabinets.",
+        });
+      },
+    });
+    try {
+      await dispatch(Navigate, { location: { page: "order", tileId: ovalId } });
+      await page().getByRole("radio", { name: "Ravno" }).check();
+      await page().getByRole("radio", { name: "mat" }).check();
+      await page()
+        .getByRole("button", { name: /Pogledajte u svom prostoru/ })
+        .click();
+      await upload();
+      await page().getByRole("button", { name: "Prikaži u mom prostoru" }).click();
+
+      await page().getByRole("img", { name: "Vaš prostor s pločicama" }).waitFor();
+      expect(asked).toEqual([expect.stringContaining("Oval")]);
+      expect(asked[0]).toMatch(/^Boje: 023$/m);
+      expect(asked[0]).toMatch(/obrada: mat$/m);
+      expect(asked[0]).toMatch(/^Slaganje: Ravno$/m);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 });

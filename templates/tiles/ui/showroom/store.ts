@@ -9,19 +9,16 @@ import {
   Navigate,
   sendEnquiry,
   SendEnquiry,
-  sendSampleRequest,
-  SendSampleRequest,
 } from "./ui.ts";
 
 export const { StoreProvider, useStore, useCommands } = createStore({
   commands: {
     ...commands,
     Navigate,
-    SendSampleRequest,
     SendEnquiry,
     DismissError,
   },
-  handlers: [navigate, sendSampleRequest, sendEnquiry, dismissError],
+  handlers: [navigate, sendEnquiry, dismissError],
   events: StoreEvent,
   initial,
   reduce,

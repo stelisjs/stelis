@@ -1,19 +1,17 @@
 import { defineUiHandler, uiCommand, uiEvent, type UiHandlerContext } from "stelisjs/events";
 import { z } from "zod";
-import { RequestSample, SubmitEnquiry } from "../../commands/commands.ts";
-import { EnquiryForm, Id, SampleForm } from "../../events/schema.ts";
+import { SubmitEnquiry } from "../../commands/commands.ts";
+import { EnquiryForm, Id } from "../../events/schema.ts";
 
 export const Location = z.discriminatedUnion("page", [
   z.object({ page: z.literal("home") }),
-  z.object({ page: z.literal("tile"), tileId: Id }),
-  z.object({ page: z.literal("enquiry"), tileId: Id }),
+  z.object({ page: z.literal("order"), tileId: Id.optional() }),
   z.object({ page: z.literal("customer"), customerId: Id }),
   z.object({ page: z.literal("quote"), quoteId: Id }),
 ]);
 export type Location = z.infer<typeof Location>;
 
 export const Navigate = uiCommand("Navigate", z.object({ location: Location }));
-export const SendSampleRequest = uiCommand("SendSampleRequest", SampleForm);
 export const SendEnquiry = uiCommand("SendEnquiry", EnquiryForm);
 export const DismissError = uiCommand("DismissError", z.object({}));
 
@@ -22,10 +20,10 @@ export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.strin
 export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));
 
 function route(hash: string) {
-  const [page, id, step] = hash.replace(/^#\/?/, "").split("/");
+  const [page, id] = hash.replace(/^#\/?/, "").split("/");
   switch (page) {
-    case "plocice":
-      return { page: step === "upit" ? "enquiry" : "tile", tileId: id };
+    case "narudzba":
+      return { page: "order", tileId: id };
     case "klijenti":
       return { page: "customer", customerId: id };
     case "ponude":
@@ -44,10 +42,8 @@ export function hashOf(location: Location): string {
   switch (location.page) {
     case "home":
       return "#/";
-    case "tile":
-      return `#/plocice/${location.tileId}`;
-    case "enquiry":
-      return `#/plocice/${location.tileId}/upit`;
+    case "order":
+      return location.tileId ? `#/narudzba/${location.tileId}` : "#/narudzba";
     case "customer":
       return `#/klijenti/${location.customerId}`;
     case "quote":
@@ -69,17 +65,6 @@ export const navigate = defineUiHandler({
   trigger: Navigate,
   handler: async ({ payload }, { emit }) => {
     await emit(Navigated.create(payload));
-  },
-});
-
-export const sendSampleRequest = defineUiHandler({
-  trigger: SendSampleRequest,
-  handler: async ({ payload }, { send, emit }) => {
-    const { customerId } = await placed<{ customerId: string }>(
-      send,
-      RequestSample.create(payload),
-    );
-    await emit(Navigated.create({ location: { page: "customer", customerId } }));
   },
 });
 

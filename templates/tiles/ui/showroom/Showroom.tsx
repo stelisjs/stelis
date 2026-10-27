@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { ListedTile } from "../../projections/catalogue.ts";
 import { About, Contact, Faq } from "./Sections.tsx";
 import { COLLECTIONS } from "./content.ts";
@@ -9,7 +9,6 @@ import { useCommands, useStore } from "./store.ts";
 import cover from "./images/naslovna.jpg";
 import { jump } from "./jump.ts";
 import { ShapeSheet } from "./ShapeSheet.tsx";
-import { Visualiser } from "./Visualiser.tsx";
 
 function Collections({ tiles, onInfo }: { tiles: ListedTile[]; onInfo: (tileId: string) => void }) {
   return (
@@ -80,19 +79,14 @@ function Process() {
   );
 }
 
-export function Showroom({ tileId, enquiring }: { tileId?: string; enquiring: boolean }) {
+export function Showroom() {
   const tiles = useStore((state) => state.catalogue.tiles);
   const { Navigate } = useCommands();
   const [info, setInfo] = useState<string>();
-  const visualiser = useRef<HTMLElement>(null);
   const listed = Object.values(tiles).filter((tile) => !tile.retired);
   const shown = info ? tiles[info] : undefined;
 
-  const tryOn = (id?: string) => {
-    setInfo(undefined);
-    if (id) Navigate({ location: { page: "tile", tileId: id } });
-    visualiser.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  const order = (tileId?: string) => Navigate({ location: { page: "order", tileId } });
 
   return (
     <>
@@ -105,8 +99,8 @@ export function Showroom({ tileId, enquiring }: { tileId?: string; enquiring: bo
             karte boja, ili zatražite pločicu po vlastitoj zamisli.
           </p>
           <p className="actions">
-            <button type="button" onClick={() => tryOn()}>
-              Isprobajte u svom prostoru
+            <button type="button" onClick={() => order()}>
+              Naruči online
             </button>
             <a className="link" href="#kolekcije" onClick={jump}>
               Pogledajte kolekcije
@@ -114,10 +108,6 @@ export function Showroom({ tileId, enquiring }: { tileId?: string; enquiring: bo
           </p>
         </div>
         <img src={cover} alt="Kuhinjski zid s pločicama Curve u plavoj, oker, terakota i crnoj" />
-      </section>
-
-      <section id="vas-prostor" ref={visualiser} className="visualiser">
-        <Visualiser tileId={tileId} enquiring={enquiring} onInfo={setInfo} />
       </section>
 
       <Collections tiles={listed} onInfo={setInfo} />
@@ -129,7 +119,8 @@ export function Showroom({ tileId, enquiring }: { tileId?: string; enquiring: bo
       {shown && (
         <ShapeSheet
           tile={shown}
-          onTry={() => tryOn(shown.tileId)}
+          action="Naruči online"
+          onAction={() => order(shown.tileId)}
           onClose={() => setInfo(undefined)}
         />
       )}

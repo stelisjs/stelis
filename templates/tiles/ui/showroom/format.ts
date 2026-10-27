@@ -1,3 +1,4 @@
+import { chartColour } from "../../domain/colourChart.ts";
 import { leastColours, tierFor } from "../../domain/estimate.ts";
 import type { Tile } from "../../events/schema.ts";
 import { boja } from "../../utils/format.ts";
@@ -8,6 +9,7 @@ const whole = new Intl.NumberFormat("hr-HR", {
   maximumFractionDigits: 0,
 });
 
+export const hex = (code: string) => chartColour(code)?.hex ?? "transparent";
 export const perSqm = (amount: number) => `${whole.format(amount)} / m²`;
 export const cm = (length: number) => `${length.toLocaleString("hr-HR")} cm`;
 

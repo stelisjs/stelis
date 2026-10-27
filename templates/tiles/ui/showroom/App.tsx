@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { EMAIL, INSTAGRAM, INSTAGRAM_URL } from "./contact.ts";
 import { CustomerPage } from "./CustomerPage.tsx";
+import { OrderPage } from "./OrderPage.tsx";
 import { QuotePage } from "./QuotePage.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { hashOf, parseHash } from "./ui.ts";
@@ -10,7 +11,6 @@ import "./base.css";
 import "./showroom.css";
 
 const SECTIONS = [
-  ["vas-prostor", "Vaš prostor"],
   ["kolekcije", "Kolekcije"],
   ["proces", "Proces narudžbe"],
   ["o-nama", "O nama"],
@@ -33,7 +33,7 @@ export function App() {
     if (window.location.hash !== hash) window.location.hash = hash;
   }, [hash]);
 
-  const client = location.page === "customer" || location.page === "quote";
+  const home = location.page === "home";
 
   return (
     <>
@@ -42,12 +42,15 @@ export function App() {
           Pločica
         </a>
         <nav>
-          {!client &&
+          {home &&
             SECTIONS.map(([id, label]) => (
               <a key={id} href={`#${id}`} onClick={jump}>
                 {label}
               </a>
             ))}
+          <a href="#/narudzba" aria-current={location.page === "order" || undefined}>
+            Narudžba
+          </a>
           <a href={`mailto:${EMAIL}`}>Kontakt</a>
         </nav>
       </header>
@@ -62,11 +65,10 @@ export function App() {
           <CustomerPage customerId={location.customerId} home="Početna" />
         ) : location.page === "quote" ? (
           <QuotePage quoteId={location.quoteId} />
+        ) : location.page === "order" ? (
+          <OrderPage tileId={location.tileId} />
         ) : (
-          <Showroom
-            tileId={"tileId" in location ? location.tileId : undefined}
-            enquiring={location.page === "enquiry"}
-          />
+          <Showroom />
         )}
       </main>
       <footer className="colophon">

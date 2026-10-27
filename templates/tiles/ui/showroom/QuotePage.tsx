@@ -54,8 +54,16 @@ export function QuotePage({ quoteId }: { quoteId: string }) {
             {FINISH_NAMES[enquiry.finish]}
             {enquiry.mesh && ", zalijepljeno na mrežice"}
           </dd>
+          {enquiry.layout && (
+            <>
+              <dt>Slaganje</dt>
+              <dd>{enquiry.layout}</dd>
+            </>
+          )}
           <dt>Površina</dt>
           <dd>{enquiry.areaSqm} m²</dd>
+          <dt>Isporuka</dt>
+          <dd>{enquiry.address ?? "Preuzimanje u radioni"}</dd>
           <dt>Komada</dt>
           <dd>{quote.pieces}</dd>
           <dt>Cijena</dt>

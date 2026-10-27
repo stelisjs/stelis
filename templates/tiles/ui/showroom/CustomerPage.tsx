@@ -104,6 +104,7 @@ export function CustomerPage({
               </strong>
               <span>
                 <ColourDots codes={enquiry.colours} />, {FINISH_NAMES[enquiry.finish]}
+                {enquiry.layout && `, ${enquiry.layout}`}
                 {enquiry.mesh && ", na mrežici"}
                 {enquiry.customColour && `, custom nijansa: ${enquiry.customColour}`}
               </span>

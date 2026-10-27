@@ -61,6 +61,7 @@ export const EnquiryReceived = event(
     tileId: Id,
     areaSqm: Quantity,
     ...Choice.shape,
+    address: Text.optional(),
     message: z.string().trim(),
     at: Timestamp,
   }),

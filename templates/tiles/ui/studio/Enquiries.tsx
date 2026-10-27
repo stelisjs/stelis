@@ -80,7 +80,8 @@ function EnquiryDetail({ enquiry }: { enquiry: Enquiry }) {
       `hvala na upitu za pločice ${tile.name} u ${enquiry.colours.length === 1 ? "boji" : "bojama"} ${enquiry.colours.join(", ")}, ${FINISH_NAMES[enquiry.finish]}` +
       `${enquiry.mesh ? ", zalijepljene na mrežice" : ""}` +
       `${enquiry.customColour ? `, uz custom nijansu (${enquiry.customColour})` : ""}. ` +
-      `Za ${enquiry.areaSqm} m² izradili bismo ${pieces} komada, što uključuje rezervu za rezanje i lom.\n\n` +
+      `Za ${enquiry.areaSqm} m² izradili bismo ${pieces} komada, što uključuje rezervu za rezanje i lom. ` +
+      `${enquiry.address ? `Gotove pločice dostavljamo na adresu ${enquiry.address}.` : "Gotove pločice preuzimate u radioni u Samoboru."}\n\n` +
       `Ponudu prihvaćate na stranici u nastavku, nakon čega kreće izrada. ` +
       `Pločice bi bile gotove u roku od ${days} dana od potvrde.\n\n` +
       `Srdačan pozdrav,\nLorena i Mihael`,
@@ -108,8 +109,16 @@ function EnquiryDetail({ enquiry }: { enquiry: Enquiry }) {
           {FINISH_NAMES[enquiry.finish]}
           {enquiry.mesh && ", na mrežici"}
         </dd>
+        {enquiry.layout && (
+          <>
+            <dt>Slaganje</dt>
+            <dd>{enquiry.layout}</dd>
+          </>
+        )}
         <dt>Površina</dt>
         <dd>{enquiry.areaSqm} m²</dd>
+        <dt>Isporuka</dt>
+        <dd className="prose">{enquiry.address ?? "Preuzimanje u radioni"}</dd>
         <dt>Zaprimljeno</dt>
         <dd>{moment(enquiry.receivedAt)}</dd>
         {enquiry.message && (

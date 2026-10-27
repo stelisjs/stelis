@@ -72,6 +72,24 @@ describe("the showroom", () => {
     });
   });
 
+  test("asks for a sample along with the order and keeps the delivery address", async () => {
+    const { customerId } = await dispatch(SubmitEnquiry, {
+      ...anna,
+      ...oneColour,
+      tileId: ovalId,
+      areaSqm: 3,
+      layout: "Ravno",
+      address: "Ilica 1, 10000 Zagreb",
+      sample: true,
+      message: "",
+    });
+    expectTypes(SubmitEnquiry, CustomerRegistered, EnquiryReceived, SampleRequested);
+    expect(Object.values(state(clients).samples)).toMatchObject([{ customerId, tileId: ovalId }]);
+    expect(Object.values(state(sales).enquiries)).toMatchObject([
+      { customerId, tileId: ovalId, layout: "Ravno", address: "Ilica 1, 10000 Zagreb" },
+    ]);
+  });
+
   test("turns away a retired tile", async () => {
     const tile = seeded.tiles[arabesqueId]!;
     given(catalogue, {

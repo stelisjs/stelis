@@ -91,11 +91,13 @@ function ShapeFacts({ tile }: { tile: ListedTile }) {
 
 export function ShapeSheet({
   tile,
-  onTry,
+  action,
+  onAction,
   onClose,
 }: {
   tile: ListedTile;
-  onTry: () => void;
+  action: string;
+  onAction: () => void;
   onClose: () => void;
 }) {
   const collection = COLLECTIONS.find((candidate) => candidate.id === tile.collection);
@@ -127,8 +129,8 @@ export function ShapeSheet({
             <p>{tile.description}</p>
             <ShapeFacts tile={tile} />
             <p className="actions">
-              <button type="button" onClick={onTry}>
-                Isprobajte u svom prostoru
+              <button type="button" onClick={onAction}>
+                {action}
               </button>
             </p>
           </div>
