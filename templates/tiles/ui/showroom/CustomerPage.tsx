@@ -43,7 +43,7 @@ function Progress({ stage }: { stage: Stage }) {
 function enquiryStatus(sales: Sales, production: Production, enquiry: Enquiry) {
   const quote = enquiry.quoteId ? sales.quotes[enquiry.quoteId] : undefined;
   if (!quote || quote.status === "draft") return <span>Pripremamo vašu ponudu.</span>;
-  const link = <a href={`#/ponude/${quote.quoteId}`}>Pogledajte ponudu</a>;
+  const link = <a href={`/ponude/${quote.quoteId}`}>Pogledajte ponudu</a>;
   if (quote.status === "sent") return <span>Ponuda je spremna. {link}</span>;
   if (quote.status === "declined") return <span>Odbili ste ponudu. {link}</span>;
   const order = quote.orderId ? production.orders[quote.orderId] : undefined;
@@ -73,7 +73,7 @@ export function CustomerPage({
 
   return (
     <section className="customer">
-      <a href="#/" className="back">
+      <a href="/" className="back">
         ← {home}
       </a>
       <h1>{customer.name}</h1>

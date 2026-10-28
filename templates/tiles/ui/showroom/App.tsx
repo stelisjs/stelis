@@ -4,7 +4,7 @@ import { CustomerPage } from "./CustomerPage.tsx";
 import { OrderPage } from "./OrderPage.tsx";
 import { QuotePage } from "./QuotePage.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { hashOf, parseHash } from "./ui.ts";
+import { parsePath, pathOf } from "./ui.ts";
 import { jump } from "./jump.ts";
 import { Showroom } from "./Showroom.tsx";
 import "./base.css";
@@ -22,25 +22,48 @@ export function App() {
   const { Navigate, DismissError } = useCommands();
 
   useEffect(() => {
-    const follow = () => Navigate({ location: parseHash(window.location.hash) });
-    if (window.location.hash) follow();
-    window.addEventListener("hashchange", follow);
-    return () => window.removeEventListener("hashchange", follow);
+    const follow = () => Navigate({ location: parsePath(window.location.pathname) });
+    const click = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      if (
+        !link ||
+        link.origin !== window.location.origin ||
+        link.target ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      event.preventDefault();
+      window.history.pushState(null, "", link.pathname);
+      follow();
+    };
+    if (window.location.pathname !== "/") follow();
+    window.addEventListener("popstate", follow);
+    document.addEventListener("click", click);
+    return () => {
+      window.removeEventListener("popstate", follow);
+      document.removeEventListener("click", click);
+    };
   }, [Navigate]);
 
-  const hash = hashOf(location);
+  const path = pathOf(location);
   const arrived = useRef(false);
   useEffect(() => {
-    arrived.current ||= hash === hashOf(parseHash(window.location.hash));
-    if (arrived.current && window.location.hash !== hash) window.location.hash = hash;
-  }, [hash]);
+    arrived.current ||= path === pathOf(parsePath(window.location.pathname));
+    if (arrived.current && window.location.pathname !== path)
+      window.history.pushState(null, "", path);
+  }, [path]);
 
   const home = location.page === "home";
 
   return (
     <>
       <header className="masthead">
-        <a href="#/" className="brand">
+        <a href="/" className="brand">
           Pločica
         </a>
         <nav>
@@ -50,7 +73,7 @@ export function App() {
                 {label}
               </a>
             ))}
-          <a href="#/narudzba" aria-current={location.page === "order" || undefined}>
+          <a href="/narudzba" aria-current={location.page === "order" || undefined}>
             Narudžba
           </a>
           <a href={`mailto:${EMAIL}`}>Kontakt</a>

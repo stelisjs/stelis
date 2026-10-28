@@ -220,7 +220,7 @@ function QuoteForm({
 }
 
 function SentQuote({ quote }: { quote: Quote }) {
-  const link = `${SHOP_URL}#/ponude/${quote.quoteId}`;
+  const link = `${SHOP_URL}ponude/${quote.quoteId}`;
   return (
     <>
       <h2>Ponuda {QUOTE_STATUS_NAMES[quote.status]}</h2>

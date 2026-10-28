@@ -20,8 +20,8 @@ export const Navigated = uiEvent("Navigated", z.object({ location: Location }));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
 export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));
 
-function route(hash: string) {
-  const [page, id] = hash.replace(/^#\/?/, "").split("/");
+function route(path: string) {
+  const [page, id] = path.replace(/^\//, "").split("/");
   switch (page) {
     case "narudzba":
       return { page: "order", tileId: id };
@@ -34,21 +34,21 @@ function route(hash: string) {
   }
 }
 
-export function parseHash(hash: string): Location {
-  const parsed = Location.safeParse(route(hash));
+export function parsePath(path: string): Location {
+  const parsed = Location.safeParse(route(path));
   return parsed.success ? parsed.data : { page: "home" };
 }
 
-export function hashOf(location: Location): string {
+export function pathOf(location: Location): string {
   switch (location.page) {
     case "home":
-      return "#/";
+      return "/";
     case "order":
-      return location.tileId ? `#/narudzba/${location.tileId}` : "#/narudzba";
+      return location.tileId ? `/narudzba/${location.tileId}` : "/narudzba";
     case "customer":
-      return `#/klijenti/${location.customerId}`;
+      return `/klijenti/${location.customerId}`;
     case "quote":
-      return `#/ponude/${location.quoteId}`;
+      return `/ponude/${location.quoteId}`;
   }
 }
 

@@ -27,7 +27,7 @@ export function QuotePage({ quoteId }: { quoteId: string }) {
 
   return (
     <section className="quote">
-      <a href={`#/klijenti/${customer.customerId}`} className="back">
+      <a href={`/klijenti/${customer.customerId}`} className="back">
         ← Vaša stranica
       </a>
       <h1>Ponuda</h1>
