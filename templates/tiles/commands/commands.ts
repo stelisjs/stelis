@@ -5,6 +5,7 @@ import {
   Count,
   Day,
   Email,
+  EnquiryDraft,
   EnquiryForm,
   Finish,
   Id,
@@ -48,6 +49,7 @@ export const RequestSample = command("RequestSample", SampleForm, {
 });
 export const ShipSample = command("ShipSample", z.object({ sampleId: Id }));
 
+export const SaveEnquiry = command("SaveEnquiry", EnquiryDraft);
 export const SubmitEnquiry = command("SubmitEnquiry", EnquiryForm, {
   result: z.object({ customerId: Id, enquiryId: Id }),
 });

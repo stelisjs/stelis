@@ -7,6 +7,8 @@ import {
   DismissError,
   navigate,
   Navigate,
+  saveDraft,
+  SaveDraft,
   sendEnquiry,
   SendEnquiry,
 } from "./ui.ts";
@@ -15,10 +17,11 @@ export const { StoreProvider, useStore, useCommands } = createStore({
   commands: {
     ...commands,
     Navigate,
+    SaveDraft,
     SendEnquiry,
     DismissError,
   },
-  handlers: [navigate, sendEnquiry, dismissError],
+  handlers: [navigate, saveDraft, sendEnquiry, dismissError],
   events: StoreEvent,
   initial,
   reduce,

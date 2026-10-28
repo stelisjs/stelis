@@ -1,18 +1,19 @@
 import { defineUiHandler, uiCommand, uiEvent, type UiHandlerContext } from "stelisjs/events";
 import { z } from "zod";
-import { SubmitEnquiry } from "../../commands/commands.ts";
-import { EnquiryForm, Id } from "../../events/schema.ts";
+import { SaveEnquiry, SubmitEnquiry } from "../../commands/commands.ts";
+import { EnquiryDraft, EnquiryForm, Id } from "../../events/schema.ts";
 import { closeEnquiry } from "./visitor.ts";
 
 export const Location = z.discriminatedUnion("page", [
   z.object({ page: z.literal("home") }),
-  z.object({ page: z.literal("order"), tileId: Id.optional() }),
+  z.object({ page: z.literal("order"), enquiryId: Id.optional(), tileId: Id.optional() }),
   z.object({ page: z.literal("customer"), customerId: Id }),
   z.object({ page: z.literal("quote"), quoteId: Id }),
 ]);
 export type Location = z.infer<typeof Location>;
 
 export const Navigate = uiCommand("Navigate", z.object({ location: Location }));
+export const SaveDraft = uiCommand("SaveDraft", EnquiryDraft);
 export const SendEnquiry = uiCommand("SendEnquiry", EnquiryForm);
 export const DismissError = uiCommand("DismissError", z.object({}));
 
@@ -24,7 +25,7 @@ function route(path: string) {
   const [page, id] = path.replace(/^\//, "").split("/");
   switch (page) {
     case "narudzba":
-      return { page: "order", tileId: id };
+      return { page: "order", enquiryId: id };
     case "klijenti":
       return { page: "customer", customerId: id };
     case "ponude":
@@ -44,7 +45,7 @@ export function pathOf(location: Location): string {
     case "home":
       return "/";
     case "order":
-      return location.tileId ? `/narudzba/${location.tileId}` : "/narudzba";
+      return location.enquiryId ? `/narudzba/${location.enquiryId}` : "/narudzba";
     case "customer":
       return `/klijenti/${location.customerId}`;
     case "quote":
@@ -66,6 +67,15 @@ export const navigate = defineUiHandler({
   trigger: Navigate,
   handler: async ({ payload }, { emit }) => {
     await emit(Navigated.create(payload));
+  },
+});
+
+export const saveDraft = defineUiHandler({
+  trigger: SaveDraft,
+  handler: async ({ payload }, { send, emit }) => {
+    await emit(Navigated.create({ location: { page: "order", enquiryId: payload.enquiryId } }));
+    closeEnquiry();
+    await placed(send, SaveEnquiry.create(payload));
   },
 });
 

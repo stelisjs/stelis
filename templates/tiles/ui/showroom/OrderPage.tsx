@@ -2,13 +2,14 @@ import { useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { leadTimeDays, MESH_PER_SQM, piecesFor, priceFor } from "../../domain/estimate.ts";
 import { FINISH_NAMES } from "../../domain/labels.ts";
-import type { Finish } from "../../events/schema.ts";
+import { Email, EnquiryDraft, type Delivery, type Finish } from "../../events/schema.ts";
 import type { ListedTile } from "../../projections/catalogue.ts";
+import type { Draft } from "../../projections/sales.ts";
 import { money } from "../../utils/format.ts";
 import { ColourDots } from "./ColourDots.tsx";
 import { COLLECTIONS } from "./content.ts";
 import { defaultColours } from "./defaults.ts";
-import { hex, perSqm } from "./format.ts";
+import { hex, moment, perSqm } from "./format.ts";
 import { Colours, Segmented, Shapes } from "./Picker.tsx";
 import { ShapeSheet } from "./ShapeSheet.tsx";
 import { shapeOf, type Layout, type Shape } from "./shapes.ts";
@@ -16,9 +17,7 @@ import { Stage } from "./Stage.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { TilePreview } from "./TileDrawing.tsx";
 import { useVisualiser, visualiseLabel } from "./useVisualiser.ts";
-import { enquiryId } from "./visitor.ts";
-
-type Delivery = "courier" | "pickup";
+import { openEnquiry } from "./visitor.ts";
 
 const DELIVERY_NAMES: Record<Delivery, string> = {
   courier: "Dostava na adresu",
@@ -42,6 +41,50 @@ const STEPS = [
 ] as const;
 
 type StepId = (typeof STEPS)[number]["id"];
+
+interface Form {
+  tileId?: string;
+  choices: Record<string, string[]>;
+  layouts: Record<string, number>;
+  finish: Finish;
+  customColour: string;
+  areaSqm: number;
+  mesh: boolean;
+  delivery: Delivery;
+  address: string;
+  sample: boolean;
+  name: string;
+  email: string;
+  message: string;
+}
+
+const blank = (tileId: string | undefined): Form => ({
+  tileId,
+  choices: {},
+  layouts: {},
+  finish: "sjaj",
+  customColour: "",
+  areaSqm: 2,
+  mesh: false,
+  delivery: "courier",
+  address: "",
+  sample: false,
+  name: "",
+  email: "",
+  message: "",
+});
+
+function formOf({ enquiryId: _id, savedAt: _at, tileId, colours, layout, ...rest }: Draft): Form {
+  const index = tileId
+    ? (shapeOf(tileId)?.layouts.findIndex(({ name }) => name === layout) ?? -1)
+    : -1;
+  return {
+    ...rest,
+    tileId,
+    choices: tileId && colours.length > 0 ? { [tileId]: colours } : {},
+    layouts: tileId && index >= 0 ? { [tileId]: index } : {},
+  };
+}
 
 function Layouts({
   shape,
@@ -87,6 +130,7 @@ function Summary({
   delivery,
   sample,
   missing,
+  saved,
   onStep,
 }: {
   tile: ListedTile | undefined;
@@ -100,6 +144,7 @@ function Summary({
   delivery: Delivery;
   sample: boolean;
   missing: [StepId, string][];
+  saved: Draft | undefined;
   onStep: (id: StepId) => void;
 }) {
   const production = useStore((state) => state.production);
@@ -170,17 +215,29 @@ function Summary({
       <button className="primary" disabled={missing.length > 0}>
         Pošalji narudžbu
       </button>
+      {saved && (
+        <p className="hint" role="status">
+          Spremljeno {moment(saved.savedAt)}. Narudžbu nastavljate na poveznici{" "}
+          <a href={`/narudzba/${saved.enquiryId}`}>
+            {window.location.origin}/narudzba/{saved.enquiryId}
+          </a>
+        </p>
+      )}
       <p className="hint">Ništa se ne naplaćuje dok ne prihvatite ponudu.</p>
     </aside>
   );
 }
 
+function listedIn(tiles: Record<string, ListedTile>, tileId: string | undefined) {
+  const found = tileId ? tiles[tileId] : undefined;
+  return found && !found.retired ? found : undefined;
+}
+
 function chosen(
-  found: ListedTile | undefined,
+  tile: ListedTile | undefined,
   choices: Record<string, string[]>,
   layouts: Record<string, number>,
 ) {
-  const tile = found && !found.retired ? found : undefined;
   const colours = tile ? (choices[tile.tileId] ?? defaultColours(tile)) : [];
   const shape = tile && shapeOf(tile.tileId);
   const layout = tile && shape && (shape.layouts[layouts[tile.tileId] ?? 0] ?? shape.layouts[0]);
@@ -188,45 +245,80 @@ function chosen(
   return { tile, colours, shape, layout, laying };
 }
 
-export function OrderPage({ tileId }: { tileId?: string }) {
+function draftOf(enquiryId: string, form: Form, tiles: Record<string, ListedTile>): EnquiryDraft {
+  const { tileId, choices, layouts, ...fields } = form;
+  const { tile, colours, laying } = chosen(listedIn(tiles, tileId), choices, layouts);
+  return { ...fields, enquiryId, tileId: tile?.tileId, colours, layout: laying };
+}
+
+const same = (a: EnquiryDraft, b: EnquiryDraft) =>
+  (Object.keys(EnquiryDraft.shape) as (keyof EnquiryDraft)[]).every(
+    (key) => JSON.stringify(a[key]) === JSON.stringify(b[key]),
+  );
+
+function gapsOf(form: Form, tile: ListedTile | undefined): [StepId, string][] {
+  const gaps: [boolean, StepId, string][] = [
+    [!tile, "shape", "Odaberite oblik ili motiv"],
+    [form.areaSqm <= 0, "contact", "Upišite površinu"],
+    [form.delivery === "courier" && !form.address.trim(), "contact", "Upišite adresu dostave"],
+    [!form.name.trim(), "contact", "Upišite ime i prezime"],
+    [!Email.safeParse(form.email).success, "contact", "Upišite ispravan e-mail"],
+  ];
+  return gaps.filter(([open]) => open).map(([, where, text]) => [where, text]);
+}
+
+export function OrderPage({ enquiryId, tileId }: { enquiryId?: string; tileId?: string }) {
+  const id = enquiryId ?? openEnquiry();
+  const sent = useStore((state) => state.sales.enquiries[id]);
+  if (sent)
+    return (
+      <section className="order">
+        <header>
+          <small>Narudžba</small>
+          <h1>Ova je narudžba poslana</h1>
+          <p className="lede">
+            Ponudu pripremamo ručno i objavljujemo je na{" "}
+            <a href={`/klijenti/${sent.customerId}`}>vašoj stranici</a>, gdje je i prihvaćate.
+          </p>
+        </header>
+      </section>
+    );
+  return <OrderForm key={id} enquiryId={id} tileId={tileId} />;
+}
+
+function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }) {
   const tiles = useStore((state) => state.catalogue.tiles);
-  const { Navigate, SendEnquiry } = useCommands();
-  const [enquiry] = useState(enquiryId);
-  const room = useVisualiser(enquiry);
+  const saved = useStore((state) => state.sales.drafts[enquiryId]);
+  const { SaveDraft, SendEnquiry } = useCommands();
+  const room = useVisualiser(enquiryId);
   const panel = useRef<HTMLFieldSetElement>(null);
+  const [form, setForm] = useState(() => blank(tileId));
+  const [loaded, setLoaded] = useState(false);
   const [step, setStep] = useState<StepId | undefined>(tileId ? "colours" : "shape");
   const [seen, setSeen] = useState<ReadonlySet<StepId>>(new Set());
-  const [choices, setChoices] = useState<Record<string, string[]>>({});
-  const [layouts, setLayouts] = useState<Record<string, number>>({});
-  const [finish, setFinish] = useState<Finish>("sjaj");
-  const [areaSqm, setAreaSqm] = useState(2);
-  const [mesh, setMesh] = useState(false);
-  const [delivery, setDelivery] = useState<Delivery>("courier");
-  const [address, setAddress] = useState("");
-  const [sample, setSample] = useState(false);
-  const [customColour, setCustomColour] = useState("");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState({ value: "", valid: false });
-  const [message, setMessage] = useState("");
   const [info, setInfo] = useState<string>();
 
+  if (saved && !loaded) {
+    const restored = formOf(saved);
+    setLoaded(true);
+    setForm(restored);
+    setStep(gapsOf(restored, listedIn(tiles, restored.tileId))[0]?.[0] ?? "contact");
+    setSeen(new Set(STEPS.map(({ id }) => id)));
+  }
+
+  const set = (patch: Partial<Form>) => setForm((before) => ({ ...before, ...patch }));
+  const { finish, customColour, areaSqm, mesh, delivery, address, sample, name, email, message } =
+    form;
   const { tile, colours, shape, layout, laying } = chosen(
-    tileId ? tiles[tileId] : undefined,
-    choices,
-    layouts,
+    listedIn(tiles, form.tileId),
+    form.choices,
+    form.layouts,
   );
   const swatches = colours.map(hex);
   const shown = info ? tiles[info] : undefined;
 
-  const gaps: [boolean, StepId, string][] = [
-    [!tile, "shape", "Odaberite oblik ili motiv"],
-    [areaSqm <= 0, "contact", "Upišite površinu"],
-    [delivery === "courier" && !address.trim(), "contact", "Upišite adresu dostave"],
-    [!name.trim(), "contact", "Upišite ime i prezime"],
-    [!email.valid, "contact", "Upišite ispravan e-mail"],
-  ];
-  const missing = gaps.filter(([open]) => open);
-  const done = (id: StepId) => seen.has(id) && !missing.some(([, where]) => where === id);
+  const missing = gapsOf(form, tile);
+  const done = (id: StepId) => seen.has(id) && !missing.some(([where]) => where === id);
 
   const open = (next: StepId | undefined) => {
     if (step) setSeen((before) => new Set(before).add(step));
@@ -238,8 +330,19 @@ export function OrderPage({ tileId }: { tileId?: string }) {
   const advance = (index: number) => {
     if (panel.current?.reportValidity()) open(STEPS[index + 1]?.id);
   };
+  const save = (next: Form) => {
+    const draft = draftOf(enquiryId, next, tiles);
+    if (same(draft, saved ?? draftOf(enquiryId, blank(tileId), tiles))) return;
+    setLoaded(true);
+    SaveDraft(draft);
+  };
+  const change = (patch: Partial<Form>) => {
+    const next = { ...form, ...patch };
+    setForm(next);
+    save(next);
+  };
   const pick = (id: string) => {
-    Navigate({ location: { page: "order", tileId: id } });
+    change({ tileId: id });
     open("colours");
   };
 
@@ -259,10 +362,10 @@ export function OrderPage({ tileId }: { tileId?: string }) {
           event.preventDefault();
           if (!tile || missing.length > 0) return;
           SendEnquiry({
-            enquiryId: enquiry,
+            enquiryId,
             tileId: tile.tileId,
             name: name.trim(),
-            email: email.value.trim(),
+            email: email.trim(),
             areaSqm,
             colours,
             finish,
@@ -337,7 +440,7 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                               shape={shape}
                               colours={colours}
                               onColours={(codes) =>
-                                setChoices({ ...choices, [tile.tileId]: codes })
+                                change({ choices: { ...form.choices, [tile.tileId]: codes } })
                               }
                             />
                             {shape.layouts.length > 1 && (
@@ -347,7 +450,7 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                                 colours={swatches}
                                 gloss={finish === "sjaj"}
                                 onLayout={(choice) =>
-                                  setLayouts({ ...layouts, [tile.tileId]: choice })
+                                  change({ layouts: { ...form.layouts, [tile.tileId]: choice } })
                                 }
                               />
                             )}
@@ -355,7 +458,8 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                               Posebna nijansa
                               <input
                                 value={customColour}
-                                onChange={(event) => setCustomColour(event.target.value)}
+                                onChange={(event) => set({ customColour: event.target.value })}
+                                onBlur={() => save(form)}
                                 placeholder="Ako tražite nijansu koje nema na karti, opišite je"
                               />
                               <span className="note">
@@ -372,7 +476,7 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                                 FINISH_NAMES[option],
                               ])}
                               value={finish}
-                              onChange={setFinish}
+                              onChange={(choice) => change({ finish: choice })}
                             />
                           </div>
                         </>
@@ -427,7 +531,10 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                               min="0.1"
                               step="0.1"
                               value={areaSqm}
-                              onChange={(event) => setAreaSqm(Number(event.target.value) || 0)}
+                              onChange={(event) =>
+                                set({ areaSqm: Number(event.target.value) || 0 })
+                              }
+                              onBlur={() => save(form)}
                               required
                             />
                           </label>
@@ -437,7 +544,7 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                             <input
                               type="checkbox"
                               checked={mesh}
-                              onChange={(event) => setMesh(event.target.checked)}
+                              onChange={(event) => change({ mesh: event.target.checked })}
                             />
                             Zalijepljeno na mrežice (+{perSqm(MESH_PER_SQM)})
                           </label>
@@ -455,7 +562,7 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                               DELIVERY_NAMES[option],
                             ])}
                             value={delivery}
-                            onChange={setDelivery}
+                            onChange={(choice) => change({ delivery: choice })}
                           />
                           {delivery === "courier" ? (
                             <label>
@@ -463,7 +570,8 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                               <textarea
                                 rows={2}
                                 value={address}
-                                onChange={(event) => setAddress(event.target.value)}
+                                onChange={(event) => set({ address: event.target.value })}
+                                onBlur={() => save(form)}
                                 placeholder="Ulica i broj, poštanski broj i mjesto"
                                 required
                               />
@@ -482,7 +590,7 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                             <input
                               type="checkbox"
                               checked={sample}
-                              onChange={(event) => setSample(event.target.checked)}
+                              onChange={(event) => change({ sample: event.target.checked })}
                             />
                             Pošaljite mi prvo uzorak poštom
                           </label>
@@ -497,7 +605,8 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                               Ime i prezime
                               <input
                                 value={name}
-                                onChange={(event) => setName(event.target.value)}
+                                onChange={(event) => set({ name: event.target.value })}
+                                onBlur={() => save(form)}
                                 required
                                 pattern=".*\S.*"
                               />
@@ -506,13 +615,9 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                               E-mail
                               <input
                                 type="email"
-                                value={email.value}
-                                onChange={(event) =>
-                                  setEmail({
-                                    value: event.target.value,
-                                    valid: event.target.validity.valid,
-                                  })
-                                }
+                                value={email}
+                                onChange={(event) => set({ email: event.target.value })}
+                                onBlur={() => save(form)}
                                 required
                               />
                             </label>
@@ -521,7 +626,8 @@ export function OrderPage({ tileId }: { tileId?: string }) {
                               <textarea
                                 rows={3}
                                 value={message}
-                                onChange={(event) => setMessage(event.target.value)}
+                                onChange={(event) => set({ message: event.target.value })}
+                                onBlur={() => save(form)}
                                 placeholder="Kada vam trebaju, ima li još nešto što bismo trebali znati"
                               />
                             </label>
@@ -555,7 +661,8 @@ export function OrderPage({ tileId }: { tileId?: string }) {
           areaSqm={areaSqm}
           delivery={delivery}
           sample={sample}
-          missing={missing.map(([, where, text]) => [where, text])}
+          missing={missing}
+          saved={saved}
           onStep={open}
         />
       </form>

@@ -13,6 +13,7 @@ import {
 import {
   addNote,
   requestSample,
+  saveEnquiry,
   shipSample,
   submitEnquiry,
   updateCustomer,
@@ -53,6 +54,7 @@ export default {
     countStock,
     requestSample,
     shipSample,
+    saveEnquiry,
     submitEnquiry,
     updateCustomer,
     addNote,

@@ -28,3 +28,5 @@ export function colourRange(least: number, most: number): string {
   if (least === most) return least === 1 ? "jedna boja" : `${least} ${boja(least)}`;
   return `od ${least} do ${most} ${boja(most)}`;
 }
+export const moment = (at: string) =>
+  new Date(at).toLocaleString("hr-HR", { dateStyle: "short", timeStyle: "short" });

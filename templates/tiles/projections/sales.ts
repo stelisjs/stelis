@@ -1,6 +1,7 @@
 import { eventUnion, projection } from "stelisjs/events";
 import {
   EnquiryReceived,
+  EnquirySaved,
   OrderPlaced,
   QuoteAccepted,
   QuoteDeclined,
@@ -9,10 +10,11 @@ import {
   QuoteSent,
 } from "../events/events.ts";
 import type { DomainEvent } from "../events/domainEvent.ts";
-import type { Choice, QuoteStatus, QuoteTerms } from "../events/schema.ts";
+import type { Choice, EnquiryDraft, QuoteStatus, QuoteTerms } from "../events/schema.ts";
 import { patch } from "../utils/patch.ts";
 
 export const SalesEvent = eventUnion(
+  EnquirySaved,
   EnquiryReceived,
   QuoteDrafted,
   QuoteRevised,
@@ -33,6 +35,10 @@ export interface Enquiry extends Choice {
   quoteId?: string;
 }
 
+export interface Draft extends EnquiryDraft {
+  savedAt: string;
+}
+
 export interface Quote extends QuoteTerms {
   quoteId: string;
   enquiryId: string;
@@ -43,18 +49,29 @@ export interface Quote extends QuoteTerms {
 }
 
 export interface Sales {
+  drafts: Record<string, Draft>;
   enquiries: Record<string, Enquiry>;
   quotes: Record<string, Quote>;
 }
 
-export const noSales: Sales = { enquiries: {}, quotes: {} };
+export const noSales: Sales = { drafts: {}, enquiries: {}, quotes: {} };
 
 export function reduceSales(state: Sales, event: DomainEvent): Sales {
   switch (event.type) {
-    case "EnquiryReceived": {
-      const { at, ...enquiry } = event.payload;
+    case "EnquirySaved": {
+      const { at, ...draft } = event.payload;
+      if (state.enquiries[draft.enquiryId]) return state;
       return {
         ...state,
+        drafts: { ...state.drafts, [draft.enquiryId]: { ...draft, savedAt: at } },
+      };
+    }
+    case "EnquiryReceived": {
+      const { at, ...enquiry } = event.payload;
+      const { [enquiry.enquiryId]: _sent, ...drafts } = state.drafts;
+      return {
+        ...state,
+        drafts,
         enquiries: {
           ...state.enquiries,
           [event.payload.enquiryId]: { ...enquiry, receivedAt: at },

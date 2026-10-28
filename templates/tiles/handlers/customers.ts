@@ -3,6 +3,7 @@ import { defineHandler, type HandlerContext } from "stelisjs";
 import {
   AddNote,
   RequestSample,
+  SaveEnquiry,
   ShipSample,
   SubmitEnquiry,
   UpdateCustomer,
@@ -11,6 +12,7 @@ import {
   CustomerRegistered,
   CustomerUpdated,
   EnquiryReceived,
+  EnquirySaved,
   NoteAdded,
   SampleRequested,
   SampleShipped,
@@ -70,6 +72,14 @@ export const shipSample = defineHandler({
         at: new Date().toISOString(),
       }),
     );
+  },
+});
+
+export const saveEnquiry = defineHandler({
+  trigger: SaveEnquiry,
+  handler: async ({ payload }, { fold, emit }) => {
+    if ((await fold(sales)).enquiries[payload.enquiryId]) return;
+    await emit(EnquirySaved.create({ ...payload, at: new Date().toISOString() }));
   },
 });
 

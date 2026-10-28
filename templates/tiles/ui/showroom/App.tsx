@@ -91,7 +91,7 @@ export function App() {
         ) : location.page === "quote" ? (
           <QuotePage quoteId={location.quoteId} />
         ) : location.page === "order" ? (
-          <OrderPage tileId={location.tileId} />
+          <OrderPage enquiryId={location.enquiryId} tileId={location.tileId} />
         ) : (
           <Showroom />
         )}

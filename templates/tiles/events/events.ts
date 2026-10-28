@@ -5,6 +5,7 @@ import {
   ColourCode,
   Count,
   Day,
+  EnquiryDraft,
   Finish,
   Id,
   Material,
@@ -53,6 +54,10 @@ export const SampleRequested = event(
 );
 export const SampleShipped = event("SampleShipped", z.object({ sampleId: Id, at: Timestamp }));
 
+export const EnquirySaved = event(
+  "EnquirySaved",
+  z.object({ ...EnquiryDraft.shape, at: Timestamp }),
+);
 export const EnquiryReceived = event(
   "EnquiryReceived",
   z.object({

@@ -79,6 +79,27 @@ export const EnquiryForm = z.object({
 });
 export type EnquiryForm = z.infer<typeof EnquiryForm>;
 
+export const Delivery = z.enum(["courier", "pickup"]);
+export type Delivery = z.infer<typeof Delivery>;
+
+export const EnquiryDraft = z.object({
+  enquiryId: Id,
+  tileId: Id.optional(),
+  colours: z.array(ColourCode).max(6),
+  finish: Finish,
+  layout: Text.optional(),
+  mesh: z.boolean(),
+  customColour: z.string().trim(),
+  areaSqm: z.number().nonnegative(),
+  delivery: Delivery,
+  address: z.string().trim(),
+  sample: z.boolean(),
+  name: z.string().trim(),
+  email: z.string().trim(),
+  message: z.string().trim(),
+});
+export type EnquiryDraft = z.infer<typeof EnquiryDraft>;
+
 export const SampleForm = z.object({ ...Contact.shape, tileId: Id });
 export type SampleForm = z.infer<typeof SampleForm>;
 

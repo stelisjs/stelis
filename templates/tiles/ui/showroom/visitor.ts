@@ -18,7 +18,7 @@ export function clientId(): string {
   return id;
 }
 
-export function enquiryId(): string {
+export function openEnquiry(): string {
   const known = localStorage.getItem(ENQUIRY);
   if (valid(known)) return known;
   const id = uuidv7();

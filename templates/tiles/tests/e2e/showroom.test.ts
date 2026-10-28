@@ -58,9 +58,6 @@ describe("the showroom", () => {
     await page()
       .getByRole("button", { name: /^Module/ })
       .click();
-    await expect
-      .poll(async () => (await pageState<State>()).location)
-      .toEqual({ page: "order", tileId: moduleId });
 
     await page().getByRole("button", { name: "Podloga, boja 026" }).waitFor();
     await page().getByRole("button", { name: "Motiv, boja 001" }).waitFor();
@@ -316,9 +313,6 @@ describe("the showroom", () => {
   test("takes an order from the form, with a sample first", async () => {
     await dispatch(Navigate, { location: { page: "order" } });
     await page().getByRole("button", { name: /^Oval/ }).click();
-    await expect
-      .poll(async () => (await pageState<State>()).location)
-      .toEqual({ page: "order", tileId: ovalId });
     const next = () => page().getByRole("button", { name: "Sljedeći korak" }).click();
     await summary().getByText("Oval", { exact: true }).waitFor();
 
@@ -350,6 +344,70 @@ describe("the showroom", () => {
     ]);
     expect(Object.values(state.clients.samples)).toMatchObject([{ tileId: ovalId }]);
     await page().getByText("Pakiramo").waitFor();
+  });
+
+  test("saves the order as it is filled in and picks it up from its link", async () => {
+    await dispatch(Navigate, { location: { page: "order" } });
+    await page().getByRole("button", { name: /^Oval/ }).click();
+    await expect
+      .poll(async () => (await pageState<State>()).location)
+      .toEqual({ page: "order", enquiryId: expect.any(String) });
+    const { location } = await pageState<State>();
+    const enquiryId = location.page === "order" ? location.enquiryId! : "";
+    const draft = async () => (await pageState<State>()).sales.drafts[enquiryId];
+
+    await page().getByRole("radio", { name: "mat" }).check();
+    await section(/Isporuka i kontakt/);
+    const address = page().getByLabel("Adresa dostave");
+    await address.fill("Ilica 1, 10000 Zagreb");
+    expect(await draft()).toMatchObject({ address: "" });
+    await address.blur();
+    await expect.poll(draft).toMatchObject({ finish: "mat", address: "Ilica 1, 10000 Zagreb" });
+
+    await section(/Oblik ili motiv/);
+    await page()
+      .getByRole("button", { name: /^Module/ })
+      .click();
+    await expect.poll(draft).toMatchObject({ tileId: moduleId });
+    expect((await pageState<State>()).location).toEqual(location);
+
+    await page().reload();
+    await summary().getByText("Module", { exact: true }).waitFor();
+    expect(await address.inputValue()).toBe("Ilica 1, 10000 Zagreb");
+    await page().getByLabel("Ime i prezime").fill("Anna Keller");
+    await page().getByLabel("E-mail").fill("anna@example.com");
+    await page().getByRole("button", { name: "Pošalji narudžbu" }).click();
+
+    await expect.poll(async () => (await pageState<State>()).location.page).toBe("customer");
+    const { sales } = await pageState<State>();
+    expect(Object.values(sales.enquiries)).toMatchObject([
+      { enquiryId, tileId: moduleId, finish: "mat", address: "Ilica 1, 10000 Zagreb" },
+    ]);
+    expect(sales.drafts).toEqual({});
+    expect(await page().getByRole("alert").count()).toBe(0);
+  });
+
+  test("leaves an untouched form unsaved", async () => {
+    await dispatch(Navigate, { location: { page: "order", tileId: ovalId } });
+    await section(/Isporuka i kontakt/);
+    await page().getByLabel("Ime i prezime").focus();
+    await page().getByLabel("E-mail").focus();
+    await page().getByLabel("E-mail").blur();
+
+    expect((await pageState<State>()).location).toEqual({ page: "order", tileId: ovalId });
+    expect((await pageState<State>()).sales.drafts).toEqual({});
+  });
+
+  test("starts a new order once the last one is saved", async () => {
+    await dispatch(Navigate, { location: { page: "order", tileId: ovalId } });
+    await page().getByRole("radio", { name: "mat" }).check();
+    await expect
+      .poll(async () => (await pageState<State>()).location)
+      .toEqual({ page: "order", enquiryId: expect.any(String) });
+
+    await page().getByRole("link", { name: "Narudžba", exact: true }).click();
+    await page().getByText("Sažetak se ispunjava kad odaberete oblik ili motiv.").waitFor();
+    expect((await pageState<State>()).location).toEqual({ page: "order" });
   });
 
   test("shows the order form's choices in the client's room", async () => {

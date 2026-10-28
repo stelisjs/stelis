@@ -14,6 +14,7 @@ import {
   DraftQuote,
   RecordFiring,
   RequestSample,
+  SaveEnquiry,
   ScheduleBatch,
   SendQuote,
   ShipOrder,
@@ -159,6 +160,44 @@ describe("the showroom", () => {
       { ...enquiry, message: "Još jednom" },
       "Taj je upit već poslan.",
     );
+  });
+
+  test("keeps a half-filled order under its id until it is sent", async () => {
+    const enquiryId = randomUUID();
+    const draft = {
+      enquiryId,
+      ...oneColour,
+      customColour: "",
+      areaSqm: 0,
+      delivery: "courier" as const,
+      address: "",
+      sample: false,
+      name: "",
+      email: "",
+      message: "",
+    };
+    await dispatch(SaveEnquiry, draft);
+    await dispatch(SaveEnquiry, { ...draft, tileId: ovalId, areaSqm: 3, address: "Ilica 1" });
+    expect(state(sales).drafts[enquiryId]).toMatchObject({
+      tileId: ovalId,
+      areaSqm: 3,
+      address: "Ilica 1",
+    });
+
+    await dispatch(SubmitEnquiry, {
+      ...anna,
+      ...oneColour,
+      enquiryId,
+      tileId: ovalId,
+      areaSqm: 3,
+      address: "Ilica 1",
+      message: "",
+    });
+    expect(state(sales).drafts).toEqual({});
+    expect(state(sales).enquiries[enquiryId]).toMatchObject({ tileId: ovalId, areaSqm: 3 });
+
+    await dispatch(SaveEnquiry, draft);
+    expect(state(sales).drafts).toEqual({});
   });
 });
 
