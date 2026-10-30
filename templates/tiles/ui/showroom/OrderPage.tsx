@@ -12,10 +12,10 @@ import { defaultColours } from "./defaults.ts";
 import { hex, moment, perSqm } from "./format.ts";
 import { Colours, Segmented, Shapes } from "./Picker.tsx";
 import { ShapeSheet } from "./ShapeSheet.tsx";
-import { shapeOf, type Layout, type Shape } from "./shapes.ts";
+import { shapeOf, type Layout, type Shape } from "../../domain/shapes.ts";
 import { Stage } from "./Stage.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { TilePreview } from "./TileDrawing.tsx";
+import { TilePreview } from "../TileDrawing.tsx";
 import { useVisualiser, visualiseLabel } from "./useVisualiser.ts";
 import { openEnquiry } from "./visitor.ts";
 

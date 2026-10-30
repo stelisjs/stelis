@@ -5,7 +5,7 @@ import { leastColours } from "../../domain/estimate.ts";
 import type { ListedTile } from "../../projections/catalogue.ts";
 import { hex, priceFrom } from "./format.ts";
 import { photoOf } from "./images.ts";
-import type { Shape } from "./shapes.ts";
+import type { Shape } from "../../domain/shapes.ts";
 import { colourOrder } from "./defaults.ts";
 
 function slotName(shape: Shape | undefined, index: number, count: number): string {

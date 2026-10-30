@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Assistant } from "./Assistant.tsx";
 import { Catalogue } from "./Catalogue.tsx";
 import { Clients } from "./Clients.tsx";
+import { Components } from "./Components.tsx";
 import { Enquiries } from "./Enquiries.tsx";
 import { Inventory } from "./Inventory.tsx";
 import { Production } from "./Production.tsx";
@@ -45,6 +46,7 @@ export function App() {
         {location.view === "enquiries" && <Enquiries enquiryId={location.enquiryId} />}
         {location.view === "clients" && <Clients customerId={location.customerId} />}
         {location.view === "production" && <Production />}
+        {location.view === "components" && <Components />}
         {location.view === "inventory" && <Inventory />}
         {location.view === "catalogue" && <Catalogue />}
       </main>

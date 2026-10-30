@@ -8,7 +8,7 @@ import {
   mouldedReliefId,
   ovalId,
   waveId,
-} from "../../seedData.ts";
+} from "../seedData.ts";
 
 export interface Placed {
   x: number;

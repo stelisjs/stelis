@@ -308,3 +308,168 @@ tr.retired td {
   align-items: center;
   gap: 4px;
 }
+
+.materials {
+  margin-bottom: 32px;
+  background: white;
+  border-radius: 8px;
+}
+
+.materials tbody tr:not(.needs) {
+  cursor: pointer;
+}
+.materials .chevron {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 10px 2px 2px;
+  border-right: 1.5px solid #999;
+  border-bottom: 1.5px solid #999;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.materials tr.open .chevron {
+  transform: rotate(45deg);
+}
+.materials tr.needs td {
+  padding: 0 16px 12px 34px;
+}
+.materials tr.needs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.85rem;
+  color: #666;
+}
+.materials tr.needs li {
+  display: flex;
+  justify-content: space-between;
+  max-width: 320px;
+  padding: 3px 0;
+}
+.materials tr.needs em {
+  font-style: normal;
+  color: #333;
+}
+
+.materials td:not(:first-child),
+.materials th:not(:first-child) {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tallies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  align-items: start;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.tally {
+  margin: 0;
+}
+
+.tally summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.tally summary::-webkit-details-marker {
+  display: none;
+}
+
+.tally h2 {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.tally .icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 10px;
+  border-radius: 6px;
+  background: #f4f4f1;
+  color: #1f1f1f;
+}
+
+.outline path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.outline path:first-child {
+  fill: white;
+}
+
+.tally h2::after {
+  content: "▸";
+  margin-left: auto;
+  color: #999;
+}
+
+.tally[open] h2::after {
+  content: "▾";
+}
+
+.tally .stats {
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+}
+
+.tally table {
+  margin: 16px 0 0;
+}
+
+.tally td,
+.tally th {
+  white-space: nowrap;
+}
+
+.tally td:not(:first-child),
+.tally th:not(:first-child) {
+  text-align: right;
+}
+
+.stats dd.missing,
+td.missing {
+  color: #a23b1c;
+}
+
+.overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pie {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.pie canvas,
+.pie b {
+  grid-area: 1 / 1;
+}
+
+.pie b {
+  font-weight: 600;
+}
+
+.materials .pie {
+  margin-left: auto;
+}
+
+.pie.over b {
+  color: #a23b1c;
+}

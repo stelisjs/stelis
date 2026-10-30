@@ -5,8 +5,8 @@ import type { ListedTile } from "../../projections/catalogue.ts";
 import { COLLECTIONS } from "./content.ts";
 import { colourRange, perSqm, tierLabel } from "./format.ts";
 import { colourwaysOf, galleryOf } from "./images.ts";
-import { shapeOf } from "./shapes.ts";
-import { ShapeDimensions, TilePreview } from "./TileDrawing.tsx";
+import { shapeOf } from "../../domain/shapes.ts";
+import { ShapeDimensions, TilePreview } from "../TileDrawing.tsx";
 
 function Gallery({ tile }: { tile: ListedTile }) {
   const pictures = galleryOf(tile.tileId, tile.name);

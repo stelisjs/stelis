@@ -1,7 +1,7 @@
 import type { ListedTile } from "../../projections/catalogue.ts";
 import type { Finish } from "../../events/schema.ts";
 import { FINISH_NAMES } from "../../domain/labels.ts";
-import type { Layout, Shape } from "./shapes.ts";
+import type { Layout, Shape } from "../../domain/shapes.ts";
 
 export interface Choice {
   tile: ListedTile;

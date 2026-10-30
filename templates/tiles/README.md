@@ -29,8 +29,10 @@ The log starts with the workshop's 2026 catalogue from `seedData.ts`: seven shap
 | Enquiry stages               | `domain/stage.ts`               |
 | Prices, yield and lead times | `domain/estimate.ts`            |
 | The colour chart             | `domain/colourChart.ts`         |
+| Tile shapes and layouts      | `domain/shapes.ts`              |
 | Croatian names for statuses  | `domain/labels.ts`              |
 | Money and date formatting    | `utils/format.ts`               |
+| Tile drawings for both pages | `ui/TileDrawing.tsx`            |
 | Server handlers              | `handlers/`                     |
 | Studio assistant             | `bots/assistant.ts`             |
 | Room visualiser              | `bots/visualiser.ts`            |

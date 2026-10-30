@@ -1,7 +1,7 @@
 /* oxlint-disable stelis/no-inline-svg */
 import { useId } from "react";
-import { cm } from "./format.ts";
-import { noise, type Layout, type Placed, type Shape } from "./shapes.ts";
+import { noise, type Layout, type Placed, type Shape } from "../domain/shapes.ts";
+import { cm } from "../utils/format.ts";
 
 function transform(shape: Shape, tile: Placed): string {
   const steps = [`translate(${tile.x} ${tile.y})`];
@@ -20,7 +20,7 @@ function shade(hex: string, amount: number): string {
   return `rgb(${channel(16)} ${channel(8)} ${channel(0)})`;
 }
 
-function ShapeOutline({ shape, scale }: { shape: Shape; scale: number }) {
+export function ShapeOutline({ shape, scale }: { shape: Shape; scale: number }) {
   const pad = 1.5 / scale;
   return (
     <svg

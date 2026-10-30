@@ -6,18 +6,27 @@ export const Location = z.discriminatedUnion("view", [
   z.object({ view: z.literal("enquiries"), enquiryId: Id.optional() }),
   z.object({ view: z.literal("clients"), customerId: Id.optional() }),
   z.object({ view: z.literal("production") }),
+  z.object({ view: z.literal("components") }),
   z.object({ view: z.literal("inventory") }),
   z.object({ view: z.literal("catalogue") }),
 ]);
 export type Location = z.infer<typeof Location>;
 export type View = Location["view"];
 
-export const VIEWS: View[] = ["enquiries", "clients", "production", "inventory", "catalogue"];
+export const VIEWS: View[] = [
+  "enquiries",
+  "clients",
+  "production",
+  "components",
+  "inventory",
+  "catalogue",
+];
 
 export const VIEW_NAMES: Record<View, string> = {
   enquiries: "Upiti",
   clients: "Klijenti",
   production: "Proizvodnja",
+  components: "Komponente",
   inventory: "Skladište",
   catalogue: "Katalog",
 };

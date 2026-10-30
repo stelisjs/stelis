@@ -11,7 +11,6 @@ const whole = new Intl.NumberFormat("hr-HR", {
 
 export const hex = (code: string) => chartColour(code)?.hex ?? "transparent";
 export const perSqm = (amount: number) => `${whole.format(amount)} / m²`;
-export const cm = (length: number) => `${length.toLocaleString("hr-HR")} cm`;
 
 export function priceFrom(tile: Pick<Tile, "pricing" | "collection">): string {
   const from = perSqm(tierFor(tile, leastColours(tile)).pricePerSqm);
