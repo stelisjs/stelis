@@ -1,14 +1,42 @@
+import { Boxes, CircleAlert, Flame, Inbox, LayoutGrid, Users, Warehouse } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Assistant } from "./Assistant.tsx";
 import { Catalogue } from "./Catalogue.tsx";
 import { Clients } from "./Clients.tsx";
 import { Components } from "./Components.tsx";
+import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
+import { Button } from "./components/ui/button.tsx";
+import { Separator } from "./components/ui/separator.tsx";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+} from "./components/ui/sidebar.tsx";
 import { Enquiries } from "./Enquiries.tsx";
 import { Inventory } from "./Inventory.tsx";
 import { Production } from "./Production.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { hashOf, parseHash, VIEW_NAMES, VIEWS } from "./ui.ts";
+import { hashOf, parseHash, VIEW_NAMES, VIEWS, type View } from "./ui.ts";
 import "./studio.css";
+
+const VIEW_ICONS: Record<View, LucideIcon> = {
+  enquiries: Inbox,
+  clients: Users,
+  production: Flame,
+  components: Boxes,
+  inventory: Warehouse,
+  catalogue: LayoutGrid,
+};
 
 export function App() {
   const location = useStore((state) => state.location);
@@ -27,30 +55,78 @@ export function App() {
   }, [location]);
 
   return (
-    <div className="studio">
-      <nav className="views">
-        <span className="brand">Radiona</span>
-        {VIEWS.map((view) => (
-          <a key={view} href={`#/${view}`} aria-current={location.view === view}>
-            {VIEW_NAMES[view]}
-          </a>
-        ))}
-      </nav>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-          <button onClick={DismissError}>Zatvori</button>
-        </p>
-      )}
-      <main>
-        {location.view === "enquiries" && <Enquiries enquiryId={location.enquiryId} />}
-        {location.view === "clients" && <Clients customerId={location.customerId} />}
-        {location.view === "production" && <Production />}
-        {location.view === "components" && <Components />}
-        {location.view === "inventory" && <Inventory />}
-        {location.view === "catalogue" && <Catalogue />}
-      </main>
+    <SidebarProvider>
+      <Sidebar collapsible="icon">
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton size="lg" render={<a href="#/enquiries" />}>
+                <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary font-semibold text-sidebar-primary-foreground">
+                  P
+                </span>
+                <span className="grid leading-tight">
+                  <span className="font-semibold">Radiona</span>
+                  <span className="text-xs text-muted-foreground">Pločica, Samobor</span>
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {VIEWS.map((view) => {
+                  const Icon = VIEW_ICONS[view];
+                  return (
+                    <SidebarMenuItem key={view}>
+                      <SidebarMenuButton
+                        isActive={location.view === view}
+                        tooltip={VIEW_NAMES[view]}
+                        render={<a href={`#/${view}`} />}
+                      >
+                        <Icon />
+                        <span>{VIEW_NAMES[view]}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+        <SidebarRail />
+      </Sidebar>
+      <SidebarInset>
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator
+            orientation="vertical"
+            className="mr-2 data-vertical:h-4 data-vertical:self-auto"
+          />
+          <h1 className="text-sm font-medium">{VIEW_NAMES[location.view]}</h1>
+        </header>
+        <div className="@container/main flex flex-1 flex-col gap-6 p-4 md:p-6">
+          {error && (
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertTitle>{error}</AlertTitle>
+              <AlertAction>
+                <Button variant="ghost" size="xs" onClick={DismissError}>
+                  Zatvori
+                </Button>
+              </AlertAction>
+            </Alert>
+          )}
+          {location.view === "enquiries" && <Enquiries enquiryId={location.enquiryId} />}
+          {location.view === "clients" && <Clients customerId={location.customerId} />}
+          {location.view === "production" && <Production />}
+          {location.view === "components" && <Components />}
+          {location.view === "inventory" && <Inventory />}
+          {location.view === "catalogue" && <Catalogue />}
+        </div>
+      </SidebarInset>
       <Assistant />
-    </div>
+    </SidebarProvider>
   );
 }

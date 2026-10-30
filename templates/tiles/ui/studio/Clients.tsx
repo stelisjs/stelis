@@ -1,7 +1,27 @@
-import { STAGE_NAMES } from "../../domain/labels.ts";
+import { Users } from "lucide-react";
 import { stageOf } from "../../domain/stage.ts";
 import type { Customer } from "../../projections/clients.ts";
 import { day } from "../../utils/format.ts";
+import { Button } from "./components/ui/button.tsx";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "./components/ui/card.tsx";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "./components/ui/empty.tsx";
+import { Field } from "./components/ui/field.tsx";
+import { Input } from "./components/ui/input.tsx";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "./components/ui/item.tsx";
+import { StageBadge } from "./Enquiries.tsx";
 import { moment } from "./format.ts";
 import { useCommands, useStore } from "./store.ts";
 
@@ -9,28 +29,40 @@ export function Clients({ customerId }: { customerId?: string }) {
   const customers = useStore((state) => state.clients.customers);
   const list = Object.values(customers).reverse();
   return (
-    <div className="split">
-      <ul className="index">
+    <div className="grid items-start gap-6 lg:grid-cols-[18rem_1fr]">
+      <ItemGroup className="gap-1">
         {list.map((customer) => (
-          <li key={customer.customerId}>
-            <a
-              href={`#/clients/${customer.customerId}`}
-              aria-current={customer.customerId === customerId}
-            >
-              <strong>{customer.name}</strong>
-              <span>{customer.email}</span>
-            </a>
-          </li>
+          <Item
+            key={customer.customerId}
+            size="sm"
+            className="aria-[current=true]:bg-muted"
+            render={
+              <a
+                href={`#/clients/${customer.customerId}`}
+                aria-current={customer.customerId === customerId}
+              />
+            }
+          >
+            <ItemContent>
+              <ItemTitle>{customer.name}</ItemTitle>
+              <ItemDescription>{customer.email}</ItemDescription>
+            </ItemContent>
+          </Item>
         ))}
-        {list.length === 0 && <li className="empty">Još nema klijenata.</li>}
-      </ul>
-      <section className="detail">
-        {customerId && customers[customerId] ? (
-          <ClientDetail customer={customers[customerId]} />
-        ) : (
-          <p className="empty">Odaberite klijenta.</p>
-        )}
-      </section>
+        {list.length === 0 && <p className="text-muted-foreground">Još nema klijenata.</p>}
+      </ItemGroup>
+      {customerId && customers[customerId] ? (
+        <ClientDetail customer={customers[customerId]} />
+      ) : (
+        <Empty className="border border-dashed">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Users />
+            </EmptyMedia>
+            <EmptyTitle>Odaberite klijenta</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      )}
     </div>
   );
 }
@@ -47,66 +79,116 @@ function ClientDetail({ customer }: { customer: Customer }) {
   const enquiries = Object.values(sales.enquiries).filter((e) => e.customerId === customerId);
 
   return (
-    <>
-      <h1>{customer.name}</h1>
-      <p>
-        <a href={`mailto:${customer.email}`}>{customer.email}</a>
-      </p>
-
-      <h2>Bilješke</h2>
-      <form
-        className="row"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          AddNote({
-            customerId,
-            text: new FormData(form).get("text") as string,
-          });
-          form.reset();
-        }}
-      >
-        <input name="text" placeholder="Poziv, posjet, želje…" required pattern=".*\S.*" />
-        <button>Dodaj bilješku</button>
-      </form>
-      <ul className="notes">
-        {notes.map((note) => (
-          <li key={note.noteId}>
-            <time>{moment(note.at)}</time>
-            {note.text}
-          </li>
-        ))}
-      </ul>
-
-      <h2>Uzorci</h2>
-      <ul className="rows">
-        {samples.map((sample) => (
-          <li key={sample.sampleId}>
-            <span>{catalogue.tiles[sample.tileId]?.name}</span>
-            {sample.shippedAt ? (
-              <em>poslano {day(sample.shippedAt)}</em>
-            ) : (
-              <button onClick={() => ShipSample({ sampleId: sample.sampleId })}>
-                Označi kao poslano
-              </button>
-            )}
-          </li>
-        ))}
-        {samples.length === 0 && <li className="empty">Nema uzoraka.</li>}
-      </ul>
-
-      <h2>Upiti</h2>
-      <ul className="rows">
-        {enquiries.map((enquiry) => (
-          <li key={enquiry.enquiryId}>
-            <a href={`#/enquiries/${enquiry.enquiryId}`}>
-              {catalogue.tiles[enquiry.tileId]?.name}, {enquiry.areaSqm} m²
+    <div className="flex min-w-0 flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">{customer.name}</CardTitle>
+          <CardDescription>
+            <a href={`mailto:${customer.email}`} className="hover:underline">
+              {customer.email}
             </a>
-            <em className="stage">{STAGE_NAMES[stageOf(sales, production, enquiry)]}</em>
-          </li>
-        ))}
-        {enquiries.length === 0 && <li className="empty">Nema upita.</li>}
-      </ul>
-    </>
+          </CardDescription>
+        </CardHeader>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Bilješke</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              AddNote({
+                customerId,
+                text: new FormData(form).get("text") as string,
+              });
+              form.reset();
+            }}
+          >
+            <Field orientation="horizontal">
+              <Input
+                name="text"
+                aria-label="Bilješka"
+                placeholder="Poziv, posjet, želje…"
+                required
+                pattern=".*\S.*"
+              />
+              <Button type="submit">Dodaj bilješku</Button>
+            </Field>
+          </form>
+          {notes.length > 0 && (
+            <ul className="flex flex-col divide-y">
+              {notes.map((note) => (
+                <li key={note.noteId} className="py-2">
+                  <time className="block text-xs text-muted-foreground">{moment(note.at)}</time>
+                  {note.text}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Uzorci</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ItemGroup className="gap-1">
+            {samples.map((sample) => (
+              <Item key={sample.sampleId} size="sm" variant="outline">
+                <ItemContent>
+                  <ItemTitle>{catalogue.tiles[sample.tileId]?.name}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  {sample.shippedAt ? (
+                    <span className="text-muted-foreground">poslano {day(sample.shippedAt)}</span>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => ShipSample({ sampleId: sample.sampleId })}
+                    >
+                      Označi kao poslano
+                    </Button>
+                  )}
+                </ItemActions>
+              </Item>
+            ))}
+            {samples.length === 0 && <p className="text-muted-foreground">Nema uzoraka.</p>}
+          </ItemGroup>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Upiti</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ItemGroup className="gap-1">
+            {enquiries.map((enquiry) => (
+              <Item
+                key={enquiry.enquiryId}
+                size="sm"
+                variant="outline"
+                render={<a href={`#/enquiries/${enquiry.enquiryId}`} />}
+              >
+                <ItemContent>
+                  <ItemTitle>
+                    {catalogue.tiles[enquiry.tileId]?.name}, {enquiry.areaSqm} m²
+                  </ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <StageBadge stage={stageOf(sales, production, enquiry)} />
+                </ItemActions>
+              </Item>
+            ))}
+            {enquiries.length === 0 && <p className="text-muted-foreground">Nema upita.</p>}
+          </ItemGroup>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
