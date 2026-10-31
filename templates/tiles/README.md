@@ -1,6 +1,6 @@
 # {{name}}
 
-Pločica, a two-person workshop in Samobor that makes ceramic tiles by hand. Clients browse the catalogue, try tiles on a photo of their own room, ask for samples and quotes, and accept them in a public showroom. The owners work through enquiries, notes, kiln batches and clay stock in a studio, the Radiona. Both pages are in Croatian and read the same event log; so are the handlers' refusals, which either page shows as they come.
+Pločica, a two-person workshop in Samobor that makes ceramic tiles by hand. Clients browse the catalogue, try tiles on a photo of their own room, ask for samples and quotes, and accept them in a public showroom. The owners work through enquiries, notes, the production plan and clay stock in a studio, the Radiona. Both pages are in Croatian and read the same event log; so are the handlers' refusals, which either page shows as they come.
 
 ```sh
 pnpm install
@@ -26,6 +26,7 @@ The log starts with the workshop's 2026 catalogue from `seedData.ts`: seven shap
 | Enquiries and quotes         | `projections/sales.ts`          |
 | Orders and kiln batches      | `projections/production.ts`     |
 | Room visualisations          | `projections/visualisations.ts` |
+| Production plan, mocked      | `ui/studio/productionMock.ts`   |
 | Enquiry stages               | `domain/stage.ts`               |
 | Prices, yield and lead times | `domain/estimate.ts`            |
 | The colour chart             | `domain/colourChart.ts`         |
