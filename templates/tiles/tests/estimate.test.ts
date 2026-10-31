@@ -7,82 +7,83 @@ import {
   piecesFor,
   piecesToMake,
   priceFor,
-  reorderQuantity,
-  shortfall,
   tierFor,
 } from "../domain/estimate.ts";
-import {
-  noProduction,
-  type Batch,
-  type Order,
-  type Production,
-} from "../projections/production.ts";
+import { noProduction, type Narudzba, type Proizvodnja } from "../projections/production.ts";
 
-const order = (orderId: string, pieces: number, placedAt: string, shippedAt?: string): Order => ({
-  orderId,
-  quoteId: "q",
-  customerId: "c",
-  tileId: "t",
-  colours: ["004"],
-  finish: "sjaj",
-  pieces,
-  placedAt,
-  shippedAt,
+const order = (
+  orderId: string,
+  pieces: number,
+  placedAt: string,
+  shippedAt?: string,
+): Narudzba => ({
+  narudzbaId: orderId,
+  ponudaId: "q",
+  klijentId: "c",
+  plocicaId: "t",
+  boje: ["004"],
+  povrsina: "sjaj",
+  komada: pieces,
+  zaprimljena: placedAt,
+  isporucena: shippedAt,
 });
 
-const batch = (batchId: string, good: number, rejected: number): Batch => ({
-  batchId,
-  orderId: "o",
-  pieces: good + rejected,
-  kilnDate: "2026-01-05",
-  good,
-  rejected,
-  firedAt: "2026-01-06T00:00:00.000Z",
+const pecenje = (ispravnih: number, skartiranih: number) => ({
+  ispravnih,
+  skartiranih,
+  timestamp: "2026-01-06T00:00:00.000Z",
 });
 
-const history: Production = {
-  orders: {
+const history: Proizvodnja = {
+  narudzbe: {
     shipped: order("shipped", 100, "2026-01-01T00:00:00.000Z", "2026-01-21T00:00:00.000Z"),
     open: order("open", 50, "2026-02-01T00:00:00.000Z"),
   },
-  batches: { a: batch("a", 170, 30), b: batch("b", 90, 10) },
+  izrade: {
+    a: { serijaId: "a", vrstaId: "v", komada: 200, zapoceta: "", pecenje: pecenje(180, 20) },
+  },
+  glaziranja: {
+    b: {
+      serijaId: "b",
+      narudzbaId: "shipped",
+      vrstaId: "v",
+      komada: 100,
+      tehnika: "sprej",
+      zapoceto: "",
+      pecenje: pecenje(95, 5),
+    },
+  },
+  biskvit: {},
 };
 
 describe("sizing an enquiry", () => {
   const fishScale = {
-    pricing: [
-      { colours: 1, pricePerSqm: 310 },
-      { colours: 2, pricePerSqm: 325 },
-      { colours: 3, pricePerSqm: 340 },
+    cijene: [
+      { brojBoja: 1, cijenaPoM2: 310 },
+      { brojBoja: 2, cijenaPoM2: 325 },
+      { brojBoja: 3, cijenaPoM2: 340 },
     ],
-    mesh: "optional" as const,
   };
   const wave = {
-    pricing: [
-      { colours: 2, pricePerSqm: 430 },
-      { colours: 3, pricePerSqm: 460 },
-      { colours: 5, pricePerSqm: 500 },
+    cijene: [
+      { brojBoja: 2, cijenaPoM2: 430 },
+      { brojBoja: 3, cijenaPoM2: 460 },
+      { brojBoja: 5, cijenaPoM2: 500 },
     ],
-    mesh: "none" as const,
   };
 
   test("adds a tenth for cuts", () => {
-    expect(piecesFor(2, { piecesPerSqm: 115 })).toBe(253);
-    expect(priceFor(2, fishScale, 1, false)).toBe(682);
+    expect(piecesFor(2, { komadaPoM2: 115 })).toBe(253);
+    expect(priceFor(2, fishScale, 1)).toBe(682);
   });
 
   test("prices by the highest tier at or under the colours chosen", () => {
-    expect(tierFor(fishScale, 2).pricePerSqm).toBe(325);
-    expect(tierFor(wave, 4).pricePerSqm).toBe(460);
-    expect(tierFor(wave, 6).pricePerSqm).toBe(500);
-    expect(tierFor(wave, 1).pricePerSqm).toBe(430);
+    expect(tierFor(fishScale, 2).cijenaPoM2).toBe(325);
+    expect(tierFor(wave, 4).cijenaPoM2).toBe(460);
+    expect(tierFor(wave, 6).cijenaPoM2).toBe(500);
+    expect(tierFor(wave, 1).cijenaPoM2).toBe(430);
     expect(leastColours(wave)).toBe(2);
-    expect(priceFor(1, wave, 4, false)).toBe(506);
-  });
-
-  test("adds mesh backing only where the tile offers it", () => {
-    expect(priceFor(1, fishScale, 1, true)).toBe(374);
-    expect(priceFor(1, wave, 2, true)).toBe(473);
+    expect(priceFor(1, wave, 4)).toBe(506);
   });
 });
 
@@ -95,30 +96,9 @@ describe("predicting the kiln", () => {
   });
 
   test("learns yield and pace from firings and shipped orders", () => {
-    expect(kilnYield(history)).toBeCloseTo(260 / 300);
+    expect(kilnYield(history)).toBeCloseTo(0.9 * 0.95);
     expect(daysPerPiece(history)).toBeCloseTo(0.2);
-    expect(piecesToMake(history, 100)).toBe(116);
-    expect(leadTimeDays(history, 100)).toBe(42 + Math.ceil((50 + 116) * 0.2));
-  });
-});
-
-describe("minding stock", () => {
-  const clay = {
-    materialId: "m",
-    name: "Clay",
-    unit: "kg",
-    perPiece: 0.6,
-    reorderLevel: 60,
-  };
-
-  test("reports what a batch is short of", () => {
-    expect(shortfall({ ...clay, onHand: 240 }, 500)).toBe(60);
-    expect(shortfall({ ...clay, onHand: 240 }, 100)).toBe(0);
-  });
-
-  test("suggests an order once stock reaches the reorder level", () => {
-    expect(reorderQuantity({ ...clay, onHand: 240 })).toBeUndefined();
-    expect(reorderQuantity({ ...clay, onHand: 60 })).toBe(60);
-    expect(reorderQuantity({ ...clay, onHand: 10 })).toBe(110);
+    expect(piecesToMake(history, 100)).toBe(117);
+    expect(leadTimeDays(history, 100)).toBe(42 + Math.ceil((50 + 117) * 0.2));
   });
 });

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Info } from "lucide-react";
 import { COLOUR_CHART } from "../../domain/colourChart.ts";
 import { leastColours } from "../../domain/estimate.ts";
-import type { ListedTile } from "../../projections/catalogue.ts";
+import type { PlocicaUKatalogu } from "../../projections/catalogue.ts";
 import { hex, priceFrom } from "./format.ts";
 import { photoOf } from "./images.ts";
 import type { Shape } from "../../domain/shapes.ts";
@@ -53,7 +53,7 @@ export function Shapes({
   onShape,
   onInfo,
 }: {
-  tiles: ListedTile[];
+  tiles: PlocicaUKatalogu[];
   chosen?: string;
   onShape: (tileId: string) => void;
   onInfo: (tileId: string) => void;
@@ -61,27 +61,27 @@ export function Shapes({
   return (
     <ul className="shape-grid">
       {tiles.map((tile) => {
-        const photo = photoOf(tile.tileId);
+        const photo = photoOf(tile.plocicaId);
         return (
-          <li key={tile.tileId}>
+          <li key={tile.plocicaId}>
             <button
               type="button"
-              aria-pressed={tile.tileId === chosen}
-              onClick={() => onShape(tile.tileId)}
+              aria-pressed={tile.plocicaId === chosen}
+              onClick={() => onShape(tile.plocicaId)}
             >
               {photo ? (
                 <img src={photo} alt="" loading="lazy" />
               ) : (
-                <span className="swatch" style={{ background: tile.colour }} />
+                <span className="swatch" style={{ background: tile.boja }} />
               )}
-              <span className="name">{tile.name}</span>
+              <span className="name">{tile.naziv}</span>
               <small>{priceFrom(tile)}</small>
             </button>
             <button
               type="button"
               className="info"
-              aria-label={`Više o obliku ${tile.name}`}
-              onClick={() => onInfo(tile.tileId)}
+              aria-label={`Više o obliku ${tile.naziv}`}
+              onClick={() => onInfo(tile.plocicaId)}
             >
               <Info aria-hidden />
             </button>
@@ -98,7 +98,7 @@ export function Colours({
   colours,
   onColours,
 }: {
-  tile: ListedTile;
+  tile: PlocicaUKatalogu;
   shape?: Shape;
   colours: string[];
   onColours: (colours: string[]) => void;
@@ -156,7 +156,7 @@ export function Colours({
             </li>
           );
         })}
-        {colours.length < tile.maxColours && (
+        {colours.length < tile.najviseBoja && (
           <li>
             <button type="button" className="slot add" onClick={add}>
               <span className="swatch">+</span>

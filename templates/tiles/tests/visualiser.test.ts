@@ -167,7 +167,7 @@ describe("the visualiser", () => {
     await app().settled();
     expect(outcome).toMatchObject({
       status: "failed",
-      reason: "Model za slike nije vratio sliku: quota exceeded",
+      reason: "The image model returned no picture: quota exceeded",
     });
     expect(visualisation(visualisationId)).toMatchObject({
       status: "failed",
@@ -193,7 +193,7 @@ describe("the visualiser", () => {
     await app().settled();
     expect(visualisation(visualisationId)).toMatchObject({
       status: "failed",
-      reason: "Boje 999 nema na karti boja.",
+      reason: "Colour 999 is not on the colour chart.",
     });
     expect(openrouter).not.toHaveBeenCalled();
   });
@@ -240,7 +240,7 @@ describe("the visualiser", () => {
     await app().settled();
     expect(outcome).toMatchObject({
       status: "failed",
-      reason: "oval.jpg nije uzorak pločice Arabesque.",
+      reason: "oval.jpg is not a sample of Arabesque.",
     });
     expect(visualisation(visualisationId)).toMatchObject({ reason: VISUALISATION_FAILED });
     expect(openrouter).not.toHaveBeenCalled();
@@ -310,7 +310,11 @@ describe("the visualiser", () => {
   test("takes one visualisation at a time in a chat", async () => {
     const chatId = await openChat();
     await request(chatId);
-    await expectRejected(RequestVisualisation, asked(chatId), "Prethodna slika još se izrađuje.");
+    await expectRejected(
+      RequestVisualisation,
+      asked(chatId),
+      "The previous picture is still being made.",
+    );
   });
 
   test("takes visualisations only in a visualiser chat", async () => {
@@ -318,7 +322,7 @@ describe("the visualiser", () => {
     await expectRejected(
       RequestVisualisation,
       asked(chatId),
-      "Taj razgovor nije s vizualizatorom.",
+      "This chat is not with the visualiser.",
     );
   });
 
@@ -342,7 +346,7 @@ describe("the visualiser", () => {
     await expectRejected(
       RequestVisualisation,
       asked(chatId, "Boje: 004", await kitchen("application/pdf")),
-      "Pošaljite fotografiju prostora, ne drugu datoteku.",
+      "Send a photo of the room, not another kind of file.",
     );
     expect(state(visualisations)).toEqual({});
   });
@@ -359,7 +363,7 @@ describe("the visualiser", () => {
         samples: ["arabesque.jpg"],
         prompt: "Tile the wall.",
       },
-      "Ta fotografija nije poslana u ovaj razgovor.",
+      "That photo was not sent in this chat.",
     );
     expect(openrouter).not.toHaveBeenCalled();
   });

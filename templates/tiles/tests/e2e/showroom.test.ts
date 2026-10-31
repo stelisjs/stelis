@@ -306,8 +306,8 @@ describe("the showroom", () => {
 
     await expect.poll(async () => (await pageState<State>()).location.page).toBe("customer");
     await expect
-      .poll(async () => Object.values((await pageState<State>()).sales.enquiries))
-      .toMatchObject([{ tileId: fishScaleId, colours: ["000"], finish: "sjaj", areaSqm: 2 }]);
+      .poll(async () => Object.values((await pageState<State>()).sales.upiti))
+      .toMatchObject([{ plocicaId: fishScaleId, boje: ["000"], povrsina: "sjaj", povrsinaM2: 2 }]);
   });
 
   test("takes an order from the form, with a sample first", async () => {
@@ -321,7 +321,6 @@ describe("the showroom", () => {
     await next();
     await next();
     await page().getByLabel("Površina u m²").fill("3");
-    await page().getByLabel("Zalijepljeno na mrežice", { exact: false }).check();
     await page().getByLabel("Adresa dostave").fill("Ilica 1, 10000 Zagreb");
     await page().getByLabel("Pošaljite mi prvo uzorak poštom").check();
     await page().getByLabel("Ime i prezime").fill("Anna Keller");
@@ -331,18 +330,17 @@ describe("the showroom", () => {
 
     await expect.poll(async () => (await pageState<State>()).location.page).toBe("customer");
     const state = await pageState<State>();
-    expect(Object.values(state.sales.enquiries)).toMatchObject([
+    expect(Object.values(state.sales.upiti)).toMatchObject([
       {
-        tileId: ovalId,
-        colours: ["023"],
-        finish: "mat",
-        layout: "Ravno",
-        mesh: true,
-        areaSqm: 3,
-        address: "Ilica 1, 10000 Zagreb",
+        plocicaId: ovalId,
+        boje: ["023"],
+        povrsina: "mat",
+        slaganje: "Ravno",
+        povrsinaM2: 3,
+        adresa: "Ilica 1, 10000 Zagreb",
       },
     ]);
-    expect(Object.values(state.clients.samples)).toMatchObject([{ tileId: ovalId }]);
+    expect(Object.values(state.clients.uzorci)).toMatchObject([{ plocicaId: ovalId }]);
     await page().getByText("Pakiramo").waitFor();
   });
 
@@ -354,21 +352,21 @@ describe("the showroom", () => {
       .toEqual({ page: "order", enquiryId: expect.any(String) });
     const { location } = await pageState<State>();
     const enquiryId = location.page === "order" ? location.enquiryId! : "";
-    const draft = async () => (await pageState<State>()).sales.drafts[enquiryId];
+    const draft = async () => (await pageState<State>()).sales.nacrti[enquiryId];
 
     await page().getByRole("radio", { name: "mat" }).check();
     await section(/Isporuka i kontakt/);
     const address = page().getByLabel("Adresa dostave");
     await address.fill("Ilica 1, 10000 Zagreb");
-    expect(await draft()).toMatchObject({ address: "" });
+    expect(await draft()).toMatchObject({ adresa: "" });
     await address.blur();
-    await expect.poll(draft).toMatchObject({ finish: "mat", address: "Ilica 1, 10000 Zagreb" });
+    await expect.poll(draft).toMatchObject({ povrsina: "mat", adresa: "Ilica 1, 10000 Zagreb" });
 
     await section(/Oblik ili motiv/);
     await page()
       .getByRole("button", { name: /^Module/ })
       .click();
-    await expect.poll(draft).toMatchObject({ tileId: moduleId });
+    await expect.poll(draft).toMatchObject({ plocicaId: moduleId });
     expect((await pageState<State>()).location).toEqual(location);
 
     await page().reload();
@@ -380,10 +378,10 @@ describe("the showroom", () => {
 
     await expect.poll(async () => (await pageState<State>()).location.page).toBe("customer");
     const { sales } = await pageState<State>();
-    expect(Object.values(sales.enquiries)).toMatchObject([
-      { enquiryId, tileId: moduleId, finish: "mat", address: "Ilica 1, 10000 Zagreb" },
+    expect(Object.values(sales.upiti)).toMatchObject([
+      { upitId: enquiryId, plocicaId: moduleId, povrsina: "mat", adresa: "Ilica 1, 10000 Zagreb" },
     ]);
-    expect(sales.drafts).toEqual({});
+    expect(sales.nacrti).toEqual({});
     expect(await page().getByRole("alert").count()).toBe(0);
   });
 
@@ -395,7 +393,7 @@ describe("the showroom", () => {
     await page().getByLabel("E-mail").blur();
 
     expect((await pageState<State>()).location).toEqual({ page: "order", tileId: ovalId });
-    expect((await pageState<State>()).sales.drafts).toEqual({});
+    expect((await pageState<State>()).sales.nacrti).toEqual({});
   });
 
   test("starts a new order once the last one is saved", async () => {

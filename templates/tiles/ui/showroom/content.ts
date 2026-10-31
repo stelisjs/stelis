@@ -1,8 +1,8 @@
 import { COLOUR_CHART } from "../../domain/colourChart.ts";
-import type { Collection } from "../../events/schema.ts";
+import type { Kolekcija } from "../../events/schema.ts";
 
 export const COLLECTIONS: {
-  id: Collection;
+  id: Kolekcija;
   label: string;
   title: string;
   blurb: string;

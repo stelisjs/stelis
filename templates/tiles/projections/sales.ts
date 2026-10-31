@@ -1,128 +1,128 @@
 import { eventUnion, projection } from "stelisjs/events";
 import {
-  EnquiryReceived,
-  EnquirySaved,
-  OrderPlaced,
-  QuoteAccepted,
-  QuoteDeclined,
-  QuoteDrafted,
-  QuoteRevised,
-  QuoteSent,
+  UpitZaprimljen,
+  UpitSpremljen,
+  NarudzbaZaprimljena,
+  PonudaPrihvacena,
+  PonudaOdbijena,
+  PonudaSastavljena,
+  PonudaIzmijenjena,
+  PonudaPoslana,
 } from "../events/events.ts";
 import type { DomainEvent } from "../events/domainEvent.ts";
-import type { Choice, EnquiryDraft, QuoteStatus, QuoteTerms } from "../events/schema.ts";
+import type { Izbor, NacrtUpita, StatusPonude, UvjetiPonude } from "../events/schema.ts";
 import { patch } from "../utils/patch.ts";
 
 export const SalesEvent = eventUnion(
-  EnquirySaved,
-  EnquiryReceived,
-  QuoteDrafted,
-  QuoteRevised,
-  QuoteSent,
-  QuoteAccepted,
-  QuoteDeclined,
-  OrderPlaced,
+  UpitSpremljen,
+  UpitZaprimljen,
+  PonudaSastavljena,
+  PonudaIzmijenjena,
+  PonudaPoslana,
+  PonudaPrihvacena,
+  PonudaOdbijena,
+  NarudzbaZaprimljena,
 );
 
-export interface Enquiry extends Choice {
-  enquiryId: string;
-  customerId: string;
-  tileId: string;
-  areaSqm: number;
-  address?: string;
-  message: string;
-  receivedAt: string;
-  quoteId?: string;
+export interface Upit extends Izbor {
+  upitId: string;
+  klijentId: string;
+  plocicaId: string;
+  povrsinaM2: number;
+  adresa?: string;
+  poruka: string;
+  zaprimljen: string;
+  ponudaId?: string;
 }
 
-export interface Draft extends EnquiryDraft {
-  savedAt: string;
+export interface Nacrt extends NacrtUpita {
+  spremljen: string;
 }
 
-export interface Quote extends QuoteTerms {
-  quoteId: string;
-  enquiryId: string;
-  status: QuoteStatus;
-  sentAt?: string;
-  decidedAt?: string;
-  orderId?: string;
+export interface Ponuda extends UvjetiPonude {
+  ponudaId: string;
+  upitId: string;
+  status: StatusPonude;
+  poslana?: string;
+  odlucena?: string;
+  narudzbaId?: string;
 }
 
-export interface Sales {
-  drafts: Record<string, Draft>;
-  enquiries: Record<string, Enquiry>;
-  quotes: Record<string, Quote>;
+export interface Prodaja {
+  nacrti: Record<string, Nacrt>;
+  upiti: Record<string, Upit>;
+  ponude: Record<string, Ponuda>;
 }
 
-export const noSales: Sales = { drafts: {}, enquiries: {}, quotes: {} };
+export const noSales: Prodaja = { nacrti: {}, upiti: {}, ponude: {} };
 
-export function reduceSales(state: Sales, event: DomainEvent): Sales {
+export function reduceSales(state: Prodaja, event: DomainEvent): Prodaja {
   switch (event.type) {
-    case "EnquirySaved": {
-      const { at, ...draft } = event.payload;
-      if (state.enquiries[draft.enquiryId]) return state;
+    case "UpitSpremljen": {
+      const { timestamp: at, ...draft } = event.payload;
+      if (state.upiti[draft.upitId]) return state;
       return {
         ...state,
-        drafts: { ...state.drafts, [draft.enquiryId]: { ...draft, savedAt: at } },
+        nacrti: { ...state.nacrti, [draft.upitId]: { ...draft, spremljen: at } },
       };
     }
-    case "EnquiryReceived": {
-      const { at, ...enquiry } = event.payload;
-      const { [enquiry.enquiryId]: _sent, ...drafts } = state.drafts;
+    case "UpitZaprimljen": {
+      const { timestamp: at, ...enquiry } = event.payload;
+      const { [enquiry.upitId]: _sent, ...drafts } = state.nacrti;
       return {
         ...state,
-        drafts,
-        enquiries: {
-          ...state.enquiries,
-          [event.payload.enquiryId]: { ...enquiry, receivedAt: at },
+        nacrti: drafts,
+        upiti: {
+          ...state.upiti,
+          [event.payload.upitId]: { ...enquiry, zaprimljen: at },
         },
       };
     }
-    case "QuoteDrafted":
+    case "PonudaSastavljena":
       return {
         ...state,
-        enquiries: patch(state.enquiries, event.payload.enquiryId, {
-          quoteId: event.payload.quoteId,
+        upiti: patch(state.upiti, event.payload.upitId, {
+          ponudaId: event.payload.ponudaId,
         }),
-        quotes: {
-          ...state.quotes,
-          [event.payload.quoteId]: { ...event.payload, status: "draft" },
+        ponude: {
+          ...state.ponude,
+          [event.payload.ponudaId]: { ...event.payload, status: "nacrt" },
         },
       };
-    case "QuoteRevised":
+    case "PonudaIzmijenjena":
       return {
         ...state,
-        quotes: patch(state.quotes, event.payload.quoteId, event.payload),
+        ponude: patch(state.ponude, event.payload.ponudaId, event.payload),
       };
-    case "QuoteSent":
+    case "PonudaPoslana":
       return {
         ...state,
-        quotes: patch(state.quotes, event.payload.quoteId, {
-          status: "sent",
-          sentAt: event.payload.at,
+        ponude: patch(state.ponude, event.payload.ponudaId, {
+          status: "poslana",
+          poslana: event.payload.timestamp,
         }),
       };
-    case "QuoteAccepted":
+    case "PonudaPrihvacena":
       return {
         ...state,
-        quotes: patch(state.quotes, event.payload.quoteId, {
-          status: "accepted",
-          decidedAt: event.payload.at,
+        ponude: patch(state.ponude, event.payload.ponudaId, {
+          status: "prihvacena",
+          odlucena: event.payload.timestamp,
         }),
       };
-    case "QuoteDeclined":
+    case "PonudaOdbijena":
       return {
         ...state,
-        quotes: patch(state.quotes, event.payload.quoteId, {
-          status: "declined",
-          decidedAt: event.payload.at,
+        ponude: patch(state.ponude, event.payload.ponudaId, {
+          status: "odbijena",
+          odlucena: event.payload.timestamp,
         }),
       };
-    case "OrderPlaced":
+    case "NarudzbaZaprimljena":
       return {
         ...state,
-        quotes: patch(state.quotes, event.payload.quoteId, {
-          orderId: event.payload.orderId,
+        ponude: patch(state.ponude, event.payload.ponudaId, {
+          narudzbaId: event.payload.narudzbaId,
         }),
       };
     default:

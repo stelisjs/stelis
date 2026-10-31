@@ -96,13 +96,13 @@ export const requestVisualisation = defineHandler({
   handler: async ({ payload }, { fold, emit, send }) => {
     const { message, photo, ...asked } = payload;
     if (!(await fold(visualiserChats)).has(asked.chatId))
-      throw new Error("Taj razgovor nije s vizualizatorom.");
+      throw new Error("This chat is not with the visualiser.");
     if (pendingIn(await fold(visualisations), asked.chatId))
-      throw new Error("Prethodna slika još se izrađuje.");
-    const tile = (await fold(catalogue)).tiles[asked.tileId];
-    if (!tile || tile.retired) throw new Error("Te pločice nema u katalogu.");
+      throw new Error("The previous picture is still being made.");
+    const tile = (await fold(catalogue)).plocice[asked.tileId];
+    if (!tile || tile.povucena) throw new Error("Plocica is not in the catalogue.");
     if (photo && !photo.mediaType.startsWith("image/"))
-      throw new Error("Pošaljite fotografiju prostora, ne drugu datoteku.");
+      throw new Error("Send a photo of the room, not another kind of file.");
     const visualisation = { visualisationId: randomUUID(), ...asked };
     await emit(VisualisationRequested.create({ ...visualisation, at: now() }));
     const delivered = await send(
@@ -155,7 +155,7 @@ async function render(
   log: (text: string) => void,
 ): Promise<Picture> {
   const key = process.env["OPENROUTER_API_KEY"];
-  if (!key) throw new Error("Na serveru nedostaje OPENROUTER_API_KEY.");
+  if (!key) throw new Error("OPENROUTER_API_KEY is not set on the server.");
   const response = await fetch(IMAGES, {
     method: "POST",
     signal,
@@ -175,7 +175,7 @@ async function render(
   if (!response.ok || !image?.b64_json) {
     log(`${MODEL} answered HTTP ${response.status}:\n${await raw.text()}`);
     const why = body.error?.message ?? `HTTP ${response.status}`;
-    throw new Error(`Model za slike nije vratio sliku: ${why}`);
+    throw new Error(`The image model returned no picture: ${why}`);
   }
   return {
     bytes: Buffer.from(image.b64_json, "base64"),
@@ -192,31 +192,30 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   { fold, attachments, log, send, emit, signal },
 ) => {
   const upload = (await fold(uploads)).get(`${chatId}/${payload.photoId}`);
-  if (runId === undefined || !upload)
-    throw new Error("Ta fotografija nije poslana u ovaj razgovor.");
+  if (runId === undefined || !upload) throw new Error("That photo was not sent in this chat.");
   if (!upload.mediaType.startsWith("image/"))
-    throw new Refusal("Pošaljite fotografiju prostora, ne drugu datoteku.");
-  const tile = (await fold(catalogue)).tiles[payload.tileId];
-  if (!tile || tile.retired) throw new Refusal("Te pločice nema u katalogu.");
-  const known = SAMPLES[tile.tileId];
-  if (!known) throw new Refusal(`${tile.name} još ne možemo prikazati u prostoru.`);
+    throw new Refusal("Send a photo of the room, not another kind of file.");
+  const tile = (await fold(catalogue)).plocice[payload.tileId];
+  if (!tile || tile.povucena) throw new Refusal("Plocica is not in the catalogue.");
+  const known = SAMPLES[tile.plocicaId];
+  if (!known) throw new Refusal(`${tile.naziv} cannot be shown in a room yet.`);
   const samples = payload.samples.map((file) => {
     const sample = known.find(
       (candidate) => candidate.file === file || samplePath(candidate.file) === file,
     );
-    if (!sample) throw new Error(`${file} nije uzorak pločice ${tile.name}.`);
+    if (!sample) throw new Error(`${file} is not a sample of ${tile.naziv}.`);
     return sample;
   });
   const colours = payload.colours.map((code) => {
     const colour = chartColour(code);
-    if (!colour) throw new Refusal(`Boje ${code} nema na karti boja.`);
+    if (!colour) throw new Refusal(`Colour ${code} is not on the colour chart.`);
     return colour;
   });
-  if (!attachments) throw new Error("Server nema gdje spremiti sliku.");
+  if (!attachments) throw new Error("The server has nowhere to store the picture.");
 
   const prompt = [
     payload.prompt,
-    `The first image is the client's room; edit it. The other images show the ${tile.name} tile in other glazes: ${samples.map(shown).join("; ")}. Copy its outline, its proportions and the way the pieces are laid, but not its glaze. Each tile measures ${tile.size}.`,
+    `The first image is the client's room; edit it. The other images show the ${tile.naziv} tile in other glazes: ${samples.map(shown).join("; ")}. Copy its outline, its proportions and the way the pieces are laid, but not its glaze. Each tile measures ${tile.dimenzije}.`,
     `Glaze the tiles ${payload.finish === "sjaj" ? "glossy" : "matte"} in these colours instead, in this order: ${colours.map(swatch).join(", ")}.`,
   ].join("\n\n");
   const pictures = [
@@ -242,7 +241,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   const [file] = await attachments.write(
     [
       {
-        filename: `${tile.name.toLowerCase().replace(/\W+/g, "-")}-${payload.colours.join("-")}.${image.mediaType.split("/")[1] ?? "png"}`,
+        filename: `${tile.naziv.toLowerCase().replace(/\W+/g, "-")}-${payload.colours.join("-")}.${image.mediaType.split("/")[1] ?? "png"}`,
         mediaType: image.mediaType,
         open: async () => Readable.from([image.bytes]),
       },
@@ -254,7 +253,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
       SendBotReply.create({
         chatId,
         runId,
-        content: `${tile.name}, boje ${payload.colours.join(", ")}`,
+        content: `${tile.naziv}, boje ${payload.colours.join(", ")}`,
         attachments: [file!],
       }),
     );

@@ -1,7 +1,7 @@
 import { defineUiHandler, uiCommand, uiEvent, type UiHandlerContext } from "stelisjs/events";
 import { z } from "zod";
-import { SaveEnquiry, SubmitEnquiry } from "../../commands/commands.ts";
-import { EnquiryDraft, EnquiryForm, Id } from "../../events/schema.ts";
+import { SpremiUpit, PosaljiUpit } from "../../commands/commands.ts";
+import { NacrtUpita, ObrazacUpita, Id } from "../../events/schema.ts";
 import { closeEnquiry } from "./visitor.ts";
 
 export const Location = z.discriminatedUnion("page", [
@@ -13,8 +13,8 @@ export const Location = z.discriminatedUnion("page", [
 export type Location = z.infer<typeof Location>;
 
 export const Navigate = uiCommand("Navigate", z.object({ location: Location }));
-export const SaveDraft = uiCommand("SaveDraft", EnquiryDraft);
-export const SendEnquiry = uiCommand("SendEnquiry", EnquiryForm);
+export const SaveDraft = uiCommand("SaveDraft", NacrtUpita);
+export const SendEnquiry = uiCommand("SendEnquiry", ObrazacUpita);
 export const DismissError = uiCommand("DismissError", z.object({}));
 
 export const Navigated = uiEvent("Navigated", z.object({ location: Location }));
@@ -73,18 +73,18 @@ export const navigate = defineUiHandler({
 export const saveDraft = defineUiHandler({
   trigger: SaveDraft,
   handler: async ({ payload }, { send, emit }) => {
-    await emit(Navigated.create({ location: { page: "order", enquiryId: payload.enquiryId } }));
+    await emit(Navigated.create({ location: { page: "order", enquiryId: payload.upitId } }));
     closeEnquiry();
-    await placed(send, SaveEnquiry.create(payload));
+    await placed(send, SpremiUpit.create(payload));
   },
 });
 
 export const sendEnquiry = defineUiHandler({
   trigger: SendEnquiry,
   handler: async ({ payload }, { send, emit }) => {
-    const { customerId } = await placed<{ customerId: string }>(
+    const { klijentId: customerId } = await placed<{ klijentId: string }>(
       send,
-      SubmitEnquiry.create(payload),
+      PosaljiUpit.create(payload),
     );
     closeEnquiry();
     await emit(Navigated.create({ location: { page: "customer", customerId } }));

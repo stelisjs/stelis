@@ -1,108 +1,161 @@
 import { event } from "stelisjs/events";
 import { z } from "zod";
 import {
-  Choice,
+  Izbor,
   ColourCode,
   Count,
-  Day,
-  EnquiryDraft,
-  Finish,
+  NacrtUpita,
+  Povrsina,
   Id,
-  Material,
+  Materijal,
+  Tehnika,
   Quantity,
-  QuoteTerms,
+  UvjetiPonude,
   Text,
-  Tile,
+  Plocica,
   Timestamp,
+  VrstaPlocice,
 } from "./schema.ts";
 
-export const TileListed = event("TileListed", Tile);
-export const TileUpdated = event("TileUpdated", Tile);
-export const TileRetired = event("TileRetired", z.object({ tileId: Id }));
+export const VrstaPlociceDodana = event("VrstaPlociceDodana", VrstaPlocice);
+export const VrstaPlociceIzmijenjena = event("VrstaPlociceIzmijenjena", VrstaPlocice);
+export const VrstaPlocicePovucena = event("VrstaPlocicePovucena", z.object({ vrstaId: Id }));
 
-export const MaterialAdded = event("MaterialAdded", Material);
-export const MaterialUpdated = event("MaterialUpdated", Material);
-export const StockReceived = event(
-  "StockReceived",
-  z.object({ materialId: Id, quantity: Quantity }),
-);
-export const StockCounted = event(
-  "StockCounted",
-  z.object({ materialId: Id, onHand: z.number().nonnegative(), at: Timestamp }),
-);
-export const StockUsed = event(
-  "StockUsed",
-  z.object({ materialId: Id, quantity: Quantity, batchId: Id }),
-);
+export const PlocicaDodana = event("PlocicaDodana", Plocica);
+export const PlocicaIzmijenjena = event("PlocicaIzmijenjena", Plocica);
+export const PlocicaPovucena = event("PlocicaPovucena", z.object({ plocicaId: Id }));
 
-export const CustomerRegistered = event(
-  "CustomerRegistered",
-  z.object({ customerId: Id, name: Text, email: Text }),
+export const MaterijalDodan = event("MaterijalDodan", Materijal);
+export const MaterijalIzmijenjen = event("MaterijalIzmijenjen", Materijal);
+export const ZalihaZaprimljena = event(
+  "ZalihaZaprimljena",
+  z.object({ materijalId: Id, kolicina: Quantity }),
 );
-export const CustomerUpdated = event(
-  "CustomerUpdated",
-  z.object({ customerId: Id, name: Text, email: Text }),
+export const ZalihaRezervirana = event(
+  "ZalihaRezervirana",
+  z.object({ materijalId: Id, kolicina: Quantity, serijaId: Id }),
 );
-export const NoteAdded = event(
-  "NoteAdded",
-  z.object({ noteId: Id, customerId: Id, text: Text, at: Timestamp }),
+export const ZalihaOslobodena = event(
+  "ZalihaOslobodena",
+  z.object({ materijalId: Id, kolicina: Quantity, serijaId: Id }),
+);
+export const ZalihaPotrosena = event(
+  "ZalihaPotrosena",
+  z.object({ materijalId: Id, kolicina: Quantity, serijaId: Id }),
 );
 
-export const SampleRequested = event(
-  "SampleRequested",
-  z.object({ sampleId: Id, customerId: Id, tileId: Id, at: Timestamp }),
+export const KlijentRegistriran = event(
+  "KlijentRegistriran",
+  z.object({ klijentId: Id, ime: Text, email: Text }),
 );
-export const SampleShipped = event("SampleShipped", z.object({ sampleId: Id, at: Timestamp }));
+export const KlijentIzmijenjen = event(
+  "KlijentIzmijenjen",
+  z.object({ klijentId: Id, ime: Text, email: Text }),
+);
+export const BiljeskaDodana = event(
+  "BiljeskaDodana",
+  z.object({ biljeskaId: Id, klijentId: Id, tekst: Text, timestamp: Timestamp }),
+);
 
-export const EnquirySaved = event(
-  "EnquirySaved",
-  z.object({ ...EnquiryDraft.shape, at: Timestamp }),
+export const UzorakZatrazen = event(
+  "UzorakZatrazen",
+  z.object({ uzorakId: Id, klijentId: Id, plocicaId: Id, timestamp: Timestamp }),
 );
-export const EnquiryReceived = event(
-  "EnquiryReceived",
+export const UzorakPoslan = event("UzorakPoslan", z.object({ uzorakId: Id, timestamp: Timestamp }));
+
+export const UpitSpremljen = event(
+  "UpitSpremljen",
+  z.object({ ...NacrtUpita.shape, timestamp: Timestamp }),
+);
+export const UpitZaprimljen = event(
+  "UpitZaprimljen",
   z.object({
-    enquiryId: Id,
-    customerId: Id,
-    tileId: Id,
-    areaSqm: Quantity,
-    ...Choice.shape,
-    address: Text.optional(),
-    message: z.string().trim(),
-    at: Timestamp,
+    upitId: Id,
+    klijentId: Id,
+    plocicaId: Id,
+    povrsinaM2: Quantity,
+    ...Izbor.shape,
+    adresa: Text.optional(),
+    poruka: z.string().trim(),
+    timestamp: Timestamp,
   }),
 );
 
-export const QuoteDrafted = event(
-  "QuoteDrafted",
-  z.object({ quoteId: Id, enquiryId: Id, ...QuoteTerms.shape }),
+export const PonudaSastavljena = event(
+  "PonudaSastavljena",
+  z.object({ ponudaId: Id, upitId: Id, ...UvjetiPonude.shape }),
 );
-export const QuoteRevised = event("QuoteRevised", z.object({ quoteId: Id, ...QuoteTerms.shape }));
-export const QuoteSent = event("QuoteSent", z.object({ quoteId: Id, at: Timestamp }));
-export const QuoteAccepted = event("QuoteAccepted", z.object({ quoteId: Id, at: Timestamp }));
-export const QuoteDeclined = event("QuoteDeclined", z.object({ quoteId: Id, at: Timestamp }));
+export const PonudaIzmijenjena = event(
+  "PonudaIzmijenjena",
+  z.object({ ponudaId: Id, ...UvjetiPonude.shape }),
+);
+export const PonudaPoslana = event(
+  "PonudaPoslana",
+  z.object({ ponudaId: Id, timestamp: Timestamp }),
+);
+export const PonudaPrihvacena = event(
+  "PonudaPrihvacena",
+  z.object({ ponudaId: Id, timestamp: Timestamp }),
+);
+export const PonudaOdbijena = event(
+  "PonudaOdbijena",
+  z.object({ ponudaId: Id, timestamp: Timestamp }),
+);
 
-export const OrderPlaced = event(
-  "OrderPlaced",
+export const NarudzbaZaprimljena = event(
+  "NarudzbaZaprimljena",
   z.object({
-    orderId: Id,
-    quoteId: Id,
-    customerId: Id,
-    tileId: Id,
-    colours: z.array(ColourCode).min(1),
-    finish: Finish,
-    pieces: Count.min(1),
-    at: Timestamp,
+    narudzbaId: Id,
+    ponudaId: Id,
+    klijentId: Id,
+    plocicaId: Id,
+    boje: z.array(ColourCode).min(1),
+    povrsina: Povrsina,
+    komada: Count.min(1),
+    timestamp: Timestamp,
   }),
 );
-export const BatchScheduled = event(
-  "BatchScheduled",
-  z.object({ batchId: Id, orderId: Id, pieces: Count.min(1), kilnDate: Day }),
+export const IzradaZapoceta = event(
+  "IzradaZapoceta",
+  z.object({
+    serijaId: Id,
+    vrstaId: Id,
+    komada: Count.min(1),
+    narudzbaId: Id.optional(),
+    timestamp: Timestamp,
+  }),
 );
-export const BatchFired = event(
-  "BatchFired",
-  z.object({ batchId: Id, good: Count, rejected: Count, at: Timestamp }),
+export const PlociceIzrezane = event(
+  "PlociceIzrezane",
+  z.object({ serijaId: Id, timestamp: Timestamp }),
 );
-export const OrderShipped = event("OrderShipped", z.object({ orderId: Id, at: Timestamp }));
+export const BiskvitIspecen = event(
+  "BiskvitIspecen",
+  z.object({ serijaId: Id, ispravnih: Count, skartiranih: Count, timestamp: Timestamp }),
+);
+export const GlaziranjeZapoceto = event(
+  "GlaziranjeZapoceto",
+  z.object({
+    serijaId: Id,
+    narudzbaId: Id,
+    vrstaId: Id,
+    komada: Count.min(1),
+    tehnika: Tehnika,
+    timestamp: Timestamp,
+  }),
+);
+export const GlazuraIspecena = event(
+  "GlazuraIspecena",
+  z.object({ serijaId: Id, ispravnih: Count, skartiranih: Count, timestamp: Timestamp }),
+);
+export const NarudzbaOtkazana = event(
+  "NarudzbaOtkazana",
+  z.object({ narudzbaId: Id, timestamp: Timestamp }),
+);
+export const NarudzbaIsporucena = event(
+  "NarudzbaIsporucena",
+  z.object({ narudzbaId: Id, timestamp: Timestamp }),
+);
 
 export const VisualisationRequested = event(
   "VisualisationRequested",
@@ -113,7 +166,7 @@ export const VisualisationRequested = event(
     chatId: Id,
     tileId: Id,
     colours: z.array(ColourCode).min(1),
-    finish: Finish,
+    finish: Povrsina,
     layout: Text.optional(),
     at: Timestamp,
   }),
@@ -131,5 +184,11 @@ export const VisualisationRendered = event(
 );
 export const VisualisationFailed = event(
   "VisualisationFailed",
-  z.object({ visualisationId: Id, enquiryId: Id, clientId: Id, reason: Text, at: Timestamp }),
+  z.object({
+    visualisationId: Id,
+    enquiryId: Id,
+    clientId: Id,
+    reason: Text,
+    at: Timestamp,
+  }),
 );

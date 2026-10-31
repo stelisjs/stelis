@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { reason, useStelisClient } from "stelisjs/react";
 import { RequestVisualisation } from "../../commands/commands.ts";
-import type { ListedTile } from "../../projections/catalogue.ts";
+import type { PlocicaUKatalogu } from "../../projections/catalogue.ts";
 import { ofEnquiry } from "../../projections/visualisations.ts";
 import { ACCEPTED, fileOf, samplePhoto, type Photo } from "./photo.ts";
 import { rendersOf, type Render } from "./renders.ts";
@@ -66,7 +66,7 @@ export function useVisualiser(enquiryId: string): Visualiser {
           enquiryId,
           clientId: clientId(),
           chatId,
-          tileId: choice.tile.tileId,
+          tileId: choice.tile.plocicaId,
           colours: choice.colours,
           finish: choice.finish,
           layout: choice.shape && choice.shape.layouts.length > 1 ? choice.layout?.name : undefined,
@@ -97,5 +97,5 @@ export function useVisualiser(enquiryId: string): Visualiser {
   };
 }
 
-export const visualiseLabel = (tile: ListedTile | undefined) =>
+export const visualiseLabel = (tile: PlocicaUKatalogu | undefined) =>
   tile ? "Generiraj sliku" : "Najprije odaberite oblik";

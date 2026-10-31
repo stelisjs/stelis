@@ -5,7 +5,7 @@ import {
   VisualisationRequested,
 } from "../events/events.ts";
 import type { DomainEvent } from "../events/domainEvent.ts";
-import type { Finish } from "../events/schema.ts";
+import type { Povrsina } from "../events/schema.ts";
 import { patch } from "../utils/patch.ts";
 
 export const VisualisationEvent = eventUnion(
@@ -21,7 +21,7 @@ interface Requested {
   chatId: string;
   tileId: string;
   colours: string[];
-  finish: Finish;
+  finish: Povrsina;
   layout?: string;
   requestedAt: string;
 }

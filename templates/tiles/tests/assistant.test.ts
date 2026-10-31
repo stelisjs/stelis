@@ -4,80 +4,77 @@ import { app, bots, dispatch, expectProjection, expectRejected, state } from "st
 import { TOOLS } from "../bots/assistant.ts";
 import config from "../config.ts";
 import {
-  CountStock,
   ReadStudio,
-  ReceiveStock,
-  RequestSample,
-  UpdateCustomer,
-  UpdateMaterial,
-  UpdateTile,
+  ZaprimiZalihu,
+  ZatraziUzorak,
+  IzmijeniKlijenta,
+  IzmijeniMaterijal,
+  IzmijeniPlocicu,
 } from "../commands/commands.ts";
 import { catalogue } from "../projections/catalogue.ts";
-import { clients, type Clients } from "../projections/clients.ts";
+import { clients, type Klijenti } from "../projections/clients.ts";
 import { ASSISTANT } from "../events/schema.ts";
-import { arabesqueId, clayId, matteGlazeId } from "../seedData.ts";
+import { arabesqueId, clayId, ovalVrstaId } from "../seedData.ts";
 import { assistantBot } from "../ui/studio/chat.ts";
 import { initial, reduce, StoreEvent } from "../ui/studio/state.ts";
 
-const anna = { name: "Anna Keller", email: "anna@example.com" };
+const anna = { ime: "Anna Keller", email: "anna@example.com" };
 
 describe("hand edits", () => {
   test("changes a client's name and email", async () => {
-    const { customerId } = await dispatch(RequestSample, {
+    const { klijentId: customerId } = await dispatch(ZatraziUzorak, {
       ...anna,
-      tileId: arabesqueId,
+      plocicaId: arabesqueId,
     });
-    await dispatch(UpdateCustomer, { customerId, email: "Anna@Keller.Studio" });
+    await dispatch(IzmijeniKlijenta, { klijentId: customerId, email: "Anna@Keller.Studio" });
     expectProjection(clients, {
-      customers: {
-        [customerId]: { name: "Anna Keller", email: "anna@keller.studio" },
+      klijenti: {
+        [customerId]: { ime: "Anna Keller", email: "anna@keller.studio" },
       },
     });
 
-    const other = await dispatch(RequestSample, {
-      name: "Ben Ito",
+    const other = await dispatch(ZatraziUzorak, {
+      ime: "Ben Ito",
       email: "ben@example.com",
-      tileId: arabesqueId,
+      plocicaId: arabesqueId,
     });
     await expectRejected(
-      UpdateCustomer,
-      { customerId: other.customerId, email: "anna@keller.studio" },
-      "Tu e-mail adresu već koristi drugi klijent.",
+      IzmijeniKlijenta,
+      { klijentId: other.klijentId, email: "anna@keller.studio" },
+      "Another klijent already uses this email address.",
     );
   });
 
-  test("sets stock to a counted figure and keeps it through a material edit", async () => {
-    await dispatch(CountStock, { materialId: clayId, onHand: 212.5 });
-    await dispatch(ReceiveStock, { materialId: clayId, quantity: 50 });
-    await dispatch(UpdateMaterial, { materialId: clayId, reorderLevel: 120 });
-    expectProjection(catalogue, {
-      materials: {
-        [clayId]: { name: "Glina za kameninu", onHand: 262.5, reorderLevel: 120 },
-      },
+  test("adds a delivery to stock and keeps it through a material edit", async () => {
+    await dispatch(ZaprimiZalihu, { materijalId: clayId, kolicina: 22.5 });
+    await dispatch(IzmijeniMaterijal, { materijalId: clayId, poKomadu: { [ovalVrstaId]: 0.4 } });
+    expect(state(catalogue).materijali[clayId]).toMatchObject({
+      naziv: "Glina za kameninu",
+      naStanju: 262.5,
+      uUpotrebi: 0,
+      poKomadu: { [ovalVrstaId]: 0.4 },
     });
+    await expectRejected(
+      IzmijeniMaterijal,
+      { materijalId: clayId, poKomadu: { [clayId]: 1 } },
+      "Vrsta not found.",
+    );
   });
 
   test("edits a tile's listing", async () => {
-    await dispatch(UpdateTile, {
-      tileId: arabesqueId,
-      pricing: [{ colours: 1, pricePerSqm: 320 }],
-      glazeId: matteGlazeId,
+    await dispatch(IzmijeniPlocicu, {
+      plocicaId: arabesqueId,
+      cijene: [{ brojBoja: 1, cijenaPoM2: 320 }],
     });
     expectProjection(catalogue, {
-      tiles: {
+      plocice: {
         [arabesqueId]: {
-          pricing: [{ colours: 1, pricePerSqm: 320 }],
-          glazeId: matteGlazeId,
-          size: "14,5 × 14,5 cm, debljina 0,8 cm",
-          retired: false,
+          cijene: [{ brojBoja: 1, cijenaPoM2: 320 }],
+          dimenzije: "14,5 × 14,5 cm, debljina 0,8 cm",
+          povucena: false,
         },
       },
     });
-    await expectRejected(
-      UpdateTile,
-      { tileId: arabesqueId, clayId: arabesqueId },
-      "Taj materijal ne postoji.",
-    );
   });
 });
 
@@ -91,18 +88,18 @@ describe("the assistant", () => {
   });
 
   test("makes the change the owner asks for in chat and shows it in the studio", async () => {
-    const { customerId } = await dispatch(RequestSample, {
+    const { klijentId: customerId } = await dispatch(ZatraziUzorak, {
       ...anna,
-      tileId: arabesqueId,
+      plocicaId: arabesqueId,
     });
     bots({
       [ASSISTANT]: async (session) => {
         const read = await session.tool(ReadStudio, {});
         if (!("result" in read)) throw new Error("ReadStudio returned no records.");
-        const { customers } = read.result as unknown as Clients;
-        const client = Object.values(customers).find((customer) => customer.name === anna.name)!;
-        await session.tool(UpdateCustomer, {
-          customerId: client.customerId,
+        const { klijenti: customers } = read.result as unknown as Klijenti;
+        const client = Object.values(customers).find((customer) => customer.ime === anna.ime)!;
+        await session.tool(IzmijeniKlijenta, {
+          klijentId: client.klijentId,
           email: "anna@keller.studio",
         });
         await session.say("Anna Keller's email is now anna@keller.studio.");
@@ -115,7 +112,7 @@ describe("the assistant", () => {
     });
     await app().settled();
 
-    expect(state(clients).customers[customerId]).toMatchObject({
+    expect(state(clients).klijenti[customerId]).toMatchObject({
       email: "anna@keller.studio",
     });
     const studio = app().log.reduce((folded, envelope) => {
@@ -137,7 +134,7 @@ describe("the assistant", () => {
         tool: undefined,
       },
       { from: "tool", text: expect.any(String), tool: "ReadStudio" },
-      { from: "tool", text: expect.any(String), tool: "UpdateCustomer" },
+      { from: "tool", text: expect.any(String), tool: "IzmijeniKlijenta" },
       {
         from: "bot",
         text: "Anna Keller's email is now anna@keller.studio.",

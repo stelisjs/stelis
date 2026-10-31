@@ -11,85 +11,84 @@ export function QuotePage({ quoteId }: { quoteId: string }) {
   const clients = useStore((state) => state.clients);
   const sales = useStore((state) => state.sales);
   const production = useStore((state) => state.production);
-  const { AcceptQuote, DeclineQuote } = useCommands();
-  const quote = sales.quotes[quoteId];
-  const enquiry = quote && sales.enquiries[quote.enquiryId];
-  const customer = enquiry && clients.customers[enquiry.customerId];
-  const tile = enquiry && catalogue.tiles[enquiry.tileId];
-  if (!quote || !enquiry || !customer || !tile || quote.status === "draft")
+  const { PrihvatiPonudu, OdbijiPonudu } = useCommands();
+  const quote = sales.ponude[quoteId];
+  const enquiry = quote && sales.upiti[quote.upitId];
+  const customer = enquiry && clients.klijenti[enquiry.klijentId];
+  const tile = enquiry && catalogue.plocice[enquiry.plocicaId];
+  if (!quote || !enquiry || !customer || !tile || quote.status === "nacrt")
     return <p className="empty">Ta ponuda još nije spremna.</p>;
 
-  const order = quote.orderId ? production.orders[quote.orderId] : undefined;
+  const order = quote.narudzbaId ? production.narudzbe[quote.narudzbaId] : undefined;
   const expected =
-    quote.decidedAt &&
-    day(new Date(Date.parse(quote.decidedAt) + quote.leadTimeDays * DAY_MS).toISOString());
-  const photo = photoOf(tile.tileId);
+    quote.odlucena &&
+    day(new Date(Date.parse(quote.odlucena) + quote.rokIzradeDana * DAY_MS).toISOString());
+  const photo = photoOf(tile.plocicaId);
 
   return (
     <section className="quote">
-      <a href={`/klijenti/${customer.customerId}`} className="back">
+      <a href={`/klijenti/${customer.klijentId}`} className="back">
         ← Vaša stranica
       </a>
       <h1>Ponuda</h1>
       <p className="lede">
-        {customer.name}
-        {quote.sentAt && `, ${day(quote.sentAt)}`}
+        {customer.ime}
+        {quote.poslana && `, ${day(quote.poslana)}`}
       </p>
       <div className="tile-hero">
         {photo ? (
-          <img src={photo} alt={tile.name} />
+          <img src={photo} alt={tile.naziv} />
         ) : (
-          <div className="swatch large" style={{ background: tile.colour }} />
+          <div className="swatch large" style={{ background: tile.boja }} />
         )}
         <dl className="facts">
           <dt>Pločica</dt>
-          <dd>{tile.name}</dd>
+          <dd>{tile.naziv}</dd>
           <dt>Boje</dt>
           <dd>
-            <ColourDots codes={enquiry.colours} />
-            {enquiry.customColour && <span className="note">Custom: {enquiry.customColour}</span>}
+            <ColourDots codes={enquiry.boje} />
+            {enquiry.posebnaBoja && <span className="note">Custom: {enquiry.posebnaBoja}</span>}
           </dd>
           <dt>Završna obrada</dt>
-          <dd>
-            {FINISH_NAMES[enquiry.finish]}
-            {enquiry.mesh && ", zalijepljeno na mrežice"}
-          </dd>
-          {enquiry.layout && (
+          <dd>{FINISH_NAMES[enquiry.povrsina]}</dd>
+          {enquiry.slaganje && (
             <>
               <dt>Slaganje</dt>
-              <dd>{enquiry.layout}</dd>
+              <dd>{enquiry.slaganje}</dd>
             </>
           )}
           <dt>Površina</dt>
-          <dd>{enquiry.areaSqm} m²</dd>
+          <dd>{enquiry.povrsinaM2} m²</dd>
           <dt>Isporuka</dt>
-          <dd>{enquiry.address ?? "Preuzimanje u radioni"}</dd>
+          <dd>{enquiry.adresa ?? "Preuzimanje u radioni"}</dd>
           <dt>Komada</dt>
-          <dd>{quote.pieces}</dd>
+          <dd>{quote.komada}</dd>
           <dt>Cijena</dt>
-          <dd className="total">{money(quote.total)}</dd>
+          <dd className="total">{money(quote.ukupno)}</dd>
           <dt>Rok izrade</dt>
-          <dd>{quote.leadTimeDays} dana od potvrde</dd>
+          <dd>{quote.rokIzradeDana} dana od potvrde</dd>
         </dl>
       </div>
-      <p className="message">{quote.message}</p>
+      <p className="message">{quote.poruka}</p>
 
-      {quote.status === "sent" && (
+      {quote.status === "poslana" && (
         <p className="actions">
-          <button onClick={() => AcceptQuote({ quoteId })}>Prihvaćam ponudu</button>
-          <button className="quiet" onClick={() => DeclineQuote({ quoteId })}>
+          <button onClick={() => PrihvatiPonudu({ ponudaId: quoteId })}>Prihvaćam ponudu</button>
+          <button className="quiet" onClick={() => OdbijiPonudu({ ponudaId: quoteId })}>
             Odbijam
           </button>
         </p>
       )}
-      {quote.status === "accepted" && (
+      {quote.status === "prihvacena" && (
         <p className="status">
-          {order?.shippedAt
-            ? `Isporučeno ${day(order.shippedAt)}.`
-            : `Hvala vam. Vaše pločice ulaze u izradu i trebale bi biti gotove do ${expected}.`}
+          {order?.otkazana
+            ? "Narudžba je otkazana."
+            : order?.isporucena
+              ? `Isporučeno ${day(order.isporucena)}.`
+              : `Hvala vam. Vaše pločice ulaze u izradu i trebale bi biti gotove do ${expected}.`}
         </p>
       )}
-      {quote.status === "declined" && <p className="status">Odbili ste ovu ponudu.</p>}
+      {quote.status === "odbijena" && <p className="status">Odbili ste ovu ponudu.</p>}
     </section>
   );
 }

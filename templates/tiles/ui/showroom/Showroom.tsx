@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ListedTile } from "../../projections/catalogue.ts";
+import type { PlocicaUKatalogu } from "../../projections/catalogue.ts";
 import { About, Contact, Faq } from "./Sections.tsx";
 import { COLLECTIONS } from "./content.ts";
 import { priceFrom } from "./format.ts";
@@ -10,11 +10,17 @@ import cover from "./images/naslovna.jpg";
 import { jump } from "./jump.ts";
 import { ShapeSheet } from "./ShapeSheet.tsx";
 
-function Collections({ tiles, onInfo }: { tiles: ListedTile[]; onInfo: (tileId: string) => void }) {
+function Collections({
+  tiles,
+  onInfo,
+}: {
+  tiles: PlocicaUKatalogu[];
+  onInfo: (tileId: string) => void;
+}) {
   return (
     <section id="kolekcije" className="collections">
       {COLLECTIONS.map((collection) => {
-        const members = tiles.filter((tile) => tile.collection === collection.id);
+        const members = tiles.filter((tile) => tile.kolekcija === collection.id);
         if (members.length === 0) return null;
         return (
           <article key={collection.id} className="collection">
@@ -25,16 +31,16 @@ function Collections({ tiles, onInfo }: { tiles: ListedTile[]; onInfo: (tileId: 
             </header>
             <ul className="tiles">
               {members.map((tile) => {
-                const photo = photoOf(tile.tileId);
+                const photo = photoOf(tile.plocicaId);
                 return (
-                  <li key={tile.tileId}>
-                    <button type="button" onClick={() => onInfo(tile.tileId)}>
+                  <li key={tile.plocicaId}>
+                    <button type="button" onClick={() => onInfo(tile.plocicaId)}>
                       {photo ? (
-                        <img src={photo} alt={tile.name} loading="lazy" />
+                        <img src={photo} alt={tile.naziv} loading="lazy" />
                       ) : (
-                        <span className="swatch" style={{ background: tile.colour }} />
+                        <span className="swatch" style={{ background: tile.boja }} />
                       )}
-                      <span className="name">{tile.name}</span>
+                      <span className="name">{tile.naziv}</span>
                       <span className="meta">{priceFrom(tile)}</span>
                       <span className="more">Više informacija</span>
                     </button>
@@ -80,10 +86,10 @@ function Process() {
 }
 
 export function Showroom() {
-  const tiles = useStore((state) => state.catalogue.tiles);
+  const tiles = useStore((state) => state.catalogue.plocice);
   const { Navigate } = useCommands();
   const [info, setInfo] = useState<string>();
-  const listed = Object.values(tiles).filter((tile) => !tile.retired);
+  const listed = Object.values(tiles).filter((tile) => !tile.povucena);
   const shown = info ? tiles[info] : undefined;
 
   const order = (tileId?: string) => Navigate({ location: { page: "order", tileId } });
@@ -120,7 +126,7 @@ export function Showroom() {
         <ShapeSheet
           tile={shown}
           action="Naruči online"
-          onAction={() => order(shown.tileId)}
+          onAction={() => order(shown.plocicaId)}
           onClose={() => setInfo(undefined)}
         />
       )}

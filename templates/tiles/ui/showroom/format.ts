@@ -1,6 +1,6 @@
 import { chartColour } from "../../domain/colourChart.ts";
 import { leastColours, tierFor } from "../../domain/estimate.ts";
-import type { Tile } from "../../events/schema.ts";
+import type { Plocica } from "../../events/schema.ts";
 import { boja } from "../../utils/format.ts";
 
 const whole = new Intl.NumberFormat("hr-HR", {
@@ -12,9 +12,9 @@ const whole = new Intl.NumberFormat("hr-HR", {
 export const hex = (code: string) => chartColour(code)?.hex ?? "transparent";
 export const perSqm = (amount: number) => `${whole.format(amount)} / m²`;
 
-export function priceFrom(tile: Pick<Tile, "pricing" | "collection">): string {
-  const from = perSqm(tierFor(tile, leastColours(tile)).pricePerSqm);
-  return tile.pricing.length > 1 || tile.collection === "reljefne" ? `od ${from}` : from;
+export function priceFrom(tile: Pick<Plocica, "cijene" | "kolekcija">): string {
+  const from = perSqm(tierFor(tile, leastColours(tile)).cijenaPoM2);
+  return tile.cijene.length > 1 || tile.kolekcija === "reljefne" ? `od ${from}` : from;
 }
 
 export function tierLabel(colours: number, upTo: number): string {

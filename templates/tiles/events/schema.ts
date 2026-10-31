@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const ASSISTANT = "assistant";
 export const VISUALISER = "visualiser";
-export const VISUALISATION_FAILED = "Vizualizacija nije uspjela. Pokušajte ponovno.";
+export const VISUALISATION_FAILED = "The visualisation failed. Please try again.";
 
 export const Id = z.uuid();
 export const Text = z.string().trim().min(1);
@@ -13,103 +13,109 @@ export const Timestamp = z.iso.datetime();
 export const Day = z.iso.date();
 export const Colour = z.string().regex(/^#[0-9a-f]{6}$/i);
 
-export const Collection = z.enum(["oblici", "oslikane", "reljefne"]);
-export type Collection = z.infer<typeof Collection>;
+export const Kolekcija = z.enum(["oblici", "oslikane", "reljefne"]);
+export type Kolekcija = z.infer<typeof Kolekcija>;
 
-export const Finish = z.enum(["mat", "sjaj"]);
-export type Finish = z.infer<typeof Finish>;
+export const Povrsina = z.enum(["mat", "sjaj"]);
+export type Povrsina = z.infer<typeof Povrsina>;
 
-export const Mesh = z.enum(["none", "optional", "included"]);
-export type Mesh = z.infer<typeof Mesh>;
+export const Tehnika = z.enum(["sprej", "kist", "oslikavanje"]);
+export type Tehnika = z.infer<typeof Tehnika>;
 
 export const ColourCode = z.string().regex(/^\d{3}$/);
 
-export const PriceTier = z.object({
-  colours: Count.min(1),
-  pricePerSqm: Quantity,
+export const CjenovniRazred = z.object({
+  brojBoja: Count.min(1),
+  cijenaPoM2: Quantity,
 });
-export type PriceTier = z.infer<typeof PriceTier>;
+export type CjenovniRazred = z.infer<typeof CjenovniRazred>;
 
-export const Tile = z.object({
-  tileId: Id,
-  name: Text,
-  collection: Collection,
-  size: Text,
-  colour: Colour,
-  pricing: z.array(PriceTier).min(1),
-  maxColours: Count.min(1),
-  mesh: Mesh,
-  piecesPerSqm: Quantity,
-  clayId: Id,
-  glazeId: Id,
-  description: z.string().trim(),
+export const VrstaPlocice = z.object({
+  vrstaId: Id,
+  naziv: Text,
+  sirinaMm: Quantity,
+  visinaMm: Quantity,
+  debljinaMm: Quantity,
+  danaSusenja: Count.min(1),
+  komadaPoM2: Quantity,
 });
-export type Tile = z.infer<typeof Tile>;
+export type VrstaPlocice = z.infer<typeof VrstaPlocice>;
 
-export const Material = z.object({
-  materialId: Id,
-  name: Text,
-  unit: Text,
-  perPiece: z.number().nonnegative(),
-  reorderLevel: z.number().nonnegative(),
+export const Plocica = z.object({
+  plocicaId: Id,
+  vrstaId: Id,
+  naziv: Text,
+  kolekcija: Kolekcija,
+  dimenzije: Text,
+  boja: Colour,
+  cijene: z.array(CjenovniRazred).min(1),
+  najviseBoja: Count.min(1),
+  opis: z.string().trim(),
 });
-export type Material = z.infer<typeof Material>;
+export type Plocica = z.infer<typeof Plocica>;
 
-export const Contact = z.object({ name: Text, email: Email });
-export type Contact = z.infer<typeof Contact>;
-
-export const Choice = z.object({
-  colours: z.array(ColourCode).min(1).max(6),
-  finish: Finish,
-  mesh: z.boolean(),
-  customColour: Text.optional(),
-  layout: Text.optional(),
+export const Materijal = z.object({
+  materijalId: Id,
+  naziv: Text,
+  jedinica: Text,
+  koristiSeZa: z.enum(["izrada", "glaziranje"]),
+  poKomadu: z.record(Id, Quantity),
 });
-export type Choice = z.infer<typeof Choice>;
+export type Materijal = z.infer<typeof Materijal>;
 
-export const EnquiryForm = z.object({
-  ...Contact.shape,
-  enquiryId: Id,
-  tileId: Id,
-  areaSqm: Quantity,
-  ...Choice.shape,
-  address: Text.optional(),
-  sample: z.boolean().optional(),
-  message: z.string().trim(),
+export const Kontakt = z.object({ ime: Text, email: Email });
+export type Kontakt = z.infer<typeof Kontakt>;
+
+export const Izbor = z.object({
+  boje: z.array(ColourCode).min(1).max(6),
+  povrsina: Povrsina,
+  posebnaBoja: Text.optional(),
+  slaganje: Text.optional(),
 });
-export type EnquiryForm = z.infer<typeof EnquiryForm>;
+export type Izbor = z.infer<typeof Izbor>;
 
-export const Delivery = z.enum(["courier", "pickup"]);
-export type Delivery = z.infer<typeof Delivery>;
+export const ObrazacUpita = z.object({
+  ...Kontakt.shape,
+  upitId: Id,
+  plocicaId: Id,
+  povrsinaM2: Quantity,
+  ...Izbor.shape,
+  adresa: Text.optional(),
+  uzorak: z.boolean().optional(),
+  poruka: z.string().trim(),
+});
+export type ObrazacUpita = z.infer<typeof ObrazacUpita>;
 
-export const EnquiryDraft = z.object({
-  enquiryId: Id,
-  tileId: Id.optional(),
-  colours: z.array(ColourCode).max(6),
-  finish: Finish,
-  layout: Text.optional(),
-  mesh: z.boolean(),
-  customColour: z.string().trim(),
-  areaSqm: z.number().nonnegative(),
-  delivery: Delivery,
-  address: z.string().trim(),
-  sample: z.boolean(),
-  name: z.string().trim(),
+export const Dostava = z.enum(["kurir", "osobno"]);
+export type Dostava = z.infer<typeof Dostava>;
+
+export const NacrtUpita = z.object({
+  upitId: Id,
+  plocicaId: Id.optional(),
+  boje: z.array(ColourCode).max(6),
+  povrsina: Povrsina,
+  slaganje: Text.optional(),
+  posebnaBoja: z.string().trim(),
+  povrsinaM2: z.number().nonnegative(),
+  dostava: Dostava,
+  adresa: z.string().trim(),
+  uzorak: z.boolean(),
+  ime: z.string().trim(),
   email: z.string().trim(),
-  message: z.string().trim(),
+  poruka: z.string().trim(),
 });
-export type EnquiryDraft = z.infer<typeof EnquiryDraft>;
+export type NacrtUpita = z.infer<typeof NacrtUpita>;
 
-export const SampleForm = z.object({ ...Contact.shape, tileId: Id });
-export type SampleForm = z.infer<typeof SampleForm>;
+export const ObrazacUzorka = z.object({ ...Kontakt.shape, plocicaId: Id });
+export type ObrazacUzorka = z.infer<typeof ObrazacUzorka>;
 
-export const QuoteTerms = z.object({
-  pieces: Count.min(1),
-  total: Quantity,
-  leadTimeDays: Count.min(1),
-  message: Text,
+export const UvjetiPonude = z.object({
+  komada: Count.min(1),
+  ukupno: Quantity,
+  rokIzradeDana: Count.min(1),
+  poruka: Text,
 });
-export type QuoteTerms = z.infer<typeof QuoteTerms>;
+export type UvjetiPonude = z.infer<typeof UvjetiPonude>;
 
-export const QuoteStatus = z.enum(["draft", "sent", "accepted", "declined"]);
-export type QuoteStatus = z.infer<typeof QuoteStatus>;
+export const StatusPonude = z.enum(["nacrt", "poslana", "prihvacena", "odbijena"]);
+export type StatusPonude = z.infer<typeof StatusPonude>;

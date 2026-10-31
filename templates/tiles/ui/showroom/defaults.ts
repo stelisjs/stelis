@@ -1,6 +1,6 @@
 import { COLOUR_CHART } from "../../domain/colourChart.ts";
 import { leastColours } from "../../domain/estimate.ts";
-import type { ListedTile } from "../../projections/catalogue.ts";
+import type { PlocicaUKatalogu } from "../../projections/catalogue.ts";
 import {
   arabesqueId,
   carvedReliefId,
@@ -32,15 +32,15 @@ function distance(a: string, b: string): number {
   return x.reduce((sum, value, i) => sum + (value - y[i]!) ** 2, 0);
 }
 
-export function colourOrder(tile: ListedTile): string[] {
-  const curated = CURATED[tile.tileId] ?? [];
+export function colourOrder(tile: PlocicaUKatalogu): string[] {
+  const curated = CURATED[tile.plocicaId] ?? [];
   const nearest = [...COLOUR_CHART]
-    .sort((a, b) => distance(a.hex, tile.colour) - distance(b.hex, tile.colour))
+    .sort((a, b) => distance(a.hex, tile.boja) - distance(b.hex, tile.boja))
     .map((colour) => colour.code);
   return [...curated, ...nearest.filter((code) => !curated.includes(code))];
 }
 
-export function defaultColours(tile: ListedTile): string[] {
-  const count = Math.max(leastColours(tile), CURATED[tile.tileId]?.length ?? 0);
-  return colourOrder(tile).slice(0, Math.min(count, tile.maxColours));
+export function defaultColours(tile: PlocicaUKatalogu): string[] {
+  const count = Math.max(leastColours(tile), CURATED[tile.plocicaId]?.length ?? 0);
+  return colourOrder(tile).slice(0, Math.min(count, tile.najviseBoja));
 }

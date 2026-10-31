@@ -1,10 +1,10 @@
 import { eventUnion } from "stelisjs/events";
 import type { z } from "zod";
 import { DomainEvent } from "../../events/domainEvent.ts";
-import { noCatalogue, reduceCatalogue, type Catalogue } from "../../projections/catalogue.ts";
-import { noClients, reduceClients, type Clients } from "../../projections/clients.ts";
-import { noProduction, reduceProduction, type Production } from "../../projections/production.ts";
-import { noSales, reduceSales, type Sales } from "../../projections/sales.ts";
+import { noCatalogue, reduceCatalogue, type Katalog } from "../../projections/catalogue.ts";
+import { noClients, reduceClients, type Klijenti } from "../../projections/clients.ts";
+import { noProduction, reduceProduction, type Proizvodnja } from "../../projections/production.ts";
+import { noSales, reduceSales, type Prodaja } from "../../projections/sales.ts";
 import {
   noVisualisations,
   reduceVisualisations,
@@ -16,10 +16,10 @@ export const StoreEvent = eventUnion(DomainEvent, Navigated, CommandFailed, Erro
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export interface State {
-  catalogue: Catalogue;
-  clients: Clients;
-  sales: Sales;
-  production: Production;
+  catalogue: Katalog;
+  clients: Klijenti;
+  sales: Prodaja;
+  production: Proizvodnja;
   visualisations: Visualisations;
   location: Location;
   error?: string;

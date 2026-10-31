@@ -1,6 +1,6 @@
 import { Users } from "lucide-react";
 import { stageOf } from "../../domain/stage.ts";
-import type { Customer } from "../../projections/clients.ts";
+import type { Klijent } from "../../projections/clients.ts";
 import { day } from "../../utils/format.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -26,25 +26,25 @@ import { moment } from "./format.ts";
 import { useCommands, useStore } from "./store.ts";
 
 export function Clients({ customerId }: { customerId?: string }) {
-  const customers = useStore((state) => state.clients.customers);
+  const customers = useStore((state) => state.clients.klijenti);
   const list = Object.values(customers).reverse();
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[18rem_1fr]">
       <ItemGroup className="gap-1">
         {list.map((customer) => (
           <Item
-            key={customer.customerId}
+            key={customer.klijentId}
             size="sm"
             className="aria-[current=true]:bg-muted"
             render={
               <a
-                href={`#/clients/${customer.customerId}`}
-                aria-current={customer.customerId === customerId}
+                href={`#/clients/${customer.klijentId}`}
+                aria-current={customer.klijentId === customerId}
               />
             }
           >
             <ItemContent>
-              <ItemTitle>{customer.name}</ItemTitle>
+              <ItemTitle>{customer.ime}</ItemTitle>
               <ItemDescription>{customer.email}</ItemDescription>
             </ItemContent>
           </Item>
@@ -67,22 +67,22 @@ export function Clients({ customerId }: { customerId?: string }) {
   );
 }
 
-function ClientDetail({ customer }: { customer: Customer }) {
+function ClientDetail({ customer }: { customer: Klijent }) {
   const catalogue = useStore((state) => state.catalogue);
   const clients = useStore((state) => state.clients);
   const sales = useStore((state) => state.sales);
   const production = useStore((state) => state.production);
-  const { AddNote, ShipSample } = useCommands();
-  const { customerId } = customer;
-  const notes = clients.notes.filter((note) => note.customerId === customerId).reverse();
-  const samples = Object.values(clients.samples).filter((s) => s.customerId === customerId);
-  const enquiries = Object.values(sales.enquiries).filter((e) => e.customerId === customerId);
+  const { DodajBiljesku, PosaljiUzorak } = useCommands();
+  const { klijentId: customerId } = customer;
+  const notes = clients.biljeske.filter((note) => note.klijentId === customerId).reverse();
+  const samples = Object.values(clients.uzorci).filter((s) => s.klijentId === customerId);
+  const enquiries = Object.values(sales.upiti).filter((e) => e.klijentId === customerId);
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">{customer.name}</CardTitle>
+          <CardTitle className="text-lg">{customer.ime}</CardTitle>
           <CardDescription>
             <a href={`mailto:${customer.email}`} className="hover:underline">
               {customer.email}
@@ -100,9 +100,9 @@ function ClientDetail({ customer }: { customer: Customer }) {
             onSubmit={(event) => {
               event.preventDefault();
               const form = event.currentTarget;
-              AddNote({
-                customerId,
-                text: new FormData(form).get("text") as string,
+              DodajBiljesku({
+                klijentId: customerId,
+                tekst: new FormData(form).get("text") as string,
               });
               form.reset();
             }}
@@ -121,9 +121,11 @@ function ClientDetail({ customer }: { customer: Customer }) {
           {notes.length > 0 && (
             <ul className="flex flex-col divide-y">
               {notes.map((note) => (
-                <li key={note.noteId} className="py-2">
-                  <time className="block text-xs text-muted-foreground">{moment(note.at)}</time>
-                  {note.text}
+                <li key={note.biljeskaId} className="py-2">
+                  <time className="block text-xs text-muted-foreground">
+                    {moment(note.timestamp)}
+                  </time>
+                  {note.tekst}
                 </li>
               ))}
             </ul>
@@ -138,18 +140,18 @@ function ClientDetail({ customer }: { customer: Customer }) {
         <CardContent>
           <ItemGroup className="gap-1">
             {samples.map((sample) => (
-              <Item key={sample.sampleId} size="sm" variant="outline">
+              <Item key={sample.uzorakId} size="sm" variant="outline">
                 <ItemContent>
-                  <ItemTitle>{catalogue.tiles[sample.tileId]?.name}</ItemTitle>
+                  <ItemTitle>{catalogue.plocice[sample.plocicaId]?.naziv}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
-                  {sample.shippedAt ? (
-                    <span className="text-muted-foreground">poslano {day(sample.shippedAt)}</span>
+                  {sample.poslan ? (
+                    <span className="text-muted-foreground">poslano {day(sample.poslan)}</span>
                   ) : (
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => ShipSample({ sampleId: sample.sampleId })}
+                      onClick={() => PosaljiUzorak({ uzorakId: sample.uzorakId })}
                     >
                       Označi kao poslano
                     </Button>
@@ -170,14 +172,14 @@ function ClientDetail({ customer }: { customer: Customer }) {
           <ItemGroup className="gap-1">
             {enquiries.map((enquiry) => (
               <Item
-                key={enquiry.enquiryId}
+                key={enquiry.upitId}
                 size="sm"
                 variant="outline"
-                render={<a href={`#/enquiries/${enquiry.enquiryId}`} />}
+                render={<a href={`#/enquiries/${enquiry.upitId}`} />}
               >
                 <ItemContent>
                   <ItemTitle>
-                    {catalogue.tiles[enquiry.tileId]?.name}, {enquiry.areaSqm} m²
+                    {catalogue.plocice[enquiry.plocicaId]?.naziv}, {enquiry.povrsinaM2} m²
                   </ItemTitle>
                 </ItemContent>
                 <ItemActions>

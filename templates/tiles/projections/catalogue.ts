@@ -1,94 +1,153 @@
 import { eventUnion, projection } from "stelisjs/events";
 import {
-  MaterialAdded,
-  MaterialUpdated,
-  StockCounted,
-  StockReceived,
-  StockUsed,
-  TileListed,
-  TileRetired,
-  TileUpdated,
+  MaterijalDodan,
+  MaterijalIzmijenjen,
+  ZalihaZaprimljena,
+  ZalihaRezervirana,
+  ZalihaOslobodena,
+  ZalihaPotrosena,
+  PlocicaDodana,
+  PlocicaPovucena,
+  PlocicaIzmijenjena,
+  VrstaPlociceDodana,
+  VrstaPlociceIzmijenjena,
+  VrstaPlocicePovucena,
 } from "../events/events.ts";
 import type { DomainEvent } from "../events/domainEvent.ts";
-import type { Material, Tile } from "../events/schema.ts";
+import type { Materijal, Plocica, VrstaPlocice } from "../events/schema.ts";
+import { round } from "../domain/stock.ts";
 import { patch } from "../utils/patch.ts";
 
 export const CatalogueEvent = eventUnion(
-  TileListed,
-  TileUpdated,
-  TileRetired,
-  MaterialAdded,
-  MaterialUpdated,
-  StockReceived,
-  StockCounted,
-  StockUsed,
+  VrstaPlociceDodana,
+  VrstaPlociceIzmijenjena,
+  VrstaPlocicePovucena,
+  PlocicaDodana,
+  PlocicaIzmijenjena,
+  PlocicaPovucena,
+  MaterijalDodan,
+  MaterijalIzmijenjen,
+  ZalihaZaprimljena,
+  ZalihaRezervirana,
+  ZalihaOslobodena,
+  ZalihaPotrosena,
 );
 
-export interface ListedTile extends Tile {
-  retired: boolean;
+export interface Vrsta extends VrstaPlocice {
+  povucena: boolean;
 }
 
-export interface Stock extends Material {
-  onHand: number;
+export interface PlocicaUKatalogu extends Plocica {
+  povucena: boolean;
 }
 
-export interface Catalogue {
-  tiles: Record<string, ListedTile>;
-  materials: Record<string, Stock>;
+export interface Zaliha extends Materijal {
+  naStanju: number;
+  uUpotrebi: number;
+  rezervirano: Record<string, number>;
 }
 
-export const noCatalogue: Catalogue = { tiles: {}, materials: {} };
+export interface Katalog {
+  vrste: Record<string, Vrsta>;
+  plocice: Record<string, PlocicaUKatalogu>;
+  materijali: Record<string, Zaliha>;
+}
 
-export function reduceCatalogue(state: Catalogue, event: DomainEvent): Catalogue {
+export const noCatalogue: Katalog = { vrste: {}, plocice: {}, materijali: {} };
+
+export function reduceCatalogue(state: Katalog, event: DomainEvent): Katalog {
   switch (event.type) {
-    case "TileListed":
+    case "VrstaPlociceDodana":
       return {
         ...state,
-        tiles: {
-          ...state.tiles,
-          [event.payload.tileId]: { ...event.payload, retired: false },
+        vrste: { ...state.vrste, [event.payload.vrstaId]: { ...event.payload, povucena: false } },
+      };
+    case "VrstaPlociceIzmijenjena":
+      return { ...state, vrste: patch(state.vrste, event.payload.vrstaId, event.payload) };
+    case "VrstaPlocicePovucena":
+      return { ...state, vrste: patch(state.vrste, event.payload.vrstaId, { povucena: true }) };
+    case "PlocicaDodana":
+      return {
+        ...state,
+        plocice: {
+          ...state.plocice,
+          [event.payload.plocicaId]: { ...event.payload, povucena: false },
         },
       };
-    case "TileUpdated":
+    case "PlocicaIzmijenjena":
       return {
         ...state,
-        tiles: patch(state.tiles, event.payload.tileId, event.payload),
+        plocice: patch(state.plocice, event.payload.plocicaId, event.payload),
       };
-    case "TileRetired":
+    case "PlocicaPovucena":
       return {
         ...state,
-        tiles: patch(state.tiles, event.payload.tileId, { retired: true }),
+        plocice: patch(state.plocice, event.payload.plocicaId, { povucena: true }),
       };
-    case "MaterialAdded":
+    case "MaterijalDodan":
       return {
         ...state,
-        materials: {
-          ...state.materials,
-          [event.payload.materialId]: { ...event.payload, onHand: 0 },
+        materijali: {
+          ...state.materijali,
+          [event.payload.materijalId]: {
+            ...event.payload,
+            naStanju: 0,
+            uUpotrebi: 0,
+            rezervirano: {},
+          },
         },
       };
-    case "MaterialUpdated":
+    case "MaterijalIzmijenjen":
       return {
         ...state,
-        materials: patch(state.materials, event.payload.materialId, event.payload),
+        materijali: patch(state.materijali, event.payload.materijalId, event.payload),
       };
-    case "StockCounted":
+    case "ZalihaZaprimljena": {
+      const material = state.materijali[event.payload.materijalId];
+      if (!material) return state;
       return {
         ...state,
-        materials: patch(state.materials, event.payload.materialId, {
-          onHand: event.payload.onHand,
+        materijali: patch(state.materijali, event.payload.materijalId, {
+          naStanju: round(material.naStanju + event.payload.kolicina),
         }),
       };
-    case "StockReceived":
-    case "StockUsed": {
-      const material = state.materials[event.payload.materialId];
+    }
+    case "ZalihaRezervirana": {
+      const material = state.materijali[event.payload.materijalId];
       if (!material) return state;
-      const delta =
-        event.type === "StockReceived" ? event.payload.quantity : -event.payload.quantity;
       return {
         ...state,
-        materials: patch(state.materials, event.payload.materialId, {
-          onHand: Math.round((material.onHand + delta) * 1000) / 1000,
+        materijali: patch(state.materijali, event.payload.materijalId, {
+          uUpotrebi: round(material.uUpotrebi + event.payload.kolicina),
+          rezervirano: {
+            ...material.rezervirano,
+            [event.payload.serijaId]: event.payload.kolicina,
+          },
+        }),
+      };
+    }
+    case "ZalihaOslobodena": {
+      const material = state.materijali[event.payload.materijalId];
+      if (!material) return state;
+      const { [event.payload.serijaId]: _freed, ...reserved } = material.rezervirano;
+      return {
+        ...state,
+        materijali: patch(state.materijali, event.payload.materijalId, {
+          uUpotrebi: Math.max(0, round(material.uUpotrebi - event.payload.kolicina)),
+          rezervirano: reserved,
+        }),
+      };
+    }
+    case "ZalihaPotrosena": {
+      const material = state.materijali[event.payload.materijalId];
+      if (!material) return state;
+      const { [event.payload.serijaId]: _used, ...reserved } = material.rezervirano;
+      return {
+        ...state,
+        materijali: patch(state.materijali, event.payload.materijalId, {
+          naStanju: round(material.naStanju - event.payload.kolicina),
+          uUpotrebi: Math.max(0, round(material.uUpotrebi - event.payload.kolicina)),
+          rezervirano: reserved,
         }),
       };
     }

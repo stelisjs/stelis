@@ -1,101 +1,98 @@
 import { randomUUID } from "node:crypto";
 import { defineHandler } from "stelisjs";
 import {
-  AcceptQuote,
-  DeclineQuote,
-  DraftQuote,
-  ReviseQuote,
-  SendQuote,
+  PrihvatiPonudu,
+  OdbijiPonudu,
+  SastaviPonudu,
+  IzmijeniPonudu,
+  PosaljiPonudu,
 } from "../commands/commands.ts";
 import {
-  OrderPlaced,
-  QuoteAccepted,
-  QuoteDeclined,
-  QuoteDrafted,
-  QuoteRevised,
-  QuoteSent,
+  NarudzbaZaprimljena,
+  PonudaPrihvacena,
+  PonudaOdbijena,
+  PonudaSastavljena,
+  PonudaIzmijenjena,
+  PonudaPoslana,
 } from "../events/events.ts";
-import { sales, type Quote, type Sales } from "../projections/sales.ts";
-import { QUOTE_STATUS_NAMES } from "../domain/labels.ts";
-import type { QuoteStatus } from "../events/schema.ts";
+import { sales, type Ponuda, type Prodaja } from "../projections/sales.ts";
+import type { StatusPonude } from "../events/schema.ts";
 
-function quoteIn(state: Sales, quoteId: string, status: QuoteStatus): Quote {
-  const quote = state.quotes[quoteId];
-  if (!quote) throw new Error("Ta ponuda ne postoji.");
+function quoteIn(state: Prodaja, quoteId: string, status: StatusPonude): Ponuda {
+  const quote = state.ponude[quoteId];
+  if (!quote) throw new Error("Ponuda not found.");
   if (quote.status !== status)
-    throw new Error(
-      `Ponuda mora biti ${QUOTE_STATUS_NAMES[status]}, a ${QUOTE_STATUS_NAMES[quote.status]} je.`,
-    );
+    throw new Error(`Ponuda must be ${status}, but it is ${quote.status}.`);
   return quote;
 }
 
 export const draftQuote = defineHandler({
-  trigger: DraftQuote,
+  trigger: SastaviPonudu,
   handler: async ({ payload }, { fold, emit }) => {
-    const enquiry = (await fold(sales)).enquiries[payload.enquiryId];
-    if (!enquiry) throw new Error("Taj upit ne postoji.");
-    if (enquiry.quoteId) throw new Error("Upit već ima ponudu.");
+    const enquiry = (await fold(sales)).upiti[payload.upitId];
+    if (!enquiry) throw new Error("Upit not found.");
+    if (enquiry.ponudaId) throw new Error("Upit already has a ponuda.");
     const quoteId = randomUUID();
-    await emit(QuoteDrafted.create({ quoteId, ...payload }));
-    return { quoteId };
+    await emit(PonudaSastavljena.create({ ponudaId: quoteId, ...payload }));
+    return { ponudaId: quoteId };
   },
 });
 
 export const reviseQuote = defineHandler({
-  trigger: ReviseQuote,
+  trigger: IzmijeniPonudu,
   handler: async ({ payload }, { fold, emit }) => {
-    quoteIn(await fold(sales), payload.quoteId, "draft");
-    await emit(QuoteRevised.create(payload));
+    quoteIn(await fold(sales), payload.ponudaId, "nacrt");
+    await emit(PonudaIzmijenjena.create(payload));
   },
 });
 
 export const sendQuote = defineHandler({
-  trigger: SendQuote,
+  trigger: PosaljiPonudu,
   handler: async ({ payload }, { fold, emit }) => {
-    quoteIn(await fold(sales), payload.quoteId, "draft");
+    quoteIn(await fold(sales), payload.ponudaId, "nacrt");
     await emit(
-      QuoteSent.create({
-        quoteId: payload.quoteId,
-        at: new Date().toISOString(),
+      PonudaPoslana.create({
+        ponudaId: payload.ponudaId,
+        timestamp: new Date().toISOString(),
       }),
     );
   },
 });
 
 export const acceptQuote = defineHandler({
-  trigger: AcceptQuote,
+  trigger: PrihvatiPonudu,
   handler: async ({ payload }, { fold, emit }) => {
     const state = await fold(sales);
-    const quote = quoteIn(state, payload.quoteId, "sent");
-    const enquiry = state.enquiries[quote.enquiryId];
-    if (!enquiry) throw new Error("Upit iz ponude ne postoji.");
+    const quote = quoteIn(state, payload.ponudaId, "poslana");
+    const enquiry = state.upiti[quote.upitId];
+    if (!enquiry) throw new Error("Upit of this ponuda not found.");
     const at = new Date().toISOString();
-    await emit(QuoteAccepted.create({ quoteId: quote.quoteId, at }));
+    await emit(PonudaPrihvacena.create({ ponudaId: quote.ponudaId, timestamp: at }));
     const orderId = randomUUID();
     await emit(
-      OrderPlaced.create({
-        orderId,
-        quoteId: quote.quoteId,
-        customerId: enquiry.customerId,
-        tileId: enquiry.tileId,
-        colours: enquiry.colours,
-        finish: enquiry.finish,
-        pieces: quote.pieces,
-        at,
+      NarudzbaZaprimljena.create({
+        narudzbaId: orderId,
+        ponudaId: quote.ponudaId,
+        klijentId: enquiry.klijentId,
+        plocicaId: enquiry.plocicaId,
+        boje: enquiry.boje,
+        povrsina: enquiry.povrsina,
+        komada: quote.komada,
+        timestamp: at,
       }),
     );
-    return { orderId };
+    return { narudzbaId: orderId };
   },
 });
 
 export const declineQuote = defineHandler({
-  trigger: DeclineQuote,
+  trigger: OdbijiPonudu,
   handler: async ({ payload }, { fold, emit }) => {
-    quoteIn(await fold(sales), payload.quoteId, "sent");
+    quoteIn(await fold(sales), payload.ponudaId, "poslana");
     await emit(
-      QuoteDeclined.create({
-        quoteId: payload.quoteId,
-        at: new Date().toISOString(),
+      PonudaOdbijena.create({
+        ponudaId: payload.ponudaId,
+        timestamp: new Date().toISOString(),
       }),
     );
   },

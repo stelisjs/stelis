@@ -6,6 +6,7 @@ import {
   mouldedReliefId,
   ovalId,
 } from "../../seedData.ts";
+import type { Need, ShareLine } from "./StockBoard.tsx";
 
 export interface Bucket {
   bucketId: string;
@@ -104,28 +105,24 @@ export const ORDERS: MockOrder[] = [
   { orderId: "o-8", bucketId: "relief", customer: "Vila Sunce", pieces: 60, colours: ["000"] },
 ];
 
-export const ordersOf = (bucket: Bucket) =>
-  ORDERS.filter((order) => order.bucketId === bucket.bucketId);
+const ordersOf = (bucket: Bucket) => ORDERS.filter((order) => order.bucketId === bucket.bucketId);
 
-export const demandOf = (bucket: Bucket) =>
-  ordersOf(bucket).reduce((sum, order) => sum + order.pieces, 0);
-
-export interface Share {
-  order: MockOrder;
-  have: number;
-  making: number;
-  missing: number;
-}
-
-export const sharesOf = (bucket: Bucket): Share[] => {
+export const sharesOf = (bucket: Bucket): ShareLine[] => {
   let stock = bucket.onHand;
   let making = bucket.inProgress;
-  return ordersOf(bucket).map((order) => {
-    const have = Math.min(order.pieces, stock);
+  return ordersOf(bucket).map(({ orderId, customer, pieces }) => {
+    const have = Math.min(pieces, stock);
     stock -= have;
-    const inProgress = Math.min(order.pieces - have, making);
+    const inProgress = Math.min(pieces - have, making);
     making -= inProgress;
-    return { order, have, making: inProgress, missing: order.pieces - have - inProgress };
+    return {
+      orderId,
+      customer,
+      pieces,
+      have,
+      making: inProgress,
+      missing: pieces - have - inProgress,
+    };
   });
 };
 
@@ -189,19 +186,8 @@ export const MATERIALS: Material[] = [
   },
 ];
 
-export interface Need {
-  bucket: Bucket;
-  quantity: number;
-}
-
 export const needsOf = (material: Material): Need[] =>
-  BUCKETS.flatMap((bucket) => {
-    const quantity = material.needs[bucket.bucketId];
-    return quantity ? [{ bucket, quantity }] : [];
+  BUCKETS.flatMap(({ bucketId, name }) => {
+    const quantity = material.needs[bucketId];
+    return quantity ? [{ bucketId, name, quantity }] : [];
   });
-
-export const neededOf = (material: Material) =>
-  needsOf(material).reduce((sum, need) => sum + need.quantity, 0);
-
-export const toOrderOf = (material: Material) =>
-  Math.max(0, neededOf(material) - (material.onHand - material.inUse));

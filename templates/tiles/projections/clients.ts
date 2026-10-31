@@ -1,83 +1,83 @@
 import { eventUnion, projection } from "stelisjs/events";
 import {
-  CustomerRegistered,
-  CustomerUpdated,
-  NoteAdded,
-  SampleRequested,
-  SampleShipped,
+  KlijentRegistriran,
+  KlijentIzmijenjen,
+  BiljeskaDodana,
+  UzorakZatrazen,
+  UzorakPoslan,
 } from "../events/events.ts";
 import type { DomainEvent } from "../events/domainEvent.ts";
 import { patch } from "../utils/patch.ts";
 
 export const ClientEvent = eventUnion(
-  CustomerRegistered,
-  CustomerUpdated,
-  NoteAdded,
-  SampleRequested,
-  SampleShipped,
+  KlijentRegistriran,
+  KlijentIzmijenjen,
+  BiljeskaDodana,
+  UzorakZatrazen,
+  UzorakPoslan,
 );
 
-export interface Customer {
-  customerId: string;
-  name: string;
+export interface Klijent {
+  klijentId: string;
+  ime: string;
   email: string;
 }
 
-export interface Note {
-  noteId: string;
-  customerId: string;
-  text: string;
-  at: string;
+export interface Biljeska {
+  biljeskaId: string;
+  klijentId: string;
+  tekst: string;
+  timestamp: string;
 }
 
-export interface Sample {
-  sampleId: string;
-  customerId: string;
-  tileId: string;
-  requestedAt: string;
-  shippedAt?: string;
+export interface Uzorak {
+  uzorakId: string;
+  klijentId: string;
+  plocicaId: string;
+  zatrazen: string;
+  poslan?: string;
 }
 
-export interface Clients {
-  customers: Record<string, Customer>;
-  notes: Note[];
-  samples: Record<string, Sample>;
+export interface Klijenti {
+  klijenti: Record<string, Klijent>;
+  biljeske: Biljeska[];
+  uzorci: Record<string, Uzorak>;
 }
 
-export const noClients: Clients = { customers: {}, notes: [], samples: {} };
+export const noClients: Klijenti = { klijenti: {}, biljeske: [], uzorci: {} };
 
-export function reduceClients(state: Clients, event: DomainEvent): Clients {
+export function reduceClients(state: Klijenti, event: DomainEvent): Klijenti {
   switch (event.type) {
-    case "CustomerRegistered":
+    case "KlijentRegistriran":
       return {
         ...state,
-        customers: {
-          ...state.customers,
-          [event.payload.customerId]: event.payload,
+        klijenti: {
+          ...state.klijenti,
+          [event.payload.klijentId]: event.payload,
         },
       };
-    case "CustomerUpdated":
+    case "KlijentIzmijenjen":
       return {
         ...state,
-        customers: patch(state.customers, event.payload.customerId, event.payload),
+        klijenti: patch(state.klijenti, event.payload.klijentId, event.payload),
       };
-    case "NoteAdded":
-      return { ...state, notes: [...state.notes, event.payload] };
-    case "SampleRequested": {
-      const { at, ...sample } = event.payload;
+    case "BiljeskaDodana":
+      return { ...state, biljeske: [...state.biljeske, event.payload] };
+    case "UzorakZatrazen": {
+      const { timestamp: at, ...sample } = event.payload;
       return {
         ...state,
-        samples: {
-          ...state.samples,
-          [event.payload.sampleId]: { ...sample, requestedAt: at },
+        uzorci: {
+          ...state.uzorci,
+          [event.payload.uzorakId]: { ...sample, zatrazen: at },
         },
       };
     }
-    case "SampleShipped":
+    case "UzorakPoslan":
       return {
         ...state,
-        samples: patch(state.samples, event.payload.sampleId, {
-          shippedAt: event.payload.at,
+        uzorci: patch(state.uzorci, event.payload.uzorakId, {
+          poslan: event.payload.timestamp,
         }),
       };
     default:

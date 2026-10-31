@@ -1,18 +1,18 @@
 import { useState } from "react";
 import { COLOUR_CHART } from "../../domain/colourChart.ts";
-import { leastColours, MESH_PER_SQM } from "../../domain/estimate.ts";
-import type { ListedTile } from "../../projections/catalogue.ts";
+import { leastColours } from "../../domain/estimate.ts";
+import type { PlocicaUKatalogu } from "../../projections/catalogue.ts";
 import { COLLECTIONS } from "./content.ts";
 import { colourRange, perSqm, tierLabel } from "./format.ts";
 import { colourwaysOf, galleryOf } from "./images.ts";
 import { shapeOf } from "../../domain/shapes.ts";
 import { ShapeDimensions, TilePreview } from "../TileDrawing.tsx";
 
-function Gallery({ tile }: { tile: ListedTile }) {
-  const pictures = galleryOf(tile.tileId, tile.name);
+function Gallery({ tile }: { tile: PlocicaUKatalogu }) {
+  const pictures = galleryOf(tile.plocicaId, tile.naziv);
   const [shown, setShown] = useState(0);
   const main = pictures[shown];
-  if (!main) return <div className="swatch large" style={{ background: tile.colour }} />;
+  if (!main) return <div className="swatch large" style={{ background: tile.boja }} />;
   return (
     <div className="gallery">
       <img src={main.src} alt={main.alt} />
@@ -36,14 +36,14 @@ function Gallery({ tile }: { tile: ListedTile }) {
   );
 }
 
-function ShapeFacts({ tile }: { tile: ListedTile }) {
-  const shape = shapeOf(tile.tileId);
+function ShapeFacts({ tile }: { tile: PlocicaUKatalogu }) {
+  const shape = shapeOf(tile.plocicaId);
   return (
     <dl className="facts">
       <dt>Dimenzija</dt>
       <dd>
         {shape && <ShapeDimensions shape={shape} />}
-        <span>{tile.size}</span>
+        <span>{tile.dimenzije}</span>
       </dd>
       {shape && (
         <>
@@ -62,28 +62,20 @@ function ShapeFacts({ tile }: { tile: ListedTile }) {
       <dd>mat i sjajno</dd>
       <dt>Boje</dt>
       <dd>
-        {colourRange(leastColours(tile), tile.maxColours)} iz karte s {COLOUR_CHART.length} boja
+        {colourRange(leastColours(tile), tile.najviseBoja)} iz karte s {COLOUR_CHART.length} boja
       </dd>
       <dt>Cijena</dt>
       <dd>
-        {tile.pricing.map((tier, index) => {
-          const next = tile.pricing[index + 1];
+        {tile.cijene.map((tier, index) => {
+          const next = tile.cijene[index + 1];
           return (
-            <span key={tier.colours}>
-              {tile.collection === "reljefne" ? "od " : ""}
-              {perSqm(tier.pricePerSqm)}{" "}
-              {tierLabel(tier.colours, next ? next.colours - 1 : tile.maxColours)}
+            <span key={tier.brojBoja}>
+              {tile.kolekcija === "reljefne" ? "od " : ""}
+              {perSqm(tier.cijenaPoM2)}{" "}
+              {tierLabel(tier.brojBoja, next ? next.brojBoja - 1 : tile.najviseBoja)}
             </span>
           );
         })}
-        {tile.mesh === "optional" && (
-          <span className="note">
-            Moguća usluga lijepljenja na mrežice radi lakšeg postavljanja, {perSqm(MESH_PER_SQM)}
-          </span>
-        )}
-        {tile.mesh === "included" && (
-          <span className="note">Lijepljenje na mrežice uključeno je u cijenu</span>
-        )}
       </dd>
     </dl>
   );
@@ -95,13 +87,13 @@ export function ShapeSheet({
   onAction,
   onClose,
 }: {
-  tile: ListedTile;
+  tile: PlocicaUKatalogu;
   action: string;
   onAction: () => void;
   onClose: () => void;
 }) {
-  const collection = COLLECTIONS.find((candidate) => candidate.id === tile.collection);
-  const colourways = colourwaysOf(tile.tileId);
+  const collection = COLLECTIONS.find((candidate) => candidate.id === tile.kolekcija);
+  const colourways = colourwaysOf(tile.plocicaId);
   return (
     <div
       className="sheet-backdrop"
@@ -125,8 +117,8 @@ export function ShapeSheet({
           <Gallery tile={tile} />
           <div className="specs">
             {collection && <small>{collection.title}</small>}
-            <h2 id="shape-title">{tile.name}</h2>
-            <p>{tile.description}</p>
+            <h2 id="shape-title">{tile.naziv}</h2>
+            <p>{tile.opis}</p>
             <ShapeFacts tile={tile} />
             <p className="actions">
               <button type="button" onClick={onAction}>
@@ -141,7 +133,7 @@ export function ShapeSheet({
             <ul>
               {colourways.map((colourway) => (
                 <li key={colourway.src}>
-                  <img src={colourway.src} alt={`${tile.name}, ${colourway.alt}`} loading="lazy" />
+                  <img src={colourway.src} alt={`${tile.naziv}, ${colourway.alt}`} loading="lazy" />
                   <span>{colourway.alt}</span>
                 </li>
               ))}

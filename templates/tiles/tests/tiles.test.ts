@@ -9,319 +9,445 @@ import {
   state,
 } from "stelisjs/testing";
 import {
-  AcceptQuote,
-  AddNote,
-  DraftQuote,
-  RecordFiring,
-  RequestSample,
-  SaveEnquiry,
-  ScheduleBatch,
-  SendQuote,
-  ShipOrder,
-  ShipSample,
-  SubmitEnquiry,
+  PrihvatiPonudu,
+  DodajBiljesku,
+  SastaviPonudu,
+  ZatraziUzorak,
+  SpremiUpit,
+  PosaljiPonudu,
+  IsporuciNarudzbu,
+  OtkaziNarudzbu,
+  PosaljiUzorak,
+  PosaljiUpit,
+  IspeciBiskvit,
+  IspeciGlazuru,
+  IzreziPlocice,
+  ZapocniGlaziranje,
+  ZapocniIzradu,
 } from "../commands/commands.ts";
 import {
-  BatchScheduled,
-  CustomerRegistered,
-  EnquiryReceived,
-  OrderPlaced,
-  QuoteAccepted,
-  SampleRequested,
-  StockUsed,
+  BiskvitIspecen,
+  KlijentRegistriran,
+  UpitZaprimljen,
+  GlaziranjeZapoceto,
+  GlazuraIspecena,
+  IzradaZapoceta,
+  NarudzbaOtkazana,
+  NarudzbaZaprimljena,
+  PlociceIzrezane,
+  PonudaPrihvacena,
+  UzorakZatrazen,
+  ZalihaOslobodena,
+  ZalihaRezervirana,
+  ZalihaPotrosena,
 } from "../events/events.ts";
 import { stageOf } from "../domain/stage.ts";
 import { catalogue, noCatalogue, reduceCatalogue } from "../projections/catalogue.ts";
 import { clients } from "../projections/clients.ts";
 import { production } from "../projections/production.ts";
 import { sales } from "../projections/sales.ts";
-import { arabesqueId, clayId, fishScaleId, glossGlazeId, ovalId, seedData } from "../seedData.ts";
+import {
+  arabesqueId,
+  arabesqueVrstaId,
+  clayId,
+  fishScaleId,
+  glossGlazeId,
+  ovalId,
+  ovalVrstaId,
+  seedData,
+} from "../seedData.ts";
 
 const seeded = seedData.reduce((folded, event) => reduceCatalogue(folded, event), noCatalogue);
 
-const anna = { name: "Anna Keller", email: "anna@example.com" };
-const oneColour = { colours: ["004"], finish: "sjaj" as const, mesh: false };
+const anna = { ime: "Anna Keller", email: "anna@example.com" };
+const oneColour = { boje: ["004"], povrsina: "sjaj" as const };
 
 describe("the showroom", () => {
   test("registers a customer once and tracks their sample", async () => {
-    const { customerId, sampleId } = await dispatch(RequestSample, {
+    const { klijentId: customerId, uzorakId: sampleId } = await dispatch(ZatraziUzorak, {
       ...anna,
-      tileId: arabesqueId,
+      plocicaId: arabesqueId,
     });
-    expectTypes(RequestSample, CustomerRegistered, SampleRequested);
+    expectTypes(ZatraziUzorak, KlijentRegistriran, UzorakZatrazen);
 
-    await dispatch(SubmitEnquiry, {
+    await dispatch(PosaljiUpit, {
       ...anna,
-      enquiryId: randomUUID(),
+      upitId: randomUUID(),
       ...oneColour,
-      tileId: ovalId,
-      areaSqm: 2,
-      message: "",
+      plocicaId: ovalId,
+      povrsinaM2: 2,
+      poruka: "",
     });
-    expectTypes(SubmitEnquiry, EnquiryReceived);
+    expectTypes(PosaljiUpit, UpitZaprimljen);
 
-    await dispatch(ShipSample, { sampleId });
+    await dispatch(PosaljiUzorak, { uzorakId: sampleId });
     expectProjection(clients, {
-      customers: {
-        [customerId]: { name: "Anna Keller", email: "anna@example.com" },
+      klijenti: {
+        [customerId]: { ime: "Anna Keller", email: "anna@example.com" },
       },
-      samples: {
+      uzorci: {
         [sampleId]: {
-          customerId,
-          tileId: arabesqueId,
-          shippedAt: expect.any(String),
+          klijentId: customerId,
+          plocicaId: arabesqueId,
+          poslan: expect.any(String),
         },
       },
     });
   });
 
   test("asks for a sample along with the order and keeps the delivery address", async () => {
-    const { customerId } = await dispatch(SubmitEnquiry, {
+    const { klijentId: customerId } = await dispatch(PosaljiUpit, {
       ...anna,
-      enquiryId: randomUUID(),
+      upitId: randomUUID(),
       ...oneColour,
-      tileId: ovalId,
-      areaSqm: 3,
-      layout: "Ravno",
-      address: "Ilica 1, 10000 Zagreb",
-      sample: true,
-      message: "",
+      plocicaId: ovalId,
+      povrsinaM2: 3,
+      slaganje: "Ravno",
+      adresa: "Ilica 1, 10000 Zagreb",
+      uzorak: true,
+      poruka: "",
     });
-    expectTypes(SubmitEnquiry, CustomerRegistered, EnquiryReceived, SampleRequested);
-    expect(Object.values(state(clients).samples)).toMatchObject([{ customerId, tileId: ovalId }]);
-    expect(Object.values(state(sales).enquiries)).toMatchObject([
-      { customerId, tileId: ovalId, layout: "Ravno", address: "Ilica 1, 10000 Zagreb" },
+    expectTypes(PosaljiUpit, KlijentRegistriran, UpitZaprimljen, UzorakZatrazen);
+    expect(Object.values(state(clients).uzorci)).toMatchObject([
+      { klijentId: customerId, plocicaId: ovalId },
+    ]);
+    expect(Object.values(state(sales).upiti)).toMatchObject([
+      {
+        klijentId: customerId,
+        plocicaId: ovalId,
+        slaganje: "Ravno",
+        adresa: "Ilica 1, 10000 Zagreb",
+      },
     ]);
   });
 
   test("turns away a retired tile", async () => {
-    const tile = seeded.tiles[arabesqueId]!;
+    const tile = seeded.plocice[arabesqueId]!;
     given(catalogue, {
       ...seeded,
-      tiles: { ...seeded.tiles, [tile.tileId]: { ...tile, retired: true } },
+      plocice: { ...seeded.plocice, [tile.plocicaId]: { ...tile, povucena: true } },
     });
     await expectRejected(
-      SubmitEnquiry,
+      PosaljiUpit,
       {
         ...anna,
         ...oneColour,
-        enquiryId: randomUUID(),
-        tileId: arabesqueId,
-        areaSqm: 1,
-        message: "",
+        upitId: randomUUID(),
+        plocicaId: arabesqueId,
+        povrsinaM2: 1,
+        poruka: "",
       },
-      "Te pločice nema u katalogu.",
+      "Plocica is not in the catalogue.",
     );
   });
 
   test("holds an enquiry to the tile's colour chart and combination", async () => {
     const enquiry = {
       ...anna,
-      enquiryId: randomUUID(),
-      tileId: fishScaleId,
-      areaSqm: 1,
-      message: "",
+      upitId: randomUUID(),
+      plocicaId: fishScaleId,
+      povrsinaM2: 1,
+      poruka: "",
     };
     await expectRejected(
-      SubmitEnquiry,
-      { ...enquiry, ...oneColour, colours: ["004", "029"] },
-      "Boje 029 nema na karti boja.",
+      PosaljiUpit,
+      { ...enquiry, ...oneColour, boje: ["004", "029"] },
+      "Colour 029 is not on the colour chart.",
     );
     await expectRejected(
-      SubmitEnquiry,
-      { ...enquiry, ...oneColour, colours: ["004", "004"] },
-      "Svaku boju možete odabrati samo jednom.",
+      PosaljiUpit,
+      { ...enquiry, ...oneColour, boje: ["004", "004"] },
+      "Each colour can be chosen only once.",
     );
     await expectRejected(
-      SubmitEnquiry,
-      { ...enquiry, ...oneColour, colours: ["004", "012", "019", "023"] },
-      "Fish scale: najveći broj boja je 3.",
+      PosaljiUpit,
+      { ...enquiry, ...oneColour, boje: ["004", "012", "019", "023"] },
+      "Fish scale takes at most 3 colours.",
     );
-    await expectRejected(
-      SubmitEnquiry,
-      { ...enquiry, ...oneColour, tileId: arabesqueId, mesh: true },
-      "Arabesque ne dolazi s mrežicom po izboru.",
-    );
-    await dispatch(SubmitEnquiry, {
+    await dispatch(PosaljiUpit, {
       ...enquiry,
       ...oneColour,
-      colours: ["004", "012", "019"],
-      mesh: true,
-      customColour: "a touch warmer than 019",
+      boje: ["004", "012", "019"],
+      posebnaBoja: "a touch warmer than 019",
     });
-    expectTypes(SubmitEnquiry, CustomerRegistered, EnquiryReceived);
+    expectTypes(PosaljiUpit, KlijentRegistriran, UpitZaprimljen);
   });
 
   test("takes an enquiry once", async () => {
-    const enquiry = { ...anna, ...oneColour, enquiryId: randomUUID(), tileId: ovalId, areaSqm: 2 };
-    await dispatch(SubmitEnquiry, { ...enquiry, message: "" });
+    const enquiry = {
+      ...anna,
+      ...oneColour,
+      upitId: randomUUID(),
+      plocicaId: ovalId,
+      povrsinaM2: 2,
+    };
+    await dispatch(PosaljiUpit, { ...enquiry, poruka: "" });
     await expectRejected(
-      SubmitEnquiry,
-      { ...enquiry, message: "Još jednom" },
-      "Taj je upit već poslan.",
+      PosaljiUpit,
+      { ...enquiry, poruka: "Još jednom" },
+      "Upit has already been sent.",
     );
   });
 
   test("keeps a half-filled order under its id until it is sent", async () => {
     const enquiryId = randomUUID();
     const draft = {
-      enquiryId,
+      upitId: enquiryId,
       ...oneColour,
-      customColour: "",
-      areaSqm: 0,
-      delivery: "courier" as const,
-      address: "",
-      sample: false,
-      name: "",
+      posebnaBoja: "",
+      povrsinaM2: 0,
+      dostava: "kurir" as const,
+      adresa: "",
+      uzorak: false,
+      ime: "",
       email: "",
-      message: "",
+      poruka: "",
     };
-    await dispatch(SaveEnquiry, draft);
-    await dispatch(SaveEnquiry, { ...draft, tileId: ovalId, areaSqm: 3, address: "Ilica 1" });
-    expect(state(sales).drafts[enquiryId]).toMatchObject({
-      tileId: ovalId,
-      areaSqm: 3,
-      address: "Ilica 1",
+    await dispatch(SpremiUpit, draft);
+    await dispatch(SpremiUpit, { ...draft, plocicaId: ovalId, povrsinaM2: 3, adresa: "Ilica 1" });
+    expect(state(sales).nacrti[enquiryId]).toMatchObject({
+      plocicaId: ovalId,
+      povrsinaM2: 3,
+      adresa: "Ilica 1",
     });
 
-    await dispatch(SubmitEnquiry, {
+    await dispatch(PosaljiUpit, {
       ...anna,
       ...oneColour,
-      enquiryId,
-      tileId: ovalId,
-      areaSqm: 3,
-      address: "Ilica 1",
-      message: "",
+      upitId: enquiryId,
+      plocicaId: ovalId,
+      povrsinaM2: 3,
+      adresa: "Ilica 1",
+      poruka: "",
     });
-    expect(state(sales).drafts).toEqual({});
-    expect(state(sales).enquiries[enquiryId]).toMatchObject({ tileId: ovalId, areaSqm: 3 });
+    expect(state(sales).nacrti).toEqual({});
+    expect(state(sales).upiti[enquiryId]).toMatchObject({ plocicaId: ovalId, povrsinaM2: 3 });
 
-    await dispatch(SaveEnquiry, draft);
-    expect(state(sales).drafts).toEqual({});
+    await dispatch(SpremiUpit, draft);
+    expect(state(sales).nacrti).toEqual({});
   });
 });
 
 describe("the studio", () => {
   const terms = {
-    pieces: 253,
-    total: 642,
-    leadTimeDays: 40,
-    message: "Dear Anna",
+    komada: 253,
+    ukupno: 642,
+    rokIzradeDana: 40,
+    poruka: "Dear Anna",
   };
 
   async function placeOrder() {
-    const { customerId, enquiryId } = await dispatch(SubmitEnquiry, {
+    const { klijentId: customerId, upitId: enquiryId } = await dispatch(PosaljiUpit, {
       ...anna,
-      enquiryId: randomUUID(),
-      tileId: arabesqueId,
-      areaSqm: 2,
-      colours: ["004"],
-      finish: "mat",
-      mesh: false,
-      message: "For a kitchen splashback.",
+      upitId: randomUUID(),
+      plocicaId: arabesqueId,
+      povrsinaM2: 2,
+      boje: ["004"],
+      povrsina: "mat",
+      poruka: "For a kitchen splashback.",
     });
-    const { quoteId } = await dispatch(DraftQuote, { enquiryId, ...terms });
-    await dispatch(SendQuote, { quoteId });
-    const { orderId } = await dispatch(AcceptQuote, { quoteId });
-    return { customerId, enquiryId, quoteId, orderId };
+    const { ponudaId: quoteId } = await dispatch(SastaviPonudu, { upitId: enquiryId, ...terms });
+    await dispatch(PosaljiPonudu, { ponudaId: quoteId });
+    const { narudzbaId: orderId } = await dispatch(PrihvatiPonudu, { ponudaId: quoteId });
+    return { klijentId: customerId, upitId: enquiryId, ponudaId: quoteId, narudzbaId: orderId };
   }
 
   test("quotes an enquiry and places the order the client accepts", async () => {
-    const { customerId, enquiryId, quoteId, orderId } = await placeOrder();
-    expectTypes(AcceptQuote, QuoteAccepted, OrderPlaced);
+    const {
+      klijentId: customerId,
+      upitId: enquiryId,
+      ponudaId: quoteId,
+      narudzbaId: orderId,
+    } = await placeOrder();
+    expectTypes(PrihvatiPonudu, PonudaPrihvacena, NarudzbaZaprimljena);
     expectProjection(sales, {
-      enquiries: { [enquiryId]: { quoteId } },
-      quotes: { [quoteId]: { status: "accepted", orderId, ...terms } },
+      upiti: { [enquiryId]: { ponudaId: quoteId } },
+      ponude: { [quoteId]: { status: "prihvacena", narudzbaId: orderId, ...terms } },
     });
     expectProjection(production, {
-      orders: {
+      narudzbe: {
         [orderId]: {
-          customerId,
-          tileId: arabesqueId,
-          colours: ["004"],
-          finish: "mat",
-          pieces: 253,
+          klijentId: customerId,
+          plocicaId: arabesqueId,
+          boje: ["004"],
+          povrsina: "mat",
+          komada: 253,
         },
       },
     });
-    await expectRejected(SendQuote, { quoteId }, "Ponuda mora biti u pripremi, a prihvaćena je.");
+    await expectRejected(
+      PosaljiPonudu,
+      { ponudaId: quoteId },
+      "Ponuda must be nacrt, but it is prihvacena.",
+    );
   });
 
   test("keeps notes on a client", async () => {
-    const { customerId } = await dispatch(RequestSample, {
+    const { klijentId: customerId } = await dispatch(ZatraziUzorak, {
       ...anna,
-      tileId: arabesqueId,
+      plocicaId: arabesqueId,
     });
-    await dispatch(AddNote, { customerId, text: "Prefers matte glazes." });
+    await dispatch(DodajBiljesku, { klijentId: customerId, tekst: "Prefers matte glazes." });
     expectProjection(clients, {
-      notes: [{ customerId, text: "Prefers matte glazes." }],
+      biljeske: [{ klijentId: customerId, tekst: "Prefers matte glazes." }],
     });
   });
 
-  test("takes clay and glaze from stock when a batch is scheduled", async () => {
-    const { orderId } = await placeOrder();
-    const { batchId } = await dispatch(ScheduleBatch, {
-      orderId,
-      pieces: 100,
-      kilnDate: "2026-11-02",
-    });
-    expectTypes(ScheduleBatch, BatchScheduled, StockUsed, StockUsed);
+  async function makeBisque(komada: number, ispravnih: number) {
+    const { serijaId } = await dispatch(ZapocniIzradu, { vrstaId: arabesqueVrstaId, komada });
+    await dispatch(IzreziPlocice, { serijaId });
+    await dispatch(IspeciBiskvit, { serijaId, ispravnih, skartiranih: komada - ispravnih });
+    return serijaId;
+  }
+
+  test("reserves clay for a shape run and uses it at the bisque firing", async () => {
+    const { serijaId } = await dispatch(ZapocniIzradu, { vrstaId: arabesqueVrstaId, komada: 100 });
+    expectTypes(ZapocniIzradu, IzradaZapoceta, ZalihaRezervirana);
     expectProjection(catalogue, {
-      materials: { [clayId]: { onHand: 180 }, [glossGlazeId]: { onHand: 15 } },
+      materijali: { [clayId]: { naStanju: 240, uUpotrebi: 60, rezervirano: { [serijaId]: 60 } } },
+    });
+    await expectRejected(
+      IspeciBiskvit,
+      { serijaId, ispravnih: 95, skartiranih: 5 },
+      "Serija has not been cut yet.",
+    );
+
+    await dispatch(IzreziPlocice, { serijaId });
+    expectTypes(IzreziPlocice, PlociceIzrezane);
+    await expectRejected(
+      IspeciBiskvit,
+      { serijaId, ispravnih: 90, skartiranih: 5 },
+      "Serija has 100 pieces; ispravnih and skartiranih must add up to that.",
+    );
+    await dispatch(IspeciBiskvit, { serijaId, ispravnih: 95, skartiranih: 5 });
+    expectTypes(IspeciBiskvit, BiskvitIspecen, ZalihaPotrosena);
+    expect(state(catalogue).materijali[clayId]).toMatchObject({
+      naStanju: 180,
+      uUpotrebi: 0,
+      rezervirano: {},
     });
     expectProjection(production, {
-      batches: { [batchId]: { orderId, pieces: 100, kilnDate: "2026-11-02" } },
+      izrade: { [serijaId]: { pecenje: { ispravnih: 95, skartiranih: 5 } } },
+      biskvit: { [arabesqueVrstaId]: 95 },
     });
   });
 
-  test("refuses a batch the stock cannot cover", async () => {
-    const { orderId } = await placeOrder();
+  test("refuses a shape run the free clay cannot cover", async () => {
     await expectRejected(
-      ScheduleBatch,
-      { orderId, pieces: 500, kilnDate: "2026-11-02" },
-      "Glina za kameninu: nedostaje 60 kg.",
+      ZapocniIzradu,
+      { vrstaId: arabesqueVrstaId, komada: 500 },
+      "Glina za kameninu: 60 kg short.",
+    );
+    await dispatch(ZapocniIzradu, { vrstaId: arabesqueVrstaId, komada: 300 });
+    await expectRejected(
+      ZapocniIzradu,
+      { vrstaId: arabesqueVrstaId, komada: 150 },
+      "Glina za kameninu: 30 kg short.",
     );
   });
 
-  test("ships once enough sound pieces have been fired", async () => {
-    const { orderId, enquiryId } = await placeOrder();
-    const first = await dispatch(ScheduleBatch, {
-      orderId,
-      pieces: 200,
-      kilnDate: "2026-11-02",
-    });
-    await dispatch(RecordFiring, {
-      batchId: first.batchId,
-      good: 170,
-      rejected: 30,
-    });
+  test("makes a shape run for an order only of that order's tile type", async () => {
+    const { narudzbaId: orderId } = await placeOrder();
     await expectRejected(
-      ShipOrder,
-      { orderId },
-      "Iz peći je ispravno izašlo tek 170 od 253 komada.",
+      ZapocniIzradu,
+      { vrstaId: ovalVrstaId, komada: 10, narudzbaId: orderId },
+      "Narudzba is for a different vrsta.",
+    );
+  });
+
+  test("glazes bisque from the shelf for one order", async () => {
+    const { narudzbaId: orderId } = await placeOrder();
+    await makeBisque(100, 95);
+    await expectRejected(
+      ZapocniGlaziranje,
+      { narudzbaId: orderId, komada: 100, tehnika: "sprej" },
+      "Only 95 pieces of biskvit are on the shelf.",
     );
 
-    const second = await dispatch(ScheduleBatch, {
-      orderId,
-      pieces: 100,
-      kilnDate: "2026-11-09",
+    const { serijaId } = await dispatch(ZapocniGlaziranje, {
+      narudzbaId: orderId,
+      komada: 95,
+      tehnika: "sprej",
     });
+    expectTypes(ZapocniGlaziranje, GlaziranjeZapoceto, ZalihaRezervirana);
+    expectProjection(production, {
+      glaziranja: { [serijaId]: { narudzbaId: orderId, vrstaId: arabesqueVrstaId, komada: 95 } },
+      biskvit: { [arabesqueVrstaId]: 0 },
+    });
+    expectProjection(catalogue, {
+      materijali: { [glossGlazeId]: { uUpotrebi: 4.75, rezervirano: { [serijaId]: 4.75 } } },
+    });
+
+    await dispatch(IspeciGlazuru, { serijaId, ispravnih: 90, skartiranih: 5 });
+    expectTypes(IspeciGlazuru, GlazuraIspecena, ZalihaPotrosena);
+    expect(state(catalogue).materijali[glossGlazeId]).toMatchObject({
+      naStanju: 15.25,
+      uUpotrebi: 0,
+    });
+  });
+
+  test("cancels an order, stops its unfired runs and frees what they had reserved", async () => {
+    const { narudzbaId: orderId, upitId: enquiryId } = await placeOrder();
+    await makeBisque(100, 95);
+    const shape = await dispatch(ZapocniIzradu, {
+      vrstaId: arabesqueVrstaId,
+      komada: 50,
+      narudzbaId: orderId,
+    });
+    const glaze = await dispatch(ZapocniGlaziranje, {
+      narudzbaId: orderId,
+      komada: 95,
+      tehnika: "sprej",
+    });
+
+    await dispatch(OtkaziNarudzbu, { narudzbaId: orderId });
+    expectTypes(OtkaziNarudzbu, NarudzbaOtkazana, ZalihaOslobodena, ZalihaOslobodena);
+    expectProjection(production, {
+      narudzbe: { [orderId]: { otkazana: expect.any(String) } },
+      izrade: { [shape.serijaId]: { otkazana: expect.any(String) } },
+      glaziranja: { [glaze.serijaId]: { otkazana: expect.any(String) } },
+    });
+    const { materijali } = state(catalogue);
+    expect(materijali[clayId]).toMatchObject({ naStanju: 180, uUpotrebi: 0, rezervirano: {} });
+    expect(materijali[glossGlazeId]).toMatchObject({ naStanju: 20, uUpotrebi: 0, rezervirano: {} });
+
     await expectRejected(
-      RecordFiring,
-      { batchId: second.batchId, good: 90, rejected: 5 },
-      "Serija ima 100 komada; upišite svaki.",
+      IspeciGlazuru,
+      { serijaId: glaze.serijaId, ispravnih: 95, skartiranih: 0 },
+      "Serija has been cancelled.",
     );
-    await dispatch(RecordFiring, {
-      batchId: second.batchId,
-      good: 90,
-      rejected: 10,
+    await expectRejected(IsporuciNarudzbu, { narudzbaId: orderId }, "Narudzba has been cancelled.");
+    const enquiry = state(sales).upiti[enquiryId]!;
+    expect(stageOf(state(sales), state(production), enquiry)).toBe("otkazano");
+  });
+
+  test("ships once enough pieces have come out of the glaze firing", async () => {
+    const { narudzbaId: orderId, upitId: enquiryId } = await placeOrder();
+    await makeBisque(300, 280);
+    const first = await dispatch(ZapocniGlaziranje, {
+      narudzbaId: orderId,
+      komada: 253,
+      tehnika: "kist",
     });
-    await dispatch(ShipOrder, { orderId });
+    await dispatch(IspeciGlazuru, { serijaId: first.serijaId, ispravnih: 240, skartiranih: 13 });
+    await expectRejected(
+      IsporuciNarudzbu,
+      { narudzbaId: orderId },
+      "Only 240 of 253 pieces have come out of the glaze firing.",
+    );
+
+    const second = await dispatch(ZapocniGlaziranje, {
+      narudzbaId: orderId,
+      komada: 13,
+      tehnika: "kist",
+    });
+    await dispatch(IspeciGlazuru, { serijaId: second.serijaId, ispravnih: 13, skartiranih: 0 });
+    await dispatch(IsporuciNarudzbu, { narudzbaId: orderId });
 
     expectProjection(production, {
-      orders: { [orderId]: { shippedAt: expect.any(String) } },
+      narudzbe: { [orderId]: { isporucena: expect.any(String) } },
     });
-    const enquiry = state(sales).enquiries[enquiryId]!;
-    expect(stageOf(state(sales), state(production), enquiry)).toBe("shipped");
+    const enquiry = state(sales).upiti[enquiryId]!;
+    expect(stageOf(state(sales), state(production), enquiry)).toBe("isporuceno");
   });
 });

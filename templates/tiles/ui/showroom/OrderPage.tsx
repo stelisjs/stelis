@@ -1,15 +1,15 @@
 import { useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import { leadTimeDays, MESH_PER_SQM, piecesFor, priceFor } from "../../domain/estimate.ts";
+import { leadTimeDays, piecesFor, priceFor } from "../../domain/estimate.ts";
 import { FINISH_NAMES } from "../../domain/labels.ts";
-import { Email, EnquiryDraft, type Delivery, type Finish } from "../../events/schema.ts";
-import type { ListedTile } from "../../projections/catalogue.ts";
-import type { Draft } from "../../projections/sales.ts";
+import { Email, NacrtUpita, type Dostava, type Povrsina } from "../../events/schema.ts";
+import type { PlocicaUKatalogu } from "../../projections/catalogue.ts";
+import type { Nacrt } from "../../projections/sales.ts";
 import { money } from "../../utils/format.ts";
 import { ColourDots } from "./ColourDots.tsx";
 import { COLLECTIONS } from "./content.ts";
 import { defaultColours } from "./defaults.ts";
-import { hex, moment, perSqm } from "./format.ts";
+import { hex, moment } from "./format.ts";
 import { Colours, Segmented, Shapes } from "./Picker.tsx";
 import { ShapeSheet } from "./ShapeSheet.tsx";
 import { shapeOf, type Layout, type Shape } from "../../domain/shapes.ts";
@@ -19,9 +19,9 @@ import { TilePreview } from "../TileDrawing.tsx";
 import { useVisualiser, visualiseLabel } from "./useVisualiser.ts";
 import { openEnquiry } from "./visitor.ts";
 
-const DELIVERY_NAMES: Record<Delivery, string> = {
-  courier: "Dostava na adresu",
-  pickup: "Preuzimanje u radioni",
+const DELIVERY_NAMES: Record<Dostava, string> = {
+  kurir: "Dostava na adresu",
+  osobno: "Preuzimanje u radioni",
 };
 
 const STEPS = [
@@ -46,35 +46,40 @@ interface Form {
   tileId?: string;
   choices: Record<string, string[]>;
   layouts: Record<string, number>;
-  finish: Finish;
-  customColour: string;
-  areaSqm: number;
-  mesh: boolean;
-  delivery: Delivery;
-  address: string;
-  sample: boolean;
-  name: string;
+  povrsina: Povrsina;
+  posebnaBoja: string;
+  povrsinaM2: number;
+  dostava: Dostava;
+  adresa: string;
+  uzorak: boolean;
+  ime: string;
   email: string;
-  message: string;
+  poruka: string;
 }
 
 const blank = (tileId: string | undefined): Form => ({
   tileId,
   choices: {},
   layouts: {},
-  finish: "sjaj",
-  customColour: "",
-  areaSqm: 2,
-  mesh: false,
-  delivery: "courier",
-  address: "",
-  sample: false,
-  name: "",
+  povrsina: "sjaj",
+  posebnaBoja: "",
+  povrsinaM2: 2,
+  dostava: "kurir",
+  adresa: "",
+  uzorak: false,
+  ime: "",
   email: "",
-  message: "",
+  poruka: "",
 });
 
-function formOf({ enquiryId: _id, savedAt: _at, tileId, colours, layout, ...rest }: Draft): Form {
+function formOf({
+  upitId: _id,
+  spremljen: _at,
+  plocicaId: tileId,
+  boje: colours,
+  slaganje: layout,
+  ...rest
+}: Nacrt): Form {
   const index = tileId
     ? (shapeOf(tileId)?.layouts.findIndex(({ name }) => name === layout) ?? -1)
     : -1;
@@ -125,7 +130,6 @@ function Summary({
   laying,
   colours,
   finish,
-  mesh,
   areaSqm,
   delivery,
   sample,
@@ -133,22 +137,22 @@ function Summary({
   saved,
   onStep,
 }: {
-  tile: ListedTile | undefined;
+  tile: PlocicaUKatalogu | undefined;
   shape: Shape | undefined;
   layout: Layout | undefined;
   laying: string | undefined;
   colours: string[];
-  finish: Finish;
-  mesh: boolean;
+  finish: Povrsina;
   areaSqm: number;
-  delivery: Delivery;
+  delivery: Dostava;
   sample: boolean;
   missing: [StepId, string][];
-  saved: Draft | undefined;
+  saved: Nacrt | undefined;
   onStep: (id: StepId) => void;
 }) {
   const production = useStore((state) => state.production);
-  const pieces = tile ? piecesFor(areaSqm, tile) : 0;
+  const vrsta = useStore((state) => tile && state.catalogue.vrste[tile.vrstaId]);
+  const pieces = vrsta ? piecesFor(areaSqm, vrsta) : 0;
   return (
     <aside className="summary" aria-label="Sažetak narudžbe">
       {tile ? (
@@ -163,17 +167,14 @@ function Summary({
               />
             </div>
           )}
-          <h2>{tile.name}</h2>
+          <h2>{tile.naziv}</h2>
           <dl className="facts">
             <dt>Boje</dt>
             <dd>
               <ColourDots codes={colours} />
             </dd>
             <dt>Obrada</dt>
-            <dd>
-              {FINISH_NAMES[finish]}
-              {mesh && ", na mrežici"}
-            </dd>
+            <dd>{FINISH_NAMES[finish]}</dd>
             {laying && (
               <>
                 <dt>Slaganje</dt>
@@ -193,7 +194,7 @@ function Summary({
               </>
             )}
             <dt>Okvirno</dt>
-            <dd className="total">{money(priceFor(areaSqm, tile, colours.length, mesh))}</dd>
+            <dd className="total">{money(priceFor(areaSqm, tile, colours.length))}</dd>
             <dt>Gotovo za</dt>
             <dd>{leadTimeDays(production, pieces)} dana</dd>
           </dl>
@@ -217,9 +218,9 @@ function Summary({
       </button>
       {saved && (
         <p className="hint" role="status">
-          Spremljeno {moment(saved.savedAt)}. Narudžbu nastavljate na poveznici{" "}
-          <a href={`/narudzba/${saved.enquiryId}`}>
-            {window.location.origin}/narudzba/{saved.enquiryId}
+          Spremljeno {moment(saved.spremljen)}. Narudžbu nastavljate na poveznici{" "}
+          <a href={`/narudzba/${saved.upitId}`}>
+            {window.location.origin}/narudzba/{saved.upitId}
           </a>
         </p>
       )}
@@ -228,40 +229,50 @@ function Summary({
   );
 }
 
-function listedIn(tiles: Record<string, ListedTile>, tileId: string | undefined) {
+function listedIn(tiles: Record<string, PlocicaUKatalogu>, tileId: string | undefined) {
   const found = tileId ? tiles[tileId] : undefined;
-  return found && !found.retired ? found : undefined;
+  return found && !found.povucena ? found : undefined;
 }
 
 function chosen(
-  tile: ListedTile | undefined,
+  tile: PlocicaUKatalogu | undefined,
   choices: Record<string, string[]>,
   layouts: Record<string, number>,
 ) {
-  const colours = tile ? (choices[tile.tileId] ?? defaultColours(tile)) : [];
-  const shape = tile && shapeOf(tile.tileId);
-  const layout = tile && shape && (shape.layouts[layouts[tile.tileId] ?? 0] ?? shape.layouts[0]);
+  const colours = tile ? (choices[tile.plocicaId] ?? defaultColours(tile)) : [];
+  const shape = tile && shapeOf(tile.plocicaId);
+  const layout = tile && shape && (shape.layouts[layouts[tile.plocicaId] ?? 0] ?? shape.layouts[0]);
   const laying = shape && shape.layouts.length > 1 ? layout?.name : undefined;
   return { tile, colours, shape, layout, laying };
 }
 
-function draftOf(enquiryId: string, form: Form, tiles: Record<string, ListedTile>): EnquiryDraft {
+function draftOf(
+  enquiryId: string,
+  form: Form,
+  tiles: Record<string, PlocicaUKatalogu>,
+): NacrtUpita {
   const { tileId, choices, layouts, ...fields } = form;
   const { tile, colours, laying } = chosen(listedIn(tiles, tileId), choices, layouts);
-  return { ...fields, enquiryId, tileId: tile?.tileId, colours, layout: laying };
+  return {
+    ...fields,
+    upitId: enquiryId,
+    plocicaId: tile?.plocicaId,
+    boje: colours,
+    slaganje: laying,
+  };
 }
 
-const same = (a: EnquiryDraft, b: EnquiryDraft) =>
-  (Object.keys(EnquiryDraft.shape) as (keyof EnquiryDraft)[]).every(
+const same = (a: NacrtUpita, b: NacrtUpita) =>
+  (Object.keys(NacrtUpita.shape) as (keyof NacrtUpita)[]).every(
     (key) => JSON.stringify(a[key]) === JSON.stringify(b[key]),
   );
 
-function gapsOf(form: Form, tile: ListedTile | undefined): [StepId, string][] {
+function gapsOf(form: Form, tile: PlocicaUKatalogu | undefined): [StepId, string][] {
   const gaps: [boolean, StepId, string][] = [
     [!tile, "shape", "Odaberite oblik ili motiv"],
-    [form.areaSqm <= 0, "contact", "Upišite površinu"],
-    [form.delivery === "courier" && !form.address.trim(), "contact", "Upišite adresu dostave"],
-    [!form.name.trim(), "contact", "Upišite ime i prezime"],
+    [form.povrsinaM2 <= 0, "contact", "Upišite površinu"],
+    [form.dostava === "kurir" && !form.adresa.trim(), "contact", "Upišite adresu dostave"],
+    [!form.ime.trim(), "contact", "Upišite ime i prezime"],
     [!Email.safeParse(form.email).success, "contact", "Upišite ispravan e-mail"],
   ];
   return gaps.filter(([open]) => open).map(([, where, text]) => [where, text]);
@@ -269,7 +280,7 @@ function gapsOf(form: Form, tile: ListedTile | undefined): [StepId, string][] {
 
 export function OrderPage({ enquiryId, tileId }: { enquiryId?: string; tileId?: string }) {
   const id = enquiryId ?? openEnquiry();
-  const sent = useStore((state) => state.sales.enquiries[id]);
+  const sent = useStore((state) => state.sales.upiti[id]);
   if (sent)
     return (
       <section className="order">
@@ -278,7 +289,7 @@ export function OrderPage({ enquiryId, tileId }: { enquiryId?: string; tileId?: 
           <h1>Ova je narudžba poslana</h1>
           <p className="lede">
             Ponudu pripremamo ručno i objavljujemo je na{" "}
-            <a href={`/klijenti/${sent.customerId}`}>vašoj stranici</a>, gdje je i prihvaćate.
+            <a href={`/klijenti/${sent.klijentId}`}>vašoj stranici</a>, gdje je i prihvaćate.
           </p>
         </header>
       </section>
@@ -287,8 +298,8 @@ export function OrderPage({ enquiryId, tileId }: { enquiryId?: string; tileId?: 
 }
 
 function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }) {
-  const tiles = useStore((state) => state.catalogue.tiles);
-  const saved = useStore((state) => state.sales.drafts[enquiryId]);
+  const tiles = useStore((state) => state.catalogue.plocice);
+  const saved = useStore((state) => state.sales.nacrti[enquiryId]);
   const { SaveDraft, SendEnquiry } = useCommands();
   const room = useVisualiser(enquiryId);
   const panel = useRef<HTMLFieldSetElement>(null);
@@ -307,8 +318,17 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
   }
 
   const set = (patch: Partial<Form>) => setForm((before) => ({ ...before, ...patch }));
-  const { finish, customColour, areaSqm, mesh, delivery, address, sample, name, email, message } =
-    form;
+  const {
+    povrsina: finish,
+    posebnaBoja: customColour,
+    povrsinaM2: areaSqm,
+    dostava: delivery,
+    adresa: address,
+    uzorak: sample,
+    ime: name,
+    email,
+    poruka: message,
+  } = form;
   const { tile, colours, shape, layout, laying } = chosen(
     listedIn(tiles, form.tileId),
     form.choices,
@@ -362,19 +382,18 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
           event.preventDefault();
           if (!tile || missing.length > 0) return;
           SendEnquiry({
-            enquiryId,
-            tileId: tile.tileId,
-            name: name.trim(),
+            upitId: enquiryId,
+            plocicaId: tile.plocicaId,
+            ime: name.trim(),
             email: email.trim(),
-            areaSqm,
-            colours,
-            finish,
-            layout: laying,
-            mesh,
-            customColour: customColour.trim() || undefined,
-            address: delivery === "courier" ? address.trim() : undefined,
-            sample,
-            message: message.trim(),
+            povrsinaM2: areaSqm,
+            boje: colours,
+            povrsina: finish,
+            slaganje: laying,
+            posebnaBoja: customColour.trim() || undefined,
+            adresa: delivery === "kurir" ? address.trim() : undefined,
+            uzorak: sample,
+            poruka: message.trim(),
           });
         }}
       >
@@ -414,7 +433,7 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                       COLLECTIONS.map((collection) => {
                         const members = Object.values(tiles).filter(
                           (candidate) =>
-                            !candidate.retired && candidate.collection === collection.id,
+                            !candidate.povucena && candidate.kolekcija === collection.id,
                         );
                         if (members.length === 0) return null;
                         return (
@@ -422,7 +441,7 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                             <small>{collection.title}</small>
                             <Shapes
                               tiles={members}
-                              chosen={tile?.tileId}
+                              chosen={tile?.plocicaId}
                               onShape={pick}
                               onInfo={setInfo}
                             />
@@ -435,12 +454,12 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                         <>
                           <div className="colours">
                             <Colours
-                              key={tile.tileId}
+                              key={tile.plocicaId}
                               tile={tile}
                               shape={shape}
                               colours={colours}
                               onColours={(codes) =>
-                                change({ choices: { ...form.choices, [tile.tileId]: codes } })
+                                change({ choices: { ...form.choices, [tile.plocicaId]: codes } })
                               }
                             />
                             {shape.layouts.length > 1 && (
@@ -450,7 +469,7 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                                 colours={swatches}
                                 gloss={finish === "sjaj"}
                                 onLayout={(choice) =>
-                                  change({ layouts: { ...form.layouts, [tile.tileId]: choice } })
+                                  change({ layouts: { ...form.layouts, [tile.plocicaId]: choice } })
                                 }
                               />
                             )}
@@ -458,7 +477,7 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                               Posebna nijansa
                               <input
                                 value={customColour}
-                                onChange={(event) => set({ customColour: event.target.value })}
+                                onChange={(event) => set({ posebnaBoja: event.target.value })}
                                 onBlur={() => save(form)}
                                 placeholder="Ako tražite nijansu koje nema na karti, opišite je"
                               />
@@ -471,12 +490,12 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                             <h3>Završna obrada</h3>
                             <Segmented
                               legend="Završna obrada"
-                              options={(Object.keys(FINISH_NAMES) as Finish[]).map((option) => [
+                              options={(Object.keys(FINISH_NAMES) as Povrsina[]).map((option) => [
                                 option,
                                 FINISH_NAMES[option],
                               ])}
                               value={finish}
-                              onChange={(choice) => change({ finish: choice })}
+                              onChange={(choice) => change({ povrsina: choice })}
                             />
                           </div>
                         </>
@@ -532,23 +551,13 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                               step="0.1"
                               value={areaSqm}
                               onChange={(event) =>
-                                set({ areaSqm: Number(event.target.value) || 0 })
+                                set({ povrsinaM2: Number(event.target.value) || 0 })
                               }
                               onBlur={() => save(form)}
                               required
                             />
                           </label>
                         </div>
-                        {tile?.mesh === "optional" && (
-                          <label className="toggle">
-                            <input
-                              type="checkbox"
-                              checked={mesh}
-                              onChange={(event) => change({ mesh: event.target.checked })}
-                            />
-                            Zalijepljeno na mrežice (+{perSqm(MESH_PER_SQM)})
-                          </label>
-                        )}
                         <p className="hint">
                           Na kvadraturu dodajemo desetinu za rezanje i lom; točan broj komada vidite
                           u sažetku.
@@ -557,20 +566,20 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                           <h3>Isporuka</h3>
                           <Segmented
                             legend="Isporuka"
-                            options={(Object.keys(DELIVERY_NAMES) as Delivery[]).map((option) => [
+                            options={(Object.keys(DELIVERY_NAMES) as Dostava[]).map((option) => [
                               option,
                               DELIVERY_NAMES[option],
                             ])}
                             value={delivery}
-                            onChange={(choice) => change({ delivery: choice })}
+                            onChange={(choice) => change({ dostava: choice })}
                           />
-                          {delivery === "courier" ? (
+                          {delivery === "kurir" ? (
                             <label>
                               Adresa dostave
                               <textarea
                                 rows={2}
                                 value={address}
-                                onChange={(event) => set({ address: event.target.value })}
+                                onChange={(event) => set({ adresa: event.target.value })}
                                 onBlur={() => save(form)}
                                 placeholder="Ulica i broj, poštanski broj i mjesto"
                                 required
@@ -590,7 +599,7 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                             <input
                               type="checkbox"
                               checked={sample}
-                              onChange={(event) => change({ sample: event.target.checked })}
+                              onChange={(event) => change({ uzorak: event.target.checked })}
                             />
                             Pošaljite mi prvo uzorak poštom
                           </label>
@@ -605,7 +614,7 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                               Ime i prezime
                               <input
                                 value={name}
-                                onChange={(event) => set({ name: event.target.value })}
+                                onChange={(event) => set({ ime: event.target.value })}
                                 onBlur={() => save(form)}
                                 required
                                 pattern=".*\S.*"
@@ -626,7 +635,7 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
                               <textarea
                                 rows={3}
                                 value={message}
-                                onChange={(event) => set({ message: event.target.value })}
+                                onChange={(event) => set({ poruka: event.target.value })}
                                 onBlur={() => save(form)}
                                 placeholder="Kada vam trebaju, ima li još nešto što bismo trebali znati"
                               />
@@ -657,7 +666,6 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
           laying={laying}
           colours={colours}
           finish={finish}
-          mesh={mesh}
           areaSqm={areaSqm}
           delivery={delivery}
           sample={sample}
@@ -672,7 +680,7 @@ function OrderForm({ enquiryId, tileId }: { enquiryId: string; tileId?: string }
           tile={shown}
           action="Odaberite ovaj oblik"
           onAction={() => {
-            pick(shown.tileId);
+            pick(shown.plocicaId);
             setInfo(undefined);
           }}
           onClose={() => setInfo(undefined)}

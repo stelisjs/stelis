@@ -3,8 +3,10 @@ import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import {
   addMaterial,
-  countStock,
+  dodajVrstuPlocice,
+  izmijeniVrstuPlocice,
   listTile,
+  povuciVrstuPlocice,
   receiveStock,
   retireTile,
   updateMaterial,
@@ -25,7 +27,15 @@ import {
   reviseQuote,
   sendQuote,
 } from "./handlers/quotes.ts";
-import { recordFiring, scheduleBatch, shipOrder } from "./handlers/production.ts";
+import {
+  shipOrder,
+  ispeciBiskvit,
+  ispeciGlazuru,
+  izreziPlocice,
+  otkaziNarudzbu,
+  zapocniGlaziranje,
+  zapocniIzradu,
+} from "./handlers/production.ts";
 import { readStudio } from "./handlers/studio.ts";
 import {
   generateImage,
@@ -34,6 +44,7 @@ import {
   visualiserSucceeded,
 } from "./handlers/visualiser.ts";
 import { seedData } from "./seedData.ts";
+import { demoData } from "./demoData.ts";
 import { assistant, TOOLS } from "./bots/assistant.ts";
 import { visualiser, TOOLS as VISUALISER_TOOLS } from "./bots/visualiser.ts";
 
@@ -42,16 +53,18 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events,
   commands,
-  seedData,
+  seedData: [...seedData, ...demoData],
   handlers: [
     readStudio,
+    dodajVrstuPlocice,
+    izmijeniVrstuPlocice,
+    povuciVrstuPlocice,
     listTile,
     updateTile,
     retireTile,
     addMaterial,
     updateMaterial,
     receiveStock,
-    countStock,
     requestSample,
     shipSample,
     saveEnquiry,
@@ -63,8 +76,12 @@ export default {
     sendQuote,
     acceptQuote,
     declineQuote,
-    scheduleBatch,
-    recordFiring,
+    zapocniIzradu,
+    izreziPlocice,
+    ispeciBiskvit,
+    zapocniGlaziranje,
+    ispeciGlazuru,
+    otkaziNarudzbu,
     shipOrder,
     requestVisualisation,
     generateImage,

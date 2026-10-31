@@ -1,71 +1,161 @@
 import { eventUnion, projection } from "stelisjs/events";
-import { BatchFired, BatchScheduled, OrderPlaced, OrderShipped } from "../events/events.ts";
+import {
+  BiskvitIspecen,
+  GlaziranjeZapoceto,
+  GlazuraIspecena,
+  IzradaZapoceta,
+  NarudzbaZaprimljena,
+  NarudzbaIsporucena,
+  NarudzbaOtkazana,
+  PlociceIzrezane,
+} from "../events/events.ts";
 import type { DomainEvent } from "../events/domainEvent.ts";
-import type { Finish } from "../events/schema.ts";
+import type { Povrsina, Tehnika } from "../events/schema.ts";
 import { patch } from "../utils/patch.ts";
 
-export const ProductionEvent = eventUnion(OrderPlaced, BatchScheduled, BatchFired, OrderShipped);
+export const ProductionEvent = eventUnion(
+  NarudzbaZaprimljena,
+  IzradaZapoceta,
+  PlociceIzrezane,
+  BiskvitIspecen,
+  GlaziranjeZapoceto,
+  GlazuraIspecena,
+  NarudzbaOtkazana,
+  NarudzbaIsporucena,
+);
 
-export interface Order {
-  orderId: string;
-  quoteId: string;
-  customerId: string;
-  tileId: string;
-  colours: string[];
-  finish: Finish;
-  pieces: number;
-  placedAt: string;
-  shippedAt?: string;
+export interface Narudzba {
+  narudzbaId: string;
+  ponudaId: string;
+  klijentId: string;
+  plocicaId: string;
+  boje: string[];
+  povrsina: Povrsina;
+  komada: number;
+  zaprimljena: string;
+  isporucena?: string;
+  otkazana?: string;
 }
 
-export interface Batch {
-  batchId: string;
-  orderId: string;
-  pieces: number;
-  kilnDate: string;
-  good?: number;
-  rejected?: number;
-  firedAt?: string;
+export interface Pecenje {
+  ispravnih: number;
+  skartiranih: number;
+  timestamp: string;
 }
 
-export interface Production {
-  orders: Record<string, Order>;
-  batches: Record<string, Batch>;
+export interface Izrada {
+  serijaId: string;
+  vrstaId: string;
+  komada: number;
+  narudzbaId?: string;
+  zapoceta: string;
+  izrezana?: string;
+  pecenje?: Pecenje;
+  otkazana?: string;
 }
 
-export const noProduction: Production = { orders: {}, batches: {} };
+export interface Glaziranje {
+  serijaId: string;
+  narudzbaId: string;
+  vrstaId: string;
+  komada: number;
+  tehnika: Tehnika;
+  zapoceto: string;
+  pecenje?: Pecenje;
+  otkazana?: string;
+}
 
-export function reduceProduction(state: Production, event: DomainEvent): Production {
+export interface Proizvodnja {
+  narudzbe: Record<string, Narudzba>;
+  izrade: Record<string, Izrada>;
+  glaziranja: Record<string, Glaziranje>;
+  biskvit: Record<string, number>;
+}
+
+export const noProduction: Proizvodnja = { narudzbe: {}, izrade: {}, glaziranja: {}, biskvit: {} };
+
+export function reduceProduction(state: Proizvodnja, event: DomainEvent): Proizvodnja {
   switch (event.type) {
-    case "OrderPlaced": {
-      const { at, ...order } = event.payload;
+    case "NarudzbaZaprimljena": {
+      const { timestamp: at, ...order } = event.payload;
       return {
         ...state,
-        orders: {
-          ...state.orders,
-          [event.payload.orderId]: { ...order, placedAt: at },
+        narudzbe: {
+          ...state.narudzbe,
+          [event.payload.narudzbaId]: { ...order, zaprimljena: at },
         },
       };
     }
-    case "BatchScheduled":
+    case "IzradaZapoceta": {
+      const { timestamp, ...izrada } = event.payload;
       return {
         ...state,
-        batches: { ...state.batches, [event.payload.batchId]: event.payload },
+        izrade: { ...state.izrade, [izrada.serijaId]: { ...izrada, zapoceta: timestamp } },
       };
-    case "BatchFired":
+    }
+    case "PlociceIzrezane":
       return {
         ...state,
-        batches: patch(state.batches, event.payload.batchId, {
-          good: event.payload.good,
-          rejected: event.payload.rejected,
-          firedAt: event.payload.at,
+        izrade: patch(state.izrade, event.payload.serijaId, {
+          izrezana: event.payload.timestamp,
         }),
       };
-    case "OrderShipped":
+    case "BiskvitIspecen": {
+      const { serijaId, ...pecenje } = event.payload;
+      const izrada = state.izrade[serijaId];
+      if (!izrada) return state;
       return {
         ...state,
-        orders: patch(state.orders, event.payload.orderId, {
-          shippedAt: event.payload.at,
+        izrade: patch(state.izrade, serijaId, { pecenje }),
+        biskvit: {
+          ...state.biskvit,
+          [izrada.vrstaId]: (state.biskvit[izrada.vrstaId] ?? 0) + pecenje.ispravnih,
+        },
+      };
+    }
+    case "GlaziranjeZapoceto": {
+      const { timestamp, ...glaziranje } = event.payload;
+      return {
+        ...state,
+        glaziranja: {
+          ...state.glaziranja,
+          [glaziranje.serijaId]: { ...glaziranje, zapoceto: timestamp },
+        },
+        biskvit: {
+          ...state.biskvit,
+          [glaziranje.vrstaId]: (state.biskvit[glaziranje.vrstaId] ?? 0) - glaziranje.komada,
+        },
+      };
+    }
+    case "GlazuraIspecena": {
+      const { serijaId, ...pecenje } = event.payload;
+      return { ...state, glaziranja: patch(state.glaziranja, serijaId, { pecenje }) };
+    }
+    case "NarudzbaOtkazana": {
+      const { narudzbaId, timestamp } = event.payload;
+      const stops = <Serija extends { narudzbaId?: string; pecenje?: Pecenje }>(
+        serije: Record<string, Serija>,
+      ) =>
+        Object.fromEntries(
+          Object.entries(serije).map(([serijaId, serija]) => [
+            serijaId,
+            serija.narudzbaId === narudzbaId && !serija.pecenje
+              ? { ...serija, otkazana: timestamp }
+              : serija,
+          ]),
+        );
+      return {
+        ...state,
+        narudzbe: patch(state.narudzbe, narudzbaId, { otkazana: timestamp }),
+        izrade: stops(state.izrade),
+        glaziranja: stops(state.glaziranja),
+      };
+    }
+    case "NarudzbaIsporucena":
+      return {
+        ...state,
+        narudzbe: patch(state.narudzbe, event.payload.narudzbaId, {
+          isporucena: event.payload.timestamp,
         }),
       };
     default:

@@ -1,14 +1,22 @@
-import type { Production } from "../projections/production.ts";
-import type { Enquiry, Sales } from "../projections/sales.ts";
+import type { Proizvodnja } from "../projections/production.ts";
+import type { Upit, Prodaja } from "../projections/sales.ts";
 
-export type Stage = "new" | "drafting" | "quoted" | "declined" | "in production" | "shipped";
+export type Faza =
+  | "novo"
+  | "u pripremi"
+  | "ponudeno"
+  | "odbijeno"
+  | "u izradi"
+  | "isporuceno"
+  | "otkazano";
 
-export function stageOf(sales: Sales, production: Production, enquiry: Enquiry): Stage {
-  const quote = enquiry.quoteId ? sales.quotes[enquiry.quoteId] : undefined;
-  if (!quote) return "new";
-  if (quote.status === "draft") return "drafting";
-  if (quote.status === "sent") return "quoted";
-  if (quote.status === "declined") return "declined";
-  const order = quote.orderId ? production.orders[quote.orderId] : undefined;
-  return order?.shippedAt ? "shipped" : "in production";
+export function stageOf(sales: Prodaja, production: Proizvodnja, enquiry: Upit): Faza {
+  const quote = enquiry.ponudaId ? sales.ponude[enquiry.ponudaId] : undefined;
+  if (!quote) return "novo";
+  if (quote.status === "nacrt") return "u pripremi";
+  if (quote.status === "poslana") return "ponudeno";
+  if (quote.status === "odbijena") return "odbijeno";
+  const order = quote.narudzbaId ? production.narudzbe[quote.narudzbaId] : undefined;
+  if (order?.otkazana) return "otkazano";
+  return order?.isporucena ? "isporuceno" : "u izradi";
 }

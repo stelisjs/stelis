@@ -1,20 +1,21 @@
-import type { Stage } from "./stage.ts";
-import type { Finish, QuoteStatus } from "../events/schema.ts";
+import type { Faza } from "./stage.ts";
+import type { Povrsina, StatusPonude } from "../events/schema.ts";
 
-export const QUOTE_STATUS_NAMES: Record<QuoteStatus, string> = {
-  draft: "u pripremi",
-  sent: "poslana",
-  accepted: "prihvaćena",
-  declined: "odbijena",
+export const QUOTE_STATUS_NAMES: Record<StatusPonude, string> = {
+  nacrt: "u pripremi",
+  poslana: "poslana",
+  prihvacena: "prihvaćena",
+  odbijena: "odbijena",
 };
 
-export const STAGE_NAMES: Record<Stage, string> = {
-  new: "novo",
-  drafting: "ponuda u pripremi",
-  quoted: "ponuda poslana",
-  declined: "odbijeno",
-  "in production": "u izradi",
-  shipped: "isporučeno",
+export const STAGE_NAMES: Record<Faza, string> = {
+  novo: "novo",
+  "u pripremi": "ponuda u pripremi",
+  ponudeno: "ponuda poslana",
+  odbijeno: "odbijeno",
+  "u izradi": "u izradi",
+  isporuceno: "isporučeno",
+  otkazano: "otkazano",
 };
 
-export const FINISH_NAMES: Record<Finish, string> = { mat: "mat", sjaj: "sjajno" };
+export const FINISH_NAMES: Record<Povrsina, string> = { mat: "mat", sjaj: "sjajno" };
