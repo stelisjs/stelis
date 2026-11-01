@@ -1,9 +1,17 @@
 import type { z } from "zod";
 import type { StelisConfig } from "../core/config/config.js";
-import type { CommandDef, CommandResult, EntryDef, UiCommandDef } from "../core/events/command.js";
+import type {
+  CommandDef,
+  CommandResult,
+  EntryDef,
+  QueryDef,
+  QueryResult,
+  UiCommandDef,
+} from "../core/events/command.js";
 import type { Envelope, EventDef } from "../core/events/event.js";
 import { typeNames, type Projection } from "../core/events/projection.js";
 import type { PageOutcome } from "../shared/page-bridge.js";
+import { reason as reasonOf } from "../shared/reason.js";
 import { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
 import { testApp, type TestApp, type TestAppOptions } from "./test-app.js";
 
@@ -100,16 +108,25 @@ export function given<State>(projection: Projection<State>, state: NoInfer<State
   app().seed(projection, state);
 }
 
+type Dispatchable = CommandDef | UiCommandDef | QueryDef;
+
+type Answer<Def> = Def extends QueryDef
+  ? QueryResult<Def>
+  : Def extends CommandDef
+    ? CommandResult<Def>
+    : Record<string, never>;
+
 /**
  * Dispatches the command, waits for everything it sets off to settle and
  * returns its result. A command that is rejected or fails throws its reason.
  * Under {@link setupApp} a command goes straight to the app; under `setupPage`
- * the page dispatches it, UI commands included, as a click on it would.
+ * the page dispatches it, UI commands included, as a click on it would. A
+ * query always goes straight to the app and returns its answer.
  */
-export async function dispatch<Def extends CommandDef | UiCommandDef>(
+export async function dispatch<Def extends Dispatchable>(
   def: Def,
   payload: Payload<Def>,
-): Promise<Def extends CommandDef ? CommandResult<Def> : Record<string, never>> {
+): Promise<Answer<Def>> {
   const outcome = await send(def, payload);
   if (outcome.status !== "done") {
     const why = outcome.reason === undefined ? "" : `: ${outcome.reason}`;
@@ -127,7 +144,7 @@ export async function emit<Def extends EventDef>(def: Def, payload: Payload<Def>
 }
 
 /** Dispatches the command and checks that its handler rejects it, with `reason` if given. */
-export async function expectRejected<Def extends CommandDef | UiCommandDef>(
+export async function expectRejected<Def extends Dispatchable>(
   def: Def,
   payload: Payload<Def>,
   reason?: string | RegExp,
@@ -194,12 +211,19 @@ export function expectTypes(...types: (EntryDef | string)[]): void {
   );
 }
 
-async function send<Def extends CommandDef | UiCommandDef>(
+async function send<Def extends Dispatchable>(
   def: Def,
   payload: Payload<Def>,
 ): Promise<PageOutcome> {
   const running = app();
   cursor = running.log.length;
+  if (def.kind === "query") {
+    try {
+      return { status: "done", result: await running.query(def.create(payload)) };
+    } catch (err) {
+      return { status: "rejected", reason: reasonOf(err) };
+    }
+  }
   if (driver === undefined && def.kind === "uiCommand") {
     throw new Error(`${def.name} is a UI command: only a page dispatches it, under setupPage().`);
   }
@@ -216,7 +240,7 @@ async function settle(running: TestApp): Promise<void> {
   await driver?.settled();
 }
 
-async function expectOutcome<Def extends CommandDef | UiCommandDef>(
+async function expectOutcome<Def extends Dispatchable>(
   status: "rejected" | "failed",
   def: Def,
   payload: Payload<Def>,

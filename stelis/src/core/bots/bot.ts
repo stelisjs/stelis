@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Attachment, BotAttachment } from "./attachment.js";
-import { isCommandDef, type CommandDef } from "../events/command.js";
+import { isCommandDef, isQueryDef, type CommandDef, type QueryDef } from "../events/command.js";
 import { workflowTriggers, type WorkflowDef } from "../runs/workflow.js";
 
 export interface ChatMessage {
@@ -46,7 +46,7 @@ export type BotCli<State = Record<string, unknown>, Config = BotConfig<{}>> =
   | string
   | ((session: BotSession, state: State, config: Config) => string);
 
-export type BotTool = CommandDef | WorkflowDef;
+export type BotTool = CommandDef | QueryDef | WorkflowDef;
 
 export interface BotSpec<
   State extends Record<string, unknown> = Record<string, unknown>,
@@ -246,8 +246,8 @@ export function isToolWorkflow(def: WorkflowDef): boolean {
   return triggers.length === 1 && isCommandDef(triggers[0]);
 }
 
-export function toolCommand(tool: BotTool): CommandDef {
-  if (isCommandDef(tool)) return tool;
+export function toolTrigger(tool: BotTool): CommandDef | QueryDef {
+  if (isCommandDef(tool) || isQueryDef(tool)) return tool;
   const triggers = workflowTriggers(tool);
   if (triggers.length !== 1 || !isCommandDef(triggers[0]))
     throw new TypeError(`Workflow tool "${tool.name}" needs exactly one command trigger.`);
@@ -285,7 +285,7 @@ export function parseToolInput(
   tool: BotTool,
   input: unknown,
 ): { success: true; data: unknown } | { success: false; issues: z.core.$ZodIssue[] } {
-  const parsed = toolCommand(tool).schema.safeParse(input);
+  const parsed = toolTrigger(tool).schema.safeParse(input);
   return parsed.success
     ? { success: true, data: parsed.data }
     : { success: false, issues: parsed.error.issues };

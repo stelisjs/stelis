@@ -1,9 +1,10 @@
 import type { z } from "zod";
 import {
-  type CommandDef,
   type CommandOutcome,
+  type CommandRecord,
   isUiCommandDef,
   type PendingCommand,
+  type PendingQuery,
   type UiCommandDef,
 } from "./command.js";
 import type { Envelope } from "./event.js";
@@ -20,9 +21,13 @@ export interface UiSend {
   (command: PendingCommand, options: { await: true }): Promise<CommandOutcome>;
 }
 
+/** Asks the server a query; a refusal or a throw in its handler rejects with the reason. */
+export type UiQuery = <Result>(query: PendingQuery<unknown, Result>) => Promise<Result>;
+
 export interface UiHandlerContext {
   emit: UiEmit;
   send: UiSend;
+  query: UiQuery;
 }
 
 export interface UiHandlerSpec<Trigger extends UiCommandDef> {
@@ -40,8 +45,8 @@ export interface UiHandlerDef {
 
 /**
  * The page-side counterpart of `defineHandler`: one UI command, one handler
- * that emits UI events into the page's reducer or sends commands to the
- * server. A throw answers the dispatcher with a rejection, as it does on the
+ * that emits UI events into the page's reducer, sends commands to the server
+ * or asks it queries. A throw answers the dispatcher with a rejection, as it does on the
  * server.
  */
 export function defineUiHandler<Trigger extends UiCommandDef>(
@@ -60,10 +65,7 @@ export interface UiHandlers {
  * must have a handler, so a command that would otherwise reach a server that
  * never registered it fails here instead.
  */
-export function uiHandlers(
-  defs: readonly UiHandlerDef[],
-  commands?: Record<string, CommandDef | UiCommandDef>,
-): UiHandlers {
+export function uiHandlers(defs: readonly UiHandlerDef[], commands?: CommandRecord): UiHandlers {
   const byName = new Map<string, UiHandlerDef>();
   for (const def of defs) {
     const { name } = def.trigger;

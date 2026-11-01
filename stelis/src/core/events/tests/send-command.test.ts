@@ -68,7 +68,7 @@ describe("sendTool", () => {
   test("refuses input the command's schema rejects, before appending", async () => {
     const { log, router } = setup();
     await expect(
-      sendTool(log, router, Save, { label: "" }, { origin: "mcp" }, signal),
+      sendTool({ log, router }, Save, { label: "" }, { origin: "mcp" }, signal),
     ).rejects.toMatchObject({ name: "ToolInputError", tool: "Save" });
     expect(router.awaitCommand).not.toHaveBeenCalled();
   });
@@ -76,12 +76,12 @@ describe("sendTool", () => {
   test("a command tool replies with its outcome, a workflow tool with its instance", async () => {
     const { log, router } = setup();
     expect(
-      await sendTool(log, router, Save, { label: "x" }, { origin: "mcp" }, signal),
+      await sendTool({ log, router }, Save, { label: "x" }, { origin: "mcp" }, signal),
     ).toMatchObject({
       commandId: expect.any(String),
       status: "done",
     });
-    expect(await sendTool(log, router, work, {}, { origin: "mcp" }, signal)).toEqual({
+    expect(await sendTool({ log, router }, work, {}, { origin: "mcp" }, signal)).toEqual({
       commandId: expect.any(String),
       workflowId: "w-1",
     });

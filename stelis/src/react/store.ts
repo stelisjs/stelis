@@ -9,7 +9,14 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { CommandDef, PendingCommand, UiCommandDef } from "../core/events/command.js";
+import {
+  isQueryDef,
+  type CommandDef,
+  type CommandRecord,
+  type PendingCommand,
+  type QueryDef,
+  type UiCommandDef,
+} from "../core/events/command.js";
 import type { EventUnion } from "../core/events/event-union.js";
 import type { Envelope } from "../core/events/event.js";
 import {
@@ -24,7 +31,7 @@ import type { StelisClient } from "./client.js";
 import { useStelisClient } from "./provider.js";
 import { shallow } from "./zustand/shallow.js";
 
-type CommandDefs = Record<string, CommandDef | UiCommandDef>;
+type CommandDefs = CommandRecord;
 
 type Bound<Def> = Def extends { create(payload: infer Payload): PendingCommand }
   ? Payload extends Record<string, never>
@@ -32,7 +39,10 @@ type Bound<Def> = Def extends { create(payload: infer Payload): PendingCommand }
     : (payload: Payload) => void
   : never;
 
-export type StoreCommands<Defs extends CommandDefs> = { [Key in keyof Defs]: Bound<Defs[Key]> };
+/** Queries are left out: a UI handler asks them through its `query`. */
+export type StoreCommands<Defs extends CommandDefs> = {
+  [Key in keyof Defs as Defs[Key] extends QueryDef ? never : Key]: Bound<Defs[Key]>;
+};
 
 export interface StoreSpec<State, Event, Defs extends CommandDefs> {
   commands: Defs;
@@ -123,6 +133,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     const context: UiHandlerContext = {
       emit: async (event) => apply(events.parse(event)),
       send: client.send.bind(client),
+      query: (pending) => client.query(pending),
     };
     const dispatch = async (command: PendingCommand): Promise<PageOutcome> => {
       let outcome: PageOutcome;
@@ -141,7 +152,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       if (broken) throw broken.error;
       return state;
     };
-    const defs = new Map(Object.values(spec.commands).map((def) => [def.name, def]));
+    const defs = new Map(sendable(spec.commands).map(([, def]) => [def.name, def]));
 
     return {
       client,
@@ -266,13 +277,19 @@ function bind<Defs extends CommandDefs>(
   dispatch: (command: PendingCommand) => void,
 ): StoreCommands<Defs> {
   return Object.fromEntries(
-    Object.entries(defs).map(([key, def]) => [
+    sendable(defs).map(([key, def]) => [
       key,
       noFields(def)
         ? () => dispatch(def.create({} as never))
         : (payload: never) => dispatch(def.create(payload)),
     ]),
   ) as StoreCommands<Defs>;
+}
+
+function sendable(defs: CommandDefs): [string, CommandDef | UiCommandDef][] {
+  return Object.entries(defs).filter(
+    (entry): entry is [string, CommandDef | UiCommandDef] => !isQueryDef(entry[1]),
+  );
 }
 
 function noFields(def: CommandDef | UiCommandDef): boolean {

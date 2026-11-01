@@ -7,6 +7,8 @@ import type { z } from "zod";
 import {
   CompletionValidationError,
   NotAChatSession,
+  QueryRefused,
+  QueryRejected,
   RunAlreadyTerminal,
   ToolInputError,
   UnknownBot,
@@ -15,11 +17,12 @@ import {
   UnknownTool,
   UnknownWorkflow,
 } from "../../core/runs/errors.js";
-import { toolCommand } from "../../core/bots/bot.js";
+import { toolTrigger } from "../../core/bots/bot.js";
 import type { ChatService } from "../../core/bots/chat-service.js";
 import type { EventLog } from "../../core/events/event-log.js";
 import { sendTool, type CommandRouter } from "../../core/events/send-command.js";
-import { isCommandDef } from "../../core/events/command.js";
+import { isCommandDef, isQueryDef } from "../../core/events/command.js";
+import type { Queries } from "../../core/events/queries.js";
 import type { McpTool, StelisMcpConfig } from "../../core/config/mcp-tools.js";
 import { inspectInputSchema } from "../../core/runs/schema-inspection.js";
 import { UnknownChatMessage } from "../../core/bots/chat-history.js";
@@ -57,6 +60,7 @@ export interface StelisMcpToolsOptions {
   session?: { chatId?: string; runId?: string };
   log?: EventLog;
   router?: CommandRouter;
+  queries?: Queries;
   chats?: ChatService;
   warn?: (message: string) => void;
 }
@@ -72,7 +76,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       supportedProtocolVersions: [STELIS_MCP_PROTOCOL_VERSION],
       instructions:
-        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and runId from the connection; omit these arguments. Project tools take only their command input. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Command tools return their outcome directly; workflow tools return a workflow ID. Use project status tools to inspect workflow outcomes.",
+        "For built-in tools that take runId, use the Run ID supplied by the host or a preceding tool call. Hosted chat tools obtain chatId and runId from the connection; omit these arguments. Project tools take only their command input. In a bot session, speak into the chat with stelis_say, read it with stelis_chat_history, and call project tools directly by their registered names. Query tools return their answer and save nothing; command tools return their outcome directly; workflow tools return a workflow ID. Use project status tools to inspect workflow outcomes.",
     },
   );
 
@@ -174,7 +178,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_run_tool",
     {
       description:
-        "Call one of the bot's tools from the session identified by runId, validating input against its command schema. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is unsettled; check saved state before retrying a change. Workflow tools return a workflowId; inspect the outcome through project status tools. Invalid input comes back as an error with the issues to correct.",
+        "Call one of the bot's tools from the session identified by runId, validating input against its schema. Query tools return their answer as result and save nothing. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is unsettled; check saved state before retrying a change. Workflow tools return a workflowId; inspect the outcome through project status tools. Invalid input comes back as an error with the issues to correct.",
       inputSchema: runToolInput.extend(sessionIds),
       outputSchema: runToolOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -199,18 +203,16 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       : requireChats(options.chats).toolsForChat(options.session.chatId);
   for (const tool of options.mcp?.tools ?? []) {
     if (allowed !== undefined && !allowed.includes(tool)) continue;
-    const command = toolCommand(tool);
+    const command = toolTrigger(tool);
     server.registerTool(
       tool.name,
       {
-        description:
-          command.schema.description ??
-          (isCommandDef(tool)
-            ? `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; check saved state before retrying a pending change.`
-            : `Start ${tool.name}. Returns a workflowId. Inspect the outcome through project status tools.`),
+        description: command.schema.description ?? defaultDescription(tool),
         inputSchema: mcpToolInput(tool),
         outputSchema: runToolOutput,
-        annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+        annotations: isQueryDef(tool)
+          ? { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
+          : { destructiveHint: true, idempotentHint: false, openWorldHint: false },
       },
       (input, context) =>
         runTool(warn, async () => {
@@ -231,15 +233,14 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
               ),
             );
           }
-          if (options.log === undefined || options.router === undefined)
+          if (options.log === undefined || (options.router === undefined && !isQueryDef(tool)))
             throw new ToolFailure(
               "no_command_router",
               "This server has no command router for MCP tools.",
             );
           return result(
             await sendTool(
-              options.log,
-              options.router,
+              { log: options.log, router: options.router, queries: options.queries },
               tool,
               input,
               { origin: "mcp", runId, external: true },
@@ -251,6 +252,13 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
   }
 
   return server;
+}
+
+function defaultDescription(tool: McpTool): string {
+  if (isQueryDef(tool)) return `Read ${tool.name}. Returns its answer as result; nothing is saved.`;
+  if (isCommandDef(tool))
+    return `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; check saved state before retrying a pending change.`;
+  return `Start ${tool.name}. Returns a workflowId. Inspect the outcome through project status tools.`;
 }
 
 function bindSessionId(schema: z.ZodString, id: string | undefined) {
@@ -311,6 +319,10 @@ function toolFailure(error: unknown): { code: string; message: string; details?:
   if (error instanceof UnknownWorkflow) return { code: "unknown_workflow", message: error.message };
   if (error instanceof UnknownTool) return { code: "unknown_tool", message: error.message };
   if (error instanceof NotAChatSession) return { code: "not_a_session", message: error.message };
+  if (error instanceof QueryRefused) {
+    return { code: error.code, message: error.message, details: error.details };
+  }
+  if (error instanceof QueryRejected) return { code: "query_rejected", message: error.message };
   if (error instanceof ToolInputError) {
     return { code: "invalid_tool_input", message: error.message, details: error.issues };
   }
@@ -335,7 +347,7 @@ function isAbortError(error: unknown): boolean {
 }
 
 export function mcpToolInput(tool: McpTool): StandardSchemaWithJSON {
-  const command = toolCommand(tool);
+  const command = toolTrigger(tool);
   const { schema } = inspectInputSchema(command.schema);
   const deferToCommandValidation = (value: unknown) => ({ value });
   return {

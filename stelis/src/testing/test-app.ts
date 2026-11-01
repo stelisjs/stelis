@@ -13,10 +13,13 @@ import {
   type CommandDef,
   type CommandOutcome,
   type PendingCommand,
+  type PendingQuery,
+  type QueryDef,
 } from "../core/events/command.js";
 import { buildEventRegistry, type Envelope, type PendingEvent } from "../core/events/event.js";
 import { EventLog } from "../core/events/event-log.js";
 import { createLogFold } from "../core/events/fold.js";
+import { Queries } from "../core/events/queries.js";
 import { typeNames, type Fold, type Projection } from "../core/events/projection.js";
 import type { BotToolResult } from "../core/events/send-command.js";
 import type { ProcessHost, ProcessSpec } from "../core/runs/ports.js";
@@ -47,7 +50,7 @@ export interface FakeBotSession {
   messages: readonly BotChatMessage[];
   /** Calls one of the bot's tools, as the agent would over MCP. */
   tool<Schema extends z.ZodType>(
-    command: CommandDef<string, Schema>,
+    tool: CommandDef<string, Schema> | QueryDef<string, Schema>,
     input: z.input<Schema>,
   ): Promise<BotToolResult>;
   say(content: string): Promise<void>;
@@ -69,6 +72,8 @@ export interface TestAppOptions {
 export interface TestApp {
   /** Appends the command and resolves with its outcome once its handler or workflow ends. */
   send(command: PendingCommand): Promise<CommandOutcome>;
+  /** Resolves with the query's answer; a throw rejects with its reason. Nothing is appended. */
+  query<Result>(query: PendingQuery<unknown, Result>): Promise<Result>;
   emit(event: PendingEvent): Promise<Envelope>;
   /** Every event and command in the log, in order. */
   events(): Promise<Envelope[]>;
@@ -122,6 +127,7 @@ export async function testApp(
     config: resolved,
     events: projectEvents,
     commands: projectCommands,
+    queries: queryRegistry,
   } = resolveConfig(config, "config.ts");
   const events = new Map([...buildEventRegistry(stelisEvents), ...projectEvents]);
   const commands = new Map([...buildCommandRegistry(stelisCommands), ...projectCommands]);
@@ -184,8 +190,8 @@ export async function testApp(
       runId,
       chatId,
       messages: botHost.startedWith(runId).map((message) => attachmentUrls.forBot(message)),
-      tool: (command, input) =>
-        chats.runTool(chatId, runId, command.name, input, AbortSignal.timeout(10_000)),
+      tool: (tool, input) =>
+        chats.runTool(chatId, runId, tool.name, input, AbortSignal.timeout(10_000)),
       say: (content) => chats.say(chatId, runId, content),
     };
     void Promise.resolve()
@@ -240,6 +246,7 @@ export async function testApp(
     ],
     executor: new ScriptedSteps(log, runBoard, runService, schemas, options),
   });
+  const queries = new Queries({ queries: queryRegistry, handlers: resolved.handlers, fold });
   const chats = new ChatService({
     attachments,
     attachmentUrls,
@@ -250,6 +257,7 @@ export async function testApp(
     sessions: botHost,
     runBoard,
     workflows: router,
+    queries,
     sessionFinishedDelayMs: 0,
   });
 
@@ -272,6 +280,9 @@ export async function testApp(
       if (!router.handles(command.type))
         return { command: envelope!, status: "pending", caused: [] };
       return await router.awaitCommand(envelope!, AbortSignal.timeout(10_000));
+    },
+    async query(pending) {
+      return await queries.query(pending, AbortSignal.timeout(10_000));
     },
     async emit(event) {
       const [envelope] = await log.append(event, { origin: ORIGIN });
@@ -313,6 +324,8 @@ export async function testApp(
         log,
         events,
         commands,
+        queryRegistry,
+        queries,
         workflowRouter: router,
         runService,
         chats,

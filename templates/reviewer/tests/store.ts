@@ -23,6 +23,7 @@ export async function uiDispatch(state: State, command: PendingCommand): Promise
       next = reduce(next, StoreEvent.parse(event));
     },
     send: ((sent: PendingCommand) => app().send(sent)) as unknown as UiSend,
+    query: (asked) => app().query(asked),
   });
   return next;
 }

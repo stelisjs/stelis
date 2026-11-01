@@ -3,7 +3,13 @@ import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
 import type { Envelope, PendingEvent } from "../events/event.js";
 import type { Fold } from "../events/projection.js";
-import type { CommandOutcome, EntryDef, PendingCommand } from "../events/command.js";
+import type {
+  CommandOutcome,
+  EntryDef,
+  PendingCommand,
+  PendingQuery,
+  QueryDef,
+} from "../events/command.js";
 import type { RunOutcome } from "./run-service.js";
 
 export type { Fold, FoldOptions } from "../events/projection.js";
@@ -37,6 +43,11 @@ export function validateWorkflow(def: Pick<WorkflowDef, "name" | "trigger" | "co
   if (missing !== -1)
     throw new TypeError(
       `Workflow "${def.name}" trigger ${missing} is not an event, command, or cron trigger.`,
+    );
+  const query = triggers.find((trigger) => (trigger.kind as string) === "query");
+  if (query !== undefined)
+    throw new TypeError(
+      `Workflow "${def.name}" triggers on query "${query.name}". A query is never appended, so nothing can react to it.`,
     );
   const keys = triggers.map((trigger) =>
     trigger.kind === "cron" ? `cron:${trigger.expression}` : `${trigger.kind}:${trigger.name}`,
@@ -189,15 +200,47 @@ export interface HandlerDef {
   readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | HandlerResult>;
 }
 
+export type QueryContext = Pick<HandlerContext, "fold" | "signal">;
+
+export interface QueryHandlerSpec<Trigger extends QueryDef> {
+  trigger: Trigger;
+  handler: (
+    query: PendingQuery<z.infer<Trigger["schema"]>, unknown, Trigger["name"]>,
+    ctx: QueryContext,
+  ) => Promise<QueryReturn<Trigger>>;
+}
+
+type QueryReturn<Def extends QueryDef> = Def extends { result?: infer Result }
+  ? Result extends z.ZodObject
+    ? z.input<Result>
+    : HandlerResult
+  : HandlerResult;
+
+export interface QueryHandlerDef {
+  readonly trigger: QueryDef;
+  readonly handler: (query: PendingQuery, ctx: QueryContext) => Promise<unknown>;
+}
+
+export function isQueryHandler(def: HandlerDef | QueryHandlerDef): def is QueryHandlerDef {
+  return def.trigger.kind === "query";
+}
+
 /**
  * A handler with no instance: one decision and its appends, listed nowhere.
  * On a command trigger, a throw before the first append answers it with
  * `stelis.CommandRejected`, as a workflow's does; a command still takes exactly
  * one handler. On an event trigger several handlers may react to the same
  * event, and a throw records nothing, since there is no sender to answer.
+ * On a query trigger it answers the caller and cannot append.
  */
-export function defineHandler<Trigger extends EntryDef>(spec: HandlerSpec<Trigger>): HandlerDef {
-  return { trigger: spec.trigger, handler: spec.handler as HandlerDef["handler"] };
+export function defineHandler<Trigger extends QueryDef>(
+  spec: QueryHandlerSpec<Trigger>,
+): QueryHandlerDef;
+export function defineHandler<Trigger extends EntryDef>(spec: HandlerSpec<Trigger>): HandlerDef;
+export function defineHandler(
+  spec: HandlerSpec<EntryDef> | QueryHandlerSpec<QueryDef>,
+): HandlerDef | QueryHandlerDef {
+  return { trigger: spec.trigger, handler: spec.handler } as HandlerDef | QueryHandlerDef;
 }
 
 export interface StepRun {

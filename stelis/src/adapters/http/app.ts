@@ -4,9 +4,10 @@ import type { AddressInfo } from "node:net";
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import { DEFAULT_UPLOADS } from "../../core/bots/attachment.js";
 import type { ChatService } from "../../core/bots/chat-service.js";
-import type { CommandRegistry } from "../../core/events/command.js";
+import type { CommandRegistry, QueryRegistry } from "../../core/events/command.js";
 import type { EventRegistry } from "../../core/events/event.js";
 import type { EventLog } from "../../core/events/event-log.js";
+import type { Queries } from "../../core/events/queries.js";
 import type { PluginOptions } from "../../core/plugins/plugin-options.js";
 import type { PluginSettings } from "../../core/plugins/plugin-settings.js";
 import type { RunLogReads } from "../../core/runs/ports.js";
@@ -25,6 +26,7 @@ import { commandRoutes } from "./routes/commands.js";
 import { eventRoutes } from "./routes/events.js";
 import { logRoutes } from "./routes/logs.js";
 import { pluginRoutes } from "./routes/plugins.js";
+import { queryRoutes } from "./routes/queries.js";
 import { runRoutes } from "./routes/runs.js";
 import { triggerRoutes } from "./routes/triggers.js";
 import { workflowRoutes } from "./routes/workflows.js";
@@ -43,6 +45,8 @@ export interface StelisServerDeps {
   triggerTemplates?: readonly TriggerTemplate[];
   triggers?: TriggerStore;
   commands?: CommandRegistry;
+  queryRegistry?: QueryRegistry;
+  queries?: Queries;
   workflowRouter?: WorkflowRouter;
   runService: RunService;
   sessions?: SessionTerminals;
@@ -73,6 +77,7 @@ export interface StelisServer {
 const ROUTES: readonly ((router: Router, deps: RouteDeps) => void)[] = [
   eventRoutes,
   commandRoutes,
+  queryRoutes,
   runRoutes,
   workflowRoutes,
   pluginRoutes,

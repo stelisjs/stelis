@@ -1,7 +1,14 @@
-import { isCommandDef, commandReply, type CommandOutcome, type PendingCommand } from "./command.js";
+import {
+  isCommandDef,
+  isQueryDef,
+  commandReply,
+  type CommandOutcome,
+  type PendingCommand,
+} from "./command.js";
 import type { Envelope } from "./event.js";
 import type { AppendOptions, EventLog } from "./event-log.js";
-import { parseToolInput, toolCommand, type BotTool } from "../bots/bot.js";
+import type { Queries } from "./queries.js";
+import { parseToolInput, toolTrigger, type BotTool } from "../bots/bot.js";
 import { ToolInputError } from "../runs/errors.js";
 
 export const COMMAND_WAIT_MS = 25_000;
@@ -22,7 +29,8 @@ export interface SendAndAwaitOptions {
 
 export type BotToolResult =
   | { commandId: string; workflowId: string }
-  | ({ commandId: string } & Omit<CommandOutcome, "command">);
+  | ({ commandId: string } & Omit<CommandOutcome, "command">)
+  | { commandId?: undefined; result: Record<string, unknown> };
 
 export async function sendAndAwait(
   log: EventLog,
@@ -38,9 +46,14 @@ export async function sendAndAwait(
   return await bounded(options, (signal) => router.awaitCommand(envelope!, signal));
 }
 
+export interface ToolTargets {
+  log: EventLog;
+  router?: CommandRouter;
+  queries?: Queries;
+}
+
 export async function sendTool(
-  log: EventLog,
-  router: CommandRouter,
+  { log, router, queries }: ToolTargets,
   tool: BotTool,
   input: unknown,
   metadata: AppendOptions,
@@ -48,7 +61,19 @@ export async function sendTool(
 ): Promise<BotToolResult> {
   const parsed = parseToolInput(tool, input);
   if (!parsed.success) throw new ToolInputError(tool.name, parsed.issues);
-  const command: PendingCommand = { kind: "command", type: toolCommand(tool).name, payload: input };
+  if (isQueryDef(tool)) {
+    if (queries === undefined)
+      throw new Error(`This server answers no queries, so not "${tool.name}".`);
+    return {
+      result: await queries.query<Record<string, unknown>>(
+        { kind: "query", type: tool.name, payload: input },
+        signal,
+      ),
+    };
+  }
+  if (router === undefined)
+    throw new Error(`This server has no command router, so not "${tool.name}".`);
+  const command: PendingCommand = { kind: "command", type: toolTrigger(tool).name, payload: input };
   if (isCommandDef(tool)) {
     const outcome = await sendAndAwait(log, router, command, metadata, { signal });
     return commandReply(outcome.command.id, outcome);

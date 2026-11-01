@@ -1,7 +1,14 @@
 import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { command, buildCommandRegistry } from "../../../core/events/command.js";
+import {
+  command,
+  buildCommandRegistry,
+  buildQueryRegistry,
+  query,
+} from "../../../core/events/command.js";
+import { createLogFold } from "../../../core/events/fold.js";
+import { Queries } from "../../../core/events/queries.js";
 import { event, buildEventRegistry } from "../../../core/events/event.js";
 import { EventLog } from "../../../core/events/event-log.js";
 import { defineHandler, defineWorkflow } from "../../../core/runs/workflow.js";
@@ -18,6 +25,55 @@ import { validateMcpTools } from "../../../core/config/mcp-tools.js";
 function serveMcp(deps: StelisServerDeps & { mcp?: StelisMcpConfig }) {
   return createStelisServer(deps, [mcpMount({ ...deps, router: deps.workflowRouter })]);
 }
+
+test("a query tool is read-only and answers with its result, appending nothing", async () => {
+  const store = new MemoryStore();
+  const events = buildEventRegistry({ ...stelisEvents, Saved });
+  const log = new EventLog({ store, registry: events, commands: new Map() });
+  const Count = query("Count", z.object({ of: z.string() }), {
+    result: z.object({ count: z.number() }),
+  });
+  const queries = new Queries({
+    queries: buildQueryRegistry({ Count }),
+    handlers: [
+      defineHandler({
+        trigger: Count,
+        handler: async ({ payload }) => ({ count: payload.of.length }),
+      }),
+    ],
+    fold: createLogFold(log),
+  });
+  const server = serveMcp({
+    log,
+    events,
+    queries,
+    mcp: { tools: [Count] },
+    runService: {} as RunService,
+  });
+  const port = await server.listen(0);
+  const client = new Client(
+    { name: "project-tools-test", version: "1" },
+    { versionNegotiation: { mode: { pin: STELIS_MCP_PROTOCOL_VERSION } } },
+  );
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)),
+    );
+    const { tools } = await client.listTools();
+    expect(tools.find((tool) => tool.name === "Count")?.annotations).toMatchObject({
+      readOnlyHint: true,
+      idempotentHint: true,
+    });
+
+    const counted = await client.callTool({ name: "Count", arguments: { of: "tiles" } });
+    expect(counted.isError).not.toBe(true);
+    expect(counted.structuredContent).toEqual({ result: { count: 5 } });
+    expect(store.committed).toEqual([]);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
 
 const Save = command(
   "Save",

@@ -87,7 +87,7 @@ export const runToolInput = z.strictObject({
 });
 
 export const runToolOutput = z.strictObject({
-  commandId: z.string(),
+  commandId: z.string().optional(),
   workflowId: z.string().optional(),
   status: z.enum(["done", "rejected", "failed", "pending"]).optional(),
   caused: z.array(jsonRecord).optional(),

@@ -6,6 +6,7 @@ import { reason } from "../../shared/reason.js";
 import type { Attachment } from "./attachment.js";
 import type { Envelope } from "../events/event.js";
 import type { AppendOptions, EventLog } from "../events/event-log.js";
+import type { Queries } from "../events/queries.js";
 import { sendTool, type BotToolResult, type CommandRouter } from "../events/send-command.js";
 import {
   ChatNotReady,
@@ -74,6 +75,7 @@ export interface ChatServiceOptions {
   sessions: ChatSessions;
   runBoard: { get(runId: string): RunState | undefined };
   workflows?: CommandRouter;
+  queries?: Queries;
   warn?: (message: string) => void;
   foldTimeoutMs?: number;
   sessionFinishedDelayMs?: number;
@@ -129,6 +131,7 @@ export class ChatService {
   readonly #sessions: ChatSessions;
   readonly #runBoard: ChatServiceOptions["runBoard"];
   readonly #workflows: CommandRouter | undefined;
+  readonly #queries: Queries | undefined;
   readonly #warn: (message: string) => void;
   readonly #foldTimeoutMs: number;
   readonly #sessionFinishedDelayMs: number;
@@ -144,6 +147,7 @@ export class ChatService {
     this.#sessions = options.sessions;
     this.#runBoard = options.runBoard;
     this.#workflows = options.workflows;
+    this.#queries = options.queries;
     this.#warn = options.warn ?? (() => {});
     this.#foldTimeoutMs = options.foldTimeoutMs ?? DEFAULT_FOLD_TIMEOUT_MS;
     this.#sessionFinishedDelayMs =
@@ -473,8 +477,9 @@ export class ChatService {
 
   /**
    * Sends a tool's command on the session's behalf and resolves with the
-   * command outcome or the workflow instance it spawned. Refuses tools the bot
-   * does not list and input the command's schema rejects, with the issues.
+   * command outcome or the workflow instance it spawned, or answers a query
+   * tool with its result. Refuses tools the bot does not list and input the
+   * tool's schema rejects, with the issues.
    */
   async runTool(
     chatId: string,
@@ -519,7 +524,13 @@ export class ChatService {
         lineage,
       );
     try {
-      const outcome = await sendTool(this.#log, workflows, tool, input, lineage, signal);
+      const outcome = await sendTool(
+        { log: this.#log, router: workflows, queries: this.#queries },
+        tool,
+        input,
+        lineage,
+        signal,
+      );
       await finished({ output: clip(JSON.stringify(outcome, null, 2)) });
       return outcome;
     } catch (err) {

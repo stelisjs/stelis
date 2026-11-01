@@ -5,6 +5,8 @@ import { AttachmentUrls } from "../core/bots/attachment-urls.js";
 import type { ResolvedStelisConfig } from "../core/config/config.js";
 import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
 import { EventLog } from "../core/events/event-log.js";
+import { createLogFold } from "../core/events/fold.js";
+import { Queries } from "../core/events/queries.js";
 import { unmanagedSecrets } from "../core/events/secret-ref.js";
 import { EventStore } from "../adapters/postgres/event-store.js";
 import { buildEventRegistry, type EventRegistry } from "../core/events/event.js";
@@ -56,7 +58,12 @@ export function mcpMount(
 }
 
 export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<RunningStelis> {
-  const { config, events: projectEvents, commands: projectCommands } = await loadProject(cwd);
+  const {
+    config,
+    events: projectEvents,
+    commands: projectCommands,
+    queries: queryRegistry,
+  } = await loadProject(cwd);
 
   const pool = new Pool({ connectionString: config.db });
   const started: (() => void | Promise<void>)[] = [async () => await pool.end()];
@@ -172,6 +179,13 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       warn,
     });
 
+    const queries = new Queries({
+      queries: queryRegistry,
+      handlers: config.handlers,
+      fold: createLogFold(log),
+      warn,
+    });
+
     const botRegistry = new DynamicBotRegistry({
       log,
       bots: config.bots,
@@ -226,6 +240,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       sessions: botHost,
       runBoard,
       workflows: workflowRouter,
+      queries,
       warn,
     });
 
@@ -240,6 +255,8 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
         log,
         events,
         commands,
+        queryRegistry,
+        queries,
         triggerTemplates: config.triggerTemplates,
         triggers: triggerRegistry,
         workflowRouter,
@@ -261,6 +278,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
           mcp: config.mcp,
           log,
           router: workflowRouter,
+          queries,
           runService,
           chats: hasBots ? chats : undefined,
           warn,

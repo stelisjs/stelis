@@ -126,7 +126,87 @@ export function isUiCommandDef(value: unknown): value is UiCommandDef {
   );
 }
 
+export interface PendingQuery<
+  Input = unknown,
+  Result = Record<string, unknown>,
+  Name extends string = string,
+> {
+  kind: "query";
+  type: Name;
+  payload: Input;
+  /** Types what the query answers with; never set. */
+  readonly "~result"?: Result;
+}
+
+export interface QueryDef<
+  Name extends string = string,
+  Schema extends z.ZodType = z.ZodType,
+  Result extends z.ZodObject | undefined = z.ZodObject | undefined,
+> {
+  readonly kind: "query";
+  readonly name: Name;
+  readonly schema: Schema;
+  /** What the query's handler returns; a return that does not parse fails the query. */
+  readonly result?: Result;
+  create(input: z.input<Schema>): PendingQuery<z.infer<Schema>, Answer<Result>, Name>;
+}
+
+type Answer<Result> = Result extends z.ZodObject ? z.infer<Result> : Record<string, unknown>;
+
+/** What a query answers with, or any JSON object when it declares no result. */
+export type QueryResult<Def extends QueryDef> = Def extends { result?: infer Result }
+  ? Answer<Result>
+  : Record<string, unknown>;
+
+/**
+ * A read answered by its handler and never appended to the log. Its input
+ * travels in a URL, so it cannot hold a secret field:
+ *
+ * ```ts
+ * const ReadCalendar = query("ReadCalendar", z.object({ from: Day, to: Day }), {
+ *   result: z.object({ events: z.array(CalendarEvent) }),
+ * });
+ * ```
+ */
+export function query<
+  Name extends string,
+  Schema extends z.ZodType,
+  Result extends z.ZodObject | undefined = undefined,
+>(
+  name: Name,
+  schema: Schema,
+  options: CommandOptions<Result> = {},
+): QueryDef<Name, Schema, Result> {
+  if (isReservedEventName(name)) {
+    throw new Error(
+      `Query name "${name}" is reserved: the "${RESERVED_EVENT_PREFIX}" namespace belongs to Stelis.`,
+    );
+  }
+  return {
+    kind: "query",
+    name,
+    schema,
+    ...(options.result === undefined ? {} : { result: options.result }),
+    create(input) {
+      return { kind: "query", type: name, payload: schema.parse(input) };
+    },
+  };
+}
+
+export function isQueryDef(value: unknown): value is QueryDef {
+  const def = value as QueryDef | undefined;
+  return (
+    def?.kind === "query" &&
+    typeof def?.name === "string" &&
+    typeof def?.create === "function" &&
+    typeof def?.schema?.parse === "function"
+  );
+}
+
 export type CommandRegistry = Map<string, CommandDef>;
+export type QueryRegistry = Map<string, QueryDef>;
+
+export type CommandRecord = Record<string, CommandDef | UiCommandDef | QueryDef>;
 
 export function isCommandDef(value: unknown): value is CommandDef {
   const def = value as CommandDef | undefined;
@@ -139,17 +219,15 @@ export function isCommandDef(value: unknown): value is CommandDef {
   );
 }
 
-export function buildCommandRegistry(
-  commands: Record<string, CommandDef | UiCommandDef>,
-): CommandRegistry {
+export function buildCommandRegistry(commands: CommandRecord): CommandRegistry {
   const registry: CommandRegistry = new Map();
   const exportedAs = new Map<string, string>();
   for (const [key, def] of Object.entries(commands)) {
     if (isUiCommandDef(def)) continue;
-    if (!isCommandDef(def)) {
+    if (!isCommandDef(def) && !isQueryDef(def)) {
       throw new Error(
         `Export "${key}" is not a command definition. Every value in the commands ` +
-          `record must come from command() or uiCommand(). Types may be exported freely.`,
+          `record must come from command(), uiCommand() or query(). Types may be exported freely.`,
       );
     }
     const first = exportedAs.get(def.name);
@@ -159,9 +237,17 @@ export function buildCommandRegistry(
       );
     }
     exportedAs.set(def.name, key);
-    registry.set(def.name, def);
+    if (isCommandDef(def)) registry.set(def.name, def);
   }
   return registry;
+}
+
+export function buildQueryRegistry(commands: CommandRecord): QueryRegistry {
+  return new Map(
+    Object.values(commands)
+      .filter(isQueryDef)
+      .map((def) => [def.name, def]),
+  );
 }
 
 export interface CommandOutcome {

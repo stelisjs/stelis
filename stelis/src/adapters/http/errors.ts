@@ -9,6 +9,8 @@ import {
   NotAChatSession,
   PluginNotConfigured,
   PluginSettingsRefused,
+  QueryRefused,
+  QueryRejected,
   RunAlreadyTerminal,
   ToolInputError,
   TriggersConflict,
@@ -58,6 +60,7 @@ const DOMAIN_ERRORS: readonly (readonly [ErrorClass, number, string])[] = [
   [UnknownPlugin, 404, "unknown_plugin"],
   [UnknownFieldOptions, 404, "unknown_field_options"],
   [PluginNotConfigured, 400, "plugin_not_configured"],
+  [QueryRejected, 422, "query_rejected"],
 ];
 
 const DYNAMIC_BOT_STATUS: Record<DynamicBotRefusal, number> = {
@@ -74,7 +77,11 @@ export function asHttpError(err: unknown): HttpError {
   if (err instanceof DynamicBotError) {
     return new HttpError(DYNAMIC_BOT_STATUS[err.code], err.code, err.message, err.details);
   }
-  if (err instanceof AppendRefused || err instanceof PluginSettingsRefused) {
+  if (
+    err instanceof AppendRefused ||
+    err instanceof QueryRefused ||
+    err instanceof PluginSettingsRefused
+  ) {
     return new HttpError(400, err.code, err.message, err.details);
   }
   if (err instanceof UploadRefused) {

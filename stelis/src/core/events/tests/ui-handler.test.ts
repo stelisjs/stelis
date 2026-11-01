@@ -36,6 +36,7 @@ function context(): UiHandlerContext & { emitted: unknown[]; sent: unknown[] } {
       sent.push(command);
       return {} as never;
     }) as unknown as UiHandlerContext["send"],
+    query: vi.fn(),
   };
 }
 

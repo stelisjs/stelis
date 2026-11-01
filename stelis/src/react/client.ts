@@ -1,6 +1,6 @@
 import { requestJson, reviveEnvelope, reviveOutcome, trimTrailingSlash } from "../client/http.js";
 import type { Envelope, EventKind } from "../core/events/event.js";
-import type { CommandOutcome, PendingCommand } from "../core/events/command.js";
+import type { CommandOutcome, PendingCommand, PendingQuery } from "../core/events/command.js";
 import { SSE_CAUGHT_UP } from "../shared/sse.js";
 
 export { StelisError } from "../client/http.js";
@@ -102,6 +102,15 @@ export class StelisClient {
       body,
     });
     return reviveEnvelope(envelope);
+  }
+
+  /** Resolves with the query's answer; nothing reaches the log. */
+  async query<Result>(pending: PendingQuery<unknown, Result>): Promise<Result> {
+    const input = encodeURIComponent(JSON.stringify(pending.payload));
+    return await requestJson<Result>(
+      this.url,
+      `/api/queries/${encodeURIComponent(pending.type)}?input=${input}`,
+    );
   }
 
   close(): void {

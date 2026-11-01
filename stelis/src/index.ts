@@ -14,10 +14,17 @@ export type {
   PendingEvent,
   EventRegistry,
 } from "./core/events/event.js";
-export { command, uiCommand, buildCommandRegistry } from "./core/events/command.js";
+export {
+  command,
+  uiCommand,
+  query,
+  buildCommandRegistry,
+  buildQueryRegistry,
+} from "./core/events/command.js";
 export { secret } from "./core/events/secret.js";
 export type {
   CommandDef,
+  CommandRecord,
   CommandResult,
   UiCommandDef,
   CommandOutcome,
@@ -25,7 +32,13 @@ export type {
   EntryDef,
   Pending,
   PendingCommand,
+  PendingQuery,
+  QueryDef,
+  QueryRegistry,
+  QueryResult,
 } from "./core/events/command.js";
+export { Queries } from "./core/events/queries.js";
+export type { QueriesOptions } from "./core/events/queries.js";
 export { EventStore } from "./adapters/postgres/event-store.js";
 export { ConcurrencyError, AppendConflictError } from "./core/events/ports.js";
 export type { EventStoreOptions } from "./adapters/postgres/event-store.js";
@@ -106,6 +119,9 @@ export type {
   HandlerDef,
   HandlerSpec,
   HandlerContext,
+  QueryContext,
+  QueryHandlerDef,
+  QueryHandlerSpec,
   Lineage,
   Execute,
   ExecuteSpec,

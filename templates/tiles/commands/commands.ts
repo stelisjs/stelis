@@ -1,4 +1,4 @@
-import { attachmentSchema, command } from "stelisjs/events";
+import { attachmentSchema, command, query } from "stelisjs/events";
 import { z } from "zod";
 import {
   ColourCode,
@@ -18,7 +18,7 @@ import {
   VrstaPlocice,
 } from "../events/schema.ts";
 
-export const ReadStudio = command("ReadStudio", z.object({}));
+export const ReadStudio = query("ReadStudio", z.object({}));
 
 export const DodajVrstuPlocice = command(
   "DodajVrstuPlocice",

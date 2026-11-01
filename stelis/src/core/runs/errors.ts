@@ -212,3 +212,27 @@ export class AppendRefused extends Error {
     this.details = details;
   }
 }
+
+export type QueryRefusal = "unknown_query_type" | "invalid_payload";
+
+export class QueryRefused extends Error {
+  readonly code: QueryRefusal;
+  readonly details?: unknown;
+
+  constructor(code: QueryRefusal, message: string, details?: unknown) {
+    super(message);
+    this.name = "QueryRefused";
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export class QueryRejected extends Error {
+  readonly query: string;
+
+  constructor(query: string, why: string) {
+    super(why);
+    this.name = "QueryRejected";
+    this.query = query;
+  }
+}

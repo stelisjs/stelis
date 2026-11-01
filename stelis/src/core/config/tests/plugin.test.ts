@@ -5,7 +5,7 @@ import { resolveConfig, ConfigError } from "../config.js";
 import { definePlugin, type StelisPlugin } from "../plugin.js";
 import { event } from "../../events/event.js";
 import { command } from "../../events/command.js";
-import { defineHandler, defineWorkflow } from "../../runs/workflow.js";
+import { defineHandler, defineWorkflow, type HandlerDef } from "../../runs/workflow.js";
 import { defineBot } from "../../bots/bot.js";
 import { testFold, testLog } from "../../../testing/index.js";
 
@@ -38,18 +38,21 @@ describe("plugins", () => {
     expect(loaded.config.handlers[0]).toBe(first.handlers[0]);
     const log = testLog();
     const emitted: Parameters<typeof log>[0][] = [];
-    await loaded.config.handlers[0].handler(log(first.commands.Act.create({ value: "hello" })), {
-      emit: async (pending) => {
-        emitted.push(pending);
-        return log(pending);
+    await (loaded.config.handlers[0] as HandlerDef).handler(
+      log(first.commands.Act.create({ value: "hello" })),
+      {
+        emit: async (pending) => {
+          emitted.push(pending);
+          return log(pending);
+        },
+        send: async () => {
+          throw new Error("Unexpected command");
+        },
+        fold: testFold([]),
+        log: () => {},
+        signal: new AbortController().signal,
       },
-      send: async () => {
-        throw new Error("Unexpected command");
-      },
-      fold: testFold([]),
-      log: () => {},
-      signal: new AbortController().signal,
-    });
+    );
     expect(emitted).toEqual([{ type: "first.Happened", payload: { value: "hello" } }]);
     expect(first.events.Happened.is(log(emitted[0]))).toBe(true);
     expect(Object.keys(first.events)).toEqual(["Happened"]);

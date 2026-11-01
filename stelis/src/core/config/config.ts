@@ -9,15 +9,21 @@ import {
 } from "../events/event.js";
 import {
   buildCommandRegistry,
+  buildQueryRegistry,
   isCommandDef,
+  isQueryDef,
   type CommandDef,
-  type UiCommandDef,
+  type CommandRecord,
   type CommandRegistry,
+  type QueryDef,
+  type QueryRegistry,
 } from "../events/command.js";
 import {
+  isQueryHandler,
   validateWorkflow,
   workflowTriggers,
   type HandlerDef,
+  type QueryHandlerDef,
   type WorkflowDef,
 } from "../runs/workflow.js";
 import { isBotDef, isToolWorkflow, type BotDef } from "../bots/bot.js";
@@ -54,9 +60,9 @@ export interface StelisConfig {
   uploads?: UploadOptions;
   seedData?: readonly (PendingEvent & { streamId?: string })[];
   events: Record<string, EventDef | UiEventDef>;
-  commands?: Record<string, CommandDef | UiCommandDef>;
+  commands?: CommandRecord;
   workflows?: WorkflowDef[];
-  handlers?: HandlerDef[];
+  handlers?: (HandlerDef | QueryHandlerDef)[];
   bots?: BotDef[];
   dynamicBotTemplates?: DynamicBotTemplateSpec<any, any>[];
   triggerTemplates?: TriggerTemplate[];
@@ -106,9 +112,9 @@ const configSchema = z.object({
   events: z.record(z.string(), z.custom<EventDef | UiEventDef>(), {
     error: '"events" is required (a Record<string, EventDef | UiEventDef>).',
   }),
-  commands: z.record(z.string(), z.custom<CommandDef | UiCommandDef>()).default({}),
+  commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
   workflows: z.array(z.custom<WorkflowDef>()).default([]),
-  handlers: z.array(z.custom<HandlerDef>()).default([]),
+  handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   triggerTemplates: z.array(triggerTemplate).default([]),
@@ -168,6 +174,7 @@ export interface LoadedConfig {
   config: ResolvedStelisConfig;
   events: EventRegistry;
   commands: CommandRegistry;
+  queries: QueryRegistry;
 }
 
 export class ConfigError extends Error {
@@ -201,6 +208,9 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
   const commands: CommandRegistry = inSection("commands", configPath, () =>
     buildCommandRegistry(resolved.commands),
   );
+  const queries: QueryRegistry = inSection("commands", configPath, () =>
+    buildQueryRegistry(resolved.commands),
+  );
   for (const def of [...events.values(), ...commands.values()]) {
     try {
       secretFields(def.schema);
@@ -219,6 +229,7 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
       );
     }
   }
+  validateQueries(queries, events, configPath);
   validateTriggerTemplates(resolved.triggerTemplates, events, commands, configPath);
 
   const workflowNames = new Set<string>();
@@ -235,6 +246,7 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
 
   try {
     assertOneHandlerPerCommand(resolved, commands);
+    assertOneHandlerPerQuery(resolved.handlers, queries);
   } catch (cause) {
     throw new ConfigError(`${(cause as Error).message} (config at "${configPath}")`, { cause });
   }
@@ -245,9 +257,10 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     validateMcpTools(resolved.mcp.tools);
     const sendable = [...Object.values(resolved.commands), ...Object.values(stelisCommands)];
     for (const tool of resolved.mcp.tools) {
-      if (isCommandDef(tool) ? !sendable.includes(tool) : !resolved.workflows.includes(tool)) {
+      const entry = isCommandDef(tool) || isQueryDef(tool);
+      if (entry ? !sendable.includes(tool) : !resolved.workflows.includes(tool)) {
         throw new TypeError(
-          `MCP tool "${tool.name}" must be registered in ${isCommandDef(tool) ? "commands" : "workflows"}.`,
+          `MCP tool "${tool.name}" must be registered in ${entry ? "commands" : "workflows"}.`,
         );
       }
     }
@@ -264,6 +277,7 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     config: resolved,
     events,
     commands,
+    queries,
   };
 }
 
@@ -274,8 +288,8 @@ function validateBots(
 ): void {
   const names = new Set<string>();
   const declared = new Set(config.workflows);
-  const commands = new Set<CommandDef>([
-    ...Object.values(config.commands).filter(isCommandDef),
+  const commands = new Set<CommandDef | QueryDef>([
+    ...Object.values(config.commands).filter((def) => isCommandDef(def) || isQueryDef(def)),
     ...Object.values(stelisCommands),
   ]);
   for (const bot of config[collection]) {
@@ -298,7 +312,7 @@ function validateBots(
 function validateBotTools(
   bot: BotDef | DynamicBotTemplateDef,
   configPath: string,
-  commands: Set<CommandDef>,
+  commands: Set<CommandDef | QueryDef>,
   declared: Set<WorkflowDef>,
 ): void {
   const toolNames = new Set<string>();
@@ -309,7 +323,7 @@ function validateBotTools(
       );
     }
     toolNames.add(tool.name);
-    if (isCommandDef(tool)) {
+    if (isCommandDef(tool) || isQueryDef(tool)) {
       if (!commands.has(tool)) {
         throw new ConfigError(
           `Bot "${bot.name}" in config at "${configPath}" lists tool "${tool.name}", which is not in \`commands\`.`,
@@ -337,7 +351,9 @@ export function assertOneHandlerPerCommand(
   const handlers = new Map<string, string>();
   const handledBy = [
     ...declared.workflows.map((def) => ({ def, label: `workflow "${def.name}"` })),
-    ...declared.handlers.map((def) => ({ def, label: `handler for "${def.trigger.name}"` })),
+    ...declared.handlers
+      .filter((def): def is HandlerDef => !isQueryHandler(def))
+      .map((def) => ({ def, label: `handler for "${def.trigger.name}"` })),
   ];
   for (const { trigger, label } of handledBy.flatMap(({ def, label }) =>
     workflowTriggers(def).map((trigger) => ({ trigger, label })),
@@ -361,6 +377,47 @@ export function assertOneHandlerPerCommand(
       throw new Error(
         `Command "${name}" has no handler. Every command in \`commands\` is the ` +
           `trigger of exactly one handler or workflow.`,
+      );
+    }
+  }
+}
+
+function validateQueries(queries: QueryRegistry, events: EventRegistry, configPath: string): void {
+  for (const def of queries.values()) {
+    if (secretFields(def.schema).length > 0) {
+      throw new ConfigError(
+        `Query "${def.name}" in config at "${configPath}" has a secret field in its input. ` +
+          `A query's input travels in its URL, which ends up in access logs; send a command to pass a secret.`,
+      );
+    }
+    if (events.has(def.name)) {
+      throw new ConfigError(
+        `Query "${def.name}" in config at "${configPath}" shares its name with an event. ` +
+          `Names are unique across \`events\` and \`commands\`.`,
+      );
+    }
+  }
+}
+
+function assertOneHandlerPerQuery(
+  handlers: readonly (HandlerDef | QueryHandlerDef)[],
+  queries: QueryRegistry,
+): void {
+  const handled = new Set<string>();
+  for (const def of handlers.filter(isQueryHandler)) {
+    const { name } = def.trigger;
+    if (!queries.has(name)) {
+      throw new Error(
+        `handler for "${name}" answers query "${name}", which is not in \`commands\`.`,
+      );
+    }
+    if (handled.has(name)) throw new Error(`Query "${name}" has two handlers.`);
+    handled.add(name);
+  }
+  for (const name of queries.keys()) {
+    if (!handled.has(name)) {
+      throw new Error(
+        `Query "${name}" has no handler. Every query in \`commands\` has exactly one.`,
       );
     }
   }

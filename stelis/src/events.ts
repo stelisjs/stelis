@@ -12,6 +12,7 @@ export type {
   UiEmit,
   UiSend,
   UiHandlerContext,
+  UiQuery,
   UiHandlerDef,
   UiHandlerSpec,
   UiHandlers,

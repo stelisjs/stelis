@@ -17,6 +17,7 @@ import { stelisRuns } from "../system/stelis-runs.js";
 import type { WarningHook } from "./run-board.js";
 import {
   handlerOrigin,
+  isQueryHandler,
   workflowTriggers,
   workflowNameFromOrigin,
   workflowOrigin,
@@ -27,6 +28,7 @@ import {
   type HandlerContext,
   type HandlerDef,
   type Lineage,
+  type QueryHandlerDef,
   type StepExecutor,
   type WorkflowContext,
   type WorkflowDef,
@@ -83,7 +85,7 @@ type Settled = Pick<CommandOutcome, "status" | "reason" | "result">;
 export interface WorkflowRouterOptions {
   log: EventLog;
   workflows: readonly WorkflowDef[];
-  handlers?: readonly HandlerDef[];
+  handlers?: readonly (HandlerDef | QueryHandlerDef)[];
   attachments?: HandlerContext["attachments"];
   executor: StepExecutor;
   warn?: WarningHook;
@@ -163,8 +165,9 @@ export class WorkflowRouter {
     }
   }
 
-  #indexHandlers(handlers: readonly HandlerDef[]): void {
+  #indexHandlers(handlers: readonly (HandlerDef | QueryHandlerDef)[]): void {
     for (const def of handlers) {
+      if (isQueryHandler(def)) continue;
       if (def.trigger.kind === "command") {
         if (this.#commandHandlers.has(def.trigger.name)) {
           throw new Error(`Command "${def.trigger.name}" has two handlers.`);

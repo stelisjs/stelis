@@ -7,7 +7,7 @@ import { HttpError } from "../errors.js";
 
 export function triggerRoutes(
   router: Router,
-  { triggers, events, commands, triggerTemplates }: RouteDeps,
+  { triggers, events, commands, queryRegistry, triggerTemplates }: RouteDeps,
 ): void {
   router.get("/api/triggers", (_req, res) => {
     res.json(triggers?.snapshot() ?? { triggers: [], version: 0 });
@@ -22,6 +22,7 @@ export function triggerRoutes(
   const registry = {
     events: registryView(events),
     commands: registryView(commands ?? new Map()),
+    queries: registryView(queryRegistry ?? new Map()),
     triggerTemplates: triggerTemplates ?? [],
   };
   router.get("/api/registry", (_req, res) => {

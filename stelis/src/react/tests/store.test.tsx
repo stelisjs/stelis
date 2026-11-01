@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vite-plus
 import { z } from "zod";
 import { envelope, MockEventSource } from "../../../test/helpers/mock-event-source.js";
 import { click, mount, settle, type Mounted } from "../../../test/helpers/react.js";
-import { command, uiCommand } from "../../core/events/command.js";
+import { command, query, uiCommand } from "../../core/events/command.js";
 import { event, uiEvent } from "../../core/events/event.js";
 import { eventUnion } from "../../core/events/event-union.js";
 import type { Envelope } from "../../core/events/event.js";
@@ -518,4 +518,61 @@ test("the page bridge dispatches a store's commands and reads its state", async 
   await mounted.unmount();
   mounted = undefined;
   expect(pageBridge().stores).toHaveLength(0);
+});
+
+test("a UI handler asks a query over GET and folds the answer as a UI event", async () => {
+  const ReadNotes = query("ReadNotes", z.object({ containing: z.string() }), {
+    result: z.object({ notes: z.array(z.string()) }),
+  });
+  const RefreshNotes = uiCommand("RefreshNotes", z.object({ containing: z.string() }));
+  const NotesRead = uiEvent("NotesRead", z.object({ notes: z.array(z.string()) }));
+  const Events = eventUnion(NotesRead, CommandFailed);
+  const store = createStore({
+    commands: { ReadNotes, RefreshNotes },
+    handlers: [
+      defineUiHandler({
+        trigger: RefreshNotes,
+        handler: async ({ payload }, { emit, query }) => {
+          await emit(NotesRead.create(await query(ReadNotes.create(payload))));
+        },
+      }),
+    ],
+    events: Events,
+    initial: { notes: [] as string[], error: undefined as string | undefined },
+    reduce: (state, e) =>
+      e.type === "NotesRead"
+        ? { ...state, notes: e.payload.notes }
+        : { ...state, error: e.payload.reason },
+    failed: CommandFailed,
+  });
+  expectTypeOf<keyof ReturnType<typeof store.useCommands>>().toEqualTypeOf<"RefreshNotes">();
+  const asked: string[] = [];
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    asked.push(`${init?.method ?? "GET"} ${String(input)}`);
+    return asked.length === 1
+      ? Response.json({ notes: ["buy clay"] })
+      : Response.json(
+          { error: { code: "query_rejected", message: "The notes are offline." } },
+          { status: 422 },
+        );
+  }) as typeof fetch;
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <store.StoreProvider />
+    </StelisProvider>,
+  );
+  const [bridge] = pageBridge().stores;
+  expect(bridge?.commands).toEqual(["RefreshNotes"]);
+
+  await act(() => bridge!.dispatch("RefreshNotes", { containing: "clay" }));
+  expect(asked).toEqual([
+    `GET http://stelis.test/api/queries/ReadNotes?input=${encodeURIComponent('{"containing":"clay"}')}`,
+  ]);
+  expect(bridge!.state()).toMatchObject({ notes: ["buy clay"] });
+
+  expect(await act(() => bridge!.dispatch("RefreshNotes", { containing: "kiln" }))).toEqual({
+    status: "rejected",
+    reason: "The notes are offline.",
+  });
+  expect(bridge!.state()).toMatchObject({ notes: ["buy clay"], error: "The notes are offline." });
 });
