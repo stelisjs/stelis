@@ -220,27 +220,6 @@
 }
 
 :root {
-  --fc-monarch-primary: var(--primary);
-  --fc-monarch-primary-foreground: var(--primary-foreground);
-  --fc-monarch-primary-over: color-mix(in oklch, var(--primary) 88%, var(--background));
-  --fc-monarch-primary-down: color-mix(in oklch, var(--primary) 78%, var(--background));
-  --fc-monarch-secondary: var(--secondary);
-  --fc-monarch-secondary-foreground: var(--secondary-foreground);
-  --fc-monarch-secondary-over: color-mix(in oklch, var(--secondary) 94%, var(--foreground));
-  --fc-monarch-secondary-down: color-mix(in oklch, var(--secondary) 88%, var(--foreground));
-  --fc-monarch-tertiary: var(--accent);
-  --fc-monarch-tertiary-foreground: var(--accent-foreground);
-  --fc-monarch-tertiary-over: color-mix(in oklch, var(--accent) 94%, var(--foreground));
-  --fc-monarch-tertiary-down: color-mix(in oklch, var(--accent) 88%, var(--foreground));
-  --fc-monarch-event: var(--primary);
-  --fc-monarch-event-contrast: var(--primary-foreground);
-  --fc-monarch-highlight: color-mix(in oklch, var(--primary) 6%, transparent);
-  --fc-monarch-now: var(--destructive);
-  --fc-monarch-selected: var(--primary);
-  --fc-monarch-selected-foreground: var(--primary-foreground);
-  --fc-monarch-selected-over: color-mix(in oklch, var(--primary) 88%, var(--background));
-  --fc-monarch-selected-down: color-mix(in oklch, var(--primary) 78%, var(--background));
-  --fc-monarch-outline: var(--ring);
   --fc-monarch-popover: var(--popover);
   --fc-monarch-background: var(--card);
   --fc-monarch-faint: color-mix(in oklch, var(--muted-foreground) 10%, transparent);

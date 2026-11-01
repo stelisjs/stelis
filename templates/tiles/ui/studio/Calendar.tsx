@@ -5,9 +5,11 @@ import hrLocale from "@fullcalendar/react/locales/hr";
 import monarchThemePlugin from "@fullcalendar/react/themes/monarch";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/monarch/theme.css";
+import "@fullcalendar/react/themes/monarch/palettes/purple.css";
 import { Flag, Flame, Hourglass, Truck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { cn } from "cn";
 import { Button } from "./components/ui/button.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Label } from "./components/ui/label.tsx";
@@ -46,7 +48,7 @@ const ICONS: Partial<Record<Kind, LucideIcon>> = {
 };
 
 const GOOGLE = "google";
-const GOOGLE_COLOUR = "var(--chart-3)";
+const GOOGLE_COLOUR = "var(--fc-monarch-event)";
 
 const colourOf = (task: Task) => (task.late > 0 ? "var(--destructive)" : task.order.colour);
 
@@ -99,15 +101,15 @@ export function Calendar() {
       initialDate={isoOf(today)}
       validRange={{ start: isoOf(1), end: isoOf(PLAN_DAYS + 1) }}
       headerToolbar={{
-        start: "title",
-        center: "dayGridMonth,dayGridWeek,listMonth",
-        end: "today prev,next",
+        start: "today prev,next title",
+        end: "dayGridMonth,dayGridWeek,listMonth",
       }}
       buttons={{
         dayGridMonth: { text: "Mjesec" },
         dayGridWeek: { text: "Tjedan" },
         listMonth: { text: "Popis" },
       }}
+      titleFormat={{ year: "numeric", month: "long" }}
       toolbarTitleClass="first-letter:uppercase"
       height={view === "dayGridWeek" ? "calc(100svh - 6rem)" : "auto"}
       expandRows
@@ -118,7 +120,7 @@ export function Calendar() {
   );
 }
 
-export function CalendarFilters() {
+export function CalendarFilters({ open }: { open: boolean }) {
   const hidden = useStore((state) => state.hiddenTasks);
   const google = useStore((state) => state.google);
   const { FilterCalendar, ConnectGoogle, DisconnectGoogle } = useCommands();
@@ -137,7 +139,13 @@ export function CalendarFilters() {
     });
 
   return (
-    <Sidebar collapsible="none" className="sticky top-0 hidden h-svh w-60 border-r md:flex">
+    <Sidebar
+      collapsible="none"
+      className={cn(
+        "sticky top-0 hidden h-svh overflow-hidden transition-[width] duration-200 ease-linear *:w-60 md:flex",
+        open ? "w-60 border-r" : "w-0",
+      )}
+    >
       <SidebarHeader className="h-12 flex-row items-center justify-between border-b px-4 py-0">
         <span className="text-sm font-medium">Filteri</span>
         {anyHidden(hidden) && (
