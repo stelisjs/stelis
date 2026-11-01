@@ -167,6 +167,12 @@ const byStart = (a: Bar, b: Bar) => a.start - b.start;
 
 export const endOf = (bar: Bar) => bar.start + bar.days - 1;
 
+export const short = (day: number) =>
+  dateOf(day).toLocaleDateString("hr-HR", { day: "numeric", month: "numeric", timeZone: "UTC" });
+export const full = (day: number) => dateOf(day).toLocaleDateString("hr-HR", { timeZone: "UTC" });
+export const spanOf = (start: number, end: number) =>
+  start === end ? full(start) : `${short(start)} – ${full(end)}`;
+
 export const orderOf = (bar: Bar) => ORDERS.find((plan) => plan.orderId === bar.orderId)!;
 
 export const stationOf = (bar: Bar) =>

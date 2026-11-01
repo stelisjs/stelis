@@ -1,10 +1,18 @@
-import { Boxes, CircleAlert, Flame, Inbox, LayoutGrid, Users, Warehouse } from "lucide-react";
+import {
+  CalendarDays,
+  CircleAlert,
+  Flame,
+  Inbox,
+  LayoutGrid,
+  Users,
+  Warehouse,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Assistant } from "./Assistant.tsx";
+import { Calendar, CalendarFilters } from "./Calendar.tsx";
 import { Catalogue } from "./Catalogue.tsx";
 import { Clients } from "./Clients.tsx";
-import { Components } from "./Components.tsx";
 import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Separator } from "./components/ui/separator.tsx";
@@ -33,7 +41,7 @@ const VIEW_ICONS: Record<View, LucideIcon> = {
   enquiries: Inbox,
   clients: Users,
   production: Flame,
-  components: Boxes,
+  calendar: CalendarDays,
   inventory: Warehouse,
   catalogue: LayoutGrid,
 };
@@ -41,7 +49,19 @@ const VIEW_ICONS: Record<View, LucideIcon> = {
 export function App() {
   const location = useStore((state) => state.location);
   const error = useStore((state) => state.error);
-  const { Navigate, DismissError } = useCommands();
+  const { Navigate, DismissError, FinishGoogleConnect } = useCommands();
+
+  useEffect(() => {
+    const search = new URLSearchParams(window.location.search);
+    const state = search.get("state");
+    if (state === null) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    FinishGoogleConnect({
+      state,
+      ...(search.has("code") && { code: search.get("code")! }),
+      ...(search.has("error") && { error: search.get("error")! }),
+    });
+  }, [FinishGoogleConnect]);
 
   useEffect(() => {
     const follow = () => Navigate({ location: parseHash(window.location.hash) });
@@ -97,6 +117,7 @@ export function App() {
         </SidebarContent>
         <SidebarRail />
       </Sidebar>
+      {location.view === "calendar" && <CalendarFilters />}
       <SidebarInset>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
@@ -121,7 +142,7 @@ export function App() {
           {location.view === "enquiries" && <Enquiries enquiryId={location.enquiryId} />}
           {location.view === "clients" && <Clients customerId={location.customerId} />}
           {location.view === "production" && <Production />}
-          {location.view === "components" && <Components />}
+          {location.view === "calendar" && <Calendar />}
           {location.view === "inventory" && <Inventory />}
           {location.view === "catalogue" && <Catalogue />}
         </div>

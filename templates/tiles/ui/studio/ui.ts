@@ -1,12 +1,21 @@
-import { defineUiHandler, uiCommand, uiEvent } from "stelisjs/events";
+import { defineUiHandler, uiCommand, uiEvent, type UiHandlerContext } from "stelisjs/events";
 import { z } from "zod";
+import {
+  Connect,
+  Disconnect,
+  ReadConsentUrl,
+  ReadEvents,
+} from "stelisjs/plugins/google-calendar/commands";
+import { Calendar } from "stelisjs/plugins/google-calendar/schemas";
 import { Id } from "../../events/schema.ts";
+import { HiddenTasks, isoOf } from "./calendarTasks.ts";
+import { PLAN_DAYS } from "./productionMock.ts";
 
 export const Location = z.discriminatedUnion("view", [
   z.object({ view: z.literal("enquiries"), enquiryId: Id.optional() }),
   z.object({ view: z.literal("clients"), customerId: Id.optional() }),
   z.object({ view: z.literal("production") }),
-  z.object({ view: z.literal("components") }),
+  z.object({ view: z.literal("calendar") }),
   z.object({ view: z.literal("inventory") }),
   z.object({ view: z.literal("catalogue") }),
 ]);
@@ -17,7 +26,7 @@ export const VIEWS: View[] = [
   "enquiries",
   "clients",
   "production",
-  "components",
+  "calendar",
   "inventory",
   "catalogue",
 ];
@@ -26,17 +35,30 @@ export const VIEW_NAMES: Record<View, string> = {
   enquiries: "Upiti",
   clients: "Klijenti",
   production: "Proizvodnja",
-  components: "Komponente",
+  calendar: "Kalendar",
   inventory: "Skladište",
   catalogue: "Katalog",
 };
 
 export const Navigate = uiCommand("Navigate", z.object({ location: Location }));
 export const DismissError = uiCommand("DismissError", z.object({}));
+export const FilterCalendar = uiCommand("FilterCalendar", z.object({ hidden: HiddenTasks }));
+export const RefreshCalendar = uiCommand("RefreshCalendar", z.object({}));
+export const ConnectGoogle = uiCommand("ConnectGoogle", z.object({}));
+export const FinishGoogleConnect = uiCommand(
+  "FinishGoogleConnect",
+  z.object({ state: z.string(), code: z.string().optional(), error: z.string().optional() }),
+);
+export const DisconnectGoogle = uiCommand("DisconnectGoogle", z.object({}));
 
 export const Navigated = uiEvent("Navigated", z.object({ location: Location }));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
 export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));
+export const CalendarFiltered = uiEvent("CalendarFiltered", z.object({ hidden: HiddenTasks }));
+export const GoogleCalendarRead = uiEvent(
+  "GoogleCalendarRead",
+  z.object({ calendar: Calendar.nullable() }),
+);
 
 export function parseHash(hash: string): Location {
   const [view, id] = hash.replace(/^#\/?/, "").split("/");
@@ -71,5 +93,64 @@ export const dismissError = defineUiHandler({
   trigger: DismissError,
   handler: async (_, { emit }) => {
     await emit(ErrorDismissed.create({}));
+  },
+});
+
+export const filterCalendar = defineUiHandler({
+  trigger: FilterCalendar,
+  handler: async ({ payload }, { emit }) => {
+    await emit(CalendarFiltered.create(payload));
+  },
+});
+
+export const refreshCalendar = defineUiHandler({
+  trigger: RefreshCalendar,
+  handler: async (_, { emit, query }) => readGoogle(query, emit),
+});
+
+const GOOGLE_STATE = "plocica_google_state";
+const redirectUri = () => `${window.location.origin}/`;
+
+async function sent(
+  send: UiHandlerContext["send"],
+  command: Parameters<UiHandlerContext["send"]>[0],
+) {
+  const outcome = await send(command, { await: true });
+  if (outcome.status !== "done")
+    throw new Error(outcome.reason ?? `The request is ${outcome.status}.`);
+}
+
+async function readGoogle(query: UiHandlerContext["query"], emit: UiHandlerContext["emit"]) {
+  const { calendar } = await query(ReadEvents.create({ from: isoOf(1), to: isoOf(PLAN_DAYS + 1) }));
+  await emit(GoogleCalendarRead.create({ calendar }));
+}
+
+export const connectGoogle = defineUiHandler({
+  trigger: ConnectGoogle,
+  handler: async (_, { query }) => {
+    const state = crypto.randomUUID();
+    const { url } = await query(ReadConsentUrl.create({ redirectUri: redirectUri(), state }));
+    sessionStorage.setItem(GOOGLE_STATE, state);
+    window.location.assign(url);
+  },
+});
+
+export const finishGoogleConnect = defineUiHandler({
+  trigger: FinishGoogleConnect,
+  handler: async ({ payload }, { emit, send }) => {
+    const expected = sessionStorage.getItem(GOOGLE_STATE);
+    sessionStorage.removeItem(GOOGLE_STATE);
+    if (payload.state !== expected) throw new Error("The Google sign-in did not start here.");
+    if (!payload.code) throw new Error(`Google refused the connection: ${payload.error}.`);
+    await sent(send, Connect.create({ code: payload.code, redirectUri: redirectUri() }));
+    await emit(Navigated.create({ location: { view: "calendar" } }));
+  },
+});
+
+export const disconnectGoogle = defineUiHandler({
+  trigger: DisconnectGoogle,
+  handler: async (_, { emit, query, send }) => {
+    await sent(send, Disconnect.create({}));
+    await readGoogle(query, emit);
   },
 });

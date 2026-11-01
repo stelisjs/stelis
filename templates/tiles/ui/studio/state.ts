@@ -1,12 +1,21 @@
 import { eventUnion, type Envelope } from "stelisjs/events";
 import type { z } from "zod";
 import { DomainEvent } from "../../events/domainEvent.ts";
+import type { Calendar } from "stelisjs/plugins/google-calendar/schemas";
 import { noCatalogue, reduceCatalogue, type Katalog } from "../../projections/catalogue.ts";
 import { noClients, reduceClients, type Klijenti } from "../../projections/clients.ts";
 import { noProduction, reduceProduction, type Proizvodnja } from "../../projections/production.ts";
 import { noSales, reduceSales, type Prodaja } from "../../projections/sales.ts";
+import { nothingHidden, type HiddenTasks } from "./calendarTasks.ts";
 import { ChatEvent, noChat, reduceChat, type Chat } from "./chat.ts";
-import { CommandFailed, ErrorDismissed, Navigated, type Location } from "./ui.ts";
+import {
+  CalendarFiltered,
+  CommandFailed,
+  ErrorDismissed,
+  GoogleCalendarRead,
+  Navigated,
+  type Location,
+} from "./ui.ts";
 
 export const StoreEvent = eventUnion(
   DomainEvent,
@@ -14,6 +23,8 @@ export const StoreEvent = eventUnion(
   Navigated,
   CommandFailed,
   ErrorDismissed,
+  CalendarFiltered,
+  GoogleCalendarRead,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
@@ -24,6 +35,8 @@ export interface State {
   production: Proizvodnja;
   chat: Chat;
   location: Location;
+  hiddenTasks: HiddenTasks;
+  google: Calendar | null;
   error?: string;
 }
 
@@ -34,6 +47,8 @@ export const initial: State = {
   production: noProduction,
   chat: noChat,
   location: { view: "enquiries" },
+  hiddenTasks: nothingHidden,
+  google: null,
 };
 
 export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
@@ -44,6 +59,10 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return { ...state, error: event.payload.reason };
     case "ErrorDismissed":
       return { ...state, error: undefined };
+    case "CalendarFiltered":
+      return { ...state, hiddenTasks: event.payload.hidden };
+    case "GoogleCalendarRead":
+      return { ...state, google: event.payload.calendar };
     case "stelis.ChatOpened":
     case "stelis.ChatMessageReceived":
     case "stelis.ChatMessageSent":

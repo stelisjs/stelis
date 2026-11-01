@@ -1,4 +1,5 @@
 import type { StelisConfig } from "stelisjs";
+import googleCalendar from "stelisjs/plugins/google-calendar";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import {
@@ -43,17 +44,23 @@ import {
   visualiserFailed,
   visualiserSucceeded,
 } from "./handlers/visualiser.ts";
+import { fileSecret } from "./secrets.ts";
 import { seedData } from "./seedData.ts";
 import { demoData } from "./demoData.ts";
 import { assistant, TOOLS } from "./bots/assistant.ts";
 import { visualiser, TOOLS as VISUALISER_TOOLS } from "./bots/visualiser.ts";
 
 export default {
+  plugins: [googleCalendar],
   port: 1234,
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events,
   commands,
   seedData: [...seedData, ...demoData],
+  secretManager: {
+    "google-calendar.clientSecret": fileSecret("google-calendar.clientSecret"),
+    "google-calendar.refreshToken": fileSecret("google-calendar.refreshToken"),
+  },
   handlers: [
     readStudio,
     dodajVrstuPlocice,

@@ -45,6 +45,7 @@ import {
   DRYING,
   endOf,
   extrasOf,
+  full,
   isWeekend,
   lanesOf,
   ORDERS,
@@ -53,7 +54,9 @@ import {
   PLAN_DAYS,
   planFor,
   SHIPPING,
+  short,
   SKILLS,
+  spanOf,
   STATIONS,
   stationOf,
   todayDay,
@@ -91,15 +94,11 @@ const useDay = () => useContext(DayWidth);
 const PlanContext = createContext<Plan>(planFor(ORDERS, DEFAULT_SKILLS));
 const usePlan = () => useContext(PlanContext);
 
-const short = (day: number) =>
-  dateOf(day).toLocaleDateString("hr-HR", { day: "numeric", month: "numeric", timeZone: "UTC" });
-const full = (day: number) => dateOf(day).toLocaleDateString("hr-HR", { timeZone: "UTC" });
 const month = (day: number) =>
   dateOf(day).toLocaleDateString("hr-HR", { month: "long", year: "numeric", timeZone: "UTC" });
 const weekday = (day: number) =>
   dateOf(day).toLocaleDateString("hr-HR", { weekday: "narrow", timeZone: "UTC" }).toUpperCase();
-const span = (bar: Bar) =>
-  bar.days === 1 ? full(bar.start) : `${short(bar.start)} – ${full(endOf(bar))}`;
+const span = (bar: Bar) => spanOf(bar.start, endOf(bar));
 const duration = (days: number) => `${days} d`;
 const gridLine = (day: number, width: number) => width >= WEEKLY_BELOW || day % 7 === 1;
 const fits = (label: string, bar: Bar, day: number, avatar: boolean) =>
@@ -782,7 +781,7 @@ function Avatar({ person }: { person: number }) {
   );
 }
 
-function Swatch({ colour }: { colour: string }) {
+export function Swatch({ colour }: { colour: string }) {
   return (
     <span
       className="inline-block size-2.5 shrink-0 rounded-full"

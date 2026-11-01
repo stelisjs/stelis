@@ -1,5 +1,6 @@
-import { describe, expect, test } from "vitest";
-import { dispatch, emit, expectPage } from "stelisjs/testing";
+import { describe, expect, test, vi } from "vitest";
+import { dispatch, emit, expectPage, page } from "stelisjs/testing";
+import { Connected } from "stelisjs/plugins/google-calendar/events";
 import {
   DodajBiljesku,
   SastaviPonudu,
@@ -22,7 +23,9 @@ import {
 } from "../../events/events.ts";
 import { arabesqueId, arabesqueVrstaId, clayId } from "../../seedData.ts";
 import type { State } from "../../ui/studio/state.ts";
-import { Navigate } from "../../ui/studio/ui.ts";
+import { clampToPlan, isoOf, nothingHidden } from "../../ui/studio/calendarTasks.ts";
+import { todayDay } from "../../ui/studio/productionMock.ts";
+import { FilterCalendar, Navigate } from "../../ui/studio/ui.ts";
 
 const anna = { ime: "Anna Keller", email: "anna@example.com" };
 
@@ -139,5 +142,57 @@ describe("the studio", () => {
     await expectPage<State>({
       catalogue: { materijali: { [clayId]: { naStanju: 300 } } },
     });
+  });
+
+  test("filters the calendar by person", async () => {
+    await dispatch(Navigate, { location: { view: "calendar" } });
+    await page().getByText("Babić · Oblikovanje").waitFor();
+
+    const hidden = { who: ["person-1"], orders: [], kinds: [], calendars: [] };
+    await dispatch(FilterCalendar, { hidden });
+    await expectPage<State>({ hiddenTasks: hidden });
+    await page().getByText("Babić · Oblikovanje").waitFor({ state: "detached" });
+    expect(await page().getByText("Horvat · Glaziranje").count()).toBeGreaterThan(0);
+  });
+
+  test("shows the Google calendar's events beside the plan until it is hidden", async () => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "radiona.apps.googleusercontent.com");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "tajna");
+    await emit(Connected, { refreshToken: "osvjezi" });
+    const today = isoOf(clampToPlan(todayDay()));
+    const local = fetch;
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (!url.hostname.endsWith("googleapis.com")) return local(input, init);
+      return Response.json(
+        url.pathname === "/token"
+          ? { access_token: "token" }
+          : {
+              summary: "Obveze",
+              items: [
+                {
+                  id: "sajam",
+                  summary: "Sajam keramike",
+                  start: { date: today },
+                  end: { date: today },
+                },
+              ],
+            },
+      );
+    });
+
+    try {
+      await dispatch(Navigate, { location: { view: "calendar" } });
+      await page().getByText("Sajam keramike").waitFor();
+      await page().getByText("Obveze", { exact: true }).waitFor();
+
+      const hidden = { ...nothingHidden, calendars: ["google"] };
+      await dispatch(FilterCalendar, { hidden });
+      await page().getByText("Sajam keramike").waitFor({ state: "detached" });
+      expect(await page().getByText("Babić · Oblikovanje").count()).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 });

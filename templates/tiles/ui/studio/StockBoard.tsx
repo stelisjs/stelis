@@ -84,7 +84,6 @@ export function StockBoard({ materials, buckets, onReceive }: StockBoardProps) {
           <TableHeader>
             <TableRow>
               <TableHead className="pl-4">Materijal</TableHead>
-              <TableHead />
               <TableHead className="text-right">Na stanju</TableHead>
               <TableHead className="text-right">U upotrebi</TableHead>
               <TableHead className="text-right">Treba</TableHead>
@@ -134,9 +133,6 @@ function MaterialRow({
             {material.name}
           </span>
         </TableCell>
-        <TableCell className="py-1">
-          <Allocation demand={material.inUse} stock={material.onHand} size={40} />
-        </TableCell>
         <TableCell className="text-right tabular-nums">{quantity(material.onHand)}</TableCell>
         <TableCell className="text-right tabular-nums">{quantity(material.inUse)}</TableCell>
         <TableCell className="text-right tabular-nums">{quantity(needed)}</TableCell>
@@ -153,7 +149,7 @@ function MaterialRow({
       </TableRow>
       {open && (
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={7} className="pt-0 pb-3 pl-10">
+          <TableCell colSpan={6} className="pt-0 pb-3 pl-10">
             <ul className="flex max-w-xs flex-col gap-1 text-muted-foreground">
               {needs.map(({ bucketId, name, quantity: need }) => (
                 <li key={bucketId} className="flex justify-between">
@@ -260,15 +256,9 @@ function Tally({ label, value, missing }: { label: string; value: number; missin
 
 Chart.register(DoughnutController, ArcElement);
 
-function Allocation({
-  demand,
-  stock,
-  size = 72,
-}: {
-  demand: number;
-  stock: number;
-  size?: number;
-}) {
+const RING = 72;
+
+function Allocation({ demand, stock }: { demand: number; stock: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const share = stock > 0 ? demand / stock : 0;
   const filled = Math.min(1, share);
@@ -292,10 +282,10 @@ function Allocation({
   }, [filled, over]);
   return (
     <span className="grid flex-none place-items-center *:col-start-1 *:row-start-1">
-      <canvas ref={canvas} width={size} height={size} />
+      <canvas ref={canvas} width={RING} height={RING} />
       <b
         className={over ? "font-semibold text-destructive" : "font-semibold"}
-        style={{ fontSize: size / 4.8 }}
+        style={{ fontSize: RING / 4.8 }}
       >
         {stock > 0 ? `${Math.round(share * 100)}%` : "–"}
       </b>
