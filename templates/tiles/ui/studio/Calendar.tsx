@@ -29,7 +29,7 @@ import {
   KINDS,
   nothingHidden,
   stretchesOf,
-  TASKS,
+  tasksOf,
   WHO,
   WHO_NAMES,
   type HiddenTasks,
@@ -64,26 +64,29 @@ const titleOf = (task: Task) =>
 
 export function Calendar() {
   const hidden = useStore((state) => state.hiddenTasks);
+  const skills = useStore((state) => state.skills);
   const google = useStore((state) => state.google);
   const { RefreshCalendar } = useCommands();
   useEffect(() => RefreshCalendar(), [RefreshCalendar]);
   const today = clampToPlan(todayDay());
   const [view, setView] = useState("dayGridMonth");
-  const tasks = TASKS.filter((task) => isShown(task, hidden)).flatMap((task) =>
-    stretchesOf(task).map((stretch) => ({
-      id: `${task.key}-${stretch.start}`,
-      groupId: task.key,
-      title: titleOf(task),
-      start: isoOf(stretch.start),
-      end: isoOf(stretch.end + 1),
-      allDay: true,
-      color:
-        task.person === undefined
-          ? `color-mix(in srgb, ${colourOf(task)} 22%, var(--card))`
-          : colourOf(task),
-      contrastColor: task.person === undefined ? colourOf(task) : "white",
-    })),
-  );
+  const tasks = tasksOf(skills)
+    .filter((task) => isShown(task, hidden))
+    .flatMap((task) =>
+      stretchesOf(task).map((stretch) => ({
+        id: `${task.key}-${stretch.start}`,
+        groupId: task.key,
+        title: titleOf(task),
+        start: isoOf(stretch.start),
+        end: isoOf(stretch.end + 1),
+        allDay: true,
+        color:
+          task.person === undefined
+            ? `color-mix(in srgb, ${colourOf(task)} 22%, var(--card))`
+            : colourOf(task),
+        contrastColor: task.person === undefined ? colourOf(task) : "white",
+      })),
+    );
   const googleEvents =
     google && !hidden.calendars.includes(GOOGLE)
       ? google.events.map((event) => ({

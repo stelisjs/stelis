@@ -9,7 +9,7 @@ import {
 import { Calendar } from "stelisjs/plugins/google-calendar/schemas";
 import { Id } from "../../events/schema.ts";
 import { HiddenTasks, isoOf } from "./calendarTasks.ts";
-import { PLAN_DAYS } from "./productionMock.ts";
+import { PLAN_DAYS, Skills } from "./productionMock.ts";
 
 export const Location = z.discriminatedUnion("view", [
   z.object({ view: z.literal("enquiries"), enquiryId: Id.optional() }),
@@ -18,6 +18,7 @@ export const Location = z.discriminatedUnion("view", [
   z.object({ view: z.literal("calendar") }),
   z.object({ view: z.literal("inventory") }),
   z.object({ view: z.literal("catalogue") }),
+  z.object({ view: z.literal("employees") }),
 ]);
 export type Location = z.infer<typeof Location>;
 export type View = Location["view"];
@@ -29,6 +30,7 @@ export const VIEWS: View[] = [
   "calendar",
   "inventory",
   "catalogue",
+  "employees",
 ];
 
 export const VIEW_NAMES: Record<View, string> = {
@@ -38,11 +40,13 @@ export const VIEW_NAMES: Record<View, string> = {
   calendar: "Kalendar",
   inventory: "Skladište",
   catalogue: "Katalog",
+  employees: "Zaposlenici",
 };
 
 export const Navigate = uiCommand("Navigate", z.object({ location: Location }));
 export const DismissError = uiCommand("DismissError", z.object({}));
 export const FilterCalendar = uiCommand("FilterCalendar", z.object({ hidden: HiddenTasks }));
+export const ChangeSkills = uiCommand("ChangeSkills", z.object({ skills: Skills }));
 export const RefreshCalendar = uiCommand("RefreshCalendar", z.object({}));
 export const ConnectGoogle = uiCommand("ConnectGoogle", z.object({}));
 export const FinishGoogleConnect = uiCommand(
@@ -55,6 +59,7 @@ export const Navigated = uiEvent("Navigated", z.object({ location: Location }));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
 export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));
 export const CalendarFiltered = uiEvent("CalendarFiltered", z.object({ hidden: HiddenTasks }));
+export const SkillsChanged = uiEvent("SkillsChanged", z.object({ skills: Skills }));
 export const GoogleCalendarRead = uiEvent(
   "GoogleCalendarRead",
   z.object({ calendar: Calendar.nullable() }),
@@ -100,6 +105,13 @@ export const filterCalendar = defineUiHandler({
   trigger: FilterCalendar,
   handler: async ({ payload }, { emit }) => {
     await emit(CalendarFiltered.create(payload));
+  },
+});
+
+export const changeSkills = defineUiHandler({
+  trigger: ChangeSkills,
+  handler: async ({ payload }, { emit }) => {
+    await emit(SkillsChanged.create(payload));
   },
 });
 

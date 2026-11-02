@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   dateOf,
-  DEFAULT_SKILLS,
   endOf,
   isWeekend,
   ORDERS,
@@ -11,6 +10,7 @@ import {
   planFor,
   SHIPPING,
   type PlanOrder,
+  type Skills,
 } from "./productionMock.ts";
 
 export const Kind = z.enum(["form", "cut", "dry", "kiln", "glaze", "paint", "ship", "deadline"]);
@@ -54,8 +54,8 @@ export interface Task {
   late: number;
 }
 
-function tasksOf(): Task[] {
-  const plan = planFor(ORDERS, DEFAULT_SKILLS);
+export function tasksOf(skills: Skills): Task[] {
+  const plan = planFor(ORDERS, skills);
   const work = plan.bars.map((bar): Task => {
     const order = orderOf(bar);
     const kind = Kind.parse(bar.stationId);
@@ -86,8 +86,6 @@ function tasksOf(): Task[] {
   }));
   return [...work, ...deadlines];
 }
-
-export const TASKS = tasksOf();
 
 const whoOf = (task: Task) => (task.person === undefined ? GENERAL : `person-${task.person}`);
 

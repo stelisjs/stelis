@@ -144,6 +144,17 @@ describe("the studio", () => {
     });
   });
 
+  test("teaches an employee a skill", async () => {
+    await dispatch(Navigate, { location: { view: "employees" } });
+    await page().getByRole("checkbox", { name: "Lorena: Oblikovanje" }).click();
+    await expectPage<State>({
+      skills: [
+        ["glaze", "paint", "form"],
+        ["form", "cut"],
+      ],
+    });
+  });
+
   test("filters the calendar by person", async () => {
     await dispatch(Navigate, { location: { view: "calendar" } });
     await page().getByText("Babić · Oblikovanje").waitFor();

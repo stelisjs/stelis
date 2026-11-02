@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export interface PlanOrder {
   orderId: string;
   customer: string;
@@ -89,7 +91,10 @@ export const STATIONS: Station[] = [
   { stationId: "ship", name: "Isporuka" },
 ];
 
-const PIECES_PER_DAY = { form: 400, cut: 350, glaze: 400, paint: 240 };
+export const SkillId = z.enum(["form", "cut", "glaze", "paint"]);
+export type SkillId = z.infer<typeof SkillId>;
+
+const PIECES_PER_DAY: Record<SkillId, number> = { form: 400, cut: 350, glaze: 400, paint: 240 };
 const FIRING_DAYS = 2;
 const KILNS = ["kiln"];
 const SEARCH_LIMIT = 365;
@@ -106,8 +111,6 @@ export const CREW: Person[] = [{ name: "Lorena" }, { name: "Mihael" }];
 export const PEOPLE = CREW.length;
 export const PEOPLE_NAMES = CREW.map((person) => person.name);
 
-export type SkillId = keyof typeof PIECES_PER_DAY;
-
 export interface Skill {
   skillId: SkillId;
   name: string;
@@ -121,7 +124,8 @@ export const SKILLS: Skill[] = [
   { skillId: "paint", name: "Oslikavanje", stations: ["paint"] },
 ];
 
-export type Skills = SkillId[][];
+export const Skills = z.array(z.array(SkillId));
+export type Skills = z.infer<typeof Skills>;
 
 export const DEFAULT_SKILLS: Skills = [
   ["glaze", "paint"],

@@ -2,6 +2,8 @@ import { createStore } from "stelisjs/react";
 import * as commands from "../../commands/commands.ts";
 import { initial, reduce, StoreEvent } from "./state.ts";
 import {
+  changeSkills,
+  ChangeSkills,
   CommandFailed,
   connectGoogle,
   ConnectGoogle,
@@ -25,6 +27,7 @@ export const { StoreProvider, useStore, useCommands } = createStore({
     Navigate,
     DismissError,
     FilterCalendar,
+    ChangeSkills,
     RefreshCalendar,
     ConnectGoogle,
     FinishGoogleConnect,
@@ -34,6 +37,7 @@ export const { StoreProvider, useStore, useCommands } = createStore({
     navigate,
     dismissError,
     filterCalendar,
+    changeSkills,
     refreshCalendar,
     connectGoogle,
     finishGoogleConnect,

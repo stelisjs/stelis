@@ -13,7 +13,6 @@ import {
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { ButtonGroup } from "./components/ui/button-group.tsx";
-import { Checkbox } from "./components/ui/checkbox.tsx";
 import {
   Card,
   CardAction,
@@ -38,8 +37,6 @@ import {
   TooltipTrigger,
 } from "./components/ui/tooltip.tsx";
 import {
-  canWork,
-  CREW,
   dateOf,
   DEFAULT_SKILLS,
   DRYING,
@@ -55,7 +52,6 @@ import {
   planFor,
   SHIPPING,
   short,
-  SKILLS,
   spanOf,
   STATIONS,
   stationOf,
@@ -63,8 +59,8 @@ import {
   type Bar,
   type Plan,
   type PlanOrder,
-  type Skills,
 } from "./productionMock.ts";
+import { useStore } from "./store.ts";
 
 const DEFAULT_DAY = 28;
 const MIN_DAY = 8;
@@ -173,7 +169,7 @@ export function Production() {
   const [day, setDay] = useState(DEFAULT_DAY);
   const [view, setView] = useState<View>("stations");
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [skills, setSkills] = useState<Skills>(DEFAULT_SKILLS);
+  const skills = useStore((state) => state.skills);
   const plan = useMemo(() => planFor(ORDERS, skills), [skills]);
   const scroller = useRef<HTMLDivElement>(null);
   const layout = layoutOf(view, plan);
@@ -275,7 +271,6 @@ export function Production() {
           </DayWidth.Provider>
         </PlanContext.Provider>
       </Card>
-      <Crew skills={skills} onChange={setSkills} />
       <PlanContext.Provider value={plan}>
         <Orders highlight={highlight} onHighlight={setHighlight} />
       </PlanContext.Provider>
@@ -644,62 +639,6 @@ function Path({ layout, orderId }: { layout: Layout; orderId: string }) {
         />
       ))}
     </>
-  );
-}
-
-function Crew({ skills, onChange }: { skills: Skills; onChange: (skills: Skills) => void }) {
-  const toggle = (person: number, stationId: string, checked: boolean) => {
-    const skill = SKILLS.find((skill) => skill.stations.includes(stationId))!.skillId;
-    onChange(
-      skills.map((own, index) =>
-        index !== person
-          ? own
-          : checked
-            ? [...own, skill]
-            : own.filter((candidate) => candidate !== skill),
-      ),
-    );
-  };
-  return (
-    <Card className="pb-0">
-      <CardHeader>
-        <CardTitle>Tko što radi</CardTitle>
-        <CardDescription>
-          Plan daje posao samo osobi koja ga zna raditi. Posao koji nitko ne zna ostaje bez termina,
-          a narudžba stane na njemu.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="px-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-4">Osoba</TableHead>
-              {SKILLS.map((skill) => (
-                <TableHead key={skill.skillId}>{skill.name}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {CREW.map((person, index) => (
-              <TableRow key={person.name}>
-                <TableCell className="pl-4 font-medium">{person.name}</TableCell>
-                {SKILLS.map((skill) => (
-                  <TableCell key={skill.skillId}>
-                    <Checkbox
-                      aria-label={`${person.name}: ${skill.name}`}
-                      checked={canWork(skills, index, skill.stations[0]!)}
-                      onCheckedChange={(checked) =>
-                        toggle(index, skill.stations[0]!, checked === true)
-                      }
-                    />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
   );
 }
 

@@ -2,6 +2,7 @@ import {
   CalendarDays,
   CircleAlert,
   Flame,
+  IdCard,
   Inbox,
   LayoutGrid,
   ListFilter,
@@ -31,6 +32,7 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "./components/ui/sidebar.tsx";
+import { Employees } from "./Employees.tsx";
 import { Enquiries } from "./Enquiries.tsx";
 import { Inventory } from "./Inventory.tsx";
 import { Production } from "./Production.tsx";
@@ -45,6 +47,7 @@ const VIEW_ICONS: Record<View, LucideIcon> = {
   calendar: CalendarDays,
   inventory: Warehouse,
   catalogue: LayoutGrid,
+  employees: IdCard,
 };
 
 export function App() {
@@ -159,6 +162,7 @@ export function App() {
           {location.view === "calendar" && <Calendar />}
           {location.view === "inventory" && <Inventory />}
           {location.view === "catalogue" && <Catalogue />}
+          {location.view === "employees" && <Employees />}
         </div>
       </SidebarInset>
       <Assistant />

@@ -8,12 +8,14 @@ import { noProduction, reduceProduction, type Proizvodnja } from "../../projecti
 import { noSales, reduceSales, type Prodaja } from "../../projections/sales.ts";
 import { nothingHidden, type HiddenTasks } from "./calendarTasks.ts";
 import { ChatEvent, noChat, reduceChat, type Chat } from "./chat.ts";
+import { DEFAULT_SKILLS, type Skills } from "./productionMock.ts";
 import {
   CalendarFiltered,
   CommandFailed,
   ErrorDismissed,
   GoogleCalendarRead,
   Navigated,
+  SkillsChanged,
   type Location,
 } from "./ui.ts";
 
@@ -24,6 +26,7 @@ export const StoreEvent = eventUnion(
   CommandFailed,
   ErrorDismissed,
   CalendarFiltered,
+  SkillsChanged,
   GoogleCalendarRead,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
@@ -36,6 +39,7 @@ export interface State {
   chat: Chat;
   location: Location;
   hiddenTasks: HiddenTasks;
+  skills: Skills;
   google: Calendar | null;
   error?: string;
 }
@@ -48,6 +52,7 @@ export const initial: State = {
   chat: noChat,
   location: { view: "enquiries" },
   hiddenTasks: nothingHidden,
+  skills: DEFAULT_SKILLS,
   google: null,
 };
 
@@ -61,6 +66,8 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return { ...state, error: undefined };
     case "CalendarFiltered":
       return { ...state, hiddenTasks: event.payload.hidden };
+    case "SkillsChanged":
+      return { ...state, skills: event.payload.skills };
     case "GoogleCalendarRead":
       return { ...state, google: event.payload.calendar };
     case "stelis.ChatOpened":
