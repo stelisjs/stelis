@@ -36,8 +36,9 @@ const DAY_MS = 86_400_000;
 
 export const PLAN_DAYS = 91;
 export const dateOf = (day: number) => new Date(PLAN_EPOCH + (day - 1) * DAY_MS);
+export const dayOf = (date: Date) => Math.floor((date.getTime() - PLAN_EPOCH) / DAY_MS) + 1;
 
-export const todayDay = () => Math.floor((Date.now() - PLAN_EPOCH) / DAY_MS) + 1;
+export const todayDay = () => dayOf(new Date());
 
 export const isWeekend = (day: number) => [0, 6].includes(dateOf(day).getUTCDay());
 

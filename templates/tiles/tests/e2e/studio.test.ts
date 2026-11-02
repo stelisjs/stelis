@@ -166,6 +166,38 @@ describe("the studio", () => {
     expect(await page().getByText("Horvat · Glaziranje").count()).toBeGreaterThan(0);
   });
 
+  test("moves the calendar a month ahead from the mini calendar and back to today", async () => {
+    await dispatch(Navigate, { location: { view: "calendar" } });
+    await page().getByText("Babić · Oblikovanje").waitFor();
+    const heading = page().getByRole("heading", { level: 2 });
+    const thisMonth = await heading.textContent();
+
+    await page().getByRole("button", { name: "Sljedeći mjesec" }).click();
+    await expect.poll(() => heading.textContent()).not.toBe(thisMonth);
+    await page().getByRole("button", { name: "Danas" }).click();
+    await expect.poll(() => heading.textContent()).toBe(thisMonth);
+  });
+
+  test("selects a day from either calendar and shows its week", async () => {
+    await dispatch(Navigate, { location: { view: "calendar" } });
+    await page().getByText("Babić · Oblikovanje").waitFor();
+    const month = isoOf(clampToPlan(todayDay())).slice(0, 7);
+    const selected = page().locator('[role="cell"].selected-day');
+    const miniDay = (day: string) => page().getByRole("button", { name: day, exact: true });
+    expect(await selected.count()).toBe(0);
+
+    await page().getByRole("button", { name: "Tjedan" }).click();
+    await miniDay("15").click();
+    await selected.waitFor();
+    expect(await selected.getAttribute("data-date")).toBe(`${month}-15`);
+    expect(await miniDay("15").getAttribute("aria-pressed")).toBe("true");
+
+    await page().getByRole("button", { name: "Mjesec", exact: true }).click();
+    await page().locator(`[role="cell"][data-date="${month}-20"]`).click();
+    await expect.poll(() => selected.getAttribute("data-date")).toBe(`${month}-20`);
+    expect(await miniDay("20").getAttribute("aria-pressed")).toBe("true");
+  });
+
   test("shows the Google calendar's events beside the plan until it is hidden", async () => {
     vi.stubEnv("GOOGLE_CLIENT_ID", "radiona.apps.googleusercontent.com");
     vi.stubEnv("GOOGLE_CLIENT_SECRET", "tajna");

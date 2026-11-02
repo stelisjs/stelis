@@ -1,26 +1,30 @@
-import FullCalendar from "@fullcalendar/react";
+import FullCalendar, { useCalendarController } from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
+import interactionPlugin from "@fullcalendar/react/interaction";
 import listPlugin from "@fullcalendar/react/list";
 import hrLocale from "@fullcalendar/react/locales/hr";
 import monarchThemePlugin from "@fullcalendar/react/themes/monarch";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/monarch/theme.css";
 import "@fullcalendar/react/themes/monarch/palettes/purple.css";
-import { Flag, Flame, Hourglass, Truck } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Flag,
+  Flame,
+  Hourglass,
+  ListFilter,
+  Truck,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Button } from "./components/ui/button.tsx";
+import { ButtonGroup } from "./components/ui/button-group.tsx";
+import { Card } from "./components/ui/card.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Label } from "./components/ui/label.tsx";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-} from "./components/ui/sidebar.tsx";
 import {
   anyHidden,
   clampToPlan,
@@ -37,7 +41,7 @@ import {
   type Task,
 } from "./calendarTasks.ts";
 import { Swatch } from "./Production.tsx";
-import { ORDERS, PEOPLE_NAMES, PLAN_DAYS, todayDay } from "./productionMock.ts";
+import { dateOf, dayOf, ORDERS, PEOPLE_NAMES, PLAN_DAYS, todayDay } from "./productionMock.ts";
 import { useCommands, useStore } from "./store.ts";
 
 const ICONS: Partial<Record<Kind, LucideIcon>> = {
@@ -46,6 +50,12 @@ const ICONS: Partial<Record<Kind, LucideIcon>> = {
   ship: Truck,
   deadline: Flag,
 };
+
+const VIEWS = [
+  { type: "dayGridMonth", name: "Mjesec" },
+  { type: "dayGridWeek", name: "Tjedan" },
+  { type: "listMonth", name: "Popis" },
+];
 
 const GOOGLE = "google";
 const GOOGLE_COLOUR = "var(--fc-monarch-event)";
@@ -62,6 +72,9 @@ const titleOf = (task: Task) =>
     .filter(Boolean)
     .join(" · ");
 
+const planDayOf = (local: Date) =>
+  dayOf(new Date(Date.UTC(local.getFullYear(), local.getMonth(), local.getDate())));
+
 export function Calendar() {
   const hidden = useStore((state) => state.hiddenTasks);
   const skills = useStore((state) => state.skills);
@@ -69,7 +82,12 @@ export function Calendar() {
   const { RefreshCalendar } = useCommands();
   useEffect(() => RefreshCalendar(), [RefreshCalendar]);
   const today = clampToPlan(todayDay());
-  const [view, setView] = useState("dayGridMonth");
+  const controller = useCalendarController();
+  const [filters, setFilters] = useState(true);
+  const [selected, setSelected] = useState<number | null>(null);
+  const view = controller.view?.type ?? VIEWS[0]!.type;
+  const current = controller.getDate();
+  const buttons = controller.getButtonState();
   const tasks = tasksOf(skills)
     .filter((task) => isShown(task, hidden))
     .flatMap((task) =>
@@ -97,33 +115,187 @@ export function Calendar() {
       : [];
 
   return (
-    <FullCalendar
-      plugins={[dayGridPlugin, listPlugin, monarchThemePlugin]}
-      locale={hrLocale}
-      initialView={view}
-      initialDate={isoOf(today)}
-      validRange={{ start: isoOf(1), end: isoOf(PLAN_DAYS + 1) }}
-      headerToolbar={{
-        start: "today prev,next title",
-        end: "dayGridMonth,dayGridWeek,listMonth",
-      }}
-      buttons={{
-        dayGridMonth: { text: "Mjesec" },
-        dayGridWeek: { text: "Tjedan" },
-        listMonth: { text: "Popis" },
-      }}
-      titleFormat={{ year: "numeric", month: "long" }}
-      toolbarTitleClass="first-letter:uppercase"
-      height={view === "dayGridWeek" ? "calc(100svh - 6rem)" : "auto"}
-      expandRows
-      datesSet={({ view }) => setView(view.type)}
-      dayMaxEvents={false}
-      events={[...tasks, ...googleEvents]}
-    />
+    <Card className="gap-0 py-0">
+      <div className="flex flex-wrap items-center gap-1 border-b px-3 py-2">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-pressed={filters}
+          onClick={() => setFilters((open) => !open)}
+        >
+          <ListFilter />
+          <span className="sr-only">Filteri</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={buttons.today.isDisabled}
+          onClick={() => controller.today()}
+        >
+          <CalendarDays />
+          Danas
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={buttons.prev.isDisabled}
+          onClick={() => controller.prev()}
+        >
+          <ChevronLeft />
+          <span className="sr-only">{buttons.prev.hint}</span>
+        </Button>
+        <h2 className="px-1 text-lg font-medium first-letter:uppercase">
+          {controller.view?.title}
+        </h2>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={buttons.next.isDisabled}
+          onClick={() => controller.next()}
+        >
+          <ChevronRight />
+          <span className="sr-only">{buttons.next.hint}</span>
+        </Button>
+        <ButtonGroup className="ml-auto">
+          {VIEWS.map(({ type, name }) => (
+            <Button
+              key={type}
+              size="sm"
+              variant={view === type ? "default" : "outline"}
+              onClick={() => controller.changeView(type)}
+            >
+              {name}
+            </Button>
+          ))}
+        </ButtonGroup>
+      </div>
+      <div className="flex flex-col md:flex-row">
+        {filters && (
+          <aside className="shrink-0 border-b md:w-60 md:border-r md:border-b-0">
+            <MiniCalendar
+              shown={current ? clampToPlan(planDayOf(current)) : today}
+              selected={selected}
+              onShow={(day) => controller.gotoDate(isoOf(day))}
+              onPick={(day) => {
+                setSelected(day);
+                controller.gotoDate(isoOf(day));
+              }}
+            />
+            <CalendarFilters />
+          </aside>
+        )}
+        <div className="calendar min-w-0 flex-1">
+          <FullCalendar
+            plugins={[dayGridPlugin, listPlugin, interactionPlugin, monarchThemePlugin]}
+            controller={controller}
+            locale={hrLocale}
+            initialView={view}
+            initialDate={isoOf(today)}
+            validRange={{ start: isoOf(1), end: isoOf(PLAN_DAYS + 1) }}
+            headerToolbar={false}
+            borderless
+            titleFormat={{ year: "numeric", month: "long" }}
+            height={view === "dayGridWeek" ? "calc(100svh - 10rem)" : "auto"}
+            expandRows
+            dayMaxEvents={false}
+            dateClick={(info) => setSelected(planDayOf(info.date))}
+            dayCellClass={(info) => (planDayOf(info.date) === selected ? "selected-day" : "")}
+            dayHeaderClass={(info) =>
+              info.view.type === "dayGridWeek" && planDayOf(info.date) === selected
+                ? "selected-day"
+                : ""
+            }
+            events={[...tasks, ...googleEvents]}
+          />
+        </div>
+      </div>
+    </Card>
   );
 }
 
-export function CalendarFilters({ open }: { open: boolean }) {
+const MONDAY = 1 - ((dateOf(1).getUTCDay() + 6) % 7);
+const WEEKDAYS = Array.from({ length: 7 }, (_, weekday) =>
+  dateOf(MONDAY + weekday).toLocaleDateString("hr-HR", { weekday: "short", timeZone: "UTC" }),
+);
+
+function MiniCalendar({
+  shown,
+  selected,
+  onShow,
+  onPick,
+}: {
+  shown: number;
+  selected: number | null;
+  onShow: (day: number) => void;
+  onPick: (day: number) => void;
+}) {
+  const today = todayDay();
+  const date = dateOf(shown);
+  const month = date.getUTCMonth();
+  const first = new Date(Date.UTC(date.getUTCFullYear(), month, 1));
+  const firstDay = dayOf(first);
+  const nextMonthDay = dayOf(new Date(Date.UTC(date.getUTCFullYear(), month + 1, 1)));
+  const lead = (first.getUTCDay() + 6) % 7;
+  const cells = Array.from({ length: 42 }, (_, cell) => firstDay - lead + cell);
+  const inPlan = (candidate: number) => 1 <= candidate && candidate <= PLAN_DAYS;
+
+  return (
+    <div className="mx-auto grid max-w-60 gap-1 px-3 pt-3 pb-2">
+      <div className="flex items-center">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          disabled={firstDay <= 1}
+          onClick={() => onShow(clampToPlan(firstDay - 1))}
+        >
+          <ChevronLeft />
+          <span className="sr-only">Prethodni mjesec</span>
+        </Button>
+        <span className="flex-1 text-center text-sm font-medium first-letter:uppercase">
+          {first.toLocaleDateString("hr-HR", { month: "long", year: "numeric", timeZone: "UTC" })}
+        </span>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          disabled={!inPlan(nextMonthDay)}
+          onClick={() => onShow(nextMonthDay)}
+        >
+          <ChevronRight />
+          <span className="sr-only">Sljedeći mjesec</span>
+        </Button>
+      </div>
+      <div className="grid grid-cols-7 justify-items-center gap-y-0.5 text-xs">
+        {WEEKDAYS.map((weekday) => (
+          <span key={weekday} className="py-1 text-[0.65rem] text-muted-foreground">
+            {weekday}
+          </span>
+        ))}
+        {cells.map((cell) => (
+          <button
+            key={cell}
+            type="button"
+            disabled={!inPlan(cell)}
+            aria-current={cell === today ? "date" : undefined}
+            aria-pressed={cell === selected}
+            onClick={() => onPick(cell)}
+            className={cn(
+              "size-7 rounded-full tabular-nums transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-30",
+              dateOf(cell).getUTCMonth() !== month && "text-muted-foreground",
+              cell === today &&
+                cell !== selected &&
+                "font-semibold text-primary inset-ring-1 inset-ring-primary",
+              cell === selected && "bg-primary text-primary-foreground hover:bg-primary",
+            )}
+          >
+            {dateOf(cell).getUTCDate()}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CalendarFilters() {
   const hidden = useStore((state) => state.hiddenTasks);
   const google = useStore((state) => state.google);
   const { FilterCalendar, ConnectGoogle, DisconnectGoogle } = useCommands();
@@ -142,14 +314,8 @@ export function CalendarFilters({ open }: { open: boolean }) {
     });
 
   return (
-    <Sidebar
-      collapsible="none"
-      className={cn(
-        "sticky top-0 hidden h-svh overflow-hidden transition-[width] duration-200 ease-linear *:w-60 md:flex",
-        open ? "w-60 border-r" : "w-0",
-      )}
-    >
-      <SidebarHeader className="h-12 flex-row items-center justify-between border-b px-4 py-0">
+    <div className="border-t">
+      <div className="flex h-10 items-center justify-between px-4">
         <span className="text-sm font-medium">Filteri</span>
         {anyHidden(hidden) && (
           <Button
@@ -160,78 +326,76 @@ export function CalendarFilters({ open }: { open: boolean }) {
             Prikaži sve
           </Button>
         )}
-      </SidebarHeader>
-      <SidebarContent>
-        <FilterGroup label="Google kalendar">
-          {google ? (
-            <>
-              <Toggle
-                checked={!hidden.calendars.includes(GOOGLE)}
-                onChange={(show) => toggle("calendars", GOOGLE, show)}
-              >
-                <Swatch colour={GOOGLE_COLOUR} />
-                <span className="truncate">{google.name}</span>
-              </Toggle>
-              <Button size="xs" variant="ghost" onClick={() => DisconnectGoogle()}>
-                Odspoji
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => ConnectGoogle()}>
-              Poveži Google kalendar
+      </div>
+      <FilterGroup label="Google kalendar">
+        {google ? (
+          <>
+            <Toggle
+              checked={!hidden.calendars.includes(GOOGLE)}
+              onChange={(show) => toggle("calendars", GOOGLE, show)}
+            >
+              <Swatch colour={GOOGLE_COLOUR} />
+              <span className="truncate">{google.name}</span>
+            </Toggle>
+            <Button size="xs" variant="ghost" onClick={() => DisconnectGoogle()}>
+              Odspoji
             </Button>
-          )}
-        </FilterGroup>
-        <FilterGroup label="Tko">
-          {WHO.map((who, index) => (
+          </>
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => ConnectGoogle()}>
+            Poveži Google kalendar
+          </Button>
+        )}
+      </FilterGroup>
+      <FilterGroup label="Tko">
+        {WHO.map((who, index) => (
+          <Toggle
+            key={who}
+            checked={!hidden.who.includes(who)}
+            onChange={(show) => toggle("who", who, show)}
+          >
+            {WHO_NAMES[index]}
+          </Toggle>
+        ))}
+      </FilterGroup>
+      <FilterGroup label="Narudžba">
+        {ORDERS.map((order) => (
+          <Toggle
+            key={order.orderId}
+            checked={!hidden.orders.includes(order.orderId)}
+            onChange={(show) => toggle("orders", order.orderId, show)}
+          >
+            <Swatch colour={order.colour} />
+            {order.customer}
+            <span className="ml-auto text-xs text-muted-foreground">{order.tile}</span>
+          </Toggle>
+        ))}
+      </FilterGroup>
+      <FilterGroup label="Posao">
+        {KINDS.map(({ kind, name }) => {
+          const Icon = ICONS[kind];
+          return (
             <Toggle
-              key={who}
-              checked={!hidden.who.includes(who)}
-              onChange={(show) => toggle("who", who, show)}
+              key={kind}
+              checked={!hidden.kinds.includes(kind)}
+              onChange={(show) => toggle("kinds", kind, show)}
             >
-              {WHO_NAMES[index]}
+              {name}
+              {Icon && <Icon className="ml-auto size-3.5 text-muted-foreground" />}
             </Toggle>
-          ))}
-        </FilterGroup>
-        <FilterGroup label="Narudžba">
-          {ORDERS.map((order) => (
-            <Toggle
-              key={order.orderId}
-              checked={!hidden.orders.includes(order.orderId)}
-              onChange={(show) => toggle("orders", order.orderId, show)}
-            >
-              <Swatch colour={order.colour} />
-              {order.customer}
-              <span className="ml-auto text-xs text-muted-foreground">{order.tile}</span>
-            </Toggle>
-          ))}
-        </FilterGroup>
-        <FilterGroup label="Posao">
-          {KINDS.map(({ kind, name }) => {
-            const Icon = ICONS[kind];
-            return (
-              <Toggle
-                key={kind}
-                checked={!hidden.kinds.includes(kind)}
-                onChange={(show) => toggle("kinds", kind, show)}
-              >
-                {name}
-                {Icon && <Icon className="ml-auto size-3.5 text-muted-foreground" />}
-              </Toggle>
-            );
-          })}
-        </FilterGroup>
-      </SidebarContent>
-    </Sidebar>
+          );
+        })}
+      </FilterGroup>
+    </div>
   );
 }
 
 function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <SidebarGroup>
-      <SidebarGroupLabel>{label}</SidebarGroupLabel>
-      <SidebarGroupContent className="grid gap-0.5">{children}</SidebarGroupContent>
-    </SidebarGroup>
+    <section className="grid gap-0.5 px-2 pb-2">
+      <h3 className="px-2 py-1 text-xs font-medium text-muted-foreground">{label}</h3>
+      {children}
+    </section>
   );
 }
 
@@ -245,7 +409,7 @@ function Toggle({
   children: ReactNode;
 }) {
   return (
-    <Label className="h-8 cursor-pointer rounded-md px-2 font-normal hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
+    <Label className="h-8 cursor-pointer rounded-md px-2 font-normal hover:bg-accent hover:text-accent-foreground">
       <Checkbox checked={checked} onCheckedChange={(value) => onChange(value === true)} />
       {children}
     </Label>

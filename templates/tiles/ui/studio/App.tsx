@@ -5,14 +5,13 @@ import {
   IdCard,
   Inbox,
   LayoutGrid,
-  ListFilter,
   Users,
   Warehouse,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Assistant } from "./Assistant.tsx";
-import { Calendar, CalendarFilters } from "./Calendar.tsx";
+import { Calendar } from "./Calendar.tsx";
 import { Catalogue } from "./Catalogue.tsx";
 import { Clients } from "./Clients.tsx";
 import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
@@ -54,7 +53,6 @@ export function App() {
   const location = useStore((state) => state.location);
   const error = useStore((state) => state.error);
   const { Navigate, DismissError, FinishGoogleConnect } = useCommands();
-  const [filters, setFilters] = useState(true);
 
   useEffect(() => {
     const search = new URLSearchParams(window.location.search);
@@ -122,7 +120,6 @@ export function App() {
         </SidebarContent>
         <SidebarRail />
       </Sidebar>
-      {location.view === "calendar" && <CalendarFilters open={filters} />}
       <SidebarInset>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
@@ -131,18 +128,6 @@ export function App() {
             className="mr-2 data-vertical:h-4 data-vertical:self-auto"
           />
           <h1 className="text-sm font-medium">{VIEW_NAMES[location.view]}</h1>
-          {location.view === "calendar" && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="ml-auto"
-              aria-pressed={filters}
-              onClick={() => setFilters((open) => !open)}
-            >
-              <ListFilter />
-              <span className="sr-only">Filteri</span>
-            </Button>
-          )}
         </header>
         <div className="@container/main flex flex-1 flex-col gap-6 p-4 md:p-6">
           {error && (
