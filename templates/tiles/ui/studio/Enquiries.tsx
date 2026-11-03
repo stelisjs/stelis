@@ -305,7 +305,7 @@ function SentQuote({ quote }: { quote: Ponuda }) {
           </Fact>
           {quote.narudzbaId && (
             <Fact label="Narudžba">
-              <a href="#/production" className="underline-offset-4 hover:underline">
+              <a href="#/plan" className="underline-offset-4 hover:underline">
                 U izradi
               </a>
             </Fact>

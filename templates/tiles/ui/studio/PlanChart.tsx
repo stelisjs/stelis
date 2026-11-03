@@ -10,26 +10,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { ButtonGroup } from "./components/ui/button-group.tsx";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "./components/ui/card.tsx";
+import { Card, CardAction, CardHeader, CardTitle } from "./components/ui/card.tsx";
 import { Slider } from "./components/ui/slider.tsx";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "./components/ui/table.tsx";
 import {
   Tooltip,
   TooltipContent,
@@ -38,10 +22,9 @@ import {
 } from "./components/ui/tooltip.tsx";
 import {
   dateOf,
-  DEFAULT_SKILLS,
+  DEFAULT_PLAN_SETTINGS,
   DRYING,
   endOf,
-  extrasOf,
   full,
   isWeekend,
   lanesOf,
@@ -52,10 +35,13 @@ import {
   planFor,
   SHIPPING,
   short,
+  skillsOf,
   spanOf,
   STATIONS,
   stationOf,
+  leavesOf,
   todayDay,
+  type Leave,
   type Bar,
   type Plan,
   type PlanOrder,
@@ -87,7 +73,7 @@ const PASSIVE_STATIONS = ["kiln", SHIPPING];
 
 const DayWidth = createContext(DEFAULT_DAY);
 const useDay = () => useContext(DayWidth);
-const PlanContext = createContext<Plan>(planFor(ORDERS, DEFAULT_SKILLS));
+const PlanContext = createContext<Plan>(planFor(ORDERS, [], DEFAULT_PLAN_SETTINGS, []));
 const usePlan = () => useContext(PlanContext);
 
 const month = (day: number) =>
@@ -114,6 +100,7 @@ interface ChartRow {
   passive: boolean;
   bars: Bar[];
   lanes: Bar[][];
+  away: Leave[];
   laneHeight: number;
   barHeight: number;
   top: number;
@@ -126,11 +113,18 @@ interface Layout {
   place: Map<Bar, { row: ChartRow; lane: number }>;
 }
 
-function layoutOf(view: View, plan: Plan): Layout {
+function layoutOf(view: View, plan: Plan, leaves: Leave[]): Layout {
   const rows: ChartRow[] = [];
   const place = new Map<Bar, { row: ChartRow; lane: number }>();
   let top = HEADER_HEIGHT;
-  const add = (key: string, name: string, passive: boolean, bars: Bar[], thin = false) => {
+  const add = (
+    key: string,
+    name: string,
+    passive: boolean,
+    bars: Bar[],
+    thin = false,
+    away: Leave[] = [],
+  ) => {
     const lanes = lanesOf(bars);
     const laneHeight = thin ? THIN_LANE : LANE;
     const barHeight = thin ? THIN_BAR : BAR;
@@ -141,6 +135,7 @@ function layoutOf(view: View, plan: Plan): Layout {
       passive,
       bars,
       lanes,
+      away,
       laneHeight,
       barHeight,
       top,
@@ -154,7 +149,14 @@ function layoutOf(view: View, plan: Plan): Layout {
     for (const id of HAND_STATIONS) add(id, nameOf(id), false, plan.barsAt(id));
   } else {
     PEOPLE_NAMES.forEach((name, person) =>
-      add(`person-${person}`, name, false, plan.barsFor(person)),
+      add(
+        `person-${person}`,
+        name,
+        false,
+        plan.barsFor(person),
+        false,
+        leaves.filter((leave) => leave.person === person),
+      ),
     );
   }
   add(DRYING, nameOf(DRYING), true, plan.barsAt(DRYING), true);
@@ -164,15 +166,19 @@ function layoutOf(view: View, plan: Plan): Layout {
 
 const clamp = (value: number) => Math.min(MAX_DAY, Math.max(MIN_DAY, value));
 
-export function Production() {
+export function PlanChart() {
   const today = todayDay();
   const [day, setDay] = useState(DEFAULT_DAY);
   const [view, setView] = useState<View>("stations");
   const [highlight, setHighlight] = useState<string | null>(null);
-  const skills = useStore((state) => state.skills);
-  const plan = useMemo(() => planFor(ORDERS, skills), [skills]);
+  const vjestine = useStore((state) => state.zaposlenici.vjestine);
+  const skills = useMemo(() => skillsOf(vjestine), [vjestine]);
+  const settings = useStore((state) => state.planSettings);
+  const godisnji = useStore((state) => state.zaposlenici.godisnji);
+  const leaves = useMemo(() => leavesOf(godisnji), [godisnji]);
+  const plan = useMemo(() => planFor(ORDERS, skills, settings, leaves), [skills, settings, leaves]);
   const scroller = useRef<HTMLDivElement>(null);
-  const layout = layoutOf(view, plan);
+  const layout = layoutOf(view, plan, leaves);
   const weekly = day < WEEKLY_BELOW;
   const todayX = LEFT + (today - 1) * day;
   const onPlan = today >= 1 && today <= PLAN_DAYS;
@@ -187,94 +193,84 @@ export function Production() {
   }, [day, today]);
 
   return (
-    <>
-      <Card className="gap-0 overflow-hidden py-0">
-        <CardHeader className="border-b py-4">
-          <CardTitle>Plan po postajama</CardTitle>
-          <CardDescription>
-            {view === "stations"
-              ? "Gornji redovi su ručni rad dviju osoba, donji police, peć i isporuka."
-              : "Što Lorena i Mihael rade po danima; police, peć i isporuka ispod."}
-          </CardDescription>
-          <ButtonGroup className="mt-2">
-            <Button
-              size="sm"
-              variant={view === "stations" ? "default" : "outline"}
-              onClick={() => setView("stations")}
-            >
-              Postaje
+    <Card className="gap-0 overflow-hidden py-0">
+      <CardHeader className="border-b py-4">
+        <CardTitle>Plan po postajama</CardTitle>
+        <ButtonGroup className="mt-2">
+          <Button
+            size="sm"
+            variant={view === "stations" ? "default" : "outline"}
+            onClick={() => setView("stations")}
+          >
+            Postaje
+          </Button>
+          <Button
+            size="sm"
+            variant={view === "people" ? "default" : "outline"}
+            onClick={() => setView("people")}
+          >
+            Osobe
+          </Button>
+        </ButtonGroup>
+        <CardAction className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost" onClick={() => fit(7)}>
+              Tjedan
             </Button>
-            <Button
-              size="sm"
-              variant={view === "people" ? "default" : "outline"}
-              onClick={() => setView("people")}
-            >
-              Osobe
+            <Button size="sm" variant="ghost" onClick={() => fit(31)}>
+              Mjesec
             </Button>
-          </ButtonGroup>
-          <CardAction className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="flex gap-1">
-              <Button size="sm" variant="ghost" onClick={() => fit(7)}>
-                Tjedan
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => fit(31)}>
-                Mjesec
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => fit(PLAN_DAYS)}>
-                Kvartal
-              </Button>
-            </div>
-            <div className="flex w-40 items-center gap-2">
-              <ZoomOut className="size-4 shrink-0 text-muted-foreground" />
-              <Slider
-                aria-label="Širina dana"
-                min={MIN_DAY}
-                max={MAX_DAY}
-                value={[day]}
-                onValueChange={(value) => setDay(Array.isArray(value) ? value[0]! : value)}
-              />
-              <ZoomIn className="size-4 shrink-0 text-muted-foreground" />
-            </div>
-          </CardAction>
-        </CardHeader>
-        <PlanContext.Provider value={plan}>
-          <DayWidth.Provider value={day}>
-            <TooltipProvider>
-              <div ref={scroller} className="overflow-x-auto">
-                <div className="relative w-max min-w-full" onMouseLeave={() => setHighlight(null)}>
-                  <Header today={today} label={view === "stations" ? "Postaja" : "Osoba"} />
-                  {layout.rows.map((row) => (
-                    <ChartRowView
-                      key={row.key}
-                      row={row}
-                      weekly={weekly}
-                      highlight={highlight}
-                      onHighlight={setHighlight}
-                    />
-                  ))}
-                  {onPlan && (
-                    <>
-                      <div
-                        className="pointer-events-none absolute inset-y-0 bg-foreground/[0.035]"
-                        style={{ left: LEFT, width: todayX - LEFT }}
-                      />
-                      <div
-                        className="pointer-events-none absolute inset-y-0 w-px bg-destructive"
-                        style={{ left: todayX }}
-                      />
-                    </>
-                  )}
-                  {!weekly && highlight && <Path layout={layout} orderId={highlight} />}
-                </div>
-              </div>
-            </TooltipProvider>
-          </DayWidth.Provider>
-        </PlanContext.Provider>
-      </Card>
+            <Button size="sm" variant="ghost" onClick={() => fit(PLAN_DAYS)}>
+              Kvartal
+            </Button>
+          </div>
+          <div className="flex w-40 items-center gap-2">
+            <ZoomOut className="size-4 shrink-0 text-muted-foreground" />
+            <Slider
+              aria-label="Širina dana"
+              min={MIN_DAY}
+              max={MAX_DAY}
+              value={[day]}
+              onValueChange={(value) => setDay(Array.isArray(value) ? value[0]! : value)}
+            />
+            <ZoomIn className="size-4 shrink-0 text-muted-foreground" />
+          </div>
+        </CardAction>
+      </CardHeader>
       <PlanContext.Provider value={plan}>
-        <Orders highlight={highlight} onHighlight={setHighlight} />
+        <DayWidth.Provider value={day}>
+          <TooltipProvider>
+            <div ref={scroller} className="overflow-x-auto">
+              <div className="relative w-max min-w-full" onMouseLeave={() => setHighlight(null)}>
+                <Header today={today} label={view === "stations" ? "Postaja" : "Osoba"} />
+                {layout.rows.map((row) => (
+                  <ChartRowView
+                    key={row.key}
+                    row={row}
+                    weekly={weekly}
+                    highlight={highlight}
+                    onHighlight={setHighlight}
+                  />
+                ))}
+                {onPlan && (
+                  <>
+                    <div
+                      className="pointer-events-none absolute inset-y-0 bg-foreground/[0.035]"
+                      style={{ left: LEFT, width: todayX - LEFT }}
+                    />
+                    <div
+                      className="pointer-events-none absolute inset-y-0 w-px bg-destructive"
+                      style={{ left: todayX }}
+                    />
+                  </>
+                )}
+                {!weekly && highlight && <Path layout={layout} orderId={highlight} />}
+              </div>
+            </div>
+          </TooltipProvider>
+        </DayWidth.Provider>
       </PlanContext.Provider>
-    </>
+    </Card>
   );
 }
 
@@ -464,6 +460,9 @@ function WeekCells({ row }: { row: ChartRow }) {
 function Lanes({ row, highlight, onHighlight }: { row: ChartRow } & Highlighting) {
   return (
     <DayCells>
+      {row.away.map((leave) => (
+        <OnLeave key={leave.from} leave={leave} name={row.name} />
+      ))}
       {row.lanes.map((lane, index) =>
         lane.map((bar) => (
           <Block
@@ -508,7 +507,7 @@ function Block({
     borderColor: order.colour,
     background:
       bar.firing === "biskvit"
-        ? `repeating-linear-gradient(135deg, ${order.colour}55 0 4px, transparent 4px 8px)`
+        ? `repeating-linear-gradient(135deg, color-mix(in srgb, ${order.colour} 33%, transparent) 0 4px, transparent 4px 8px)`
         : order.colour,
   };
   return (
@@ -550,6 +549,25 @@ function Block({
         {late > 0 && (
           <span className="text-destructive">Kasni {duration(late)} za rok iz ponude</span>
         )}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function OnLeave({ leave, name }: { leave: Leave; name: string }) {
+  const day = useDay();
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <div
+            className="absolute inset-y-0 bg-[repeating-linear-gradient(135deg,var(--border)_0_4px,transparent_4px_8px)]"
+            style={{ left: (leave.from - 1) * day, width: (leave.to - leave.from + 1) * day }}
+          />
+        }
+      />
+      <TooltipContent>
+        Godišnji · {name}: {spanOf(leave.from, leave.to)}
       </TooltipContent>
     </Tooltip>
   );
@@ -642,73 +660,6 @@ function Path({ layout, orderId }: { layout: Layout; orderId: string }) {
   );
 }
 
-function Orders({ highlight, onHighlight }: Highlighting) {
-  const plan = usePlan();
-  return (
-    <Card className="pb-0">
-      <CardHeader>
-        <CardTitle>Narudžbe u planu</CardTitle>
-        <CardDescription>
-          Oblikovanje, rezanje, sušenje do suhog stanja, biskvitno pečenje, glaziranje ili
-          oslikavanje pa glazurno pečenje. Trajanje se računa iz količine i brzine postaje, sušenje
-          ovisi o pločici, a rok je šest tjedana od narudžbe.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="px-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-4">Klijent</TableHead>
-              <TableHead>Pločica</TableHead>
-              <TableHead className="text-right">Količina</TableHead>
-              <TableHead>Naručeno</TableHead>
-              <TableHead>Rok</TableHead>
-              <TableHead className="pr-4">Posebnost</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody onMouseLeave={() => onHighlight(null)}>
-            {ORDERS.map((order) => {
-              const late = plan.lateBy(order);
-              const stuck = plan.unstaffed.find((entry) => entry.orderId === order.orderId);
-              return (
-                <TableRow
-                  key={order.orderId}
-                  data-state={highlight === order.orderId ? "selected" : undefined}
-                  onMouseEnter={() => onHighlight(order.orderId)}
-                >
-                  <TableCell className="pl-4 font-medium">
-                    <span className="inline-flex items-center gap-2">
-                      <Swatch colour={order.colour} />
-                      {order.customer}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    {order.tile}, {order.areaSqm} m²
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{order.pieces} kom</TableCell>
-                  <TableCell className="tabular-nums">{full(order.placedDay)}</TableCell>
-                  <TableCell className="tabular-nums">
-                    <span className="inline-flex items-center gap-2">
-                      {full(order.promisedDay)}
-                      {late > 0 && <Badge variant="destructive">kasni {duration(late)}</Badge>}
-                      {stuck && (
-                        <Badge variant="destructive">
-                          nema tko: {nameOf(stuck.stationId).toLowerCase()}
-                        </Badge>
-                      )}
-                    </span>
-                  </TableCell>
-                  <TableCell className="pr-4 text-muted-foreground">{extrasOf(order)}</TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-  );
-}
-
 function Avatar({ person }: { person: number }) {
   return (
     <span
@@ -717,14 +668,5 @@ function Avatar({ person }: { person: number }) {
     >
       {PEOPLE_NAMES[person]?.[0]}
     </span>
-  );
-}
-
-export function Swatch({ colour }: { colour: string }) {
-  return (
-    <span
-      className="inline-block size-2.5 shrink-0 rounded-full"
-      style={{ backgroundColor: colour }}
-    />
   );
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   ColourCode,
   Count,
+  Day,
   Email,
   NacrtUpita,
   ObrazacUpita,
@@ -12,6 +13,7 @@ import {
   Tehnika,
   Quantity,
   UvjetiPonude,
+  Vjestina,
   ObrazacUzorka,
   Text,
   Plocica,
@@ -72,6 +74,21 @@ export const IzmijeniKlijenta = command(
 export const DodajBiljesku = command("DodajBiljesku", z.object({ klijentId: Id, tekst: Text }), {
   result: z.object({ biljeskaId: Id }),
 });
+
+export const DodijeliVjestinu = command(
+  "DodijeliVjestinu",
+  z.object({ zaposlenik: Text, vjestina: Vjestina }),
+);
+export const OduzmiVjestinu = command(
+  "OduzmiVjestinu",
+  z.object({ zaposlenik: Text, vjestina: Vjestina }),
+);
+export const OdobriGodisnji = command(
+  "OdobriGodisnji",
+  z.object({ zaposlenik: Text, od: Day, do: Day }),
+  { result: z.object({ godisnjiId: Id }) },
+);
+export const OtkaziGodisnji = command("OtkaziGodisnji", z.object({ godisnjiId: Id }));
 
 export const SastaviPonudu = command(
   "SastaviPonudu",

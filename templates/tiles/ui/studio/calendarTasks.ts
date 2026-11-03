@@ -9,7 +9,9 @@ import {
   PLAN_DAYS,
   planFor,
   SHIPPING,
+  type Leave,
   type PlanOrder,
+  type PlanSettings,
   type Skills,
 } from "./productionMock.ts";
 
@@ -34,12 +36,11 @@ export const WHO_NAMES = ["Opće", ...PEOPLE_NAMES];
 export const HiddenTasks = z.object({
   who: z.array(z.string()),
   orders: z.array(z.string()),
-  kinds: z.array(Kind),
   calendars: z.array(z.string()),
 });
 export type HiddenTasks = z.infer<typeof HiddenTasks>;
 
-export const nothingHidden: HiddenTasks = { who: [], orders: [], kinds: [], calendars: [] };
+export const nothingHidden: HiddenTasks = { who: [], orders: [], calendars: [] };
 export const anyHidden = (hidden: HiddenTasks) =>
   Object.values(hidden).some((values) => values.length > 0);
 
@@ -54,8 +55,8 @@ export interface Task {
   late: number;
 }
 
-export function tasksOf(skills: Skills): Task[] {
-  const plan = planFor(ORDERS, skills);
+export function tasksOf(skills: Skills, settings: PlanSettings, leaves: Leave[]): Task[] {
+  const plan = planFor(ORDERS, skills, settings, leaves);
   const work = plan.bars.map((bar): Task => {
     const order = orderOf(bar);
     const kind = Kind.parse(bar.stationId);
@@ -90,9 +91,7 @@ export function tasksOf(skills: Skills): Task[] {
 const whoOf = (task: Task) => (task.person === undefined ? GENERAL : `person-${task.person}`);
 
 export const isShown = (task: Task, hidden: HiddenTasks) =>
-  !hidden.who.includes(whoOf(task)) &&
-  !hidden.orders.includes(task.order.orderId) &&
-  !hidden.kinds.includes(task.kind);
+  !hidden.who.includes(whoOf(task)) && !hidden.orders.includes(task.order.orderId);
 
 const worksOn = (task: Task, day: number) =>
   task.start <= day && day <= task.end && (task.person === undefined || !isWeekend(day));

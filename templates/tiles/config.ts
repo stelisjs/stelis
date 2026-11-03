@@ -37,6 +37,12 @@ import {
   zapocniGlaziranje,
   zapocniIzradu,
 } from "./handlers/production.ts";
+import {
+  dodijeliVjestinu,
+  odobriGodisnji,
+  oduzmiVjestinu,
+  otkaziGodisnji,
+} from "./handlers/employees.ts";
 import { readStudio } from "./handlers/studio.ts";
 import {
   generateImage,
@@ -78,6 +84,10 @@ export default {
     submitEnquiry,
     updateCustomer,
     addNote,
+    dodijeliVjestinu,
+    oduzmiVjestinu,
+    odobriGodisnji,
+    otkaziGodisnji,
     draftQuote,
     reviseQuote,
     sendQuote,

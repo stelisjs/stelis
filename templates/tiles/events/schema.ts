@@ -22,6 +22,9 @@ export type Povrsina = z.infer<typeof Povrsina>;
 export const Tehnika = z.enum(["sprej", "kist", "oslikavanje"]);
 export type Tehnika = z.infer<typeof Tehnika>;
 
+export const Vjestina = z.enum(["oblikovanje", "rezanje", "glaziranje", "oslikavanje"]);
+export type Vjestina = z.infer<typeof Vjestina>;
+
 export const ColourCode = z.string().regex(/^\d{3}$/);
 
 export const CjenovniRazred = z.object({

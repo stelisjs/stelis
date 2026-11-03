@@ -1,4 +1,7 @@
 import { z } from "zod";
+import type { Vjestina } from "../../events/schema.ts";
+import type { Godisnji } from "../../projections/employees.ts";
+import { orderColour } from "./schemes.ts";
 
 export interface PlanOrder {
   orderId: string;
@@ -60,9 +63,8 @@ const order = (
   areaSqm: number,
   pieces: number,
   placedDay: number,
-  colour: string,
   finish: Finish,
-): PlanOrder => ({
+): Omit<PlanOrder, "colour"> => ({
   orderId,
   customer,
   tile,
@@ -70,17 +72,16 @@ const order = (
   pieces,
   finish,
   dryingDays: DRYING_DAYS_BY_TILE[tile] ?? 8,
-  colour,
   placedDay,
   promisedDay: placedDay + LEAD_DAYS,
 });
 
 export const ORDERS: PlanOrder[] = [
-  order("maric", "Marić", "Arabesque", 4, 260, 1, "#c2603f", "sprej"),
-  order("horvat", "Horvat", "Linea", 3, 1800, 2, "#3f6fb5", "sprej"),
-  order("kovac", "Kovač", "Wave", 2, 84, 8, "#5b8a4e", "oslikano"),
-  order("babic", "Babić", "Fish scale", 5, 450, 10, "#8e5ea2", "kist"),
-];
+  order("maric", "Marić", "Arabesque", 4, 260, 1, "sprej"),
+  order("horvat", "Horvat", "Linea", 3, 1800, 2, "sprej"),
+  order("kovac", "Kovač", "Wave", 2, 84, 8, "oslikano"),
+  order("babic", "Babić", "Fish scale", 5, 450, 10, "kist"),
+].map((plan, index) => ({ ...plan, colour: orderColour(index) }));
 
 export const STATIONS: Station[] = [
   { stationId: "form", name: "Preša i ekstruder" },
@@ -114,24 +115,26 @@ export const PEOPLE_NAMES = CREW.map((person) => person.name);
 
 export interface Skill {
   skillId: SkillId;
+  vjestina: Vjestina;
   name: string;
   stations: string[];
 }
 
 export const SKILLS: Skill[] = [
-  { skillId: "form", name: "Oblikovanje", stations: ["form"] },
-  { skillId: "cut", name: "Rezanje", stations: ["cut"] },
-  { skillId: "glaze", name: "Glaziranje", stations: ["glaze"] },
-  { skillId: "paint", name: "Oslikavanje", stations: ["paint"] },
+  { skillId: "form", vjestina: "oblikovanje", name: "Oblikovanje", stations: ["form"] },
+  { skillId: "cut", vjestina: "rezanje", name: "Rezanje", stations: ["cut"] },
+  { skillId: "glaze", vjestina: "glaziranje", name: "Glaziranje", stations: ["glaze"] },
+  { skillId: "paint", vjestina: "oslikavanje", name: "Oslikavanje", stations: ["paint"] },
 ];
 
-export const Skills = z.array(z.array(SkillId));
-export type Skills = z.infer<typeof Skills>;
+export type Skills = SkillId[][];
 
-export const DEFAULT_SKILLS: Skills = [
-  ["glaze", "paint"],
-  ["form", "cut"],
-];
+export const skillsOf = (vjestine: Record<string, Vjestina[]>): Skills =>
+  CREW.map((person) =>
+    SKILLS.filter((skill) => (vjestine[person.name] ?? []).includes(skill.vjestina)).map(
+      (skill) => skill.skillId,
+    ),
+  );
 
 export const skillOf = (stationId: string) =>
   SKILLS.find((skill) => skill.stations.includes(stationId))?.skillId;
@@ -140,6 +143,104 @@ export const canWork = (skills: Skills, person: number, stationId: string) => {
   const skill = skillOf(stationId);
   return skill !== undefined && (skills[person] ?? []).includes(skill);
 };
+
+export const StepId = z.enum([
+  "form",
+  "cut",
+  "dry",
+  "biskvit",
+  "glaze",
+  "paint",
+  "glazura",
+  "ship",
+]);
+export type StepId = z.infer<typeof StepId>;
+
+export interface Step {
+  stepId: StepId;
+  name: string;
+  stationId: string;
+  firing?: Firing;
+}
+
+export const STEPS: Step[] = [
+  { stepId: "form", name: "Oblikovanje", stationId: "form" },
+  { stepId: "cut", name: "Rezanje", stationId: "cut" },
+  { stepId: "dry", name: "Sušenje", stationId: DRYING },
+  { stepId: "biskvit", name: "Biskvitno pečenje", stationId: "kiln", firing: "biskvit" },
+  { stepId: "glaze", name: "Glaziranje", stationId: "glaze" },
+  { stepId: "paint", name: "Oslikavanje", stationId: "paint" },
+  { stepId: "glazura", name: "Glazurno pečenje", stationId: "kiln", firing: "glazura" },
+  { stepId: "ship", name: "Isporuka", stationId: SHIPPING },
+];
+
+export const stepOf = (stepId: StepId) => STEPS.find((step) => step.stepId === stepId)!;
+
+export const isHandWork = (step: Step) => skillOf(step.stationId) !== undefined;
+
+export const defaultStepsOf = (order: PlanOrder): StepId[] => {
+  const skipped: StepId = order.finish === "oslikano" ? "glaze" : "paint";
+  return STEPS.map((step) => step.stepId).filter((stepId) => stepId !== skipped);
+};
+
+export const defaultDaysOf = (order: PlanOrder, stepId: StepId) => {
+  const step = stepOf(stepId);
+  const skill = skillOf(step.stationId);
+  if (skill) return daysFor(order.pieces, PIECES_PER_DAY[skill]);
+  if (step.firing) return FIRING_DAYS;
+  return stepId === "dry" ? order.dryingDays : 1;
+};
+
+export interface Leave {
+  person: number;
+  from: number;
+  to: number;
+}
+
+export const leavesOf = (godisnji: Record<string, Godisnji>): Leave[] =>
+  Object.values(godisnji).flatMap((leave) => {
+    const person = PEOPLE_NAMES.indexOf(leave.zaposlenik);
+    return person < 0
+      ? []
+      : [{ person, from: dayOf(new Date(leave.od)), to: dayOf(new Date(leave.do)) }];
+  });
+
+export const OrderSettings = z.object({
+  start: z.number().int().optional(),
+  steps: z.array(StepId).optional(),
+  days: z.partialRecord(StepId, z.number().int().positive()).optional(),
+});
+export type OrderSettings = z.infer<typeof OrderSettings>;
+
+export const PlanSettings = z.object({
+  priority: z.array(z.string()),
+  orders: z.record(z.string(), OrderSettings),
+});
+export type PlanSettings = z.infer<typeof PlanSettings>;
+
+const byPlaced = (a: PlanOrder, b: PlanOrder) => a.placedDay - b.placedDay;
+
+export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
+  priority: [...ORDERS].sort(byPlaced).map((order) => order.orderId),
+  orders: {},
+};
+
+export const startOf = (order: PlanOrder, settings: PlanSettings) =>
+  settings.orders[order.orderId]?.start ?? order.placedDay;
+
+export const stepsOf = (order: PlanOrder, settings: PlanSettings) =>
+  settings.orders[order.orderId]?.steps ?? defaultStepsOf(order);
+
+export const daysOf = (order: PlanOrder, stepId: StepId, settings: PlanSettings) =>
+  settings.orders[order.orderId]?.days?.[stepId] ?? defaultDaysOf(order, stepId);
+
+export const prioritised = (orders: PlanOrder[], settings: PlanSettings) => [
+  ...settings.priority.flatMap((orderId) => orders.filter((order) => order.orderId === orderId)),
+  ...orders.filter((order) => !settings.priority.includes(order.orderId)).sort(byPlaced),
+];
+
+export const onLeave = (leaves: Leave[], person: number, day: number) =>
+  leaves.some((leave) => leave.person === person && leave.from <= day && day <= leave.to);
 
 export interface Unstaffed {
   orderId: string;
@@ -183,11 +284,14 @@ export const orderOf = (bar: Bar) => ORDERS.find((plan) => plan.orderId === bar.
 export const stationOf = (bar: Bar) =>
   STATIONS.find((station) => station.stationId === bar.stationId)!;
 
-export function planFor(orders: PlanOrder[], skills: Skills): Plan {
+interface Booking {
+  bookHand: (stationId: string, from: number, count: number) => Bar | undefined;
+  bookKiln: (firing: Firing, from: number, count: number) => Bar;
+}
+
+const bookingOf = (skills: Skills, leaves: Leave[]): Booking => {
   const taken = new Map<string, Set<number>>();
   const busy = CREW.map(() => new Set<number>());
-  const bars: Bar[] = [];
-  const unstaffed: Unstaffed[] = [];
   const free = (stationId: string, day: number) => !taken.get(stationId)?.has(day);
   const take = (stationId: string, days: number[]) => {
     const set = taken.get(stationId) ?? new Set<number>();
@@ -196,110 +300,97 @@ export function planFor(orders: PlanOrder[], skills: Skills): Plan {
   };
   const qualified = (stationId: string) =>
     CREW.map((_, person) => person).filter((person) => canWork(skills, person, stationId));
+  const present = (person: number, day: number) => isWorkday(day) && !onLeave(leaves, person, day);
 
-  const crewFor = (stations: string[], days: number[]) => {
-    const used = new Set<number>();
-    const persons: number[] = [];
-    for (const station of stations) {
-      const person = qualified(station).find(
-        (person) => !used.has(person) && days.every((day) => !busy[person]!.has(day)),
-      );
-      if (person === undefined) return undefined;
-      used.add(person);
-      persons.push(person);
-    }
-    return persons;
+  const shiftFrom = (person: number, start: number, count: number) => {
+    const days: number[] = [];
+    for (let day = start; days.length < count; day++) if (present(person, day)) days.push(day);
+    return days;
   };
 
-  const workSlot = (from: number, count: number, stations: string[]) => {
-    if (stations.some((station) => qualified(station).length === 0)) return undefined;
+  const handSlot = (stationId: string, from: number, count: number) => {
+    const persons = qualified(stationId);
+    if (persons.length === 0) return undefined;
     for (let start = from; start < from + SEARCH_LIMIT; start++) {
-      if (!isWorkday(start)) continue;
-      const days = workdays(start, count);
-      if (!days.every((day) => stations.every((station) => free(station, day)))) continue;
-      const persons = crewFor(stations, days);
-      if (persons) return { days, persons };
+      for (const person of persons) {
+        if (!present(person, start)) continue;
+        const days = shiftFrom(person, start, count);
+        if (days.every((day) => free(stationId, day) && !busy[person]!.has(day)))
+          return { days, person };
+      }
     }
     return undefined;
   };
 
-  const kilnSlot = (from: number) => {
+  const kilnSlot = (from: number, count: number) => {
     for (let start = from; ; start++) {
-      const days = Array.from({ length: FIRING_DAYS }, (_, i) => start + i);
+      const days = Array.from({ length: count }, (_, i) => start + i);
       const kiln = KILNS.find((kiln) => days.every((day) => free(kiln, day)));
       if (kiln) return { kiln, days };
     }
   };
 
-  const handWork = (plan: PlanOrder, stations: string[], from: number, count: number) => {
-    const slot = workSlot(from, count, stations);
-    if (!slot) {
-      unstaffed.push({ orderId: plan.orderId, stationId: stations[0]! });
-      return undefined;
-    }
-    const { days, persons } = slot;
-    const start = days[0]!;
-    const end = days.at(-1)!;
-    stations.forEach((station, index) => {
-      const person = persons[index]!;
-      take(station, days);
-      for (const day of days) busy[person]!.add(day);
-      bars.push({
-        orderId: plan.orderId,
-        stationId: station,
+  return {
+    bookHand: (stationId, from, count) => {
+      const slot = handSlot(stationId, from, count);
+      if (!slot) return undefined;
+      take(stationId, slot.days);
+      for (const day of slot.days) busy[slot.person]!.add(day);
+      const start = slot.days[0]!;
+      return {
+        orderId: "",
+        stationId,
         start,
-        days: end - start + 1,
+        days: slot.days.at(-1)! - start + 1,
         people: 1,
-        person,
-      });
-    });
-    return end + 1;
+        person: slot.person,
+      };
+    },
+    bookKiln: (firing, from, count) => {
+      const { kiln, days } = kilnSlot(from, count);
+      take(kiln, days);
+      return { orderId: "", stationId: kiln, start: days[0]!, days: count, people: 0, firing };
+    },
   };
+};
 
-  const firing = (plan: PlanOrder, from: number, kind: Firing) => {
-    const { kiln, days } = kilnSlot(from);
-    take(kiln, days);
-    bars.push({
-      orderId: plan.orderId,
-      stationId: kiln,
-      start: days[0]!,
-      days: FIRING_DAYS,
-      people: 0,
-      firing: kind,
-    });
-    return days.at(-1)! + 1;
+const barFor = (booking: Booking, step: Step, from: number, count: number): Bar | undefined => {
+  if (step.firing) return booking.bookKiln(step.firing, from, count);
+  if (isHandWork(step)) return booking.bookHand(step.stationId, from, count);
+  if (step.stationId === DRYING)
+    return { orderId: "", stationId: DRYING, start: from, days: count, people: 0 };
+  const days = workdays(from, count);
+  return {
+    orderId: "",
+    stationId: step.stationId,
+    start: days[0]!,
+    days: days.at(-1)! - days[0]! + 1,
+    people: 0,
   };
+};
 
-  for (const plan of [...orders].sort((a, b) => a.placedDay - b.placedDay)) {
-    let t = handWork(plan, ["form"], plan.placedDay, daysFor(plan.pieces, PIECES_PER_DAY.form));
-    if (t === undefined) continue;
-    t = handWork(plan, ["cut"], t, daysFor(plan.pieces, PIECES_PER_DAY.cut));
-    if (t === undefined) continue;
+export function planFor(
+  orders: PlanOrder[],
+  skills: Skills,
+  settings: PlanSettings,
+  leaves: Leave[],
+): Plan {
+  const booking = bookingOf(skills, leaves);
+  const bars: Bar[] = [];
+  const unstaffed: Unstaffed[] = [];
 
-    bars.push({
-      orderId: plan.orderId,
-      stationId: DRYING,
-      start: t,
-      days: plan.dryingDays,
-      people: 0,
-    });
-    t += plan.dryingDays;
-
-    t = firing(plan, t, "biskvit");
-    t =
-      plan.finish === "oslikano"
-        ? handWork(plan, ["paint"], t, daysFor(plan.pieces, PIECES_PER_DAY.paint))
-        : handWork(plan, ["glaze"], t, daysFor(plan.pieces, PIECES_PER_DAY.glaze));
-    if (t === undefined) continue;
-    t = firing(plan, t, "glazura");
-
-    bars.push({
-      orderId: plan.orderId,
-      stationId: SHIPPING,
-      start: workdays(t, 1)[0]!,
-      days: 1,
-      people: 0,
-    });
+  for (const order of prioritised(orders, settings)) {
+    let t = startOf(order, settings);
+    for (const stepId of stepsOf(order, settings)) {
+      const step = stepOf(stepId);
+      const bar = barFor(booking, step, t, daysOf(order, stepId, settings));
+      if (!bar) {
+        unstaffed.push({ orderId: order.orderId, stationId: step.stationId });
+        break;
+      }
+      bars.push({ ...bar, orderId: order.orderId });
+      t = bar.start + bar.days;
+    }
   }
 
   const shippingOf = (order: PlanOrder) =>
@@ -351,8 +442,3 @@ export const lanesOf = (bars: Bar[]): Bar[][] => {
   }
   return lanes;
 };
-
-export const extrasOf = (plan: PlanOrder) =>
-  plan.finish === "oslikano"
-    ? `ručno oslikana, suši ${plan.dryingDays} d`
-    : `glazura ${plan.finish === "sprej" ? "sprejem" : "kistom"}, suši ${plan.dryingDays} d`;

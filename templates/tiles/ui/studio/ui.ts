@@ -9,16 +9,20 @@ import {
 import { Calendar } from "stelisjs/plugins/google-calendar/schemas";
 import { Id } from "../../events/schema.ts";
 import { HiddenTasks, isoOf } from "./calendarTasks.ts";
-import { PLAN_DAYS, Skills } from "./productionMock.ts";
+import { PLAN_DAYS, PlanSettings } from "./productionMock.ts";
+import { Colour } from "./schemes.ts";
+
+export const Section = z.enum(["employees", "appearance"]);
+export type Section = z.infer<typeof Section>;
 
 export const Location = z.discriminatedUnion("view", [
   z.object({ view: z.literal("enquiries"), enquiryId: Id.optional() }),
   z.object({ view: z.literal("clients"), customerId: Id.optional() }),
-  z.object({ view: z.literal("production") }),
+  z.object({ view: z.literal("plan") }),
   z.object({ view: z.literal("calendar") }),
   z.object({ view: z.literal("inventory") }),
   z.object({ view: z.literal("catalogue") }),
-  z.object({ view: z.literal("employees") }),
+  z.object({ view: z.literal("settings"), section: Section }),
 ]);
 export type Location = z.infer<typeof Location>;
 export type View = Location["view"];
@@ -26,27 +30,38 @@ export type View = Location["view"];
 export const VIEWS: View[] = [
   "enquiries",
   "clients",
-  "production",
+  "plan",
   "calendar",
   "inventory",
   "catalogue",
-  "employees",
+  "settings",
 ];
 
 export const VIEW_NAMES: Record<View, string> = {
   enquiries: "Upiti",
   clients: "Klijenti",
-  production: "Proizvodnja",
+  plan: "Plan",
   calendar: "Kalendar",
   inventory: "Skladište",
   catalogue: "Katalog",
+  settings: "Postavke",
+};
+
+export const SECTIONS: Section[] = ["employees", "appearance"];
+
+export const SECTION_NAMES: Record<Section, string> = {
   employees: "Zaposlenici",
+  appearance: "Izgled",
 };
 
 export const Navigate = uiCommand("Navigate", z.object({ location: Location }));
 export const DismissError = uiCommand("DismissError", z.object({}));
 export const FilterCalendar = uiCommand("FilterCalendar", z.object({ hidden: HiddenTasks }));
-export const ChangeSkills = uiCommand("ChangeSkills", z.object({ skills: Skills }));
+export const ChangePlanSettings = uiCommand(
+  "ChangePlanSettings",
+  z.object({ settings: PlanSettings }),
+);
+export const ChangeColour = uiCommand("ChangeColour", z.object({ colour: Colour }));
 export const RefreshCalendar = uiCommand("RefreshCalendar", z.object({}));
 export const ConnectGoogle = uiCommand("ConnectGoogle", z.object({}));
 export const FinishGoogleConnect = uiCommand(
@@ -59,7 +74,11 @@ export const Navigated = uiEvent("Navigated", z.object({ location: Location }));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
 export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));
 export const CalendarFiltered = uiEvent("CalendarFiltered", z.object({ hidden: HiddenTasks }));
-export const SkillsChanged = uiEvent("SkillsChanged", z.object({ skills: Skills }));
+export const PlanSettingsChanged = uiEvent(
+  "PlanSettingsChanged",
+  z.object({ settings: PlanSettings }),
+);
+export const ColourChanged = uiEvent("ColourChanged", z.object({ colour: Colour }));
 export const GoogleCalendarRead = uiEvent(
   "GoogleCalendarRead",
   z.object({ calendar: Calendar.nullable() }),
@@ -72,7 +91,9 @@ export function parseHash(hash: string): Location {
       ? { view, enquiryId: id }
       : view === "clients"
         ? { view, customerId: id }
-        : { view },
+        : view === "settings"
+          ? { view, section: id ?? SECTIONS[0] }
+          : { view },
   );
   return parsed.success ? parsed.data : { view: "enquiries" };
 }
@@ -83,7 +104,9 @@ export function hashOf(location: Location): string {
       ? location.enquiryId
       : location.view === "clients"
         ? location.customerId
-        : undefined;
+        : location.view === "settings"
+          ? location.section
+          : undefined;
   return `#/${location.view}${id ? `/${id}` : ""}`;
 }
 
@@ -108,10 +131,17 @@ export const filterCalendar = defineUiHandler({
   },
 });
 
-export const changeSkills = defineUiHandler({
-  trigger: ChangeSkills,
+export const changePlanSettings = defineUiHandler({
+  trigger: ChangePlanSettings,
   handler: async ({ payload }, { emit }) => {
-    await emit(SkillsChanged.create(payload));
+    await emit(PlanSettingsChanged.create(payload));
+  },
+});
+
+export const changeColour = defineUiHandler({
+  trigger: ChangeColour,
+  handler: async ({ payload }, { emit }) => {
+    await emit(ColourChanged.create(payload));
   },
 });
 

@@ -14,22 +14,12 @@ import {
   TableHeader,
   TableRow,
 } from "./components/ui/table.tsx";
-import { CREW, SKILLS, type SkillId } from "./productionMock.ts";
+import { CREW, SKILLS } from "./productionMock.ts";
 import { useCommands, useStore } from "./store.ts";
 
 export function Employees() {
-  const skills = useStore((state) => state.skills);
-  const { ChangeSkills } = useCommands();
-  const toggle = (person: number, skill: SkillId, checked: boolean) =>
-    ChangeSkills({
-      skills: skills.map((own, index) =>
-        index !== person
-          ? own
-          : checked
-            ? [...own, skill]
-            : own.filter((candidate) => candidate !== skill),
-      ),
-    });
+  const vjestine = useStore((state) => state.zaposlenici.vjestine);
+  const { DodijeliVjestinu, OduzmiVjestinu } = useCommands();
   return (
     <Card className="pb-0">
       <CardHeader>
@@ -50,18 +40,23 @@ export function Employees() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {CREW.map((person, index) => (
+            {CREW.map((person) => (
               <TableRow key={person.name}>
                 <TableCell className="pl-4 font-medium">{person.name}</TableCell>
-                {SKILLS.map((skill) => (
-                  <TableCell key={skill.skillId}>
-                    <Checkbox
-                      aria-label={`${person.name}: ${skill.name}`}
-                      checked={(skills[index] ?? []).includes(skill.skillId)}
-                      onCheckedChange={(checked) => toggle(index, skill.skillId, checked === true)}
-                    />
-                  </TableCell>
-                ))}
+                {SKILLS.map((skill) => {
+                  const payload = { zaposlenik: person.name, vjestina: skill.vjestina };
+                  return (
+                    <TableCell key={skill.skillId}>
+                      <Checkbox
+                        aria-label={`${person.name}: ${skill.name}`}
+                        checked={(vjestine[person.name] ?? []).includes(skill.vjestina)}
+                        onCheckedChange={(checked) =>
+                          checked ? DodijeliVjestinu(payload) : OduzmiVjestinu(payload)
+                        }
+                      />
+                    </TableCell>
+                  );
+                })}
               </TableRow>
             ))}
           </TableBody>

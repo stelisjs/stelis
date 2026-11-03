@@ -1,5 +1,6 @@
 import {
   MaterijalDodan,
+  VjestinaDodijeljena,
   ZalihaZaprimljena,
   PlocicaDodana,
   VrstaPlociceDodana,
@@ -32,6 +33,10 @@ export const carvedReliefVrstaId = "0199f0a0-0000-7000-8000-000000000029";
 const HANDMADE = "Zbog procesa ručne izrade moguće su manje varijacije u dimenzijama i nijansi.";
 
 export const seedData = [
+  VjestinaDodijeljena.create({ zaposlenik: "Lorena", vjestina: "glaziranje" }),
+  VjestinaDodijeljena.create({ zaposlenik: "Lorena", vjestina: "oslikavanje" }),
+  VjestinaDodijeljena.create({ zaposlenik: "Mihael", vjestina: "oblikovanje" }),
+  VjestinaDodijeljena.create({ zaposlenik: "Mihael", vjestina: "rezanje" }),
   VrstaPlociceDodana.create({
     vrstaId: arabesqueVrstaId,
     naziv: "Arabesque",

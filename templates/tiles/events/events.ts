@@ -4,6 +4,7 @@ import {
   Izbor,
   ColourCode,
   Count,
+  Day,
   NacrtUpita,
   Povrsina,
   Id,
@@ -14,6 +15,7 @@ import {
   Text,
   Plocica,
   Timestamp,
+  Vjestina,
   VrstaPlocice,
 } from "./schema.ts";
 
@@ -56,6 +58,20 @@ export const BiljeskaDodana = event(
   "BiljeskaDodana",
   z.object({ biljeskaId: Id, klijentId: Id, tekst: Text, timestamp: Timestamp }),
 );
+
+export const VjestinaDodijeljena = event(
+  "VjestinaDodijeljena",
+  z.object({ zaposlenik: Text, vjestina: Vjestina }),
+);
+export const VjestinaOduzeta = event(
+  "VjestinaOduzeta",
+  z.object({ zaposlenik: Text, vjestina: Vjestina }),
+);
+export const GodisnjiOdobren = event(
+  "GodisnjiOdobren",
+  z.object({ godisnjiId: Id, zaposlenik: Text, od: Day, do: Day }),
+);
+export const GodisnjiOtkazan = event("GodisnjiOtkazan", z.object({ godisnjiId: Id }));
 
 export const UzorakZatrazen = event(
   "UzorakZatrazen",

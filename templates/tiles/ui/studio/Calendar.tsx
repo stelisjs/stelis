@@ -7,19 +7,10 @@ import monarchThemePlugin from "@fullcalendar/react/themes/monarch";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/monarch/theme.css";
 import "@fullcalendar/react/themes/monarch/palettes/purple.css";
-import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Flag,
-  Flame,
-  Hourglass,
-  ListFilter,
-  Truck,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "cn";
+import { CreateMenu, LeaveList } from "./Leave.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { ButtonGroup } from "./components/ui/button-group.tsx";
 import { Card } from "./components/ui/card.tsx";
@@ -30,26 +21,26 @@ import {
   clampToPlan,
   isoOf,
   isShown,
-  KINDS,
   nothingHidden,
   stretchesOf,
   tasksOf,
   WHO,
   WHO_NAMES,
   type HiddenTasks,
-  type Kind,
   type Task,
 } from "./calendarTasks.ts";
-import { Swatch } from "./Production.tsx";
-import { dateOf, dayOf, ORDERS, PEOPLE_NAMES, PLAN_DAYS, todayDay } from "./productionMock.ts";
+import {
+  dateOf,
+  dayOf,
+  leavesOf,
+  ORDERS,
+  PEOPLE_NAMES,
+  PLAN_DAYS,
+  skillsOf,
+  todayDay,
+} from "./productionMock.ts";
 import { useCommands, useStore } from "./store.ts";
-
-const ICONS: Partial<Record<Kind, LucideIcon>> = {
-  dry: Hourglass,
-  kiln: Flame,
-  ship: Truck,
-  deadline: Flag,
-};
+import { Swatch } from "./Swatch.tsx";
 
 const VIEWS = [
   { type: "dayGridMonth", name: "Mjesec" },
@@ -77,8 +68,12 @@ const planDayOf = (local: Date) =>
 
 export function Calendar() {
   const hidden = useStore((state) => state.hiddenTasks);
-  const skills = useStore((state) => state.skills);
+  const vjestine = useStore((state) => state.zaposlenici.vjestine);
+  const skills = useMemo(() => skillsOf(vjestine), [vjestine]);
+  const settings = useStore((state) => state.planSettings);
+  const godisnji = useStore((state) => state.zaposlenici.godisnji);
   const google = useStore((state) => state.google);
+  const leaves = useMemo(() => leavesOf(godisnji), [godisnji]);
   const { RefreshCalendar } = useCommands();
   useEffect(() => RefreshCalendar(), [RefreshCalendar]);
   const today = clampToPlan(todayDay());
@@ -88,7 +83,11 @@ export function Calendar() {
   const view = controller.view?.type ?? VIEWS[0]!.type;
   const current = controller.getDate();
   const buttons = controller.getButtonState();
-  const tasks = tasksOf(skills)
+  const todayShown =
+    controller.view !== undefined &&
+    planDayOf(controller.view.activeStart) <= today &&
+    today < planDayOf(controller.view.activeEnd);
+  const tasks = tasksOf(skills, settings, leaves)
     .filter((task) => isShown(task, hidden))
     .flatMap((task) =>
       stretchesOf(task).map((stretch) => ({
@@ -105,6 +104,17 @@ export function Calendar() {
         contrastColor: task.person === undefined ? colourOf(task) : "white",
       })),
     );
+  const leaveEvents = leaves
+    .filter((leave) => !hidden.who.includes(`person-${leave.person}`))
+    .map((leave) => ({
+      id: `leave-${leave.person}-${leave.from}`,
+      title: `${PEOPLE_NAMES[leave.person]} · godišnji`,
+      start: isoOf(leave.from),
+      end: isoOf(leave.to + 1),
+      allDay: true,
+      color: "var(--muted)",
+      contrastColor: "var(--muted-foreground)",
+    }));
   const googleEvents =
     google && !hidden.calendars.includes(GOOGLE)
       ? google.events.map((event) => ({
@@ -129,8 +139,11 @@ export function Calendar() {
         <Button
           variant="ghost"
           size="sm"
-          disabled={buttons.today.isDisabled}
-          onClick={() => controller.today()}
+          disabled={selected === today && todayShown}
+          onClick={() => {
+            setSelected(today);
+            controller.gotoDate(isoOf(today));
+          }}
         >
           <CalendarDays />
           Danas
@@ -156,7 +169,8 @@ export function Calendar() {
           <ChevronRight />
           <span className="sr-only">{buttons.next.hint}</span>
         </Button>
-        <ButtonGroup className="ml-auto">
+        <CreateMenu />
+        <ButtonGroup className="ml-auto" aria-label="Prikaz kalendara">
           {VIEWS.map(({ type, name }) => (
             <Button
               key={type}
@@ -205,7 +219,7 @@ export function Calendar() {
                 ? "selected-day"
                 : ""
             }
-            events={[...tasks, ...googleEvents]}
+            events={[...tasks, ...leaveEvents, ...googleEvents]}
           />
         </div>
       </div>
@@ -358,6 +372,9 @@ function CalendarFilters() {
           </Toggle>
         ))}
       </FilterGroup>
+      <FilterGroup label="Godišnji">
+        <LeaveList />
+      </FilterGroup>
       <FilterGroup label="Narudžba">
         {ORDERS.map((order) => (
           <Toggle
@@ -370,21 +387,6 @@ function CalendarFilters() {
             <span className="ml-auto text-xs text-muted-foreground">{order.tile}</span>
           </Toggle>
         ))}
-      </FilterGroup>
-      <FilterGroup label="Posao">
-        {KINDS.map(({ kind, name }) => {
-          const Icon = ICONS[kind];
-          return (
-            <Toggle
-              key={kind}
-              checked={!hidden.kinds.includes(kind)}
-              onChange={(show) => toggle("kinds", kind, show)}
-            >
-              {name}
-              {Icon && <Icon className="ml-auto size-3.5 text-muted-foreground" />}
-            </Toggle>
-          );
-        })}
       </FilterGroup>
     </div>
   );

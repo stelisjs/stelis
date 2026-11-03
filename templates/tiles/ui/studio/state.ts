@@ -4,18 +4,21 @@ import { DomainEvent } from "../../events/domainEvent.ts";
 import type { Calendar } from "stelisjs/plugins/google-calendar/schemas";
 import { noCatalogue, reduceCatalogue, type Katalog } from "../../projections/catalogue.ts";
 import { noClients, reduceClients, type Klijenti } from "../../projections/clients.ts";
+import { noEmployees, reduceEmployees, type Zaposlenici } from "../../projections/employees.ts";
 import { noProduction, reduceProduction, type Proizvodnja } from "../../projections/production.ts";
 import { noSales, reduceSales, type Prodaja } from "../../projections/sales.ts";
 import { nothingHidden, type HiddenTasks } from "./calendarTasks.ts";
 import { ChatEvent, noChat, reduceChat, type Chat } from "./chat.ts";
-import { DEFAULT_SKILLS, type Skills } from "./productionMock.ts";
+import { DEFAULT_PLAN_SETTINGS, type PlanSettings } from "./productionMock.ts";
+import { DEFAULT_COLOUR, type Colour } from "./schemes.ts";
 import {
   CalendarFiltered,
   CommandFailed,
   ErrorDismissed,
   GoogleCalendarRead,
   Navigated,
-  SkillsChanged,
+  ColourChanged,
+  PlanSettingsChanged,
   type Location,
 } from "./ui.ts";
 
@@ -26,7 +29,8 @@ export const StoreEvent = eventUnion(
   CommandFailed,
   ErrorDismissed,
   CalendarFiltered,
-  SkillsChanged,
+  PlanSettingsChanged,
+  ColourChanged,
   GoogleCalendarRead,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
@@ -36,10 +40,12 @@ export interface State {
   clients: Klijenti;
   sales: Prodaja;
   production: Proizvodnja;
+  zaposlenici: Zaposlenici;
   chat: Chat;
   location: Location;
   hiddenTasks: HiddenTasks;
-  skills: Skills;
+  planSettings: PlanSettings;
+  colour: Colour;
   google: Calendar | null;
   error?: string;
 }
@@ -49,10 +55,12 @@ export const initial: State = {
   clients: noClients,
   sales: noSales,
   production: noProduction,
+  zaposlenici: noEmployees,
   chat: noChat,
   location: { view: "enquiries" },
   hiddenTasks: nothingHidden,
-  skills: DEFAULT_SKILLS,
+  planSettings: DEFAULT_PLAN_SETTINGS,
+  colour: DEFAULT_COLOUR,
   google: null,
 };
 
@@ -66,8 +74,10 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       return { ...state, error: undefined };
     case "CalendarFiltered":
       return { ...state, hiddenTasks: event.payload.hidden };
-    case "SkillsChanged":
-      return { ...state, skills: event.payload.skills };
+    case "PlanSettingsChanged":
+      return { ...state, planSettings: event.payload.settings };
+    case "ColourChanged":
+      return { ...state, colour: event.payload.colour };
     case "GoogleCalendarRead":
       return { ...state, google: event.payload.calendar };
     case "stelis.ChatOpened":
@@ -86,6 +96,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
         clients: reduceClients(state.clients, event),
         sales: reduceSales(state.sales, event),
         production: reduceProduction(state.production, event),
+        zaposlenici: reduceEmployees(state.zaposlenici, event),
       };
   }
 }

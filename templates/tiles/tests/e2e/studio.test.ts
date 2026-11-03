@@ -24,7 +24,7 @@ import {
 import { arabesqueId, arabesqueVrstaId, clayId } from "../../seedData.ts";
 import type { State } from "../../ui/studio/state.ts";
 import { clampToPlan, isoOf, nothingHidden } from "../../ui/studio/calendarTasks.ts";
-import { todayDay } from "../../ui/studio/productionMock.ts";
+import { short, todayDay } from "../../ui/studio/productionMock.ts";
 import { FilterCalendar, Navigate } from "../../ui/studio/ui.ts";
 
 const anna = { ime: "Anna Keller", email: "anna@example.com" };
@@ -107,7 +107,7 @@ describe("the studio", () => {
       timestamp: at,
     });
 
-    await dispatch(Navigate, { location: { view: "production" } });
+    await dispatch(Navigate, { location: { view: "plan" } });
     const { serijaId } = await dispatch(ZapocniIzradu, {
       vrstaId: arabesqueVrstaId,
       komada: 120,
@@ -145,21 +145,85 @@ describe("the studio", () => {
   });
 
   test("teaches an employee a skill", async () => {
-    await dispatch(Navigate, { location: { view: "employees" } });
-    await page().getByRole("checkbox", { name: "Lorena: Oblikovanje" }).click();
+    await dispatch(Navigate, { location: { view: "settings", section: "employees" } });
+    const forming = page().getByRole("checkbox", { name: "Lorena: Oblikovanje" });
+    await forming.click();
+    await expect.poll(() => forming.isChecked()).toBe(true);
     await expectPage<State>({
-      skills: [
-        ["glaze", "paint", "form"],
-        ["form", "cut"],
-      ],
+      zaposlenici: { vjestine: { Lorena: ["glaziranje", "oslikavanje", "oblikovanje"] } },
     });
+  });
+
+  test("changes the colour", async () => {
+    await dispatch(Navigate, { location: { view: "settings", section: "appearance" } });
+    await page().getByRole("radio", { name: "#1f6f9f" }).click();
+    await expectPage<State>({ colour: "#1f6f9f" });
+    const primary = () =>
+      page().evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue("--primary").trim(),
+      );
+    await expect.poll(primary).toBe("#1f6f9f");
+  });
+
+  test("moves an order up the plan and its estimate comes forward", async () => {
+    await dispatch(Navigate, { location: { view: "plan" } });
+    const babic = page().getByRole("row").filter({ hasText: "Babić" });
+    await babic.getByText(short(43)).waitFor();
+
+    const grip = page().getByRole("button", { name: "Babić: premjesti" });
+    const kovac = page().getByRole("row").filter({ hasText: "Kovač" });
+    await grip.hover();
+    await page().mouse.down();
+    await kovac.hover();
+    await kovac.hover({ position: { x: 20, y: 5 } });
+    await page().mouse.up();
+    await expectPage<State>({
+      planSettings: { priority: ["maric", "horvat", "babic", "kovac"] },
+    });
+    await babic.getByText(short(40)).waitFor();
+  });
+
+  test("edits an order's steps", async () => {
+    await dispatch(Navigate, { location: { view: "plan" } });
+    await page().getByRole("button", { name: "Kovač: uredi korake" }).click();
+    await page().getByLabel("Kovač: Sušenje, dana").fill("3");
+    await expectPage<State>({ planSettings: { orders: { kovac: { days: { dry: 3 } } } } });
+  });
+
+  test("puts a person on godišnji from the calendar and the plan notes it", async () => {
+    await dispatch(Navigate, { location: { view: "calendar" } });
+    await page().getByRole("button", { name: "Novo" }).click();
+    await page().getByRole("menuitem", { name: "Godišnji" }).click();
+    const dialog = page().getByRole("dialog");
+    await dialog.getByLabel("Osoba").selectOption("1");
+    await dialog.getByLabel("Od").fill("2026-10-07");
+    await dialog.getByLabel("Do").fill("2026-10-09");
+    await dialog
+      .getByRole("cell", { name: /^\+\d+ d$/ })
+      .first()
+      .waitFor();
+    await dialog.getByRole("button", { name: "Spremi" }).click();
+    await dialog.waitFor({ state: "detached" });
+    const cancel = page().getByRole("button", { name: /^Otkaži godišnji: Mihael, / });
+    await cancel.waitFor();
+    const heading = page().getByRole("heading", { level: 2 });
+    while (!/listopad/i.test((await heading.textContent()) ?? ""))
+      await page().getByRole("button", { name: "Prethodni mjesec" }).click();
+    await page().getByText("Mihael · godišnji").waitFor();
+
+    await dispatch(Navigate, { location: { view: "plan" } });
+    await page().getByLabel("Godišnji tijekom izrade").first().waitFor();
+    await dispatch(Navigate, { location: { view: "calendar" } });
+    await cancel.click();
+    await page().getByText("Nitko nije na godišnjem.").waitFor();
+    await expectPage<State>({ zaposlenici: { godisnji: {} } });
   });
 
   test("filters the calendar by person", async () => {
     await dispatch(Navigate, { location: { view: "calendar" } });
     await page().getByText("Babić · Oblikovanje").waitFor();
 
-    const hidden = { who: ["person-1"], orders: [], kinds: [], calendars: [] };
+    const hidden = { who: ["person-1"], orders: [], calendars: [] };
     await dispatch(FilterCalendar, { hidden });
     await expectPage<State>({ hiddenTasks: hidden });
     await page().getByText("Babić · Oblikovanje").waitFor({ state: "detached" });
@@ -171,11 +235,26 @@ describe("the studio", () => {
     await page().getByText("Babić · Oblikovanje").waitFor();
     const heading = page().getByRole("heading", { level: 2 });
     const thisMonth = await heading.textContent();
+    const danas = page().getByRole("button", { name: "Danas" });
+    expect(await danas.isEnabled()).toBe(true);
 
     await page().getByRole("button", { name: "Sljedeći mjesec" }).click();
     await expect.poll(() => heading.textContent()).not.toBe(thisMonth);
-    await page().getByRole("button", { name: "Danas" }).click();
+    await danas.click();
     await expect.poll(() => heading.textContent()).toBe(thisMonth);
+    expect(await page().locator('[role="cell"].selected-day').getAttribute("data-date")).toBe(
+      isoOf(clampToPlan(todayDay())),
+    );
+    expect(await danas.isDisabled()).toBe(true);
+
+    await page()
+      .getByRole("group", { name: "Prikaz kalendara" })
+      .getByRole("button", { name: "Tjedan" })
+      .click();
+    await heading.locator("xpath=following-sibling::button[1]").click();
+    await expect.poll(() => danas.isEnabled()).toBe(true);
+    await danas.click();
+    await expect.poll(() => danas.isDisabled()).toBe(true);
   });
 
   test("selects a day from either calendar and shows its week", async () => {
@@ -184,15 +263,16 @@ describe("the studio", () => {
     const month = isoOf(clampToPlan(todayDay())).slice(0, 7);
     const selected = page().locator('[role="cell"].selected-day');
     const miniDay = (day: string) => page().getByRole("button", { name: day, exact: true });
+    const views = page().getByRole("group", { name: "Prikaz kalendara" });
     expect(await selected.count()).toBe(0);
 
-    await page().getByRole("button", { name: "Tjedan" }).click();
+    await views.getByRole("button", { name: "Tjedan" }).click();
     await miniDay("15").click();
     await selected.waitFor();
     expect(await selected.getAttribute("data-date")).toBe(`${month}-15`);
     expect(await miniDay("15").getAttribute("aria-pressed")).toBe("true");
 
-    await page().getByRole("button", { name: "Mjesec", exact: true }).click();
+    await views.getByRole("button", { name: "Mjesec" }).click();
     await page().locator(`[role="cell"][data-date="${month}-20"]`).click();
     await expect.poll(() => selected.getAttribute("data-date")).toBe(`${month}-20`);
     expect(await miniDay("20").getAttribute("aria-pressed")).toBe("true");
