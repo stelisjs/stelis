@@ -27,6 +27,8 @@ const ALLOWED_PACKAGES = new Set([
   "@xterm/xterm",
   "@xterm/xterm/css/xterm.css",
   "@xterm/addon-fit",
+  "@xterm/addon-unicode11",
+  "@xterm/addon-webgl",
 ]);
 
 const SPECIFIER = /(?:(?<=[\s}*])from\s*|\bimport\s*\(\s*|(?:^|[\s;}])import\s*)["']([^"']+)["']/gm;
