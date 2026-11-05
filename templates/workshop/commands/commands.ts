@@ -16,6 +16,8 @@ export const ReopenImplementation = command(
   z.object({ taskId: z.string(), newSession: z.boolean() }),
 );
 
+export const CommitTask = command("CommitTask", TaskId);
+
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
 
 export const NewTask = uiCommand("NewTask", z.object({}));

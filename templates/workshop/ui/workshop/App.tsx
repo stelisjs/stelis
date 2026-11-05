@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Home } from "./Home.tsx";
@@ -9,7 +10,16 @@ export function App() {
   const repository = useStore((state) => state.repository);
   const selected = useStore((state) => state.selected);
   const error = useStore((state) => state.error);
-  const { DismissError, CloseTaskView } = useCommands();
+  const merged = useStore((state) =>
+    Object.values(state.tasks)
+      .map((task) => task.commit?.sha)
+      .filter(Boolean)
+      .join(","),
+  );
+  const { DismissError, CloseTaskView, LoadRepository } = useCommands();
+  useEffect(() => {
+    LoadRepository();
+  }, [LoadRepository, merged]);
   return (
     <div>
       <header className="flex items-baseline gap-4 border-b bg-card px-6 py-3">

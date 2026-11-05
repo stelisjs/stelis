@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useShallow } from "stelisjs/react";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
@@ -11,10 +10,7 @@ export function Home() {
   const { tasks, repository } = useStore(
     useShallow((state) => ({ tasks: state.tasks, repository: state.repository })),
   );
-  const { LoadRepository, NewTask, SelectTask } = useCommands();
-  useEffect(() => {
-    LoadRepository();
-  }, [LoadRepository]);
+  const { NewTask, SelectTask } = useCommands();
   const rows = graphRows({ tasks }, repository?.commits ?? []);
   const lanes = laneCount(rows);
   const select = (taskId: string) => SelectTask({ taskId });

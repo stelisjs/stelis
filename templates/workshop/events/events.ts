@@ -39,6 +39,35 @@ export const ImplementationExited = event(
   }),
 );
 
+export const CommitStarted = event(
+  "CommitStarted",
+  z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),
+);
+
+export const CommitRunStarted = event(
+  "CommitRunStarted",
+  z.object({ taskId: z.string(), runId: z.string(), sessionId: z.string() }),
+);
+
+export const CommitExited = event(
+  "CommitExited",
+  z.object({
+    taskId: z.string(),
+    exitCode: z.number().int().optional(),
+    reason: z.string().optional(),
+  }),
+);
+
+export const TaskMerged = event(
+  "TaskMerged",
+  z.object({ taskId: z.string(), sha: z.string(), mergedAt: z.iso.datetime() }),
+);
+
+export const MergeFailed = event(
+  "MergeFailed",
+  z.object({ taskId: z.string(), reason: z.string() }),
+);
+
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
 export const TaskSelected = uiEvent("TaskSelected", z.object({ taskId: z.string() }));
 export const TaskViewClosed = uiEvent("TaskViewClosed", z.object({}));

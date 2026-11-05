@@ -2,13 +2,19 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import {
+  CommitTask,
   CreateTask,
   ImplementTask,
   ReadRepository,
   ReopenImplementation,
 } from "../commands/commands.ts";
-import { ImplementationReopened, ImplementationStarted, TaskCreated } from "../events/events.ts";
-import { findTask, tasks } from "../events/projection.ts";
+import {
+  CommitStarted,
+  ImplementationReopened,
+  ImplementationStarted,
+  TaskCreated,
+} from "../events/events.ts";
+import { findTask, tasks, type Task } from "../events/projection.ts";
 import { addWorktree, log, revParse } from "../git/git.ts";
 import { slugOf, titleOf, type Workshop } from "../workshop.ts";
 
@@ -45,13 +51,16 @@ export const implementTask = (workshop: Workshop) =>
     },
   });
 
+function implemented(task: Task): Task {
+  if (task.status !== "implemented") throw new Error("The task is not implemented yet.");
+  if (!task.worktree || !existsSync(task.worktree)) throw new Error("The task's worktree is gone.");
+  return task;
+}
+
 export const reopenImplementation = defineHandler({
   trigger: ReopenImplementation,
   handler: async ({ payload }, { fold, emit }) => {
-    const task = findTask(await fold(tasks), payload.taskId);
-    if (task.status !== "done") throw new Error("The task is not finished.");
-    if (!task.worktree || !existsSync(task.worktree))
-      throw new Error("The task's worktree is gone.");
+    const task = implemented(findTask(await fold(tasks), payload.taskId));
     await emit(
       ImplementationReopened.create({
         taskId: task.taskId,
@@ -59,6 +68,14 @@ export const reopenImplementation = defineHandler({
         reopenedAt: new Date().toISOString(),
       }),
     );
+  },
+});
+
+export const commitTask = defineHandler({
+  trigger: CommitTask,
+  handler: async ({ payload }, { fold, emit }) => {
+    const task = implemented(findTask(await fold(tasks), payload.taskId));
+    await emit(CommitStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }));
   },
 });
 

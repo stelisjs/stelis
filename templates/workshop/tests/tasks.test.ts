@@ -1,16 +1,46 @@
-import { existsSync } from "node:fs";
-import { basename } from "node:path";
-import { describe, expect, it } from "vitest";
-import { dispatch, expectProjection, expectRejected, steps, type TestStep } from "stelisjs/testing";
+import { existsSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import {
+  dispatch,
+  expectProjection,
+  expectRejected,
+  state,
+  steps,
+  type TestStep,
+} from "stelisjs/testing";
+import {
+  CommitTask,
   CreateTask,
   ImplementTask,
   ReadRepository,
   ReopenImplementation,
 } from "../commands/commands.ts";
 import { tasks } from "../events/projection.ts";
-import { git } from "../git/git.ts";
+import { git, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
+import { commitPrompt } from "../workshop.ts";
+
+async function commitIn(cwd: string, file: string, subject: string) {
+  writeFileSync(join(cwd, file), `${subject}\n`);
+  await git(cwd, ["add", "-A"]);
+  await git(cwd, ["commit", "--quiet", "-m", subject]);
+}
+
+async function implemented(taskId: string, prompt: string) {
+  steps(() => ({ exitCode: 0 }));
+  await dispatch(CreateTask, { taskId });
+  await dispatch(ImplementTask, { taskId, prompt });
+}
+
+const settledCommit = (taskId: string) =>
+  vi.waitFor(
+    () => {
+      const { status } = state(tasks).tasks[taskId]!;
+      expect(status).not.toMatch(/^(committing|merging)$/);
+    },
+    { timeout: 10_000 },
+  );
 
 describe("a task", () => {
   it("implements its prompt with claude in its own worktree", async () => {
@@ -25,7 +55,7 @@ describe("a task", () => {
     expectProjection(tasks, {
       tasks: {
         "task-1": {
-          status: "done",
+          status: "implemented",
           title: "Add a login page",
           branch: "task/task-1-add-a-login-page",
           exitCode: 0,
@@ -64,7 +94,7 @@ describe("a task", () => {
     expect(second?.command).toBe(`claude --resume ${first?.runId}`);
     expect(second?.cwd).toBe(first?.cwd);
     expectProjection(tasks, {
-      tasks: { "task-4": { status: "done", runId: second?.runId, sessionId: first?.runId } },
+      tasks: { "task-4": { status: "implemented", runId: second?.runId, sessionId: first?.runId } },
     });
   });
 
@@ -85,7 +115,11 @@ describe("a task", () => {
 
   it("reopens only a finished task", async () => {
     await dispatch(CreateTask, { taskId: "task-6" });
-    await expectRejected(ReopenImplementation, { taskId: "task-6", newSession: false }, /finished/);
+    await expectRejected(
+      ReopenImplementation,
+      { taskId: "task-6", newSession: false },
+      /not implemented/,
+    );
   });
 
   it("records a failed run's exit code", async () => {
@@ -94,7 +128,100 @@ describe("a task", () => {
     });
     await dispatch(CreateTask, { taskId: "task-3" });
     await dispatch(ImplementTask, { taskId: "task-3", prompt: "Fail" });
-    expectProjection(tasks, { tasks: { "task-3": { status: "done", reason: "exit 1" } } });
+    expectProjection(tasks, { tasks: { "task-3": { status: "implemented", reason: "exit 1" } } });
+  });
+});
+
+describe("committing a task", () => {
+  it("has claude commit the worktree, then merges the branch into main", async () => {
+    await implemented("task-7", "Add a page");
+    const ran: TestStep[] = [];
+    steps(async (step) => {
+      ran.push(step);
+      await commitIn(step.cwd!, "page.md", "feat: add a page");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-7" });
+    await settledCommit("task-7");
+
+    const [step] = ran;
+    expect(step?.command).toBe(
+      `claude --session-id ${step?.runId} '${commitPrompt("Add a page", "main")}'`,
+    );
+    expect(step?.cwd).toBe(`${workshop.worktreeRoot}/task-7-add-a-page`);
+    const sha = await revParse(workshop.target, "main");
+    expectProjection(tasks, {
+      tasks: { "task-7": { status: "merged", commit: { runId: step?.runId, exitCode: 0, sha } } },
+    });
+    const repository = await dispatch(ReadRepository, {});
+    expect(repository.commits.map((commit) => commit.subject)).toContain("feat: add a page");
+  });
+
+  it("merges by a merge commit when main moved on", async () => {
+    await implemented("task-8", "Add a footer");
+    await commitIn(workshop.target, "header.md", "feat: add a header");
+    steps(async (step) => {
+      await commitIn(step.cwd!, "footer.md", "feat: add a footer");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-8" });
+    await settledCommit("task-8");
+
+    const sha = await revParse(workshop.target, "main");
+    expectProjection(tasks, { tasks: { "task-8": { status: "merged", commit: { sha } } } });
+    const log = (await git(workshop.target, ["log", "-3", "--format=%s"])).trim().split("\n");
+    expect(log[0]).toMatch(/^Merge branch 'task\/task-8-add-a-footer'/);
+    expect(log.slice(1)).toEqual(
+      expect.arrayContaining(["feat: add a footer", "feat: add a header"]),
+    );
+  });
+
+  it("stays implemented when nothing was committed", async () => {
+    await implemented("task-9", "Nothing");
+    steps(() => ({ exitCode: 0 }));
+    await dispatch(CommitTask, { taskId: "task-9" });
+    await settledCommit("task-9");
+    expectProjection(tasks, {
+      tasks: {
+        "task-9": {
+          status: "implemented",
+          commit: { exitCode: 0, reason: expect.stringMatching(/Nothing was committed/) },
+        },
+      },
+    });
+  });
+
+  it("stays implemented when the worktree is left dirty", async () => {
+    await implemented("task-10", "Dirty");
+    steps((step) => {
+      writeFileSync(join(step.cwd!, "dirty.md"), "dirty\n");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-10" });
+    await settledCommit("task-10");
+    expectProjection(tasks, {
+      tasks: {
+        "task-10": {
+          status: "implemented",
+          commit: { reason: expect.stringMatching(/uncommitted/) },
+        },
+      },
+    });
+  });
+
+  it("stays implemented when claude exits without committing", async () => {
+    await implemented("task-11", "Quit");
+    steps(() => ({ exitCode: 1 }));
+    await dispatch(CommitTask, { taskId: "task-11" });
+    await settledCommit("task-11");
+    expectProjection(tasks, {
+      tasks: { "task-11": { status: "implemented", commit: { exitCode: 1 } } },
+    });
+  });
+
+  it("commits only an implemented task", async () => {
+    await dispatch(CreateTask, { taskId: "task-12" });
+    await expectRejected(CommitTask, { taskId: "task-12" }, /not implemented/);
   });
 });
 
@@ -103,6 +230,6 @@ describe("the repository", () => {
     const repository = await dispatch(ReadRepository, {});
     expect(basename(repository.path)).toBe("app");
     expect(repository.mainBranch).toBe("main");
-    expect(repository.commits.map((commit) => commit.subject)).toEqual(["Start"]);
+    expect(repository.commits.at(-1)?.subject).toBe("Start");
   });
 });

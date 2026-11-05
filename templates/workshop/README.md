@@ -1,6 +1,6 @@
 # Stelis Workshop
 
-A workshop for one developer building another project with agents. The home screen is the target's commit graph with one rail per task. A task is a prompt; **Implement** cuts a branch and a worktree for it and runs `claude` there with the prompt, in a terminal you watch and type into from the task view.
+A workshop for one developer building another project with agents.
 
 ```sh
 pnpm install

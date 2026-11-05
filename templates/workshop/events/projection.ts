@@ -1,11 +1,16 @@
 import { eventUnion, projection } from "stelisjs/events";
 import type { z } from "zod";
 import {
+  CommitExited,
+  CommitRunStarted,
+  CommitStarted,
   ImplementationExited,
   ImplementationReopened,
   ImplementationRunStarted,
   ImplementationStarted,
+  MergeFailed,
   TaskCreated,
+  TaskMerged,
 } from "./events.ts";
 
 export const TaskEvent = eventUnion(
@@ -14,10 +19,29 @@ export const TaskEvent = eventUnion(
   ImplementationReopened,
   ImplementationRunStarted,
   ImplementationExited,
+  CommitStarted,
+  CommitRunStarted,
+  CommitExited,
+  TaskMerged,
+  MergeFailed,
 );
 export type TaskEvent = z.infer<typeof TaskEvent>;
 
-export type TaskStatus = "new" | "implementing" | "done";
+export type TaskStatus =
+  | "new"
+  | "implementing"
+  | "implemented"
+  | "committing"
+  | "merging"
+  | "merged";
+
+export interface Commit {
+  runId?: string;
+  sessionId?: string;
+  exitCode?: number;
+  reason?: string;
+  sha?: string;
+}
 
 export interface Task {
   taskId: string;
@@ -32,6 +56,7 @@ export interface Task {
   sessionId?: string;
   exitCode?: number;
   reason?: string;
+  commit?: Commit;
 }
 
 export interface Tasks {
@@ -69,7 +94,44 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
     }
     case "ImplementationExited": {
       const { taskId, exitCode, reason } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, status: "done", exitCode, reason }));
+      return update(state, taskId, (task) => ({
+        ...task,
+        status: "implemented",
+        exitCode,
+        reason,
+      }));
+    }
+    case "CommitStarted": {
+      const { taskId } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, status: "committing", commit: {} }));
+    }
+    case "CommitRunStarted": {
+      const { taskId, runId, sessionId } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, commit: { runId, sessionId } }));
+    }
+    case "CommitExited": {
+      const { taskId, exitCode, reason } = event.payload;
+      return update(state, taskId, (task) => ({
+        ...task,
+        status: exitCode === 0 ? "merging" : "implemented",
+        commit: { ...task.commit, exitCode, reason },
+      }));
+    }
+    case "TaskMerged": {
+      const { taskId, sha } = event.payload;
+      return update(state, taskId, (task) => ({
+        ...task,
+        status: "merged",
+        commit: { ...task.commit, sha },
+      }));
+    }
+    case "MergeFailed": {
+      const { taskId, reason } = event.payload;
+      return update(state, taskId, (task) => ({
+        ...task,
+        status: "implemented",
+        commit: { ...task.commit, reason },
+      }));
     }
   }
 }

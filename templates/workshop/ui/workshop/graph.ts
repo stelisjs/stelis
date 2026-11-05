@@ -27,12 +27,16 @@ export function graphRows(state: Tasks, commits: readonly Commit[]): Row[] {
       base: 0,
       planned,
     });
+  const anchor = (task: Task) => task.commit?.sha ?? task.base;
   for (const task of tasks) if (!task.base) push(task, true);
   for (const commit of commits) {
-    for (const task of tasks) if (task.base === commit.sha) push(task, false);
+    for (const task of tasks) if (anchor(task) === commit.sha) push(task, false);
     rows.push({ kind: "commit", key: commit.sha, commit });
   }
-  for (const task of tasks) if (task.base && !shown.has(task.base)) push(task, false);
+  for (const task of tasks) {
+    const at = anchor(task);
+    if (at && !shown.has(at)) push(task, false);
+  }
   rows.forEach((row, index) => {
     if (row.kind !== "task") return;
     const joins = rows.findIndex(

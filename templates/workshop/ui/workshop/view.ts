@@ -7,9 +7,13 @@ export function tone(task: Task): Tone {
     case "new":
       return "planned";
     case "implementing":
+    case "committing":
+    case "merging":
       return "active";
-    case "done":
+    case "implemented":
       return task.exitCode === 0 ? "done" : "failed";
+    case "merged":
+      return "done";
   }
 }
 
@@ -19,7 +23,13 @@ export function statusLabel(task: Task): string {
       return "new";
     case "implementing":
       return task.runId ? "implementing" : "starting";
-    case "done":
-      return task.exitCode === 0 ? "done" : `exited ${task.exitCode ?? ""}`.trim();
+    case "implemented":
+      return task.exitCode === 0 ? "implemented" : `exited ${task.exitCode ?? ""}`.trim();
+    case "committing":
+      return "committing";
+    case "merging":
+      return "merging";
+    case "merged":
+      return "merged";
   }
 }

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { SessionTerminal, useShallow } from "stelisjs/react";
 import type { Task } from "../../events/projection.ts";
 import { Badge } from "./components/ui/badge.tsx";
@@ -9,7 +9,21 @@ import { graphRows, laneCount, STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { statusLabel, tone } from "./view.ts";
 
-type Step = "task" | "implement";
+type Step = "task" | "implement" | "commit";
+
+const STEPS: Record<Step, string> = { task: "Task", implement: "Implement", commit: "Commit" };
+
+function defaultStep(task: Task): Step {
+  switch (task.status) {
+    case "new":
+      return "task";
+    case "implementing":
+    case "implemented":
+      return "implement";
+    default:
+      return "commit";
+  }
+}
 
 const STATUS: Record<ReturnType<typeof tone>, string> = {
   planned: "",
@@ -61,40 +75,89 @@ function Prompt({ task }: { task: Task }) {
   );
 }
 
-function Exited({ task }: { task: Task }) {
-  const { ReopenImplementation } = useCommands();
-  const reopen = (newSession: boolean) => ReopenImplementation({ taskId: task.taskId, newSession });
+function Card({ children }: { children: ReactNode }) {
+  return <div className="rounded-lg border bg-card px-4 py-3">{children}</div>;
+}
+
+function Terminal({ runId }: { runId: string }) {
+  const run = useStore((state) => state.runs[runId]);
+  if (!run) return <p className="text-muted-foreground">Starting…</p>;
   return (
-    <div className="rounded-lg border bg-card px-4 py-3">
-      <p className="m-0 mb-3 text-muted-foreground">
-        {task.exitCode === 0
-          ? "Claude finished."
-          : `Claude exited: ${task.reason ?? task.exitCode}.`}
-      </p>
-      <div className="flex gap-2">
-        <Button onClick={() => reopen(false)}>Reopen Claude</Button>
-        <Button variant="outline" onClick={() => reopen(true)}>
-          New session
-        </Button>
-      </div>
+    <div className="h-[calc(100vh-180px)] min-h-80 overflow-hidden rounded-lg bg-[#282c34] p-1.5 [&_.terminal]:h-full">
+      <SessionTerminal runId={runId} running={run === "running"} />
     </div>
   );
 }
 
-function Implementation({ task }: { task: Task }) {
-  const run = useStore((state) => (task.runId ? state.runs[task.runId] : undefined));
-  if (task.status === "done") return <Exited task={task} />;
-  if (!task.runId || !run)
-    return (
-      <p className="text-muted-foreground">
-        {task.status === "new" ? "Not started." : "Starting…"}
-      </p>
-    );
+const exitMessage = (exitCode?: number, reason?: string) =>
+  exitCode === 0 ? "Claude finished." : `Claude exited: ${reason ?? exitCode}.`;
+
+function Exited({ task }: { task: Task }) {
+  const { ReopenImplementation, CommitTask } = useCommands();
+  const reopen = (newSession: boolean) => ReopenImplementation({ taskId: task.taskId, newSession });
   return (
-    <div className="h-[calc(100vh-180px)] min-h-80 overflow-hidden rounded-lg bg-[#282c34] p-1.5 [&_.terminal]:h-full">
-      <SessionTerminal runId={task.runId} running={run === "running"} />
-    </div>
+    <Card>
+      <p className="m-0 mb-3 text-muted-foreground">{exitMessage(task.exitCode, task.reason)}</p>
+      <div className="flex gap-2">
+        <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit</Button>
+        <Button variant="outline" onClick={() => reopen(false)}>
+          Reopen Claude
+        </Button>
+        <Button variant="outline" onClick={() => reopen(true)}>
+          New session
+        </Button>
+      </div>
+    </Card>
   );
+}
+
+function Implementation({ task }: { task: Task }) {
+  if (task.status === "new") return <p className="text-muted-foreground">Not started.</p>;
+  if (task.status === "implemented") return <Exited task={task} />;
+  if (!task.runId) return <p className="text-muted-foreground">Starting…</p>;
+  return <Terminal runId={task.runId} />;
+}
+
+function Commit({ task }: { task: Task }) {
+  const { CommitTask } = useCommands();
+  const mainBranch = useStore((state) => state.repository?.mainBranch ?? "main");
+  const { commit } = task;
+  switch (task.status) {
+    case "new":
+    case "implementing":
+      return <p className="text-muted-foreground">Implement the task first.</p>;
+    case "implemented":
+      return (
+        <Card>
+          <p className="m-0 mb-3 text-muted-foreground">
+            {commit?.reason ??
+              (commit
+                ? exitMessage(commit.exitCode)
+                : `Claude commits the worktree, then the branch merges into ${mainBranch}.`)}
+          </p>
+          <Button onClick={() => CommitTask({ taskId: task.taskId })}>
+            {commit ? "Commit again" : "Commit"}
+          </Button>
+        </Card>
+      );
+    case "committing":
+      return commit?.runId ? (
+        <Terminal runId={commit.runId} />
+      ) : (
+        <p className="text-muted-foreground">Starting…</p>
+      );
+    case "merging":
+      return <p className="text-muted-foreground">Merging into {mainBranch}…</p>;
+    case "merged":
+      return (
+        <Card>
+          <p className="m-0 text-muted-foreground">
+            Merged into {mainBranch} at{" "}
+            <code className="font-mono text-xs">{commit?.sha?.slice(0, 7)}</code>.
+          </p>
+        </Card>
+      );
+  }
 }
 
 function Strip({ selected }: { selected: string }) {
@@ -122,9 +185,9 @@ function Strip({ selected }: { selected: string }) {
 export function TaskView({ taskId }: { taskId: string }) {
   const task = useStore((state) => state.tasks[taskId]);
   const { CloseTaskView } = useCommands();
-  const [shown, setShown] = useState<Step>();
+  const [shown, setShown] = useState<{ status: Task["status"]; step: Step }>();
   if (!task) return null;
-  const step: Step = shown ?? (task.status === "new" ? "task" : "implement");
+  const step = shown?.status === task.status ? shown.step : defaultStep(task);
   return (
     <main className="flex gap-5 px-6 py-4">
       <Strip selected={taskId} />
@@ -142,24 +205,22 @@ export function TaskView({ taskId }: { taskId: string }) {
           )}
         </header>
         <nav className="mb-3 flex gap-1" aria-label="Steps">
-          {(["task", "implement"] as const).map((candidate) => (
+          {(Object.keys(STEPS) as Step[]).map((candidate) => (
             <Button
               key={candidate}
               variant={candidate === step ? "default" : "ghost"}
               size="sm"
               className="rounded-full"
               aria-current={candidate === step ? "step" : undefined}
-              onClick={() => setShown(candidate)}
+              onClick={() => setShown({ status: task.status, step: candidate })}
             >
-              {candidate === "task" ? "Task" : "Implement"}
+              {STEPS[candidate]}
             </Button>
           ))}
         </nav>
-        {step === "task" ? (
-          <Prompt key={task.taskId} task={task} />
-        ) : (
-          <Implementation task={task} />
-        )}
+        {step === "task" && <Prompt key={task.taskId} task={task} />}
+        {step === "implement" && <Implementation task={task} />}
+        {step === "commit" && <Commit task={task} />}
       </div>
     </main>
   );

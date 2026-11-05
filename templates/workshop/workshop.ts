@@ -8,6 +8,7 @@ export interface WorkshopSettings {
   worktreeRoot?: string;
   implement?: (prompt: string, sessionId: string) => string;
   resume?: (sessionId: string) => string;
+  commit?: (prompt: string, sessionId: string) => string;
 }
 
 export interface Workshop {
@@ -16,19 +17,34 @@ export interface Workshop {
   worktreeRoot: string;
   implement: (prompt: string, sessionId: string) => string;
   resume: (sessionId: string) => string;
+  commit: (prompt: string, sessionId: string) => string;
 }
+
+export const commitPrompt = (task: string, mainBranch: string) =>
+  [
+    `Commit the work in this worktree. It is a branch off ${mainBranch} that implements the task below.`,
+    "Review the changes, stage everything that belongs to the task, and commit with a conventional commit message. Leave the worktree clean, then exit.",
+    "",
+    "Task:",
+    task,
+  ].join("\n");
 
 export function defineWorkshop(settings: WorkshopSettings): Workshop {
   if (!settings.target) throw new Error("Name the target repository in WORKSHOP_TARGET.");
   const target = repositoryRoot(resolve(settings.target));
+  const mainBranch = settings.mainBranch ?? checkedOutBranch(target);
   return {
     target,
-    mainBranch: settings.mainBranch ?? checkedOutBranch(target),
+    mainBranch,
     worktreeRoot: settings.worktreeRoot ?? join(dirname(target), `${basename(target)}.worktrees`),
     implement:
       settings.implement ??
       ((prompt, sessionId) => `claude --session-id ${sessionId} ${shellQuote(prompt)}`),
     resume: settings.resume ?? ((sessionId) => `claude --resume ${sessionId}`),
+    commit:
+      settings.commit ??
+      ((prompt, sessionId) =>
+        `claude --session-id ${sessionId} ${shellQuote(commitPrompt(prompt, mainBranch))}`),
   };
 }
 
