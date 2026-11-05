@@ -1,6 +1,14 @@
 import type { Commit } from "../../events/schema.ts";
 import { byCreation, type Task, type Tasks } from "../../events/projection.ts";
 
+export interface Metrics {
+  row: number;
+  lane: number;
+}
+
+export const LIST: Metrics = { row: 44, lane: 20 };
+export const STRIP: Metrics = { row: 18, lane: 14 };
+
 export type Row =
   | { kind: "task"; key: string; task: Task; lane: number; base: number; planned: boolean }
   | { kind: "commit"; key: string; commit: Commit };

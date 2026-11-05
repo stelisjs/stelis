@@ -1,3 +1,5 @@
+import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
+import { Button } from "./components/ui/button.tsx";
 import { Home } from "./Home.tsx";
 import { TaskView } from "./TaskView.tsx";
 import { useCommands, useStore } from "./store.ts";
@@ -9,22 +11,30 @@ export function App() {
   const error = useStore((state) => state.error);
   const { DismissError, CloseTaskView } = useCommands();
   return (
-    <div className="workshop">
-      <header className="masthead">
-        <button className="brand" onClick={CloseTaskView}>
+    <div>
+      <header className="flex items-baseline gap-4 border-b bg-card px-6 py-3">
+        <Button
+          variant="ghost"
+          className="h-auto px-0 text-base font-bold hover:bg-transparent"
+          onClick={CloseTaskView}
+        >
           Workshop
-        </button>
+        </Button>
         {repository && (
-          <span className="target" title="Target repository">
-            {repository.path} <code>{repository.mainBranch}</code>
+          <span className="text-muted-foreground" title="Target repository">
+            {repository.path} <code className="font-mono text-xs">{repository.mainBranch}</code>
           </span>
         )}
       </header>
       {error && (
-        <p className="error" role="alert">
-          {error}
-          <button onClick={DismissError}>Dismiss</button>
-        </p>
+        <Alert variant="destructive" className="mx-6 mt-3 w-auto">
+          <AlertTitle>{error}</AlertTitle>
+          <AlertAction>
+            <Button variant="ghost" size="xs" onClick={DismissError}>
+              Dismiss
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
       {selected ? <TaskView taskId={selected} /> : <Home />}
     </div>

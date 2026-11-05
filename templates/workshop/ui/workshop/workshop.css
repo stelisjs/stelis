@@ -1,260 +1,138 @@
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@source "./";
+
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-disabled {
+  &:where([data-disabled="true"]),
+  &:where([data-disabled]:not([data-disabled="false"])) {
+    @slot;
+  }
+}
+
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@custom-variant dark (&:is(.dark *));
+
 :root {
-  --ink: #1d1f23;
-  --muted: #6b7079;
-  --line: #d9dce1;
-  --paper: #f7f7f5;
-  --card: #ffffff;
-  --accent: #3157d5;
-  --done: #2f9e5b;
-  --failed: #d0443e;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 14px;
-  color: var(--ink);
-  background: var(--paper);
+  --background: oklch(0.985 0.002 90);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --rail: oklch(0.52 0.2 265);
+  --done: oklch(0.6 0.16 150);
+  --radius: 0.625rem;
 }
 
-body {
-  margin: 0;
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.269 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.371 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.275 0 0);
+  --input: oklch(0.325 0 0);
+  --ring: oklch(0.556 0 0);
+  --rail: oklch(0.7 0.16 265);
+  --done: oklch(0.72 0.16 150);
 }
 
-code,
-pre {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 12px;
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+    monospace;
 }
 
-button {
-  font: inherit;
-  border: 1px solid var(--line);
-  background: var(--card);
-  border-radius: 6px;
-  padding: 4px 10px;
-  cursor: pointer;
+@theme inline {
+  --font-heading: var(--font-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-rail: var(--rail);
+  --color-done: var(--done);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: white;
-}
-
-textarea {
-  font: inherit;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 8px 10px;
-  background: var(--card);
-  width: 100%;
-  box-sizing: border-box;
-  resize: vertical;
-}
-
-.muted {
-  color: var(--muted);
-}
-
-.masthead {
-  display: flex;
-  align-items: baseline;
-  gap: 16px;
-  padding: 12px 24px;
-  border-bottom: 1px solid var(--line);
-  background: var(--card);
-}
-
-.masthead .brand {
-  border: none;
-  font-weight: 700;
-  font-size: 16px;
-  padding: 0;
-}
-
-.masthead .target {
-  color: var(--muted);
-}
-
-.error {
-  color: var(--failed);
-  margin: 12px 24px;
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-}
-
-.home,
-.task-view {
-  padding: 16px 24px;
-  max-width: 1100px;
-}
-
-.toolbar {
-  margin-bottom: 12px;
-}
-
-.graph {
-  position: relative;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.graph-lines {
-  position: absolute;
-  top: 0;
-  left: 8px;
-}
-
-.graph ol {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 0 8px;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 16px 0 12px;
-  box-sizing: border-box;
-  border-bottom: 1px solid var(--paper);
-}
-
-.row.task {
-  cursor: pointer;
-}
-
-.row.task:hover {
-  background: #f1f3f8;
-}
-
-.row.commit {
-  color: var(--muted);
-}
-
-.row .subject {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.row time {
-  font-size: 12px;
-}
-
-.trunk {
-  stroke: var(--line);
-  stroke-width: 2;
-}
-
-.rail {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-}
-
-.rail.done {
-  stroke: var(--done);
-}
-
-.rail.planned {
-  stroke: var(--muted);
-  stroke-dasharray: 3 3;
-}
-
-.node {
-  fill: var(--accent);
-}
-
-.node.commit {
-  fill: var(--card);
-  stroke: var(--muted);
-  stroke-width: 2;
-}
-
-.node.done {
-  fill: var(--done);
-}
-
-.node.planned {
-  fill: var(--card);
-  stroke: var(--muted);
-  stroke-width: 2;
-}
-
-.status {
-  font-size: 12px;
-  padding: 1px 8px;
-  border-radius: 10px;
-  background: #eceef2;
-  color: var(--muted);
-}
-
-.status.implementing {
-  background: #e3e9fb;
-  color: var(--accent);
-}
-
-.status.done {
-  background: #e2f3e8;
-  color: var(--done);
-}
-
-.task-view header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.steps {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 12px;
-}
-
-.steps button {
-  border-radius: 999px;
-}
-
-.steps button[aria-current="step"] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: white;
-}
-
-.prompt .buttons {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 8px;
-}
-
-pre.prompt {
-  white-space: pre-wrap;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 10px 12px;
-  margin: 0;
-  font-size: 14px;
-  font-family: inherit;
-}
-
-.terminal-holder {
-  height: calc(100vh - 180px);
-  min-height: 320px;
-  border-radius: 6px;
-  overflow: hidden;
-  background: #282c34;
-  padding: 6px;
-}
-
-.terminal-holder .terminal {
-  height: 100%;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground text-sm;
+  }
+  html {
+    @apply font-sans;
+  }
 }
