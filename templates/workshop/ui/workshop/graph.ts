@@ -1,0 +1,43 @@
+import type { Commit } from "../../events/schema.ts";
+import { byCreation, type Task, type Tasks } from "../../events/projection.ts";
+
+export type Row =
+  | { kind: "task"; key: string; task: Task; lane: number; base: number; planned: boolean }
+  | { kind: "commit"; key: string; commit: Commit };
+
+export function graphRows(state: Tasks, commits: readonly Commit[]): Row[] {
+  const tasks = Object.values(state.tasks).sort(byCreation);
+  const lanes = new Map(tasks.map((task, index) => [task.taskId, index + 1]));
+  const shown = new Set(commits.map((commit) => commit.sha));
+  const rows: Row[] = [];
+  const push = (task: Task, planned: boolean) =>
+    rows.push({
+      kind: "task",
+      key: task.taskId,
+      task,
+      lane: lanes.get(task.taskId)!,
+      base: 0,
+      planned,
+    });
+  for (const task of tasks) if (!task.base) push(task, true);
+  for (const commit of commits) {
+    for (const task of tasks) if (task.base === commit.sha) push(task, false);
+    rows.push({ kind: "commit", key: commit.sha, commit });
+  }
+  for (const task of tasks) if (task.base && !shown.has(task.base)) push(task, false);
+  rows.forEach((row, index) => {
+    if (row.kind !== "task") return;
+    const joins = rows.findIndex(
+      (candidate, at) =>
+        at > index &&
+        candidate.kind === "commit" &&
+        (!row.task.base || candidate.key === row.task.base),
+    );
+    row.base = joins >= 0 ? joins : rows.length;
+  });
+  return rows;
+}
+
+export function laneCount(rows: readonly Row[]): number {
+  return Math.max(1, ...rows.map((row) => (row.kind === "task" ? row.lane + 1 : 1)));
+}

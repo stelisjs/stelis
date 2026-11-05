@@ -1,0 +1,41 @@
+import { event, uiEvent } from "stelisjs/events";
+import { z } from "zod";
+import { Repository } from "./schema.ts";
+
+export const TaskCreated = event(
+  "TaskCreated",
+  z.object({ taskId: z.string(), createdAt: z.iso.datetime() }),
+);
+
+export const ImplementationStarted = event(
+  "ImplementationStarted",
+  z.object({
+    taskId: z.string(),
+    prompt: z.string(),
+    title: z.string(),
+    branch: z.string(),
+    worktree: z.string(),
+    base: z.string(),
+    startedAt: z.iso.datetime(),
+  }),
+);
+
+export const ImplementationRunStarted = event(
+  "ImplementationRunStarted",
+  z.object({ taskId: z.string(), runId: z.string() }),
+);
+
+export const ImplementationExited = event(
+  "ImplementationExited",
+  z.object({
+    taskId: z.string(),
+    exitCode: z.number().int().optional(),
+    reason: z.string().optional(),
+  }),
+);
+
+export const RepositoryRead = uiEvent("RepositoryRead", Repository);
+export const TaskSelected = uiEvent("TaskSelected", z.object({ taskId: z.string() }));
+export const TaskViewClosed = uiEvent("TaskViewClosed", z.object({}));
+export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
+export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));

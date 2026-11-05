@@ -1,0 +1,20 @@
+import { command, query, uiCommand } from "stelisjs/events";
+import { z } from "zod";
+import { Repository } from "../events/schema.ts";
+
+const TaskId = z.object({ taskId: z.string() });
+
+export const CreateTask = command("CreateTask", TaskId);
+
+export const ImplementTask = command(
+  "ImplementTask",
+  z.object({ taskId: z.string(), prompt: z.string().trim().min(1) }),
+);
+
+export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
+
+export const NewTask = uiCommand("NewTask", z.object({}));
+export const SelectTask = uiCommand("SelectTask", TaskId);
+export const CloseTaskView = uiCommand("CloseTaskView", z.object({}));
+export const LoadRepository = uiCommand("LoadRepository", z.object({}));
+export const DismissError = uiCommand("DismissError", z.object({}));
