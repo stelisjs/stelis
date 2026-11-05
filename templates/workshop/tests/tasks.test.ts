@@ -12,6 +12,7 @@ import {
 import {
   CommitTask,
   CreateTask,
+  DeleteTask,
   ImplementTask,
   ReadRepository,
   ReopenImplementation,
@@ -222,6 +223,64 @@ describe("committing a task", () => {
   it("commits only an implemented task", async () => {
     await dispatch(CreateTask, { taskId: "task-12" });
     await expectRejected(CommitTask, { taskId: "task-12" }, /not implemented/);
+  });
+});
+
+const branches = async () =>
+  (await git(workshop.target, ["branch", "--format=%(refname:short)"])).trim().split("\n");
+
+describe("deleting a task", () => {
+  it("removes its worktree and its unmerged branch", async () => {
+    await implemented("task-13", "Throw away");
+    const { worktree, branch } = state(tasks).tasks["task-13"]!;
+    await commitIn(worktree!, "draft.md", "feat: draft");
+    writeFileSync(join(worktree!, "scratch.md"), "scratch\n");
+
+    await dispatch(DeleteTask, { taskId: "task-13" });
+
+    expect(state(tasks).tasks["task-13"]).toBeUndefined();
+    expect(existsSync(worktree!)).toBe(false);
+    expect(await branches()).not.toContain(branch);
+    expect(await git(workshop.target, ["worktree", "list"])).not.toContain(worktree);
+  });
+
+  it("keeps a merged task's commits on the trunk", async () => {
+    await implemented("task-14", "Keep me");
+    steps(async (step) => {
+      await commitIn(step.cwd!, "kept.md", "feat: keep me");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-14" });
+    await settledCommit("task-14");
+    const { branch, commit } = state(tasks).tasks["task-14"]!;
+
+    await dispatch(DeleteTask, { taskId: "task-14" });
+
+    expect(await branches()).not.toContain(branch);
+    expect(await revParse(workshop.target, "main")).toBe(commit?.sha);
+  });
+
+  it("deletes a task that was never started", async () => {
+    await dispatch(CreateTask, { taskId: "task-15" });
+    await dispatch(DeleteTask, { taskId: "task-15" });
+    expect(state(tasks).tasks["task-15"]).toBeUndefined();
+  });
+
+  it("deletes a task whose worktree is already gone", async () => {
+    await implemented("task-16", "Gone");
+    const { worktree, branch } = state(tasks).tasks["task-16"]!;
+    await git(workshop.target, ["worktree", "remove", "--force", worktree!]);
+    await dispatch(DeleteTask, { taskId: "task-16" });
+    expect(await branches()).not.toContain(branch);
+  });
+
+  it("waits for claude to exit", async () => {
+    let exit = () => {};
+    steps(() => new Promise((resolve) => (exit = () => resolve({ exitCode: 0 }))));
+    await dispatch(CreateTask, { taskId: "task-17" });
+    await dispatch(ImplementTask, { taskId: "task-17", prompt: "Busy" });
+    await expectRejected(DeleteTask, { taskId: "task-17" }, /still working/);
+    exit();
   });
 });
 

@@ -33,3 +33,9 @@ export function statusLabel(task: Task): string {
       return "merged";
   }
 }
+
+export function deleteWarning(task: Task): string {
+  if (!task.branch) return "Delete this task?";
+  if (task.status === "merged") return `Delete the task, its worktree and ${task.branch}?`;
+  return `Delete the task, its worktree and ${task.branch}, unmerged work included?`;
+}

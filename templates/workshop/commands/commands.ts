@@ -18,6 +18,8 @@ export const ReopenImplementation = command(
 
 export const CommitTask = command("CommitTask", TaskId);
 
+export const DeleteTask = command("DeleteTask", TaskId);
+
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
 
 export const NewTask = uiCommand("NewTask", z.object({}));

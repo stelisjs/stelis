@@ -93,6 +93,15 @@ export async function addWorktree(
   );
 }
 
+export async function removeWorktree(target: string, path: string): Promise<void> {
+  if (existsSync(path)) await git(target, ["worktree", "remove", "--force", path]);
+  await git(target, ["worktree", "prune"]);
+}
+
+export async function deleteBranch(target: string, branch: string): Promise<void> {
+  if (await branchExists(target, branch)) await git(target, ["branch", "-D", branch]);
+}
+
 export interface Commit {
   sha: string;
   subject: string;

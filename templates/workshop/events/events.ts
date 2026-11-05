@@ -68,6 +68,11 @@ export const MergeFailed = event(
   z.object({ taskId: z.string(), reason: z.string() }),
 );
 
+export const TaskDeleted = event(
+  "TaskDeleted",
+  z.object({ taskId: z.string(), deletedAt: z.iso.datetime() }),
+);
+
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
 export const TaskSelected = uiEvent("TaskSelected", z.object({ taskId: z.string() }));
 export const TaskViewClosed = uiEvent("TaskViewClosed", z.object({}));

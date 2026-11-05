@@ -7,7 +7,7 @@ import { Textarea } from "./components/ui/textarea.tsx";
 import { Graph } from "./Graph.tsx";
 import { graphRows, laneCount, STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
-import { statusLabel, tone } from "./view.ts";
+import { deleteWarning, statusLabel, tone } from "./view.ts";
 
 type Step = "task" | "implement" | "commit";
 
@@ -160,6 +160,35 @@ function Commit({ task }: { task: Task }) {
   }
 }
 
+function Delete({ task }: { task: Task }) {
+  const { DeleteTask } = useCommands();
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming)
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="ml-auto"
+        disabled={tone(task) === "active"}
+        title={tone(task) === "active" ? "Exit Claude before deleting the task." : undefined}
+        onClick={() => setConfirming(true)}
+      >
+        Delete
+      </Button>
+    );
+  return (
+    <span className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+      {deleteWarning(task)}
+      <Button variant="destructive" size="sm" onClick={() => DeleteTask({ taskId: task.taskId })}>
+        Delete
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+        Cancel
+      </Button>
+    </span>
+  );
+}
+
 function Strip({ selected }: { selected: string }) {
   const { tasks, repository } = useStore(
     useShallow((state) => ({ tasks: state.tasks, repository: state.repository })),
@@ -203,6 +232,7 @@ export function TaskView({ taskId }: { taskId: string }) {
               {task.branch}
             </Badge>
           )}
+          <Delete key={task.taskId} task={task} />
         </header>
         <nav className="mb-3 flex gap-1" aria-label="Steps">
           {(Object.keys(STEPS) as Step[]).map((candidate) => (

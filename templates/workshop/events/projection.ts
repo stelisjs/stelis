@@ -10,6 +10,7 @@ import {
   ImplementationStarted,
   MergeFailed,
   TaskCreated,
+  TaskDeleted,
   TaskMerged,
 } from "./events.ts";
 
@@ -24,6 +25,7 @@ export const TaskEvent = eventUnion(
   CommitExited,
   TaskMerged,
   MergeFailed,
+  TaskDeleted,
 );
 export type TaskEvent = z.infer<typeof TaskEvent>;
 
@@ -132,6 +134,10 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         status: "implemented",
         commit: { ...task.commit, reason },
       }));
+    }
+    case "TaskDeleted": {
+      const { [event.payload.taskId]: _, ...rest } = state.tasks;
+      return { tasks: rest };
     }
   }
 }

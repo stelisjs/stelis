@@ -4,6 +4,7 @@ import * as commands from "./commands/commands.ts";
 import {
   commitTask,
   createTask,
+  deleteTask,
   implementTask,
   readRepository,
   reopenImplementation,
@@ -24,6 +25,7 @@ export default {
     implementTask(workshop),
     reopenImplementation,
     commitTask,
+    deleteTask(workshop),
     readRepository(workshop),
   ],
   workflows: [implement(workshop), reopen(workshop), commit(workshop)],

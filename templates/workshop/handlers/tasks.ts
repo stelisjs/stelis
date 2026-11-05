@@ -4,6 +4,7 @@ import { defineHandler } from "stelisjs";
 import {
   CommitTask,
   CreateTask,
+  DeleteTask,
   ImplementTask,
   ReadRepository,
   ReopenImplementation,
@@ -13,9 +14,10 @@ import {
   ImplementationReopened,
   ImplementationStarted,
   TaskCreated,
+  TaskDeleted,
 } from "../events/events.ts";
 import { findTask, tasks, type Task } from "../events/projection.ts";
-import { addWorktree, log, revParse } from "../git/git.ts";
+import { addWorktree, deleteBranch, log, removeWorktree, revParse } from "../git/git.ts";
 import { slugOf, titleOf, type Workshop } from "../workshop.ts";
 
 export const createTask = defineHandler({
@@ -78,6 +80,21 @@ export const commitTask = defineHandler({
     await emit(CommitStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }));
   },
 });
+
+const RUNNING: ReadonlySet<Task["status"]> = new Set(["implementing", "committing", "merging"]);
+
+export const deleteTask = (workshop: Workshop) =>
+  defineHandler({
+    trigger: DeleteTask,
+    handler: async ({ payload }, { fold, emit }) => {
+      const task = findTask(await fold(tasks), payload.taskId);
+      if (RUNNING.has(task.status))
+        throw new Error("Claude is still working in the task's worktree. Exit it first.");
+      if (task.worktree) await removeWorktree(workshop.target, task.worktree);
+      if (task.branch) await deleteBranch(workshop.target, task.branch);
+      await emit(TaskDeleted.create({ taskId: task.taskId, deletedAt: new Date().toISOString() }));
+    },
+  });
 
 export const readRepository = (workshop: Workshop) =>
   defineHandler({

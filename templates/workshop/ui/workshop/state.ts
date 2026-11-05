@@ -37,7 +37,11 @@ export const initial: State = { ...noTasks(), runs: {} };
 const TASK_TYPES = new Set(TaskEvent.events.map((def) => def.name));
 
 export function reduce(state: State, event: StoreEvent): State {
-  if (TASK_TYPES.has(event.type)) return { ...state, ...reduceTasks(state, event as TaskEvent) };
+  if (TASK_TYPES.has(event.type)) {
+    const next = { ...state, ...reduceTasks(state, event as TaskEvent) };
+    const closed = event.type === "TaskDeleted" && event.payload.taskId === state.selected;
+    return closed ? { ...next, selected: undefined } : next;
+  }
   switch (event.type) {
     case "stelis.RunStarted":
       return { ...state, runs: { ...state.runs, [event.payload.runId]: "running" } };
