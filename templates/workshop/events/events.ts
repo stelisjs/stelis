@@ -20,9 +20,14 @@ export const ImplementationStarted = event(
   }),
 );
 
+export const ImplementationReopened = event(
+  "ImplementationReopened",
+  z.object({ taskId: z.string(), newSession: z.boolean(), reopenedAt: z.iso.datetime() }),
+);
+
 export const ImplementationRunStarted = event(
   "ImplementationRunStarted",
-  z.object({ taskId: z.string(), runId: z.string() }),
+  z.object({ taskId: z.string(), runId: z.string(), sessionId: z.string() }),
 );
 
 export const ImplementationExited = event(

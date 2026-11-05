@@ -6,14 +6,16 @@ export interface WorkshopSettings {
   target: string;
   mainBranch?: string;
   worktreeRoot?: string;
-  implement?: (prompt: string) => string;
+  implement?: (prompt: string, sessionId: string) => string;
+  resume?: (sessionId: string) => string;
 }
 
 export interface Workshop {
   target: string;
   mainBranch: string;
   worktreeRoot: string;
-  implement: (prompt: string) => string;
+  implement: (prompt: string, sessionId: string) => string;
+  resume: (sessionId: string) => string;
 }
 
 export function defineWorkshop(settings: WorkshopSettings): Workshop {
@@ -23,7 +25,10 @@ export function defineWorkshop(settings: WorkshopSettings): Workshop {
     target,
     mainBranch: settings.mainBranch ?? checkedOutBranch(target),
     worktreeRoot: settings.worktreeRoot ?? join(dirname(target), `${basename(target)}.worktrees`),
-    implement: settings.implement ?? ((prompt) => `claude ${shellQuote(prompt)}`),
+    implement:
+      settings.implement ??
+      ((prompt, sessionId) => `claude --session-id ${sessionId} ${shellQuote(prompt)}`),
+    resume: settings.resume ?? ((sessionId) => `claude --resume ${sessionId}`),
   };
 }
 

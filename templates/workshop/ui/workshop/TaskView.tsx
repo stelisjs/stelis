@@ -61,8 +61,29 @@ function Prompt({ task }: { task: Task }) {
   );
 }
 
+function Exited({ task }: { task: Task }) {
+  const { ReopenImplementation } = useCommands();
+  const reopen = (newSession: boolean) => ReopenImplementation({ taskId: task.taskId, newSession });
+  return (
+    <div className="rounded-lg border bg-card px-4 py-3">
+      <p className="m-0 mb-3 text-muted-foreground">
+        {task.exitCode === 0
+          ? "Claude finished."
+          : `Claude exited: ${task.reason ?? task.exitCode}.`}
+      </p>
+      <div className="flex gap-2">
+        <Button onClick={() => reopen(false)}>Reopen Claude</Button>
+        <Button variant="outline" onClick={() => reopen(true)}>
+          New session
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Implementation({ task }: { task: Task }) {
   const run = useStore((state) => (task.runId ? state.runs[task.runId] : undefined));
+  if (task.status === "done") return <Exited task={task} />;
   if (!task.runId || !run)
     return (
       <p className="text-muted-foreground">

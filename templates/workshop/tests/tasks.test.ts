@@ -2,7 +2,12 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dispatch, expectProjection, expectRejected, steps, type TestStep } from "stelisjs/testing";
-import { CreateTask, ImplementTask, ReadRepository } from "../commands/commands.ts";
+import {
+  CreateTask,
+  ImplementTask,
+  ReadRepository,
+  ReopenImplementation,
+} from "../commands/commands.ts";
 import { tasks } from "../events/projection.ts";
 import { git } from "../git/git.ts";
 import { workshop } from "../config.ts";
@@ -28,7 +33,9 @@ describe("a task", () => {
       },
     });
     const [step] = ran;
-    expect(step?.command).toBe("claude 'Add a login page\n\nWith email.'");
+    expect(step?.command).toBe(
+      `claude --session-id ${step?.runId} 'Add a login page\n\nWith email.'`,
+    );
     expect(step?.cwd).toBe(`${workshop.worktreeRoot}/task-1-add-a-login-page`);
     expect(existsSync(step!.cwd!)).toBe(true);
     expect((await git(step!.cwd!, ["symbolic-ref", "--short", "HEAD"])).trim()).toBe(
@@ -41,6 +48,44 @@ describe("a task", () => {
     await dispatch(CreateTask, { taskId: "task-2" });
     await dispatch(ImplementTask, { taskId: "task-2", prompt: "Once" });
     await expectRejected(ImplementTask, { taskId: "task-2", prompt: "Twice" }, /already/);
+  });
+
+  it("reopens claude in the same session once it exited", async () => {
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return { exitCode: 143 };
+    });
+    await dispatch(CreateTask, { taskId: "task-4" });
+    await dispatch(ImplementTask, { taskId: "task-4", prompt: "Reopen me" });
+    await dispatch(ReopenImplementation, { taskId: "task-4", newSession: false });
+
+    const [first, second] = ran;
+    expect(second?.command).toBe(`claude --resume ${first?.runId}`);
+    expect(second?.cwd).toBe(first?.cwd);
+    expectProjection(tasks, {
+      tasks: { "task-4": { status: "done", runId: second?.runId, sessionId: first?.runId } },
+    });
+  });
+
+  it("starts a new claude session with the prompt", async () => {
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return { exitCode: 1 };
+    });
+    await dispatch(CreateTask, { taskId: "task-5" });
+    await dispatch(ImplementTask, { taskId: "task-5", prompt: "Again" });
+    await dispatch(ReopenImplementation, { taskId: "task-5", newSession: true });
+
+    const [, second] = ran;
+    expect(second?.command).toBe(`claude --session-id ${second?.runId} Again`);
+    expectProjection(tasks, { tasks: { "task-5": { sessionId: second?.runId } } });
+  });
+
+  it("reopens only a finished task", async () => {
+    await dispatch(CreateTask, { taskId: "task-6" });
+    await expectRejected(ReopenImplementation, { taskId: "task-6", newSession: false }, /finished/);
   });
 
   it("records a failed run's exit code", async () => {

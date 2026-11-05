@@ -2,6 +2,7 @@ import { eventUnion, projection } from "stelisjs/events";
 import type { z } from "zod";
 import {
   ImplementationExited,
+  ImplementationReopened,
   ImplementationRunStarted,
   ImplementationStarted,
   TaskCreated,
@@ -10,6 +11,7 @@ import {
 export const TaskEvent = eventUnion(
   TaskCreated,
   ImplementationStarted,
+  ImplementationReopened,
   ImplementationRunStarted,
   ImplementationExited,
 );
@@ -27,6 +29,7 @@ export interface Task {
   worktree?: string;
   base?: string;
   runId?: string;
+  sessionId?: string;
   exitCode?: number;
   reason?: string;
 }
@@ -53,9 +56,16 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
       const { taskId, startedAt: _, ...started } = event.payload;
       return update(state, taskId, (task) => ({ ...task, ...started, status: "implementing" }));
     }
+    case "ImplementationReopened": {
+      const { taskId } = event.payload;
+      return update(state, taskId, ({ runId: _, exitCode: __, reason: ___, ...task }) => ({
+        ...task,
+        status: "implementing",
+      }));
+    }
     case "ImplementationRunStarted": {
-      const { taskId, runId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, runId }));
+      const { taskId, runId, sessionId } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, runId, sessionId }));
     }
     case "ImplementationExited": {
       const { taskId, exitCode, reason } = event.payload;
