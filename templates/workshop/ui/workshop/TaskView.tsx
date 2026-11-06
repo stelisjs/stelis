@@ -1,6 +1,6 @@
 import { ArrowUpIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { SessionTerminal, useShallow } from "stelisjs/react";
+import { SessionTerminal } from "stelisjs/react";
 import type { Preview, Task } from "../../events/projection.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
@@ -10,8 +10,8 @@ import {
   InputGroupButton,
   InputGroupTextarea,
 } from "./components/ui/input-group.tsx";
-import { Graph } from "./Graph.tsx";
-import { graphRows, laneCount, STRIP } from "./graph.ts";
+import { Graph, useGraph } from "./Graph.tsx";
+import { STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { deleteWarning, statusLabel, tone, vscodeUrl } from "./view.ts";
 
@@ -315,23 +315,13 @@ function Delete({ task }: { task: Task }) {
 }
 
 function Strip({ selected }: { selected: string }) {
-  const { tasks, repository } = useStore(
-    useShallow((state) => ({ tasks: state.tasks, repository: state.repository })),
-  );
-  const { SelectTask } = useCommands();
-  const rows = graphRows({ tasks }, repository?.commits ?? []);
+  const { rows, lanes, open } = useGraph();
   return (
     <aside
       className="no-scrollbar sticky top-4 max-h-[calc(100vh-6rem)] shrink-0 self-start overflow-y-auto p-1"
       aria-label="Tasks and commits"
     >
-      <Graph
-        rows={rows}
-        lanes={laneCount(rows)}
-        metrics={STRIP}
-        selected={selected}
-        onSelect={(taskId) => SelectTask({ taskId })}
-      />
+      <Graph rows={rows} lanes={lanes} metrics={STRIP} selected={selected} onSelect={open} />
     </aside>
   );
 }

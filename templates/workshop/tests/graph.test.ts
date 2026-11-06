@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "../events/projection.ts";
-import { graphRows, laneCount } from "../ui/workshop/graph.ts";
+import { graphRows, laneCount, layout, LIST } from "../ui/workshop/graph.ts";
 
 const task = (taskId: string, extra: Partial<Task>): Task => ({
   taskId,
@@ -27,7 +27,7 @@ describe("the graph", () => {
 
     expect(rows.map((row) => row.key)).toEqual(["bbb", "aaa"]);
     expect(rows[0]).toMatchObject({ kind: "commit", task: merged });
-    expect(rows[1]).toMatchObject({ kind: "commit", task: undefined });
+    expect(rows[1]).toMatchObject({ kind: "commits" });
     expect(laneCount(rows)).toBe(1);
   });
 
@@ -85,5 +85,57 @@ describe("the graph", () => {
     expect(rows[1]).toMatchObject({ lane: 1, planned: true, base: 3 });
     expect(rows[2]).toMatchObject({ lane: 2, planned: false, base: 3 });
     expect(laneCount(rows)).toBe(3);
+  });
+
+  it("folds a run of plain commits into one row", () => {
+    const rows = graphRows({ tasks: {} }, [
+      commit("ccc", "Third"),
+      commit("bbb", "Second"),
+      commit("aaa", "First"),
+    ]);
+
+    expect(rows).toEqual([
+      {
+        kind: "commits",
+        key: "ccc",
+        commits: [commit("ccc", "Third"), commit("bbb", "Second"), commit("aaa", "First")],
+      },
+    ]);
+  });
+
+  it("joins a task's rail at the row holding its base", () => {
+    const open = task("task-2", { status: "implemented", base: "bbb" });
+    const rows = graphRows({ tasks: { "task-2": open } }, [
+      commit("ccc", "Third"),
+      commit("bbb", "Second"),
+      commit("aaa", "First"),
+    ]);
+
+    expect(rows.map((row) => row.key)).toEqual(["ccc", "task-2", "bbb"]);
+    expect(rows[1]).toMatchObject({ kind: "task", lane: 1, base: 2 });
+  });
+
+  it("lists an expanded commit on its own and folds the rest", () => {
+    const rows = graphRows(
+      { tasks: {} },
+      [commit("ccc", "Third"), commit("bbb", "Second"), commit("aaa", "First")],
+      new Set(["bbb"]),
+    );
+
+    expect(rows.map((row) => [row.kind, row.key])).toEqual([
+      ["commits", "ccc"],
+      ["commit", "bbb"],
+      ["commits", "aaa"],
+    ]);
+  });
+
+  it("gives a folded row less height than a task", () => {
+    const open = task("task-2", { status: "implemented", base: "aaa" });
+    const rows = graphRows({ tasks: { "task-2": open } }, [commit("aaa", "Start")]);
+
+    expect(layout(LIST, rows)).toEqual({
+      centers: [LIST.row / 2, LIST.row + LIST.tick / 2],
+      height: LIST.row + LIST.tick,
+    });
   });
 });
