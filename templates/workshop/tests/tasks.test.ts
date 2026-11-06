@@ -149,7 +149,12 @@ describe("a task", () => {
     expect(third?.command).toBe(
       claude(
         workshop.url,
-        ...flags,
+        "--model",
+        "sonnet",
+        "--effort",
+        "high",
+        "--permission-mode",
+        "acceptEdits",
         "--session-id",
         third?.runId ?? "",
         commitPrompt("Choose", "main"),
@@ -605,7 +610,14 @@ describe("committing a task", () => {
 
     const [step] = ran;
     expect(step?.command).toBe(
-      claude(workshop.url, "--session-id", step?.runId ?? "", commitPrompt("Add a page", "main")),
+      claude(
+        workshop.url,
+        "--model",
+        "sonnet",
+        "--session-id",
+        step?.runId ?? "",
+        commitPrompt("Add a page", "main"),
+      ),
     );
     expect(step?.cwd).toBe(`${workshop.worktreeRoot}/task-7-add-a-page`);
     const sha = await revParse(workshop.target, "main");

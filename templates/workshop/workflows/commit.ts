@@ -25,7 +25,7 @@ export const commit = (workshop: Workshop) =>
           await emit(CommitRunStarted.create({ taskId, runId, sessionId: runId }));
           return claude(
             workshop.url,
-            ...claudeFlags(options),
+            ...claudeFlags({ ...options, model: "sonnet" }),
             "--session-id",
             runId,
             commitPrompt(prompt, workshop.mainBranch),
