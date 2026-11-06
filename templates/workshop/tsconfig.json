@@ -27,6 +27,7 @@
     "handlers",
     "workflows",
     "git",
+    "scripts",
     "ui",
     "tests"
   ]

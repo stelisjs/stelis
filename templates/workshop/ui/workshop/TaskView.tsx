@@ -146,7 +146,8 @@ function Preview({ task }: { task: Task }) {
               stopMessage(preview)
             ) : (
               <>
-                Runs <code className="font-mono text-xs">{command}</code> in the worktree.
+                Runs <code className="font-mono text-xs">{command}</code> in the worktree with an
+                empty database. A preview already running is stopped first.
               </>
             )}
           </p>

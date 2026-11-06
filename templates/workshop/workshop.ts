@@ -1,5 +1,6 @@
 import { basename, dirname, join, resolve } from "node:path";
-import { shellQuote } from "stelisjs";
+import { fileURLToPath } from "node:url";
+import { sh } from "stelisjs";
 import { EndTurn } from "./commands/commands.ts";
 import { checkedOutBranch, repositoryRoot } from "./git/git.ts";
 
@@ -11,10 +12,12 @@ export interface WorkshopSettings {
   implement?: (prompt: string, sessionId: string) => string;
   resume?: (sessionId: string) => string;
   preview?: string;
+  previewDatabase: string;
   commit?: (prompt: string, sessionId: string) => string;
 }
 
 export interface Workshop {
+  root: string;
   target: string;
   url: string;
   mainBranch: string;
@@ -22,15 +25,14 @@ export interface Workshop {
   implement: (prompt: string, sessionId: string) => string;
   resume: (sessionId: string) => string;
   preview: string;
+  previewDatabase: string;
   commit: (prompt: string, sessionId: string) => string;
 }
 
-export const claude = (url: string) =>
-  `claude --settings ${shellQuote(
-    JSON.stringify({
-      hooks: { Stop: [{ hooks: [{ type: "http", url: `${url}/api/commands/${EndTurn.name}` }] }] },
-    }),
-  )}`;
+export const claude = (url: string, ...args: string[]) =>
+  sh`claude --settings ${JSON.stringify({
+    hooks: { Stop: [{ hooks: [{ type: "http", url: `${url}/api/commands/${EndTurn.name}` }] }] },
+  })} ${args}`;
 
 export const commitPrompt = (task: string, mainBranch: string) =>
   [
@@ -47,19 +49,20 @@ export function defineWorkshop(settings: WorkshopSettings): Workshop {
   const mainBranch = settings.mainBranch ?? checkedOutBranch(target);
   const { url } = settings;
   return {
+    root: dirname(fileURLToPath(import.meta.url)),
     target,
     url,
     mainBranch,
     worktreeRoot: settings.worktreeRoot ?? join(dirname(target), `${basename(target)}.worktrees`),
     implement:
-      settings.implement ??
-      ((prompt, sessionId) => `${claude(url)} --session-id ${sessionId} ${shellQuote(prompt)}`),
-    resume: settings.resume ?? ((sessionId) => `${claude(url)} --resume ${sessionId}`),
-    preview: settings.preview || "pnpm start",
+      settings.implement ?? ((prompt, sessionId) => claude(url, "--session-id", sessionId, prompt)),
+    resume: settings.resume ?? ((sessionId) => claude(url, "--resume", sessionId)),
+    preview: settings.preview || "pnpm install && pnpm start",
+    previewDatabase: settings.previewDatabase,
     commit:
       settings.commit ??
       ((prompt, sessionId) =>
-        `${claude(url)} --session-id ${sessionId} ${shellQuote(commitPrompt(prompt, mainBranch))}`),
+        claude(url, "--session-id", sessionId, commitPrompt(prompt, mainBranch))),
   };
 }
 

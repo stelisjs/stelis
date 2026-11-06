@@ -22,6 +22,7 @@ import {
 import { tasks } from "../events/projection.ts";
 import { git, isClean, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
+import { previewCommand } from "../workflows/preview.ts";
 import { claude, commitPrompt } from "../workshop.ts";
 
 async function commitIn(cwd: string, file: string, subject: string) {
@@ -67,7 +68,7 @@ describe("a task", () => {
     });
     const [step] = ran;
     expect(step?.command).toBe(
-      `${claude(workshop.url)} --session-id ${step?.runId} 'Add a login page\n\nWith email.'`,
+      claude(workshop.url, "--session-id", step?.runId ?? "", "Add a login page\n\nWith email."),
     );
     expect(step?.cwd).toBe(`${workshop.worktreeRoot}/task-1-add-a-login-page`);
     expect(existsSync(step!.cwd!)).toBe(true);
@@ -94,7 +95,7 @@ describe("a task", () => {
     await dispatch(ReopenImplementation, { taskId: "task-4", newSession: false });
 
     const [first, second] = ran;
-    expect(second?.command).toBe(`${claude(workshop.url)} --resume ${first?.runId}`);
+    expect(second?.command).toBe(claude(workshop.url, "--resume", first?.runId ?? ""));
     expect(second?.cwd).toBe(first?.cwd);
     expectProjection(tasks, {
       tasks: { "task-4": { status: "implemented", runId: second?.runId, sessionId: first?.runId } },
@@ -112,7 +113,9 @@ describe("a task", () => {
     await dispatch(ReopenImplementation, { taskId: "task-5", newSession: true });
 
     const [, second] = ran;
-    expect(second?.command).toBe(`${claude(workshop.url)} --session-id ${second?.runId} Again`);
+    expect(second?.command).toBe(
+      claude(workshop.url, "--session-id", second?.runId ?? "", "Again"),
+    );
     expectProjection(tasks, { tasks: { "task-5": { sessionId: second?.runId } } });
   });
 
@@ -167,7 +170,8 @@ describe("previewing a task", () => {
     await dispatch(PreviewTask, { taskId: "task-21" });
 
     const [step] = ran;
-    expect(step?.command).toBe("pnpm start");
+    expect(step?.command).toBe(previewCommand(workshop));
+    expect(step?.command).toMatch(/scripts\/preview\.ts .*\/preview 'pnpm install && pnpm start'$/);
     expect(step?.cwd).toBe(state(tasks).tasks["task-21"]!.worktree);
     expectProjection(tasks, {
       tasks: {
@@ -232,7 +236,7 @@ describe("committing a task", () => {
 
     const [step] = ran;
     expect(step?.command).toBe(
-      `${claude(workshop.url)} --session-id ${step?.runId} '${commitPrompt("Add a page", "main")}'`,
+      claude(workshop.url, "--session-id", step?.runId ?? "", commitPrompt("Add a page", "main")),
     );
     expect(step?.cwd).toBe(`${workshop.worktreeRoot}/task-7-add-a-page`);
     const sha = await revParse(workshop.target, "main");
@@ -425,7 +429,7 @@ describe("the repository", () => {
     const repository = await dispatch(ReadRepository, {});
     expect(basename(repository.path)).toBe("app");
     expect(repository.mainBranch).toBe("main");
-    expect(repository.preview).toBe("pnpm start");
+    expect(repository.preview).toBe("pnpm install && pnpm start");
     expect(repository.commits.at(-1)?.subject).toBe("Start");
   });
 });

@@ -16,17 +16,20 @@ import { implement, reopen } from "./workflows/implement.ts";
 import { preview } from "./workflows/preview.ts";
 import { defineWorkshop } from "./workshop.ts";
 
-const port = 4234;
+const port = Number(process.env["WORKSHOP_PORT"] ?? 4234);
+const db =
+  process.env["WORKSHOP_DATABASE_URL"] ?? "postgres://stelis:stelis@localhost:5433/workshop";
 
 export const workshop = defineWorkshop({
   target: process.env["WORKSHOP_TARGET"] ?? "",
   url: `http://localhost:${port}`,
   preview: process.env["WORKSHOP_PREVIEW"],
+  previewDatabase: new URL("/preview", db).href,
 });
 
 export default {
   port,
-  db: process.env["WORKSHOP_DATABASE_URL"] ?? "postgres://stelis:stelis@localhost:5433/workshop",
+  db,
   events,
   commands,
   handlers: [
@@ -40,5 +43,5 @@ export default {
     readRepository(workshop),
   ],
   workflows: [implement(workshop), reopen(workshop), preview(workshop), commit(workshop)],
-  ui: [{ port: 4236, entrypoint: "./ui/workshop" }],
+  ui: [{ port: Number(process.env["WORKSHOP_UI_PORT"] ?? 4236), entrypoint: "./ui/workshop" }],
 } satisfies StelisConfig;
