@@ -337,6 +337,21 @@ describe("POST /api/commands", () => {
     expect(await history()).toEqual([]);
   });
 
+  test("takes the payload as the whole body when the path names the command", async () => {
+    const res = await fetch(`${base}/api/commands/Summarize`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ n: 7, extra: "dropped" }),
+    });
+    expect(res.status).toBe(200);
+    const sent = (await res.json()) as Envelope;
+    expect(sent).toMatchObject({ type: "Summarize", origin: "http" });
+    expect(sent.payload).toEqual({ n: 7 });
+    await expect
+      .poll(async () => (await history()).find((e) => e.type === "Counted")?.payload)
+      .toEqual({ n: 7 });
+  });
+
   describe("?await=1", () => {
     const sendAwaited = (body: unknown, query = "await=1") =>
       fetch(`${base}/api/commands?${query}`, {

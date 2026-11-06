@@ -5,6 +5,7 @@ import {
   commitTask,
   createTask,
   deleteTask,
+  endTurn,
   implementTask,
   readRepository,
   reopenImplementation,
@@ -13,10 +14,15 @@ import { commit } from "./workflows/commit.ts";
 import { implement, reopen } from "./workflows/implement.ts";
 import { defineWorkshop } from "./workshop.ts";
 
-export const workshop = defineWorkshop({ target: process.env["WORKSHOP_TARGET"] ?? "" });
+const port = 4234;
+
+export const workshop = defineWorkshop({
+  target: process.env["WORKSHOP_TARGET"] ?? "",
+  url: `http://localhost:${port}`,
+});
 
 export default {
-  port: 4234,
+  port,
   db: process.env["WORKSHOP_DATABASE_URL"] ?? "postgres://stelis:stelis@localhost:5433/workshop",
   events,
   commands,
@@ -25,6 +31,7 @@ export default {
     implementTask(workshop),
     reopenImplementation,
     commitTask,
+    endTurn,
     deleteTask(workshop),
     readRepository(workshop),
   ],

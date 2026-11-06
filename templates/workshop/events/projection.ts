@@ -40,6 +40,7 @@ export type TaskStatus =
 export interface Commit {
   runId?: string;
   sessionId?: string;
+  finished?: boolean;
   exitCode?: number;
   reason?: string;
   sha?: string;
@@ -56,6 +57,7 @@ export interface Task {
   base?: string;
   runId?: string;
   sessionId?: string;
+  finished?: boolean;
   exitCode?: number;
   reason?: string;
   commit?: Commit;
@@ -85,9 +87,13 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
     }
     case "ImplementationReopened": {
       const { taskId } = event.payload;
-      return update(state, taskId, ({ runId: _, exitCode: __, reason: ___, ...task }) => ({
+      return update(state, taskId, (task) => ({
         ...task,
         status: "implementing",
+        runId: undefined,
+        finished: undefined,
+        exitCode: undefined,
+        reason: undefined,
       }));
     }
     case "ImplementationRunStarted": {
@@ -95,10 +101,11 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
       return update(state, taskId, (task) => ({ ...task, runId, sessionId }));
     }
     case "ImplementationExited": {
-      const { taskId, exitCode, reason } = event.payload;
+      const { taskId, finished, exitCode, reason } = event.payload;
       return update(state, taskId, (task) => ({
         ...task,
         status: "implemented",
+        finished,
         exitCode,
         reason,
       }));
@@ -112,11 +119,11 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
       return update(state, taskId, (task) => ({ ...task, commit: { runId, sessionId } }));
     }
     case "CommitExited": {
-      const { taskId, exitCode, reason } = event.payload;
+      const { taskId, finished, exitCode, reason } = event.payload;
       return update(state, taskId, (task) => ({
         ...task,
-        status: exitCode === 0 ? "merging" : "implemented",
-        commit: { ...task.commit, exitCode, reason },
+        status: finished ? "merging" : "implemented",
+        commit: { ...task.commit, finished, exitCode, reason },
       }));
     }
     case "TaskMerged": {

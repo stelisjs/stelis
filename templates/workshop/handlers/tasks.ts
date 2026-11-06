@@ -5,6 +5,7 @@ import {
   CommitTask,
   CreateTask,
   DeleteTask,
+  EndTurn,
   ImplementTask,
   ReadRepository,
   ReopenImplementation,
@@ -78,6 +79,24 @@ export const commitTask = defineHandler({
   handler: async ({ payload }, { fold, emit }) => {
     const task = implemented(findTask(await fold(tasks), payload.taskId));
     await emit(CommitStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }));
+  },
+});
+
+function runIn(task: Task, sessionId: string): string | undefined {
+  if (task.status === "implementing" && task.sessionId === sessionId) return task.runId;
+  if (task.status === "committing" && task.commit?.sessionId === sessionId)
+    return task.commit.runId;
+  return undefined;
+}
+
+export const endTurn = defineHandler({
+  trigger: EndTurn,
+  handler: async ({ payload }, { fold, runs }) => {
+    const runId = Object.values((await fold(tasks)).tasks)
+      .map((task) => runIn(task, payload.session_id))
+      .find(Boolean);
+    if (!runId) throw new Error(`No task is running claude session ${payload.session_id}.`);
+    await runs.succeed(runId);
   },
 });
 

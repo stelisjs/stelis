@@ -57,6 +57,7 @@ function kitchen() {
       throw new Error("Unexpected command");
     },
     execute: worker as Execute,
+    runs: { succeed: vi.fn(), fail: vi.fn() },
     signal: new AbortController().signal,
     workflowId: "test",
   };

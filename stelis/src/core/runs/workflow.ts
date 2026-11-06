@@ -177,12 +177,19 @@ export function handlerOrigin(trigger: string): string {
   return `${HANDLER_ORIGIN_PREFIX}${trigger}`;
 }
 
+/** Reports a run's outcome from inside the app, as `stelis success` and `stelis fail` do. */
+export interface RunCompletion {
+  succeed(runId: string, data?: Record<string, unknown>): Promise<void>;
+  fail(runId: string, data?: Record<string, unknown>): Promise<void>;
+}
+
 export interface HandlerContext {
   attachments?: AttachmentWriter;
   fold: Fold;
   emit: WorkflowEmit;
   /** Appends a line to this invocation's entry under Logs in the chat's History. */
   log(...values: unknown[]): void;
+  runs: RunCompletion;
   send: WorkflowSend;
   signal: AbortSignal;
 }

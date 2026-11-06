@@ -92,6 +92,10 @@ export interface WorkflowRouterOptions {
   recordOutput?(runId: string, chunk: string): void;
   /** What handlers and workflows fold with; by default a fold over `log`. */
   fold?: Fold;
+  runs?: {
+    succeed(runId: string, data: Record<string, unknown>): Promise<unknown>;
+    fail(runId: string, data: Record<string, unknown>): Promise<unknown>;
+  };
 }
 
 /**
@@ -103,6 +107,7 @@ export interface WorkflowRouterOptions {
 export class WorkflowRouter {
   readonly #log: EventLog;
   readonly #attachments: HandlerContext["attachments"];
+  readonly #runs: HandlerContext["runs"];
   readonly #workflows: readonly WorkflowDef[];
   readonly #scheduler: WorkflowScheduler;
   readonly #scheduled = new Map<string, WorkflowDef>();
@@ -136,6 +141,7 @@ export class WorkflowRouter {
     this.#log = options.log;
     this.#fold = options.fold ?? createLogFold(options.log);
     this.#attachments = options.attachments;
+    this.#runs = completion(options.runs);
     this.#executor = options.executor;
     this.#warn = options.warn ?? noop;
     this.#recordOutput = options.recordOutput;
@@ -627,6 +633,7 @@ export class WorkflowRouter {
       fold: this.#fold,
       emit: this.#emitter(metadata, live),
       log,
+      runs: this.#runs,
       send: (async (command: PendingCommand, options?: { await?: boolean }) => {
         live.controller.signal.throwIfAborted();
         const [envelope] = await this.#log.append(command, metadata);
@@ -851,4 +858,14 @@ function logText(value: unknown): string {
   } catch {
     return String(value);
   }
+}
+
+function completion(runs: WorkflowRouterOptions["runs"]): HandlerContext["runs"] {
+  const report =
+    (kind: "succeed" | "fail") =>
+    async (runId: string, data: Record<string, unknown> = {}): Promise<void> => {
+      if (runs === undefined) throw new Error("This app cannot complete runs from a handler.");
+      await runs[kind](runId, data);
+    };
+  return { succeed: report("succeed"), fail: report("fail") };
 }

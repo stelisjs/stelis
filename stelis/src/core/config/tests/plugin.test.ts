@@ -50,6 +50,7 @@ describe("plugins", () => {
         },
         fold: testFold([]),
         log: () => {},
+        runs: { succeed: async () => {}, fail: async () => {} },
         signal: new AbortController().signal,
       },
     );

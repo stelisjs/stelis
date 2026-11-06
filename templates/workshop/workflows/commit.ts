@@ -26,14 +26,14 @@ export const commit = (workshop: Workshop) =>
     handler: async ({ payload }, ctx) => {
       const task = findTask(await ctx.fold(tasks), payload.taskId);
       const { taskId, worktree = "", branch = "", base = "", prompt } = task;
-      const { exitCode } = await runClaude(
+      const { finished } = await runClaude(
         ctx,
         { started: CommitRunStarted, exited: CommitExited },
         taskId,
         worktree,
         (runId) => ({ sessionId: runId, command: workshop.commit(prompt, runId) }),
       );
-      if (exitCode !== 0) return;
+      if (!finished) return;
       try {
         const sha = await merge(workshop, worktree, branch, base);
         await ctx.emit(TaskMerged.create({ taskId, sha, mergedAt: new Date().toISOString() }));

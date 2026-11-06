@@ -34,6 +34,7 @@ export const ImplementationExited = event(
   "ImplementationExited",
   z.object({
     taskId: z.string(),
+    finished: z.boolean(),
     exitCode: z.number().int().optional(),
     reason: z.string().optional(),
   }),
@@ -53,6 +54,7 @@ export const CommitExited = event(
   "CommitExited",
   z.object({
     taskId: z.string(),
+    finished: z.boolean(),
     exitCode: z.number().int().optional(),
     reason: z.string().optional(),
   }),

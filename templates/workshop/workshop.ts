@@ -1,9 +1,11 @@
 import { basename, dirname, join, resolve } from "node:path";
 import { shellQuote } from "stelisjs";
+import { EndTurn } from "./commands/commands.ts";
 import { checkedOutBranch, repositoryRoot } from "./git/git.ts";
 
 export interface WorkshopSettings {
   target: string;
+  url: string;
   mainBranch?: string;
   worktreeRoot?: string;
   implement?: (prompt: string, sessionId: string) => string;
@@ -13,6 +15,7 @@ export interface WorkshopSettings {
 
 export interface Workshop {
   target: string;
+  url: string;
   mainBranch: string;
   worktreeRoot: string;
   implement: (prompt: string, sessionId: string) => string;
@@ -20,10 +23,17 @@ export interface Workshop {
   commit: (prompt: string, sessionId: string) => string;
 }
 
+export const claude = (url: string) =>
+  `claude --settings ${shellQuote(
+    JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ type: "http", url: `${url}/api/commands/${EndTurn.name}` }] }] },
+    }),
+  )}`;
+
 export const commitPrompt = (task: string, mainBranch: string) =>
   [
     `Commit the work in this worktree. It is a branch off ${mainBranch} that implements the task below.`,
-    "Review the changes, stage everything that belongs to the task, and commit with a conventional commit message. Leave the worktree clean, then exit.",
+    "Review the changes, stage everything that belongs to the task, and commit with a conventional commit message. Leave the worktree clean.",
     "",
     "Task:",
     task,
@@ -33,18 +43,20 @@ export function defineWorkshop(settings: WorkshopSettings): Workshop {
   if (!settings.target) throw new Error("Name the target repository in WORKSHOP_TARGET.");
   const target = repositoryRoot(resolve(settings.target));
   const mainBranch = settings.mainBranch ?? checkedOutBranch(target);
+  const { url } = settings;
   return {
     target,
+    url,
     mainBranch,
     worktreeRoot: settings.worktreeRoot ?? join(dirname(target), `${basename(target)}.worktrees`),
     implement:
       settings.implement ??
-      ((prompt, sessionId) => `claude --session-id ${sessionId} ${shellQuote(prompt)}`),
-    resume: settings.resume ?? ((sessionId) => `claude --resume ${sessionId}`),
+      ((prompt, sessionId) => `${claude(url)} --session-id ${sessionId} ${shellQuote(prompt)}`),
+    resume: settings.resume ?? ((sessionId) => `${claude(url)} --resume ${sessionId}`),
     commit:
       settings.commit ??
       ((prompt, sessionId) =>
-        `claude --session-id ${sessionId} ${shellQuote(commitPrompt(prompt, mainBranch))}`),
+        `${claude(url)} --session-id ${sessionId} ${shellQuote(commitPrompt(prompt, mainBranch))}`),
   };
 }
 

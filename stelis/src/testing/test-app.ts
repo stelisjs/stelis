@@ -23,6 +23,7 @@ import { Queries } from "../core/events/queries.js";
 import { typeNames, type Fold, type Projection } from "../core/events/projection.js";
 import type { BotToolResult } from "../core/events/send-command.js";
 import type { ProcessHost, ProcessSpec } from "../core/runs/ports.js";
+import { RunAlreadyTerminal } from "../core/runs/errors.js";
 import { RunBoard } from "../core/runs/run-board.js";
 import { RunService } from "../core/runs/run-service.js";
 import type { StepExecutor, StepRun, StepRunOptions } from "../core/runs/workflow.js";
@@ -62,7 +63,8 @@ export type FakeBot = (session: FakeBotSession) => void | Promise<void>;
 export interface TestAppOptions {
   /**
    * The data each workflow step succeeds with. A throw fails the step with the
-   * error's message as its `reason`.
+   * error's message as its `reason`. A handler that completes the run through
+   * `ctx.runs` first settles it instead.
    */
   steps?: (step: TestStep) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /** Fake bots by bot id. A session of any other bot runs until a test exits its process. */
@@ -245,6 +247,7 @@ export async function testApp(
       sendBotReplyHandler((): ChatService => chats),
     ],
     executor: new ScriptedSteps(log, runBoard, runService, schemas, options),
+    runs: runService,
   });
   const queries = new Queries({ queries: queryRegistry, handlers: resolved.handlers, fold });
   const chats = new ChatService({
@@ -386,8 +389,11 @@ class ScriptedSteps implements StepExecutor {
       );
       options.onStarted?.(runId);
       while (this.board.get(runId) === undefined) await tick();
-      await this.#complete({ runId, workflow: step.workflow, command, cwd: step.cwd });
-      const outcome = await this.service.waitForOutcome(runId, { signal: options.signal });
+      const completed = this.#complete({ runId, workflow: step.workflow, command, cwd: step.cwd });
+      const outcome = await Promise.race([
+        this.service.waitForOutcome(runId, { signal: options.signal }),
+        completed.then(() => this.service.waitForOutcome(runId, { signal: options.signal })),
+      ]);
       if (outcome.status === "timeout") throw new Error(`Step ${runId} timed out.`);
       return { runId, outcome };
     } finally {
@@ -401,7 +407,10 @@ class ScriptedSteps implements StepExecutor {
       if (!script) throw new Error("testApp was given no `steps` to run.");
       await this.service.succeed(step.runId, await script(step));
     } catch (err) {
-      await this.service.fail(step.runId, { reason: reason(err) });
+      if (err instanceof RunAlreadyTerminal) return;
+      await this.service.fail(step.runId, { reason: reason(err) }).catch((failure: unknown) => {
+        if (!(failure instanceof RunAlreadyTerminal)) throw failure;
+      });
     }
   }
 }

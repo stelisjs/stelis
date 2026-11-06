@@ -1,15 +1,16 @@
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { command } from "../../core/events/command.js";
 import { event } from "../../core/events/event.js";
 import { defineBot } from "../../core/bots/bot.js";
 import { defineHandler, defineWorkflow } from "../../core/runs/workflow.js";
-import { SendChatMessage } from "../../core/system/stelis-events.js";
+import { RunStarted, SendChatMessage } from "../../core/system/stelis-events.js";
 import { testApp, type TestApp } from "../test-app.js";
 
 const Plan = command("Plan", z.object({ topic: z.string() }));
 const Ask = command("Ask", z.object({ question: z.string() }));
 const Answer = command("Answer", z.object({ text: z.string() }));
+const Finish = command("Finish", z.object({ runId: z.string(), plan: z.string() }));
 const Planned = event("Planned", z.object({ plan: z.string() }));
 const Answered = event("Answered", z.object({ text: z.string() }));
 
@@ -17,7 +18,7 @@ const config = {
   db: "postgres://unused",
   events: { Planned, Answered },
   mcp: { tools: [Answer] },
-  commands: { Plan, Ask, Answer },
+  commands: { Plan, Ask, Answer, Finish },
   workflows: [
     defineWorkflow({
       name: "plan",
@@ -47,6 +48,12 @@ const config = {
         await emit(Answered.create(payload));
       },
     }),
+    defineHandler({
+      trigger: Finish,
+      handler: async ({ payload }, { runs }) => {
+        await runs.succeed(payload.runId, { plan: payload.plan });
+      },
+    }),
   ],
   bots: [defineBot({ id: "helper", name: "Helper", newSession: "helper", mcpTools: [Answer] })],
 };
@@ -73,6 +80,22 @@ test("a workflow step succeeds with what `steps` returns, or fails with what it 
   expect(await app.send(Plan.create({ topic: "nothing" }))).toMatchObject({
     status: "failed",
     reason: expect.stringContaining("nothing to plan"),
+  });
+});
+
+test("a handler completes a workflow step that is still running", async () => {
+  app = await testApp(config, { steps: () => new Promise(() => {}) });
+  const planning = app.send(Plan.create({ topic: "dinner" }));
+  const runId = await vi.waitFor(async () => {
+    for (const entry of await app.events()) if (RunStarted.is(entry)) return entry.payload.runId;
+    throw new Error("No step has started.");
+  });
+
+  await app.send(Finish.create({ runId, plan: "soup" }));
+
+  expect(await planning).toMatchObject({ status: "done" });
+  expect((await app.events()).find((entry) => Planned.is(entry))?.payload).toEqual({
+    plan: "soup",
   });
 });
 

@@ -89,15 +89,15 @@ function Terminal({ runId }: { runId: string }) {
   );
 }
 
-const exitMessage = (exitCode?: number, reason?: string) =>
-  exitCode === 0 ? "Claude finished." : `Claude exited: ${reason ?? exitCode}.`;
+const exitMessage = (exit: Pick<Task, "finished" | "exitCode" | "reason">) =>
+  exit.finished ? "Claude finished." : `Claude exited: ${exit.reason ?? exit.exitCode}.`;
 
 function Exited({ task }: { task: Task }) {
   const { ReopenImplementation, CommitTask } = useCommands();
   const reopen = (newSession: boolean) => ReopenImplementation({ taskId: task.taskId, newSession });
   return (
     <Card>
-      <p className="m-0 mb-3 text-muted-foreground">{exitMessage(task.exitCode, task.reason)}</p>
+      <p className="m-0 mb-3 text-muted-foreground">{exitMessage(task)}</p>
       <div className="flex gap-2">
         <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit</Button>
         <Button variant="outline" onClick={() => reopen(false)}>
@@ -132,7 +132,7 @@ function Commit({ task }: { task: Task }) {
           <p className="m-0 mb-3 text-muted-foreground">
             {commit?.reason ??
               (commit
-                ? exitMessage(commit.exitCode)
+                ? exitMessage(commit)
                 : `Claude commits the worktree, then the branch merges into ${mainBranch}.`)}
           </p>
           <Button onClick={() => CommitTask({ taskId: task.taskId })}>

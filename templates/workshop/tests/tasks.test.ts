@@ -13,6 +13,7 @@ import {
   CommitTask,
   CreateTask,
   DeleteTask,
+  EndTurn,
   ImplementTask,
   ReadRepository,
   ReopenImplementation,
@@ -20,7 +21,7 @@ import {
 import { tasks } from "../events/projection.ts";
 import { git, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
-import { commitPrompt } from "../workshop.ts";
+import { claude, commitPrompt } from "../workshop.ts";
 
 async function commitIn(cwd: string, file: string, subject: string) {
   writeFileSync(join(cwd, file), `${subject}\n`);
@@ -59,13 +60,13 @@ describe("a task", () => {
           status: "implemented",
           title: "Add a login page",
           branch: "task/task-1-add-a-login-page",
-          exitCode: 0,
+          finished: true,
         },
       },
     });
     const [step] = ran;
     expect(step?.command).toBe(
-      `claude --session-id ${step?.runId} 'Add a login page\n\nWith email.'`,
+      `${claude(workshop.url)} --session-id ${step?.runId} 'Add a login page\n\nWith email.'`,
     );
     expect(step?.cwd).toBe(`${workshop.worktreeRoot}/task-1-add-a-login-page`);
     expect(existsSync(step!.cwd!)).toBe(true);
@@ -92,7 +93,7 @@ describe("a task", () => {
     await dispatch(ReopenImplementation, { taskId: "task-4", newSession: false });
 
     const [first, second] = ran;
-    expect(second?.command).toBe(`claude --resume ${first?.runId}`);
+    expect(second?.command).toBe(`${claude(workshop.url)} --resume ${first?.runId}`);
     expect(second?.cwd).toBe(first?.cwd);
     expectProjection(tasks, {
       tasks: { "task-4": { status: "implemented", runId: second?.runId, sessionId: first?.runId } },
@@ -110,7 +111,7 @@ describe("a task", () => {
     await dispatch(ReopenImplementation, { taskId: "task-5", newSession: true });
 
     const [, second] = ran;
-    expect(second?.command).toBe(`claude --session-id ${second?.runId} Again`);
+    expect(second?.command).toBe(`${claude(workshop.url)} --session-id ${second?.runId} Again`);
     expectProjection(tasks, { tasks: { "task-5": { sessionId: second?.runId } } });
   });
 
@@ -123,13 +124,34 @@ describe("a task", () => {
     );
   });
 
+  it("finishes when claude ends its turn", async () => {
+    steps(() => new Promise(() => {}));
+    await dispatch(CreateTask, { taskId: "task-18" });
+    await dispatch(ImplementTask, { taskId: "task-18", prompt: "Stay open" });
+    const sessionId = await vi.waitFor(() => state(tasks).tasks["task-18"]!.sessionId!);
+
+    await dispatch(EndTurn, { session_id: sessionId });
+
+    await vi.waitFor(() =>
+      expectProjection(tasks, {
+        tasks: { "task-18": { status: "implemented", finished: true } },
+      }),
+    );
+  });
+
+  it("ends only a running claude's turn", async () => {
+    await expectRejected(EndTurn, { session_id: "session-404" }, /No task is running/);
+  });
+
   it("records a failed run's exit code", async () => {
     steps(() => {
       throw new Error("exit 1");
     });
     await dispatch(CreateTask, { taskId: "task-3" });
     await dispatch(ImplementTask, { taskId: "task-3", prompt: "Fail" });
-    expectProjection(tasks, { tasks: { "task-3": { status: "implemented", reason: "exit 1" } } });
+    expectProjection(tasks, {
+      tasks: { "task-3": { status: "implemented", finished: false, reason: "exit 1" } },
+    });
   });
 });
 
@@ -147,12 +169,14 @@ describe("committing a task", () => {
 
     const [step] = ran;
     expect(step?.command).toBe(
-      `claude --session-id ${step?.runId} '${commitPrompt("Add a page", "main")}'`,
+      `${claude(workshop.url)} --session-id ${step?.runId} '${commitPrompt("Add a page", "main")}'`,
     );
     expect(step?.cwd).toBe(`${workshop.worktreeRoot}/task-7-add-a-page`);
     const sha = await revParse(workshop.target, "main");
     expectProjection(tasks, {
-      tasks: { "task-7": { status: "merged", commit: { runId: step?.runId, exitCode: 0, sha } } },
+      tasks: {
+        "task-7": { status: "merged", commit: { runId: step?.runId, finished: true, sha } },
+      },
     });
     const repository = await dispatch(ReadRepository, {});
     expect(repository.commits.map((commit) => commit.subject)).toContain("feat: add a page");
@@ -177,6 +201,21 @@ describe("committing a task", () => {
     );
   });
 
+  it("merges once claude ends its commit turn", async () => {
+    await implemented("task-19", "Add a sidebar");
+    steps(() => new Promise(() => {}));
+    await dispatch(CommitTask, { taskId: "task-19" });
+    const sessionId = await vi.waitFor(() => state(tasks).tasks["task-19"]!.commit!.sessionId!);
+    await commitIn(state(tasks).tasks["task-19"]!.worktree!, "sidebar.md", "feat: add a sidebar");
+
+    await dispatch(EndTurn, { session_id: sessionId });
+    await settledCommit("task-19");
+
+    expectProjection(tasks, {
+      tasks: { "task-19": { status: "merged", commit: { finished: true } } },
+    });
+  });
+
   it("stays implemented when nothing was committed", async () => {
     await implemented("task-9", "Nothing");
     steps(() => ({ exitCode: 0 }));
@@ -186,7 +225,7 @@ describe("committing a task", () => {
       tasks: {
         "task-9": {
           status: "implemented",
-          commit: { exitCode: 0, reason: expect.stringMatching(/Nothing was committed/) },
+          commit: { finished: true, reason: expect.stringMatching(/Nothing was committed/) },
         },
       },
     });
@@ -210,13 +249,17 @@ describe("committing a task", () => {
     });
   });
 
-  it("stays implemented when claude exits without committing", async () => {
+  it("stays implemented when claude exits before it finishes", async () => {
     await implemented("task-11", "Quit");
-    steps(() => ({ exitCode: 1 }));
+    steps(() => {
+      throw new Error("exit 1");
+    });
     await dispatch(CommitTask, { taskId: "task-11" });
     await settledCommit("task-11");
     expectProjection(tasks, {
-      tasks: { "task-11": { status: "implemented", commit: { exitCode: 1 } } },
+      tasks: {
+        "task-11": { status: "implemented", commit: { finished: false, reason: "exit 1" } },
+      },
     });
   });
 

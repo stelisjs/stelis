@@ -54,6 +54,7 @@ beforeEach(async () => {
     attachments,
     signal: controller.signal,
     send: vi.fn(),
+    runs: { succeed: vi.fn(), fail: vi.fn() },
     fold: testFold(events),
     log: () => {},
     emit: async (pending) => {

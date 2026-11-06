@@ -11,7 +11,7 @@ export function tone(task: Task): Tone {
     case "merging":
       return "active";
     case "implemented":
-      return task.exitCode === 0 ? "done" : "failed";
+      return task.finished ? "done" : "failed";
     case "merged":
       return "done";
   }
@@ -24,7 +24,7 @@ export function statusLabel(task: Task): string {
     case "implementing":
       return task.runId ? "implementing" : "starting";
     case "implemented":
-      return task.exitCode === 0 ? "implemented" : `exited ${task.exitCode ?? ""}`.trim();
+      return task.finished ? "implemented" : `exited ${task.exitCode ?? ""}`.trim();
     case "committing":
       return "committing";
     case "merging":

@@ -119,6 +119,7 @@ export type {
   HandlerDef,
   HandlerSpec,
   HandlerContext,
+  RunCompletion,
   QueryContext,
   QueryHandlerDef,
   QueryHandlerSpec,

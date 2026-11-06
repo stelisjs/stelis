@@ -39,4 +39,9 @@ export function commandRoutes(router: Router, { log, workflowRouter }: RouteDeps
     if (res.closed) return;
     res.status(outcome.status === "pending" ? 202 : 200).json(outcome);
   });
+
+  router.post("/api/commands/:type", async (req, res) => {
+    const entry = { type: req.params.type, payload: req.body ?? {} };
+    res.json(await sendExternal(log, entry, DEFAULT_ORIGIN));
+  });
 }

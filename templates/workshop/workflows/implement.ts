@@ -16,6 +16,7 @@ export interface Session {
 }
 
 export interface Exit {
+  finished: boolean;
   exitCode?: number;
   reason?: string;
 }
@@ -34,21 +35,27 @@ export async function runClaude(
 ): Promise<Exit> {
   let exit: Exit;
   try {
-    const { exitCode } = await execute({
+    await execute({
       command: async ({ runId }) => {
         const { sessionId, command } = session(runId);
         await emit(events.started.create({ taskId, runId, sessionId }));
         return command;
       },
       cwd: worktree,
+      result: {},
     });
-    exit = { exitCode };
+    exit = { finished: true };
   } catch (error) {
     const data = error instanceof WorkflowStepFailure ? error.data : {};
-    exit = {
-      exitCode: typeof data["exitCode"] === "number" ? data["exitCode"] : undefined,
-      reason: typeof data["reason"] === "string" ? data["reason"] : undefined,
-    };
+    const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : undefined;
+    exit =
+      exitCode === 0
+        ? { finished: true, exitCode }
+        : {
+            finished: false,
+            exitCode,
+            reason: typeof data["reason"] === "string" ? data["reason"] : undefined,
+          };
   }
   await emit(events.exited.create({ taskId, ...exit }));
   return exit;
