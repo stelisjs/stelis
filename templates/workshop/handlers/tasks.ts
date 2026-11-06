@@ -10,6 +10,7 @@ import {
   PreviewTask,
   ReadRepository,
   ReopenImplementation,
+  WriteTask,
 } from "../commands/commands.ts";
 import {
   CommitStarted,
@@ -18,6 +19,7 @@ import {
   PreviewStarted,
   TaskCreated,
   TaskDeleted,
+  TaskWritten,
 } from "../events/events.ts";
 import { findTask, tasks, type Task } from "../events/projection.ts";
 import { addWorktree, deleteBranch, log, removeWorktree, revParse } from "../git/git.ts";
@@ -28,6 +30,22 @@ export const createTask = defineHandler({
   handler: async ({ payload }, { fold, emit }) => {
     if ((await fold(tasks)).tasks[payload.taskId]) throw new Error("The task already exists.");
     await emit(TaskCreated.create({ ...payload, createdAt: new Date().toISOString() }));
+  },
+});
+
+export const writeTask = defineHandler({
+  trigger: WriteTask,
+  handler: async ({ payload }, { fold, emit }) => {
+    const task = findTask(await fold(tasks), payload.taskId);
+    if (task.status !== "new") throw new Error("The task is already being implemented.");
+    await emit(
+      TaskWritten.create({
+        taskId: task.taskId,
+        prompt: payload.prompt,
+        title: titleOf(payload.prompt),
+        writtenAt: new Date().toISOString(),
+      }),
+    );
   },
 });
 

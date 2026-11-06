@@ -10,6 +10,7 @@ import {
   previewTask,
   readRepository,
   reopenImplementation,
+  writeTask,
 } from "./handlers/tasks.ts";
 import { commit } from "./workflows/commit.ts";
 import { implement, reopen } from "./workflows/implement.ts";
@@ -34,6 +35,7 @@ export default {
   commands,
   handlers: [
     createTask,
+    writeTask,
     implementTask(workshop),
     reopenImplementation,
     previewTask,

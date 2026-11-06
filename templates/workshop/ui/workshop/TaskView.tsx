@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SessionTerminal, useShallow } from "stelisjs/react";
 import type { Preview, Task } from "../../events/projection.ts";
 import { Badge } from "./components/ui/badge.tsx";
@@ -48,9 +48,36 @@ export function StatusBadge({ task }: { task: Task }) {
   );
 }
 
+const AUTOSAVE_MS = 500;
+
 function Prompt({ task }: { task: Task }) {
-  const { ImplementTask } = useCommands();
+  const { ImplementTask, WriteTask } = useCommands();
   const [prompt, setPrompt] = useState(task.prompt);
+  const unsaved = useRef<{ prompt: string; timer: ReturnType<typeof setTimeout> }>(undefined);
+  const { taskId } = task;
+  const save = (text: string) => WriteTask({ taskId, prompt: text });
+  const cancel = () => {
+    if (unsaved.current) clearTimeout(unsaved.current.timer);
+    unsaved.current = undefined;
+  };
+  const change = (text: string) => {
+    setPrompt(text);
+    cancel();
+    unsaved.current = {
+      prompt: text,
+      timer: setTimeout(() => {
+        unsaved.current = undefined;
+        save(text);
+      }, AUTOSAVE_MS),
+    };
+  };
+  useEffect(
+    () => () => {
+      if (unsaved.current) save(unsaved.current.prompt);
+      cancel();
+    },
+    [taskId],
+  );
   if (task.status !== "new")
     return (
       <pre className="m-0 rounded-lg border bg-card px-3 py-2.5 font-sans text-sm whitespace-pre-wrap">
@@ -59,7 +86,9 @@ function Prompt({ task }: { task: Task }) {
     );
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (prompt.trim()) ImplementTask({ taskId: task.taskId, prompt });
+    if (!prompt.trim()) return;
+    cancel();
+    ImplementTask({ taskId, prompt });
   };
   return (
     <form aria-label="Task" onSubmit={submit}>
@@ -69,7 +98,7 @@ function Prompt({ task }: { task: Task }) {
         className="min-h-80 bg-card"
         value={prompt}
         placeholder="What to build."
-        onChange={(event) => setPrompt(event.target.value)}
+        onChange={(event) => change(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event);
         }}

@@ -7,6 +7,16 @@ export const TaskCreated = event(
   z.object({ taskId: z.string(), createdAt: z.iso.datetime() }),
 );
 
+export const TaskWritten = event(
+  "TaskWritten",
+  z.object({
+    taskId: z.string(),
+    prompt: z.string(),
+    title: z.string(),
+    writtenAt: z.iso.datetime(),
+  }),
+);
+
 export const ImplementationStarted = event(
   "ImplementationStarted",
   z.object({

@@ -16,10 +16,12 @@ import {
   TaskCreated,
   TaskDeleted,
   TaskMerged,
+  TaskWritten,
 } from "./events.ts";
 
 export const TaskEvent = eventUnion(
   TaskCreated,
+  TaskWritten,
   ImplementationStarted,
   ImplementationReopened,
   ImplementationRunStarted,
@@ -98,6 +100,10 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
       const { taskId, createdAt } = event.payload;
       const task: Task = { taskId, createdAt, status: "new", title: "", prompt: "" };
       return { tasks: { ...state.tasks, [taskId]: task } };
+    }
+    case "TaskWritten": {
+      const { taskId, prompt, title } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, prompt, title }));
     }
     case "ImplementationStarted": {
       const { taskId, startedAt: _, ...started } = event.payload;

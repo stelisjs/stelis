@@ -18,6 +18,7 @@ import {
   PreviewTask,
   ReadRepository,
   ReopenImplementation,
+  WriteTask,
 } from "../commands/commands.ts";
 import { tasks } from "../events/projection.ts";
 import { git, isClean, revParse } from "../git/git.ts";
@@ -47,6 +48,27 @@ const settledCommit = (taskId: string) =>
   );
 
 describe("a task", () => {
+  it("keeps what is written before it is implemented", async () => {
+    await dispatch(CreateTask, { taskId: "task-30" });
+    await dispatch(WriteTask, { taskId: "task-30", prompt: "Add a log" });
+    await dispatch(WriteTask, { taskId: "task-30", prompt: "# Add a login page\n\nWith email." });
+    expectProjection(tasks, {
+      tasks: {
+        "task-30": {
+          status: "new",
+          title: "Add a login page",
+          prompt: "# Add a login page\n\nWith email.",
+        },
+      },
+    });
+  });
+
+  it("is written only until it is implemented", async () => {
+    await implemented("task-31", "Done");
+    await expectRejected(WriteTask, { taskId: "task-31", prompt: "More" }, /already/);
+    expectProjection(tasks, { tasks: { "task-31": { prompt: "Done" } } });
+  });
+
   it("implements its prompt with claude in its own worktree", async () => {
     const ran: TestStep[] = [];
     steps((step) => {

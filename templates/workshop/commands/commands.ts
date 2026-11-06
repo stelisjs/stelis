@@ -6,6 +6,8 @@ const TaskId = z.object({ taskId: z.string() });
 
 export const CreateTask = command("CreateTask", TaskId);
 
+export const WriteTask = command("WriteTask", z.object({ taskId: z.string(), prompt: z.string() }));
+
 export const ImplementTask = command(
   "ImplementTask",
   z.object({ taskId: z.string(), prompt: z.string().trim().min(1) }),
