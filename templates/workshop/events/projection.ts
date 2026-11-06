@@ -9,6 +9,9 @@ import {
   ImplementationRunStarted,
   ImplementationStarted,
   MergeFailed,
+  PreviewExited,
+  PreviewRunStarted,
+  PreviewStarted,
   TaskCommitted,
   TaskCreated,
   TaskDeleted,
@@ -21,6 +24,9 @@ export const TaskEvent = eventUnion(
   ImplementationReopened,
   ImplementationRunStarted,
   ImplementationExited,
+  PreviewStarted,
+  PreviewRunStarted,
+  PreviewExited,
   CommitStarted,
   CommitRunStarted,
   CommitExited,
@@ -35,9 +41,17 @@ export type TaskStatus =
   | "new"
   | "implementing"
   | "implemented"
+  | "previewing"
   | "committing"
   | "merging"
   | "merged";
+
+export interface Preview {
+  runId?: string;
+  finished?: boolean;
+  exitCode?: number;
+  reason?: string;
+}
 
 export interface Commit {
   runId?: string;
@@ -63,6 +77,7 @@ export interface Task {
   finished?: boolean;
   exitCode?: number;
   reason?: string;
+  preview?: Preview;
   commit?: Commit;
 }
 
@@ -97,6 +112,8 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         finished: undefined,
         exitCode: undefined,
         reason: undefined,
+        preview: undefined,
+        commit: undefined,
       }));
     }
     case "ImplementationRunStarted": {
@@ -111,6 +128,22 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         finished,
         exitCode,
         reason,
+      }));
+    }
+    case "PreviewStarted": {
+      const { taskId } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, status: "previewing", preview: {} }));
+    }
+    case "PreviewRunStarted": {
+      const { taskId, runId } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, preview: { runId } }));
+    }
+    case "PreviewExited": {
+      const { taskId, finished, exitCode, reason } = event.payload;
+      return update(state, taskId, (task) => ({
+        ...task,
+        status: "implemented",
+        preview: { ...task.preview, finished, exitCode, reason },
       }));
     }
     case "CommitStarted": {

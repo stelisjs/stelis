@@ -40,6 +40,26 @@ export const ImplementationExited = event(
   }),
 );
 
+export const PreviewStarted = event(
+  "PreviewStarted",
+  z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),
+);
+
+export const PreviewRunStarted = event(
+  "PreviewRunStarted",
+  z.object({ taskId: z.string(), runId: z.string() }),
+);
+
+export const PreviewExited = event(
+  "PreviewExited",
+  z.object({
+    taskId: z.string(),
+    finished: z.boolean(),
+    exitCode: z.number().int().optional(),
+    reason: z.string().optional(),
+  }),
+);
+
 export const CommitStarted = event(
   "CommitStarted",
   z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),

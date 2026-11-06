@@ -10,6 +10,7 @@ export interface WorkshopSettings {
   worktreeRoot?: string;
   implement?: (prompt: string, sessionId: string) => string;
   resume?: (sessionId: string) => string;
+  preview?: string;
   commit?: (prompt: string, sessionId: string) => string;
 }
 
@@ -20,6 +21,7 @@ export interface Workshop {
   worktreeRoot: string;
   implement: (prompt: string, sessionId: string) => string;
   resume: (sessionId: string) => string;
+  preview: string;
   commit: (prompt: string, sessionId: string) => string;
 }
 
@@ -53,6 +55,7 @@ export function defineWorkshop(settings: WorkshopSettings): Workshop {
       settings.implement ??
       ((prompt, sessionId) => `${claude(url)} --session-id ${sessionId} ${shellQuote(prompt)}`),
     resume: settings.resume ?? ((sessionId) => `${claude(url)} --resume ${sessionId}`),
+    preview: settings.preview || "pnpm start",
     commit:
       settings.commit ??
       ((prompt, sessionId) =>

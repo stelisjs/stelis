@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { SessionTerminal, useShallow } from "stelisjs/react";
-import type { Task } from "../../events/projection.ts";
+import type { Preview, Task } from "../../events/projection.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
@@ -9,17 +9,25 @@ import { graphRows, laneCount, STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { deleteWarning, statusLabel, tone } from "./view.ts";
 
-type Step = "task" | "implement" | "commit";
+type Step = "task" | "implement" | "preview" | "commit";
 
-const STEPS: Record<Step, string> = { task: "Task", implement: "Implement", commit: "Commit" };
+const STEPS: Record<Step, string> = {
+  task: "Task",
+  implement: "Implement",
+  preview: "Preview",
+  commit: "Commit",
+};
 
 function defaultStep(task: Task): Step {
   switch (task.status) {
     case "new":
       return "task";
     case "implementing":
-    case "implemented":
       return "implement";
+    case "implemented":
+      return task.commit ? "commit" : task.preview ? "preview" : "implement";
+    case "previewing":
+      return "preview";
     default:
       return "commit";
   }
@@ -93,12 +101,13 @@ const exitMessage = (exit: Pick<Task, "finished" | "exitCode" | "reason">) =>
   exit.finished ? "Claude finished." : `Claude exited: ${exit.reason ?? exit.exitCode}.`;
 
 function Exited({ task }: { task: Task }) {
-  const { ReopenImplementation, CommitTask } = useCommands();
+  const { ReopenImplementation, PreviewTask, CommitTask } = useCommands();
   const reopen = (newSession: boolean) => ReopenImplementation({ taskId: task.taskId, newSession });
   return (
     <Card>
       <p className="m-0 mb-3 text-muted-foreground">{exitMessage(task)}</p>
       <div className="flex gap-2">
+        <Button onClick={() => PreviewTask({ taskId: task.taskId })}>Preview</Button>
         <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit</Button>
         <Button variant="outline" onClick={() => reopen(false)}>
           Reopen Claude
@@ -118,6 +127,48 @@ function Implementation({ task }: { task: Task }) {
   return <Terminal runId={task.runId} />;
 }
 
+const stopMessage = ({ finished, exitCode, reason }: Preview) =>
+  finished ? "The preview finished." : `The preview exited: ${reason ?? exitCode}.`;
+
+function Preview({ task }: { task: Task }) {
+  const { PreviewTask } = useCommands();
+  const command = useStore((state) => state.repository?.preview);
+  const { preview } = task;
+  switch (task.status) {
+    case "new":
+    case "implementing":
+      return <p className="text-muted-foreground">Implement the task first.</p>;
+    case "implemented":
+      return (
+        <Card>
+          <p className="m-0 mb-3 text-muted-foreground">
+            {preview ? (
+              stopMessage(preview)
+            ) : (
+              <>
+                Runs <code className="font-mono text-xs">{command}</code> in the worktree.
+              </>
+            )}
+          </p>
+          <Button onClick={() => PreviewTask({ taskId: task.taskId })}>
+            {preview ? "Preview again" : "Preview"}
+          </Button>
+        </Card>
+      );
+    case "previewing":
+      return preview?.runId ? (
+        <Terminal runId={preview.runId} />
+      ) : (
+        <p className="text-muted-foreground">Starting…</p>
+      );
+    case "committing":
+    case "merging":
+      return <p className="text-muted-foreground">The task is being committed.</p>;
+    case "merged":
+      return <p className="text-muted-foreground">The task is merged.</p>;
+  }
+}
+
 function Commit({ task }: { task: Task }) {
   const { CommitTask } = useCommands();
   const mainBranch = useStore((state) => state.repository?.mainBranch ?? "main");
@@ -126,6 +177,8 @@ function Commit({ task }: { task: Task }) {
     case "new":
     case "implementing":
       return <p className="text-muted-foreground">Implement the task first.</p>;
+    case "previewing":
+      return <p className="text-muted-foreground">Stop the preview first.</p>;
     case "implemented":
       return (
         <Card>
@@ -177,7 +230,11 @@ function Delete({ task }: { task: Task }) {
         size="sm"
         className="ml-auto"
         disabled={tone(task) === "active"}
-        title={tone(task) === "active" ? "Exit Claude before deleting the task." : undefined}
+        title={
+          tone(task) === "active"
+            ? "Stop the running terminal before deleting the task."
+            : undefined
+        }
         onClick={() => setConfirming(true)}
       >
         Delete
@@ -257,6 +314,7 @@ export function TaskView({ taskId }: { taskId: string }) {
         </nav>
         {step === "task" && <Prompt key={task.taskId} task={task} />}
         {step === "implement" && <Implementation task={task} />}
+        {step === "preview" && <Preview task={task} />}
         {step === "commit" && <Commit task={task} />}
       </div>
     </main>

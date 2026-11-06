@@ -15,6 +15,7 @@ import {
   DeleteTask,
   EndTurn,
   ImplementTask,
+  PreviewTask,
   ReadRepository,
   ReopenImplementation,
 } from "../commands/commands.ts";
@@ -151,6 +152,68 @@ describe("a task", () => {
     await dispatch(ImplementTask, { taskId: "task-3", prompt: "Fail" });
     expectProjection(tasks, {
       tasks: { "task-3": { status: "implemented", finished: false, reason: "exit 1" } },
+    });
+  });
+});
+
+describe("previewing a task", () => {
+  it("runs the start command in the worktree", async () => {
+    await implemented("task-21", "Preview me");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return { exitCode: 0 };
+    });
+    await dispatch(PreviewTask, { taskId: "task-21" });
+
+    const [step] = ran;
+    expect(step?.command).toBe("pnpm start");
+    expect(step?.cwd).toBe(state(tasks).tasks["task-21"]!.worktree);
+    expectProjection(tasks, {
+      tasks: {
+        "task-21": { status: "implemented", preview: { runId: step?.runId, finished: true } },
+      },
+    });
+  });
+
+  it("records how the preview stopped", async () => {
+    await implemented("task-22", "Stop me");
+    steps(() => {
+      throw new Error("exit 130");
+    });
+    await dispatch(PreviewTask, { taskId: "task-22" });
+    expectProjection(tasks, {
+      tasks: {
+        "task-22": { status: "implemented", preview: { finished: false, reason: "exit 130" } },
+      },
+    });
+  });
+
+  it("previews only an implemented task", async () => {
+    await dispatch(CreateTask, { taskId: "task-23" });
+    await expectRejected(PreviewTask, { taskId: "task-23" }, /not implemented/);
+  });
+
+  it("holds the task while the preview runs", async () => {
+    await implemented("task-24", "Busy preview");
+    let stop = () => {};
+    steps(() => new Promise((resolve) => (stop = () => resolve({ exitCode: 0 }))));
+    await dispatch(PreviewTask, { taskId: "task-24" });
+    await vi.waitFor(() =>
+      expectProjection(tasks, { tasks: { "task-24": { status: "previewing" } } }),
+    );
+    await expectRejected(CommitTask, { taskId: "task-24" }, /not implemented/);
+    await expectRejected(DeleteTask, { taskId: "task-24" }, /preview is still running/);
+    stop();
+  });
+
+  it("forgets the preview when claude is reopened", async () => {
+    await implemented("task-25", "Reopen after preview");
+    steps(() => ({ exitCode: 0 }));
+    await dispatch(PreviewTask, { taskId: "task-25" });
+    await dispatch(ReopenImplementation, { taskId: "task-25", newSession: false });
+    expectProjection(tasks, {
+      tasks: { "task-25": { status: "implemented", preview: undefined } },
     });
   });
 });
@@ -362,6 +425,7 @@ describe("the repository", () => {
     const repository = await dispatch(ReadRepository, {});
     expect(basename(repository.path)).toBe("app");
     expect(repository.mainBranch).toBe("main");
+    expect(repository.preview).toBe("pnpm start");
     expect(repository.commits.at(-1)?.subject).toBe("Start");
   });
 });

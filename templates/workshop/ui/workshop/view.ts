@@ -7,6 +7,7 @@ export function tone(task: Task): Tone {
     case "new":
       return "planned";
     case "implementing":
+    case "previewing":
     case "committing":
     case "merging":
       return "active";
@@ -25,6 +26,8 @@ export function statusLabel(task: Task): string {
       return task.runId ? "implementing" : "starting";
     case "implemented":
       return task.finished ? "implemented" : `exited ${task.exitCode ?? ""}`.trim();
+    case "previewing":
+      return task.preview?.runId ? "previewing" : "starting";
     case "committing":
       return "committing";
     case "merging":

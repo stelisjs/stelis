@@ -7,6 +7,7 @@ import {
   DeleteTask,
   EndTurn,
   ImplementTask,
+  PreviewTask,
   ReadRepository,
   ReopenImplementation,
 } from "../commands/commands.ts";
@@ -14,6 +15,7 @@ import {
   CommitStarted,
   ImplementationReopened,
   ImplementationStarted,
+  PreviewStarted,
   TaskCreated,
   TaskDeleted,
 } from "../events/events.ts";
@@ -74,6 +76,14 @@ export const reopenImplementation = defineHandler({
   },
 });
 
+export const previewTask = defineHandler({
+  trigger: PreviewTask,
+  handler: async ({ payload }, { fold, emit }) => {
+    const task = implemented(findTask(await fold(tasks), payload.taskId));
+    await emit(PreviewStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }));
+  },
+});
+
 export const commitTask = defineHandler({
   trigger: CommitTask,
   handler: async ({ payload }, { fold, emit }) => {
@@ -100,15 +110,20 @@ export const endTurn = defineHandler({
   },
 });
 
-const RUNNING: ReadonlySet<Task["status"]> = new Set(["implementing", "committing", "merging"]);
+const BUSY: Partial<Record<Task["status"], string>> = {
+  implementing: "Claude is still working in the task's worktree. Exit it first.",
+  previewing: "The preview is still running in the task's worktree. Stop it first.",
+  committing: "Claude is still committing the task. Exit it first.",
+  merging: "The task is still merging.",
+};
 
 export const deleteTask = (workshop: Workshop) =>
   defineHandler({
     trigger: DeleteTask,
     handler: async ({ payload }, { fold, emit }) => {
       const task = findTask(await fold(tasks), payload.taskId);
-      if (RUNNING.has(task.status))
-        throw new Error("Claude is still working in the task's worktree. Exit it first.");
+      const busy = BUSY[task.status];
+      if (busy) throw new Error(busy);
       if (task.worktree) await removeWorktree(workshop.target, task.worktree);
       if (task.branch) await deleteBranch(workshop.target, task.branch);
       await emit(TaskDeleted.create({ taskId: task.taskId, deletedAt: new Date().toISOString() }));
@@ -121,6 +136,7 @@ export const readRepository = (workshop: Workshop) =>
     handler: async () => ({
       path: workshop.target,
       mainBranch: workshop.mainBranch,
+      preview: workshop.preview,
       commits: await log(workshop.target, workshop.mainBranch, 40),
     }),
   });

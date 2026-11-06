@@ -26,38 +26,40 @@ export interface RunEvents {
   exited: EventDef<string, z.ZodType<{ taskId: string } & Exit>>;
 }
 
+export async function run(
+  { execute }: WorkflowContext,
+  cwd: string,
+  command: (runId: string) => Promise<string>,
+): Promise<Exit> {
+  try {
+    await execute({ command: ({ runId }) => command(runId), cwd, result: {} });
+    return { finished: true };
+  } catch (error) {
+    const data = error instanceof WorkflowStepFailure ? error.data : {};
+    const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : undefined;
+    return exitCode === 0
+      ? { finished: true, exitCode }
+      : {
+          finished: false,
+          exitCode,
+          reason: typeof data["reason"] === "string" ? data["reason"] : undefined,
+        };
+  }
+}
+
 export async function runClaude(
-  { execute, emit }: WorkflowContext,
+  ctx: WorkflowContext,
   events: RunEvents,
   taskId: string,
   worktree: string,
   session: (runId: string) => Session,
 ): Promise<Exit> {
-  let exit: Exit;
-  try {
-    await execute({
-      command: async ({ runId }) => {
-        const { sessionId, command } = session(runId);
-        await emit(events.started.create({ taskId, runId, sessionId }));
-        return command;
-      },
-      cwd: worktree,
-      result: {},
-    });
-    exit = { finished: true };
-  } catch (error) {
-    const data = error instanceof WorkflowStepFailure ? error.data : {};
-    const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : undefined;
-    exit =
-      exitCode === 0
-        ? { finished: true, exitCode }
-        : {
-            finished: false,
-            exitCode,
-            reason: typeof data["reason"] === "string" ? data["reason"] : undefined,
-          };
-  }
-  await emit(events.exited.create({ taskId, ...exit }));
+  const exit = await run(ctx, worktree, async (runId) => {
+    const { sessionId, command } = session(runId);
+    await ctx.emit(events.started.create({ taskId, runId, sessionId }));
+    return command;
+  });
+  await ctx.emit(events.exited.create({ taskId, ...exit }));
   return exit;
 }
 
