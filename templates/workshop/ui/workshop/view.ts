@@ -37,6 +37,9 @@ export function statusLabel(task: Task): string {
   }
 }
 
+export const vscodeUrl = (path: string) =>
+  `vscode://file${path.split("/").map(encodeURIComponent).join("/")}`;
+
 const STOPPED: Partial<Record<Task["status"], string>> = {
   implementing: "Claude is stopped.",
   previewing: "The preview is stopped.",

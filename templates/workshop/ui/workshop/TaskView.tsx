@@ -7,14 +7,15 @@ import { Textarea } from "./components/ui/textarea.tsx";
 import { Graph } from "./Graph.tsx";
 import { graphRows, laneCount, STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
-import { deleteWarning, statusLabel, tone } from "./view.ts";
+import { deleteWarning, statusLabel, tone, vscodeUrl } from "./view.ts";
 
-type Step = "task" | "implement" | "preview" | "commit";
+type Step = "task" | "implement" | "preview" | "review" | "commit";
 
 const STEPS: Record<Step, string> = {
   task: "Task",
   implement: "Implement",
   preview: "Preview",
+  review: "Review",
   commit: "Commit",
 };
 
@@ -202,6 +203,18 @@ function Preview({ task }: { task: Task }) {
   }
 }
 
+function Review({ task }: { task: Task }) {
+  if (!task.worktree) return <p className="text-muted-foreground">Implement the task first.</p>;
+  return (
+    <Card>
+      <p className="m-0 mb-3 text-muted-foreground">
+        The worktree is at <code className="font-mono text-xs">{task.worktree}</code>.
+      </p>
+      <Button render={<a href={vscodeUrl(task.worktree)} />}>Open in VS Code</Button>
+    </Card>
+  );
+}
+
 function Commit({ task }: { task: Task }) {
   const { CommitTask } = useCommands();
   const mainBranch = useStore((state) => state.repository?.mainBranch ?? "main");
@@ -348,6 +361,7 @@ export function TaskView({ taskId }: { taskId: string }) {
         {step === "task" && <Prompt key={task.taskId} task={task} />}
         {step === "implement" && <Implementation task={task} />}
         {step === "preview" && <Preview task={task} />}
+        {step === "review" && <Review task={task} />}
         {step === "commit" && <Commit task={task} />}
       </div>
     </main>
