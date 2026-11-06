@@ -1,9 +1,15 @@
+import { ArrowUpIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SessionTerminal, useShallow } from "stelisjs/react";
 import type { Preview, Task } from "../../events/projection.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { Textarea } from "./components/ui/textarea.tsx";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from "./components/ui/input-group.tsx";
 import { Graph } from "./Graph.tsx";
 import { graphRows, laneCount, STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
@@ -93,22 +99,31 @@ function Prompt({ task }: { task: Task }) {
   };
   return (
     <form aria-label="Task" onSubmit={submit}>
-      <Textarea
-        autoFocus
-        rows={16}
-        className="min-h-80 bg-card"
-        value={prompt}
-        placeholder="What to build."
-        onChange={(event) => change(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event);
-        }}
-      />
-      <div className="mt-2 flex justify-end">
-        <Button type="submit" disabled={!prompt.trim()}>
-          Implement
-        </Button>
-      </div>
+      <InputGroup className="bg-card">
+        <InputGroupTextarea
+          autoFocus
+          className="min-h-40 p-3"
+          value={prompt}
+          placeholder="What to build."
+          onChange={(event) => change(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) submit(event);
+          }}
+        />
+        <InputGroupAddon align="block-end">
+          <span className="text-xs font-normal">Shift+Enter for a new line.</span>
+          <InputGroupButton
+            type="submit"
+            size="icon-sm"
+            variant="default"
+            className="ml-auto rounded-full"
+            disabled={!prompt.trim()}
+            aria-label="Implement"
+          >
+            <ArrowUpIcon />
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
     </form>
   );
 }
