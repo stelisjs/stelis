@@ -1,6 +1,5 @@
 import { cn } from "cn";
 import { useShallow } from "stelisjs/react";
-import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Graph } from "./Graph.tsx";
 import { graphRows, laneCount, LIST } from "./graph.ts";
@@ -54,19 +53,9 @@ export function Home() {
                   <>
                     <strong className="font-medium">{task.title || "New task"}</strong>
                     <StatusBadge task={task} />
-                    {task.branch && (
-                      <Badge variant="outline" className="font-mono">
-                        {task.branch}
-                      </Badge>
-                    )}
                   </>
                 ) : (
                   <span className="flex-1 truncate">{commit?.subject}</span>
-                )}
-                {commit && (
-                  <time className="ml-auto text-xs text-muted-foreground" dateTime={commit.at}>
-                    {commit.at.slice(0, 10)}
-                  </time>
                 )}
               </li>
             );
