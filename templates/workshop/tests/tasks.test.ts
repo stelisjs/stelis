@@ -207,7 +207,6 @@ describe("previewing a task", () => {
       expectProjection(tasks, { tasks: { "task-24": { status: "previewing" } } }),
     );
     await expectRejected(CommitTask, { taskId: "task-24" }, /not implemented/);
-    await expectRejected(DeleteTask, { taskId: "task-24" }, /preview is still running/);
     stop();
   });
 
@@ -414,13 +413,40 @@ describe("deleting a task", () => {
     expect(await branches()).not.toContain(branch);
   });
 
-  it("waits for claude to exit", async () => {
-    let exit = () => {};
-    steps(() => new Promise((resolve) => (exit = () => resolve({ exitCode: 0 }))));
+  it("stops claude while it is still working", async () => {
+    steps(() => new Promise(() => {}));
     await dispatch(CreateTask, { taskId: "task-17" });
     await dispatch(ImplementTask, { taskId: "task-17", prompt: "Busy" });
-    await expectRejected(DeleteTask, { taskId: "task-17" }, /still working/);
+    await vi.waitFor(() => expect(state(tasks).tasks["task-17"]?.runId).toBeDefined());
+    const { worktree } = state(tasks).tasks["task-17"]!;
+
+    await dispatch(DeleteTask, { taskId: "task-17" });
+
+    expect(state(tasks).tasks["task-17"]).toBeUndefined();
+    expect(existsSync(worktree!)).toBe(false);
+  });
+
+  it("stops a running preview", async () => {
+    await implemented("task-18", "Preview then delete");
+    steps(() => new Promise(() => {}));
+    await dispatch(PreviewTask, { taskId: "task-18" });
+    await vi.waitFor(() => expect(state(tasks).tasks["task-18"]?.preview?.runId).toBeDefined());
+
+    await dispatch(DeleteTask, { taskId: "task-18" });
+
+    expect(state(tasks).tasks["task-18"]).toBeUndefined();
+  });
+
+  it("waits for a merge to finish", async () => {
+    await implemented("task-19", "Merging");
+    let exit = () => {};
+    steps(() => new Promise((resolve) => (exit = () => resolve({ exitCode: 0 }))));
+    await dispatch(CommitTask, { taskId: "task-19" });
+    await vi.waitFor(() => expect(state(tasks).tasks["task-19"]?.commit?.runId).toBeDefined());
     exit();
+    await settledCommit("task-19");
+    await dispatch(DeleteTask, { taskId: "task-19" });
+    expect(state(tasks).tasks["task-19"]).toBeUndefined();
   });
 });
 

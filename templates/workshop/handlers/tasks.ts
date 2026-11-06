@@ -110,20 +110,27 @@ export const endTurn = defineHandler({
   },
 });
 
-const BUSY: Partial<Record<Task["status"], string>> = {
-  implementing: "Claude is still working in the task's worktree. Exit it first.",
-  previewing: "The preview is still running in the task's worktree. Stop it first.",
-  committing: "Claude is still committing the task. Exit it first.",
-  merging: "The task is still merging.",
-};
+function runningIn(task: Task): string | undefined {
+  switch (task.status) {
+    case "implementing":
+      return task.runId;
+    case "previewing":
+      return task.preview?.runId;
+    case "committing":
+      return task.commit?.runId;
+    default:
+      return undefined;
+  }
+}
 
 export const deleteTask = (workshop: Workshop) =>
   defineHandler({
     trigger: DeleteTask,
-    handler: async ({ payload }, { fold, emit }) => {
+    handler: async ({ payload }, { fold, emit, runs }) => {
       const task = findTask(await fold(tasks), payload.taskId);
-      const busy = BUSY[task.status];
-      if (busy) throw new Error(busy);
+      if (task.status === "merging") throw new Error("The task is still merging.");
+      const runId = runningIn(task);
+      if (runId) await runs.fail(runId, { reason: "The task was deleted." });
       if (task.worktree) await removeWorktree(workshop.target, task.worktree);
       if (task.branch) await deleteBranch(workshop.target, task.branch);
       await emit(TaskDeleted.create({ taskId: task.taskId, deletedAt: new Date().toISOString() }));

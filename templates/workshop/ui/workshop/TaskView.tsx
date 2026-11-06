@@ -140,21 +140,24 @@ function Preview({ task }: { task: Task }) {
       return <p className="text-muted-foreground">Implement the task first.</p>;
     case "implemented":
       return (
-        <Card>
-          <p className="m-0 mb-3 text-muted-foreground">
-            {preview ? (
-              stopMessage(preview)
-            ) : (
-              <>
-                Runs <code className="font-mono text-xs">{command}</code> in the worktree with an
-                empty database. A preview already running is stopped first.
-              </>
-            )}
-          </p>
-          <Button onClick={() => PreviewTask({ taskId: task.taskId })}>
-            {preview ? "Preview again" : "Preview"}
-          </Button>
-        </Card>
+        <div className="flex flex-col gap-3">
+          <Card>
+            <p className="m-0 mb-3 text-muted-foreground">
+              {preview ? (
+                stopMessage(preview)
+              ) : (
+                <>
+                  Runs <code className="font-mono text-xs">{command}</code> in the worktree with an
+                  empty database. A preview already running is stopped first.
+                </>
+              )}
+            </p>
+            <Button onClick={() => PreviewTask({ taskId: task.taskId })}>
+              {preview ? "Preview again" : "Preview"}
+            </Button>
+          </Card>
+          {preview?.runId && <Terminal runId={preview.runId} />}
+        </div>
       );
     case "previewing":
       return preview?.runId ? (
