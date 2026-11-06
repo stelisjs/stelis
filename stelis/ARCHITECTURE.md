@@ -197,7 +197,7 @@ Each adapter implements a port from `core/`, or drives a use case from `core/`.
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pty-process-host.ts` | `PtyProcessHost`: spawns through node-pty, loaded on the first spawn. Resolves `cwd` against the project root. Kills the whole process group. Its `PtyError` names the config key that asked for a PTY |
 | `spawn-env.ts`        | The environment a spawned process gets, including `stelis` on its `PATH`                                                                                                                               |
-| `shell-quote.ts`      | Quoting for shell command lines                                                                                                                                                                        |
+| `shell-quote.ts`      | `shellQuote` for one word and the `sh` template tag for a whole command line                                                                                                                           |
 
 `main/` creates one host for `workflows` and one for `bots`, so a missing node-pty error points at the config key that needs it.
 

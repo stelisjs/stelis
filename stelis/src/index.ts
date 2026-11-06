@@ -224,7 +224,7 @@ export type { RunLogEntry, RunLogQuery, RunLogPage } from "./core/runs/ports.js"
 export { RunLogRecorder } from "./core/runs/run-log-recorder.js";
 export type { RunLogRecorderOptions } from "./core/runs/run-log-recorder.js";
 export type { RunLogSink, RunLogReads } from "./core/runs/ports.js";
-export { shellQuote } from "./adapters/pty/shell-quote.js";
+export { sh, shellQuote, type ShellValue } from "./adapters/pty/shell-quote.js";
 export type { ProcessHost, ProcessHandle, ProcessSpec } from "./core/runs/ports.js";
 export { RunService } from "./core/runs/run-service.js";
 export type {
