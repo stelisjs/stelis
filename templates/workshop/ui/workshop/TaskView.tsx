@@ -322,7 +322,7 @@ function Strip({ selected }: { selected: string }) {
   const rows = graphRows({ tasks }, repository?.commits ?? []);
   return (
     <aside
-      className="no-scrollbar sticky top-4 max-h-[calc(100vh-6rem)] shrink-0 overflow-y-auto p-1"
+      className="no-scrollbar sticky top-4 max-h-[calc(100vh-6rem)] shrink-0 self-start overflow-y-auto p-1"
       aria-label="Tasks and commits"
     >
       <Graph
@@ -336,6 +336,25 @@ function Strip({ selected }: { selected: string }) {
   );
 }
 
+function Steps({ step, onSelect }: { step: Step; onSelect: (step: Step) => void }) {
+  return (
+    <nav className="sticky top-4 flex w-36 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
+      {(Object.keys(STEPS) as Step[]).map((candidate) => (
+        <Button
+          key={candidate}
+          variant={candidate === step ? "secondary" : "ghost"}
+          size="sm"
+          className="justify-start"
+          aria-current={candidate === step ? "step" : undefined}
+          onClick={() => onSelect(candidate)}
+        >
+          {STEPS[candidate]}
+        </Button>
+      ))}
+    </nav>
+  );
+}
+
 export function TaskView({ taskId }: { taskId: string }) {
   const task = useStore((state) => state.tasks[taskId]);
   const { CloseTaskView } = useCommands();
@@ -343,41 +362,31 @@ export function TaskView({ taskId }: { taskId: string }) {
   if (!task) return null;
   const step = shown?.status === task.status ? shown.step : defaultStep(task);
   return (
-    <main className="flex gap-5 px-6 py-4">
-      <Strip selected={taskId} />
-      <div className="min-w-0 max-w-4xl flex-1">
-        <header className="mb-3 flex items-center gap-3">
-          <Button variant="outline" size="sm" onClick={CloseTaskView}>
-            ← Tasks
-          </Button>
-          <strong className="font-medium">{task.title || "New task"}</strong>
-          <StatusBadge task={task} />
-          {task.branch && (
-            <Badge variant="outline" className="font-mono">
-              {task.branch}
-            </Badge>
-          )}
-          <Delete key={task.taskId} task={task} />
-        </header>
-        <nav className="mb-3 flex gap-1" aria-label="Steps">
-          {(Object.keys(STEPS) as Step[]).map((candidate) => (
-            <Button
-              key={candidate}
-              variant={candidate === step ? "default" : "ghost"}
-              size="sm"
-              className="rounded-full"
-              aria-current={candidate === step ? "step" : undefined}
-              onClick={() => setShown({ status: task.status, step: candidate })}
-            >
-              {STEPS[candidate]}
-            </Button>
-          ))}
-        </nav>
-        {step === "task" && <Prompt key={task.taskId} task={task} />}
-        {step === "implement" && <Implementation task={task} />}
-        {step === "preview" && <Preview task={task} />}
-        {step === "review" && <Review task={task} />}
-        {step === "commit" && <Commit task={task} />}
+    <main className="px-6 py-4">
+      <header className="mb-4 flex items-center gap-3">
+        <Button variant="outline" size="sm" onClick={CloseTaskView}>
+          ← Tasks
+        </Button>
+        <strong className="font-medium">{task.title || "New task"}</strong>
+        <StatusBadge task={task} />
+        {task.branch && (
+          <Badge variant="outline" className="font-mono">
+            {task.branch}
+          </Badge>
+        )}
+        <Delete key={task.taskId} task={task} />
+      </header>
+      <div className="flex gap-5">
+        <Strip selected={taskId} />
+        <Steps step={step} onSelect={(next) => setShown({ status: task.status, step: next })} />
+        <section className="min-w-0 max-w-4xl flex-1" aria-label={STEPS[step]}>
+          <h2 className="mt-0 mb-3 text-base font-semibold">{STEPS[step]}</h2>
+          {step === "task" && <Prompt key={task.taskId} task={task} />}
+          {step === "implement" && <Implementation task={task} />}
+          {step === "preview" && <Preview task={task} />}
+          {step === "review" && <Review task={task} />}
+          {step === "commit" && <Commit task={task} />}
+        </section>
       </div>
     </main>
   );
