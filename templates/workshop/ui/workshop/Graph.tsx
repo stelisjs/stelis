@@ -8,11 +8,16 @@ import { tone, statusLabel, type Tone } from "./view.ts";
 const x = (m: Metrics, lane: number) => lane * m.lane + m.lane / 2;
 const y = (m: Metrics, row: number) => row * m.row + m.row / 2;
 
-function railPath(m: Metrics, row: Row & { kind: "task" }, at: number): string {
+function railPath(m: Metrics, rows: readonly Row[], row: Row & { kind: "task" }, at: number) {
   const bend = m.lane / 2;
   const from = y(m, at);
-  const to = y(m, row.base);
   const lane = x(m, row.lane);
+  const next = rows.findIndex(
+    (candidate, index) =>
+      index > at && index < row.base && candidate.kind === "task" && candidate.lane === row.lane,
+  );
+  if (next >= 0) return `M ${lane} ${from} L ${lane} ${y(m, next)}`;
+  const to = y(m, row.base);
   return [
     `M ${lane} ${from}`,
     `L ${lane} ${to - bend}`,
@@ -68,7 +73,7 @@ function Lines({
           <path
             key={row.key}
             className={cn("fill-none stroke-2", RAIL[row.planned ? "planned" : tone(row.task)])}
-            d={railPath(metrics, row, at)}
+            d={railPath(metrics, rows, row, at)}
           />
         ) : null,
       )}

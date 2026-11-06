@@ -15,7 +15,6 @@ export type Row =
 
 export function graphRows(state: Tasks, commits: readonly Commit[]): Row[] {
   const tasks = Object.values(state.tasks).sort(byCreation);
-  const lanes = new Map(tasks.map((task, index) => [task.taskId, index + 1]));
   const shown = new Set(commits.map((commit) => commit.sha));
   const rows: Row[] = [];
   const push = (task: Task, planned: boolean) =>
@@ -23,12 +22,12 @@ export function graphRows(state: Tasks, commits: readonly Commit[]): Row[] {
       kind: "task",
       key: task.taskId,
       task,
-      lane: lanes.get(task.taskId)!,
+      lane: 0,
       base: 0,
       planned,
     });
   const anchor = (task: Task) => (task.commit?.merged ? task.commit.sha : task.base);
-  for (const task of tasks) if (!task.base) push(task, true);
+  for (const task of tasks.toReversed()) if (!task.base) push(task, true);
   for (const commit of commits) {
     const linked = tasks.filter((task) => anchor(task) === commit.sha);
     const landed = linked.find((task) => task.commit?.merged);
@@ -48,6 +47,17 @@ export function graphRows(state: Tasks, commits: readonly Commit[]): Row[] {
         (!row.task.base || candidate.key === row.task.base),
     );
     row.base = joins >= 0 ? joins : rows.length;
+  });
+  const rails: { lane: number; to: number; planned: boolean }[] = [];
+  rows.forEach((row, index) => {
+    if (row.kind !== "task") return;
+    const active = rails.filter((rail) => rail.to >= index);
+    const queue = row.planned ? active.find((rail) => rail.planned) : undefined;
+    const taken = new Set(active.map((rail) => rail.lane));
+    let lane = 1;
+    while (taken.has(lane)) lane++;
+    row.lane = queue?.lane ?? lane;
+    rails.push({ lane: row.lane, to: row.base, planned: row.planned });
   });
   return rows;
 }
