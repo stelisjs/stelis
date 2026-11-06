@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useShallow } from "stelisjs/react";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
@@ -31,38 +32,45 @@ export function Home() {
           onSelect={select}
         />
         <ol style={{ paddingLeft: lanes * LIST.lane + 8 }}>
-          {rows.map((row) => (
-            <li
-              key={row.key}
-              className={
-                row.kind === "task"
-                  ? "flex cursor-pointer items-center gap-3 border-b border-muted py-0 pr-4 pl-3 hover:bg-muted/60"
-                  : "flex items-center gap-3 border-b border-muted py-0 pr-4 pl-3 text-muted-foreground"
-              }
-              style={{ height: LIST.row }}
-              onClick={row.kind === "task" ? () => select(row.task.taskId) : undefined}
-            >
-              {row.kind === "task" ? (
-                <>
-                  <strong className="font-medium">{row.task.title || "New task"}</strong>
-                  <StatusBadge task={row.task} />
-                  {row.task.branch && (
-                    <Badge variant="outline" className="font-mono">
-                      {row.task.branch}
-                    </Badge>
-                  )}
-                </>
-              ) : (
-                <>
-                  <code className="font-mono text-xs">{row.commit.sha.slice(0, 7)}</code>
-                  <span className="flex-1 truncate">{row.commit.subject}</span>
-                  <time className="text-xs" dateTime={row.commit.at}>
-                    {row.commit.at.slice(0, 10)}
+          {rows.map((row) => {
+            const { task } = row;
+            const commit = row.kind === "commit" ? row.commit : undefined;
+            return (
+              <li
+                key={row.key}
+                className={cn(
+                  "flex items-center gap-3 border-b border-muted py-0 pr-4 pl-3",
+                  task ? "cursor-pointer hover:bg-muted/60" : "text-muted-foreground",
+                )}
+                style={{ height: LIST.row }}
+                onClick={task ? () => select(task.taskId) : undefined}
+              >
+                {commit && (
+                  <code className="font-mono text-xs text-muted-foreground">
+                    {commit.sha.slice(0, 7)}
+                  </code>
+                )}
+                {task ? (
+                  <>
+                    <strong className="font-medium">{task.title || "New task"}</strong>
+                    <StatusBadge task={task} />
+                    {task.branch && (
+                      <Badge variant="outline" className="font-mono">
+                        {task.branch}
+                      </Badge>
+                    )}
+                  </>
+                ) : (
+                  <span className="flex-1 truncate">{commit?.subject}</span>
+                )}
+                {commit && (
+                  <time className="ml-auto text-xs text-muted-foreground" dateTime={commit.at}>
+                    {commit.at.slice(0, 10)}
                   </time>
-                </>
-              )}
-            </li>
-          ))}
+                )}
+              </li>
+            );
+          })}
         </ol>
       </section>
     </main>

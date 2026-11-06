@@ -89,54 +89,41 @@ function Dot({
   selected?: string;
   onSelect: (taskId: string) => void;
 }) {
-  const node =
-    row.kind === "task"
-      ? {
-          shade: row.planned ? "planned" : tone(row.task),
-          lane: row.lane,
-          label: row.task.title || "New task",
-          taskId: row.task.taskId,
-          content: (
-            <>
-              <span>{row.task.title || "New task"}</span>
-              <Badge variant="outline" className="border-background/30 text-background">
-                {statusLabel(row.task)}
-              </Badge>
-              {row.task.branch && <code className="font-mono">{row.task.branch}</code>}
-            </>
-          ),
-        }
-      : {
-          shade: "commit" as const,
-          lane: 0,
-          label: row.commit.subject,
-          taskId: undefined,
-          content: (
-            <>
-              <code className="font-mono">{row.commit.sha.slice(0, 7)}</code>
-              <span>{row.commit.subject}</span>
-              <span className="text-background/70">{row.commit.at.slice(0, 10)}</span>
-            </>
-          ),
-        };
-  const { taskId } = node;
+  const { task } = row;
+  const commit = row.kind === "commit" ? row.commit : undefined;
+  const shade =
+    row.kind === "task" ? (row.planned ? "planned" : tone(row.task)) : task ? tone(task) : "commit";
+  const lane = row.kind === "task" ? row.lane : 0;
+  const taskId = task?.taskId;
   return (
     <Tooltip>
       <TooltipTrigger
-        aria-label={node.label}
+        aria-label={task ? task.title || "New task" : commit?.subject}
         className={cn(
           "absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          DOT[node.shade],
+          DOT[shade],
           taskId && "cursor-pointer",
           taskId &&
             taskId === selected &&
             "ring-2 ring-foreground ring-offset-2 ring-offset-background",
         )}
-        style={{ left: x(metrics, node.lane), top: y(metrics, at) }}
+        style={{ left: x(metrics, lane), top: y(metrics, at) }}
         onClick={taskId ? () => onSelect(taskId) : undefined}
       />
       <TooltipContent side="right" className="flex-wrap">
-        {node.content}
+        {commit && <code className="font-mono">{commit.sha.slice(0, 7)}</code>}
+        {task ? (
+          <>
+            <span>{task.title || "New task"}</span>
+            <Badge variant="outline" className="border-background/30 text-background">
+              {statusLabel(task)}
+            </Badge>
+            {task.branch && <code className="font-mono">{task.branch}</code>}
+          </>
+        ) : (
+          <span>{commit?.subject}</span>
+        )}
+        {commit && <span className="text-background/70">{commit.at.slice(0, 10)}</span>}
       </TooltipContent>
     </Tooltip>
   );

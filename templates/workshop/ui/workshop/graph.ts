@@ -11,7 +11,7 @@ export const STRIP: Metrics = { row: 18, lane: 14 };
 
 export type Row =
   | { kind: "task"; key: string; task: Task; lane: number; base: number; planned: boolean }
-  | { kind: "commit"; key: string; commit: Commit };
+  | { kind: "commit"; key: string; commit: Commit; task?: Task };
 
 export function graphRows(state: Tasks, commits: readonly Commit[]): Row[] {
   const tasks = Object.values(state.tasks).sort(byCreation);
@@ -30,8 +30,10 @@ export function graphRows(state: Tasks, commits: readonly Commit[]): Row[] {
   const anchor = (task: Task) => (task.commit?.merged ? task.commit.sha : task.base);
   for (const task of tasks) if (!task.base) push(task, true);
   for (const commit of commits) {
-    for (const task of tasks) if (anchor(task) === commit.sha) push(task, false);
-    rows.push({ kind: "commit", key: commit.sha, commit });
+    const linked = tasks.filter((task) => anchor(task) === commit.sha);
+    const landed = linked.find((task) => task.commit?.merged);
+    for (const task of linked) if (task !== landed) push(task, false);
+    rows.push({ kind: "commit", key: commit.sha, commit, task: landed });
   }
   for (const task of tasks) {
     const at = anchor(task);
