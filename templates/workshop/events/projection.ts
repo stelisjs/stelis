@@ -9,6 +9,7 @@ import {
   ImplementationRunStarted,
   ImplementationStarted,
   MergeFailed,
+  TaskCommitted,
   TaskCreated,
   TaskDeleted,
   TaskMerged,
@@ -23,6 +24,7 @@ export const TaskEvent = eventUnion(
   CommitStarted,
   CommitRunStarted,
   CommitExited,
+  TaskCommitted,
   TaskMerged,
   MergeFailed,
   TaskDeleted,
@@ -44,6 +46,7 @@ export interface Commit {
   exitCode?: number;
   reason?: string;
   sha?: string;
+  merged?: string;
 }
 
 export interface Task {
@@ -126,12 +129,16 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         commit: { ...task.commit, finished, exitCode, reason },
       }));
     }
+    case "TaskCommitted": {
+      const { taskId, sha } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, commit: { ...task.commit, sha } }));
+    }
     case "TaskMerged": {
       const { taskId, sha } = event.payload;
       return update(state, taskId, (task) => ({
         ...task,
         status: "merged",
-        commit: { ...task.commit, sha },
+        commit: { ...task.commit, merged: sha },
       }));
     }
     case "MergeFailed": {

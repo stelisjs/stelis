@@ -60,6 +60,11 @@ export const CommitExited = event(
   }),
 );
 
+export const TaskCommitted = event(
+  "TaskCommitted",
+  z.object({ taskId: z.string(), sha: z.string(), committedAt: z.iso.datetime() }),
+);
+
 export const TaskMerged = event(
   "TaskMerged",
   z.object({ taskId: z.string(), sha: z.string(), mergedAt: z.iso.datetime() }),

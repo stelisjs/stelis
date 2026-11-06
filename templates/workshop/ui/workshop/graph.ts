@@ -27,7 +27,7 @@ export function graphRows(state: Tasks, commits: readonly Commit[]): Row[] {
       base: 0,
       planned,
     });
-  const anchor = (task: Task) => task.commit?.sha ?? task.base;
+  const anchor = (task: Task) => (task.commit?.merged ? task.commit.sha : task.base);
   for (const task of tasks) if (!task.base) push(task, true);
   for (const commit of commits) {
     for (const task of tasks) if (anchor(task) === commit.sha) push(task, false);

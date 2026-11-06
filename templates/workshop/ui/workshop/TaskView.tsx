@@ -152,8 +152,15 @@ function Commit({ task }: { task: Task }) {
       return (
         <Card>
           <p className="m-0 text-muted-foreground">
-            Merged into {mainBranch} at{" "}
-            <code className="font-mono text-xs">{commit?.sha?.slice(0, 7)}</code>.
+            Committed as <code className="font-mono text-xs">{commit?.sha?.slice(0, 7)}</code>
+            {commit?.merged && commit.merged !== commit.sha ? (
+              <>
+                , merged into {mainBranch} at{" "}
+                <code className="font-mono text-xs">{commit.merged.slice(0, 7)}</code>.
+              </>
+            ) : (
+              <> on {mainBranch}.</>
+            )}
           </p>
         </Card>
       );

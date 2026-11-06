@@ -19,7 +19,7 @@ import {
   ReopenImplementation,
 } from "../commands/commands.ts";
 import { tasks } from "../events/projection.ts";
-import { git, revParse } from "../git/git.ts";
+import { git, isClean, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
 import { claude, commitPrompt } from "../workshop.ts";
 
@@ -175,7 +175,10 @@ describe("committing a task", () => {
     const sha = await revParse(workshop.target, "main");
     expectProjection(tasks, {
       tasks: {
-        "task-7": { status: "merged", commit: { runId: step?.runId, finished: true, sha } },
+        "task-7": {
+          status: "merged",
+          commit: { runId: step?.runId, finished: true, sha, merged: sha },
+        },
       },
     });
     const repository = await dispatch(ReadRepository, {});
@@ -192,8 +195,12 @@ describe("committing a task", () => {
     await dispatch(CommitTask, { taskId: "task-8" });
     await settledCommit("task-8");
 
-    const sha = await revParse(workshop.target, "main");
-    expectProjection(tasks, { tasks: { "task-8": { status: "merged", commit: { sha } } } });
+    const merged = await revParse(workshop.target, "main");
+    const sha = await revParse(workshop.target, "task/task-8-add-a-footer");
+    expect(sha).not.toBe(merged);
+    expectProjection(tasks, {
+      tasks: { "task-8": { status: "merged", commit: { sha, merged } } },
+    });
     const log = (await git(workshop.target, ["log", "-3", "--format=%s"])).trim().split("\n");
     expect(log[0]).toMatch(/^Merge branch 'task\/task-8-add-a-footer'/);
     expect(log.slice(1)).toEqual(
@@ -214,6 +221,29 @@ describe("committing a task", () => {
     expectProjection(tasks, {
       tasks: { "task-19": { status: "merged", commit: { finished: true } } },
     });
+  });
+
+  it("keeps the commit when the merge fails", async () => {
+    await implemented("task-20", "Conflict");
+    await commitIn(workshop.target, "conflict.md", "feat: trunk version");
+    let sha = "";
+    steps(async (step) => {
+      await commitIn(step.cwd!, "conflict.md", "feat: task version");
+      sha = await revParse(step.cwd!, "HEAD");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-20" });
+    await settledCommit("task-20");
+
+    expectProjection(tasks, {
+      tasks: {
+        "task-20": {
+          status: "implemented",
+          commit: { sha, merged: undefined, reason: expect.stringMatching(/merge/) },
+        },
+      },
+    });
+    expect(await isClean(workshop.target)).toBe(true);
   });
 
   it("stays implemented when nothing was committed", async () => {
@@ -300,7 +330,7 @@ describe("deleting a task", () => {
     await dispatch(DeleteTask, { taskId: "task-14" });
 
     expect(await branches()).not.toContain(branch);
-    expect(await revParse(workshop.target, "main")).toBe(commit?.sha);
+    expect(await revParse(workshop.target, "main")).toBe(commit?.merged);
   });
 
   it("deletes a task that was never started", async () => {

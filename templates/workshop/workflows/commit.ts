@@ -4,6 +4,7 @@ import {
   CommitRunStarted,
   CommitStarted,
   MergeFailed,
+  TaskCommitted,
   TaskMerged,
 } from "../events/events.ts";
 import { findTask, tasks } from "../events/projection.ts";
@@ -11,11 +12,11 @@ import { isClean, mergeBranch, revParse } from "../git/git.ts";
 import type { Workshop } from "../workshop.ts";
 import { runClaude } from "./implement.ts";
 
-async function merge(workshop: Workshop, worktree: string, branch: string, base: string) {
+async function committed(worktree: string, branch: string, base: string): Promise<string> {
   if (!(await isClean(worktree))) throw new Error(`${worktree} still has uncommitted changes.`);
-  if ((await revParse(worktree, "HEAD")) === base)
-    throw new Error(`Nothing was committed on ${branch}.`);
-  return await mergeBranch(workshop.target, workshop.mainBranch, branch);
+  const sha = await revParse(worktree, "HEAD");
+  if (sha === base) throw new Error(`Nothing was committed on ${branch}.`);
+  return sha;
 }
 
 export const commit = (workshop: Workshop) =>
@@ -35,8 +36,14 @@ export const commit = (workshop: Workshop) =>
       );
       if (!finished) return;
       try {
-        const sha = await merge(workshop, worktree, branch, base);
-        await ctx.emit(TaskMerged.create({ taskId, sha, mergedAt: new Date().toISOString() }));
+        const sha = await committed(worktree, branch, base);
+        await ctx.emit(
+          TaskCommitted.create({ taskId, sha, committedAt: new Date().toISOString() }),
+        );
+        const merged = await mergeBranch(workshop.target, workshop.mainBranch, branch);
+        await ctx.emit(
+          TaskMerged.create({ taskId, sha: merged, mergedAt: new Date().toISOString() }),
+        );
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         await ctx.emit(MergeFailed.create({ taskId, reason }));
