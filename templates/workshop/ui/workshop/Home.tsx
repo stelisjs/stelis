@@ -26,7 +26,7 @@ export function Home() {
           onSelect={open}
         />
         <ol style={{ paddingLeft: lanes * LIST.lane + 8 }}>
-          {rows.map((row, at) => {
+          {rows.map((row) => {
             const { task } = row;
             const commit = row.kind === "commit" ? row.commit : undefined;
             const from = branchFrom(row);
@@ -34,9 +34,8 @@ export function Home() {
               <li
                 key={row.key}
                 className={cn(
-                  "group flex cursor-pointer items-center gap-3 border-muted py-0 pr-2 pl-3 hover:bg-muted/60",
+                  "group flex cursor-pointer items-center gap-3 border-b border-muted py-0 pr-2 pl-3 hover:bg-muted/60",
                   !task && "text-muted-foreground",
-                  row.kind !== "commits" && rows[at + 1]?.kind !== "commits" && "border-b",
                 )}
                 style={{ height: rowHeight(LIST, row) }}
                 onClick={() => open(row)}
