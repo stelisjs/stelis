@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "http://localhost:5173" }
 
-import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { buildEventRegistry } from "../../core/events/event.js";
 import { EventLog } from "../../core/events/event-log.js";
 import { stelisEvents } from "../../core/system/stelis-events.js";
@@ -68,6 +68,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await mounted?.unmount();
   mounted = undefined;
   await server.close();
@@ -91,4 +92,29 @@ test("a session terminal in a UI on another port shows scrollback, then live out
   await waitFor(() => rendered(mounted!, `terminal-${RUN_ID}`).includes("still-working"));
 
   expect(sessions.resizes.length).toBeGreaterThan(0);
+});
+
+test("focus reports follow the page, so focusing the terminal itself reports nothing", async () => {
+  const pageFocused = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  mounted = await mount(
+    <StelisProvider url={base} app="issues">
+      <SessionTerminal runId={RUN_ID} />
+    </StelisProvider>,
+  );
+  await waitFor(() => rendered(mounted!, `terminal-${RUN_ID}`).includes("from-scrollback"));
+  const focusReports = () =>
+    sessions.inputs.filter((data) => data === "\x1b[I" || data === "\x1b[O");
+
+  sessions.emit("\x1b[?1004h");
+  await waitFor(() => focusReports().length > 0);
+  const textarea = mounted.container.querySelector("textarea")!;
+  textarea.focus();
+  textarea.blur();
+  textarea.focus();
+
+  pageFocused.mockReturnValue(false);
+  window.dispatchEvent(new Event("blur"));
+  await waitFor(() => focusReports().length > 1);
+
+  expect(focusReports()).toEqual(["\x1b[I", "\x1b[O"]);
 });

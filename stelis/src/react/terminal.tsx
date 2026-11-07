@@ -67,6 +67,9 @@ const THEME = {
   brightWhite: "#eaeaea",
 };
 
+const FOCUS_IN = "\x1b[I";
+const FOCUS_OUT = "\x1b[O";
+
 interface TerminalPaneProps extends TerminalProps {
   path: string;
   name: string;
@@ -85,6 +88,7 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
     let socket: WebSocket | undefined;
     let opened: Terminal | undefined;
     let onWindowResize: (() => void) | undefined;
+    let onWindowFocus: (() => void) | undefined;
     let observer: ResizeObserver | undefined;
 
     void (async () => {
@@ -127,7 +131,19 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
       };
       socket.onmessage = (event) => opened?.write(String(event.data));
       socket.onopen = () => send({ type: "resize", cols: opened!.cols, rows: opened!.rows });
-      opened.onData((data) => send({ type: "input", data }));
+      let reportedFocus: boolean | undefined;
+      const reportFocus = () => {
+        if (!opened?.modes.sendFocusMode || reportedFocus === document.hasFocus()) return;
+        reportedFocus = document.hasFocus();
+        send({ type: "input", data: reportedFocus ? FOCUS_IN : FOCUS_OUT });
+      };
+      onWindowFocus = reportFocus;
+      window.addEventListener("focus", reportFocus);
+      window.addEventListener("blur", reportFocus);
+      opened.onData((data) => {
+        if (data === FOCUS_IN || data === FOCUS_OUT) reportFocus();
+        else send({ type: "input", data });
+      });
       opened.onResize(({ cols, rows }) => send({ type: "resize", cols, rows }));
 
       onWindowResize = () => fitAddon.fit();
@@ -140,6 +156,10 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
     return () => {
       cancelled = true;
       if (onWindowResize !== undefined) window.removeEventListener("resize", onWindowResize);
+      if (onWindowFocus !== undefined) {
+        window.removeEventListener("focus", onWindowFocus);
+        window.removeEventListener("blur", onWindowFocus);
+      }
       observer?.disconnect();
       socket?.close();
       opened?.dispose();

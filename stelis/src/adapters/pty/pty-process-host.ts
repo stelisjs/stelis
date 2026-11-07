@@ -17,6 +17,9 @@ const SIGNAL_EXIT_CODE_BASE = 128;
 
 const RESET_TERMINAL_MODES = "\x1b[?1049l\x1b[?1000;1002;1003;1006l\x1b[?2004l\x1b[?1004l\x1b[?25h";
 
+// oxlint-disable-next-line no-control-regex
+const DEC_PRIVATE_MODES = /\x1b\[\?([\d;]+)([hl])/g;
+
 export class PtyError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
@@ -56,6 +59,7 @@ class PtyProcessHandle implements ProcessHandle {
   readonly #maxBytes: number;
   readonly #listeners = new Set<(chunk: string) => void>();
   readonly #chunks: string[] = [];
+  readonly #trimmedModes = new Map<string, string>();
   #bytes = 0;
   #pty: IPty | undefined;
 
@@ -79,7 +83,9 @@ class PtyProcessHandle implements ProcessHandle {
   }
 
   scrollback(): readonly string[] {
-    return this.#chunks;
+    if (this.#trimmedModes.size === 0) return this.#chunks;
+    const modes = [...this.#trimmedModes].map(([mode, state]) => `\x1b[?${mode}${state}`);
+    return [modes.join(""), ...this.#chunks];
   }
 
   input(data: string): void {
@@ -148,9 +154,20 @@ class PtyProcessHandle implements ProcessHandle {
     this.#chunks.push(chunk);
     this.#bytes += Buffer.byteLength(chunk);
     while (this.#bytes > this.#maxBytes && this.#chunks.length > 1) {
-      this.#bytes -= Buffer.byteLength(this.#chunks.shift()!);
+      const trimmed = this.#chunks.shift()!;
+      this.#bytes -= Buffer.byteLength(trimmed);
+      this.#keepModes(trimmed);
     }
     for (const listener of this.#listeners) listener(chunk);
+  }
+
+  #keepModes(trimmed: string): void {
+    for (const [, modes, state] of trimmed.matchAll(DEC_PRIVATE_MODES)) {
+      for (const mode of modes!.split(";")) {
+        this.#trimmedModes.delete(mode);
+        this.#trimmedModes.set(mode, state!);
+      }
+    }
   }
 }
 
