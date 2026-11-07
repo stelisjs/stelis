@@ -257,11 +257,17 @@ describe("an issue", () => {
     await expectRejected(ImplementIssue, { issueNum: 1, title: "Twice" }, /already/);
   });
 
-  it("is implemented only with a title", async () => {
+  it("is implemented with a description alone", async () => {
+    await dispatch(CreateIssue, {});
+    await dispatch(ImplementIssue, { issueNum: 1, title: " ", prompt: "Untitled" });
+    expectProjection(issues, { issues: { 1: { status: "open", branch: "issue/1" } } });
+  });
+
+  it("is not implemented without a title or a description", async () => {
     await dispatch(CreateIssue, {});
     await expect(
-      dispatch(ImplementIssue, { issueNum: 1, title: " ", prompt: "Untitled" }),
-    ).rejects.toThrow(/title/);
+      dispatch(ImplementIssue, { issueNum: 1, title: " ", prompt: " " }),
+    ).rejects.toThrow(/title or a description/);
     expectProjection(issues, { issues: { 1: { status: "new" } } });
   });
 
