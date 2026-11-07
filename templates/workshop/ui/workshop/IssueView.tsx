@@ -14,7 +14,6 @@ import { SessionTerminal } from "stelisjs/react";
 import {
   currentStage,
   latestSession,
-  mergesInto,
   openClaude,
   ROUNDS,
   runningSession,
@@ -524,9 +523,7 @@ function mergeMessage(issue: Issue, into: string): ReactNode {
 
 function MergeStep({ issue }: { issue: Issue }) {
   const { MergeIssue } = useCommands();
-  const target = useStore(
-    (state) => mergesInto(state, issue)?.branch ?? state.repository?.mainBranch ?? "main",
-  );
+  const target = useStore((state) => state.repository?.mainBranch ?? "main");
   const { merge } = issue;
   const into = merge?.into ?? target;
   const running = runningSession(issue);
@@ -568,22 +565,6 @@ function MergeStep({ issue }: { issue: Issue }) {
         </div>
       )}
     </Worktree>
-  );
-}
-
-function Parent({ issueNum }: { issueNum: number }) {
-  const parent = useStore((state) => state.issues[issueNum]);
-  const { SelectIssue } = useCommands();
-  if (!parent) return null;
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="text-muted-foreground"
-      onClick={() => SelectIssue({ issueNum })}
-    >
-      Sub-issue of {parent.title || "New issue"}
-    </Button>
   );
 }
 
@@ -827,11 +808,6 @@ export function IssueView({ issueNum }: { issueNum: number }) {
       >
         <XIcon />
       </Button>
-      {issue.parent && (
-        <div className="mb-3">
-          <Parent issueNum={issue.parent} />
-        </div>
-      )}
       <div className="flex gap-5">
         <Nav
           key={issue.issueNum}

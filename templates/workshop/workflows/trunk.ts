@@ -1,7 +1,6 @@
 import { cron, defineWorkflow } from "stelisjs";
 import { StartSession } from "../commands/commands.ts";
 import { MergeChecked, StageEnded, TrunkMoved } from "../events/events.ts";
-import { mergeTarget } from "../handlers/issues.ts";
 import {
   issues,
   latestSession,
@@ -46,7 +45,7 @@ export const checkMerges = (workshop: Workshop) =>
       );
       for (const issue of candidates) {
         const { branch = "", base = "" } = issue;
-        const onto = mergeTarget(state, issue, workshop).branch;
+        const onto = workshop.mainBranch;
         const [sha, head] = await Promise.all([
           revParse(workshop.target, onto),
           revParse(workshop.target, branch),

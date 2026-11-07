@@ -11,9 +11,7 @@ import {
   SessionRef,
 } from "../events/schema.ts";
 
-const From = z.object({ parent: IssueNum.optional(), base: z.string().optional() });
-
-export const CreateIssue = command("CreateIssue", From, { result: IssueRef });
+export const CreateIssue = command("CreateIssue", z.object({}), { result: IssueRef });
 
 export const WriteIssue = command(
   "WriteIssue",
@@ -64,7 +62,7 @@ export const DeleteIssue = command("DeleteIssue", IssueRef);
 
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
 
-export const NewIssue = uiCommand("NewIssue", From);
+export const NewIssue = uiCommand("NewIssue", z.object({}));
 export const SelectIssue = uiCommand("SelectIssue", IssueLocation);
 export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));

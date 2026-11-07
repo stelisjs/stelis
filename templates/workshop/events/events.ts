@@ -15,8 +15,6 @@ export const IssueCreated = event(
   "IssueCreated",
   z.object({
     issueNum: IssueNum,
-    parent: IssueNum.optional(),
-    base: z.string().optional(),
     createdAt: z.iso.datetime(),
   }),
 );

@@ -14,7 +14,6 @@ import {
   findIssue,
   findSession,
   issues,
-  mergesInto,
   openClaude,
   ROUNDS,
   STAGES,
@@ -84,9 +83,6 @@ export function checkOf(
   if (chosen) return chosen;
   return scripted(worktree, stage) ? `pnpm ${stage}` : undefined;
 }
-
-const ontoOf = (workshop: Workshop, issue: Issue, ctx: Pick<WorkflowContext, "fold">) =>
-  ctx.fold(issues).then((state) => mergesInto(state, issue)?.branch ?? workshop.mainBranch);
 
 async function rebaseOutcome(
   issue: Issue,
@@ -172,7 +168,7 @@ async function agent(
       ctx,
     );
   } else if (session.kind === "rebase") {
-    const onto = await ontoOf(workshop, issue, ctx);
+    const onto = workshop.mainBranch;
     try {
       await ctx.execute({
         cwd: worktree,
@@ -238,9 +234,7 @@ async function agentExited(
     );
     return;
   }
-  await ctx.emit(
-    ended(ref, await rebaseOutcome(issue, await ontoOf(workshop, issue, ctx), ctx.emit)),
-  );
+  await ctx.emit(ended(ref, await rebaseOutcome(issue, workshop.mainBranch, ctx.emit)));
 }
 
 async function check(
@@ -394,8 +388,7 @@ export const turnEnded = (workshop: Workshop) =>
           return;
         }
         if (await rebaseInProgress(worktree)) return;
-        const onto = await ontoOf(workshop, issue, ctx);
-        await ctx.emit(ended(ref, await rebaseOutcome(issue, onto, ctx.emit)));
+        await ctx.emit(ended(ref, await rebaseOutcome(issue, workshop.mainBranch, ctx.emit)));
         if (runId) await ctx.runs.fail(runId, { reason: "The rebase is over." });
         return;
       }

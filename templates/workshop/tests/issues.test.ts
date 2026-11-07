@@ -449,82 +449,6 @@ describe("a session", () => {
   });
 });
 
-describe("a sub-issue", () => {
-  it("branches off its parent's branch and merges into it", async () => {
-    await implemented("Parent");
-    const parent = issue(1);
-    await commitIn(parent.worktree!, "parent.md", "feat: parent work");
-    const tip = await revParse(parent.worktree!, "HEAD");
-
-    await dispatch(CreateIssue, { parent: 1 });
-    steps(() => ({ exitCode: 0 }));
-    await dispatch(ImplementIssue, { issueNum: 2, title: "Child" });
-    await settled(2);
-    const child = issue(2);
-    expect(child.base).toBe(tip);
-    expect(await revParse(child.worktree!, "HEAD")).toBe(tip);
-
-    await landed(2, "child.md", "feat: child work");
-
-    const merged = await revParse(parent.worktree!, "HEAD");
-    expect(merged).not.toBe(tip);
-    expectProjection(issues, {
-      issues: { 2: { status: "merged", parent: 1, merge: { sha: merged } } },
-    });
-    expect(await git(parent.worktree!, ["log", "-1", "--format=%s"])).toContain("child work");
-    expect(await git(workshop.target, ["log", "--format=%s", "main"])).not.toContain("child");
-  });
-
-  it("branches off a chosen trunk commit", async () => {
-    const start = (await dispatch(ReadRepository, {})).commits.at(-1)!.sha;
-    await commitIn(workshop.target, "later.md", "feat: later");
-    await dispatch(CreateIssue, { base: start });
-    expectProjection(issues, { issues: { 1: { status: "new", base: start } } });
-
-    steps(() => ({ exitCode: 0 }));
-    await dispatch(ImplementIssue, { issueNum: 1, title: "From the start" });
-    await settled(1);
-    expect(issue(1).base).toBe(start);
-    expect(await revParse(issue(1).worktree!, "HEAD")).toBe(start);
-  });
-
-  it("merges into the trunk once its parent is merged", async () => {
-    await implemented("Parent lands");
-    await dispatch(CreateIssue, { parent: 1 });
-    await landed(1, "landed.md", "feat: parent landed");
-
-    steps(() => ({ exitCode: 0 }));
-    await dispatch(ImplementIssue, { issueNum: 2, title: "Child after" });
-    await settled(2);
-    await landed(2, "after.md", "feat: child after");
-
-    const merged = await revParse(workshop.target, "main");
-    expectProjection(issues, {
-      issues: { 2: { status: "merged", merge: { sha: merged } } },
-    });
-    expect(await git(workshop.target, ["log", "-1", "--format=%s", "main"])).toContain(
-      "child after",
-    );
-  });
-
-  it("needs a parent with a branch that is not merged yet", async () => {
-    await dispatch(CreateIssue, {});
-    await expectRejected(CreateIssue, { parent: 1 }, /no branch/);
-    await implemented("Merged parent");
-    await landed(2, "done.md", "feat: done");
-    await expectRejected(CreateIssue, { parent: 2 }, /merged/);
-  });
-
-  it("keeps its parent from being deleted", async () => {
-    await implemented("Keep parent");
-    await dispatch(CreateIssue, { parent: 1 });
-    await expectRejected(DeleteIssue, { issueNum: 1 }, /sub-issues/);
-    await dispatch(DeleteIssue, { issueNum: 2 });
-    await dispatch(DeleteIssue, { issueNum: 1 });
-    expect(state(issues).issues[1]).toBeUndefined();
-  });
-});
-
 describe("previewing an issue", () => {
   it("runs the start command in the worktree", async () => {
     await implemented("Preview me");
@@ -902,25 +826,6 @@ describe("a rebase session", () => {
       commit: "skipped",
     });
     expect(stage(1, "agent", 2)).toMatchObject({ sha: head, exit: { finished: true } });
-  });
-
-  it("rebases a sub-issue onto its parent's branch", async () => {
-    await implemented("Rebase parent");
-    await dispatch(CreateIssue, { parent: 1 });
-    steps(() => ({ exitCode: 0 }));
-    await dispatch(ImplementIssue, { issueNum: 2, title: "Rebase child" });
-    await settled(2);
-    const parent = issue(1);
-    await commitIn(parent.worktree!, "rebase-parent.md", "feat: parent moved on");
-    const ran = rebaseSteps();
-
-    await dispatch(StartSession, { issueNum: 2, kind: "rebase" });
-    await settled(2, 2);
-
-    expect(ran[0]?.command).toBe(rebaseCommand(workshop, parent.branch!));
-    expect(await revParse(issue(2).worktree!, "HEAD")).toBe(
-      await revParse(parent.worktree!, "HEAD"),
-    );
   });
 
   it("hands conflicts to claude and finishes when its turn ends without a rebase in progress", async () => {
