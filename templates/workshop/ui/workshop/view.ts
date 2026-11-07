@@ -40,14 +40,14 @@ export function statusLabel(task: Task): string {
 export const vscodeUrl = (path: string) =>
   `vscode://file${path.split("/").map(encodeURIComponent).join("/")}`;
 
-const STOPPED: Partial<Record<Task["status"], string>> = {
-  previewing: "The preview is stopped.",
-  committing: "Claude is stopped.",
-};
-
 export function deleteWarning(task: Task): string {
   if (!task.branch) return "Delete this task?";
-  const stopped = openClaude(task) ? "Claude is stopped." : STOPPED[task.status];
+  const stopped =
+    openClaude(task) || openClaude(task.commit)
+      ? "Claude is stopped."
+      : task.status === "previewing"
+        ? "The preview is stopped."
+        : undefined;
   const what =
     task.status === "merged"
       ? `Delete the task, its worktree and ${task.branch}?`

@@ -104,6 +104,7 @@ export const reopenImplementation = defineHandler({
   handler: async ({ payload }, { fold, emit }) => {
     const task = implemented(findTask(await fold(tasks), payload.taskId));
     if (openClaude(task)) throw new Error("Claude is still open.");
+    if (openClaude(task.commit)) throw new Error("Close the commit's Claude first.");
     await emit(
       ImplementationReopened.create({
         taskId: task.taskId,
@@ -133,6 +134,7 @@ export const commitTask = defineHandler({
   trigger: CommitTask,
   handler: async ({ payload }, { fold, emit }) => {
     const task = implemented(findTask(await fold(tasks), payload.taskId));
+    if (openClaude(task.commit)) throw new Error("The commit's Claude is still open.");
     await emit(CommitStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }));
   },
 });

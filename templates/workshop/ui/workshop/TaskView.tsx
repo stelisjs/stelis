@@ -344,49 +344,72 @@ function Commit({ task }: { task: Task }) {
     (state) => mergesInto(state, task)?.branch ?? state.repository?.mainBranch ?? "main",
   );
   const { commit } = task;
+  const terminal = commit?.runId ? (
+    <Terminal runId={commit.runId} />
+  ) : (
+    <p className="text-muted-foreground">Starting…</p>
+  );
   switch (task.status) {
     case "new":
     case "implementing":
       return <p className="text-muted-foreground">Implement the task first.</p>;
     case "previewing":
       return <p className="text-muted-foreground">Stop the preview first.</p>;
-    case "implemented":
+    case "implemented": {
+      if (!commit)
+        return (
+          <Card>
+            <p className="m-0 mb-3 text-muted-foreground">
+              Claude commits the worktree, then the branch merges into {into}.
+            </p>
+            <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit</Button>
+          </Card>
+        );
+      const open = openClaude(commit) !== undefined;
+      const message =
+        commit.reason ?? (commit.exit ? exitMessage(commit.exit) : "Claude is still open.");
       return (
-        <Card>
-          <p className="m-0 mb-3 text-muted-foreground">
-            {commit?.reason ??
-              (commit
-                ? exitMessage(commit)
-                : `Claude commits the worktree, then the branch merges into ${into}.`)}
-          </p>
-          <Button onClick={() => CommitTask({ taskId: task.taskId })}>
-            {commit ? "Commit again" : "Commit"}
-          </Button>
-        </Card>
+        <div className="flex flex-col gap-3">
+          <Card>
+            <p className={`m-0 text-muted-foreground ${open ? "" : "mb-3"}`}>
+              {message}
+              {open && " Ask Claude below to fix it; the merge runs again when its turn ends."}
+            </p>
+            {!open && (
+              <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit again</Button>
+            )}
+          </Card>
+          {commit.runId && terminal}
+        </div>
       );
+    }
     case "committing":
-      return commit?.runId ? (
-        <Terminal runId={commit.runId} />
-      ) : (
-        <p className="text-muted-foreground">Starting…</p>
-      );
+      return terminal;
     case "merging":
-      return <p className="text-muted-foreground">Merging into {into}…</p>;
+      return (
+        <div className="flex flex-col gap-3">
+          <p className="m-0 text-muted-foreground">Merging into {into}…</p>
+          {terminal}
+        </div>
+      );
     case "merged":
       return (
-        <Card>
-          <p className="m-0 text-muted-foreground">
-            Committed as <code className="font-mono text-xs">{commit?.sha?.slice(0, 7)}</code>
-            {commit?.merged && commit.merged !== commit.sha ? (
-              <>
-                , merged into {into} at{" "}
-                <code className="font-mono text-xs">{commit.merged.slice(0, 7)}</code>.
-              </>
-            ) : (
-              <> on {into}.</>
-            )}
-          </p>
-        </Card>
+        <div className="flex flex-col gap-3">
+          <Card>
+            <p className="m-0 text-muted-foreground">
+              Committed as <code className="font-mono text-xs">{commit?.sha?.slice(0, 7)}</code>
+              {commit?.merged && commit.merged !== commit.sha ? (
+                <>
+                  , merged into {into} at{" "}
+                  <code className="font-mono text-xs">{commit.merged.slice(0, 7)}</code>.
+                </>
+              ) : (
+                <> on {into}.</>
+              )}
+            </p>
+          </Card>
+          {commit?.runId && terminal}
+        </div>
       );
   }
 }

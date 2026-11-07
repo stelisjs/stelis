@@ -57,14 +57,19 @@ export interface Preview extends Exit {
   runId?: string;
 }
 
-export interface Commit extends Exit {
+export interface Session {
   runId?: string;
+  exit?: Exit;
+}
+
+export interface Commit extends Session {
   sessionId?: string;
   sha?: string;
   merged?: string;
+  reason?: string;
 }
 
-export interface Task {
+export interface Task extends Session {
   taskId: string;
   createdAt: string;
   status: TaskStatus;
@@ -75,10 +80,8 @@ export interface Task {
   worktree?: string;
   base?: string;
   claude?: ClaudeOptions;
-  runId?: string;
   sessionId?: string;
   finished?: boolean;
-  exit?: Exit;
   preview?: Preview;
   commit?: Commit;
 }
@@ -94,13 +97,14 @@ function update(state: Tasks, taskId: string, change: (task: Task) => Task): Tas
   return task ? { tasks: { ...state.tasks, [taskId]: change(task) } } : state;
 }
 
-export const openClaude = (task: Task) => (task.exit === undefined ? task.runId : undefined);
+export const openClaude = (session: Session | undefined) =>
+  session?.exit === undefined ? session?.runId : undefined;
 
 export function runsOf(task: Task): string[] {
   return [
     openClaude(task),
     task.status === "previewing" ? task.preview?.runId : undefined,
-    task.status === "committing" ? task.commit?.runId : undefined,
+    openClaude(task.commit),
   ].filter((runId) => runId !== undefined);
 }
 
@@ -116,10 +120,12 @@ function exited(task: Task, runId: string, exit: Exit): Task {
     return { ...task, status: "implemented", preview: { ...task.preview, ...exit } };
   return {
     ...task,
-    status: exit.finished ? "merging" : "implemented",
-    commit: { ...task.commit, ...exit },
+    status: task.status === "committing" ? "implemented" : task.status,
+    commit: { ...task.commit, exit },
   };
 }
+
+const MERGES_ON_TURN = new Set<TaskStatus>(["committing", "implemented"]);
 
 export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
   switch (event.type) {
@@ -169,7 +175,10 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
     }
     case "TaskCommitted": {
       const { taskId, sha } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, commit: { ...task.commit, sha } }));
+      return update(state, taskId, (task) => ({
+        ...task,
+        commit: { ...task.commit, sha, reason: undefined },
+      }));
     }
     case "TaskMerged": {
       const { taskId, sha } = event.payload;
@@ -184,20 +193,29 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
       return update(state, taskId, (task) => ({
         ...task,
         status: "implemented",
-        commit: { ...task.commit, reason },
+        commit: { ...task.commit, sha: undefined, merged: undefined, reason },
       }));
     }
     case "TurnEnded": {
       const { sessionId } = event.payload;
-      const owner = Object.values(state.tasks).find(
+      const all = Object.values(state.tasks);
+      const implementing = all.find(
         (task) => task.status === "implementing" && task.sessionId === sessionId,
       );
-      return owner
-        ? update(state, owner.taskId, (task) => ({
-            ...task,
-            status: "implemented",
-            finished: true,
-          }))
+      if (implementing)
+        return update(state, implementing.taskId, (task) => ({
+          ...task,
+          status: "implemented",
+          finished: true,
+        }));
+      const committing = all.find(
+        (task) =>
+          MERGES_ON_TURN.has(task.status) &&
+          task.commit?.sessionId === sessionId &&
+          openClaude(task.commit) !== undefined,
+      );
+      return committing
+        ? update(state, committing.taskId, (task) => ({ ...task, status: "merging" }))
         : state;
     }
     case "TaskDeleted": {

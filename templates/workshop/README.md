@@ -14,11 +14,11 @@ The prompt input of a new task picks the model, effort and permission mode `clau
 
 ## Turns
 
-Implementing and committing run `claude` as a workflow step in the task's worktree. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends. The handler records `TurnEnded` for that session.
+Implementing and committing run `claude` as a workflow step in the task's worktree. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends. The handler records `TurnEnded` for that session, and the task projection folds it.
 
-The implementing `claude` stays open after its turn: the task projection folds `TurnEnded` to mark the task implemented and moves the view on to Preview, while the Implement step keeps the live terminal, so you can read what happened or ask for more. The session is stopped once the task is merged, or when the task is deleted. Closing `claude` yourself records its exit code and offers to reopen it, resuming the same session.
+The implementing `claude` stays open after its turn: the task becomes implemented and the view moves on to Preview, while the Implement step keeps the live terminal, so you can read what happened or ask for more. The committing `claude` stays open too: its turn moves the task to merging, and the `merge` workflow checks the worktree and merges the branch. When that fails, the Commit step shows why above the terminal; ask `claude` there to fix it, and the merge runs again when its turn ends. Both sessions are stopped once the task is merged, or when the task is deleted. Closing `claude` yourself records its exit code and offers to reopen it, resuming the same session.
 
-The committing `claude` ends on its `TurnEnded`: stelis gives it ten seconds and stops it, then the branch merges. The task projection folds stelis's own `RunSucceeded` and `RunFailed` events to record how each process ended, so the workflows start the process and nothing more.
+The projection folds stelis's own `RunSucceeded` and `RunFailed` events to record how each process ended, so the workflows start the process and nothing more.
 
 ## Subtasks
 

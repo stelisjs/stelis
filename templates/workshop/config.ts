@@ -12,7 +12,7 @@ import {
   reopenImplementation,
   writeTask,
 } from "./handlers/tasks.ts";
-import { commit } from "./workflows/commit.ts";
+import { commit, merge } from "./workflows/commit.ts";
 import { implement, reopen } from "./workflows/implement.ts";
 import { preview } from "./workflows/preview.ts";
 import { defineWorkshop } from "./workshop.ts";
@@ -44,6 +44,12 @@ export default {
     deleteTask(workshop),
     readRepository(workshop),
   ],
-  workflows: [implement(workshop), reopen(workshop), preview(workshop), commit(workshop)],
+  workflows: [
+    implement(workshop),
+    reopen(workshop),
+    preview(workshop),
+    commit(workshop),
+    merge(workshop),
+  ],
   ui: [{ port: Number(process.env["WORKSHOP_UI_PORT"] ?? 4236), entrypoint: "./ui/workshop" }],
 } satisfies StelisConfig;
