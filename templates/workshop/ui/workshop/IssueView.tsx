@@ -17,6 +17,7 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
+  InputGroupInput,
   InputGroupTextarea,
 } from "./components/ui/input-group.tsx";
 import {
@@ -155,58 +156,75 @@ function Choice<T extends string>({
 
 const AUTOSAVE_MS = 500;
 
+interface Draft {
+  title: string;
+  prompt: string;
+}
+
 function Prompt({ issue }: { issue: Issue }) {
   const { ImplementIssue, WriteIssue } = useCommands();
   const last = useStore((state) => state.claude);
-  const [prompt, setPrompt] = useState(issue.prompt);
+  const [draft, setDraft] = useState<Draft>({ title: issue.title, prompt: issue.prompt });
   const [claude, setClaude] = useState<ClaudeOptions>(last);
   const choose = (change: Partial<ClaudeOptions>) => setClaude({ ...claude, ...change });
-  const unsaved = useRef<{ prompt: string; timer: ReturnType<typeof setTimeout> }>(undefined);
+  const unsaved = useRef<{ draft: Draft; timer: ReturnType<typeof setTimeout> }>(undefined);
   const { issueNum } = issue;
-  const save = (text: string) => WriteIssue({ issueNum, prompt: text });
+  const save = (written: Draft) => WriteIssue({ issueNum, ...written });
   const cancel = () => {
     if (unsaved.current) clearTimeout(unsaved.current.timer);
     unsaved.current = undefined;
   };
-  const change = (text: string) => {
-    setPrompt(text);
+  const change = (edit: Partial<Draft>) => {
+    const next = { ...draft, ...edit };
+    setDraft(next);
     cancel();
     unsaved.current = {
-      prompt: text,
+      draft: next,
       timer: setTimeout(() => {
         unsaved.current = undefined;
-        save(text);
+        save(next);
       }, AUTOSAVE_MS),
     };
   };
   useEffect(
     () => () => {
-      if (unsaved.current) save(unsaved.current.prompt);
+      if (unsaved.current) save(unsaved.current.draft);
       cancel();
     },
     [issueNum],
   );
   if (issue.status !== "new")
-    return (
+    return issue.prompt.trim() ? (
       <pre className="m-0 rounded-lg border bg-card px-3 py-2.5 font-sans text-sm whitespace-pre-wrap">
         {issue.prompt}
       </pre>
+    ) : (
+      <p className="text-muted-foreground">No description.</p>
     );
+  const ready = Boolean(draft.title.trim());
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!prompt.trim()) return;
+    if (!ready) return;
     cancel();
-    ImplementIssue({ issueNum, prompt, claude });
+    ImplementIssue({ issueNum, ...draft, claude });
   };
   return (
     <form aria-label="Issue" onSubmit={submit}>
       <InputGroup className="bg-card">
-        <InputGroupTextarea
+        <InputGroupInput
           autoFocus
+          aria-label="Title"
+          className="border-b px-3 py-2.5 font-medium"
+          value={draft.title}
+          placeholder="Title"
+          onChange={(event) => change({ title: event.target.value })}
+        />
+        <InputGroupTextarea
+          aria-label="Description"
           className="min-h-40 p-3"
-          value={prompt}
+          value={draft.prompt}
           placeholder="What to build."
-          onChange={(event) => change(event.target.value)}
+          onChange={(event) => change({ prompt: event.target.value })}
         />
         <InputGroupAddon align="block-end" className="gap-1">
           <Choice
@@ -232,7 +250,7 @@ function Prompt({ issue }: { issue: Issue }) {
             size="sm"
             variant="default"
             className="ml-auto"
-            disabled={!prompt.trim()}
+            disabled={!ready}
           >
             Implement
           </InputGroupButton>

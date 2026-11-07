@@ -52,7 +52,7 @@ import {
   revParse,
   worktrees,
 } from "../git/git.ts";
-import { slugOf, titleOf, type Workshop } from "../workshop.ts";
+import { slugOf, type Workshop } from "../workshop.ts";
 
 export const createIssue = defineHandler({
   trigger: CreateIssue,
@@ -78,8 +78,8 @@ export const writeIssue = defineHandler({
     await emit(
       IssueWritten.create({
         issueNum: issue.issueNum,
+        title: payload.title,
         prompt: payload.prompt,
-        title: titleOf(payload.prompt),
         writtenAt: new Date().toISOString(),
       }),
     );
@@ -93,7 +93,7 @@ export const implementIssue = (workshop: Workshop) =>
       const state = await fold(issues);
       const issue = findIssue(state, payload.issueNum);
       if (issue.status !== "new") throw new Error("The issue is already being implemented.");
-      const title = titleOf(payload.prompt);
+      const { title } = payload;
       const slug = slugOf(issue.issueNum, title);
       const branch = `issue/${slug}`;
       const worktree = join(workshop.worktreeRoot, slug);

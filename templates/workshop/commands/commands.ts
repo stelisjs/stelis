@@ -8,14 +8,15 @@ export const CreateIssue = command("CreateIssue", From, { result: IssueRef });
 
 export const WriteIssue = command(
   "WriteIssue",
-  z.object({ issueNum: IssueNum, prompt: z.string() }),
+  z.object({ issueNum: IssueNum, title: z.string(), prompt: z.string() }),
 );
 
 export const ImplementIssue = command(
   "ImplementIssue",
   z.object({
     issueNum: IssueNum,
-    prompt: z.string().trim().min(1),
+    title: z.string().trim().min(1),
+    prompt: z.string().default(""),
     claude: ClaudeOptions.default({}),
   }),
 );

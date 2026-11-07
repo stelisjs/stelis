@@ -11,7 +11,7 @@ import {
 } from "../events/events.ts";
 import { findIssue, openClaude, issues } from "../events/projection.ts";
 import { isAncestor, rebaseInProgress, rebaseTarget, revParse } from "../git/git.ts";
-import { claude, claudeFlags, resolvePrompt, type Workshop } from "../workshop.ts";
+import { claude, claudeFlags, issueText, resolvePrompt, type Workshop } from "../workshop.ts";
 
 export const rebaseCommand = (workshop: Workshop, onto: string) =>
   sh`node ${join(workshop.root, "scripts/rebase.ts")} ${onto}`;
@@ -65,7 +65,7 @@ export const resolve = (workshop: Workshop) =>
     concurrency: { limit: Infinity },
     handler: async ({ payload }, { fold, execute, emit }) => {
       const issue = findIssue(await fold(issues), payload.issueNum);
-      const { issueNum, worktree = "", prompt, claude: options = {} } = issue;
+      const { issueNum, worktree = "", claude: options = {} } = issue;
       const onto = await rebaseTarget(worktree, issue.rebase?.onto ?? workshop.mainBranch);
       await execute({
         cwd: worktree,
@@ -76,7 +76,7 @@ export const resolve = (workshop: Workshop) =>
             ...claudeFlags(options),
             "--session-id",
             runId,
-            resolvePrompt(prompt, onto),
+            resolvePrompt(issueText(issue), onto),
           );
         },
       });

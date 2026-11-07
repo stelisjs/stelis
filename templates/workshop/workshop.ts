@@ -79,15 +79,8 @@ export function defineWorkshop(settings: WorkshopSettings): Workshop {
   };
 }
 
-export function titleOf(prompt: string): string {
-  const line =
-    prompt
-      .trim()
-      .split("\n")[0]
-      ?.replace(/^#+\s*/, "")
-      .trim() ?? "";
-  return line.length > 72 ? `${line.slice(0, 71).trimEnd()}…` : line;
-}
+export const issueText = ({ title, prompt }: { title: string; prompt: string }) =>
+  prompt.trim() ? `# ${title}\n\n${prompt}` : title;
 
 export function slugOf(issueNum: number, title: string): string {
   const words = title

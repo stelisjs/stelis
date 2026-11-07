@@ -13,6 +13,7 @@ import {
   claude,
   claudeFlags,
   commitPrompt,
+  issueText,
   rejectedCommitPrompt,
   type Workshop,
 } from "../workshop.ts";
@@ -43,7 +44,7 @@ export const commit = (workshop: Workshop) =>
     concurrency: { limit: Infinity },
     handler: async ({ payload }, { fold, execute, emit }) => {
       const issue = findIssue(await fold(issues), payload.issueNum);
-      const { issueNum, worktree = "", prompt, claude: options = {} } = issue;
+      const { issueNum, worktree = "", claude: options = {} } = issue;
       await execute({
         cwd: worktree,
         command: async ({ runId }) => {
@@ -54,7 +55,7 @@ export const commit = (workshop: Workshop) =>
             ...claudeFlags({ ...options, model: "sonnet" }),
             "--session-id",
             runId,
-            commitPrompt(prompt, workshop.mainBranch),
+            commitPrompt(issueText(issue), workshop.mainBranch),
           );
         },
       });

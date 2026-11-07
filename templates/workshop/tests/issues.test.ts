@@ -69,10 +69,10 @@ async function commitIn(cwd: string, file: string, subject: string) {
   await git(cwd, ["commit", "--quiet", "-m", subject]);
 }
 
-async function implemented(prompt: string) {
+async function implemented(title: string) {
   steps(() => ({ exitCode: 0 }));
   const { issueNum } = await dispatch(CreateIssue, {});
-  await dispatch(ImplementIssue, { issueNum, prompt });
+  await dispatch(ImplementIssue, { issueNum, title });
   return issueNum;
 }
 
@@ -93,23 +93,17 @@ describe("an issue", () => {
 
   it("keeps what is written before it is implemented", async () => {
     await dispatch(CreateIssue, {});
-    await dispatch(WriteIssue, { issueNum: 1, prompt: "Add a log" });
-    await dispatch(WriteIssue, { issueNum: 1, prompt: "# Add a login page\n\nWith email." });
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a log", prompt: "" });
+    await dispatch(WriteIssue, { issueNum: 1, title: "Add a login page", prompt: "With email." });
     expectProjection(issues, {
-      issues: {
-        1: {
-          status: "new",
-          title: "Add a login page",
-          prompt: "# Add a login page\n\nWith email.",
-        },
-      },
+      issues: { 1: { status: "new", title: "Add a login page", prompt: "With email." } },
     });
   });
 
   it("is written only until it is implemented", async () => {
     await implemented("Done");
-    await expectRejected(WriteIssue, { issueNum: 1, prompt: "More" }, /already/);
-    expectProjection(issues, { issues: { 1: { prompt: "Done" } } });
+    await expectRejected(WriteIssue, { issueNum: 1, title: "Done", prompt: "More" }, /already/);
+    expectProjection(issues, { issues: { 1: { title: "Done", prompt: "" } } });
   });
 
   it("implements its prompt with claude in its own worktree", async () => {
@@ -119,7 +113,11 @@ describe("an issue", () => {
       return { exitCode: 0 };
     });
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Add a login page\n\nWith email." });
+    await dispatch(ImplementIssue, {
+      issueNum: 1,
+      title: "Add a login page",
+      prompt: "With email.",
+    });
 
     expectProjection(issues, {
       issues: {
@@ -133,7 +131,7 @@ describe("an issue", () => {
     });
     const [step] = ran;
     expect(step?.command).toBe(
-      claude(workshop.url, "--session-id", step?.runId ?? "", "Add a login page\n\nWith email."),
+      claude(workshop.url, "--session-id", step?.runId ?? "", "# Add a login page\n\nWith email."),
     );
     expect(step?.cwd).toBe(`${workshop.worktreeRoot}/1-add-a-login-page`);
     expect(existsSync(step!.cwd!)).toBe(true);
@@ -151,7 +149,7 @@ describe("an issue", () => {
       return { exitCode: 0 };
     });
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Choose", claude: options });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Choose", claude: options });
     await dispatch(ReopenImplementation, { issueNum: 1, newSession: false });
 
     const [first, second] = ran;
@@ -166,8 +164,16 @@ describe("an issue", () => {
   it("is implemented once", async () => {
     steps(() => ({}));
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Once" });
-    await expectRejected(ImplementIssue, { issueNum: 1, prompt: "Twice" }, /already/);
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Once" });
+    await expectRejected(ImplementIssue, { issueNum: 1, title: "Twice" }, /already/);
+  });
+
+  it("is implemented only with a title", async () => {
+    await dispatch(CreateIssue, {});
+    await expect(
+      dispatch(ImplementIssue, { issueNum: 1, title: " ", prompt: "Untitled" }),
+    ).rejects.toThrow(/title/);
+    expectProjection(issues, { issues: { 1: { status: "new" } } });
   });
 
   it("reopens claude in the same session once it exited", async () => {
@@ -177,7 +183,7 @@ describe("an issue", () => {
       return { exitCode: 143 };
     });
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Reopen me" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Reopen me" });
     await dispatch(ReopenImplementation, { issueNum: 1, newSession: false });
 
     const [first, second] = ran;
@@ -195,7 +201,7 @@ describe("an issue", () => {
       return { exitCode: 1 };
     });
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Again" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Again" });
     await dispatch(ReopenImplementation, { issueNum: 1, newSession: true });
 
     const [, second] = ran;
@@ -221,7 +227,7 @@ describe("an issue", () => {
       return new Promise(() => {});
     });
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Start" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Start" });
     const sessionId = await vi.waitFor(() => state(issues).issues[1]!.sessionId!);
 
     await dispatch(ReopenWithPrompt, { issueNum: 1, stage: "implementer", prompt: "Go on" });
@@ -245,7 +251,7 @@ describe("an issue", () => {
       return { exitCode: 143 };
     });
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Start" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Start" });
     await dispatch(ReopenImplementation, { issueNum: 1, newSession: false });
     const [first, second] = ran;
     expect(second?.runId).not.toBe(first?.runId);
@@ -271,7 +277,7 @@ describe("an issue", () => {
   it("is implemented when claude ends its turn, and keeps claude open", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Stay open" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Stay open" });
     const sessionId = await vi.waitFor(() => state(issues).issues[1]!.sessionId!);
 
     await dispatch(EndTurn, { session_id: sessionId });
@@ -292,7 +298,7 @@ describe("an issue", () => {
   it("stops claude once the issue is merged", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Land me" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Land me" });
     const sessionId = await vi.waitFor(() => state(issues).issues[1]!.sessionId!);
     await commitIn(state(issues).issues[1]!.worktree!, "landed.md", "feat: land");
     await dispatch(EndTurn, { session_id: sessionId });
@@ -318,7 +324,7 @@ describe("an issue", () => {
       throw new Error("exit 1");
     });
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Fail" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Fail" });
     expectProjection(issues, {
       issues: { 1: { status: "implemented", finished: false, exit: { reason: "exit 1" } } },
     });
@@ -333,7 +339,7 @@ describe("a sub-issue", () => {
     const tip = await revParse(parent.worktree!, "HEAD");
 
     await dispatch(CreateIssue, { parent: 1 });
-    await dispatch(ImplementIssue, { issueNum: 2, prompt: "Child" });
+    await dispatch(ImplementIssue, { issueNum: 2, title: "Child" });
     const child = state(issues).issues[2]!;
     expect(child.base).toBe(tip);
     expect(await revParse(child.worktree!, "HEAD")).toBe(tip);
@@ -356,7 +362,7 @@ describe("a sub-issue", () => {
     expectProjection(issues, { issues: { 1: { status: "new", base: start } } });
 
     steps(() => ({ exitCode: 0 }));
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "From the start" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "From the start" });
     const issue = state(issues).issues[1]!;
     expect(issue.base).toBe(start);
     expect(await revParse(issue.worktree!, "HEAD")).toBe(start);
@@ -368,7 +374,7 @@ describe("a sub-issue", () => {
     await landed(1, "landed.md", "feat: parent landed");
 
     steps(() => ({ exitCode: 0 }));
-    await dispatch(ImplementIssue, { issueNum: 2, prompt: "Child after" });
+    await dispatch(ImplementIssue, { issueNum: 2, title: "Child after" });
     await landed(2, "after.md", "feat: child after");
 
     const merged = await revParse(workshop.target, "main");
@@ -443,7 +449,7 @@ describe("previewing an issue", () => {
   it("previews while claude is still implementing", async () => {
     steps((step) => (step.workflow === "implement" ? new Promise(() => {}) : { exitCode: 0 }));
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Preview early" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Preview early" });
     await dispatch(PreviewIssue, { issueNum: 1 });
     expectProjection(issues, {
       issues: { 1: { status: "implementing", preview: { running: false, finished: true } } },
@@ -521,10 +527,10 @@ const rebased = (issueNum: number) =>
     return issue;
   }, WAIT);
 
-async function conflicted(prompt: string) {
-  const issueNum = await implemented(prompt);
+async function conflicted(title: string) {
+  const issueNum = await implemented(title);
   const { worktree = "" } = state(issues).issues[issueNum]!;
-  const file = `${slugOf(issueNum, prompt)}.md`;
+  const file = `${slugOf(issueNum, title)}.md`;
   await commitIn(worktree, file, `feat: #${issueNum} on the branch`);
   await commitIn(workshop.target, file, `feat: #${issueNum} on main`);
   const tip = await revParse(worktree, "HEAD");
@@ -565,7 +571,7 @@ describe("rebasing an issue", () => {
     await implemented("Rebase parent");
     await dispatch(CreateIssue, { parent: 1 });
     steps(() => ({ exitCode: 0 }));
-    await dispatch(ImplementIssue, { issueNum: 2, prompt: "Rebase child" });
+    await dispatch(ImplementIssue, { issueNum: 2, title: "Rebase child" });
     const parent = state(issues).issues[1]!;
     await commitIn(parent.worktree!, "rebase-parent.md", "feat: parent moved on");
     rebaseSteps();
@@ -676,10 +682,10 @@ describe("rebasing an issue", () => {
   });
 });
 
-async function implementing(prompt: string) {
+async function implementing(title: string) {
   steps(() => new Promise(() => {}));
   const { issueNum } = await dispatch(CreateIssue, {});
-  await dispatch(ImplementIssue, { issueNum, prompt });
+  await dispatch(ImplementIssue, { issueNum, title });
   return vi.waitFor(() => {
     const issue = state(issues).issues[issueNum]!;
     expect(issue.sessionId).toBeDefined();
@@ -687,9 +693,9 @@ async function implementing(prompt: string) {
   });
 }
 
-async function changed(prompt: string) {
-  const started = await implementing(prompt);
-  writeFileSync(join(started.worktree, "changed.md"), `${prompt}\n`);
+async function changed(title: string) {
+  const started = await implementing(title);
+  writeFileSync(join(started.worktree, "changed.md"), `${title}\n`);
   await dispatch(EndTurn, { session_id: started.sessionId });
   await vi.waitFor(() => expect(state(issues).issues[1]!.status).toBe("implemented"), WAIT);
   return started;
@@ -948,7 +954,7 @@ describe("deleting an issue", () => {
   it("stops claude while it is still working", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Busy" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Busy" });
     await vi.waitFor(() => expect(state(issues).issues[1]?.runId).toBeDefined());
     const { worktree } = state(issues).issues[1]!;
 
@@ -961,7 +967,7 @@ describe("deleting an issue", () => {
   it("stops claude and the preview together", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, prompt: "Preview then delete" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Preview then delete" });
     await dispatch(PreviewIssue, { issueNum: 1 });
     await vi.waitFor(() => {
       const issue = state(issues).issues[1]!;

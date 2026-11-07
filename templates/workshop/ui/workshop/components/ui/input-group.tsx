@@ -105,4 +105,17 @@ function InputGroupTextarea({ className, ...props }: React.ComponentProps<"texta
   );
 }
 
-export { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea };
+function InputGroupInput({ className, ...props }: React.ComponentProps<"input">) {
+  return (
+    <input
+      data-slot="input-group-control"
+      className={cn(
+        "w-full min-w-0 bg-transparent px-2.5 py-1 text-base outline-none placeholder:text-muted-foreground md:text-sm",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea };
