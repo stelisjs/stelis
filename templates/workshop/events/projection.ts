@@ -54,7 +54,6 @@ export type TaskStatus =
   | "new"
   | "implementing"
   | "implemented"
-  | "previewing"
   | "rebasing"
   | "resolving"
   | "committing"
@@ -69,6 +68,7 @@ export interface Exit {
 
 export interface Preview extends Exit {
   runId?: string;
+  running: boolean;
 }
 
 export interface Session {
@@ -131,7 +131,7 @@ export const openClaude = (session: Session | undefined) =>
 export function runsOf(task: Task): string[] {
   return [
     openClaude(task),
-    task.status === "previewing" ? task.preview?.runId : undefined,
+    task.preview?.running ? task.preview.runId : undefined,
     task.status === "rebasing" ? task.rebase?.runId : undefined,
     openClaude(task.rebase?.resolver),
     openClaude(task.commit),
@@ -147,7 +147,7 @@ function exited(task: Task, runId: string, exit: Exit): Task {
       exit,
     };
   if (task.preview?.runId === runId)
-    return { ...task, status: "implemented", preview: { ...task.preview, ...exit } };
+    return { ...task, preview: { ...task.preview, running: false, ...exit } };
   const { rebase } = task;
   if (rebase?.runId === runId)
     return {
@@ -188,7 +188,6 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         runId: undefined,
         finished: undefined,
         exit: undefined,
-        preview: undefined,
         rebase: undefined,
         commit: undefined,
       }));
@@ -199,11 +198,11 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
     }
     case "PreviewStarted": {
       const { taskId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, status: "previewing", preview: {} }));
+      return update(state, taskId, (task) => ({ ...task, preview: { running: true } }));
     }
     case "PreviewRunStarted": {
       const { taskId, runId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, preview: { runId } }));
+      return update(state, taskId, (task) => ({ ...task, preview: { runId, running: true } }));
     }
     case "RebaseStarted": {
       const { taskId, onto } = event.payload;

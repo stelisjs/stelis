@@ -30,6 +30,7 @@ export const Repository = z.object({
   path: z.string(),
   mainBranch: z.string(),
   preview: z.string(),
+  worktrees: z.array(z.string()),
   commits: z.array(Commit),
 });
 export type Repository = z.infer<typeof Repository>;

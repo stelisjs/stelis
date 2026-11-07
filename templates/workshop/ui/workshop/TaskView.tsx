@@ -53,8 +53,6 @@ function defaultStep(task: Task): Step {
       if (task.commit) return "commit";
       if (task.rebase) return "rebase";
       return task.finished ? "preview" : "implement";
-    case "previewing":
-      return "preview";
     case "rebasing":
       return "rebase";
     case "resolving":
@@ -73,9 +71,19 @@ const STATUS: Record<ReturnType<typeof tone>, string> = {
 
 export function StatusBadge({ task }: { task: Task }) {
   return (
-    <Badge variant={task.status === "new" ? "outline" : "secondary"} className={STATUS[tone(task)]}>
-      {statusLabel(task)}
-    </Badge>
+    <>
+      <Badge
+        variant={task.status === "new" ? "outline" : "secondary"}
+        className={STATUS[tone(task)]}
+      >
+        {statusLabel(task)}
+      </Badge>
+      {task.preview?.running && (
+        <Badge variant="secondary" className={STATUS.active}>
+          previewing
+        </Badge>
+      )}
+    </>
   );
 }
 
@@ -289,24 +297,38 @@ function Implementation({ task }: { task: Task }) {
   );
 }
 
-const stopMessage = ({ finished, exitCode, reason }: Preview) =>
-  finished ? "The preview finished." : `The preview exited: ${reason ?? exitCode}.`;
+function Worktree({ task, children }: { task: Task; children: (worktree: string) => ReactNode }) {
+  const worktrees = useStore((state) => state.repository?.worktrees);
+  const { worktree } = task;
+  if (!worktree) return <p className="text-muted-foreground">Implement the task first.</p>;
+  if (worktrees && !worktrees.includes(worktree))
+    return (
+      <p className="text-muted-foreground">
+        The worktree <code className="font-mono text-xs">{worktree}</code> is gone.
+      </p>
+    );
+  return children(worktree);
+}
+
+const previewMessage = ({ running, finished, exitCode, reason }: Preview) =>
+  running
+    ? "The preview is running."
+    : finished
+      ? "The preview finished."
+      : `The preview exited: ${reason ?? exitCode}.`;
 
 function Preview({ task }: { task: Task }) {
   const { PreviewTask } = useCommands();
   const command = useStore((state) => state.repository?.preview);
   const { preview } = task;
-  switch (task.status) {
-    case "new":
-    case "implementing":
-      return <p className="text-muted-foreground">Implement the task first.</p>;
-    case "implemented":
-      return (
+  return (
+    <Worktree task={task}>
+      {() => (
         <div className="flex flex-col gap-3">
           <Card>
             <p className="m-0 mb-3 text-muted-foreground">
               {preview ? (
-                stopMessage(preview)
+                previewMessage(preview)
               ) : (
                 <>
                   Runs <code className="font-mono text-xs">{command}</code> in the worktree with an
@@ -315,38 +337,32 @@ function Preview({ task }: { task: Task }) {
               )}
             </p>
             <Button onClick={() => PreviewTask({ taskId: task.taskId })}>
-              {preview ? "Preview again" : "Preview"}
+              {preview?.running ? "Restart" : preview ? "Preview again" : "Preview"}
             </Button>
           </Card>
-          {preview?.runId && <Terminal runId={preview.runId} />}
+          {preview?.runId ? (
+            <Terminal runId={preview.runId} />
+          ) : (
+            preview?.running && <p className="text-muted-foreground">Starting…</p>
+          )}
         </div>
-      );
-    case "previewing":
-      return preview?.runId ? (
-        <Terminal runId={preview.runId} />
-      ) : (
-        <p className="text-muted-foreground">Starting…</p>
-      );
-    case "rebasing":
-    case "resolving":
-      return <p className="text-muted-foreground">The task is being rebased.</p>;
-    case "committing":
-    case "merging":
-      return <p className="text-muted-foreground">The task is being committed.</p>;
-    case "merged":
-      return <p className="text-muted-foreground">The task is merged.</p>;
-  }
+      )}
+    </Worktree>
+  );
 }
 
 function Review({ task }: { task: Task }) {
-  if (!task.worktree) return <p className="text-muted-foreground">Implement the task first.</p>;
   return (
-    <Card>
-      <p className="m-0 mb-3 text-muted-foreground">
-        The worktree is at <code className="font-mono text-xs">{task.worktree}</code>.
-      </p>
-      <Button render={<a href={vscodeUrl(task.worktree)} />}>Open in VS Code</Button>
-    </Card>
+    <Worktree task={task}>
+      {(worktree) => (
+        <Card>
+          <p className="m-0 mb-3 text-muted-foreground">
+            The worktree is at <code className="font-mono text-xs">{worktree}</code>.
+          </p>
+          <Button render={<a href={vscodeUrl(worktree)} />}>Open in VS Code</Button>
+        </Card>
+      )}
+    </Worktree>
   );
 }
 
@@ -379,8 +395,6 @@ function Rebase({ task }: { task: Task }) {
     case "new":
     case "implementing":
       return <p className="text-muted-foreground">Implement the task first.</p>;
-    case "previewing":
-      return <p className="text-muted-foreground">Stop the preview first.</p>;
     case "rebasing":
       return terminal;
     case "resolving":
@@ -481,8 +495,6 @@ function Commit({ task }: { task: Task }) {
     case "new":
     case "implementing":
       return <p className="text-muted-foreground">Implement the task first.</p>;
-    case "previewing":
-      return <p className="text-muted-foreground">Stop the preview first.</p>;
     case "rebasing":
     case "resolving":
       return <p className="text-muted-foreground">Finish the rebase first.</p>;
@@ -640,8 +652,12 @@ function Steps({
 
 export function TaskView({ taskId }: { taskId: string }) {
   const task = useStore((state) => state.tasks[taskId]);
-  const { CloseTaskView } = useCommands();
+  const { CloseTaskView, LoadRepository } = useCommands();
   const [shown, setShown] = useState<{ status: Task["status"]; step: Step }>();
+  const worktree = task?.worktree;
+  useEffect(() => {
+    LoadRepository();
+  }, [LoadRepository, taskId, worktree]);
   if (!task) return null;
   const step = shown?.status === task.status ? shown.step : defaultStep(task);
   return (

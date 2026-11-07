@@ -24,9 +24,11 @@ The projection folds stelis's own `RunSucceeded` and `RunFailed` events to recor
 
 Hovering a task or a commit on the home page shows a + that starts a subtask. A subtask of a commit branches off that commit and merges into the trunk. A subtask of a task branches off the task's branch and merges into it, so the parent lands all of it at once; once the parent is merged, its remaining subtasks merge into the trunk. A task is deleted only after its subtasks are.
 
-## Previews
+## Previews and reviews
 
-The preview step runs the target from the task's worktree through `scripts/preview.ts`. The script stops the preview that is still running, if any, empties the `preview` database on the workshop's Postgres, then runs `WORKSHOP_PREVIEW` in the worktree's root with `DATABASE_URL` pointing at that database. The command is `pnpm install && pnpm start` unless set. It is the same command you would use to start the target by hand, with whatever its config reads from the environment to keep it off the trunk's ports; cd into the app first if it lives in a subdirectory. The terminal in the Preview step shows what the target prints.
+The Preview and Review steps work on the task's worktree, so they are open from the moment the task is implemented until it is deleted: while Claude is still working, after the branch is merged, and while a commit runs. Each says so when the worktree's directory is gone. Review opens the worktree in VS Code.
+
+The preview step runs the target from the task's worktree through `scripts/preview.ts`. The script stops the preview that is still running, if any, empties the `preview` database on the workshop's Postgres, then runs `WORKSHOP_PREVIEW` in the worktree's root with `DATABASE_URL` pointing at that database. The command is `pnpm install && pnpm start` unless set. It is the same command you would use to start the target by hand, with whatever its config reads from the environment to keep it off the trunk's ports; cd into the app first if it lives in a subdirectory. The terminal in the Preview step shows what the target prints, and Restart runs the command again in place of the preview that is still running.
 
 The workshop itself reads `WORKSHOP_PORT`, `WORKSHOP_UI_PORT` and `WORKSHOP_DATABASE_URL`, so a worktree of this repository previews with
 

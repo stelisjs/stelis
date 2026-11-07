@@ -45,6 +45,7 @@ import {
   rebaseInProgress,
   removeWorktree,
   revParse,
+  worktrees,
 } from "../git/git.ts";
 import { slugOf, titleOf, type Workshop } from "../workshop.ts";
 
@@ -108,10 +109,15 @@ export const implementTask = (workshop: Workshop) =>
     },
   });
 
+function withWorktree(task: Task): Task {
+  if (!task.worktree) throw new Error("The task has no worktree yet.");
+  if (!existsSync(task.worktree)) throw new Error(`The worktree ${task.worktree} is gone.`);
+  return task;
+}
+
 function implemented(task: Task): Task {
   if (task.status !== "implemented") throw new Error("The task is not implemented yet.");
-  if (!task.worktree || !existsSync(task.worktree)) throw new Error("The task's worktree is gone.");
-  return task;
+  return withWorktree(task);
 }
 
 export const reopenImplementation = defineHandler({
@@ -133,7 +139,7 @@ export const reopenImplementation = defineHandler({
 export const previewTask = defineHandler({
   trigger: PreviewTask,
   handler: async ({ payload }, { fold, emit }) => {
-    const task = implemented(findTask(await fold(tasks), payload.taskId));
+    const task = withWorktree(findTask(await fold(tasks), payload.taskId));
     await emit(PreviewStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }));
   },
 });
@@ -221,6 +227,7 @@ export const readRepository = (workshop: Workshop) =>
       path: workshop.target,
       mainBranch: workshop.mainBranch,
       preview: workshop.preview,
+      worktrees: await worktrees(workshop.target),
       commits: await log(workshop.target, workshop.mainBranch, 40),
     }),
   });

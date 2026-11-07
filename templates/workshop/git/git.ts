@@ -125,6 +125,15 @@ export async function deleteBranch(target: string, branch: string): Promise<void
   if (await branchExists(target, branch)) await git(target, ["branch", "-D", branch]);
 }
 
+export async function worktrees(target: string): Promise<string[]> {
+  const out = await git(target, ["worktree", "list", "--porcelain"]);
+  return out
+    .split("\n")
+    .filter((line) => line.startsWith("worktree "))
+    .map((line) => line.slice("worktree ".length))
+    .filter((path) => existsSync(path));
+}
+
 export interface Commit {
   sha: string;
   subject: string;
