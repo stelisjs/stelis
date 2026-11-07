@@ -7,7 +7,7 @@ export interface Metrics {
   lane: number;
 }
 
-export const LIST: Metrics = { row: 44, tick: 16, lane: 20 };
+export const LIST: Metrics = { row: 44, tick: 20, lane: 20 };
 export const STRIP: Metrics = { row: 18, tick: 10, lane: 14 };
 
 export type Row =
@@ -40,10 +40,36 @@ function unlisted(tasks: readonly Task[], commits: readonly Commit[]) {
   });
 }
 
-function fold(rows: Row[], commit: Commit) {
-  const last = rows.at(-1);
-  if (last?.kind === "commits") last.commits.push(commit);
-  else rows.push({ kind: "commits", key: commit.sha, commits: [commit] });
+const plain = (row: Row | undefined) =>
+  row?.kind === "commits" || (row?.kind === "commit" && !row.task);
+
+function fold(rows: readonly Row[], expanded: ReadonlySet<string>): Row[] {
+  const out: Row[] = [];
+  let run = 0;
+  let open = false;
+  for (const row of rows) {
+    if (row.kind !== "commit" || row.task) {
+      run = 0;
+      out.push(row);
+      continue;
+    }
+    run++;
+    if (run === 2) open = expanded.has(row.key);
+    const last = out.at(-1);
+    if (run === 1 || open) out.push(row);
+    else if (last?.kind === "commits") last.commits.push(row.commit);
+    else out.push({ kind: "commits", key: row.key, commits: [row.commit] });
+  }
+  return out;
+}
+
+export function foldKey(rows: readonly Row[], row: Row): string | undefined {
+  if (row.kind === "commits") return row.key;
+  if (!plain(row)) return undefined;
+  let head = rows.indexOf(row);
+  while (head > 0 && plain(rows[head - 1])) head--;
+  const next = rows[head + 1];
+  return next && plain(next) ? next.key : undefined;
 }
 
 const taskRow = (task: Task): Row => ({
@@ -59,19 +85,6 @@ function descendants(tasks: readonly Task[], task: Task): Task[] {
   return tasks
     .filter((child) => child.parent === task.taskId)
     .flatMap((child) => [...descendants(tasks, child), child]);
-}
-
-function listCommit(
-  rows: Row[],
-  commit: Commit,
-  landed: Task | undefined,
-  expanded: ReadonlySet<string>,
-) {
-  if (landed || expanded.has(commit.sha)) {
-    rows.push({ kind: "commit", key: commit.sha, commit, task: landed });
-  } else {
-    fold(rows, commit);
-  }
 }
 
 export function graphRows(
@@ -90,12 +103,13 @@ export function graphRows(
     const landed = linked.find((task) => task.merge?.sha);
     for (const task of linked) if (task !== landed) open(task);
     if (landed) push(...descendants(tasks, landed));
-    listCommit(rows, commit, landed, expanded);
+    rows.push({ kind: "commit", key: commit.sha, commit, task: landed });
   }
   for (const task of unlisted(roots, commits)) open(task);
-  assignBases(rows);
-  assignLanes(rows, state);
-  return rows;
+  const listed = fold(rows, expanded);
+  assignBases(listed);
+  assignLanes(listed, state);
+  return listed;
 }
 
 function assignBases(rows: readonly Row[]) {

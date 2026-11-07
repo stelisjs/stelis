@@ -58,3 +58,5 @@ export function deleteWarning(task: Task): string {
   const preview = task.preview?.running ? "The preview is stopped." : undefined;
   return [what, stopped, preview].filter(Boolean).join(" ");
 }
+
+export const moreCommits = (count: number) => `+${count} more commit${count === 1 ? "" : "s"}`;

@@ -4,9 +4,17 @@ import { useState } from "react";
 import { useShallow } from "stelisjs/react";
 import { Badge } from "./components/ui/badge.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
-import { graphRows, joinLane, laneCount, layout, type Metrics, type Row } from "./graph.ts";
+import {
+  foldKey,
+  graphRows,
+  joinLane,
+  laneCount,
+  layout,
+  type Metrics,
+  type Row,
+} from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
-import { tone, statusLabel, type Tone } from "./view.ts";
+import { moreCommits, tone, statusLabel, type Tone } from "./view.ts";
 
 const x = (m: Metrics, lane: number) => lane * m.lane + m.lane / 2;
 
@@ -111,7 +119,7 @@ function Dot({
   const shade =
     row.kind === "task" ? (row.planned ? "planned" : tone(row.task)) : task ? tone(task) : "commit";
   const lane = row.kind === "task" ? row.lane : 0;
-  const label = task ? task.title || "New task" : (commit?.subject ?? `${commits.length} commits`);
+  const label = task ? task.title || "New task" : (commit?.subject ?? moreCommits(commits.length));
   return (
     <Tooltip>
       <TooltipTrigger
@@ -191,10 +199,11 @@ export function useGraph() {
   const rows = graphRows({ tasks }, repository?.commits ?? [], expanded);
   const open = (row: Row) => {
     if (row.task) return SelectTask({ taskId: row.task.taskId });
-    const shas = row.kind === "commits" ? row.commits.map((commit) => commit.sha) : [row.key];
+    const key = foldKey(rows, row);
+    if (!key) return;
     setExpanded((before) => {
       const next = new Set(before);
-      for (const sha of shas) if (!next.delete(sha)) next.add(sha);
+      if (!next.delete(key)) next.add(key);
       return next;
     });
   };
