@@ -6,6 +6,7 @@ import {
   openClaude,
   subtasksOf,
   type Exit,
+  type Merge,
   type Preview,
   type Rebase,
   type Task,
@@ -63,6 +64,7 @@ function defaultStep(task: Task): Step {
       return "rebase";
     case "resolving":
       return "resolve";
+    case "merging":
     case "merged":
       return "merge";
   }
@@ -439,6 +441,8 @@ function Rebase({ task }: { task: Task }) {
       );
     case "committing":
       return <p className="text-muted-foreground">The task is being committed.</p>;
+    case "merging":
+      return <p className="text-muted-foreground">The task is being merged.</p>;
     case "merged":
       return <p className="text-muted-foreground">The task is merged.</p>;
   }
@@ -516,6 +520,8 @@ function Commit({ task }: { task: Task }) {
     <p className="text-muted-foreground">Starting…</p>
   );
   if (task.status === "committing") return terminal;
+  if (task.status === "merging")
+    return <p className="text-muted-foreground">The task is being merged.</p>;
   const committable = task.status === "implemented";
   return (
     <div className="flex flex-col gap-3">
@@ -530,10 +536,22 @@ function Commit({ task }: { task: Task }) {
   );
 }
 
+function mergeMessage(merge: Merge | undefined, into: string): string {
+  if (merge?.reason) return merge.reason;
+  if (merge?.exit) return `The merge exited: ${merge.exit.reason ?? merge.exit.exitCode}.`;
+  return `Merges the branch into ${into} with git merge.`;
+}
+
 function Merge({ task }: { task: Task }) {
   const { MergeTask } = useCommands();
-  const into = useMergeTarget(task);
+  const target = useMergeTarget(task);
   const { merge } = task;
+  const into = merge?.into ?? target;
+  const terminal = merge?.runId ? (
+    <Terminal runId={merge.runId} />
+  ) : (
+    <p className="text-muted-foreground">Starting…</p>
+  );
   switch (task.status) {
     case "new":
     case "implementing":
@@ -543,31 +561,37 @@ function Merge({ task }: { task: Task }) {
     case "rebasing":
     case "resolving":
       return <p className="text-muted-foreground">Finish the rebase first.</p>;
+    case "merging":
+      return terminal;
     case "implemented":
       return (
-        <Card>
-          <p className="m-0 mb-3 text-muted-foreground">
-            {merge?.reason ?? `Merges the branch into ${into}.`}
-          </p>
-          <Button onClick={() => MergeTask({ taskId: task.taskId })}>
-            {merge ? "Merge again" : "Merge"}
-          </Button>
-        </Card>
+        <div className="flex flex-col gap-3">
+          <Card>
+            <p className="m-0 mb-3 text-muted-foreground">{mergeMessage(merge, into)}</p>
+            <Button onClick={() => MergeTask({ taskId: task.taskId })}>
+              {merge ? "Merge again" : "Merge"}
+            </Button>
+          </Card>
+          {merge?.runId && terminal}
+        </div>
       );
     case "merged":
       return (
-        <Card>
-          <p className="m-0 text-muted-foreground">
-            Merged into {into}
-            {merge?.sha && (
-              <>
-                {" "}
-                at <code className="font-mono text-xs">{merge.sha.slice(0, 7)}</code>
-              </>
-            )}
-            .
-          </p>
-        </Card>
+        <div className="flex flex-col gap-3">
+          <Card>
+            <p className="m-0 text-muted-foreground">
+              Merged into {into}
+              {merge?.sha && (
+                <>
+                  {" "}
+                  at <code className="font-mono text-xs">{merge.sha.slice(0, 7)}</code>
+                </>
+              )}
+              .
+            </p>
+          </Card>
+          {merge?.runId && terminal}
+        </div>
       );
   }
 }

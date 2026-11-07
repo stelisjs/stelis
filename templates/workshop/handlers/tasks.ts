@@ -21,14 +21,13 @@ import {
   CommitStarted,
   ImplementationReopened,
   ImplementationStarted,
-  MergeFailed,
+  MergeStarted,
   PreviewStarted,
   RebaseAborted,
   RebaseStarted,
   ResolutionStarted,
   TaskCreated,
   TaskDeleted,
-  TaskMerged,
   TaskWritten,
   TurnEnded,
 } from "../events/events.ts";
@@ -43,11 +42,11 @@ import {
 } from "../events/projection.ts";
 import {
   addWorktree,
+  checkedOutBranch,
   deleteBranch,
   git,
   isClean,
   log,
-  mergeBranch,
   rebaseInProgress,
   removeWorktree,
   revParse,
@@ -238,36 +237,37 @@ export const commitTask = defineHandler({
   },
 });
 
-async function mergeable(task: Task): Promise<string> {
+async function mergeable(task: Task): Promise<Task> {
   const { worktree = "", branch, base = "" } = task;
   if (!(await isClean(worktree))) throw new Error(`${worktree} has uncommitted changes.`);
-  const head = await revParse(worktree, "HEAD");
-  if (head === base) throw new Error(`Nothing was committed on ${branch}.`);
-  return head;
+  if ((await revParse(worktree, "HEAD")) === base)
+    throw new Error(`Nothing was committed on ${branch}.`);
+  return task;
 }
 
 export const mergeTask = (workshop: Workshop) =>
   defineHandler({
     trigger: MergeTask,
-    handler: async ({ payload }, { fold, emit, runs }) => {
+    handler: async ({ payload }, { fold, emit }) => {
       const state = await fold(tasks);
-      const task = implemented(findTask(state, payload.taskId));
-      const { taskId, branch = "" } = task;
+      const task = await mergeable(implemented(findTask(state, payload.taskId)));
       const into = mergesInto(state, task) ?? {
         branch: workshop.mainBranch,
         checkout: workshop.target,
       };
-      try {
-        const head = await mergeable(task);
-        const sha = await mergeBranch(into.checkout, into.branch, branch);
-        await emit(TaskMerged.create({ taskId, head, sha, mergedAt: new Date().toISOString() }));
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        await emit(MergeFailed.create({ taskId, reason }));
-        return;
-      }
-      const open = openClaude(task);
-      if (open) await runs.fail(open, { reason: "The task is merged." });
+      const current = checkedOutBranch(into.checkout);
+      if (current !== into.branch)
+        throw new Error(
+          `${into.checkout} has ${current} checked out, so ${task.branch} cannot merge into ${into.branch}.`,
+        );
+      await emit(
+        MergeStarted.create({
+          taskId: task.taskId,
+          into: into.branch,
+          checkout: into.checkout,
+          startedAt: new Date().toISOString(),
+        }),
+      );
     },
   });
 
