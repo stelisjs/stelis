@@ -175,8 +175,8 @@ describe("stelis create", () => {
     for (const file of [
       "ui/reviewer/index.html",
       "scripts/review-git.ts",
-      "bots/explainer.ts",
-      "bots/refactorer.ts",
+      "bots/agent.ts",
+      "bots/debugger.ts",
       ".gitignore",
     ]) {
       await expect(read("my-reviewer", file)).resolves.toBeTypeOf("string");
@@ -194,10 +194,11 @@ describe("stelis create", () => {
     expect(pkg.dependencies.stelisjs).toBe(stelisVersion);
     for (const file of [
       "seedData.ts",
-      "events/estimate.ts",
+      "events/events.ts",
       "ui/showroom/index.html",
       "ui/studio/index.html",
       "bots/assistant.ts",
+      "bots/visualiser.ts",
       ".mcp.json",
       ".claude/bot-hooks.json",
       ".gitignore",
