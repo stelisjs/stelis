@@ -6,7 +6,6 @@ import {
   WorkflowSucceeded,
   WORKFLOW_STEP_RUN_TYPE,
   type WorkflowContext,
-  type Execute,
 } from "stelisjs";
 import type { Envelope } from "stelisjs/events";
 import {
@@ -43,7 +42,7 @@ function kitchen() {
   const log = testLog();
   const events: Envelope[] = [];
   const worker = vi
-    .fn<Execute>()
+    .fn()
     .mockRejectedValue(new Error("Cookbook commands must not launch another agent."));
   const context: WorkflowContext = {
     fold: testFold(events),
@@ -56,7 +55,7 @@ function kitchen() {
     send: async () => {
       throw new Error("Unexpected command");
     },
-    execute: worker as Execute,
+    execute: worker,
     runs: { succeed: vi.fn(), fail: vi.fn() },
     signal: new AbortController().signal,
     workflowId: "test",
