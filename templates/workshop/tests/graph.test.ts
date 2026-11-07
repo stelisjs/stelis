@@ -45,7 +45,7 @@ describe("the graph", () => {
     const rows = graphRows({ 2: open }, [commit("aaa", "Start")]);
 
     expect(rows.map((row) => row.key)).toEqual(["#2", "aaa"]);
-    expect(rows[0]).toMatchObject({ kind: "issue", lane: 1, base: 1 });
+    expect(rows[0]).toMatchObject({ kind: "issue", lane: 1, base: 0 });
   });
 
   it("reuses lanes so merged issues never push open rails outward", () => {
@@ -68,23 +68,23 @@ describe("the graph", () => {
     ]);
 
     expect(rows.map((row) => row.key)).toEqual(["#7", "#8", "merge-3", "merge-2", "#9", "merge-1"]);
-    expect(rows[0]).toMatchObject({ lane: 1, base: 2 });
-    expect(rows[1]).toMatchObject({ lane: 2, base: 2 });
-    expect(rows[4]).toMatchObject({ lane: 1, base: 5 });
-    expect(laneCount(rows)).toBe(3);
+    expect(rows[0]).toMatchObject({ lane: 1, base: 0 });
+    expect(rows[1]).toMatchObject({ lane: 1, base: 1 });
+    expect(rows[4]).toMatchObject({ lane: 1, base: 4 });
+    expect(laneCount(rows)).toBe(2);
   });
 
-  it("queues planned issues one after another on a single dashed rail", () => {
+  it("joins every root issue to the trunk at its own row", () => {
     const first = issue(1, {});
     const second = issue(2, {});
     const open = issue(3, { status: "open", base: "aaa" });
     const rows = graphRows({ 1: first, 2: second, 3: open }, [commit("aaa", "Start")]);
 
     expect(rows.map((row) => row.key)).toEqual(["#2", "#1", "#3", "aaa"]);
-    expect(rows[0]).toMatchObject({ lane: 1, planned: true, base: 3 });
-    expect(rows[1]).toMatchObject({ lane: 1, planned: true, base: 3 });
-    expect(rows[2]).toMatchObject({ lane: 2, planned: false, base: 3 });
-    expect(laneCount(rows)).toBe(3);
+    expect(rows[0]).toMatchObject({ lane: 1, planned: true, base: 0 });
+    expect(rows[1]).toMatchObject({ lane: 1, planned: true, base: 1 });
+    expect(rows[2]).toMatchObject({ lane: 1, planned: false, base: 2 });
+    expect(laneCount(rows)).toBe(2);
   });
 
   it("lists the first of a run of plain commits and folds the rest below it", () => {
@@ -106,7 +106,7 @@ describe("the graph", () => {
     expect(rows.map((row) => row.kind)).toEqual(["commit"]);
   });
 
-  it("joins an issue's rail at the row holding its base", () => {
+  it("joins an issue's rail to the trunk at its own row", () => {
     const open = issue(2, { status: "open", base: "bbb" });
     const rows = graphRows({ 2: open }, [
       commit("ccc", "Third"),
@@ -120,7 +120,7 @@ describe("the graph", () => {
       ["commit", "bbb"],
       ["commits", "aaa"],
     ]);
-    expect(rows[1]).toMatchObject({ kind: "issue", lane: 1, base: 2 });
+    expect(rows[1]).toMatchObject({ kind: "issue", lane: 1, base: 1 });
   });
 
   it("lists every commit of a run whose fold is expanded", () => {
@@ -175,7 +175,7 @@ describe("the graph", () => {
     expect(rows.map((row) => row.key)).toEqual(["#2", "#3", "#1", "aaa"]);
     expect(rows[0]).toMatchObject({ lane: 2, base: 2, planned: false });
     expect(rows[1]).toMatchObject({ lane: 3, base: 2, planned: true });
-    expect(rows[2]).toMatchObject({ lane: 1, base: 3 });
+    expect(rows[2]).toMatchObject({ lane: 1, base: 2 });
     expect(joinLane(rows, rows[0] as Row & { kind: "issue" })).toBe(1);
     expect(joinLane(rows, rows[2] as Row & { kind: "issue" })).toBe(0);
     expect(laneCount(rows)).toBe(4);
@@ -202,6 +202,6 @@ describe("the graph", () => {
     const rows = graphRows({ 1: planned }, [commit("bbb", "Later"), commit("aaa", "Start")]);
 
     expect(rows.map((row) => row.key)).toEqual(["bbb", "#1", "aaa"]);
-    expect(rows[1]).toMatchObject({ lane: 1, base: 2, planned: true });
+    expect(rows[1]).toMatchObject({ lane: 1, base: 1, planned: true });
   });
 });

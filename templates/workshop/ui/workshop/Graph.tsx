@@ -33,7 +33,8 @@ function railPath(
       index > at && index < row.base && candidate.kind === "issue" && candidate.lane === row.lane,
   );
   if (next >= 0) return `M ${lane} ${from} L ${lane} ${centers[next]}`;
-  const to = centers[row.base] ?? (centers.at(-1) ?? 0) + m.row / 2;
+  const to =
+    row.base === at ? from + m.row / 2 : (centers[row.base] ?? (centers.at(-1) ?? 0) + m.row / 2);
   return [
     `M ${lane} ${from}`,
     `L ${lane} ${to - bend}`,
@@ -72,7 +73,9 @@ function Lines({
   centers: readonly number[];
   height: number;
 }) {
-  const first = rows.findIndex((row) => row.kind !== "issue");
+  const first = rows.findIndex((row) => row.kind !== "issue" || !row.issue.parent);
+  const top =
+    rows[first]?.kind === "issue" ? (centers[first] ?? 0) + metrics.row / 2 : centers[first];
   return (
     <svg
       className="absolute inset-0"
@@ -84,7 +87,7 @@ function Lines({
         <line
           className="stroke-border stroke-2"
           x1={x(metrics, 0)}
-          y1={centers[first]}
+          y1={top}
           x2={x(metrics, 0)}
           y2={height}
         />

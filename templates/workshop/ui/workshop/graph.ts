@@ -24,11 +24,6 @@ export function branchFrom(row: Row): From | undefined {
   return issue.branch ? { parent: issue.issueNum } : undefined;
 }
 
-const holds = (row: Row, sha: string) =>
-  row.kind === "commit"
-    ? row.key === sha
-    : row.kind === "commits" && row.commits.some((commit) => commit.sha === sha);
-
 const anchor = (issue: Issue) => (issue.merge?.sha ? issue.merge.head : issue.base);
 
 function unlisted(issues: readonly Issue[], commits: readonly Commit[]) {
@@ -114,12 +109,14 @@ export function graphRows(
 function assignBases(rows: readonly Row[]) {
   rows.forEach((row, index) => {
     if (row.kind !== "issue") return;
-    const { parent, base } = row.issue;
-    const joins = rows.findIndex((candidate, at) => {
-      if (at <= index) return false;
-      if (parent) return candidate.issue?.issueNum === parent;
-      return candidate.kind !== "issue" && (!base || holds(candidate, base));
-    });
+    const { parent } = row.issue;
+    if (!parent) {
+      row.base = index;
+      return;
+    }
+    const joins = rows.findIndex(
+      (candidate, at) => at > index && candidate.issue?.issueNum === parent,
+    );
     row.base = joins >= 0 ? joins : rows.length;
   });
 }
@@ -146,7 +143,7 @@ function assignLanes(rows: readonly Row[], issues: Readonly<Record<number, Issue
 }
 
 export function joinLane(rows: readonly Row[], row: Row & { kind: "issue" }): number {
-  const joins = rows[row.base];
+  const joins = row.issue.parent ? rows[row.base] : undefined;
   return joins?.kind === "issue" ? joins.lane : 0;
 }
 
