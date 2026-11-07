@@ -7,7 +7,7 @@ import {
   IssueSelected,
   IssueViewClosed,
 } from "../../events/events.ts";
-import type { ClaudeOptions, Repository } from "../../events/schema.ts";
+import type { ClaudeOptions, Repository, Step } from "../../events/schema.ts";
 import {
   initial as noIssues,
   reduceIssues,
@@ -32,6 +32,7 @@ export interface State extends Issues {
   runs: Record<string, RunStatus>;
   repository?: Repository;
   selected?: number;
+  step?: Step;
   error?: string;
   claude: ClaudeOptions;
 }
@@ -48,7 +49,9 @@ export function reduce(state: State, event: StoreEvent): State {
     case "ImplementationStarted":
       return { ...next, claude: event.payload.claude };
     case "IssueDeleted":
-      return event.payload.issueNum === state.selected ? { ...next, selected: undefined } : next;
+      return event.payload.issueNum === state.selected
+        ? { ...next, selected: undefined, step: undefined }
+        : next;
     case "stelis.RunStarted":
       return { ...next, runs: { ...next.runs, [event.payload.runId]: "running" } };
     case "stelis.RunSucceeded":
@@ -59,9 +62,9 @@ export function reduce(state: State, event: StoreEvent): State {
     case "RepositoryRead":
       return { ...state, repository: event.payload };
     case "IssueSelected":
-      return { ...state, selected: event.payload.issueNum };
+      return { ...state, selected: event.payload.issueNum, step: event.payload.step };
     case "IssueViewClosed":
-      return { ...state, selected: undefined };
+      return { ...state, selected: undefined, step: undefined };
     case "CommandFailed":
       return { ...state, error: event.payload.reason };
     case "ErrorDismissed":

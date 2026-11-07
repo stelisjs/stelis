@@ -38,3 +38,17 @@ export type Repository = z.infer<typeof Repository>;
 export const IssueNum = z.number().int().positive();
 
 export const IssueRef = z.object({ issueNum: IssueNum });
+
+export const Step = z.enum([
+  "issue",
+  "implement",
+  "preview",
+  "review",
+  "commit",
+  "rebase",
+  "resolve",
+  "merge",
+]);
+export type Step = z.infer<typeof Step>;
+
+export const IssueLocation = IssueRef.extend({ step: Step.optional() });

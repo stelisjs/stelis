@@ -1,6 +1,6 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
-import { ClaudeOptions, IssueNum, Repository } from "./schema.ts";
+import { ClaudeOptions, IssueLocation, IssueNum, Repository } from "./schema.ts";
 
 export const IssueCreated = event(
   "IssueCreated",
@@ -153,7 +153,7 @@ export const IssueDeleted = event(
 );
 
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
-export const IssueSelected = uiEvent("IssueSelected", z.object({ issueNum: IssueNum }));
+export const IssueSelected = uiEvent("IssueSelected", IssueLocation);
 export const IssueViewClosed = uiEvent("IssueViewClosed", z.object({}));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
 export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));

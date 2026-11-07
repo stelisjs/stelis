@@ -11,7 +11,7 @@ import {
   type Rebase,
   type Issue,
 } from "../../events/projection.ts";
-import type { ClaudeOptions, Effort, Model, PermissionMode } from "../../events/schema.ts";
+import type { ClaudeOptions, Effort, Model, PermissionMode, Step } from "../../events/schema.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -31,16 +31,6 @@ import { Graph, useGraph } from "./Graph.tsx";
 import { STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { deleteWarning, statusLabel, tone, vscodeUrl } from "./view.ts";
-
-type Step =
-  | "issue"
-  | "implement"
-  | "preview"
-  | "review"
-  | "commit"
-  | "rebase"
-  | "resolve"
-  | "merge";
 
 const STEPS: Record<Step, string> = {
   issue: "Issue",
@@ -713,14 +703,22 @@ function Steps({
 
 export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
-  const { CloseIssueView, LoadRepository } = useCommands();
-  const [shown, setShown] = useState<{ status: Issue["status"]; step: Step }>();
+  const pinned = useStore((state) => state.step);
+  const { CloseIssueView, LoadRepository, SelectIssue } = useCommands();
   const worktree = issue?.worktree;
+  const status = issue?.status;
+  const seen = useRef({ issueNum, status });
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, issueNum, worktree]);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { issueNum, status };
+    const advanced = before.issueNum === issueNum && before.status && status !== before.status;
+    if (pinned && status && advanced) SelectIssue({ issueNum });
+  }, [SelectIssue, issueNum, status, pinned]);
   if (!issue) return null;
-  const step = shown?.status === issue.status ? shown.step : defaultStep(issue);
+  const step = pinned ?? defaultStep(issue);
   return (
     <main className="px-6 py-4">
       <header className="mb-4 flex items-center gap-3">
@@ -737,7 +735,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
         <Steps
           issue={issue}
           step={step}
-          onSelect={(next) => setShown({ status: issue.status, step: next })}
+          onSelect={(next) => SelectIssue({ issueNum, step: next })}
         />
         <section className="min-w-0 max-w-4xl flex-1" aria-label={STEPS[step]}>
           <h2 className="mt-0 mb-3 text-base font-semibold">{STEPS[step]}</h2>

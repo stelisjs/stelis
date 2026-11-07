@@ -1,6 +1,6 @@
 import { command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
-import { ClaudeOptions, IssueNum, IssueRef, Repository } from "../events/schema.ts";
+import { ClaudeOptions, IssueLocation, IssueNum, IssueRef, Repository } from "../events/schema.ts";
 
 const From = z.object({ parent: IssueNum.optional(), base: z.string().optional() });
 
@@ -56,7 +56,7 @@ export const DeleteIssue = command("DeleteIssue", IssueRef);
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
 
 export const NewIssue = uiCommand("NewIssue", From);
-export const SelectIssue = uiCommand("SelectIssue", IssueRef);
+export const SelectIssue = uiCommand("SelectIssue", IssueLocation);
 export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));
 export const DismissError = uiCommand("DismissError", z.object({}));

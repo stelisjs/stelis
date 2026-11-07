@@ -1,10 +1,36 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Home } from "./Home.tsx";
 import { IssueView } from "./IssueView.tsx";
+import { pathOf, routeOf } from "./route.ts";
 import { useCommands, useStore } from "./store.ts";
 import "./workshop.css";
+
+function useLocationSync() {
+  const selected = useStore((state) => state.selected);
+  const step = useStore((state) => state.step);
+  const { SelectIssue, CloseIssueView } = useCommands();
+  const shown = useRef(selected);
+  useEffect(() => {
+    const path = pathOf({ selected, step });
+    if (path !== location.pathname) {
+      const unpinned = shown.current === selected && step === undefined;
+      if (unpinned) history.replaceState(null, "", path);
+      else history.pushState(null, "", path);
+    }
+    shown.current = selected;
+  }, [selected, step]);
+  useEffect(() => {
+    const follow = () => {
+      const route = routeOf(location.pathname);
+      if (route.selected === undefined) CloseIssueView();
+      else SelectIssue({ issueNum: route.selected, step: route.step });
+    };
+    addEventListener("popstate", follow);
+    return () => removeEventListener("popstate", follow);
+  }, [SelectIssue, CloseIssueView]);
+}
 
 export function App() {
   const repository = useStore((state) => state.repository);
@@ -20,6 +46,7 @@ export function App() {
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, merged]);
+  useLocationSync();
   return (
     <div>
       <header className="flex items-baseline gap-4 border-b bg-card px-6 py-3">

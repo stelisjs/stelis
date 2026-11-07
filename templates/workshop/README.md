@@ -14,6 +14,8 @@ The prompt input of a new issue picks the model, effort and permission mode `cla
 
 Issues are numbered from 1 in the order they are created, and a number is never given out twice, deleted issues included. Implementing an issue cuts the branch `issue/<number>-<title>` from the trunk, or from the parent's branch for a sub-issue, and a worktree of the same name under `<target>.worktrees` beside the target.
 
+An open issue is at `/issue/<number>`, which shows the step its status points to, and a step you pick is at `/issue/<number>/<step>`, `/issue/3/preview` for instance. A picked step stays until the issue's status changes; the URL then goes back to `/issue/<number>`.
+
 ## Turns
 
 Implementing runs `claude` as a workflow step in the issue's worktree. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends. The handler records `TurnEnded` for that session, and the issue projection folds it.
