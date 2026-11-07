@@ -12,7 +12,11 @@ Open http://localhost:4236. `WORKSHOP_TARGET` names the repository the workshop 
 
 ## Turns
 
-Implementing and committing run `claude` as a workflow step in the task's worktree. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends. The handler records `TurnEnded` for that run, since the session id is the run id, and the step ends on it. Stelis then gives `claude` ten seconds and stops it. Closing `claude` before the turn ends fails the run with its exit code. The task projection folds stelis's own `RunSucceeded` and `RunFailed` events to move the task on, so the workflows start the process and nothing more. Reopen resumes the same `claude` session.
+Implementing and committing run `claude` as a workflow step in the task's worktree. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends. The handler records `TurnEnded` for that session.
+
+The implementing `claude` stays open after its turn: the task projection folds `TurnEnded` to mark the task implemented and moves the view on to Preview, while the Implement step keeps the live terminal, so you can read what happened or ask for more. The session is stopped once the task is merged, or when the task is deleted. Closing `claude` yourself records its exit code and offers to reopen it, resuming the same session.
+
+The committing `claude` ends on its `TurnEnded`: stelis gives it ten seconds and stops it, then the branch merges. The task projection folds stelis's own `RunSucceeded` and `RunFailed` events to record how each process ended, so the workflows start the process and nothing more.
 
 ## Subtasks
 

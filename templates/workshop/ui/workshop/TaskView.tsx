@@ -1,7 +1,14 @@
 import { ArrowUpIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SessionTerminal } from "stelisjs/react";
-import { mergesInto, subtasksOf, type Preview, type Task } from "../../events/projection.ts";
+import {
+  mergesInto,
+  openClaude,
+  subtasksOf,
+  type Exit,
+  type Preview,
+  type Task,
+} from "../../events/projection.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -32,7 +39,7 @@ function defaultStep(task: Task): Step {
     case "implementing":
       return "implement";
     case "implemented":
-      return task.commit ? "commit" : task.preview ? "preview" : "implement";
+      return task.commit ? "commit" : task.finished ? "preview" : "implement";
     case "previewing":
       return "preview";
     default:
@@ -142,15 +149,17 @@ function Terminal({ runId }: { runId: string }) {
   );
 }
 
-const exitMessage = (exit: Pick<Task, "finished" | "exitCode" | "reason">) =>
+const exitMessage = (exit: Exit) =>
   exit.finished ? "Claude finished." : `Claude exited: ${exit.reason ?? exit.exitCode}.`;
 
-function Exited({ task }: { task: Task }) {
+function Exited({ task, exit }: { task: Task; exit: Exit }) {
   const { ReopenImplementation, PreviewTask, CommitTask } = useCommands();
   const reopen = (newSession: boolean) => ReopenImplementation({ taskId: task.taskId, newSession });
   return (
     <Card>
-      <p className="m-0 mb-3 text-muted-foreground">{exitMessage(task)}</p>
+      <p className="m-0 mb-3 text-muted-foreground">
+        {task.finished ? "Claude finished." : exitMessage(exit)}
+      </p>
       <div className="flex gap-2">
         <Button onClick={() => PreviewTask({ taskId: task.taskId })}>Preview</Button>
         <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit</Button>
@@ -167,9 +176,19 @@ function Exited({ task }: { task: Task }) {
 
 function Implementation({ task }: { task: Task }) {
   if (task.status === "new") return <p className="text-muted-foreground">Not started.</p>;
-  if (task.status === "implemented") return <Exited task={task} />;
   if (!task.runId) return <p className="text-muted-foreground">Starting…</p>;
-  return <Terminal runId={task.runId} />;
+  if (task.status === "implemented" && task.exit) return <Exited task={task} exit={task.exit} />;
+  return (
+    <div className="flex flex-col gap-3">
+      {task.status === "implemented" && openClaude(task) && (
+        <p className="m-0 text-muted-foreground">
+          Claude finished its turn and stays open until the task is merged. Ask for more here, or
+          move on to Preview.
+        </p>
+      )}
+      <Terminal runId={task.runId} />
+    </div>
+  );
 }
 
 const stopMessage = ({ finished, exitCode, reason }: Preview) =>

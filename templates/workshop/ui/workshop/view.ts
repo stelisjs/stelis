@@ -1,4 +1,4 @@
-import type { Task } from "../../events/projection.ts";
+import { openClaude, type Task } from "../../events/projection.ts";
 
 export type Tone = "planned" | "active" | "done" | "failed";
 
@@ -25,7 +25,7 @@ export function statusLabel(task: Task): string {
     case "implementing":
       return task.runId ? "implementing" : "starting";
     case "implemented":
-      return task.finished ? "implemented" : `exited ${task.exitCode ?? ""}`.trim();
+      return task.finished ? "implemented" : `exited ${task.exit?.exitCode ?? ""}`.trim();
     case "previewing":
       return task.preview?.runId ? "previewing" : "starting";
     case "committing":
@@ -41,18 +41,16 @@ export const vscodeUrl = (path: string) =>
   `vscode://file${path.split("/").map(encodeURIComponent).join("/")}`;
 
 const STOPPED: Partial<Record<Task["status"], string>> = {
-  implementing: "Claude is stopped.",
   previewing: "The preview is stopped.",
   committing: "Claude is stopped.",
 };
 
 export function deleteWarning(task: Task): string {
   if (!task.branch) return "Delete this task?";
-  if (task.status === "merged") return `Delete the task, its worktree and ${task.branch}?`;
-  return [
-    `Delete the task, its worktree and ${task.branch}, unmerged work included?`,
-    STOPPED[task.status],
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const stopped = openClaude(task) ? "Claude is stopped." : STOPPED[task.status];
+  const what =
+    task.status === "merged"
+      ? `Delete the task, its worktree and ${task.branch}?`
+      : `Delete the task, its worktree and ${task.branch}, unmerged work included?`;
+  return [what, stopped].filter(Boolean).join(" ");
 }

@@ -20,7 +20,7 @@ import {
   ReopenImplementation,
   WriteTask,
 } from "../commands/commands.ts";
-import { tasks } from "../events/projection.ts";
+import { openClaude, tasks } from "../events/projection.ts";
 import { git, isClean, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
 import { previewCommand } from "../workflows/preview.ts";
@@ -150,7 +150,7 @@ describe("a task", () => {
     );
   });
 
-  it("finishes when claude ends its turn", async () => {
+  it("is implemented when claude ends its turn, and keeps claude open", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateTask, { taskId: "task-18" });
     await dispatch(ImplementTask, { taskId: "task-18", prompt: "Stay open" });
@@ -160,9 +160,50 @@ describe("a task", () => {
 
     await vi.waitFor(() =>
       expectProjection(tasks, {
-        tasks: { "task-18": { status: "implemented", finished: true } },
+        tasks: { "task-18": { status: "implemented", finished: true, exit: undefined } },
       }),
     );
+    const task = state(tasks).tasks["task-18"]!;
+    expect(openClaude(task)).toBe(task.runId);
+    await expectRejected(
+      ReopenImplementation,
+      { taskId: "task-18", newSession: false },
+      /still open/,
+    );
+
+    await dispatch(EndTurn, { session_id: sessionId });
+    expectProjection(tasks, { tasks: { "task-18": { status: "implemented", exit: undefined } } });
+  });
+
+  it("stops claude once the task is merged", async () => {
+    steps(() => new Promise(() => {}));
+    await dispatch(CreateTask, { taskId: "task-26" });
+    await dispatch(ImplementTask, { taskId: "task-26", prompt: "Land me" });
+    const sessionId = await vi.waitFor(() => state(tasks).tasks["task-26"]!.sessionId!);
+    await dispatch(EndTurn, { session_id: sessionId });
+    await vi.waitFor(() =>
+      expectProjection(tasks, { tasks: { "task-26": { status: "implemented" } } }),
+    );
+
+    steps(async (step) => {
+      await commitIn(step.cwd!, "landed.md", "feat: land");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-26" });
+    await settledCommit("task-26");
+
+    await vi.waitFor(() =>
+      expectProjection(tasks, {
+        tasks: {
+          "task-26": {
+            status: "merged",
+            finished: true,
+            exit: { finished: false, reason: "The task is merged." },
+          },
+        },
+      }),
+    );
+    expect(openClaude(state(tasks).tasks["task-26"]!)).toBeUndefined();
   });
 
   it("records a failed run's exit code", async () => {
@@ -172,7 +213,7 @@ describe("a task", () => {
     await dispatch(CreateTask, { taskId: "task-3" });
     await dispatch(ImplementTask, { taskId: "task-3", prompt: "Fail" });
     expectProjection(tasks, {
-      tasks: { "task-3": { status: "implemented", finished: false, reason: "exit 1" } },
+      tasks: { "task-3": { status: "implemented", finished: false, exit: { reason: "exit 1" } } },
     });
   });
 });

@@ -14,6 +14,7 @@ import {
   TaskDeleted,
   TaskMerged,
   TaskWritten,
+  TurnEnded,
 } from "./events.ts";
 
 export const TaskEvent = eventUnion(
@@ -29,6 +30,7 @@ export const TaskEvent = eventUnion(
   TaskCommitted,
   TaskMerged,
   MergeFailed,
+  TurnEnded,
   TaskDeleted,
   RunSucceeded,
   RunFailed,
@@ -61,7 +63,7 @@ export interface Commit extends Exit {
   merged?: string;
 }
 
-export interface Task extends Exit {
+export interface Task {
   taskId: string;
   createdAt: string;
   status: TaskStatus;
@@ -73,6 +75,8 @@ export interface Task extends Exit {
   base?: string;
   runId?: string;
   sessionId?: string;
+  finished?: boolean;
+  exit?: Exit;
   preview?: Preview;
   commit?: Commit;
 }
@@ -88,34 +92,31 @@ function update(state: Tasks, taskId: string, change: (task: Task) => Task): Tas
   return task ? { tasks: { ...state.tasks, [taskId]: change(task) } } : state;
 }
 
-export function runningIn(task: Task): string | undefined {
-  switch (task.status) {
-    case "implementing":
-      return task.runId;
-    case "previewing":
-      return task.preview?.runId;
-    case "committing":
-      return task.commit?.runId;
-    default:
-      return undefined;
-  }
+export const openClaude = (task: Task) => (task.exit === undefined ? task.runId : undefined);
+
+export function runsOf(task: Task): string[] {
+  return [
+    openClaude(task),
+    task.status === "previewing" ? task.preview?.runId : undefined,
+    task.status === "committing" ? task.commit?.runId : undefined,
+  ].filter((runId) => runId !== undefined);
 }
 
-function exited(task: Task, exit: Exit): Task {
-  switch (task.status) {
-    case "implementing":
-      return { ...task, ...exit, status: "implemented" };
-    case "previewing":
-      return { ...task, status: "implemented", preview: { ...task.preview, ...exit } };
-    case "committing":
-      return {
-        ...task,
-        status: exit.finished ? "merging" : "implemented",
-        commit: { ...task.commit, ...exit },
-      };
-    default:
-      return task;
-  }
+function exited(task: Task, runId: string, exit: Exit): Task {
+  if (task.runId === runId)
+    return {
+      ...task,
+      status: task.status === "implementing" ? "implemented" : task.status,
+      finished: task.finished || exit.finished,
+      exit,
+    };
+  if (task.preview?.runId === runId)
+    return { ...task, status: "implemented", preview: { ...task.preview, ...exit } };
+  return {
+    ...task,
+    status: exit.finished ? "merging" : "implemented",
+    commit: { ...task.commit, ...exit },
+  };
 }
 
 export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
@@ -139,8 +140,7 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         status: "implementing",
         runId: undefined,
         finished: undefined,
-        exitCode: undefined,
-        reason: undefined,
+        exit: undefined,
         preview: undefined,
         commit: undefined,
       }));
@@ -185,6 +185,19 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         commit: { ...task.commit, reason },
       }));
     }
+    case "TurnEnded": {
+      const { sessionId } = event.payload;
+      const owner = Object.values(state.tasks).find(
+        (task) => task.status === "implementing" && task.sessionId === sessionId,
+      );
+      return owner
+        ? update(state, owner.taskId, (task) => ({
+            ...task,
+            status: "implemented",
+            finished: true,
+          }))
+        : state;
+    }
     case "TaskDeleted": {
       const { [event.payload.taskId]: _, ...rest } = state.tasks;
       return { tasks: rest };
@@ -198,8 +211,8 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         exitCode,
         reason: typeof data["reason"] === "string" ? data["reason"] : undefined,
       };
-      const owner = Object.values(state.tasks).find((task) => runningIn(task) === runId);
-      return owner ? update(state, owner.taskId, (task) => exited(task, exit)) : state;
+      const owner = Object.values(state.tasks).find((task) => runsOf(task).includes(runId));
+      return owner ? update(state, owner.taskId, (task) => exited(task, runId, exit)) : state;
     }
   }
 }

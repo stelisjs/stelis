@@ -7,7 +7,7 @@ import {
   TaskMerged,
   TurnEnded,
 } from "../events/events.ts";
-import { findTask, mergesInto, tasks } from "../events/projection.ts";
+import { openClaude, findTask, mergesInto, tasks } from "../events/projection.ts";
 import { isClean, mergeBranch, revParse } from "../git/git.ts";
 import { claude, commitPrompt, type Workshop } from "../workshop.ts";
 
@@ -23,7 +23,7 @@ export const commit = (workshop: Workshop) =>
     name: "commit",
     trigger: CommitStarted,
     concurrency: { limit: Infinity },
-    handler: async ({ payload }, { fold, execute, emit }) => {
+    handler: async ({ payload }, { fold, execute, emit, runs }) => {
       const task = findTask(await fold(tasks), payload.taskId);
       const { taskId, worktree = "", branch = "", base = "", prompt } = task;
       await execute({
@@ -37,7 +37,7 @@ export const commit = (workshop: Workshop) =>
             commitPrompt(prompt, workshop.mainBranch),
           );
         },
-        endOn: TurnEnded,
+        endOn: (entry, step) => TurnEnded.is(entry) && entry.payload.sessionId === step.runId,
       });
       try {
         const sha = await committed(worktree, branch, base);
@@ -51,6 +51,9 @@ export const commit = (workshop: Workshop) =>
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         await emit(MergeFailed.create({ taskId, reason }));
+        return;
       }
+      const runId = openClaude(findTask(await fold(tasks), taskId));
+      if (runId) await runs.fail(runId, { reason: "The task is merged." });
     },
   });

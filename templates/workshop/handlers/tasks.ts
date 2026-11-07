@@ -22,7 +22,14 @@ import {
   TaskWritten,
   TurnEnded,
 } from "../events/events.ts";
-import { findTask, runningIn, subtasksOf, tasks, type Task } from "../events/projection.ts";
+import {
+  findTask,
+  openClaude,
+  runsOf,
+  subtasksOf,
+  tasks,
+  type Task,
+} from "../events/projection.ts";
 import { addWorktree, deleteBranch, log, removeWorktree, revParse } from "../git/git.ts";
 import { slugOf, titleOf, type Workshop } from "../workshop.ts";
 
@@ -95,6 +102,7 @@ export const reopenImplementation = defineHandler({
   trigger: ReopenImplementation,
   handler: async ({ payload }, { fold, emit }) => {
     const task = implemented(findTask(await fold(tasks), payload.taskId));
+    if (openClaude(task)) throw new Error("Claude is still open.");
     await emit(
       ImplementationReopened.create({
         taskId: task.taskId,
@@ -116,7 +124,7 @@ export const previewTask = defineHandler({
 export const endTurn = defineHandler({
   trigger: EndTurn,
   handler: async ({ payload }, { emit }) => {
-    await emit(TurnEnded.create({ runId: payload.session_id }));
+    await emit(TurnEnded.create({ sessionId: payload.session_id }));
   },
 });
 
@@ -136,8 +144,7 @@ export const deleteTask = (workshop: Workshop) =>
       const task = findTask(state, payload.taskId);
       if (task.status === "merging") throw new Error("The task is still merging.");
       if (subtasksOf(state, task.taskId).length) throw new Error("Delete its subtasks first.");
-      const runId = runningIn(task);
-      if (runId) await runs.fail(runId, { reason: "The task was deleted." });
+      for (const runId of runsOf(task)) await runs.fail(runId, { reason: "The task was deleted." });
       if (task.worktree) await removeWorktree(workshop.target, task.worktree);
       if (task.branch) await deleteBranch(workshop.target, task.branch);
       await emit(TaskDeleted.create({ taskId: task.taskId, deletedAt: new Date().toISOString() }));

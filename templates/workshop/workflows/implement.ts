@@ -3,7 +3,6 @@ import {
   ImplementationReopened,
   ImplementationRunStarted,
   ImplementationStarted,
-  TurnEnded,
 } from "../events/events.ts";
 import { findTask, tasks } from "../events/projection.ts";
 import { claude, type Workshop } from "../workshop.ts";
@@ -20,7 +19,6 @@ export const implement = (workshop: Workshop) =>
           await emit(ImplementationRunStarted.create({ taskId, runId, sessionId: runId }));
           return claude(workshop.url, "--session-id", runId, prompt);
         },
-        endOn: TurnEnded,
       });
     },
   });
@@ -44,7 +42,6 @@ export const reopen = (workshop: Workshop) =>
             ? claude(workshop.url, "--resume", resume)
             : claude(workshop.url, "--session-id", runId, prompt);
         },
-        endOn: TurnEnded,
       });
     },
   });

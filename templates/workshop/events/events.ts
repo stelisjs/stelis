@@ -80,7 +80,7 @@ export const MergeFailed = event(
   z.object({ taskId: z.string(), reason: z.string() }),
 );
 
-export const TurnEnded = event("TurnEnded", z.object({ runId: z.string() }));
+export const TurnEnded = event("TurnEnded", z.object({ sessionId: z.string() }));
 
 export const TaskDeleted = event(
   "TaskDeleted",
