@@ -37,11 +37,23 @@ export const claudeFlags = ({ model, effort, permissionMode }: ClaudeOptions): s
 
 export const commitPrompt = (task: string, mainBranch: string) =>
   [
-    `Commit the work in this worktree. It is a branch off ${mainBranch} that implements the task below.`,
-    "Review the changes, stage everything that belongs to the task, and commit with a conventional commit message. Leave the worktree clean.",
+    `The work in this worktree is staged. It is a branch off ${mainBranch} that implements the task below.`,
+    "Review the staged changes and commit them as one commit with a conventional commit message. Leave the worktree clean.",
+    "If `git commit` fails, a hook rejecting the changes for instance, do not fix anything and do not retry: end your turn with what `git commit` printed, word for word.",
     "",
     "Task:",
     task,
+  ].join("\n");
+
+const REJECTION_LIMIT = 20_000;
+
+export const rejectedCommitPrompt = (output: string) =>
+  [
+    "Committing the work in this worktree failed with the output below. Fix what it reports, but do not commit: the commit runs again when your turn ends.",
+    "",
+    "```",
+    output.length > REJECTION_LIMIT ? `…${output.slice(-REJECTION_LIMIT)}` : output,
+    "```",
   ].join("\n");
 
 export const resolvePrompt = (task: string, onto: string) =>

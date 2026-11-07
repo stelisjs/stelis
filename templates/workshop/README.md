@@ -10,13 +10,23 @@ WORKSHOP_TARGET=~/code/my-app pnpm stelis start
 
 Open http://localhost:4236. `WORKSHOP_TARGET` names the repository the workshop manages. It must be a git repository; its checked-out branch is the trunk tasks branch off, shown in the header. The workshop serves on 4234 and 4236 and keeps its event log in its own Postgres on 5433, so it runs beside the target's own `stelis start` on 1234, 1236 and 5432. `WORKSHOP_DATABASE_URL` points it at another Postgres.
 
-The prompt input of a new task picks the model, effort and permission mode `claude` starts with. Each of them falls back to `claude`'s own default when left unpicked, and a new task starts from the last task's choice. Reopening or committing a task starts `claude` with the task's choice again.
+The prompt input of a new task picks the model, effort and permission mode `claude` starts with. Each of them falls back to `claude`'s own default when left unpicked, and a new task starts from the last task's choice. Reopening a task starts `claude` with the task's choice again, and committing it does too, with Sonnet as the model.
 
 ## Turns
 
-Implementing and committing run `claude` as a workflow step in the task's worktree. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends. The handler records `TurnEnded` for that session, and the task projection folds it.
+Implementing runs `claude` as a workflow step in the task's worktree. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends. The handler records `TurnEnded` for that session, and the task projection folds it.
 
-The implementing `claude` stays open after its turn: the task becomes implemented and the view moves on to Preview, while the Implement step keeps the live terminal, so you can read what happened or ask for more. The committing `claude` stays open too: its turn moves the task to merging, and the `merge` workflow checks the worktree and merges the branch. When that fails, the Commit step shows why above the terminal; ask `claude` there to fix it, and the merge runs again when its turn ends. Both sessions are stopped once the task is merged, or when the task is deleted. Closing `claude` yourself records its exit code and offers to reopen it, resuming the same session. The `ReopenWithPrompt` command takes a task id, a stage (`implementer`) and a prompt, and resumes that stage's session with the prompt; a `claude` still running in it is stopped first. Nothing in the UI sends it yet.
+The implementing `claude` stays open after its turn: the task becomes implemented and the view moves on to Preview, while the Implement step keeps the live terminal, so you can read what happened or ask for more. It is stopped once the task is merged, or when the task is deleted. Closing `claude` yourself records its exit code and offers to reopen it, resuming the same session. The `ReopenWithPrompt` command takes a task id, a stage (`implementer`) and a prompt, and resumes that stage's session with the prompt; a `claude` still running in it is stopped first.
+
+## Commits
+
+Every turn of the implementing `claude` that leaves the worktree dirty is committed as `wip` when it ends, with `--no-verify`, so hooks do not run on work in progress. The WIP commits step under Implement lists them.
+
+The Commit step, after Review, makes the commit that lands. It soft-resets the branch to where it started, which undoes the `wip` commits and leaves all of their changes staged, then starts a Sonnet `claude` in the worktree with a prompt to commit them. That commit runs the repository's hooks. When the `claude`'s turn ends with a clean worktree, the task records the commit and that `claude` is stopped.
+
+When `git commit` fails, a pre-commit hook rejecting the changes for instance, the committing `claude` ends its turn with what `git commit` printed, which the Stop hook posts as `last_assistant_message`. The workshop stops it and sends `ReopenWithPrompt` to the implementer with that output. The task goes back to implementing; when that turn ends, its work is committed as `wip` and the Commit step starts again.
+
+The Merge step merges the committed branch into the trunk, or into the parent's branch for a subtask. It needs a clean worktree, at least one commit on the branch and no `wip` commits left on it; when the merge fails, the step shows why.
 
 The projection folds stelis's own `RunSucceeded` and `RunFailed` events to record how each process ended, so the workflows start the process and nothing more.
 

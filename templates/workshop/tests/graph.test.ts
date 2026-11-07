@@ -18,7 +18,7 @@ describe("the graph", () => {
     const merged = task("task-1", {
       status: "merged",
       base: "aaa",
-      commit: { sha: "bbb", merged: "bbb" },
+      merge: { head: "bbb", sha: "bbb" },
     });
     const rows = graphRows({ tasks: { "task-1": merged } }, [
       commit("bbb", "feat: add a page"),
@@ -44,7 +44,7 @@ describe("the graph", () => {
       task(`task-${n}`, {
         status: "merged",
         base: `base-${n}`,
-        commit: { sha: `merge-${n}`, merged: `merge-${n}` },
+        merge: { head: `merge-${n}`, sha: `merge-${n}` },
       });
     const planned = task("task-7", {});
     const top = task("task-8", { status: "implemented", base: "merge-3" });
@@ -160,7 +160,7 @@ describe("the graph", () => {
     const landed = task("task-1", {
       status: "merged",
       base: "aaa",
-      commit: { sha: "bbb", merged: "bbb" },
+      merge: { head: "bbb", sha: "bbb" },
     });
     const child = task("task-2", { status: "implemented", parent: "task-1", base: "bbb" });
     const rows = graphRows({ tasks: { "task-1": landed, "task-2": child } }, [

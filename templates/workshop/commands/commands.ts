@@ -43,7 +43,12 @@ export const AbortRebase = command("AbortRebase", TaskId);
 
 export const CommitTask = command("CommitTask", TaskId);
 
-export const EndTurn = command("EndTurn", z.object({ session_id: z.string() }));
+export const MergeTask = command("MergeTask", TaskId);
+
+export const EndTurn = command(
+  "EndTurn",
+  z.object({ session_id: z.string(), last_assistant_message: z.string().optional() }),
+);
 
 export const DeleteTask = command("DeleteTask", TaskId);
 

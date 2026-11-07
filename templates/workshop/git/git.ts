@@ -61,6 +61,24 @@ export const isAncestor = (cwd: string, ancestor: string, ref: string) =>
 export const isClean = async (cwd: string) =>
   (await git(cwd, ["status", "--porcelain"])).trim() === "";
 
+export const WIP = "wip";
+
+export async function commitWip(cwd: string): Promise<string> {
+  await git(cwd, ["add", "-A"]);
+  await git(cwd, ["commit", "--no-verify", "--quiet", "-m", WIP]);
+  return await revParse(cwd, "HEAD");
+}
+
+export async function stageSince(cwd: string, base: string): Promise<void> {
+  await git(cwd, ["reset", "--soft", base]);
+  await git(cwd, ["add", "-A"]);
+}
+
+export const wipCommits = async (cwd: string, base: string) =>
+  (await git(cwd, ["log", "--format=%s", `${base}..HEAD`]))
+    .split("\n")
+    .filter((subject) => subject === WIP).length;
+
 export async function mergeBranch(checkout: string, into: string, branch: string): Promise<string> {
   const current = (await git(checkout, ["symbolic-ref", "--short", "HEAD"])).trim();
   if (current !== into)

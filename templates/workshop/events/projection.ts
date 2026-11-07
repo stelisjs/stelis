@@ -2,6 +2,7 @@ import { eventUnion, projection, RunFailed, RunSucceeded } from "stelisjs/events
 import type { z } from "zod";
 import type { ClaudeOptions } from "./schema.ts";
 import {
+  CommitRejected,
   CommitRunStarted,
   CommitStarted,
   ImplementationReopened,
@@ -22,6 +23,7 @@ import {
   TaskRebased,
   TaskWritten,
   TurnEnded,
+  WipCommitted,
 } from "./events.ts";
 
 export const TaskEvent = eventUnion(
@@ -38,9 +40,11 @@ export const TaskEvent = eventUnion(
   ResolverRunStarted,
   TaskRebased,
   RebaseAborted,
+  WipCommitted,
   CommitStarted,
   CommitRunStarted,
   TaskCommitted,
+  CommitRejected,
   TaskMerged,
   MergeFailed,
   TurnEnded,
@@ -57,7 +61,6 @@ export type TaskStatus =
   | "rebasing"
   | "resolving"
   | "committing"
-  | "merging"
   | "merged";
 
 export interface Exit {
@@ -89,7 +92,12 @@ export interface Rebase extends Session {
 
 export interface Commit extends Claude {
   sha?: string;
-  merged?: string;
+  rejected?: string;
+}
+
+export interface Merge {
+  head?: string;
+  sha?: string;
   reason?: string;
 }
 
@@ -106,9 +114,11 @@ export interface Task extends Session {
   claude?: ClaudeOptions;
   sessionId?: string;
   finished?: boolean;
+  wip?: string[];
   preview?: Preview;
   rebase?: Rebase;
   commit?: Commit;
+  merge?: Merge;
 }
 
 export interface Tasks {
@@ -164,8 +174,6 @@ function exited(task: Task, runId: string, exit: Exit): Task {
   };
 }
 
-const MERGES_ON_TURN = new Set<TaskStatus>(["committing", "implemented"]);
-
 export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
   switch (event.type) {
     case "TaskCreated": {
@@ -189,7 +197,7 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         finished: undefined,
         exit: undefined,
         rebase: undefined,
-        commit: undefined,
+        merge: undefined,
       }));
     }
     case "ImplementationRunStarted": {
@@ -234,57 +242,48 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         rebaseWith({ ...task, status: "implemented" }, { sha: undefined, reason }),
       );
     }
+    case "WipCommitted": {
+      const { taskId, sha } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, wip: [...(task.wip ?? []), sha] }));
+    }
     case "CommitStarted": {
       const { taskId } = event.payload;
       return update(state, taskId, (task) => ({ ...task, status: "committing", commit: {} }));
     }
     case "CommitRunStarted": {
       const { taskId, runId, sessionId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, commit: { runId, sessionId } }));
+      return update(state, taskId, (task) => ({ ...task, wip: [], commit: { runId, sessionId } }));
     }
     case "TaskCommitted": {
       const { taskId, sha } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, commit: { ...task.commit, sha } }));
+    }
+    case "CommitRejected": {
+      const { taskId, output } = event.payload;
       return update(state, taskId, (task) => ({
         ...task,
-        commit: { ...task.commit, sha, reason: undefined },
+        commit: { ...task.commit, rejected: output },
       }));
     }
     case "TaskMerged": {
-      const { taskId, sha } = event.payload;
-      return update(state, taskId, (task) => ({
-        ...task,
-        status: "merged",
-        commit: { ...task.commit, merged: sha },
-      }));
+      const { taskId, head, sha } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, status: "merged", merge: { head, sha } }));
     }
     case "MergeFailed": {
       const { taskId, reason } = event.payload;
-      return update(state, taskId, (task) => ({
-        ...task,
-        status: "implemented",
-        commit: { ...task.commit, sha: undefined, merged: undefined, reason },
-      }));
+      return update(state, taskId, (task) => ({ ...task, merge: { reason } }));
     }
     case "TurnEnded": {
       const { sessionId } = event.payload;
-      const all = Object.values(state.tasks);
-      const implementing = all.find(
+      const implementing = Object.values(state.tasks).find(
         (task) => task.status === "implementing" && task.sessionId === sessionId,
       );
-      if (implementing)
-        return update(state, implementing.taskId, (task) => ({
-          ...task,
-          status: "implemented",
-          finished: true,
-        }));
-      const committing = all.find(
-        (task) =>
-          MERGES_ON_TURN.has(task.status) &&
-          task.commit?.sessionId === sessionId &&
-          openClaude(task.commit) !== undefined,
-      );
-      return committing
-        ? update(state, committing.taskId, (task) => ({ ...task, status: "merging" }))
+      return implementing
+        ? update(state, implementing.taskId, (task) => ({
+            ...task,
+            status: "implemented",
+            finished: true,
+          }))
         : state;
     }
     case "TaskDeleted": {

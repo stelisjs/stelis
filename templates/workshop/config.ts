@@ -8,6 +8,7 @@ import {
   deleteTask,
   endTurn,
   implementTask,
+  mergeTask,
   previewTask,
   readRepository,
   rebaseTask,
@@ -16,7 +17,7 @@ import {
   resolveConflict,
   writeTask,
 } from "./handlers/tasks.ts";
-import { commit, merge } from "./workflows/commit.ts";
+import { commit, committed, wip } from "./workflows/commit.ts";
 import { implement, reopen } from "./workflows/implement.ts";
 import { preview } from "./workflows/preview.ts";
 import { rebase, resolve, resolved } from "./workflows/rebase.ts";
@@ -49,6 +50,7 @@ export default {
     resolveConflict,
     abortRebase,
     commitTask,
+    mergeTask(workshop),
     endTurn,
     deleteTask(workshop),
     readRepository(workshop),
@@ -60,8 +62,9 @@ export default {
     rebase(workshop),
     resolve(workshop),
     resolved,
+    wip,
     commit(workshop),
-    merge(workshop),
+    committed,
   ],
   ui: [{ port: Number(process.env["WORKSHOP_UI_PORT"] ?? 4236), entrypoint: "./ui/workshop" }],
 } satisfies StelisConfig;

@@ -97,6 +97,11 @@ export const RebaseAborted = event(
   z.object({ taskId: z.string(), reason: z.string() }),
 );
 
+export const WipCommitted = event(
+  "WipCommitted",
+  z.object({ taskId: z.string(), sha: z.string(), committedAt: z.iso.datetime() }),
+);
+
 export const CommitStarted = event(
   "CommitStarted",
   z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),
@@ -112,9 +117,14 @@ export const TaskCommitted = event(
   z.object({ taskId: z.string(), sha: z.string(), committedAt: z.iso.datetime() }),
 );
 
+export const CommitRejected = event(
+  "CommitRejected",
+  z.object({ taskId: z.string(), output: z.string() }),
+);
+
 export const TaskMerged = event(
   "TaskMerged",
-  z.object({ taskId: z.string(), sha: z.string(), mergedAt: z.iso.datetime() }),
+  z.object({ taskId: z.string(), head: z.string(), sha: z.string(), mergedAt: z.iso.datetime() }),
 );
 
 export const MergeFailed = event(
@@ -122,7 +132,10 @@ export const MergeFailed = event(
   z.object({ taskId: z.string(), reason: z.string() }),
 );
 
-export const TurnEnded = event("TurnEnded", z.object({ sessionId: z.string() }));
+export const TurnEnded = event(
+  "TurnEnded",
+  z.object({ sessionId: z.string(), message: z.string().optional() }),
+);
 
 export const TaskDeleted = event(
   "TaskDeleted",

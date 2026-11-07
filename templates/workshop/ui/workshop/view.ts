@@ -9,7 +9,6 @@ export function tone(task: Task): Tone {
     case "implementing":
     case "rebasing":
     case "committing":
-    case "merging":
       return "active";
     case "resolving":
       return openClaude(task.rebase?.resolver) ? "active" : "failed";
@@ -34,8 +33,6 @@ export function statusLabel(task: Task): string {
       return "conflict";
     case "committing":
       return "committing";
-    case "merging":
-      return "merging";
     case "merged":
       return "merged";
   }
@@ -47,11 +44,13 @@ export const vscodeUrl = (path: string) =>
 export function deleteWarning(task: Task): string {
   if (!task.branch) return "Delete this task?";
   const stopped =
-    openClaude(task) || openClaude(task.rebase?.resolver) || openClaude(task.commit)
+    openClaude(task) || openClaude(task.rebase?.resolver)
       ? "Claude is stopped."
       : task.status === "rebasing"
         ? "The rebase is stopped."
-        : undefined;
+        : task.status === "committing"
+          ? "The commit is stopped."
+          : undefined;
   const what =
     task.status === "merged"
       ? `Delete the task, its worktree and ${task.branch}?`
