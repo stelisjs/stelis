@@ -7,6 +7,7 @@ import {
   subtasksOf,
   type Exit,
   type Preview,
+  type Rebase,
   type Task,
 } from "../../events/projection.ts";
 import type { ClaudeOptions, Effort, Model, PermissionMode } from "../../events/schema.ts";
@@ -30,13 +31,15 @@ import { STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { deleteWarning, statusLabel, tone, vscodeUrl } from "./view.ts";
 
-type Step = "task" | "implement" | "preview" | "review" | "commit";
+type Step = "task" | "implement" | "preview" | "review" | "rebase" | "resolve" | "commit";
 
 const STEPS: Record<Step, string> = {
   task: "Task",
   implement: "Implement",
   preview: "Preview",
   review: "Review",
+  rebase: "Rebase",
+  resolve: "Resolve conflict",
   commit: "Commit",
 };
 
@@ -47,9 +50,15 @@ function defaultStep(task: Task): Step {
     case "implementing":
       return "implement";
     case "implemented":
-      return task.commit ? "commit" : task.finished ? "preview" : "implement";
+      if (task.commit) return "commit";
+      if (task.rebase) return "rebase";
+      return task.finished ? "preview" : "implement";
     case "previewing":
       return "preview";
+    case "rebasing":
+      return "rebase";
+    case "resolving":
+      return "resolve";
     default:
       return "commit";
   }
@@ -318,6 +327,9 @@ function Preview({ task }: { task: Task }) {
       ) : (
         <p className="text-muted-foreground">Starting…</p>
       );
+    case "rebasing":
+    case "resolving":
+      return <p className="text-muted-foreground">The task is being rebased.</p>;
     case "committing":
     case "merging":
       return <p className="text-muted-foreground">The task is being committed.</p>;
@@ -338,11 +350,127 @@ function Review({ task }: { task: Task }) {
   );
 }
 
+const useMergeTarget = (task: Task) =>
+  useStore((state) => mergesInto(state, task)?.branch ?? state.repository?.mainBranch ?? "main");
+
+function RebaseOutcome({ rebase }: { rebase: Rebase }) {
+  if (rebase.sha)
+    return (
+      <>
+        Rebased onto {rebase.onto}; the branch is at{" "}
+        <code className="font-mono text-xs">{rebase.sha.slice(0, 7)}</code>.
+      </>
+    );
+  if (rebase.reason) return <>{rebase.reason}</>;
+  if (rebase.exit) return <>The rebase exited: {rebase.exit.reason ?? rebase.exit.exitCode}.</>;
+  return null;
+}
+
+function Rebase({ task }: { task: Task }) {
+  const { RebaseTask } = useCommands();
+  const onto = useMergeTarget(task);
+  const { rebase } = task;
+  const terminal = rebase?.runId ? (
+    <Terminal runId={rebase.runId} />
+  ) : (
+    <p className="text-muted-foreground">Starting…</p>
+  );
+  switch (task.status) {
+    case "new":
+    case "implementing":
+      return <p className="text-muted-foreground">Implement the task first.</p>;
+    case "previewing":
+      return <p className="text-muted-foreground">Stop the preview first.</p>;
+    case "rebasing":
+      return terminal;
+    case "resolving":
+      return (
+        <div className="flex flex-col gap-3">
+          <Card>
+            <p className="m-0 text-muted-foreground">
+              The rebase stopped on conflicts. Claude resolves them in Resolve conflict.
+            </p>
+          </Card>
+          {terminal}
+        </div>
+      );
+    case "implemented":
+      return (
+        <div className="flex flex-col gap-3">
+          <Card>
+            <p className="m-0 mb-3 text-muted-foreground">
+              {rebase ? (
+                <RebaseOutcome rebase={rebase} />
+              ) : (
+                <>
+                  Fetches, then rebases the branch onto {onto}, or onto its upstream when that is
+                  ahead. Conflicts go to Claude in Resolve conflict.
+                </>
+              )}
+            </p>
+            <Button onClick={() => RebaseTask({ taskId: task.taskId })}>
+              {rebase ? "Rebase again" : "Rebase"}
+            </Button>
+          </Card>
+          {rebase?.runId && terminal}
+        </div>
+      );
+    case "committing":
+    case "merging":
+      return <p className="text-muted-foreground">The task is being committed.</p>;
+    case "merged":
+      return <p className="text-muted-foreground">The task is merged.</p>;
+  }
+}
+
+function Resolve({ task }: { task: Task }) {
+  const { ResolveConflict, AbortRebase } = useCommands();
+  const { rebase } = task;
+  const resolver = rebase?.resolver;
+  if (!rebase || !resolver)
+    return <p className="text-muted-foreground">The rebase has no conflicts.</p>;
+  const terminal = resolver.runId ? (
+    <Terminal runId={resolver.runId} />
+  ) : (
+    <p className="text-muted-foreground">Starting…</p>
+  );
+  if (task.status !== "resolving")
+    return (
+      <div className="flex flex-col gap-3">
+        <Card>
+          <p className="m-0 text-muted-foreground">
+            <RebaseOutcome rebase={rebase} />
+          </p>
+        </Card>
+        {resolver.runId && terminal}
+      </div>
+    );
+  const { taskId } = task;
+  return (
+    <div className="flex flex-col gap-3">
+      <Card>
+        <p className="m-0 mb-3 text-muted-foreground">
+          {resolver.exit
+            ? `${exitMessage(resolver.exit)} The rebase is still in progress.`
+            : "Claude resolves the conflicts and continues the rebase. The rebase completes when its turn ends with no rebase in progress."}
+        </p>
+        <div className="flex gap-2">
+          {resolver.exit && (
+            <Button onClick={() => ResolveConflict({ taskId })}>Resolve again</Button>
+          )}
+          <Button variant="outline" onClick={() => AbortRebase({ taskId })}>
+            Abort rebase
+          </Button>
+        </div>
+      </Card>
+      {terminal}
+    </div>
+  );
+}
+
 function Commit({ task }: { task: Task }) {
   const { CommitTask } = useCommands();
-  const into = useStore(
-    (state) => mergesInto(state, task)?.branch ?? state.repository?.mainBranch ?? "main",
-  );
+  const into = useMergeTarget(task);
   const { commit } = task;
   const terminal = commit?.runId ? (
     <Terminal runId={commit.runId} />
@@ -355,6 +483,9 @@ function Commit({ task }: { task: Task }) {
       return <p className="text-muted-foreground">Implement the task first.</p>;
     case "previewing":
       return <p className="text-muted-foreground">Stop the preview first.</p>;
+    case "rebasing":
+    case "resolving":
+      return <p className="text-muted-foreground">Finish the rebase first.</p>;
     case "implemented": {
       if (!commit)
         return (
@@ -477,15 +608,26 @@ function Strip({ selected }: { selected: string }) {
   );
 }
 
-function Steps({ step, onSelect }: { step: Step; onSelect: (step: Step) => void }) {
+function Steps({
+  task,
+  step,
+  onSelect,
+}: {
+  task: Task;
+  step: Step;
+  onSelect: (step: Step) => void;
+}) {
+  const shown = (Object.keys(STEPS) as Step[]).filter(
+    (candidate) => candidate !== "resolve" || task.rebase?.resolver,
+  );
   return (
     <nav className="sticky top-4 flex w-36 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
-      {(Object.keys(STEPS) as Step[]).map((candidate) => (
+      {shown.map((candidate) => (
         <Button
           key={candidate}
           variant={candidate === step ? "secondary" : "ghost"}
           size="sm"
-          className="justify-start"
+          className={candidate === "resolve" ? "justify-start pl-6" : "justify-start"}
           aria-current={candidate === step ? "step" : undefined}
           onClick={() => onSelect(candidate)}
         >
@@ -520,13 +662,19 @@ export function TaskView({ taskId }: { taskId: string }) {
       </header>
       <div className="flex gap-5">
         <Strip selected={taskId} />
-        <Steps step={step} onSelect={(next) => setShown({ status: task.status, step: next })} />
+        <Steps
+          task={task}
+          step={step}
+          onSelect={(next) => setShown({ status: task.status, step: next })}
+        />
         <section className="min-w-0 max-w-4xl flex-1" aria-label={STEPS[step]}>
           <h2 className="mt-0 mb-3 text-base font-semibold">{STEPS[step]}</h2>
           {step === "task" && <Prompt key={task.taskId} task={task} />}
           {step === "implement" && <Implementation task={task} />}
           {step === "preview" && <Preview task={task} />}
           {step === "review" && <Review task={task} />}
+          {step === "rebase" && <Rebase task={task} />}
+          {step === "resolve" && <Resolve task={task} />}
           {step === "commit" && <Commit task={task} />}
         </section>
       </div>

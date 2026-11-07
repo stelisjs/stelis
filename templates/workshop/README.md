@@ -34,6 +34,12 @@ The workshop itself reads `WORKSHOP_PORT`, `WORKSHOP_UI_PORT` and `WORKSHOP_DATA
 WORKSHOP_PREVIEW='pnpm install && pnpm build && cd templates/workshop && WORKSHOP_PORT=4334 WORKSHOP_UI_PORT=4336 WORKSHOP_DATABASE_URL=$DATABASE_URL WORKSHOP_TARGET=. node ../../stelis/dist/cli/index.js start'
 ```
 
+## Rebasing
+
+The Rebase step runs `scripts/rebase.ts` in the task's worktree. The script fetches every remote, then rebases the branch onto the branch it merges into: the trunk, or the parent's branch for a subtask. When that branch has an upstream that is ahead of it, the rebase goes onto the upstream instead, so the task lands on what was fetched.
+
+A rebase that stops on conflicts moves the task to Resolve conflict, a step under Rebase that shows up only then. It starts `claude` in the worktree with a prompt to resolve the conflicts and continue the rebase. When its turn ends with no rebase in progress, the task is rebased and `claude` is stopped; while a rebase is still in progress, `claude` stays open for more. Abort rebase runs `git rebase --abort` and leaves the branch as it was.
+
 ## Tests
 
 ```sh

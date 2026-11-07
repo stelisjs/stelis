@@ -44,6 +44,15 @@ export const commitPrompt = (task: string, mainBranch: string) =>
     task,
   ].join("\n");
 
+export const resolvePrompt = (task: string, onto: string) =>
+  [
+    `A rebase of this worktree's branch onto ${onto} stopped on conflicts. The branch implements the task below.`,
+    `Resolve the conflicts so that both the task and the changes on ${onto} keep working, stage the files and run \`git -c core.editor=true rebase --continue\`. Repeat for every commit that conflicts until the rebase finishes. Do not abort the rebase.`,
+    "",
+    "Task:",
+    task,
+  ].join("\n");
+
 export function defineWorkshop(settings: WorkshopSettings): Workshop {
   if (!settings.target) throw new Error("Name the target repository in WORKSHOP_TARGET.");
   const target = repositoryRoot(resolve(settings.target));

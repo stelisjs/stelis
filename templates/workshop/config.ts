@@ -2,6 +2,7 @@ import type { StelisConfig } from "stelisjs";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import {
+  abortRebase,
   commitTask,
   createTask,
   deleteTask,
@@ -9,12 +10,15 @@ import {
   implementTask,
   previewTask,
   readRepository,
+  rebaseTask,
   reopenImplementation,
+  resolveConflict,
   writeTask,
 } from "./handlers/tasks.ts";
 import { commit, merge } from "./workflows/commit.ts";
 import { implement, reopen } from "./workflows/implement.ts";
 import { preview } from "./workflows/preview.ts";
+import { rebase, resolve, resolved } from "./workflows/rebase.ts";
 import { defineWorkshop } from "./workshop.ts";
 
 const port = Number(process.env["WORKSHOP_PORT"] ?? 4234);
@@ -39,6 +43,9 @@ export default {
     implementTask(workshop),
     reopenImplementation,
     previewTask,
+    rebaseTask(workshop),
+    resolveConflict,
+    abortRebase,
     commitTask,
     endTurn,
     deleteTask(workshop),
@@ -48,6 +55,9 @@ export default {
     implement(workshop),
     reopen(workshop),
     preview(workshop),
+    rebase(workshop),
+    resolve(workshop),
+    resolved,
     commit(workshop),
     merge(workshop),
   ],

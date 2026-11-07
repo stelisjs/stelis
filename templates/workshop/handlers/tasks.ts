@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineHandler } from "stelisjs";
 import {
+  AbortRebase,
   CommitTask,
   CreateTask,
   DeleteTask,
@@ -9,7 +10,9 @@ import {
   ImplementTask,
   PreviewTask,
   ReadRepository,
+  RebaseTask,
   ReopenImplementation,
+  ResolveConflict,
   WriteTask,
 } from "../commands/commands.ts";
 import {
@@ -17,6 +20,9 @@ import {
   ImplementationReopened,
   ImplementationStarted,
   PreviewStarted,
+  RebaseAborted,
+  RebaseStarted,
+  ResolutionStarted,
   TaskCreated,
   TaskDeleted,
   TaskWritten,
@@ -24,13 +30,22 @@ import {
 } from "../events/events.ts";
 import {
   findTask,
+  mergesInto,
   openClaude,
   runsOf,
   subtasksOf,
   tasks,
   type Task,
 } from "../events/projection.ts";
-import { addWorktree, deleteBranch, log, removeWorktree, revParse } from "../git/git.ts";
+import {
+  addWorktree,
+  deleteBranch,
+  git,
+  log,
+  rebaseInProgress,
+  removeWorktree,
+  revParse,
+} from "../git/git.ts";
 import { slugOf, titleOf, type Workshop } from "../workshop.ts";
 
 export const createTask = defineHandler({
@@ -120,6 +135,51 @@ export const previewTask = defineHandler({
   handler: async ({ payload }, { fold, emit }) => {
     const task = implemented(findTask(await fold(tasks), payload.taskId));
     await emit(PreviewStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }));
+  },
+});
+
+export const rebaseTask = (workshop: Workshop) =>
+  defineHandler({
+    trigger: RebaseTask,
+    handler: async ({ payload }, { fold, emit }) => {
+      const state = await fold(tasks);
+      const task = implemented(findTask(state, payload.taskId));
+      await emit(
+        RebaseStarted.create({
+          taskId: task.taskId,
+          onto: mergesInto(state, task)?.branch ?? workshop.mainBranch,
+          startedAt: new Date().toISOString(),
+        }),
+      );
+    },
+  });
+
+function resolving(task: Task): Task {
+  if (task.status !== "resolving") throw new Error("The task has no rebase stopped on conflicts.");
+  return task;
+}
+
+export const resolveConflict = defineHandler({
+  trigger: ResolveConflict,
+  handler: async ({ payload }, { fold, emit }) => {
+    const task = resolving(findTask(await fold(tasks), payload.taskId));
+    if (openClaude(task.rebase?.resolver)) throw new Error("The resolver's Claude is still open.");
+    await emit(
+      ResolutionStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }),
+    );
+  },
+});
+
+export const abortRebase = defineHandler({
+  trigger: AbortRebase,
+  handler: async ({ payload }, { fold, emit, runs }) => {
+    const task = resolving(findTask(await fold(tasks), payload.taskId));
+    const reason = "The rebase was aborted.";
+    const resolver = openClaude(task.rebase?.resolver);
+    if (resolver) await runs.fail(resolver, { reason });
+    if (task.worktree && (await rebaseInProgress(task.worktree)))
+      await git(task.worktree, ["rebase", "--abort"]);
+    await emit(RebaseAborted.create({ taskId: task.taskId, reason }));
   },
 });
 

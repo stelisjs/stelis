@@ -1,5 +1,8 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import {
   dispatch,
@@ -10,6 +13,7 @@ import {
   type TestStep,
 } from "stelisjs/testing";
 import {
+  AbortRebase,
   CommitTask,
   CreateTask,
   DeleteTask,
@@ -17,14 +21,17 @@ import {
   ImplementTask,
   PreviewTask,
   ReadRepository,
+  RebaseTask,
   ReopenImplementation,
+  ResolveConflict,
   WriteTask,
 } from "../commands/commands.ts";
 import { openClaude, tasks } from "../events/projection.ts";
-import { git, isClean, revParse } from "../git/git.ts";
+import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
 import { previewCommand } from "../workflows/preview.ts";
-import { claude, commitPrompt } from "../workshop.ts";
+import { rebaseCommand } from "../workflows/rebase.ts";
+import { claude, commitPrompt, resolvePrompt } from "../workshop.ts";
 
 async function commitIn(cwd: string, file: string, subject: string) {
   writeFileSync(join(cwd, file), `${subject}\n`);
@@ -398,6 +405,190 @@ describe("previewing a task", () => {
     expectProjection(tasks, {
       tasks: { "task-25": { status: "implemented", preview: undefined } },
     });
+  });
+});
+
+const shell = promisify(execFile);
+
+const WAIT = { timeout: 10_000 };
+
+function rebaseSteps(
+  resolver: (step: TestStep) => Promise<Record<string, unknown>> = () => new Promise(() => {}),
+): TestStep[] {
+  const ran: TestStep[] = [];
+  steps(async (step) => {
+    ran.push(step);
+    if (step.workflow !== "rebase") return resolver(step);
+    try {
+      await shell("/bin/sh", ["-c", step.command], { cwd: step.cwd });
+      return { exitCode: 0 };
+    } catch {
+      throw new Error("exit 1");
+    }
+  });
+  return ran;
+}
+
+const rebased = (taskId: string) =>
+  vi.waitFor(() => {
+    const task = state(tasks).tasks[taskId]!;
+    expect(task.status).toBe("implemented");
+    expect(task.rebase?.sha ?? task.rebase?.reason).toBeDefined();
+    return task;
+  }, WAIT);
+
+async function conflicted(taskId: string, prompt: string) {
+  await implemented(taskId, prompt);
+  const { worktree = "" } = state(tasks).tasks[taskId]!;
+  const file = `${taskId}.md`;
+  await commitIn(worktree, file, `feat: ${taskId} on the branch`);
+  await commitIn(workshop.target, file, `feat: ${taskId} on main`);
+  const tip = await revParse(worktree, "HEAD");
+  const ran = rebaseSteps();
+  await dispatch(RebaseTask, { taskId });
+  const sessionId = await vi.waitFor(() => {
+    const task = state(tasks).tasks[taskId]!;
+    expect(task.rebase?.resolver?.sessionId).toBeDefined();
+    return task.rebase!.resolver!.sessionId!;
+  }, WAIT);
+  return { ran, worktree, file, tip, sessionId };
+}
+
+describe("rebasing a task", () => {
+  it("fetches and rebases the branch onto main", async () => {
+    await implemented("task-60", "Rebase onto trunk");
+    const { worktree = "" } = state(tasks).tasks["task-60"]!;
+    await commitIn(worktree, "rebase-branch.md", "feat: rebase branch");
+    await commitIn(workshop.target, "rebase-main.md", "feat: rebase main");
+    const ran = rebaseSteps();
+
+    await dispatch(RebaseTask, { taskId: "task-60" });
+    const task = await rebased("task-60");
+
+    const main = await revParse(workshop.target, "main");
+    const head = await revParse(worktree, "HEAD");
+    expect(ran[0]?.command).toBe(rebaseCommand(workshop, "main"));
+    expect(ran[0]?.cwd).toBe(worktree);
+    expect(await revParse(worktree, "HEAD~1")).toBe(main);
+    expect(task.base).toBe(main);
+    expectProjection(tasks, {
+      tasks: { "task-60": { rebase: { onto: "main", sha: head, exit: { finished: true } } } },
+    });
+    expect(ran).toHaveLength(1);
+  });
+
+  it("rebases a subtask onto its parent's branch", async () => {
+    await implemented("task-61", "Rebase parent");
+    await dispatch(CreateTask, { taskId: "task-62", parent: "task-61" });
+    steps(() => ({ exitCode: 0 }));
+    await dispatch(ImplementTask, { taskId: "task-62", prompt: "Rebase child" });
+    const parent = state(tasks).tasks["task-61"]!;
+    await commitIn(parent.worktree!, "rebase-parent.md", "feat: parent moved on");
+    rebaseSteps();
+
+    await dispatch(RebaseTask, { taskId: "task-62" });
+    const child = await rebased("task-62");
+
+    expect(child.rebase?.onto).toBe(parent.branch);
+    expect(await revParse(child.worktree!, "HEAD")).toBe(await revParse(parent.worktree!, "HEAD"));
+  });
+
+  it("hands conflicts to claude and finishes when its turn ends without a rebase in progress", async () => {
+    const { ran, worktree, file, sessionId } = await conflicted("task-63", "Clash");
+    const resolver = ran[1]!;
+    expect(resolver.workflow).toBe("resolve");
+    expect(resolver.cwd).toBe(worktree);
+    expect(resolver.command).toBe(
+      claude(workshop.url, "--session-id", resolver.runId, resolvePrompt("Clash", "main")),
+    );
+    expectProjection(tasks, {
+      tasks: { "task-63": { status: "resolving", rebase: { exit: { finished: false } } } },
+    });
+    await expectRejected(CommitTask, { taskId: "task-63" }, /not implemented/);
+
+    await dispatch(EndTurn, { session_id: sessionId });
+    expect(await rebaseInProgress(worktree)).toBe(true);
+    expectProjection(tasks, { tasks: { "task-63": { status: "resolving" } } });
+
+    writeFileSync(join(worktree, file), "both\n");
+    await git(worktree, ["add", file]);
+    await git(worktree, ["-c", "core.editor=true", "rebase", "--continue"]);
+    await dispatch(EndTurn, { session_id: sessionId });
+    const task = await rebased("task-63");
+
+    expect(await revParse(worktree, "HEAD~1")).toBe(await revParse(workshop.target, "main"));
+    expect(task.rebase?.sha).toBe(await revParse(worktree, "HEAD"));
+    expect(task.rebase?.resolver?.exit).toMatchObject({ reason: "The rebase is over." });
+  });
+
+  it("aborts a rebase stopped on conflicts", async () => {
+    const { worktree, tip } = await conflicted("task-64", "Abort clash");
+
+    await dispatch(AbortRebase, { taskId: "task-64" });
+
+    expectProjection(tasks, {
+      tasks: {
+        "task-64": {
+          status: "implemented",
+          rebase: {
+            sha: undefined,
+            reason: "The rebase was aborted.",
+            resolver: { exit: { reason: "The rebase was aborted." } },
+          },
+        },
+      },
+    });
+    expect(await rebaseInProgress(worktree)).toBe(false);
+    expect(await revParse(worktree, "HEAD")).toBe(tip);
+  });
+
+  it("starts the resolver again once it exited", async () => {
+    const exits = [() => Promise.reject(new Error("exit 1")), () => new Promise(() => {})];
+    await implemented("task-65", "Resolve twice");
+    const { worktree = "" } = state(tasks).tasks["task-65"]!;
+    await commitIn(worktree, "task-65.md", "feat: twice on the branch");
+    await commitIn(workshop.target, "task-65.md", "feat: twice on main");
+    const ran = rebaseSteps(() => exits.shift()!() as Promise<Record<string, unknown>>);
+    await dispatch(RebaseTask, { taskId: "task-65" });
+    await vi.waitFor(
+      () =>
+        expectProjection(tasks, {
+          tasks: {
+            "task-65": {
+              status: "resolving",
+              rebase: { resolver: { exit: { reason: "exit 1" } } },
+            },
+          },
+        }),
+      WAIT,
+    );
+
+    await dispatch(ResolveConflict, { taskId: "task-65" });
+
+    await vi.waitFor(() => expect(ran).toHaveLength(3));
+    expectProjection(tasks, {
+      tasks: { "task-65": { rebase: { resolver: { runId: ran[2]!.runId, exit: undefined } } } },
+    });
+    await expectRejected(ResolveConflict, { taskId: "task-65" }, /still open/);
+  });
+
+  it("rebases only an implemented task", async () => {
+    await dispatch(CreateTask, { taskId: "task-66" });
+    await expectRejected(RebaseTask, { taskId: "task-66" }, /not implemented/);
+    await expectRejected(AbortRebase, { taskId: "task-66" }, /no rebase stopped/);
+  });
+
+  it("rebases onto the trunk's upstream when it is ahead", async () => {
+    const clone = join(mkdtempSync(join(tmpdir(), "workshop-clone-")), "app");
+    await git(tmpdir(), ["clone", "--quiet", workshop.target, clone]);
+    await git(clone, ["switch", "--quiet", "-c", "work"]);
+    await commitIn(clone, "upstream-work.md", "feat: work in the clone");
+    await commitIn(workshop.target, "upstream-main.md", "feat: upstream moved on");
+
+    await shell("/bin/sh", ["-c", rebaseCommand(workshop, "main")], { cwd: clone });
+
+    expect(await revParse(clone, "HEAD~1")).toBe(await revParse(workshop.target, "main"));
+    expect(await revParse(clone, "main")).not.toBe(await revParse(workshop.target, "main"));
   });
 });
 

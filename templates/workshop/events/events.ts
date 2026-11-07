@@ -56,6 +56,42 @@ export const PreviewRunStarted = event(
   z.object({ taskId: z.string(), runId: z.string() }),
 );
 
+export const RebaseStarted = event(
+  "RebaseStarted",
+  z.object({ taskId: z.string(), onto: z.string(), startedAt: z.iso.datetime() }),
+);
+
+export const RebaseRunStarted = event(
+  "RebaseRunStarted",
+  z.object({ taskId: z.string(), runId: z.string() }),
+);
+
+export const ResolutionStarted = event(
+  "ResolutionStarted",
+  z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),
+);
+
+export const ResolverRunStarted = event(
+  "ResolverRunStarted",
+  z.object({ taskId: z.string(), runId: z.string(), sessionId: z.string() }),
+);
+
+export const TaskRebased = event(
+  "TaskRebased",
+  z.object({
+    taskId: z.string(),
+    onto: z.string(),
+    base: z.string(),
+    sha: z.string(),
+    rebasedAt: z.iso.datetime(),
+  }),
+);
+
+export const RebaseAborted = event(
+  "RebaseAborted",
+  z.object({ taskId: z.string(), reason: z.string() }),
+);
+
 export const CommitStarted = event(
   "CommitStarted",
   z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),

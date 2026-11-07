@@ -10,10 +10,16 @@ import {
   MergeFailed,
   PreviewRunStarted,
   PreviewStarted,
+  RebaseAborted,
+  RebaseRunStarted,
+  RebaseStarted,
+  ResolutionStarted,
+  ResolverRunStarted,
   TaskCommitted,
   TaskCreated,
   TaskDeleted,
   TaskMerged,
+  TaskRebased,
   TaskWritten,
   TurnEnded,
 } from "./events.ts";
@@ -26,6 +32,12 @@ export const TaskEvent = eventUnion(
   ImplementationRunStarted,
   PreviewStarted,
   PreviewRunStarted,
+  RebaseStarted,
+  RebaseRunStarted,
+  ResolutionStarted,
+  ResolverRunStarted,
+  TaskRebased,
+  RebaseAborted,
   CommitStarted,
   CommitRunStarted,
   TaskCommitted,
@@ -43,6 +55,8 @@ export type TaskStatus =
   | "implementing"
   | "implemented"
   | "previewing"
+  | "rebasing"
+  | "resolving"
   | "committing"
   | "merging"
   | "merged";
@@ -62,8 +76,18 @@ export interface Session {
   exit?: Exit;
 }
 
-export interface Commit extends Session {
+export interface Claude extends Session {
   sessionId?: string;
+}
+
+export interface Rebase extends Session {
+  onto: string;
+  sha?: string;
+  reason?: string;
+  resolver?: Claude;
+}
+
+export interface Commit extends Claude {
   sha?: string;
   merged?: string;
   reason?: string;
@@ -83,6 +107,7 @@ export interface Task extends Session {
   sessionId?: string;
   finished?: boolean;
   preview?: Preview;
+  rebase?: Rebase;
   commit?: Commit;
 }
 
@@ -97,6 +122,9 @@ function update(state: Tasks, taskId: string, change: (task: Task) => Task): Tas
   return task ? { tasks: { ...state.tasks, [taskId]: change(task) } } : state;
 }
 
+const rebaseWith = (task: Task, change: Partial<Rebase>): Task =>
+  task.rebase ? { ...task, rebase: { ...task.rebase, ...change } } : task;
+
 export const openClaude = (session: Session | undefined) =>
   session?.exit === undefined ? session?.runId : undefined;
 
@@ -104,6 +132,8 @@ export function runsOf(task: Task): string[] {
   return [
     openClaude(task),
     task.status === "previewing" ? task.preview?.runId : undefined,
+    task.status === "rebasing" ? task.rebase?.runId : undefined,
+    openClaude(task.rebase?.resolver),
     openClaude(task.commit),
   ].filter((runId) => runId !== undefined);
 }
@@ -118,6 +148,15 @@ function exited(task: Task, runId: string, exit: Exit): Task {
     };
   if (task.preview?.runId === runId)
     return { ...task, status: "implemented", preview: { ...task.preview, ...exit } };
+  const { rebase } = task;
+  if (rebase?.runId === runId)
+    return {
+      ...task,
+      status: task.status === "rebasing" ? "implemented" : task.status,
+      rebase: { ...rebase, exit },
+    };
+  if (rebase?.resolver?.runId === runId)
+    return rebaseWith(task, { resolver: { ...rebase.resolver, exit } });
   return {
     ...task,
     status: task.status === "committing" ? "implemented" : task.status,
@@ -150,6 +189,7 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         finished: undefined,
         exit: undefined,
         preview: undefined,
+        rebase: undefined,
         commit: undefined,
       }));
     }
@@ -164,6 +204,36 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
     case "PreviewRunStarted": {
       const { taskId, runId } = event.payload;
       return update(state, taskId, (task) => ({ ...task, preview: { runId } }));
+    }
+    case "RebaseStarted": {
+      const { taskId, onto } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, status: "rebasing", rebase: { onto } }));
+    }
+    case "RebaseRunStarted": {
+      const { taskId, runId } = event.payload;
+      return update(state, taskId, (task) => rebaseWith(task, { runId }));
+    }
+    case "ResolutionStarted": {
+      const { taskId } = event.payload;
+      return update(state, taskId, (task) =>
+        rebaseWith({ ...task, status: "resolving" }, { resolver: {} }),
+      );
+    }
+    case "ResolverRunStarted": {
+      const { taskId, runId, sessionId } = event.payload;
+      return update(state, taskId, (task) => rebaseWith(task, { resolver: { runId, sessionId } }));
+    }
+    case "TaskRebased": {
+      const { taskId, onto, base, sha } = event.payload;
+      return update(state, taskId, (task) =>
+        rebaseWith({ ...task, status: "implemented", base }, { onto, sha, reason: undefined }),
+      );
+    }
+    case "RebaseAborted": {
+      const { taskId, reason } = event.payload;
+      return update(state, taskId, (task) =>
+        rebaseWith({ ...task, status: "implemented" }, { sha: undefined, reason }),
+      );
     }
     case "CommitStarted": {
       const { taskId } = event.payload;

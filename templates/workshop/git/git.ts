@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -54,6 +55,9 @@ async function succeeds(cwd: string, args: string[]): Promise<boolean> {
 const branchExists = (cwd: string, branch: string) =>
   succeeds(cwd, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
 
+export const isAncestor = (cwd: string, ancestor: string, ref: string) =>
+  succeeds(cwd, ["merge-base", "--is-ancestor", ancestor, ref]);
+
 export const isClean = async (cwd: string) =>
   (await git(cwd, ["status", "--porcelain"])).trim() === "";
 
@@ -63,8 +67,7 @@ export async function mergeBranch(checkout: string, into: string, branch: string
     throw new Error(
       `${checkout} has ${current} checked out, so ${branch} cannot merge into ${into}.`,
     );
-  if (await succeeds(checkout, ["merge-base", "--is-ancestor", branch, into]))
-    return await revParse(checkout, into);
+  if (await isAncestor(checkout, branch, into)) return await revParse(checkout, into);
   try {
     await git(checkout, ["merge", "--no-edit", branch]);
   } catch (error) {
@@ -72,6 +75,26 @@ export async function mergeBranch(checkout: string, into: string, branch: string
     throw error;
   }
   return await revParse(checkout, "HEAD");
+}
+
+async function upstreamOf(cwd: string, branch: string): Promise<string | undefined> {
+  try {
+    return (await git(cwd, ["rev-parse", "--abbrev-ref", `${branch}@{upstream}`])).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+export async function rebaseTarget(cwd: string, branch: string): Promise<string> {
+  const upstream = await upstreamOf(cwd, branch);
+  return upstream && (await isAncestor(cwd, branch, upstream)) ? upstream : branch;
+}
+
+export async function rebaseInProgress(cwd: string): Promise<boolean> {
+  for (const dir of ["rebase-merge", "rebase-apply"])
+    if (existsSync(resolve(cwd, (await git(cwd, ["rev-parse", "--git-path", dir])).trim())))
+      return true;
+  return false;
 }
 
 export async function addWorktree(

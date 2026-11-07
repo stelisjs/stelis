@@ -26,6 +26,12 @@ export const ReopenImplementation = command(
 
 export const PreviewTask = command("PreviewTask", TaskId);
 
+export const RebaseTask = command("RebaseTask", TaskId);
+
+export const ResolveConflict = command("ResolveConflict", TaskId);
+
+export const AbortRebase = command("AbortRebase", TaskId);
+
 export const CommitTask = command("CommitTask", TaskId);
 
 export const EndTurn = command("EndTurn", z.object({ session_id: z.string() }));
