@@ -115,7 +115,7 @@ export function defineWorkshop(settings: WorkshopSettings): Workshop {
 }
 
 export const issueText = ({ title, prompt }: { title: string; prompt: string }) =>
-  prompt.trim() ? `# ${title}\n\n${prompt}` : title;
+  !title ? prompt : prompt.trim() ? `# ${title}\n\n${prompt}` : title;
 
 export function slugOf(issueNum: number, title: string): string {
   const words = title

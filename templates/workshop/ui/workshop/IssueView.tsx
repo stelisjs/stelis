@@ -6,6 +6,7 @@ import {
   CircleDashedIcon,
   LoaderIcon,
   MinusIcon,
+  PencilIcon,
   PlusIcon,
   XIcon,
 } from "lucide-react";
@@ -46,7 +47,6 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
-  InputGroupInput,
   InputGroupTextarea,
 } from "./components/ui/input-group.tsx";
 import {
@@ -145,30 +145,24 @@ function Choice<T extends string>({
 
 const AUTOSAVE_MS = 500;
 
-interface Draft {
-  title: string;
-  prompt: string;
-}
-
 function Prompt({ issue }: { issue: Issue }) {
   const { ImplementIssue, WriteIssue } = useCommands();
   const last = useStore((state) => state.claude);
-  const [draft, setDraft] = useState<Draft>({ title: issue.title, prompt: issue.prompt });
+  const [prompt, setPrompt] = useState(issue.prompt);
   const [claude, setClaude] = useState<ClaudeOptions>(last);
   const choose = (change: Partial<ClaudeOptions>) => setClaude({ ...claude, ...change });
-  const unsaved = useRef<{ draft: Draft; timer: ReturnType<typeof setTimeout> }>(undefined);
+  const unsaved = useRef<{ prompt: string; timer: ReturnType<typeof setTimeout> }>(undefined);
   const { issueNum } = issue;
-  const save = (written: Draft) => WriteIssue({ issueNum, ...written });
+  const save = (written: string) => WriteIssue({ issueNum, prompt: written });
   const cancel = () => {
     if (unsaved.current) clearTimeout(unsaved.current.timer);
     unsaved.current = undefined;
   };
-  const change = (edit: Partial<Draft>) => {
-    const next = { ...draft, ...edit };
-    setDraft(next);
+  const change = (next: string) => {
+    setPrompt(next);
     cancel();
     unsaved.current = {
-      draft: next,
+      prompt: next,
       timer: setTimeout(() => {
         unsaved.current = undefined;
         save(next);
@@ -177,7 +171,7 @@ function Prompt({ issue }: { issue: Issue }) {
   };
   useEffect(
     () => () => {
-      if (unsaved.current) save(unsaved.current.draft);
+      if (unsaved.current) save(unsaved.current.prompt);
       cancel();
     },
     [issueNum],
@@ -190,30 +184,23 @@ function Prompt({ issue }: { issue: Issue }) {
     ) : (
       <p className="text-muted-foreground">No description.</p>
     );
-  const ready = Boolean(draft.title.trim());
+  const ready = Boolean(issue.title.trim() || prompt.trim());
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!ready) return;
     cancel();
-    ImplementIssue({ issueNum, ...draft, claude });
+    ImplementIssue({ issueNum, prompt, claude });
   };
   return (
     <form aria-label="Issue" onSubmit={submit}>
       <InputGroup className="bg-card">
-        <InputGroupInput
-          autoFocus
-          aria-label="Title"
-          className="border-b px-3 py-2.5 font-medium"
-          value={draft.title}
-          placeholder="Title"
-          onChange={(event) => change({ title: event.target.value })}
-        />
         <InputGroupTextarea
+          autoFocus
           aria-label="Description"
           className="min-h-40 p-3"
-          value={draft.prompt}
+          value={prompt}
           placeholder="What to build."
-          onChange={(event) => change({ prompt: event.target.value })}
+          onChange={(event) => change(event.target.value)}
         />
         <InputGroupAddon align="block-end" className="gap-1">
           <Choice
@@ -246,6 +233,51 @@ function Prompt({ issue }: { issue: Issue }) {
         </InputGroupAddon>
       </InputGroup>
     </form>
+  );
+}
+
+function IssueTitle({ issue }: { issue: Issue }) {
+  const { WriteIssue } = useCommands();
+  const [draft, setDraft] = useState<string>();
+  const editable = issue.status === "new";
+  const commit = () => {
+    if (draft !== undefined && draft !== issue.title)
+      WriteIssue({ issueNum: issue.issueNum, title: draft.trim() });
+    setDraft(undefined);
+  };
+  if (draft !== undefined)
+    return (
+      <input
+        autoFocus
+        aria-label="Title"
+        className="mt-0 mb-3 w-full rounded-md border bg-card px-2 py-1 text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        value={draft}
+        placeholder="Title"
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+          if (event.key === "Escape") setDraft(undefined);
+        }}
+      />
+    );
+  return (
+    <div className="group mt-0 mb-3 flex items-center gap-1">
+      <h2 className={cn("m-0 text-base font-semibold", !issue.title && "text-muted-foreground")}>
+        {issue.title || "Issue"}
+      </h2>
+      {editable && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          aria-label="Edit title"
+          onClick={() => setDraft(issue.title)}
+        >
+          <PencilIcon />
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -840,7 +872,11 @@ export function IssueView({ issueNum }: { issueNum: number }) {
           onPick={(next) => SelectIssue({ issueNum, ...next })}
         />
         <section className="min-w-0 max-w-4xl flex-1" aria-label={heading(picked)}>
-          <h2 className="mt-0 mb-3 text-base font-semibold">{heading(picked)}</h2>
+          {picked.step === "issue" ? (
+            <IssueTitle issue={issue} />
+          ) : (
+            <h2 className="mt-0 mb-3 text-base font-semibold">{heading(picked)}</h2>
+          )}
           {picked.step === "issue" && <Prompt key={issue.issueNum} issue={issue} />}
           {picked.step === "preview" && <PreviewStep issue={issue} />}
           {picked.step === "review" && <Review issue={issue} />}

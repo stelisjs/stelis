@@ -10,7 +10,7 @@ WORKSHOP_TARGET=~/code/my-app pnpm stelis start
 
 Open http://localhost:4236. `WORKSHOP_TARGET` names the repository the workshop manages. It must be a git repository; its checked-out branch is the trunk issues branch off, shown in the header. The workshop serves on 4234 and 4236 and keeps its event log in its own Postgres on 5433, so it runs beside the target's own `stelis start` on 1234, 1236 and 5432. `WORKSHOP_DATABASE_URL` points it at another Postgres.
 
-A new issue has a title and a description, and is implemented once it has a title. `claude` starts with the title as a heading followed by the description, and the title names the issue's branch.
+A new issue has an optional title and a description, and is implemented once it has at least one of them. The title is shown above the description and is edited with the pencil that appears when hovering it. `claude` starts with the title as a heading followed by the description, and the title names the issue's branch, which is just `issue/<number>` for an untitled issue.
 
 The prompt input of a new issue picks the model, effort and permission mode `claude` starts with. Each of them falls back to `claude`'s own default when left unpicked, and a new issue starts from the last issue's choice. Every session on the issue starts `claude` with the issue's choice unless given its own, and the commit stage does too, with Sonnet as the model.
 

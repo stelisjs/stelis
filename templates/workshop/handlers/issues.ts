@@ -78,8 +78,8 @@ export const writeIssue = defineHandler({
     await emit(
       IssueWritten.create({
         issueNum: issue.issueNum,
-        title: payload.title,
-        prompt: payload.prompt,
+        title: payload.title ?? issue.title,
+        prompt: payload.prompt ?? issue.prompt,
         writtenAt: new Date().toISOString(),
       }),
     );
@@ -110,7 +110,9 @@ export const implementIssue = (workshop: Workshop) =>
       const state = await fold(issues);
       const issue = findIssue(state, payload.issueNum);
       if (issue.status !== "new") throw new Error("The issue is already being implemented.");
-      const { title } = payload;
+      const title = payload.title ?? issue.title;
+      if (!title && !payload.prompt.trim())
+        throw new Error("Give the issue a title or a description.");
       const slug = slugOf(issue.issueNum, title);
       const branch = `issue/${slug}`;
       const worktree = join(workshop.worktreeRoot, slug);
