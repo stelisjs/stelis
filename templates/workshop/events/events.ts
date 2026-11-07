@@ -117,6 +117,21 @@ export const CommitRejected = event(
   z.object({ taskId: z.string(), output: z.string() }),
 );
 
+export const MergeStarted = event(
+  "MergeStarted",
+  z.object({
+    taskId: z.string(),
+    into: z.string(),
+    checkout: z.string(),
+    startedAt: z.iso.datetime(),
+  }),
+);
+
+export const MergeRunStarted = event(
+  "MergeRunStarted",
+  z.object({ taskId: z.string(), runId: z.string() }),
+);
+
 export const TaskMerged = event(
   "TaskMerged",
   z.object({ taskId: z.string(), head: z.string(), sha: z.string(), mergedAt: z.iso.datetime() }),

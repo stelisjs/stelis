@@ -9,6 +9,8 @@ import {
   ImplementationRunStarted,
   ImplementationStarted,
   MergeFailed,
+  MergeRunStarted,
+  MergeStarted,
   PreviewRunStarted,
   PreviewStarted,
   RebaseAborted,
@@ -43,6 +45,8 @@ export const TaskEvent = eventUnion(
   CommitRunStarted,
   TaskCommitted,
   CommitRejected,
+  MergeStarted,
+  MergeRunStarted,
   TaskMerged,
   MergeFailed,
   TurnEnded,
@@ -59,6 +63,7 @@ export type TaskStatus =
   | "rebasing"
   | "resolving"
   | "committing"
+  | "merging"
   | "merged";
 
 export interface Exit {
@@ -93,7 +98,8 @@ export interface Commit extends Claude {
   rejected?: string;
 }
 
-export interface Merge {
+export interface Merge extends Session {
+  into?: string;
   head?: string;
   sha?: string;
   reason?: string;
@@ -142,6 +148,7 @@ export function runsOf(task: Task): string[] {
     task.status === "rebasing" ? task.rebase?.runId : undefined,
     openClaude(task.rebase?.resolver),
     openClaude(task.commit),
+    task.status === "merging" ? task.merge?.runId : undefined,
   ].filter((runId) => runId !== undefined);
 }
 
@@ -164,6 +171,12 @@ function exited(task: Task, runId: string, exit: Exit): Task {
     };
   if (rebase?.resolver?.runId === runId)
     return rebaseWith(task, { resolver: { ...rebase.resolver, exit } });
+  if (task.merge?.runId === runId)
+    return {
+      ...task,
+      status: task.status === "merging" ? "implemented" : task.status,
+      merge: { ...task.merge, exit },
+    };
   return {
     ...task,
     status: task.status === "committing" ? "implemented" : task.status,
@@ -258,13 +271,29 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         commit: { ...task.commit, rejected: output },
       }));
     }
+    case "MergeStarted": {
+      const { taskId, into } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, status: "merging", merge: { into } }));
+    }
+    case "MergeRunStarted": {
+      const { taskId, runId } = event.payload;
+      return update(state, taskId, (task) => ({ ...task, merge: { ...task.merge, runId } }));
+    }
     case "TaskMerged": {
       const { taskId, head, sha } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, status: "merged", merge: { head, sha } }));
+      return update(state, taskId, (task) => ({
+        ...task,
+        status: "merged",
+        merge: { ...task.merge, head, sha },
+      }));
     }
     case "MergeFailed": {
       const { taskId, reason } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, merge: { reason } }));
+      return update(state, taskId, (task) => ({
+        ...task,
+        status: "implemented",
+        merge: { ...task.merge, reason },
+      }));
     }
     case "TurnEnded": {
       const { sessionId } = event.payload;

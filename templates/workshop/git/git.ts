@@ -61,22 +61,6 @@ export const isAncestor = (cwd: string, ancestor: string, ref: string) =>
 export const isClean = async (cwd: string) =>
   (await git(cwd, ["status", "--porcelain"])).trim() === "";
 
-export async function mergeBranch(checkout: string, into: string, branch: string): Promise<string> {
-  const current = (await git(checkout, ["symbolic-ref", "--short", "HEAD"])).trim();
-  if (current !== into)
-    throw new Error(
-      `${checkout} has ${current} checked out, so ${branch} cannot merge into ${into}.`,
-    );
-  if (await isAncestor(checkout, branch, into)) return await revParse(checkout, into);
-  try {
-    await git(checkout, ["merge", "--no-edit", branch]);
-  } catch (error) {
-    await git(checkout, ["merge", "--abort"]).catch(() => {});
-    throw error;
-  }
-  return await revParse(checkout, "HEAD");
-}
-
 async function upstreamOf(cwd: string, branch: string): Promise<string | undefined> {
   try {
     return (await git(cwd, ["rev-parse", "--abbrev-ref", `${branch}@{upstream}`])).trim();

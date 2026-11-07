@@ -24,7 +24,7 @@ The Commit step, after Review, stages every change in the worktree and starts a 
 
 When `git commit` fails, a pre-commit hook rejecting the changes for instance, the committing `claude` ends its turn with what `git commit` printed, which the Stop hook posts as `last_assistant_message`. The workshop stops it and sends `ReopenWithPrompt` to the implementer with that output. The task goes back to implementing; when that turn ends, the Commit step starts again.
 
-The Merge step merges the committed branch into the trunk, or into the parent's branch for a subtask. It needs a clean worktree and at least one commit on the branch; when the merge fails, the step shows why.
+The Merge step runs `scripts/merge.ts` in the checkout of the branch the task merges into: the trunk's checkout, or the parent's worktree for a subtask. The script runs `git merge --no-edit` with the task's branch, and the step shows its output in a terminal. It needs a clean worktree, at least one commit on the branch, and the target branch checked out. A merge that fails is aborted, so the checkout is left as it was, and the terminal shows why it failed. Merges run one at a time.
 
 The projection folds stelis's own `RunSucceeded` and `RunFailed` events to record how each process ended, so the workflows start the process and nothing more.
 

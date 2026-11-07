@@ -34,9 +34,34 @@ import { RunFailed } from "stelisjs/events";
 import { openClaude, tasks } from "../events/projection.ts";
 import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
+import { mergeCommand } from "../workflows/merge.ts";
 import { previewCommand } from "../workflows/preview.ts";
 import { rebaseCommand } from "../workflows/rebase.ts";
 import { claude, commitPrompt, rejectedCommitPrompt, resolvePrompt } from "../workshop.ts";
+
+const shell = promisify(execFile);
+
+const WAIT = { timeout: 10_000 };
+
+async function run(step: TestStep) {
+  try {
+    await shell("/bin/sh", ["-c", step.command], { cwd: step.cwd });
+    return { exitCode: 0 };
+  } catch {
+    throw new Error("exit 1");
+  }
+}
+
+async function merge(taskId: string) {
+  steps((step) => (step.workflow === "merge" ? run(step) : { exitCode: 0 }));
+  await dispatch(MergeTask, { taskId });
+  return vi.waitFor(() => {
+    const task = state(tasks).tasks[taskId]!;
+    expect(task.status).not.toBe("merging");
+    expect(task.merge?.sha ?? task.merge?.reason).toBeDefined();
+    return task;
+  }, WAIT);
+}
 
 async function commitIn(cwd: string, file: string, subject: string) {
   writeFileSync(join(cwd, file), `${subject}\n`);
@@ -52,7 +77,7 @@ async function implemented(taskId: string, prompt: string) {
 
 async function landed(taskId: string, file: string, subject: string) {
   await commitIn(state(tasks).tasks[taskId]!.worktree!, file, subject);
-  await dispatch(MergeTask, { taskId });
+  return merge(taskId);
 }
 
 describe("a task", () => {
@@ -266,7 +291,7 @@ describe("a task", () => {
     await commitIn(state(tasks).tasks["task-26"]!.worktree!, "landed.md", "feat: land");
     await dispatch(EndTurn, { session_id: sessionId });
 
-    await dispatch(MergeTask, { taskId: "task-26" });
+    await merge("task-26");
 
     await vi.waitFor(() =>
       expectProjection(tasks, {
@@ -471,23 +496,13 @@ describe("previewing a task", () => {
   });
 });
 
-const shell = promisify(execFile);
-
-const WAIT = { timeout: 10_000 };
-
 function rebaseSteps(
   resolver: (step: TestStep) => Promise<Record<string, unknown>> = () => new Promise(() => {}),
 ): TestStep[] {
   const ran: TestStep[] = [];
   steps(async (step) => {
     ran.push(step);
-    if (step.workflow !== "rebase") return resolver(step);
-    try {
-      await shell("/bin/sh", ["-c", step.command], { cwd: step.cwd });
-      return { exitCode: 0 };
-    } catch {
-      throw new Error("exit 1");
-    }
+    return step.workflow === "rebase" ? run(step) : resolver(step);
   });
   return ran;
 }
@@ -798,17 +813,31 @@ describe("committing a task", () => {
 });
 
 describe("merging a task", () => {
-  it("merges the committed branch into main", async () => {
+  it("merges the committed branch into main in a terminal", async () => {
     await implemented("task-7", "Add a page");
-    const { worktree = "" } = state(tasks).tasks["task-7"]!;
+    const { worktree = "", branch = "" } = state(tasks).tasks["task-7"]!;
     await commitIn(worktree, "page.md", "feat: add a page");
     const head = await revParse(worktree, "HEAD");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return run(step);
+    });
 
     await dispatch(MergeTask, { taskId: "task-7" });
 
+    await vi.waitFor(() => expect(state(tasks).tasks["task-7"]!.status).toBe("merged"), WAIT);
+    expect(ran.map(({ command, cwd }) => ({ command, cwd }))).toEqual([
+      { command: mergeCommand(workshop, branch), cwd: workshop.target },
+    ]);
     expect(await revParse(workshop.target, "main")).toBe(head);
     expectProjection(tasks, {
-      tasks: { "task-7": { status: "merged", merge: { head, sha: head } } },
+      tasks: {
+        "task-7": {
+          status: "merged",
+          merge: { into: "main", runId: ran[0]!.runId, head, sha: head },
+        },
+      },
     });
     const repository = await dispatch(ReadRepository, {});
     expect(repository.commits.map((commit) => commit.subject)).toContain("feat: add a page");
@@ -841,7 +870,11 @@ describe("merging a task", () => {
       tasks: {
         "task-20": {
           status: "implemented",
-          merge: { sha: undefined, reason: expect.stringMatching(/merge/) },
+          merge: {
+            sha: undefined,
+            reason: "The merge into main failed.",
+            exit: { finished: false, reason: "exit 1" },
+          },
         },
       },
     });
@@ -850,21 +883,11 @@ describe("merging a task", () => {
 
   it("merges only a clean worktree with commits on the branch", async () => {
     await implemented("task-9", "Nothing yet");
-    await dispatch(MergeTask, { taskId: "task-9" });
-    expectProjection(tasks, {
-      tasks: {
-        "task-9": {
-          status: "implemented",
-          merge: { reason: expect.stringMatching(/Nothing was committed/) },
-        },
-      },
-    });
+    await expectRejected(MergeTask, { taskId: "task-9" }, /Nothing was committed/);
 
     writeFileSync(join(state(tasks).tasks["task-9"]!.worktree!, "dirty.md"), "dirty\n");
-    await dispatch(MergeTask, { taskId: "task-9" });
-    expectProjection(tasks, {
-      tasks: { "task-9": { merge: { reason: expect.stringMatching(/uncommitted/) } } },
-    });
+    await expectRejected(MergeTask, { taskId: "task-9" }, /uncommitted/);
+    expectProjection(tasks, { tasks: { "task-9": { status: "implemented", merge: undefined } } });
   });
 
   it("merges only an implemented task", async () => {

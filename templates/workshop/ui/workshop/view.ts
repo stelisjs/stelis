@@ -9,6 +9,7 @@ export function tone(task: Task): Tone {
     case "implementing":
     case "rebasing":
     case "committing":
+    case "merging":
       return "active";
     case "resolving":
       return openClaude(task.rebase?.resolver) ? "active" : "failed";
@@ -33,6 +34,8 @@ export function statusLabel(task: Task): string {
       return "conflict";
     case "committing":
       return "committing";
+    case "merging":
+      return "merging";
     case "merged":
       return "merged";
   }
@@ -50,7 +53,9 @@ export function deleteWarning(task: Task): string {
         ? "The rebase is stopped."
         : task.status === "committing"
           ? "The commit is stopped."
-          : undefined;
+          : task.status === "merging"
+            ? "The merge is stopped."
+            : undefined;
   const what =
     task.status === "merged"
       ? `Delete the task, its worktree and ${task.branch}?`
