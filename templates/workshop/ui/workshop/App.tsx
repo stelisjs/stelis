@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { Home } from "./Home.tsx";
 import { IssueView } from "./IssueView.tsx";
 import { pathOf, routeOf } from "./route.ts";
 import { useCommands, useStore } from "./store.ts";
+import { Timeline } from "./Timeline.tsx";
 import "./workshop.css";
 
 function useLocationSync() {
@@ -73,7 +73,10 @@ export function App() {
           </AlertAction>
         </Alert>
       )}
-      {selected === undefined ? <Home /> : <IssueView issueNum={selected} />}
+      <main className="flex items-start gap-6 px-6 py-4">
+        <Timeline selected={selected} />
+        {selected !== undefined && <IssueView issueNum={selected} />}
+      </main>
     </div>
   );
 }

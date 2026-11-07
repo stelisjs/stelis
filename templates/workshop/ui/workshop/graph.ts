@@ -8,7 +8,6 @@ export interface Metrics {
 }
 
 export const LIST: Metrics = { row: 44, tick: 20, lane: 20 };
-export const STRIP: Metrics = { row: 18, tick: 10, lane: 14 };
 
 export type Row =
   | { kind: "issue"; key: string; issue: Issue; lane: number; base: number; planned: boolean }

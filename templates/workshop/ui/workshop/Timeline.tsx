@@ -6,11 +6,18 @@ import { branchFrom, LIST, rowHeight } from "./graph.ts";
 import { useCommands } from "./store.ts";
 import { moreCommits } from "./view.ts";
 
-export function Home() {
+export function Timeline({ selected }: { selected?: number }) {
   const { NewIssue } = useCommands();
   const { rows, lanes, open } = useGraph();
+  const sidebar = selected !== undefined;
   return (
-    <main className="max-w-5xl px-6 py-4">
+    <div
+      className={cn(
+        sidebar
+          ? "no-scrollbar sticky top-4 max-h-[calc(100vh-6rem)] w-80 shrink-0 self-start overflow-y-auto"
+          : "max-w-5xl flex-1",
+      )}
+    >
       <div className="mb-3">
         <Button onClick={() => NewIssue({})}>New issue</Button>
       </div>
@@ -23,6 +30,7 @@ export function Home() {
           rows={rows}
           lanes={lanes}
           metrics={LIST}
+          selected={selected}
           onSelect={open}
         />
         <ol style={{ paddingLeft: lanes * LIST.lane + 8 }}>
@@ -30,6 +38,7 @@ export function Home() {
             const { issue } = row;
             const commit = row.kind === "commit" ? row.commit : undefined;
             const from = branchFrom(row);
+            const current = issue !== undefined && issue.issueNum === selected;
             return (
               <li
                 key={row.key}
@@ -37,12 +46,14 @@ export function Home() {
                   "group flex cursor-pointer items-center gap-3 border-muted py-0 pr-2 pl-3 hover:bg-muted/60",
                   row.kind !== "commits" && rows[at + 1]?.kind !== "commits" && "border-b",
                   !issue && "text-muted-foreground",
+                  current && "bg-muted",
                 )}
                 style={{ height: rowHeight(LIST, row) }}
+                aria-current={current ? "true" : undefined}
                 onClick={() => open(row)}
               >
                 {issue ? (
-                  <strong className="font-medium">{issue.title || "New issue"}</strong>
+                  <strong className="truncate font-medium">{issue.title || "New issue"}</strong>
                 ) : row.kind === "commits" ? (
                   <span className="flex flex-1 items-center gap-3 text-xs text-muted-foreground/60">
                     <span className="h-px flex-1 bg-muted" />
@@ -56,7 +67,7 @@ export function Home() {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    className="ml-auto shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     aria-label="New sub-issue"
                     onClick={(event) => {
                       event.stopPropagation();
@@ -71,6 +82,6 @@ export function Home() {
           })}
         </ol>
       </section>
-    </main>
+    </div>
   );
 }

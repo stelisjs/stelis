@@ -27,8 +27,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./components/ui/select.tsx";
-import { Graph, useGraph } from "./Graph.tsx";
-import { STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { deleteWarning, statusLabel, tone, vscodeUrl } from "./view.ts";
 
@@ -659,18 +657,6 @@ function Parent({ issueNum }: { issueNum: number }) {
   );
 }
 
-function Strip({ selected }: { selected: number }) {
-  const { rows, lanes, open } = useGraph();
-  return (
-    <aside
-      className="no-scrollbar sticky top-4 max-h-[calc(100vh-6rem)] shrink-0 self-start overflow-y-auto p-1"
-      aria-label="Issues and commits"
-    >
-      <Graph rows={rows} lanes={lanes} metrics={STRIP} selected={selected} onSelect={open} />
-    </aside>
-  );
-}
-
 function Steps({
   issue,
   step,
@@ -704,7 +690,7 @@ function Steps({
 export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
   const pinned = useStore((state) => state.step);
-  const { CloseIssueView, LoadRepository, SelectIssue } = useCommands();
+  const { LoadRepository, SelectIssue } = useCommands();
   const worktree = issue?.worktree;
   const status = issue?.status;
   const seen = useRef({ issueNum, status });
@@ -720,18 +706,13 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   if (!issue) return null;
   const step = pinned ?? defaultStep(issue);
   return (
-    <main className="px-6 py-4">
-      <header className="mb-4 flex items-center gap-3">
-        <Button variant="outline" size="sm" onClick={CloseIssueView}>
-          ← Issues
-        </Button>
-        <strong className="font-medium">{issue.title || "New issue"}</strong>
+    <article className="min-w-0 flex-1" aria-label={issue.title || "New issue"}>
+      <div className="mb-4 flex min-h-8 items-center gap-3">
         <StatusBadge issue={issue} />
         {issue.parent && <Parent issueNum={issue.parent} />}
         <Delete key={issue.issueNum} issue={issue} />
-      </header>
+      </div>
       <div className="flex gap-5">
-        <Strip selected={issueNum} />
         <Steps
           issue={issue}
           step={step}
@@ -749,6 +730,6 @@ export function IssueView({ issueNum }: { issueNum: number }) {
           {step === "merge" && <Merge issue={issue} />}
         </section>
       </div>
-    </main>
+    </article>
   );
 }
