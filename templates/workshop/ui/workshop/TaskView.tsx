@@ -652,11 +652,6 @@ export function TaskView({ taskId }: { taskId: string }) {
         </Button>
         <strong className="font-medium">{task.title || "New task"}</strong>
         <StatusBadge task={task} />
-        {task.branch && (
-          <Badge variant="outline" className="font-mono">
-            {task.branch}
-          </Badge>
-        )}
         {task.parent && <Parent taskId={task.parent} />}
         <Delete key={task.taskId} task={task} />
       </header>
