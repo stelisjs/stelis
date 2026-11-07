@@ -1,7 +1,13 @@
 import { join } from "node:path";
 import { defineWorkflow, sh } from "stelisjs";
-import { MergeFailed, MergeRunStarted, MergeStarted, IssueMerged } from "../events/events.ts";
-import { findIssue, openClaude, issues } from "../events/projection.ts";
+import {
+  IssueMerged,
+  MergeFailed,
+  MergeRunStarted,
+  MergeStarted,
+  TrunkMoved,
+} from "../events/events.ts";
+import { findIssue, issues, runsOf } from "../events/projection.ts";
 import { revParse } from "../git/git.ts";
 import type { Workshop } from "../workshop.ts";
 
@@ -29,7 +35,11 @@ export const merge = (workshop: Workshop) =>
       const head = await revParse(checkout, branch);
       const sha = await revParse(checkout, into);
       await emit(IssueMerged.create({ issueNum, head, sha, mergedAt: new Date().toISOString() }));
-      const open = openClaude(findIssue(await fold(issues), issueNum));
-      if (open) await runs.fail(open, { reason: "The issue is merged." });
+      const merged = findIssue(await fold(issues), issueNum);
+      for (const runId of runsOf(merged))
+        if (runId !== merged.preview?.runId)
+          await runs.fail(runId, { reason: "The issue is merged." });
+      if (into === workshop.mainBranch)
+        await emit(TrunkMoved.create({ sha, at: new Date().toISOString() }));
     },
   });

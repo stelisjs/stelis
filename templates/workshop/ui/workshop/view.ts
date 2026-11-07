@@ -1,61 +1,89 @@
-import { openClaude, type Issue } from "../../events/projection.ts";
+import {
+  currentStage,
+  latestSession,
+  openClaude,
+  sessionStatus,
+  type Issue,
+  type Session,
+  type Stage,
+} from "../../events/projection.ts";
+import type { SessionKind, StageName } from "../../events/schema.ts";
 
 export type Tone = "planned" | "active" | "done" | "merged" | "failed";
 
 export function tone(issue: Issue): Tone {
-  switch (issue.status) {
-    case "new":
-      return "planned";
-    case "implementing":
-    case "rebasing":
-    case "committing":
-    case "merging":
+  if (issue.status === "new") return "planned";
+  if (issue.status === "merged") return "merged";
+  if (issue.merge?.running) return "active";
+  const latest = latestSession(issue);
+  if (!latest) return "done";
+  switch (sessionStatus(latest)) {
+    case "running":
       return "active";
-    case "resolving":
-      return openClaude(issue.rebase?.resolver) ? "active" : "failed";
-    case "implemented":
-      return issue.finished ? "done" : "failed";
-    case "merged":
-      return "merged";
+    case "failed":
+      return "failed";
+    case "done":
+      return "done";
   }
 }
 
+export const KINDS: Record<SessionKind, string> = {
+  implement: "Implement",
+  empty: "Session",
+  rebase: "Rebase",
+};
+
+export const STAGE_LABELS: Record<StageName, string> = {
+  agent: "Agent",
+  lint: "Lint",
+  test: "Test",
+  commit: "Commit",
+};
+
+const RUNNING: Record<StageName, string> = {
+  agent: "implementing",
+  lint: "linting",
+  test: "testing",
+  commit: "committing",
+};
+
 export function statusLabel(issue: Issue): string {
-  switch (issue.status) {
-    case "new":
-      return "new";
-    case "implementing":
-      return issue.runId ? "implementing" : "starting";
-    case "implemented":
-      return issue.finished ? "implemented" : `exited ${issue.exit?.exitCode ?? ""}`.trim();
-    case "rebasing":
-      return "rebasing";
-    case "resolving":
-      return "conflict";
-    case "committing":
-      return "committing";
-    case "merging":
-      return "merging";
-    case "merged":
-      return "merged";
+  if (issue.status === "new") return "new";
+  if (issue.status === "merged") return "merged";
+  if (issue.merge?.running) return "merging";
+  const latest = latestSession(issue);
+  if (!latest) return "implemented";
+  const stage = currentStage(latest);
+  switch (sessionStatus(latest)) {
+    case "running":
+      return stage?.status === "running"
+        ? latest.kind === "rebase" && stage.name === "agent"
+          ? "rebasing"
+          : RUNNING[stage.name]
+        : "starting";
+    case "failed":
+      return `${stage?.name ?? "session"} failed`;
+    case "done":
+      return latest.kind === "rebase" ? "rebased" : "implemented";
   }
 }
+
+export const sessionLabel = (session: Session) => `${session.sessionNum} ${KINDS[session.kind]}`;
 
 export const vscodeUrl = (path: string) =>
   `vscode://file${path.split("/").map(encodeURIComponent).join("/")}`;
 
 export function deleteWarning(issue: Issue): string {
   if (!issue.branch) return "Delete this issue?";
-  const stopped =
-    openClaude(issue) || openClaude(issue.rebase?.resolver)
-      ? "Claude is stopped."
-      : issue.status === "rebasing"
-        ? "The rebase is stopped."
-        : issue.status === "committing"
-          ? "The commit is stopped."
-          : issue.status === "merging"
-            ? "The merge is stopped."
-            : undefined;
+  const stages = Object.values(issue.sessions).flatMap((session) => session.stages);
+  const claude = stages.some((stage) => stage.sessionId && openClaude(stage));
+  const stopped = claude
+    ? "Claude is stopped."
+    : stages.some((stage) => stage.status === "running")
+      ? "The running stage is stopped."
+      : issue.merge?.running
+        ? "The merge is stopped."
+        : undefined;
   const what =
     issue.status === "merged"
       ? `Delete the issue, its worktree and ${issue.branch}?`
@@ -65,3 +93,8 @@ export function deleteWarning(issue: Issue): string {
 }
 
 export const moreCommits = (count: number) => `+${count} more commit${count === 1 ? "" : "s"}`;
+
+export const exitMessage = (stage: Stage) =>
+  stage.exit?.finished
+    ? "Claude finished."
+    : `Claude exited: ${stage.exit?.reason ?? stage.exit?.exitCode}.`;

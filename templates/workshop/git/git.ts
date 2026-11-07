@@ -134,3 +134,7 @@ export async function log(cwd: string, ref: string, count: number): Promise<Comm
       return { sha, subject, at };
     });
 }
+
+export const canMerge = async (cwd: string, onto: string, head: string) =>
+  (await isAncestor(cwd, head, onto)) ||
+  (await succeeds(cwd, ["merge-tree", "--write-tree", onto, head]));

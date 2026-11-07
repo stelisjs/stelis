@@ -1,9 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { defineHandler } from "stelisjs";
+import { defineHandler, type HandlerContext } from "stelisjs";
 import {
   AbortRebase,
-  CommitIssue,
   CreateIssue,
   DeleteIssue,
   EndTurn,
@@ -11,34 +10,35 @@ import {
   MergeIssue,
   PreviewIssue,
   ReadRepository,
-  RebaseIssue,
-  ReopenImplementation,
-  ReopenWithPrompt,
-  ResolveConflict,
+  ResumeSession,
+  StartSession,
   WriteIssue,
 } from "../commands/commands.ts";
 import {
-  CommitStarted,
-  ImplementationReopened,
   ImplementationStarted,
-  MergeStarted,
-  PreviewStarted,
-  RebaseAborted,
-  RebaseStarted,
-  ResolutionStarted,
   IssueCreated,
   IssueDeleted,
   IssueWritten,
+  MergeStarted,
+  PreviewStarted,
+  SessionStarted,
+  StageEnded,
+  StageStarted,
   TurnEnded,
 } from "../events/events.ts";
+import type { ClaudeOptions, SessionKind } from "../events/schema.ts";
 import {
   findIssue,
+  findSession,
+  issues,
   mergesInto,
   openClaude,
+  runningSession,
   runsOf,
+  stageOf,
   subIssuesOf,
-  issues,
   type Issue,
+  type Issues,
 } from "../events/projection.ts";
 import {
   addWorktree,
@@ -86,6 +86,23 @@ export const writeIssue = defineHandler({
   },
 });
 
+async function startSession(
+  issue: Issue,
+  kind: SessionKind,
+  claude: ClaudeOptions,
+  prompt: string | undefined,
+  emit: HandlerContext["emit"],
+) {
+  const running = runningSession(issue);
+  if (running) throw new Error(`Session ${running.sessionNum} is still running.`);
+  const sessionNum = Math.max(0, ...Object.keys(issue.sessions).map(Number)) + 1;
+  const ref = { issueNum: issue.issueNum, sessionNum };
+  const startedAt = new Date().toISOString();
+  await emit(SessionStarted.create({ ...ref, kind, prompt, claude, startedAt }));
+  await emit(StageStarted.create({ ...ref, stage: "agent", startedAt }));
+  return ref;
+}
+
 export const implementIssue = (workshop: Workshop) =>
   defineHandler({
     trigger: ImplementIssue,
@@ -112,6 +129,7 @@ export const implementIssue = (workshop: Workshop) =>
           startedAt: new Date().toISOString(),
         }),
       );
+      await startSession(issue, "implement", payload.claude, undefined, emit);
     },
   });
 
@@ -121,45 +139,72 @@ function withWorktree(issue: Issue): Issue {
   return issue;
 }
 
-function implemented(issue: Issue): Issue {
-  if (issue.status !== "implemented") throw new Error("The issue is not implemented yet.");
+function open(issue: Issue): Issue {
+  if (issue.status === "new") throw new Error("The issue is not implemented yet.");
+  if (issue.status === "merged") throw new Error("The issue is merged.");
   return withWorktree(issue);
 }
 
-export const reopenImplementation = defineHandler({
-  trigger: ReopenImplementation,
+export const startSessionHandler = defineHandler({
+  trigger: StartSession,
   handler: async ({ payload }, { fold, emit }) => {
-    const issue = implemented(findIssue(await fold(issues), payload.issueNum));
-    if (openClaude(issue)) throw new Error("Claude is still open.");
+    const issue = open(findIssue(await fold(issues), payload.issueNum));
+    return startSession(
+      issue,
+      payload.kind,
+      payload.claude ?? issue.claude ?? {},
+      payload.prompt,
+      emit,
+    );
+  },
+});
+
+export const resumeSession = defineHandler({
+  trigger: ResumeSession,
+  handler: async ({ payload }, { fold, emit, runs }) => {
+    const issue = open(findIssue(await fold(issues), payload.issueNum));
+    const session = findSession(issue, payload.sessionNum);
+    const busy = session.stages.find(
+      (stage) => stage.name !== "agent" && stage.status === "running",
+    );
+    if (busy) throw new Error(`The ${busy.name} stage is still running.`);
+    const agent = stageOf(session, "agent");
+    if (!agent?.sessionId) throw new Error("The agent has not started yet.");
+    const claude = openClaude(agent);
+    if (claude) await runs.fail(claude, { reason: "Claude was resumed with a new prompt." });
     await emit(
-      ImplementationReopened.create({
+      StageStarted.create({
         issueNum: issue.issueNum,
-        newSession: payload.newSession,
-        reopenedAt: new Date().toISOString(),
+        sessionNum: session.sessionNum,
+        stage: "agent",
+        prompt: payload.prompt,
+        startedAt: new Date().toISOString(),
       }),
     );
   },
 });
 
-function implementing(issue: Issue): Issue {
-  if (issue.status !== "implementing" && issue.status !== "implemented")
-    throw new Error("The issue is not being implemented.");
-  if (!issue.sessionId) throw new Error("The implementer has not started yet.");
-  return withWorktree(issue);
-}
-
-export const reopenWithPrompt = defineHandler({
-  trigger: ReopenWithPrompt,
+export const abortRebase = defineHandler({
+  trigger: AbortRebase,
   handler: async ({ payload }, { fold, emit, runs }) => {
-    const issue = implementing(findIssue(await fold(issues), payload.issueNum));
-    const open = openClaude(issue);
-    if (open) await runs.fail(open, { reason: "Claude was reopened with a new prompt." });
+    const issue = findIssue(await fold(issues), payload.issueNum);
+    const session = findSession(issue, payload.sessionNum);
+    const agent = stageOf(session, "agent");
+    if (session.kind !== "rebase" || agent?.status !== "running")
+      throw new Error("The session has no rebase stopped on conflicts.");
+    const reason = "The rebase was aborted.";
+    const claude = openClaude(agent);
+    if (claude) await runs.fail(claude, { reason });
+    if (issue.worktree && (await rebaseInProgress(issue.worktree)))
+      await git(issue.worktree, ["rebase", "--abort"]);
     await emit(
-      ImplementationReopened.create({
+      StageEnded.create({
         issueNum: issue.issueNum,
-        newSession: false,
-        prompt: payload.prompt,
-        reopenedAt: new Date().toISOString(),
+        sessionNum: session.sessionNum,
+        stage: "agent",
+        outcome: "failed",
+        output: reason,
+        endedAt: new Date().toISOString(),
       }),
     );
   },
@@ -175,52 +220,6 @@ export const previewIssue = defineHandler({
   },
 });
 
-export const rebaseIssue = (workshop: Workshop) =>
-  defineHandler({
-    trigger: RebaseIssue,
-    handler: async ({ payload }, { fold, emit }) => {
-      const state = await fold(issues);
-      const issue = implemented(findIssue(state, payload.issueNum));
-      await emit(
-        RebaseStarted.create({
-          issueNum: issue.issueNum,
-          onto: mergesInto(state, issue)?.branch ?? workshop.mainBranch,
-          startedAt: new Date().toISOString(),
-        }),
-      );
-    },
-  });
-
-function resolving(issue: Issue): Issue {
-  if (issue.status !== "resolving")
-    throw new Error("The issue has no rebase stopped on conflicts.");
-  return issue;
-}
-
-export const resolveConflict = defineHandler({
-  trigger: ResolveConflict,
-  handler: async ({ payload }, { fold, emit }) => {
-    const issue = resolving(findIssue(await fold(issues), payload.issueNum));
-    if (openClaude(issue.rebase?.resolver)) throw new Error("The resolver's Claude is still open.");
-    await emit(
-      ResolutionStarted.create({ issueNum: issue.issueNum, startedAt: new Date().toISOString() }),
-    );
-  },
-});
-
-export const abortRebase = defineHandler({
-  trigger: AbortRebase,
-  handler: async ({ payload }, { fold, emit, runs }) => {
-    const issue = resolving(findIssue(await fold(issues), payload.issueNum));
-    const reason = "The rebase was aborted.";
-    const resolver = openClaude(issue.rebase?.resolver);
-    if (resolver) await runs.fail(resolver, { reason });
-    if (issue.worktree && (await rebaseInProgress(issue.worktree)))
-      await git(issue.worktree, ["rebase", "--abort"]);
-    await emit(RebaseAborted.create({ issueNum: issue.issueNum, reason }));
-  },
-});
-
 export const endTurn = defineHandler({
   trigger: EndTurn,
   handler: async ({ payload }, { emit }) => {
@@ -230,37 +229,26 @@ export const endTurn = defineHandler({
   },
 });
 
-export const commitIssue = defineHandler({
-  trigger: CommitIssue,
-  handler: async ({ payload }, { fold, emit }) => {
-    const issue = implemented(findIssue(await fold(issues), payload.issueNum));
-    const { worktree = "", base = "" } = issue;
-    if ((await isClean(worktree)) && (await revParse(worktree, "HEAD")) === base)
-      throw new Error("There is nothing to commit.");
-    await emit(
-      CommitStarted.create({ issueNum: issue.issueNum, startedAt: new Date().toISOString() }),
-    );
-  },
-});
-
 async function mergeable(issue: Issue): Promise<Issue> {
   const { worktree = "", branch, base = "" } = issue;
+  const running = runningSession(issue);
+  if (running) throw new Error(`Session ${running.sessionNum} is still running.`);
   if (!(await isClean(worktree))) throw new Error(`${worktree} has uncommitted changes.`);
   if ((await revParse(worktree, "HEAD")) === base)
     throw new Error(`Nothing was committed on ${branch}.`);
   return issue;
 }
 
+export const mergeTarget = (state: Issues, issue: Issue, workshop: Workshop) =>
+  mergesInto(state, issue) ?? { branch: workshop.mainBranch, checkout: workshop.target };
+
 export const mergeIssue = (workshop: Workshop) =>
   defineHandler({
     trigger: MergeIssue,
     handler: async ({ payload }, { fold, emit }) => {
       const state = await fold(issues);
-      const issue = await mergeable(implemented(findIssue(state, payload.issueNum)));
-      const into = mergesInto(state, issue) ?? {
-        branch: workshop.mainBranch,
-        checkout: workshop.target,
-      };
+      const issue = await mergeable(open(findIssue(state, payload.issueNum)));
+      const into = mergeTarget(state, issue, workshop);
       const current = checkedOutBranch(into.checkout);
       if (current !== into.branch)
         throw new Error(
@@ -302,6 +290,8 @@ export const readRepository = (workshop: Workshop) =>
       path: workshop.target,
       mainBranch: workshop.mainBranch,
       preview: workshop.preview,
+      lint: workshop.lint,
+      test: workshop.test,
       worktrees: await worktrees(workshop.target),
       commits: await log(workshop.target, workshop.mainBranch, 40),
     }),

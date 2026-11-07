@@ -1,6 +1,14 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
-import { ClaudeOptions, IssueLocation, IssueNum, Repository } from "./schema.ts";
+import {
+  ClaudeOptions,
+  IssueLocation,
+  IssueNum,
+  Repository,
+  SessionKind,
+  SessionRef,
+  StageRef,
+} from "./schema.ts";
 
 export const IssueCreated = event(
   "IssueCreated",
@@ -36,49 +44,34 @@ export const ImplementationStarted = event(
   }),
 );
 
-export const ImplementationReopened = event(
-  "ImplementationReopened",
-  z.object({
-    issueNum: IssueNum,
-    newSession: z.boolean(),
+export const SessionStarted = event(
+  "SessionStarted",
+  SessionRef.extend({
+    kind: SessionKind,
     prompt: z.string().optional(),
-    reopenedAt: z.iso.datetime(),
+    claude: ClaudeOptions,
+    startedAt: z.iso.datetime(),
   }),
 );
 
-export const ImplementationRunStarted = event(
-  "ImplementationRunStarted",
-  z.object({ issueNum: IssueNum, runId: z.string(), sessionId: z.string() }),
+export const StageStarted = event(
+  "StageStarted",
+  StageRef.extend({ prompt: z.string().optional(), startedAt: z.iso.datetime() }),
 );
 
-export const PreviewStarted = event(
-  "PreviewStarted",
-  z.object({ issueNum: IssueNum, startedAt: z.iso.datetime() }),
+export const StageRunStarted = event(
+  "StageRunStarted",
+  StageRef.extend({ runId: z.string(), sessionId: z.string().optional() }),
 );
 
-export const PreviewRunStarted = event(
-  "PreviewRunStarted",
-  z.object({ issueNum: IssueNum, runId: z.string() }),
-);
-
-export const RebaseStarted = event(
-  "RebaseStarted",
-  z.object({ issueNum: IssueNum, onto: z.string(), startedAt: z.iso.datetime() }),
-);
-
-export const RebaseRunStarted = event(
-  "RebaseRunStarted",
-  z.object({ issueNum: IssueNum, runId: z.string() }),
-);
-
-export const ResolutionStarted = event(
-  "ResolutionStarted",
-  z.object({ issueNum: IssueNum, startedAt: z.iso.datetime() }),
-);
-
-export const ResolverRunStarted = event(
-  "ResolverRunStarted",
-  z.object({ issueNum: IssueNum, runId: z.string(), sessionId: z.string() }),
+export const StageEnded = event(
+  "StageEnded",
+  StageRef.extend({
+    outcome: z.enum(["done", "failed", "skipped"]),
+    output: z.string().optional(),
+    sha: z.string().optional(),
+    endedAt: z.iso.datetime(),
+  }),
 );
 
 export const IssueRebased = event(
@@ -92,29 +85,28 @@ export const IssueRebased = event(
   }),
 );
 
-export const RebaseAborted = event(
-  "RebaseAborted",
-  z.object({ issueNum: IssueNum, reason: z.string() }),
-);
-
-export const CommitStarted = event(
-  "CommitStarted",
+export const PreviewStarted = event(
+  "PreviewStarted",
   z.object({ issueNum: IssueNum, startedAt: z.iso.datetime() }),
 );
 
-export const CommitRunStarted = event(
-  "CommitRunStarted",
-  z.object({ issueNum: IssueNum, runId: z.string(), sessionId: z.string() }),
+export const PreviewRunStarted = event(
+  "PreviewRunStarted",
+  z.object({ issueNum: IssueNum, runId: z.string() }),
 );
 
-export const IssueCommitted = event(
-  "IssueCommitted",
-  z.object({ issueNum: IssueNum, sha: z.string(), committedAt: z.iso.datetime() }),
-);
+export const TrunkMoved = event("TrunkMoved", z.object({ sha: z.string(), at: z.iso.datetime() }));
 
-export const CommitRejected = event(
-  "CommitRejected",
-  z.object({ issueNum: IssueNum, output: z.string() }),
+export const MergeChecked = event(
+  "MergeChecked",
+  z.object({
+    issueNum: IssueNum,
+    onto: z.string(),
+    sha: z.string(),
+    head: z.string(),
+    mergeable: z.boolean(),
+    checkedAt: z.iso.datetime(),
+  }),
 );
 
 export const MergeStarted = event(

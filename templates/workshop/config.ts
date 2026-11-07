@@ -3,7 +3,6 @@ import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import {
   abortRebase,
-  commitIssue,
   createIssue,
   deleteIssue,
   endTurn,
@@ -11,17 +10,14 @@ import {
   mergeIssue,
   previewIssue,
   readRepository,
-  rebaseIssue,
-  reopenImplementation,
-  reopenWithPrompt,
-  resolveConflict,
+  resumeSession,
+  startSessionHandler,
   writeIssue,
 } from "./handlers/issues.ts";
-import { commit, committed, recommit } from "./workflows/commit.ts";
-import { implement, reopen } from "./workflows/implement.ts";
 import { merge } from "./workflows/merge.ts";
 import { preview } from "./workflows/preview.ts";
-import { rebase, resolve, resolved } from "./workflows/rebase.ts";
+import { advance, stage, turnEnded } from "./workflows/session.ts";
+import { checkMerges, watchTrunk } from "./workflows/trunk.ts";
 import { defineWorkshop } from "./workshop.ts";
 
 const port = Number(process.env["WORKSHOP_PORT"] ?? 4234);
@@ -32,6 +28,8 @@ export const workshop = defineWorkshop({
   target: process.env["WORKSHOP_TARGET"] ?? "",
   url: `http://localhost:${port}`,
   preview: process.env["WORKSHOP_PREVIEW"],
+  lint: process.env["WORKSHOP_LINT"],
+  test: process.env["WORKSHOP_TEST"],
   previewDatabase: new URL("/preview", db).href,
 });
 
@@ -44,29 +42,23 @@ export default {
     createIssue,
     writeIssue,
     implementIssue(workshop),
-    reopenImplementation,
-    reopenWithPrompt,
-    previewIssue,
-    rebaseIssue(workshop),
-    resolveConflict,
+    startSessionHandler,
+    resumeSession,
     abortRebase,
-    commitIssue,
+    previewIssue,
     mergeIssue(workshop),
     endTurn,
     deleteIssue(workshop),
     readRepository(workshop),
   ],
   workflows: [
-    implement(workshop),
-    reopen(workshop),
+    stage(workshop),
+    advance,
+    turnEnded(workshop),
     preview(workshop),
-    rebase(workshop),
-    resolve(workshop),
-    resolved,
-    recommit,
-    commit(workshop),
-    committed,
     merge(workshop),
+    watchTrunk(workshop),
+    checkMerges(workshop),
   ],
   ui: [{ port: Number(process.env["WORKSHOP_UI_PORT"] ?? 4236), entrypoint: "./ui/workshop" }],
 } satisfies StelisConfig;

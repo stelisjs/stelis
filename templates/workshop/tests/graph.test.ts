@@ -16,6 +16,7 @@ const issue = (issueNum: number, extra: Partial<Issue>): Issue => ({
   status: "new",
   title: `#${issueNum}`,
   prompt: "",
+  sessions: {},
   ...extra,
 });
 
@@ -26,7 +27,7 @@ describe("the graph", () => {
     const merged = issue(1, {
       status: "merged",
       base: "aaa",
-      merge: { head: "bbb", sha: "bbb" },
+      merge: { into: "main", running: false, head: "bbb", sha: "bbb" },
     });
     const rows = graphRows({ 1: merged }, [
       commit("bbb", "feat: add a page"),
@@ -40,7 +41,7 @@ describe("the graph", () => {
   });
 
   it("keeps an unmerged issue in its own lane above its base", () => {
-    const open = issue(2, { status: "implemented", base: "aaa" });
+    const open = issue(2, { status: "open", base: "aaa" });
     const rows = graphRows({ 2: open }, [commit("aaa", "Start")]);
 
     expect(rows.map((row) => row.key)).toEqual(["#2", "aaa"]);
@@ -52,11 +53,11 @@ describe("the graph", () => {
       issue(n, {
         status: "merged",
         base: `base-${n}`,
-        merge: { head: `merge-${n}`, sha: `merge-${n}` },
+        merge: { into: "main", running: false, head: `merge-${n}`, sha: `merge-${n}` },
       });
     const planned = issue(7, {});
-    const top = issue(8, { status: "implemented", base: "merge-3" });
-    const lower = issue(9, { status: "implemented", base: "merge-1" });
+    const top = issue(8, { status: "open", base: "merge-3" });
+    const lower = issue(9, { status: "open", base: "merge-1" });
     const issues = Object.fromEntries(
       [merged(1), merged(2), merged(3), planned, top, lower].map((t) => [t.issueNum, t]),
     );
@@ -76,7 +77,7 @@ describe("the graph", () => {
   it("queues planned issues one after another on a single dashed rail", () => {
     const first = issue(1, {});
     const second = issue(2, {});
-    const open = issue(3, { status: "implemented", base: "aaa" });
+    const open = issue(3, { status: "open", base: "aaa" });
     const rows = graphRows({ 1: first, 2: second, 3: open }, [commit("aaa", "Start")]);
 
     expect(rows.map((row) => row.key)).toEqual(["#2", "#1", "#3", "aaa"]);
@@ -106,7 +107,7 @@ describe("the graph", () => {
   });
 
   it("joins an issue's rail at the row holding its base", () => {
-    const open = issue(2, { status: "implemented", base: "bbb" });
+    const open = issue(2, { status: "open", base: "bbb" });
     const rows = graphRows({ 2: open }, [
       commit("ccc", "Third"),
       commit("bbb", "Second"),
@@ -148,7 +149,7 @@ describe("the graph", () => {
     const landed = issue(1, {
       status: "merged",
       base: "aaa",
-      merge: { head: "bbb", sha: "bbb" },
+      merge: { into: "main", running: false, head: "bbb", sha: "bbb" },
     });
     const rows = graphRows({ 1: landed }, [commit("bbb", "feat: landed"), commit("aaa", "Start")]);
 
@@ -156,7 +157,7 @@ describe("the graph", () => {
   });
 
   it("gives a folded row less height than an issue", () => {
-    const open = issue(2, { status: "implemented", base: "bbb" });
+    const open = issue(2, { status: "open", base: "bbb" });
     const rows = graphRows({ 2: open }, [commit("bbb", "Second"), commit("aaa", "First")]);
 
     expect(layout(LIST, rows)).toEqual({
@@ -166,8 +167,8 @@ describe("the graph", () => {
   });
 
   it("stacks a sub-issue above its parent and joins its rail to the parent's lane", () => {
-    const parent = issue(1, { status: "implemented", base: "aaa" });
-    const child = issue(2, { status: "implemented", parent: 1, base: "p-1" });
+    const parent = issue(1, { status: "open", base: "aaa" });
+    const child = issue(2, { status: "open", parent: 1, base: "p-1" });
     const planned = issue(3, { parent: 1 });
     const rows = graphRows({ 1: parent, 2: child, 3: planned }, [commit("aaa", "Start")]);
 
@@ -184,9 +185,9 @@ describe("the graph", () => {
     const landed = issue(1, {
       status: "merged",
       base: "aaa",
-      merge: { head: "bbb", sha: "bbb" },
+      merge: { into: "main", running: false, head: "bbb", sha: "bbb" },
     });
-    const child = issue(2, { status: "implemented", parent: 1, base: "bbb" });
+    const child = issue(2, { status: "open", parent: 1, base: "bbb" });
     const rows = graphRows({ 1: landed, 2: child }, [
       commit("bbb", "feat: landed"),
       commit("aaa", "Start"),

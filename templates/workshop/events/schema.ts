@@ -30,6 +30,8 @@ export const Repository = z.object({
   path: z.string(),
   mainBranch: z.string(),
   preview: z.string(),
+  lint: z.string().optional(),
+  test: z.string().optional(),
   worktrees: z.array(z.string()),
   commits: z.array(Commit),
 });
@@ -39,16 +41,24 @@ export const IssueNum = z.number().int().positive();
 
 export const IssueRef = z.object({ issueNum: IssueNum });
 
-export const Step = z.enum([
-  "issue",
-  "implement",
-  "preview",
-  "review",
-  "commit",
-  "rebase",
-  "resolve",
-  "merge",
-]);
+export const SessionNum = z.number().int().positive();
+
+export const SessionRef = IssueRef.extend({ sessionNum: SessionNum });
+
+export const SessionKind = z.enum(["implement", "empty", "rebase"]);
+export type SessionKind = z.infer<typeof SessionKind>;
+
+export const StageName = z.enum(["agent", "lint", "test", "commit"]);
+export type StageName = z.infer<typeof StageName>;
+
+export const StageRef = SessionRef.extend({ stage: StageName });
+
+export const Step = z.enum(["issue", "preview", "review", "merge"]);
 export type Step = z.infer<typeof Step>;
 
-export const IssueLocation = IssueRef.extend({ step: Step.optional() });
+export const IssueLocation = IssueRef.extend({
+  step: Step.optional(),
+  sessionNum: SessionNum.optional(),
+  stage: StageName.optional(),
+});
+export type IssueLocation = z.infer<typeof IssueLocation>;

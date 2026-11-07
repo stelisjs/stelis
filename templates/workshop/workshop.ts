@@ -2,7 +2,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sh } from "stelisjs";
 import { EndTurn } from "./commands/commands.ts";
-import type { ClaudeOptions } from "./events/schema.ts";
+import type { ClaudeOptions, StageName } from "./events/schema.ts";
 import { checkedOutBranch, repositoryRoot } from "./git/git.ts";
 
 export interface WorkshopSettings {
@@ -11,6 +11,8 @@ export interface WorkshopSettings {
   mainBranch?: string;
   worktreeRoot?: string;
   preview?: string;
+  lint?: string;
+  test?: string;
   previewDatabase: string;
 }
 
@@ -21,6 +23,8 @@ export interface Workshop {
   mainBranch: string;
   worktreeRoot: string;
   preview: string;
+  lint?: string;
+  test?: string;
   previewDatabase: string;
 }
 
@@ -35,6 +39,11 @@ export const claudeFlags = ({ model, effort, permissionMode }: ClaudeOptions): s
   ...(permissionMode ? ["--permission-mode", permissionMode] : []),
 ];
 
+export const AGENT_RULES =
+  "Do not run the linter or the tests and do not commit: the workshop runs lint, test and commit once your turn ends, and sends you back what fails.";
+
+export const implementPrompt = (issue: string) => `${issue}\n\n${AGENT_RULES}`;
+
 export const commitPrompt = (issue: string, mainBranch: string) =>
   [
     `The work in this worktree is staged. It is a branch off ${mainBranch} that implements the issue below.`,
@@ -45,16 +54,21 @@ export const commitPrompt = (issue: string, mainBranch: string) =>
     issue,
   ].join("\n");
 
-const REJECTION_LIMIT = 20_000;
+const OUTPUT_LIMIT = 20_000;
 
-export const rejectedCommitPrompt = (output: string) =>
-  [
-    "Committing the work in this worktree failed with the output below. Fix what it reports, but do not commit: the commit runs again when your turn ends.",
-    "",
-    "```",
-    output.length > REJECTION_LIMIT ? `…${output.slice(-REJECTION_LIMIT)}` : output,
-    "```",
-  ].join("\n");
+const fenced = (output: string) =>
+  ["```", output.length > OUTPUT_LIMIT ? `…${output.slice(-OUTPUT_LIMIT)}` : output, "```"].join(
+    "\n",
+  );
+
+const FAILURES: Record<Exclude<StageName, "agent">, string> = {
+  lint: "Linting the work in this worktree failed with the output below.",
+  test: "The tests of the work in this worktree failed with the output below.",
+  commit: "Committing the work in this worktree failed with the output below.",
+};
+
+export const failurePrompt = (stage: Exclude<StageName, "agent">, output: string) =>
+  [`${FAILURES[stage]} Fix what it reports. ${AGENT_RULES}`, "", fenced(output)].join("\n");
 
 export const resolvePrompt = (issue: string, onto: string) =>
   [
@@ -75,6 +89,8 @@ export function defineWorkshop(settings: WorkshopSettings): Workshop {
     mainBranch: settings.mainBranch ?? checkedOutBranch(target),
     worktreeRoot: settings.worktreeRoot ?? join(dirname(target), `${basename(target)}.worktrees`),
     preview: settings.preview || "pnpm install && pnpm start",
+    lint: settings.lint || undefined,
+    test: settings.test || undefined,
     previewDatabase: settings.previewDatabase,
   };
 }

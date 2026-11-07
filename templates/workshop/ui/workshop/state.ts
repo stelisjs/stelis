@@ -7,7 +7,7 @@ import {
   IssueSelected,
   IssueViewClosed,
 } from "../../events/events.ts";
-import type { ClaudeOptions, Repository, Step } from "../../events/schema.ts";
+import type { ClaudeOptions, Repository, StageName, Step } from "../../events/schema.ts";
 import {
   initial as noIssues,
   reduceIssues,
@@ -33,11 +33,15 @@ export interface State extends Issues {
   repository?: Repository;
   selected?: number;
   step?: Step;
+  sessionNum?: number;
+  stage?: StageName;
   error?: string;
   claude: ClaudeOptions;
 }
 
 export const initial: State = { ...noIssues(), runs: {}, claude: {} };
+
+const CLOSED = { selected: undefined, step: undefined, sessionNum: undefined, stage: undefined };
 
 const ISSUE_TYPES = new Set(IssueEvent.events.map((def) => def.name));
 
@@ -49,9 +53,7 @@ export function reduce(state: State, event: StoreEvent): State {
     case "ImplementationStarted":
       return { ...next, claude: event.payload.claude };
     case "IssueDeleted":
-      return event.payload.issueNum === state.selected
-        ? { ...next, selected: undefined, step: undefined }
-        : next;
+      return event.payload.issueNum === state.selected ? { ...next, ...CLOSED } : next;
     case "stelis.RunStarted":
       return { ...next, runs: { ...next.runs, [event.payload.runId]: "running" } };
     case "stelis.RunSucceeded":
@@ -61,10 +63,12 @@ export function reduce(state: State, event: StoreEvent): State {
         : next;
     case "RepositoryRead":
       return { ...state, repository: event.payload };
-    case "IssueSelected":
-      return { ...state, selected: event.payload.issueNum, step: event.payload.step };
+    case "IssueSelected": {
+      const { issueNum, step, sessionNum, stage } = event.payload;
+      return { ...state, selected: issueNum, step, sessionNum, stage };
+    }
     case "IssueViewClosed":
-      return { ...state, selected: undefined, step: undefined };
+      return { ...state, ...CLOSED };
     case "CommandFailed":
       return { ...state, error: event.payload.reason };
     case "ErrorDismissed":

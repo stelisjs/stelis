@@ -3,10 +3,11 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   app,
   dispatch,
+  emit,
   expectEvent,
   expectProjection,
   expectRejected,
@@ -16,7 +17,6 @@ import {
 } from "stelisjs/testing";
 import {
   AbortRebase,
-  CommitIssue,
   CreateIssue,
   DeleteIssue,
   EndTurn,
@@ -24,24 +24,45 @@ import {
   MergeIssue,
   PreviewIssue,
   ReadRepository,
-  RebaseIssue,
-  ReopenImplementation,
-  ReopenWithPrompt,
-  ResolveConflict,
+  ResumeSession,
+  StartSession,
   WriteIssue,
 } from "../commands/commands.ts";
 import { RunFailed } from "stelisjs/events";
-import { openClaude, issues } from "../events/projection.ts";
+import { MergeChecked, TrunkMoved } from "../events/events.ts";
+import {
+  issues,
+  openClaude,
+  ROUNDS,
+  sessionStatus,
+  stageOf,
+  type Session,
+  type Stage,
+  type StageStatus,
+} from "../events/projection.ts";
+import type { StageName } from "../events/schema.ts";
 import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
 import { mergeCommand } from "../workflows/merge.ts";
 import { previewCommand } from "../workflows/preview.ts";
-import { rebaseCommand } from "../workflows/rebase.ts";
-import { claude, commitPrompt, rejectedCommitPrompt, resolvePrompt, slugOf } from "../workshop.ts";
+import { checkCommand, rebaseCommand } from "../workflows/session.ts";
+import {
+  claude,
+  commitPrompt,
+  failurePrompt,
+  implementPrompt,
+  resolvePrompt,
+  slugOf,
+} from "../workshop.ts";
 
 const shell = promisify(execFile);
 
 const WAIT = { timeout: 10_000 };
+
+afterEach(() => {
+  workshop.lint = undefined;
+  workshop.test = undefined;
+});
 
 async function run(step: TestStep) {
   try {
@@ -52,14 +73,43 @@ async function run(step: TestStep) {
   }
 }
 
+const isClaude = (step: TestStep) => step.command.startsWith("claude ");
+
+const issue = (issueNum: number) => state(issues).issues[issueNum]!;
+
+const session = (issueNum: number, sessionNum = 1): Session =>
+  issue(issueNum).sessions[sessionNum]!;
+
+const stage = (issueNum: number, name: StageName, sessionNum = 1): Stage =>
+  stageOf(session(issueNum, sessionNum), name)!;
+
+const stages = (issueNum: number, sessionNum = 1): Record<StageName, StageStatus> =>
+  Object.fromEntries(
+    session(issueNum, sessionNum).stages.map(({ name, status }) => [name, status]),
+  ) as Record<StageName, StageStatus>;
+
+const settled = (issueNum: number, sessionNum = 1) =>
+  vi.waitFor(() => {
+    expect(sessionStatus(session(issueNum, sessionNum))).not.toBe("running");
+    return session(issueNum, sessionNum);
+  }, WAIT);
+
+const claudeSession = (issueNum: number, name: StageName, sessionNum = 1) =>
+  vi.waitFor(() => {
+    const current = stage(issueNum, name, sessionNum);
+    expect(openClaude(current)).toBeDefined();
+    expect(current.sessionId).toBeDefined();
+    return current.sessionId!;
+  }, WAIT);
+
 async function merge(issueNum: number) {
   steps((step) => (step.workflow === "merge" ? run(step) : { exitCode: 0 }));
   await dispatch(MergeIssue, { issueNum });
   return vi.waitFor(() => {
-    const issue = state(issues).issues[issueNum]!;
-    expect(issue.status).not.toBe("merging");
-    expect(issue.merge?.sha ?? issue.merge?.reason).toBeDefined();
-    return issue;
+    const merged = issue(issueNum);
+    expect(merged.merge?.running).toBe(false);
+    expect(merged.merge?.sha ?? merged.merge?.reason).toBeDefined();
+    return merged;
   }, WAIT);
 }
 
@@ -73,12 +123,21 @@ async function implemented(title: string) {
   steps(() => ({ exitCode: 0 }));
   const { issueNum } = await dispatch(CreateIssue, {});
   await dispatch(ImplementIssue, { issueNum, title });
+  await settled(issueNum);
   return issueNum;
 }
 
 async function landed(issueNum: number, file: string, subject: string) {
-  await commitIn(state(issues).issues[issueNum]!.worktree!, file, subject);
+  await commitIn(issue(issueNum).worktree!, file, subject);
   return merge(issueNum);
+}
+
+async function implementing(title: string) {
+  steps(() => new Promise(() => {}));
+  const { issueNum } = await dispatch(CreateIssue, {});
+  await dispatch(ImplementIssue, { issueNum, title });
+  const sessionId = await claudeSession(issueNum, "agent");
+  return { issueNum, worktree: issue(issueNum).worktree!, sessionId, base: issue(issueNum).base! };
 }
 
 describe("an issue", () => {
@@ -106,7 +165,7 @@ describe("an issue", () => {
     expectProjection(issues, { issues: { 1: { title: "Done", prompt: "" } } });
   });
 
-  it("implements its prompt with claude in its own worktree", async () => {
+  it("implements its prompt with claude in its own worktree, as session 1", async () => {
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -118,26 +177,39 @@ describe("an issue", () => {
       title: "Add a login page",
       prompt: "With email.",
     });
+    await settled(1);
 
     expectProjection(issues, {
       issues: {
         1: {
-          status: "implemented",
+          status: "open",
           title: "Add a login page",
           branch: "issue/1-add-a-login-page",
-          finished: true,
+          sessions: { 1: { kind: "implement" } },
         },
       },
     });
+    expect(stages(1)).toEqual({
+      agent: "done",
+      lint: "skipped",
+      test: "skipped",
+      commit: "skipped",
+    });
     const [step] = ran;
     expect(step?.command).toBe(
-      claude(workshop.url, "--session-id", step?.runId ?? "", "# Add a login page\n\nWith email."),
+      claude(
+        workshop.url,
+        "--session-id",
+        step?.runId ?? "",
+        implementPrompt("# Add a login page\n\nWith email."),
+      ),
     );
     expect(step?.cwd).toBe(`${workshop.worktreeRoot}/1-add-a-login-page`);
     expect(existsSync(step!.cwd!)).toBe(true);
     expect((await git(step!.cwd!, ["symbolic-ref", "--short", "HEAD"])).trim()).toBe(
       "issue/1-add-a-login-page",
     );
+    expect(ran).toHaveLength(1);
   });
 
   it("starts claude with the chosen model, effort and permission mode", async () => {
@@ -150,15 +222,19 @@ describe("an issue", () => {
     });
     await dispatch(CreateIssue, {});
     await dispatch(ImplementIssue, { issueNum: 1, title: "Choose", claude: options });
-    await dispatch(ReopenImplementation, { issueNum: 1, newSession: false });
+    await settled(1);
+    await dispatch(ResumeSession, { issueNum: 1, sessionNum: 1 });
+    await settled(1);
 
     const [first, second] = ran;
     const sessionId = first?.runId ?? "";
     expect(first?.command).toBe(
-      claude(workshop.url, ...flags, "--session-id", sessionId, "Choose"),
+      claude(workshop.url, ...flags, "--session-id", sessionId, implementPrompt("Choose")),
     );
     expect(second?.command).toBe(claude(workshop.url, ...flags, "--resume", sessionId));
-    expectProjection(issues, { issues: { 1: { claude: options } } });
+    expectProjection(issues, {
+      issues: { 1: { claude: options, sessions: { 1: { claude: options } } } },
+    });
   });
 
   it("is implemented once", async () => {
@@ -176,7 +252,7 @@ describe("an issue", () => {
     expectProjection(issues, { issues: { 1: { status: "new" } } });
   });
 
-  it("reopens claude in the same session once it exited", async () => {
+  it("fails the agent stage when claude exits before its turn ends, and resumes it", async () => {
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -184,40 +260,25 @@ describe("an issue", () => {
     });
     await dispatch(CreateIssue, {});
     await dispatch(ImplementIssue, { issueNum: 1, title: "Reopen me" });
-    await dispatch(ReopenImplementation, { issueNum: 1, newSession: false });
+    await settled(1);
+    expect(stages(1)).toMatchObject({ agent: "failed", lint: "pending" });
+    expect(stage(1, "agent")).toMatchObject({
+      output: "Claude exited before its turn ended.",
+      exit: { finished: false, exitCode: 143 },
+    });
+
+    await dispatch(ResumeSession, { issueNum: 1, sessionNum: 1 });
+    await settled(1);
 
     const [first, second] = ran;
     expect(second?.command).toBe(claude(workshop.url, "--resume", first?.runId ?? ""));
     expect(second?.cwd).toBe(first?.cwd);
-    expectProjection(issues, {
-      issues: { 1: { status: "implemented", runId: second?.runId, sessionId: first?.runId } },
-    });
+    expect(stage(1, "agent")).toMatchObject({ runId: second?.runId, sessionId: first?.runId });
   });
 
-  it("starts a new claude session with the prompt", async () => {
-    const ran: TestStep[] = [];
-    steps((step) => {
-      ran.push(step);
-      return { exitCode: 1 };
-    });
+  it("resumes only a session whose agent started", async () => {
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, title: "Again" });
-    await dispatch(ReopenImplementation, { issueNum: 1, newSession: true });
-
-    const [, second] = ran;
-    expect(second?.command).toBe(
-      claude(workshop.url, "--session-id", second?.runId ?? "", "Again"),
-    );
-    expectProjection(issues, { issues: { 1: { sessionId: second?.runId } } });
-  });
-
-  it("reopens only a finished issue", async () => {
-    await dispatch(CreateIssue, {});
-    await expectRejected(
-      ReopenImplementation,
-      { issueNum: 1, newSession: false },
-      /not implemented/,
-    );
+    await expectRejected(ResumeSession, { issueNum: 1, sessionNum: 1 }, /not implemented/);
   });
 
   it("stops a running claude and resumes its session with a new prompt", async () => {
@@ -228,95 +289,67 @@ describe("an issue", () => {
     });
     await dispatch(CreateIssue, {});
     await dispatch(ImplementIssue, { issueNum: 1, title: "Start" });
-    const sessionId = await vi.waitFor(() => state(issues).issues[1]!.sessionId!);
+    const sessionId = await claudeSession(1, "agent");
 
-    await dispatch(ReopenWithPrompt, { issueNum: 1, stage: "implementer", prompt: "Go on" });
+    await dispatch(ResumeSession, { issueNum: 1, sessionNum: 1, prompt: "Go on" });
 
     await vi.waitFor(() => expect(ran).toHaveLength(2));
     const [first, second] = ran;
     expectEvent(RunFailed, { runId: first?.runId });
     expect(second?.command).toBe(claude(workshop.url, "--resume", sessionId, "Go on"));
     expect(second?.cwd).toBe(first?.cwd);
-    expectProjection(issues, {
-      issues: {
-        1: { status: "implementing", runId: second?.runId, sessionId, exit: undefined },
-      },
-    });
-  });
-
-  it("resumes an exited claude with a new prompt", async () => {
-    const ran: TestStep[] = [];
-    steps((step) => {
-      ran.push(step);
-      return { exitCode: 143 };
-    });
-    await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, title: "Start" });
-    await dispatch(ReopenImplementation, { issueNum: 1, newSession: false });
-    const [first, second] = ran;
-    expect(second?.runId).not.toBe(first?.runId);
-
-    await dispatch(ReopenWithPrompt, { issueNum: 1, stage: "implementer", prompt: "Go on" });
-
-    const [, , third] = ran;
-    expect(third?.command).toBe(claude(workshop.url, "--resume", first?.runId ?? "", "Go on"));
-    expectProjection(issues, {
-      issues: { 1: { status: "implemented", runId: third?.runId, sessionId: first?.runId } },
-    });
-  });
-
-  it("reopens the implementer with a prompt only once it has started", async () => {
-    await dispatch(CreateIssue, {});
-    await expectRejected(
-      ReopenWithPrompt,
-      { issueNum: 1, stage: "implementer", prompt: "Go on" },
-      /not being implemented/,
+    await vi.waitFor(() =>
+      expect(stage(1, "agent")).toMatchObject({
+        status: "running",
+        runId: second?.runId,
+        sessionId,
+        exit: undefined,
+      }),
     );
   });
 
-  it("is implemented when claude ends its turn, and keeps claude open", async () => {
+  it("ends the agent stage when claude ends its turn, and keeps claude open", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
     await dispatch(ImplementIssue, { issueNum: 1, title: "Stay open" });
-    const sessionId = await vi.waitFor(() => state(issues).issues[1]!.sessionId!);
+    const sessionId = await claudeSession(1, "agent");
 
     await dispatch(EndTurn, { session_id: sessionId });
+    await settled(1);
 
-    await vi.waitFor(() =>
-      expectProjection(issues, {
-        issues: { 1: { status: "implemented", finished: true, exit: undefined } },
-      }),
-    );
-    const issue = state(issues).issues[1]!;
-    expect(openClaude(issue)).toBe(issue.runId);
-    await expectRejected(ReopenImplementation, { issueNum: 1, newSession: false }, /still open/);
+    expect(stages(1)).toEqual({
+      agent: "done",
+      lint: "skipped",
+      test: "skipped",
+      commit: "skipped",
+    });
+    expect(openClaude(stage(1, "agent"))).toBeDefined();
+    expect(stage(1, "agent").exit).toBeUndefined();
 
     await dispatch(EndTurn, { session_id: sessionId });
-    expectProjection(issues, { issues: { 1: { status: "implemented", exit: undefined } } });
+    await app().settled();
+    expect(stages(1).agent).toBe("done");
   });
 
   it("stops claude once the issue is merged", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
     await dispatch(ImplementIssue, { issueNum: 1, title: "Land me" });
-    const sessionId = await vi.waitFor(() => state(issues).issues[1]!.sessionId!);
-    await commitIn(state(issues).issues[1]!.worktree!, "landed.md", "feat: land");
+    const sessionId = await claudeSession(1, "agent");
+    await commitIn(issue(1).worktree!, "landed.md", "feat: land");
     await dispatch(EndTurn, { session_id: sessionId });
+    await settled(1);
 
     await merge(1);
 
-    await vi.waitFor(() =>
-      expectProjection(issues, {
-        issues: {
-          1: {
-            status: "merged",
-            finished: true,
-            exit: { finished: false, reason: "The issue is merged." },
-          },
-        },
-      }),
-    );
-    expect(openClaude(state(issues).issues[1]!)).toBeUndefined();
+    await vi.waitFor(() => {
+      expect(issue(1).status).toBe("merged");
+      expect(stage(1, "agent").exit).toMatchObject({
+        finished: false,
+        reason: "The issue is merged.",
+      });
+    });
+    expect(openClaude(stage(1, "agent"))).toBeUndefined();
   });
 
   it("records a failed run's exit code", async () => {
@@ -325,22 +358,90 @@ describe("an issue", () => {
     });
     await dispatch(CreateIssue, {});
     await dispatch(ImplementIssue, { issueNum: 1, title: "Fail" });
-    expectProjection(issues, {
-      issues: { 1: { status: "implemented", finished: false, exit: { reason: "exit 1" } } },
+    await settled(1);
+    expect(stage(1, "agent")).toMatchObject({
+      status: "failed",
+      exit: { finished: false, reason: "exit 1" },
     });
+  });
+});
+
+describe("a session", () => {
+  it("starts empty, with claude in the worktree and no prompt", async () => {
+    await implemented("Empty");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return { exitCode: 0 };
+    });
+
+    expect(await dispatch(StartSession, { issueNum: 1, kind: "empty" })).toEqual({
+      issueNum: 1,
+      sessionNum: 2,
+    });
+    await settled(1, 2);
+
+    const [step] = ran;
+    expect(step?.command).toBe(claude(workshop.url, "--session-id", step?.runId ?? ""));
+    expect(step?.cwd).toBe(issue(1).worktree);
+    expect(session(1, 2)).toMatchObject({ kind: "empty", claude: {} });
+    expect(stages(1, 2)).toEqual({
+      agent: "done",
+      lint: "skipped",
+      test: "skipped",
+      commit: "skipped",
+    });
+  });
+
+  it("starts with a prompt and claude options of its own", async () => {
+    await implemented("Prompted");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return { exitCode: 0 };
+    });
+    await dispatch(StartSession, {
+      issueNum: 1,
+      kind: "empty",
+      prompt: "Tidy up",
+      claude: { model: "haiku" },
+    });
+    await settled(1, 2);
+    expect(ran[0]?.command).toBe(
+      claude(workshop.url, "--model", "haiku", "--session-id", ran[0]?.runId ?? "", "Tidy up"),
+    );
+  });
+
+  it("runs one at a time per issue", async () => {
+    await implementing("Busy");
+    await expectRejected(
+      StartSession,
+      { issueNum: 1, kind: "empty" },
+      /Session 1 is still running/,
+    );
+  });
+
+  it("starts only on an open issue", async () => {
+    await dispatch(CreateIssue, {});
+    await expectRejected(StartSession, { issueNum: 1, kind: "empty" }, /not implemented/);
+    await implemented("Merged");
+    await landed(2, "merged.md", "feat: merged");
+    await expectRejected(StartSession, { issueNum: 2, kind: "empty" }, /merged/);
   });
 });
 
 describe("a sub-issue", () => {
   it("branches off its parent's branch and merges into it", async () => {
     await implemented("Parent");
-    const parent = state(issues).issues[1]!;
+    const parent = issue(1);
     await commitIn(parent.worktree!, "parent.md", "feat: parent work");
     const tip = await revParse(parent.worktree!, "HEAD");
 
     await dispatch(CreateIssue, { parent: 1 });
+    steps(() => ({ exitCode: 0 }));
     await dispatch(ImplementIssue, { issueNum: 2, title: "Child" });
-    const child = state(issues).issues[2]!;
+    await settled(2);
+    const child = issue(2);
     expect(child.base).toBe(tip);
     expect(await revParse(child.worktree!, "HEAD")).toBe(tip);
 
@@ -363,9 +464,9 @@ describe("a sub-issue", () => {
 
     steps(() => ({ exitCode: 0 }));
     await dispatch(ImplementIssue, { issueNum: 1, title: "From the start" });
-    const issue = state(issues).issues[1]!;
-    expect(issue.base).toBe(start);
-    expect(await revParse(issue.worktree!, "HEAD")).toBe(start);
+    await settled(1);
+    expect(issue(1).base).toBe(start);
+    expect(await revParse(issue(1).worktree!, "HEAD")).toBe(start);
   });
 
   it("merges into the trunk once its parent is merged", async () => {
@@ -375,6 +476,7 @@ describe("a sub-issue", () => {
 
     steps(() => ({ exitCode: 0 }));
     await dispatch(ImplementIssue, { issueNum: 2, title: "Child after" });
+    await settled(2);
     await landed(2, "after.md", "feat: child after");
 
     const merged = await revParse(workshop.target, "main");
@@ -417,13 +519,10 @@ describe("previewing an issue", () => {
     const [step] = ran;
     expect(step?.command).toBe(previewCommand(workshop));
     expect(step?.command).toMatch(/scripts\/preview\.ts .*\/preview 'pnpm install && pnpm start'$/);
-    expect(step?.cwd).toBe(state(issues).issues[1]!.worktree);
+    expect(step?.cwd).toBe(issue(1).worktree);
     expectProjection(issues, {
       issues: {
-        1: {
-          status: "implemented",
-          preview: { runId: step?.runId, running: false, finished: true },
-        },
+        1: { status: "open", preview: { runId: step?.runId, running: false, finished: true } },
       },
     });
   });
@@ -447,13 +546,14 @@ describe("previewing an issue", () => {
   });
 
   it("previews while claude is still implementing", async () => {
-    steps((step) => (step.workflow === "implement" ? new Promise(() => {}) : { exitCode: 0 }));
+    steps((step) => (step.workflow === "stage" ? new Promise(() => {}) : { exitCode: 0 }));
     await dispatch(CreateIssue, {});
     await dispatch(ImplementIssue, { issueNum: 1, title: "Preview early" });
     await dispatch(PreviewIssue, { issueNum: 1 });
     expectProjection(issues, {
-      issues: { 1: { status: "implementing", preview: { running: false, finished: true } } },
+      issues: { 1: { status: "open", preview: { running: false, finished: true } } },
     });
+    expect(stages(1).agent).toBe("running");
   });
 
   it("merges while the preview runs", async () => {
@@ -465,27 +565,10 @@ describe("previewing an issue", () => {
         : new Promise(() => {}),
     );
     await dispatch(PreviewIssue, { issueNum: 1 });
-    await vi.waitFor(() => expect(state(issues).issues[1]?.preview?.runId).toBeDefined());
+    await vi.waitFor(() => expect(issue(1).preview?.runId).toBeDefined());
     await landed(1, "busy.md", "feat: busy");
     expectProjection(issues, {
       issues: { 1: { status: "merged", preview: { running: true } } },
-    });
-    stop();
-  });
-
-  it("keeps the preview running while claude is reopened", async () => {
-    await implemented("Reopen under preview");
-    let stop = () => {};
-    steps((step) =>
-      step.workflow === "preview"
-        ? new Promise((resolve) => (stop = () => resolve({ exitCode: 0 })))
-        : { exitCode: 0 },
-    );
-    await dispatch(PreviewIssue, { issueNum: 1 });
-    const runId = await vi.waitFor(() => state(issues).issues[1]!.preview!.runId!);
-    await dispatch(ReopenImplementation, { issueNum: 1, newSession: false });
-    expectProjection(issues, {
-      issues: { 1: { status: "implemented", preview: { runId, running: true } } },
     });
     stop();
   });
@@ -495,10 +578,10 @@ describe("previewing an issue", () => {
     let stopFirst = () => {};
     steps(() => new Promise((_, reject) => (stopFirst = () => reject(new Error("exit 143")))));
     await dispatch(PreviewIssue, { issueNum: 1 });
-    const first = await vi.waitFor(() => state(issues).issues[1]!.preview!.runId!);
+    const first = await vi.waitFor(() => issue(1).preview!.runId!);
     steps(() => ({ exitCode: 0 }));
     await dispatch(PreviewIssue, { issueNum: 1 });
-    const second = state(issues).issues[1]!.preview!.runId;
+    const second = issue(1).preview!.runId;
     expect(second).not.toBe(first);
     stopFirst();
     await vi.waitFor(() => expectEvent(RunFailed, { runId: first }));
@@ -508,63 +591,271 @@ describe("previewing an issue", () => {
   });
 });
 
+describe("linting and testing", () => {
+  it("skips lint and test when the worktree's package.json has no such scripts", async () => {
+    await implemented("Nothing to check");
+    expect(stages(1)).toMatchObject({ lint: "skipped", test: "skipped" });
+  });
+
+  it("runs the package.json scripts with pnpm after the agent's turn", async () => {
+    const { worktree, sessionId } = await implementing("Scripted");
+    writeFileSync(
+      join(worktree, "package.json"),
+      JSON.stringify({ scripts: { lint: "eslint .", test: "vitest run" } }),
+    );
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return isClaude(step) ? new Promise(() => {}) : { exitCode: 0 };
+    });
+
+    await dispatch(EndTurn, { session_id: sessionId });
+    await claudeSession(1, "commit");
+
+    expect(stages(1)).toEqual({ agent: "done", lint: "done", test: "done", commit: "running" });
+    const [lint, test] = ran;
+    expect(lint?.command).toBe(checkCommand(workshop, lint?.runId ?? "", "pnpm lint"));
+    expect(test?.command).toBe(checkCommand(workshop, test?.runId ?? "", "pnpm test"));
+    expect(lint?.cwd).toBe(worktree);
+    expect(stage(1, "lint")).toMatchObject({ runId: lint?.runId, exit: { finished: true } });
+  });
+
+  it("runs the commands WORKSHOP_LINT and WORKSHOP_TEST name instead", async () => {
+    workshop.lint = "make lint";
+    workshop.test = "make check";
+    const { sessionId } = await implementing("Configured");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return { exitCode: 0 };
+    });
+    await dispatch(EndTurn, { session_id: sessionId });
+    await settled(1);
+    expect(ran.map((step) => step.command)).toEqual([
+      checkCommand(workshop, ran[0]?.runId ?? "", "make lint"),
+      checkCommand(workshop, ran[1]?.runId ?? "", "make check"),
+    ]);
+    expect((await dispatch(ReadRepository, {})).lint).toBe("make lint");
+  });
+
+  it("sends a failure back to the agent and checks again after its turn", async () => {
+    workshop.lint = "echo 'src/a.ts: unused variable' >&2; exit 1";
+    const { worktree, sessionId } = await implementing("Lint me");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return isClaude(step) ? new Promise(() => {}) : run(step);
+    });
+
+    await dispatch(EndTurn, { session_id: sessionId });
+
+    await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
+    const [lint, resumed] = ran;
+    expect(lint?.cwd).toBe(worktree);
+    const output = "src/a.ts: unused variable";
+    expect(resumed?.command).toBe(
+      claude(workshop.url, "--resume", sessionId, failurePrompt("lint", output)),
+    );
+    await vi.waitFor(() =>
+      expect(stages(1)).toMatchObject({ agent: "running", lint: "pending", test: "pending" }),
+    );
+    expect(stage(1, "lint")).toMatchObject({ attempts: 1, output, exit: { finished: false } });
+
+    workshop.lint = "true";
+    await dispatch(EndTurn, { session_id: sessionId });
+    await settled(1);
+
+    expect(stages(1)).toEqual({ agent: "done", lint: "done", test: "skipped", commit: "skipped" });
+    expect(stage(1, "lint")).toMatchObject({ attempts: 2, output: undefined });
+  });
+
+  it(`gives up after ${ROUNDS} failed rounds`, async () => {
+    workshop.test = "echo failing; exit 1";
+    const { sessionId } = await implementing("Flaky");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return isClaude(step) ? new Promise(() => {}) : run(step);
+    });
+    for (let round = 1; round < ROUNDS; round++) {
+      await dispatch(EndTurn, { session_id: sessionId });
+      await vi.waitFor(() => expect(ran.filter(isClaude)).toHaveLength(round), WAIT);
+      expect(stage(1, "test")).toMatchObject({ attempts: round, output: "failing" });
+    }
+    await dispatch(EndTurn, { session_id: sessionId });
+    await vi.waitFor(
+      () => expect(stage(1, "test")).toMatchObject({ attempts: ROUNDS, status: "failed" }),
+      WAIT,
+    );
+    await app().settled();
+    expect(ran.filter(isClaude)).toHaveLength(ROUNDS - 1);
+    expect(sessionStatus(session(1))).toBe("failed");
+    expect(stages(1)).toMatchObject({ agent: "done", test: "failed", commit: "pending" });
+  });
+});
+
+const changed = async (title: string) => {
+  const started = await implementing(title);
+  writeFileSync(join(started.worktree, "changed.md"), `${title}\n`);
+  return started;
+};
+
+const staged = async (worktree: string) =>
+  (await git(worktree, ["diff", "--cached", "--name-only"])).trim().split("\n");
+
+describe("committing", () => {
+  it("stages the worktree's changes and has claude commit them once the checks pass", async () => {
+    const { worktree, sessionId, base } = await changed("Add a footer bar");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return new Promise(() => {});
+    });
+
+    await dispatch(EndTurn, { session_id: sessionId });
+    const committer = await claudeSession(1, "commit");
+
+    const [step] = ran;
+    expect(step?.command).toBe(
+      claude(
+        workshop.url,
+        "--model",
+        "sonnet",
+        "--session-id",
+        committer,
+        commitPrompt("Add a footer bar", "main"),
+      ),
+    );
+    expect(step?.cwd).toBe(worktree);
+    expect(await revParse(worktree, "HEAD")).toBe(base);
+    expect(await staged(worktree)).toEqual(["changed.md"]);
+    expect(stages(1)).toEqual({
+      agent: "done",
+      lint: "skipped",
+      test: "skipped",
+      commit: "running",
+    });
+
+    await git(worktree, ["commit", "--quiet", "-m", "feat: add a footer bar"]);
+    await dispatch(EndTurn, { session_id: committer });
+    await settled(1);
+
+    expect(stage(1, "commit")).toMatchObject({
+      status: "done",
+      runId: step?.runId,
+      sha: await revParse(worktree, "HEAD"),
+      exit: { reason: "The work is committed." },
+    });
+    expect(await revParse(worktree, "HEAD~1")).toBe(base);
+    expect(openClaude(stage(1, "agent"))).toBeDefined();
+  });
+
+  it("sends what the committer reported back to the agent, and commits again after its turn", async () => {
+    const { worktree, sessionId, base } = await changed("Hooked");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return new Promise(() => {});
+    });
+    await dispatch(EndTurn, { session_id: sessionId });
+    const first = await claudeSession(1, "commit");
+
+    await dispatch(EndTurn, {
+      session_id: first,
+      last_assistant_message: "pre-commit: lint failed",
+    });
+
+    await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
+    const [committer, resumed] = ran;
+    expectEvent(RunFailed, { runId: committer?.runId });
+    expect(resumed?.command).toBe(
+      claude(
+        workshop.url,
+        "--resume",
+        sessionId,
+        failurePrompt("commit", "pre-commit: lint failed"),
+      ),
+    );
+    expect(stages(1)).toMatchObject({ agent: "running", commit: "pending" });
+    expect(stage(1, "commit")).toMatchObject({
+      attempts: 1,
+      exit: { reason: "The commit failed." },
+    });
+
+    writeFileSync(join(worktree, "changed.md"), "Linted\n");
+    await dispatch(EndTurn, { session_id: sessionId });
+    const second = await claudeSession(1, "commit");
+
+    expect(second).not.toBe(first);
+    expect(await revParse(worktree, "HEAD")).toBe(base);
+    expect(await staged(worktree)).toEqual(["changed.md"]);
+    await git(worktree, ["commit", "--quiet", "-m", "feat: hooked"]);
+    await dispatch(EndTurn, { session_id: second });
+    await settled(1);
+
+    expect(stage(1, "commit")).toMatchObject({
+      status: "done",
+      attempts: 2,
+      sha: await revParse(worktree, "HEAD"),
+    });
+  });
+
+  it("is skipped when the worktree is clean", async () => {
+    await implemented("Nothing to commit");
+    expect(stages(1).commit).toBe("skipped");
+  });
+});
+
 function rebaseSteps(
   resolver: (step: TestStep) => Promise<Record<string, unknown>> = () => new Promise(() => {}),
 ): TestStep[] {
   const ran: TestStep[] = [];
   steps(async (step) => {
     ran.push(step);
-    return step.workflow === "rebase" ? run(step) : resolver(step);
+    return isClaude(step) ? resolver(step) : run(step);
   });
   return ran;
 }
 
-const rebased = (issueNum: number) =>
-  vi.waitFor(() => {
-    const issue = state(issues).issues[issueNum]!;
-    expect(issue.status).toBe("implemented");
-    expect(issue.rebase?.sha ?? issue.rebase?.reason).toBeDefined();
-    return issue;
-  }, WAIT);
-
 async function conflicted(title: string) {
   const issueNum = await implemented(title);
-  const { worktree = "" } = state(issues).issues[issueNum]!;
+  const { worktree = "" } = issue(issueNum);
   const file = `${slugOf(issueNum, title)}.md`;
   await commitIn(worktree, file, `feat: #${issueNum} on the branch`);
   await commitIn(workshop.target, file, `feat: #${issueNum} on main`);
   const tip = await revParse(worktree, "HEAD");
   const ran = rebaseSteps();
-  await dispatch(RebaseIssue, { issueNum });
-  const sessionId = await vi.waitFor(() => {
-    const issue = state(issues).issues[issueNum]!;
-    expect(issue.rebase?.resolver?.sessionId).toBeDefined();
-    return issue.rebase!.resolver!.sessionId!;
-  }, WAIT);
-  return { ran, worktree, file, tip, sessionId };
+  await dispatch(StartSession, { issueNum, kind: "rebase" });
+  const sessionId = await claudeSession(issueNum, "agent", 2);
+  return { issueNum, ran, worktree, file, tip, sessionId };
 }
 
-describe("rebasing an issue", () => {
-  it("fetches and rebases the branch onto main", async () => {
+describe("a rebase session", () => {
+  it("fetches and rebases the branch onto main, then runs the checks", async () => {
     await implemented("Rebase onto trunk");
-    const { worktree = "" } = state(issues).issues[1]!;
+    const { worktree = "" } = issue(1);
     await commitIn(worktree, "rebase-branch.md", "feat: rebase branch");
     await commitIn(workshop.target, "rebase-main.md", "feat: rebase main");
     const ran = rebaseSteps();
 
-    await dispatch(RebaseIssue, { issueNum: 1 });
-    const issue = await rebased(1);
+    await dispatch(StartSession, { issueNum: 1, kind: "rebase" });
+    await settled(1, 2);
 
     const main = await revParse(workshop.target, "main");
     const head = await revParse(worktree, "HEAD");
     expect(ran[0]?.command).toBe(rebaseCommand(workshop, "main"));
     expect(ran[0]?.cwd).toBe(worktree);
-    expect(await revParse(worktree, "HEAD~1")).toBe(main);
-    expect(issue.base).toBe(main);
-    expectProjection(issues, {
-      issues: { 1: { rebase: { onto: "main", sha: head, exit: { finished: true } } } },
-    });
     expect(ran).toHaveLength(1);
+    expect(await revParse(worktree, "HEAD~1")).toBe(main);
+    expect(issue(1).base).toBe(main);
+    expect(session(1, 2).kind).toBe("rebase");
+    expect(stages(1, 2)).toEqual({
+      agent: "done",
+      lint: "skipped",
+      test: "skipped",
+      commit: "skipped",
+    });
+    expect(stage(1, "agent", 2)).toMatchObject({ sha: head, exit: { finished: true } });
   });
 
   it("rebases a sub-issue onto its parent's branch", async () => {
@@ -572,100 +863,88 @@ describe("rebasing an issue", () => {
     await dispatch(CreateIssue, { parent: 1 });
     steps(() => ({ exitCode: 0 }));
     await dispatch(ImplementIssue, { issueNum: 2, title: "Rebase child" });
-    const parent = state(issues).issues[1]!;
+    await settled(2);
+    const parent = issue(1);
     await commitIn(parent.worktree!, "rebase-parent.md", "feat: parent moved on");
-    rebaseSteps();
+    const ran = rebaseSteps();
 
-    await dispatch(RebaseIssue, { issueNum: 2 });
-    const child = await rebased(2);
+    await dispatch(StartSession, { issueNum: 2, kind: "rebase" });
+    await settled(2, 2);
 
-    expect(child.rebase?.onto).toBe(parent.branch);
-    expect(await revParse(child.worktree!, "HEAD")).toBe(await revParse(parent.worktree!, "HEAD"));
+    expect(ran[0]?.command).toBe(rebaseCommand(workshop, parent.branch!));
+    expect(await revParse(issue(2).worktree!, "HEAD")).toBe(
+      await revParse(parent.worktree!, "HEAD"),
+    );
   });
 
   it("hands conflicts to claude and finishes when its turn ends without a rebase in progress", async () => {
     const { ran, worktree, file, sessionId } = await conflicted("Clash");
     const resolver = ran[1]!;
-    expect(resolver.workflow).toBe("resolve");
     expect(resolver.cwd).toBe(worktree);
     expect(resolver.command).toBe(
       claude(workshop.url, "--session-id", resolver.runId, resolvePrompt("Clash", "main")),
     );
-    expectProjection(issues, {
-      issues: { 1: { status: "resolving", rebase: { exit: { finished: false } } } },
-    });
-    await expectRejected(CommitIssue, { issueNum: 1 }, /not implemented/);
+    expect(stages(1, 2).agent).toBe("running");
+    await expectRejected(MergeIssue, { issueNum: 1 }, /Session 2 is still running/);
 
     await dispatch(EndTurn, { session_id: sessionId });
+    await app().settled();
     expect(await rebaseInProgress(worktree)).toBe(true);
-    expectProjection(issues, { issues: { 1: { status: "resolving" } } });
+    expect(stages(1, 2).agent).toBe("running");
 
     writeFileSync(join(worktree, file), "both\n");
     await git(worktree, ["add", file]);
     await git(worktree, ["-c", "core.editor=true", "rebase", "--continue"]);
     await dispatch(EndTurn, { session_id: sessionId });
-    const issue = await rebased(1);
+    await settled(1, 2);
 
     expect(await revParse(worktree, "HEAD~1")).toBe(await revParse(workshop.target, "main"));
-    expect(issue.rebase?.sha).toBe(await revParse(worktree, "HEAD"));
-    expect(issue.rebase?.resolver?.exit).toMatchObject({ reason: "The rebase is over." });
+    expect(stage(1, "agent", 2)).toMatchObject({
+      status: "done",
+      sha: await revParse(worktree, "HEAD"),
+      exit: { reason: "The rebase is over." },
+    });
+    expect(issue(1).base).toBe(await revParse(workshop.target, "main"));
   });
 
   it("aborts a rebase stopped on conflicts", async () => {
     const { worktree, tip } = await conflicted("Abort clash");
 
-    await dispatch(AbortRebase, { issueNum: 1 });
+    await dispatch(AbortRebase, { issueNum: 1, sessionNum: 2 });
 
-    expectProjection(issues, {
-      issues: {
-        1: {
-          status: "implemented",
-          rebase: {
-            sha: undefined,
-            reason: "The rebase was aborted.",
-            resolver: { exit: { reason: "The rebase was aborted." } },
-          },
-        },
-      },
+    expect(stage(1, "agent", 2)).toMatchObject({
+      status: "failed",
+      output: "The rebase was aborted.",
+      exit: { reason: "The rebase was aborted." },
     });
     expect(await rebaseInProgress(worktree)).toBe(false);
     expect(await revParse(worktree, "HEAD")).toBe(tip);
+    await expectRejected(AbortRebase, { issueNum: 1, sessionNum: 2 }, /no rebase stopped/);
   });
 
-  it("starts the resolver again once it exited", async () => {
+  it("resumes the resolver once it exited", async () => {
     const exits = [() => Promise.reject(new Error("exit 1")), () => new Promise(() => {})];
     await implemented("Resolve twice");
-    const { worktree = "" } = state(issues).issues[1]!;
+    const { worktree = "" } = issue(1);
     await commitIn(worktree, "changed.md", "feat: twice on the branch");
     await commitIn(workshop.target, "changed.md", "feat: twice on main");
     const ran = rebaseSteps(() => exits.shift()!() as Promise<Record<string, unknown>>);
-    await dispatch(RebaseIssue, { issueNum: 1 });
+    await dispatch(StartSession, { issueNum: 1, kind: "rebase" });
     await vi.waitFor(
       () =>
-        expectProjection(issues, {
-          issues: {
-            1: {
-              status: "resolving",
-              rebase: { resolver: { exit: { reason: "exit 1" } } },
-            },
-          },
+        expect(stage(1, "agent", 2)).toMatchObject({
+          status: "failed",
+          output: "Claude exited before its turn ended.",
+          exit: { reason: "exit 1" },
         }),
       WAIT,
     );
 
-    await dispatch(ResolveConflict, { issueNum: 1 });
+    await dispatch(ResumeSession, { issueNum: 1, sessionNum: 2 });
 
     await vi.waitFor(() => expect(ran).toHaveLength(3));
-    expectProjection(issues, {
-      issues: { 1: { rebase: { resolver: { runId: ran[2]!.runId, exit: undefined } } } },
-    });
-    await expectRejected(ResolveConflict, { issueNum: 1 }, /still open/);
-  });
-
-  it("rebases only an implemented issue", async () => {
-    await dispatch(CreateIssue, {});
-    await expectRejected(RebaseIssue, { issueNum: 1 }, /not implemented/);
-    await expectRejected(AbortRebase, { issueNum: 1 }, /no rebase stopped/);
+    expect(ran[2]?.command).toBe(claude(workshop.url, "--resume", ran[1]?.runId ?? ""));
+    expect(stage(1, "agent", 2)).toMatchObject({ status: "running", runId: ran[2]!.runId });
   });
 
   it("rebases onto the trunk's upstream when it is ahead", async () => {
@@ -682,152 +961,10 @@ describe("rebasing an issue", () => {
   });
 });
 
-async function implementing(title: string) {
-  steps(() => new Promise(() => {}));
-  const { issueNum } = await dispatch(CreateIssue, {});
-  await dispatch(ImplementIssue, { issueNum, title });
-  return vi.waitFor(() => {
-    const issue = state(issues).issues[issueNum]!;
-    expect(issue.sessionId).toBeDefined();
-    return { worktree: issue.worktree!, sessionId: issue.sessionId!, base: issue.base! };
-  });
-}
-
-async function changed(title: string) {
-  const started = await implementing(title);
-  writeFileSync(join(started.worktree, "changed.md"), `${title}\n`);
-  await dispatch(EndTurn, { session_id: started.sessionId });
-  await vi.waitFor(() => expect(state(issues).issues[1]!.status).toBe("implemented"), WAIT);
-  return started;
-}
-
-const commitSession = (issueNum: number) =>
-  vi.waitFor(() => {
-    const { commit } = state(issues).issues[issueNum]!;
-    expect(openClaude(commit)).toBeDefined();
-    return commit!.sessionId!;
-  }, WAIT);
-
-const commitOf = (issueNum: number) =>
-  vi.waitFor(() => {
-    const issue = state(issues).issues[issueNum]!;
-    expect(issue.status).toBe("implemented");
-    expect(issue.commit?.sha).toBeDefined();
-    return issue.commit!;
-  }, WAIT);
-
-const staged = async (worktree: string) =>
-  (await git(worktree, ["diff", "--cached", "--name-only"])).trim().split("\n");
-
-describe("committing an issue", () => {
-  it("leaves claude's work uncommitted when its turn ends", async () => {
-    const { worktree, base } = await changed("Add a menu");
-    await app().settled();
-
-    expect(await revParse(worktree, "HEAD")).toBe(base);
-    expect(await isClean(worktree)).toBe(false);
-    expectProjection(issues, { issues: { 1: { status: "implemented", commit: undefined } } });
-    expect(openClaude(state(issues).issues[1])).toBeDefined();
-  });
-
-  it("stages the worktree's changes and has claude commit them", async () => {
-    const { worktree, base } = await changed("Add a footer bar");
-    const ran: TestStep[] = [];
-    steps((step) => {
-      ran.push(step);
-      return new Promise(() => {});
-    });
-
-    await dispatch(CommitIssue, { issueNum: 1 });
-    const session = await commitSession(1);
-
-    const [step] = ran;
-    expect(step?.command).toBe(
-      claude(
-        workshop.url,
-        "--model",
-        "sonnet",
-        "--session-id",
-        session,
-        commitPrompt("Add a footer bar", "main"),
-      ),
-    );
-    expect(step?.cwd).toBe(worktree);
-    expect(await revParse(worktree, "HEAD")).toBe(base);
-    expect(await staged(worktree)).toEqual(["changed.md"]);
-    expectProjection(issues, { issues: { 1: { status: "committing" } } });
-
-    await git(worktree, ["commit", "--quiet", "-m", "feat: add a footer bar"]);
-    await dispatch(EndTurn, { session_id: session });
-    const commit = await commitOf(1);
-
-    expect(commit).toMatchObject({
-      runId: step?.runId,
-      sha: await revParse(worktree, "HEAD"),
-      exit: { reason: "The work is committed." },
-    });
-    expect(await revParse(worktree, "HEAD~1")).toBe(base);
-  });
-
-  it("reopens the implementer with what the commit's claude reported, and commits again after its turn", async () => {
-    const { worktree, sessionId, base } = await changed("Lint me");
-    const ran: TestStep[] = [];
-    steps((step) => {
-      ran.push(step);
-      return new Promise(() => {});
-    });
-    await dispatch(CommitIssue, { issueNum: 1 });
-    const first = await commitSession(1);
-
-    await dispatch(EndTurn, {
-      session_id: first,
-      last_assistant_message: "pre-commit: lint failed",
-    });
-
-    await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
-    const [committer, reopened] = ran;
-    expectEvent(RunFailed, { runId: committer?.runId });
-    expect(reopened?.command).toBe(
-      claude(workshop.url, "--resume", sessionId, rejectedCommitPrompt("pre-commit: lint failed")),
-    );
-    expectProjection(issues, {
-      issues: {
-        1: {
-          status: "implementing",
-          runId: reopened?.runId,
-          sessionId,
-          commit: { rejected: "pre-commit: lint failed", exit: { reason: "The commit failed." } },
-        },
-      },
-    });
-
-    writeFileSync(join(worktree, "changed.md"), "Linted\n");
-    await dispatch(EndTurn, { session_id: sessionId });
-    const second = await commitSession(1);
-
-    expect(second).not.toBe(first);
-    expect(await revParse(worktree, "HEAD")).toBe(base);
-    expect(await staged(worktree)).toEqual(["changed.md"]);
-    await git(worktree, ["commit", "--quiet", "-m", "feat: lint me"]);
-    await dispatch(EndTurn, { session_id: second });
-    const commit = await commitOf(1);
-
-    expect(commit.rejected).toBeUndefined();
-    expect(await revParse(worktree, "HEAD")).toBe(commit.sha);
-  });
-
-  it("commits only an implemented issue with something to commit", async () => {
-    await dispatch(CreateIssue, {});
-    await expectRejected(CommitIssue, { issueNum: 1 }, /not implemented/);
-    await implemented("Nothing to commit");
-    await expectRejected(CommitIssue, { issueNum: 2 }, /nothing to commit/);
-  });
-});
-
 describe("merging an issue", () => {
   it("merges the committed branch into main in a terminal", async () => {
     await implemented("Add a page");
-    const { worktree = "", branch = "" } = state(issues).issues[1]!;
+    const { worktree = "", branch = "" } = issue(1);
     await commitIn(worktree, "page.md", "feat: add a page");
     const head = await revParse(worktree, "HEAD");
     const ran: TestStep[] = [];
@@ -838,7 +975,7 @@ describe("merging an issue", () => {
 
     await dispatch(MergeIssue, { issueNum: 1 });
 
-    await vi.waitFor(() => expect(state(issues).issues[1]!.status).toBe("merged"), WAIT);
+    await vi.waitFor(() => expect(issue(1).status).toBe("merged"), WAIT);
     expect(ran.map(({ command, cwd }) => ({ command, cwd }))).toEqual([
       { command: mergeCommand(workshop, branch), cwd: workshop.target },
     ]);
@@ -847,9 +984,10 @@ describe("merging an issue", () => {
       issues: {
         1: {
           status: "merged",
-          merge: { into: "main", runId: ran[0]!.runId, head, sha: head },
+          merge: { into: "main", running: false, runId: ran[0]!.runId, head, sha: head },
         },
       },
+      trunk: head,
     });
     const repository = await dispatch(ReadRepository, {});
     expect(repository.commits.map((commit) => commit.subject)).toContain("feat: add a page");
@@ -873,7 +1011,7 @@ describe("merging an issue", () => {
     );
   });
 
-  it("stays implemented when the merge fails", async () => {
+  it("stays open when the merge fails", async () => {
     await implemented("Conflict");
     await commitIn(workshop.target, "conflict.md", "feat: trunk version");
     await landed(1, "conflict.md", "feat: issue version");
@@ -881,8 +1019,9 @@ describe("merging an issue", () => {
     expectProjection(issues, {
       issues: {
         1: {
-          status: "implemented",
+          status: "open",
           merge: {
+            running: false,
             sha: undefined,
             reason: "The merge into main failed.",
             exit: { finished: false, reason: "exit 1" },
@@ -897,14 +1036,106 @@ describe("merging an issue", () => {
     await implemented("Nothing yet");
     await expectRejected(MergeIssue, { issueNum: 1 }, /Nothing was committed/);
 
-    writeFileSync(join(state(issues).issues[1]!.worktree!, "dirty.md"), "dirty\n");
+    writeFileSync(join(issue(1).worktree!, "dirty.md"), "dirty\n");
     await expectRejected(MergeIssue, { issueNum: 1 }, /uncommitted/);
-    expectProjection(issues, { issues: { 1: { status: "implemented", merge: undefined } } });
+    expectProjection(issues, { issues: { 1: { status: "open", merge: undefined } } });
   });
 
-  it("merges only an implemented issue", async () => {
+  it("merges only an implemented issue with no session running", async () => {
     await dispatch(CreateIssue, {});
     await expectRejected(MergeIssue, { issueNum: 1 }, /not implemented/);
+    const { worktree } = await implementing("Busy");
+    await commitIn(worktree, "busy-session.md", "feat: busy session");
+    await expectRejected(MergeIssue, { issueNum: 2 }, /Session 1 is still running/);
+  });
+});
+
+const trunkMoved = async () =>
+  emit(TrunkMoved, {
+    sha: await revParse(workshop.target, "main"),
+    at: new Date().toISOString(),
+  });
+
+describe("when the trunk moves", () => {
+  it("records that a branch still merges", async () => {
+    await implemented("Still fine");
+    const { worktree = "" } = issue(1);
+    await commitIn(worktree, "fine.md", "feat: fine");
+    await commitIn(workshop.target, "elsewhere.md", "feat: elsewhere");
+    steps(() => ({ exitCode: 0 }));
+
+    await trunkMoved();
+
+    await vi.waitFor(() => expect(issue(1).mergeCheck).toBeDefined(), WAIT);
+    expectEvent(MergeChecked, { issueNum: 1, onto: "main", mergeable: true });
+    expect(issue(1).mergeCheck).toMatchObject({
+      onto: "main",
+      sha: await revParse(workshop.target, "main"),
+      head: await revParse(worktree, "HEAD"),
+      mergeable: true,
+    });
+    await app().settled();
+    expect(Object.keys(issue(1).sessions)).toEqual(["1"]);
+  });
+
+  it("starts a rebase session for a branch that no longer merges", async () => {
+    await implemented("Clashes");
+    const { worktree = "" } = issue(1);
+    await commitIn(worktree, "same.md", "feat: on the branch");
+    await commitIn(workshop.target, "same.md", "feat: on main");
+    const ran = rebaseSteps();
+
+    await trunkMoved();
+
+    const sessionId = await claudeSession(1, "agent", 2);
+    expect(issue(1).mergeCheck?.mergeable).toBe(false);
+    expect(session(1, 2).kind).toBe("rebase");
+    expect(ran[0]?.command).toBe(rebaseCommand(workshop, "main"));
+    expect(ran[1]?.command).toBe(
+      claude(workshop.url, "--session-id", ran[1]?.runId ?? "", resolvePrompt("Clashes", "main")),
+    );
+
+    await trunkMoved();
+    await vi.waitFor(() => expectEvent(MergeChecked, { issueNum: 1, mergeable: false }), WAIT);
+    await app().settled();
+    expect(Object.keys(issue(1).sessions)).toEqual(["1", "2"]);
+    expect(openClaude(stage(1, "agent", 2))).toBeDefined();
+    expect(sessionId).toBe(stage(1, "agent", 2).sessionId);
+  });
+
+  it("leaves an aborted rebase alone until the trunk moves again", async () => {
+    await implemented("Give up");
+    const { worktree = "" } = issue(1);
+    await commitIn(worktree, "give-up.md", "feat: on the branch");
+    await commitIn(workshop.target, "give-up.md", "feat: on main");
+    rebaseSteps();
+    await trunkMoved();
+    await claudeSession(1, "agent", 2);
+    await dispatch(AbortRebase, { issueNum: 1, sessionNum: 2 });
+
+    await trunkMoved();
+    await app().settled();
+    expect(issue(1).mergeCheck?.mergeable).toBe(false);
+    expect(Object.keys(issue(1).sessions)).toEqual(["1", "2"]);
+
+    await commitIn(workshop.target, "moved-on.md", "feat: another on main");
+    await trunkMoved();
+    await vi.waitFor(() => expect(Object.keys(issue(1).sessions)).toEqual(["1", "2", "3"]), WAIT);
+    expect(session(1, 3).kind).toBe("rebase");
+  });
+
+  it("skips branches with nothing committed and merged issues", async () => {
+    await implemented("Empty branch");
+    await implemented("Landed");
+    await landed(2, "landed.md", "feat: landed");
+    steps(() => ({ exitCode: 0 }));
+
+    await trunkMoved();
+    await app().settled();
+
+    expect(issue(1).mergeCheck).toBeUndefined();
+    expect(Object.keys(issue(1).sessions)).toEqual(["1"]);
+    expect(Object.keys(issue(2).sessions)).toEqual(["1"]);
   });
 });
 
@@ -914,7 +1145,7 @@ const branches = async () =>
 describe("deleting an issue", () => {
   it("removes its worktree and its unmerged branch", async () => {
     await implemented("Throw away");
-    const { worktree, branch } = state(issues).issues[1]!;
+    const { worktree, branch } = issue(1);
     await commitIn(worktree!, "draft.md", "feat: draft");
     writeFileSync(join(worktree!, "scratch.md"), "scratch\n");
 
@@ -929,7 +1160,7 @@ describe("deleting an issue", () => {
   it("keeps a merged issue's commits on the trunk", async () => {
     await implemented("Keep me");
     await landed(1, "kept.md", "feat: keep me");
-    const { branch, merge } = state(issues).issues[1]!;
+    const { branch, merge } = issue(1);
 
     await dispatch(DeleteIssue, { issueNum: 1 });
 
@@ -945,35 +1176,25 @@ describe("deleting an issue", () => {
 
   it("deletes an issue whose worktree is already gone", async () => {
     await implemented("Gone");
-    const { worktree, branch } = state(issues).issues[1]!;
+    const { worktree, branch } = issue(1);
     await git(workshop.target, ["worktree", "remove", "--force", worktree!]);
     await dispatch(DeleteIssue, { issueNum: 1 });
     expect(await branches()).not.toContain(branch);
   });
 
   it("stops claude while it is still working", async () => {
-    steps(() => new Promise(() => {}));
-    await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, title: "Busy" });
-    await vi.waitFor(() => expect(state(issues).issues[1]?.runId).toBeDefined());
-    const { worktree } = state(issues).issues[1]!;
+    const { worktree } = await implementing("Busy");
 
     await dispatch(DeleteIssue, { issueNum: 1 });
 
     expect(state(issues).issues[1]).toBeUndefined();
-    expect(existsSync(worktree!)).toBe(false);
+    expect(existsSync(worktree)).toBe(false);
   });
 
   it("stops claude and the preview together", async () => {
-    steps(() => new Promise(() => {}));
-    await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, title: "Preview then delete" });
+    await implementing("Preview then delete");
     await dispatch(PreviewIssue, { issueNum: 1 });
-    await vi.waitFor(() => {
-      const issue = state(issues).issues[1]!;
-      expect(issue.runId).toBeDefined();
-      expect(issue.preview?.runId).toBeDefined();
-    });
+    await vi.waitFor(() => expect(issue(1).preview?.runId).toBeDefined());
 
     await dispatch(DeleteIssue, { issueNum: 1 });
 
@@ -981,11 +1202,9 @@ describe("deleting an issue", () => {
   });
 
   it("stops a running commit", async () => {
-    await implemented("Delete while committing");
-    writeFileSync(join(state(issues).issues[1]!.worktree!, "busy.md"), "busy\n");
-    steps(() => new Promise(() => {}));
-    await dispatch(CommitIssue, { issueNum: 1 });
-    await vi.waitFor(() => expect(state(issues).issues[1]!.commit?.runId).toBeDefined());
+    const { sessionId } = await changed("Delete while committing");
+    await dispatch(EndTurn, { session_id: sessionId });
+    await claudeSession(1, "commit");
 
     await dispatch(DeleteIssue, { issueNum: 1 });
 
@@ -999,14 +1218,15 @@ describe("the repository", () => {
     expect(basename(repository.path)).toBe("app");
     expect(repository.mainBranch).toBe("main");
     expect(repository.preview).toBe("pnpm install && pnpm start");
+    expect(repository.lint).toBeUndefined();
     expect(repository.commits.at(-1)?.subject).toBe("Start");
   });
 
   it("lists the worktrees that are still on disk", async () => {
     await implemented("Here");
     await implemented("Gone");
-    const here = state(issues).issues[1]!.worktree!;
-    const gone = state(issues).issues[2]!.worktree!;
+    const here = issue(1).worktree!;
+    const gone = issue(2).worktree!;
     rmSync(gone, { recursive: true, force: true });
 
     const repository = await dispatch(ReadRepository, {});

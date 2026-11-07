@@ -10,22 +10,24 @@ import "./workshop.css";
 function useLocationSync() {
   const selected = useStore((state) => state.selected);
   const step = useStore((state) => state.step);
+  const sessionNum = useStore((state) => state.sessionNum);
+  const stage = useStore((state) => state.stage);
   const { SelectIssue, CloseIssueView } = useCommands();
   const shown = useRef(selected);
   useEffect(() => {
-    const path = pathOf({ selected, step });
+    const path = pathOf({ selected, step, sessionNum, stage });
     if (path !== location.pathname) {
-      const unpinned = shown.current === selected && step === undefined;
+      const unpinned = shown.current === selected && step === undefined && sessionNum === undefined;
       if (unpinned) history.replaceState(null, "", path);
       else history.pushState(null, "", path);
     }
     shown.current = selected;
-  }, [selected, step]);
+  }, [selected, step, sessionNum, stage]);
   useEffect(() => {
     const follow = () => {
-      const route = routeOf(location.pathname);
-      if (route.selected === undefined) CloseIssueView();
-      else SelectIssue({ issueNum: route.selected, step: route.step });
+      const { selected, ...route } = routeOf(location.pathname);
+      if (selected === undefined) CloseIssueView();
+      else SelectIssue({ issueNum: selected, ...route });
     };
     addEventListener("popstate", follow);
     return () => removeEventListener("popstate", follow);

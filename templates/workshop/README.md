@@ -12,25 +12,36 @@ Open http://localhost:4236. `WORKSHOP_TARGET` names the repository the workshop 
 
 A new issue has a title and a description, and is implemented once it has a title. `claude` starts with the title as a heading followed by the description, and the title names the issue's branch.
 
-The prompt input of a new issue picks the model, effort and permission mode `claude` starts with. Each of them falls back to `claude`'s own default when left unpicked, and a new issue starts from the last issue's choice. Reopening an issue starts `claude` with the issue's choice again, and committing it does too, with Sonnet as the model.
+The prompt input of a new issue picks the model, effort and permission mode `claude` starts with. Each of them falls back to `claude`'s own default when left unpicked, and a new issue starts from the last issue's choice. Every session on the issue starts `claude` with the issue's choice unless given its own, and the commit stage does too, with Sonnet as the model.
 
 Issues are numbered from 1 in the order they are created, and a number is never given out twice, deleted issues included. Implementing an issue cuts the branch `issue/<number>-<title>` from the trunk, or from the parent's branch for a sub-issue, and a worktree of the same name under `<target>.worktrees` beside the target.
 
-An open issue is at `/issue/<number>`, which shows the step its status points to, and a step you pick is at `/issue/<number>/<step>`, `/issue/3/preview` for instance. A picked step stays until the issue's status changes; the URL then goes back to `/issue/<number>`.
+An open issue is at `/issue/<number>`, which shows the step its status points to. A step you pick is at `/issue/<number>/<step>`, `/issue/3/preview` for instance, and a stage at `/issue/<number>/session/<session>/<stage>`, `/issue/3/session/1/lint`. A picked step stays until the issue's status changes; the URL then goes back to `/issue/<number>`.
 
-## Turns
+## Sessions
 
-Implementing runs `claude` as a workflow step in the issue's worktree. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends. The handler records `TurnEnded` for that session, and the issue projection folds it.
+Everything that runs on an issue runs in a session. Implementing an issue cuts its branch and starts session 1, an implement session, and the + beside Sessions on the issue page starts another: Implement issue starts `claude` with the issue text again, Empty session starts `claude` with no prompt for you to drive from the terminal. A session is created by the `StartSession` command, which takes the issue, a kind (`implement`, `empty`, `rebase`), an optional prompt and optional `claude` options, so the workshop starts sessions itself under the conditions below. One session runs at a time per issue.
 
-The implementing `claude` stays open after its turn: the issue becomes implemented and the view moves on to Preview, while the Implement step keeps the live terminal, so you can read what happened or ask for more. It is stopped once the issue is merged, or when the issue is deleted. Closing `claude` yourself records its exit code and offers to reopen it, resuming the same session. The `ReopenWithPrompt` command takes an issue number, a stage (`implementer`) and a prompt, and resumes that stage's session with the prompt; a `claude` still running in it is stopped first.
+A session runs four stages in order, each in the issue's worktree:
 
-## Commits
+1. **Agent** starts `claude`, told not to lint, test or commit. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends, and the handler records `TurnEnded` for that `claude` session; the stage ends there.
+2. **Lint** runs `WORKSHOP_LINT`, or `pnpm lint` when the worktree's `package.json` has a `lint` script, and is skipped when neither is set.
+3. **Test** does the same with `WORKSHOP_TEST` and the `test` script.
+4. **Commit** stages every change and starts a Sonnet `claude` with a prompt to commit them, running the repository's hooks. It ends when that `claude`'s turn ends with a clean worktree, and is skipped when the worktree is already clean.
 
-The Commit step, after Review, stages every change in the worktree and starts a Sonnet `claude` there with a prompt to commit them. That commit runs the repository's hooks. When the `claude`'s turn ends with a clean worktree, the issue records the commit and that `claude` is stopped.
+The agent's `claude` stays open after its turn, so you can read what happened or ask for more; it is stopped once the issue is merged or deleted. Closing it yourself records its exit code and offers to resume it, in the same `claude` session.
 
-When `git commit` fails, a pre-commit hook rejecting the changes for instance, the committing `claude` ends its turn with what `git commit` printed, which the Stop hook posts as `last_assistant_message`. The workshop stops it and sends `ReopenWithPrompt` to the implementer with that output. The issue goes back to implementing; when that turn ends, the Commit step starts again.
+When lint, test or commit fails, the session resumes the agent's `claude` session with the output and a prompt to fix it, and the stages after the agent run again once its turn ends; the stage's last failure stays on its page meanwhile. When `git commit` fails, a pre-commit hook rejecting the changes for instance, the committing `claude` ends its turn with what `git commit` printed, which is what the agent gets. A stage that fails three times in a row leaves the session failed; Resume Claude on the agent stage starts the round again. The `ResumeSession` command takes the issue, the session and an optional prompt, and resumes that session's agent the same way; a `claude` still open in it is stopped first.
 
-The Merge step runs `scripts/merge.ts` in the checkout of the branch the issue merges into: the trunk's checkout, or the parent's worktree for a sub-issue. The script runs `git merge --no-edit` with the issue's branch, and the step shows its output in a terminal. It needs a clean worktree, at least one commit on the branch, and the target branch checked out. A merge that fails is aborted, so the checkout is left as it was, and the terminal shows why it failed. Merges run one at a time.
+The issue page lists each session with its stages beside the Issue, Preview, Review and Merge steps. A stage shows its terminal and how it ended, and the issue opens on the stage that is running or failed, or on Preview once the latest session is done.
+
+## Merging
+
+The Merge step runs `scripts/merge.ts` in the checkout of the branch the issue merges into: the trunk's checkout, or the parent's worktree for a sub-issue. The script runs `git merge --no-edit` with the issue's branch, and the step shows its output in a terminal. It needs a clean worktree, at least one commit on the branch, the target branch checked out and no session running. A merge that fails is aborted, so the checkout is left as it was, and the terminal shows why it failed. Merges run one at a time.
+
+Every minute the workshop reads the trunk's head and records `TrunkMoved` when it changed, as a merge does right away. On that, and whenever a session reaches its commit stage, it checks each open issue with commits on its branch against the branch it merges into with `git merge-tree`, and records `MergeChecked`; the Merge step shows the result. An issue whose branch no longer merges gets a rebase session, unless a session is running on it or its last session was a rebase that failed on this same trunk head.
+
+A rebase session's agent stage runs `scripts/rebase.ts` in the worktree. The script fetches every remote, then rebases the branch onto the branch it merges into, or onto that branch's upstream when it is ahead, so the issue lands on what was fetched. A rebase that stops on conflicts starts `claude` in the worktree with a prompt to resolve the conflicts and continue the rebase; the stage ends when its turn ends with no rebase in progress, and Abort rebase runs `git rebase --abort` and fails the stage instead. Lint, test and commit then run on the rebased branch.
 
 The projection folds stelis's own `RunSucceeded` and `RunFailed` events to record how each process ended, so the workflows start the process and nothing more.
 
@@ -40,7 +51,7 @@ Hovering an issue or a commit on the home page shows a + that starts a sub-issue
 
 ## Previews and reviews
 
-The Preview and Review steps work on the issue's worktree, so they are open from the moment the issue is implemented until it is deleted: while Claude is still working, after the branch is merged, and while a commit runs. Each says so when the worktree's directory is gone. Review opens the worktree in VS Code.
+The Preview, Review and Merge steps work on the issue's worktree, so they are open from the moment the issue is implemented until it is deleted: while Claude is still working, after the branch is merged, and while a session runs. Each says so when the worktree's directory is gone. Review opens the worktree in VS Code.
 
 The preview step runs the target from the issue's worktree through `scripts/preview.ts`. The script stops the preview that is still running, if any, empties the `preview` database on the workshop's Postgres, then runs `WORKSHOP_PREVIEW` in the worktree's root with `DATABASE_URL` pointing at that database. The command is `pnpm install && pnpm start` unless set. It is the same command you would use to start the target by hand, with whatever its config reads from the environment to keep it off the trunk's ports; cd into the app first if it lives in a subdirectory. The terminal in the Preview step shows what the target prints, and Restart runs the command again in place of the preview that is still running.
 
@@ -50,12 +61,6 @@ The workshop itself reads `WORKSHOP_PORT`, `WORKSHOP_UI_PORT` and `WORKSHOP_DATA
 WORKSHOP_PREVIEW='pnpm install && pnpm build && cd templates/workshop && WORKSHOP_PORT=4334 WORKSHOP_UI_PORT=4336 WORKSHOP_DATABASE_URL=$DATABASE_URL WORKSHOP_TARGET=. node ../../stelis/dist/cli/index.js start'
 ```
 
-## Rebasing
-
-The Rebase step runs `scripts/rebase.ts` in the issue's worktree. The script fetches every remote, then rebases the branch onto the branch it merges into: the trunk, or the parent's branch for a sub-issue. When that branch has an upstream that is ahead of it, the rebase goes onto the upstream instead, so the issue lands on what was fetched.
-
-A rebase that stops on conflicts moves the issue to Resolve conflict, a step under Rebase that shows up only then. It starts `claude` in the worktree with a prompt to resolve the conflicts and continue the rebase. When its turn ends with no rebase in progress, the issue is rebased and `claude` is stopped; while a rebase is still in progress, `claude` stays open for more. Abort rebase runs `git rebase --abort` and leaves the branch as it was.
-
 ## Tests
 
 ```sh
@@ -63,4 +68,4 @@ pnpm test
 pnpm typecheck
 ```
 
-`tests/` drives an issue through the flat test harness against a throwaway git repository that `vitest.config.ts` creates. A scripted step stands in for `claude`; the git work of cutting the branch and the worktree runs for real.
+`tests/` drives an issue through the flat test harness against a throwaway git repository that `vitest.config.ts` creates. A scripted step stands in for `claude`; the git work of cutting the branch and the worktree runs for real, and so do the lint and test commands a test sets on the workshop.

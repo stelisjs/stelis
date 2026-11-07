@@ -1,6 +1,14 @@
 import { command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
-import { ClaudeOptions, IssueLocation, IssueNum, IssueRef, Repository } from "../events/schema.ts";
+import {
+  ClaudeOptions,
+  IssueLocation,
+  IssueNum,
+  IssueRef,
+  Repository,
+  SessionKind,
+  SessionRef,
+} from "../events/schema.ts";
 
 const From = z.object({ parent: IssueNum.optional(), base: z.string().optional() });
 
@@ -21,29 +29,25 @@ export const ImplementIssue = command(
   }),
 );
 
-export const ReopenImplementation = command(
-  "ReopenImplementation",
-  z.object({ issueNum: IssueNum, newSession: z.boolean() }),
-);
-
-export const ReopenWithPrompt = command(
-  "ReopenWithPrompt",
+export const StartSession = command(
+  "StartSession",
   z.object({
     issueNum: IssueNum,
-    stage: z.enum(["implementer"]),
-    prompt: z.string().trim().min(1),
+    kind: SessionKind,
+    prompt: z.string().optional(),
+    claude: ClaudeOptions.optional(),
   }),
+  { result: SessionRef },
 );
 
+export const ResumeSession = command(
+  "ResumeSession",
+  SessionRef.extend({ prompt: z.string().trim().min(1).optional() }),
+);
+
+export const AbortRebase = command("AbortRebase", SessionRef);
+
 export const PreviewIssue = command("PreviewIssue", IssueRef);
-
-export const RebaseIssue = command("RebaseIssue", IssueRef);
-
-export const ResolveConflict = command("ResolveConflict", IssueRef);
-
-export const AbortRebase = command("AbortRebase", IssueRef);
-
-export const CommitIssue = command("CommitIssue", IssueRef);
 
 export const MergeIssue = command("MergeIssue", IssueRef);
 
