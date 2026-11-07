@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { GitCommitHorizontalIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { Button } from "./components/ui/button.tsx";
 import { Graph, useGraph } from "./Graph.tsx";
 import { branchFrom, LIST, rowHeight } from "./graph.ts";
@@ -41,9 +41,6 @@ export function Home() {
                 style={{ height: rowHeight(LIST, row) }}
                 onClick={() => open(row)}
               >
-                {commit && (
-                  <GitCommitHorizontalIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                )}
                 {issue ? (
                   <strong className="font-medium">{issue.title || "New issue"}</strong>
                 ) : row.kind === "commits" ? (
