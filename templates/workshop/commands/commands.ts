@@ -1,6 +1,6 @@
 import { command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
-import { Repository } from "../events/schema.ts";
+import { ClaudeOptions, Repository } from "../events/schema.ts";
 
 const TaskId = z.object({ taskId: z.string() });
 
@@ -12,7 +12,11 @@ export const WriteTask = command("WriteTask", z.object({ taskId: z.string(), pro
 
 export const ImplementTask = command(
   "ImplementTask",
-  z.object({ taskId: z.string(), prompt: z.string().trim().min(1) }),
+  z.object({
+    taskId: z.string(),
+    prompt: z.string().trim().min(1),
+    claude: ClaudeOptions.default({}),
+  }),
 );
 
 export const ReopenImplementation = command(

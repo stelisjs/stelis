@@ -10,6 +10,8 @@ WORKSHOP_TARGET=~/code/my-app pnpm stelis start
 
 Open http://localhost:4236. `WORKSHOP_TARGET` names the repository the workshop manages. It must be a git repository; its checked-out branch is the trunk tasks branch off, shown in the header. The workshop serves on 4234 and 4236 and keeps its event log in its own Postgres on 5433, so it runs beside the target's own `stelis start` on 1234, 1236 and 5432. `WORKSHOP_DATABASE_URL` points it at another Postgres.
 
+The prompt input of a new task picks the model, effort and permission mode `claude` starts with. Each of them falls back to `claude`'s own default when left unpicked, and a new task starts from the last task's choice. Reopening or committing a task starts `claude` with the task's choice again.
+
 ## Turns
 
 Implementing and committing run `claude` as a workflow step in the task's worktree. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends. The handler records `TurnEnded` for that session.

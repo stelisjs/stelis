@@ -7,7 +7,7 @@ import {
   TaskSelected,
   TaskViewClosed,
 } from "../../events/events.ts";
-import type { Repository } from "../../events/schema.ts";
+import type { ClaudeOptions, Repository } from "../../events/schema.ts";
 import { initial as noTasks, reduceTasks, TaskEvent, type Tasks } from "../../events/projection.ts";
 
 export const StoreEvent = eventUnion(
@@ -28,9 +28,10 @@ export interface State extends Tasks {
   repository?: Repository;
   selected?: string;
   error?: string;
+  claude: ClaudeOptions;
 }
 
-export const initial: State = { ...noTasks(), runs: {} };
+export const initial: State = { ...noTasks(), runs: {}, claude: {} };
 
 const TASK_TYPES = new Set(TaskEvent.events.map((def) => def.name));
 
@@ -39,6 +40,8 @@ export function reduce(state: State, event: StoreEvent): State {
     ? { ...state, ...reduceTasks(state, event as TaskEvent) }
     : state;
   switch (event.type) {
+    case "ImplementationStarted":
+      return { ...next, claude: event.payload.claude };
     case "TaskDeleted":
       return event.payload.taskId === state.selected ? { ...next, selected: undefined } : next;
     case "stelis.RunStarted":

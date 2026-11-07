@@ -9,6 +9,7 @@ import {
   type Preview,
   type Task,
 } from "../../events/projection.ts";
+import type { ClaudeOptions, Effort, Model, PermissionMode } from "../../events/schema.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -17,6 +18,13 @@ import {
   InputGroupButton,
   InputGroupTextarea,
 } from "./components/ui/input-group.tsx";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./components/ui/select.tsx";
 import { Graph, useGraph } from "./Graph.tsx";
 import { STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
@@ -62,11 +70,74 @@ export function StatusBadge({ task }: { task: Task }) {
   );
 }
 
+const MODELS: Record<Model, string> = {
+  fable: "Fable",
+  opus: "Opus",
+  sonnet: "Sonnet",
+  haiku: "Haiku",
+};
+
+const EFFORTS: Record<Effort, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra high",
+  max: "Max",
+};
+
+const PERMISSION_MODES: Record<PermissionMode, string> = {
+  manual: "Manual",
+  acceptEdits: "Accept edits",
+  auto: "Auto",
+  plan: "Plan",
+  dontAsk: "Don't ask",
+  bypassPermissions: "Bypass permissions",
+};
+
+function Choice<T extends string>({
+  name,
+  labels,
+  value,
+  onChange,
+}: {
+  name: string;
+  labels: Record<T, string>;
+  value: T | undefined;
+  onChange: (value: T | undefined) => void;
+}) {
+  return (
+    <Select
+      items={labels}
+      value={value ?? null}
+      onValueChange={(next: T | null) => onChange(next ?? undefined)}
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label={name}
+        className="border-0 bg-transparent px-2 text-xs font-normal text-foreground hover:bg-muted"
+      >
+        <SelectValue placeholder={name} />
+      </SelectTrigger>
+      <SelectContent align="start" alignItemWithTrigger={false}>
+        <SelectItem value={null}>Default</SelectItem>
+        {(Object.keys(labels) as T[]).map((key) => (
+          <SelectItem key={key} value={key}>
+            {labels[key]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 const AUTOSAVE_MS = 500;
 
 function Prompt({ task }: { task: Task }) {
   const { ImplementTask, WriteTask } = useCommands();
+  const last = useStore((state) => state.claude);
   const [prompt, setPrompt] = useState(task.prompt);
+  const [claude, setClaude] = useState<ClaudeOptions>(last);
+  const choose = (change: Partial<ClaudeOptions>) => setClaude({ ...claude, ...change });
   const unsaved = useRef<{ prompt: string; timer: ReturnType<typeof setTimeout> }>(undefined);
   const { taskId } = task;
   const save = (text: string) => WriteTask({ taskId, prompt: text });
@@ -102,7 +173,7 @@ function Prompt({ task }: { task: Task }) {
     event.preventDefault();
     if (!prompt.trim()) return;
     cancel();
-    ImplementTask({ taskId, prompt });
+    ImplementTask({ taskId, prompt, claude });
   };
   return (
     <form aria-label="Task" onSubmit={submit}>
@@ -117,13 +188,31 @@ function Prompt({ task }: { task: Task }) {
             if (event.key === "Enter" && !event.shiftKey) submit(event);
           }}
         />
-        <InputGroupAddon align="block-end">
-          <span className="text-xs font-normal">Shift+Enter for a new line.</span>
+        <InputGroupAddon align="block-end" className="gap-1">
+          <Choice
+            name="Model"
+            labels={MODELS}
+            value={claude.model}
+            onChange={(model) => choose({ model })}
+          />
+          <Choice
+            name="Effort"
+            labels={EFFORTS}
+            value={claude.effort}
+            onChange={(effort) => choose({ effort })}
+          />
+          <Choice
+            name="Permissions"
+            labels={PERMISSION_MODES}
+            value={claude.permissionMode}
+            onChange={(permissionMode) => choose({ permissionMode })}
+          />
+          <span className="ml-auto text-xs font-normal">Shift+Enter for a new line.</span>
           <InputGroupButton
             type="submit"
             size="icon-sm"
             variant="default"
-            className="ml-auto rounded-full"
+            className="rounded-full"
             disabled={!prompt.trim()}
             aria-label="Implement"
           >

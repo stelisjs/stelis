@@ -5,19 +5,22 @@ import {
   ImplementationStarted,
 } from "../events/events.ts";
 import { findTask, tasks } from "../events/projection.ts";
-import { claude, type Workshop } from "../workshop.ts";
+import { claude, claudeFlags, type Workshop } from "../workshop.ts";
 
 export const implement = (workshop: Workshop) =>
   defineWorkflow({
     name: "implement",
     trigger: ImplementationStarted,
     concurrency: { limit: Infinity },
-    handler: async ({ payload: { taskId, prompt, worktree } }, { execute, emit }) => {
+    handler: async (
+      { payload: { taskId, prompt, worktree, claude: options } },
+      { execute, emit },
+    ) => {
       await execute({
         cwd: worktree,
         command: async ({ runId }) => {
           await emit(ImplementationRunStarted.create({ taskId, runId, sessionId: runId }));
-          return claude(workshop.url, "--session-id", runId, prompt);
+          return claude(workshop.url, ...claudeFlags(options), "--session-id", runId, prompt);
         },
       });
     },
@@ -30,7 +33,7 @@ export const reopen = (workshop: Workshop) =>
     concurrency: { limit: Infinity },
     handler: async ({ payload }, { fold, execute, emit }) => {
       const task = findTask(await fold(tasks), payload.taskId);
-      const { taskId, worktree = "", prompt } = task;
+      const { taskId, worktree = "", prompt, claude: options = {} } = task;
       const resume = payload.newSession ? undefined : task.sessionId;
       await execute({
         cwd: worktree,
@@ -39,8 +42,8 @@ export const reopen = (workshop: Workshop) =>
             ImplementationRunStarted.create({ taskId, runId, sessionId: resume ?? runId }),
           );
           return resume
-            ? claude(workshop.url, "--resume", resume)
-            : claude(workshop.url, "--session-id", runId, prompt);
+            ? claude(workshop.url, ...claudeFlags(options), "--resume", resume)
+            : claude(workshop.url, ...claudeFlags(options), "--session-id", runId, prompt);
         },
       });
     },

@@ -1,5 +1,6 @@
 import { eventUnion, projection, RunFailed, RunSucceeded } from "stelisjs/events";
 import type { z } from "zod";
+import type { ClaudeOptions } from "./schema.ts";
 import {
   CommitRunStarted,
   CommitStarted,
@@ -73,6 +74,7 @@ export interface Task {
   branch?: string;
   worktree?: string;
   base?: string;
+  claude?: ClaudeOptions;
   runId?: string;
   sessionId?: string;
   finished?: boolean;

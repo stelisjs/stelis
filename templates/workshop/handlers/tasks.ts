@@ -86,6 +86,7 @@ export const implementTask = (workshop: Workshop) =>
           branch,
           worktree,
           base: await revParse(workshop.target, from),
+          claude: payload.claude,
           startedAt: new Date().toISOString(),
         }),
       );

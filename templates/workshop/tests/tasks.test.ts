@@ -99,6 +99,38 @@ describe("a task", () => {
     );
   });
 
+  it("starts claude with the chosen model, effort and permission mode", async () => {
+    const options = { model: "opus", effort: "high", permissionMode: "acceptEdits" } as const;
+    const flags = ["--model", "opus", "--effort", "high", "--permission-mode", "acceptEdits"];
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return { exitCode: 0 };
+    });
+    await dispatch(CreateTask, { taskId: "task-32" });
+    await dispatch(ImplementTask, { taskId: "task-32", prompt: "Choose", claude: options });
+    await dispatch(ReopenImplementation, { taskId: "task-32", newSession: false });
+    await dispatch(CommitTask, { taskId: "task-32" });
+    await settledCommit("task-32");
+
+    const [first, second, third] = ran;
+    const sessionId = first?.runId ?? "";
+    expect(first?.command).toBe(
+      claude(workshop.url, ...flags, "--session-id", sessionId, "Choose"),
+    );
+    expect(second?.command).toBe(claude(workshop.url, ...flags, "--resume", sessionId));
+    expect(third?.command).toBe(
+      claude(
+        workshop.url,
+        ...flags,
+        "--session-id",
+        third?.runId ?? "",
+        commitPrompt("Choose", "main"),
+      ),
+    );
+    expectProjection(tasks, { tasks: { "task-32": { claude: options } } });
+  });
+
   it("is implemented once", async () => {
     steps(() => ({}));
     await dispatch(CreateTask, { taskId: "task-2" });

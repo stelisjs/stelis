@@ -2,6 +2,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sh } from "stelisjs";
 import { EndTurn } from "./commands/commands.ts";
+import type { ClaudeOptions } from "./events/schema.ts";
 import { checkedOutBranch, repositoryRoot } from "./git/git.ts";
 
 export interface WorkshopSettings {
@@ -27,6 +28,12 @@ export const claude = (url: string, ...args: string[]) =>
   sh`claude --settings ${JSON.stringify({
     hooks: { Stop: [{ hooks: [{ type: "http", url: `${url}/api/commands/${EndTurn.name}` }] }] },
   })} ${args}`;
+
+export const claudeFlags = ({ model, effort, permissionMode }: ClaudeOptions): string[] => [
+  ...(model ? ["--model", model] : []),
+  ...(effort ? ["--effort", effort] : []),
+  ...(permissionMode ? ["--permission-mode", permissionMode] : []),
+];
 
 export const commitPrompt = (task: string, mainBranch: string) =>
   [

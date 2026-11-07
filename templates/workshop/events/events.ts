@@ -1,6 +1,6 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
-import { Repository } from "./schema.ts";
+import { ClaudeOptions, Repository } from "./schema.ts";
 
 export const TaskCreated = event(
   "TaskCreated",
@@ -31,6 +31,7 @@ export const ImplementationStarted = event(
     branch: z.string(),
     worktree: z.string(),
     base: z.string(),
+    claude: ClaudeOptions,
     startedAt: z.iso.datetime(),
   }),
 );

@@ -9,7 +9,7 @@ import {
 } from "../events/events.ts";
 import { openClaude, findTask, mergesInto, tasks } from "../events/projection.ts";
 import { isClean, mergeBranch, revParse } from "../git/git.ts";
-import { claude, commitPrompt, type Workshop } from "../workshop.ts";
+import { claude, claudeFlags, commitPrompt, type Workshop } from "../workshop.ts";
 
 async function committed(worktree: string, branch: string, base: string): Promise<string> {
   if (!(await isClean(worktree))) throw new Error(`${worktree} still has uncommitted changes.`);
@@ -25,13 +25,14 @@ export const commit = (workshop: Workshop) =>
     concurrency: { limit: Infinity },
     handler: async ({ payload }, { fold, execute, emit, runs }) => {
       const task = findTask(await fold(tasks), payload.taskId);
-      const { taskId, worktree = "", branch = "", base = "", prompt } = task;
+      const { taskId, worktree = "", branch = "", base = "", prompt, claude: options = {} } = task;
       await execute({
         cwd: worktree,
         command: async ({ runId }) => {
           await emit(CommitRunStarted.create({ taskId, runId, sessionId: runId }));
           return claude(
             workshop.url,
+            ...claudeFlags(options),
             "--session-id",
             runId,
             commitPrompt(prompt, workshop.mainBranch),
