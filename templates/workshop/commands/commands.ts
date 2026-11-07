@@ -1,6 +1,7 @@
 import { command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
 import {
+  CheckedStage,
   ClaudeOptions,
   IssueLocation,
   IssueNum,
@@ -42,7 +43,10 @@ export const StartSession = command(
 
 export const ResumeSession = command(
   "ResumeSession",
-  SessionRef.extend({ prompt: z.string().trim().min(1).optional() }),
+  SessionRef.extend({
+    prompt: z.string().trim().min(1).optional(),
+    fixing: CheckedStage.optional(),
+  }),
 );
 
 export const AbortRebase = command("AbortRebase", SessionRef);

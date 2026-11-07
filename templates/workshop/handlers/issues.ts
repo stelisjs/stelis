@@ -178,6 +178,7 @@ export const resumeSession = defineHandler({
         sessionNum: session.sessionNum,
         stage: "agent",
         prompt: payload.prompt,
+        fixing: payload.fixing,
         startedAt: new Date().toISOString(),
       }),
     );

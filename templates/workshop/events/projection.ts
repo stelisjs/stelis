@@ -74,6 +74,7 @@ export interface Stage extends Run {
   attempts: number;
   sessionId?: string;
   output?: string;
+  log?: string;
   sha?: string;
 }
 
@@ -84,6 +85,7 @@ export interface Session {
   claude: ClaudeOptions;
   startedAt: string;
   stages: Stage[];
+  fixes: number;
 }
 
 export type SessionStatus = "running" | "failed" | "done";
@@ -245,6 +247,7 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
         claude,
         startedAt,
         stages: STAGES.map((name) => ({ name, status: "pending", attempts: 0 })),
+        fixes: 0,
       };
       return update(state, issueNum, (issue) => ({
         ...issue,
@@ -252,7 +255,7 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
       }));
     }
     case "StageStarted": {
-      const { issueNum, sessionNum, stage: name } = event.payload;
+      const { issueNum, sessionNum, stage: name, fixing } = event.payload;
       return update(state, issueNum, (issue) => {
         const session = issue.sessions[sessionNum];
         if (!session) return issue;
@@ -269,7 +272,11 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
               ? { ...stage, status: "pending" as const, sha: undefined }
               : stage,
         );
-        return { ...issue, sessions: { ...issue.sessions, [sessionNum]: { ...session, stages } } };
+        const fixes = name !== "agent" ? session.fixes : fixing ? session.fixes + 1 : 0;
+        return {
+          ...issue,
+          sessions: { ...issue.sessions, [sessionNum]: { ...session, stages, fixes } },
+        };
       });
     }
     case "StageRunStarted": {
@@ -283,11 +290,12 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
       }));
     }
     case "StageEnded": {
-      const { outcome, output, sha } = event.payload;
+      const { outcome, output, log, sha } = event.payload;
       return updateStage(state, event.payload, (stage) => ({
         ...stage,
         status: outcome,
         output,
+        log,
         sha,
       }));
     }

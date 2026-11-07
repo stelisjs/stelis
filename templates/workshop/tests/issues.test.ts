@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
@@ -45,12 +45,14 @@ import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
 import { mergeCommand } from "../workflows/merge.ts";
 import { previewCommand } from "../workflows/preview.ts";
-import { checkCommand, rebaseCommand } from "../workflows/session.ts";
+import { checkCommand, checkLog, rebaseCommand } from "../workflows/session.ts";
 import {
+  agentFlags,
   claude,
   commitPrompt,
   failurePrompt,
   implementPrompt,
+  LOG_DIR,
   resolvePrompt,
   slugOf,
 } from "../workshop.ts";
@@ -74,6 +76,8 @@ async function run(step: TestStep) {
 }
 
 const isClaude = (step: TestStep) => step.command.startsWith("claude ");
+
+const agent = (...args: string[]) => claude(workshop.url, ...agentFlags({}), ...args);
 
 const issue = (issueNum: number) => state(issues).issues[issueNum]!;
 
@@ -197,8 +201,7 @@ describe("an issue", () => {
     });
     const [step] = ran;
     expect(step?.command).toBe(
-      claude(
-        workshop.url,
+      agent(
         "--session-id",
         step?.runId ?? "",
         implementPrompt("# Add a login page\n\nWith email."),
@@ -214,7 +217,16 @@ describe("an issue", () => {
 
   it("starts claude with the chosen model, effort and permission mode", async () => {
     const options = { model: "opus", effort: "high", permissionMode: "acceptEdits" } as const;
-    const flags = ["--model", "opus", "--effort", "high", "--permission-mode", "acceptEdits"];
+    const flags = [
+      "--model",
+      "opus",
+      "--effort",
+      "high",
+      "--permission-mode",
+      "acceptEdits",
+      "--add-dir",
+      LOG_DIR,
+    ];
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -232,6 +244,7 @@ describe("an issue", () => {
       claude(workshop.url, ...flags, "--session-id", sessionId, implementPrompt("Choose")),
     );
     expect(second?.command).toBe(claude(workshop.url, ...flags, "--resume", sessionId));
+    expect(agentFlags(options)).toEqual(flags);
     expectProjection(issues, {
       issues: { 1: { claude: options, sessions: { 1: { claude: options } } } },
     });
@@ -271,7 +284,7 @@ describe("an issue", () => {
     await settled(1);
 
     const [first, second] = ran;
-    expect(second?.command).toBe(claude(workshop.url, "--resume", first?.runId ?? ""));
+    expect(second?.command).toBe(agent("--resume", first?.runId ?? ""));
     expect(second?.cwd).toBe(first?.cwd);
     expect(stage(1, "agent")).toMatchObject({ runId: second?.runId, sessionId: first?.runId });
   });
@@ -296,7 +309,7 @@ describe("an issue", () => {
     await vi.waitFor(() => expect(ran).toHaveLength(2));
     const [first, second] = ran;
     expectEvent(RunFailed, { runId: first?.runId });
-    expect(second?.command).toBe(claude(workshop.url, "--resume", sessionId, "Go on"));
+    expect(second?.command).toBe(agent("--resume", sessionId, "Go on"));
     expect(second?.cwd).toBe(first?.cwd);
     await vi.waitFor(() =>
       expect(stage(1, "agent")).toMatchObject({
@@ -382,7 +395,7 @@ describe("a session", () => {
     await settled(1, 2);
 
     const [step] = ran;
-    expect(step?.command).toBe(claude(workshop.url, "--session-id", step?.runId ?? ""));
+    expect(step?.command).toBe(agent("--session-id", step?.runId ?? ""));
     expect(step?.cwd).toBe(issue(1).worktree);
     expect(session(1, 2)).toMatchObject({ kind: "empty", claude: {} });
     expect(stages(1, 2)).toEqual({
@@ -408,7 +421,13 @@ describe("a session", () => {
     });
     await settled(1, 2);
     expect(ran[0]?.command).toBe(
-      claude(workshop.url, "--model", "haiku", "--session-id", ran[0]?.runId ?? "", "Tidy up"),
+      claude(
+        workshop.url,
+        ...agentFlags({ model: "haiku" }),
+        "--session-id",
+        ran[0]?.runId ?? "",
+        "Tidy up",
+      ),
     );
   });
 
@@ -653,13 +672,15 @@ describe("linting and testing", () => {
     const [lint, resumed] = ran;
     expect(lint?.cwd).toBe(worktree);
     const output = "src/a.ts: unused variable";
-    expect(resumed?.command).toBe(
-      claude(workshop.url, "--resume", sessionId, failurePrompt("lint", output)),
-    );
+    const log = checkLog(lint?.runId ?? "");
+    expect(resumed?.command).toBe(agent("--resume", sessionId, failurePrompt("lint", output, log)));
+    expect(failurePrompt("lint", output, log)).toContain(log);
     await vi.waitFor(() =>
       expect(stages(1)).toMatchObject({ agent: "running", lint: "pending", test: "pending" }),
     );
-    expect(stage(1, "lint")).toMatchObject({ attempts: 1, output, exit: { finished: false } });
+    expect(stage(1, "lint")).toMatchObject({ attempts: 1, output, log, exit: { finished: false } });
+    expect(readFileSync(log, "utf8").trim()).toBe(output);
+    expect(session(1).fixes).toBe(1);
 
     workshop.lint = "true";
     await dispatch(EndTurn, { session_id: sessionId });
@@ -669,7 +690,7 @@ describe("linting and testing", () => {
     expect(stage(1, "lint")).toMatchObject({ attempts: 2, output: undefined });
   });
 
-  it(`gives up after ${ROUNDS} failed rounds`, async () => {
+  it(`sends a failure back ${ROUNDS} times in a row, and again after a resume`, async () => {
     workshop.test = "echo failing; exit 1";
     const { sessionId } = await implementing("Flaky");
     const ran: TestStep[] = [];
@@ -677,20 +698,50 @@ describe("linting and testing", () => {
       ran.push(step);
       return isClaude(step) ? new Promise(() => {}) : run(step);
     });
-    for (let round = 1; round < ROUNDS; round++) {
+    const resumes = () => ran.filter(isClaude).length;
+    for (let round = 1; round <= ROUNDS; round++) {
       await dispatch(EndTurn, { session_id: sessionId });
-      await vi.waitFor(() => expect(ran.filter(isClaude)).toHaveLength(round), WAIT);
+      await vi.waitFor(() => expect(resumes()).toBe(round), WAIT);
       expect(stage(1, "test")).toMatchObject({ attempts: round, output: "failing" });
+      expect(session(1).fixes).toBe(round);
     }
     await dispatch(EndTurn, { session_id: sessionId });
     await vi.waitFor(
-      () => expect(stage(1, "test")).toMatchObject({ attempts: ROUNDS, status: "failed" }),
+      () => expect(stage(1, "test")).toMatchObject({ attempts: ROUNDS + 1, status: "failed" }),
       WAIT,
     );
     await app().settled();
-    expect(ran.filter(isClaude)).toHaveLength(ROUNDS - 1);
+    expect(resumes()).toBe(ROUNDS);
     expect(sessionStatus(session(1))).toBe("failed");
     expect(stages(1)).toMatchObject({ agent: "done", test: "failed", commit: "pending" });
+
+    await dispatch(ResumeSession, { issueNum: 1, sessionNum: 1 });
+    expect(session(1).fixes).toBe(0);
+    await dispatch(EndTurn, { session_id: sessionId });
+    await vi.waitFor(() => expect(resumes()).toBe(ROUNDS + 2), WAIT);
+    expect(session(1).fixes).toBe(1);
+    expect(stages(1)).toMatchObject({ agent: "running", test: "pending" });
+  });
+
+  it("names the full output when it is longer than the prompt holds", async () => {
+    workshop.lint =
+      'for i in $(seq 1 3000); do echo "warning $i"; done; echo \'error: the one that matters\'; for i in $(seq 1 3000); do echo "warning after $i"; done; exit 1';
+    const { sessionId } = await implementing("Noisy");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return isClaude(step) ? new Promise(() => {}) : run(step);
+    });
+
+    await dispatch(EndTurn, { session_id: sessionId });
+    await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
+
+    const { output = "", log = "" } = stage(1, "lint");
+    expect(output.length).toBeLessThanOrEqual(20_001);
+    expect(output.startsWith("…")).toBe(true);
+    expect(output).not.toContain("the one that matters");
+    expect(readFileSync(log, "utf8")).toContain("error: the one that matters");
+    expect(ran[1]?.command).toContain(log);
   });
 });
 
@@ -769,12 +820,7 @@ describe("committing", () => {
     const [committer, resumed] = ran;
     expectEvent(RunFailed, { runId: committer?.runId });
     expect(resumed?.command).toBe(
-      claude(
-        workshop.url,
-        "--resume",
-        sessionId,
-        failurePrompt("commit", "pre-commit: lint failed"),
-      ),
+      agent("--resume", sessionId, failurePrompt("commit", "pre-commit: lint failed")),
     );
     expect(stages(1)).toMatchObject({ agent: "running", commit: "pending" });
     expect(stage(1, "commit")).toMatchObject({
@@ -882,7 +928,7 @@ describe("a rebase session", () => {
     const resolver = ran[1]!;
     expect(resolver.cwd).toBe(worktree);
     expect(resolver.command).toBe(
-      claude(workshop.url, "--session-id", resolver.runId, resolvePrompt("Clash", "main")),
+      agent("--session-id", resolver.runId, resolvePrompt("Clash", "main")),
     );
     expect(stages(1, 2).agent).toBe("running");
     await expectRejected(MergeIssue, { issueNum: 1 }, /Session 2 is still running/);
@@ -943,7 +989,7 @@ describe("a rebase session", () => {
     await dispatch(ResumeSession, { issueNum: 1, sessionNum: 2 });
 
     await vi.waitFor(() => expect(ran).toHaveLength(3));
-    expect(ran[2]?.command).toBe(claude(workshop.url, "--resume", ran[1]?.runId ?? ""));
+    expect(ran[2]?.command).toBe(agent("--resume", ran[1]?.runId ?? ""));
     expect(stage(1, "agent", 2)).toMatchObject({ status: "running", runId: ran[2]!.runId });
   });
 
@@ -1092,7 +1138,7 @@ describe("when the trunk moves", () => {
     expect(session(1, 2).kind).toBe("rebase");
     expect(ran[0]?.command).toBe(rebaseCommand(workshop, "main"));
     expect(ran[1]?.command).toBe(
-      claude(workshop.url, "--session-id", ran[1]?.runId ?? "", resolvePrompt("Clashes", "main")),
+      agent("--session-id", ran[1]?.runId ?? "", resolvePrompt("Clashes", "main")),
     );
 
     await trunkMoved();

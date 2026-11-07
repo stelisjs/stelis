@@ -48,14 +48,7 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { useCommands, useStore } from "./store.ts";
-import {
-  exitMessage,
-  KINDS,
-  sessionLabel,
-  STAGE_LABELS,
-  statusLabel,
-  vscodeUrl,
-} from "./view.ts";
+import { exitMessage, KINDS, sessionLabel, STAGE_LABELS, statusLabel, vscodeUrl } from "./view.ts";
 
 const STEPS: Record<Step, string> = {
   issue: "Issue",
@@ -319,11 +312,28 @@ function Agent({ issue, session, stage }: { issue: Issue; session: Session; stag
   );
 }
 
-function checkMessage(name: "lint" | "test", stage: Stage, command: string | undefined): ReactNode {
+const STOPPED = `The agent was sent back ${ROUNDS} times in a row without fixing it, so the session stopped. Resume Claude on the agent stage to start another round.`;
+
+function fixing(stage: Stage): string | undefined {
+  return stage.status === "pending" && stage.output
+    ? "Failed. The agent is fixing what it reported, and this stage runs again once its turn ends."
+    : undefined;
+}
+
+function failed(session: Session, own: string): string {
+  return session.fixes >= ROUNDS ? `${own} ${STOPPED}` : own;
+}
+
+function checkMessage(
+  name: "lint" | "test",
+  session: Session,
+  stage: Stage,
+  command: string | undefined,
+): ReactNode {
   const script = command ?? `pnpm ${name}`;
   switch (stage.status) {
     case "pending":
-      return `Runs ${script} in the worktree once the agent's turn ends.`;
+      return fixing(stage) ?? `Runs ${script} in the worktree once the agent's turn ends.`;
     case "running":
       return `Running ${script}.`;
     case "done":
@@ -331,29 +341,52 @@ function checkMessage(name: "lint" | "test", stage: Stage, command: string | und
     case "skipped":
       return `Skipped: the worktree's package.json has no ${name} script and WORKSHOP_${name.toUpperCase()} is not set.`;
     case "failed":
-      return stage.attempts >= ROUNDS
-        ? `Failed ${stage.attempts} times. Resume the agent yourself once you know why.`
-        : "Failed. The agent is sent the output and the stages run again after its turn.";
+      return failed(session, "Failed.");
   }
 }
 
-function Check({ name, stage }: { name: "lint" | "test"; stage: Stage }) {
+function Failure({ stage }: { stage: Stage }) {
+  if (!stage.output || (stage.status !== "failed" && stage.status !== "pending")) return null;
+  return (
+    <>
+      <Output output={stage.output} />
+      {stage.log && (
+        <p className="m-0 mt-2 text-xs text-muted-foreground">
+          Full output: <code className="font-mono">{stage.log}</code>
+        </p>
+      )}
+    </>
+  );
+}
+
+function Check({
+  name,
+  session,
+  stage,
+}: {
+  name: "lint" | "test";
+  session: Session;
+  stage: Stage;
+}) {
   const command = useStore((state) => state.repository?.[name]);
   return (
     <div className="flex flex-col gap-3">
       <Card>
-        <p className="m-0 text-muted-foreground">{checkMessage(name, stage, command)}</p>
-        {stage.status === "failed" && stage.output && <Output output={stage.output} />}
+        <p className="m-0 text-muted-foreground">{checkMessage(name, session, stage, command)}</p>
+        <Failure stage={stage} />
       </Card>
       {stage.runId && <Terminal runId={stage.runId} />}
     </div>
   );
 }
 
-function commitMessage(stage: Stage): ReactNode {
+function commitMessage(session: Session, stage: Stage): ReactNode {
   switch (stage.status) {
     case "pending":
-      return "Stages the worktree's changes once the tests pass and has a Sonnet Claude commit them, hooks included.";
+      return (
+        fixing(stage) ??
+        "Stages the worktree's changes once the tests pass and has a Sonnet Claude commit them, hooks included."
+      );
     case "running":
       return "Claude is committing.";
     case "skipped":
@@ -365,16 +398,16 @@ function commitMessage(stage: Stage): ReactNode {
         </>
       );
     case "failed":
-      return "The commit failed. The agent is sent the output and the stages run again after its turn.";
+      return failed(session, "The commit failed.");
   }
 }
 
-function Commit({ stage }: { stage: Stage }) {
+function Commit({ session, stage }: { session: Session; stage: Stage }) {
   return (
     <div className="flex flex-col gap-3">
       <Card>
-        <p className="m-0 text-muted-foreground">{commitMessage(stage)}</p>
-        {stage.status === "failed" && stage.output && <Output output={stage.output} />}
+        <p className="m-0 text-muted-foreground">{commitMessage(session, stage)}</p>
+        <Failure stage={stage} />
       </Card>
       {stage.runId && <Terminal runId={stage.runId} />}
     </div>
@@ -387,9 +420,9 @@ function StagePanel({ issue, session, stage }: { issue: Issue; session: Session;
       return <Agent issue={issue} session={session} stage={stage} />;
     case "lint":
     case "test":
-      return <Check name={stage.name} stage={stage} />;
+      return <Check name={stage.name} session={session} stage={stage} />;
     case "commit":
-      return <Commit stage={stage} />;
+      return <Commit session={session} stage={stage} />;
   }
 }
 

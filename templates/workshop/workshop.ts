@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sh } from "stelisjs";
@@ -39,6 +40,14 @@ export const claudeFlags = ({ model, effort, permissionMode }: ClaudeOptions): s
   ...(permissionMode ? ["--permission-mode", permissionMode] : []),
 ];
 
+export const LOG_DIR = join(tmpdir(), "stelis-workshop");
+
+export const agentFlags = (options: ClaudeOptions): string[] => [
+  ...claudeFlags(options),
+  "--add-dir",
+  LOG_DIR,
+];
+
 export const AGENT_RULES =
   "Do not run the linter or the tests and do not commit: the workshop runs lint, test and commit once your turn ends, and sends you back what fails.";
 
@@ -56,10 +65,8 @@ export const commitPrompt = (issue: string, mainBranch: string) =>
 
 const OUTPUT_LIMIT = 20_000;
 
-const fenced = (output: string) =>
-  ["```", output.length > OUTPUT_LIMIT ? `…${output.slice(-OUTPUT_LIMIT)}` : output, "```"].join(
-    "\n",
-  );
+export const excerpt = (output: string) =>
+  output.length > OUTPUT_LIMIT ? `…${output.slice(-OUTPUT_LIMIT)}` : output;
 
 const FAILURES: Record<Exclude<StageName, "agent">, string> = {
   lint: "Linting the work in this worktree failed with the output below.",
@@ -67,8 +74,20 @@ const FAILURES: Record<Exclude<StageName, "agent">, string> = {
   commit: "Committing the work in this worktree failed with the output below.",
 };
 
-export const failurePrompt = (stage: Exclude<StageName, "agent">, output: string) =>
-  [`${FAILURES[stage]} Fix what it reports. ${AGENT_RULES}`, "", fenced(output)].join("\n");
+export const failurePrompt = (stage: Exclude<StageName, "agent">, output: string, log?: string) =>
+  [
+    `${FAILURES[stage]} Fix what it reports. ${AGENT_RULES}`,
+    ...(log
+      ? [
+          "",
+          `The full output is in ${log}; the output below is only its end, so search the full output for every error.`,
+        ]
+      : []),
+    "",
+    "```",
+    excerpt(output),
+    "```",
+  ].join("\n");
 
 export const resolvePrompt = (issue: string, onto: string) =>
   [

@@ -53,6 +53,9 @@ export type StageName = z.infer<typeof StageName>;
 
 export const StageRef = SessionRef.extend({ stage: StageName });
 
+export const CheckedStage = z.enum(["lint", "test", "commit"]);
+export type CheckedStage = z.infer<typeof CheckedStage>;
+
 export const Step = z.enum(["issue", "preview", "review", "merge"]);
 export type Step = z.infer<typeof Step>;
 

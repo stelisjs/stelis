@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineWorkflow, sh, type WorkflowContext } from "stelisjs";
 import { ResumeSession } from "../commands/commands.ts";
@@ -30,7 +29,10 @@ import {
   claude,
   claudeFlags,
   commitPrompt,
+  agentFlags,
+  excerpt,
   failurePrompt,
+  LOG_DIR,
   implementPrompt,
   issueText,
   resolvePrompt,
@@ -47,13 +49,19 @@ type Outcome =
   | { outcome: "done" | "skipped"; sha?: string }
   | { outcome: "failed"; output: string };
 
-const ended = (ref: StageRef, outcome: Outcome) =>
-  StageEnded.create({ ...ref, ...outcome, endedAt: new Date().toISOString() });
+const ended = (ref: StageRef, outcome: Outcome, log?: string) =>
+  StageEnded.create({
+    ...ref,
+    ...outcome,
+    ...(outcome.outcome === "failed" ? { output: excerpt(outcome.output) } : {}),
+    log,
+    endedAt: new Date().toISOString(),
+  });
 
 export const rebaseCommand = (workshop: Workshop, onto: string) =>
   sh`node ${join(workshop.root, "scripts/rebase.ts")} ${onto}`;
 
-export const checkLog = (runId: string) => join(tmpdir(), "stelis-workshop", `${runId}.log`);
+export const checkLog = (runId: string) => join(LOG_DIR, `${runId}.log`);
 
 export const checkCommand = (workshop: Workshop, runId: string, command: string) =>
   sh`node ${join(workshop.root, "scripts/check.ts")} ${checkLog(runId)} ${command}`;
@@ -151,7 +159,7 @@ async function agent(
     sessionNum: session.sessionNum,
     stage: "agent",
   };
-  const flags = [workshop.url, ...claudeFlags(session.claude)];
+  const flags = [workshop.url, ...agentFlags(session.claude)];
   const text = (value?: string) => (value === undefined ? [] : [value]);
   let started: { runId: string; finished: boolean };
   if (stage.sessionId) {
@@ -261,7 +269,11 @@ async function check(
     const output = existsSync(log) ? readFileSync(log, "utf8").trim() : "";
     const reason = error instanceof Error ? error.message : String(error);
     await ctx.emit(
-      ended(ref, { outcome: "failed", output: output || `\`${command}\` failed: ${reason}` }),
+      ended(
+        ref,
+        { outcome: "failed", output: output || `\`${command}\` failed: ${reason}` },
+        output ? log : undefined,
+      ),
     );
     return;
   }
@@ -338,10 +350,14 @@ export const advance = defineWorkflow({
     const issue = findIssue(await fold(issues), issueNum);
     const session = findSession(issue, sessionNum);
     if (outcome === "failed") {
-      const failed = stageOf(session, name);
-      if (name === "agent" || !failed || failed.attempts >= ROUNDS || output === undefined) return;
+      if (name === "agent" || session.fixes >= ROUNDS || output === undefined) return;
       await send(
-        ResumeSession.create({ issueNum, sessionNum, prompt: failurePrompt(name, output) }),
+        ResumeSession.create({
+          issueNum,
+          sessionNum,
+          prompt: failurePrompt(name, output, payload.log),
+          fixing: name,
+        }),
         { await: true },
       );
       return;
