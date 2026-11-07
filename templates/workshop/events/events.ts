@@ -38,7 +38,12 @@ export const ImplementationStarted = event(
 
 export const ImplementationReopened = event(
   "ImplementationReopened",
-  z.object({ taskId: z.string(), newSession: z.boolean(), reopenedAt: z.iso.datetime() }),
+  z.object({
+    taskId: z.string(),
+    newSession: z.boolean(),
+    prompt: z.string().optional(),
+    reopenedAt: z.iso.datetime(),
+  }),
 );
 
 export const ImplementationRunStarted = event(

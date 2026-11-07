@@ -24,6 +24,7 @@ import {
   ReadRepository,
   RebaseTask,
   ReopenImplementation,
+  ReopenWithPrompt,
   ResolveConflict,
   WriteTask,
 } from "../commands/commands.ts";
@@ -213,6 +214,60 @@ describe("a task", () => {
       ReopenImplementation,
       { taskId: "task-6", newSession: false },
       /not implemented/,
+    );
+  });
+
+  it("stops a running claude and resumes its session with a new prompt", async () => {
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return new Promise(() => {});
+    });
+    await dispatch(CreateTask, { taskId: "task-7" });
+    await dispatch(ImplementTask, { taskId: "task-7", prompt: "Start" });
+    const sessionId = await vi.waitFor(() => state(tasks).tasks["task-7"]!.sessionId!);
+
+    await dispatch(ReopenWithPrompt, { taskId: "task-7", stage: "implementer", prompt: "Go on" });
+
+    await vi.waitFor(() => expect(ran).toHaveLength(2));
+    const [first, second] = ran;
+    expectEvent(RunFailed, { runId: first?.runId });
+    expect(second?.command).toBe(claude(workshop.url, "--resume", sessionId, "Go on"));
+    expect(second?.cwd).toBe(first?.cwd);
+    expectProjection(tasks, {
+      tasks: {
+        "task-7": { status: "implementing", runId: second?.runId, sessionId, exit: undefined },
+      },
+    });
+  });
+
+  it("resumes an exited claude with a new prompt", async () => {
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return { exitCode: 143 };
+    });
+    await dispatch(CreateTask, { taskId: "task-8" });
+    await dispatch(ImplementTask, { taskId: "task-8", prompt: "Start" });
+    await dispatch(ReopenImplementation, { taskId: "task-8", newSession: false });
+    const [first, second] = ran;
+    expect(second?.runId).not.toBe(first?.runId);
+
+    await dispatch(ReopenWithPrompt, { taskId: "task-8", stage: "implementer", prompt: "Go on" });
+
+    const [, , third] = ran;
+    expect(third?.command).toBe(claude(workshop.url, "--resume", first?.runId ?? "", "Go on"));
+    expectProjection(tasks, {
+      tasks: { "task-8": { status: "implemented", runId: third?.runId, sessionId: first?.runId } },
+    });
+  });
+
+  it("reopens the implementer with a prompt only once it has started", async () => {
+    await dispatch(CreateTask, { taskId: "task-9" });
+    await expectRejected(
+      ReopenWithPrompt,
+      { taskId: "task-9", stage: "implementer", prompt: "Go on" },
+      /not being implemented/,
     );
   });
 

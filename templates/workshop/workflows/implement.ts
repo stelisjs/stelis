@@ -41,9 +41,10 @@ export const reopen = (workshop: Workshop) =>
           await emit(
             ImplementationRunStarted.create({ taskId, runId, sessionId: resume ?? runId }),
           );
-          return resume
-            ? claude(workshop.url, ...claudeFlags(options), "--resume", resume)
-            : claude(workshop.url, ...claudeFlags(options), "--session-id", runId, prompt);
+          if (!resume)
+            return claude(workshop.url, ...claudeFlags(options), "--session-id", runId, prompt);
+          const next = payload.prompt === undefined ? [] : [payload.prompt];
+          return claude(workshop.url, ...claudeFlags(options), "--resume", resume, ...next);
         },
       });
     },

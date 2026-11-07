@@ -24,6 +24,15 @@ export const ReopenImplementation = command(
   z.object({ taskId: z.string(), newSession: z.boolean() }),
 );
 
+export const ReopenWithPrompt = command(
+  "ReopenWithPrompt",
+  z.object({
+    taskId: z.string(),
+    stage: z.enum(["implementer"]),
+    prompt: z.string().trim().min(1),
+  }),
+);
+
 export const PreviewTask = command("PreviewTask", TaskId);
 
 export const RebaseTask = command("RebaseTask", TaskId);

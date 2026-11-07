@@ -12,6 +12,7 @@ import {
   ReadRepository,
   RebaseTask,
   ReopenImplementation,
+  ReopenWithPrompt,
   ResolveConflict,
   WriteTask,
 } from "../commands/commands.ts";
@@ -130,6 +131,31 @@ export const reopenImplementation = defineHandler({
       ImplementationReopened.create({
         taskId: task.taskId,
         newSession: payload.newSession,
+        reopenedAt: new Date().toISOString(),
+      }),
+    );
+  },
+});
+
+function implementing(task: Task): Task {
+  if (task.status !== "implementing" && task.status !== "implemented")
+    throw new Error("The task is not being implemented.");
+  if (!task.sessionId) throw new Error("The implementer has not started yet.");
+  return withWorktree(task);
+}
+
+export const reopenWithPrompt = defineHandler({
+  trigger: ReopenWithPrompt,
+  handler: async ({ payload }, { fold, emit, runs }) => {
+    const task = implementing(findTask(await fold(tasks), payload.taskId));
+    if (openClaude(task.commit)) throw new Error("Close the commit's Claude first.");
+    const open = openClaude(task);
+    if (open) await runs.fail(open, { reason: "Claude was reopened with a new prompt." });
+    await emit(
+      ImplementationReopened.create({
+        taskId: task.taskId,
+        newSession: false,
+        prompt: payload.prompt,
         reopenedAt: new Date().toISOString(),
       }),
     );

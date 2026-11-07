@@ -12,6 +12,7 @@ import {
   readRepository,
   rebaseTask,
   reopenImplementation,
+  reopenWithPrompt,
   resolveConflict,
   writeTask,
 } from "./handlers/tasks.ts";
@@ -42,6 +43,7 @@ export default {
     writeTask,
     implementTask(workshop),
     reopenImplementation,
+    reopenWithPrompt,
     previewTask,
     rebaseTask(workshop),
     resolveConflict,
