@@ -91,7 +91,7 @@
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
     monospace;
-  --animate-blink: blink 2.4s ease-in-out infinite;
+  --animate-blink: blink 1s ease-in-out infinite;
 
   @keyframes blink {
     50% {
