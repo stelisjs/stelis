@@ -46,6 +46,7 @@ const RAIL: Record<Tone, string> = {
   planned: "stroke-muted-foreground [stroke-dasharray:3_3]",
   active: "stroke-rail",
   done: "stroke-done",
+  merged: "stroke-muted-foreground",
   failed: "stroke-destructive",
 };
 
@@ -54,6 +55,7 @@ const DOT: Record<Tone | "commit", string> = {
   planned: "border-2 border-muted-foreground bg-card",
   active: "bg-rail",
   done: "bg-done",
+  merged: "bg-muted-foreground",
   failed: "bg-destructive",
 };
 

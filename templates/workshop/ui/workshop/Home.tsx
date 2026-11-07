@@ -37,7 +37,7 @@ export function Home() {
                 className={cn(
                   "group flex cursor-pointer items-center gap-3 border-muted py-0 pr-2 pl-3 hover:bg-muted/60",
                   row.kind !== "commits" && rows[at + 1]?.kind !== "commits" && "border-b",
-                  !task && "text-muted-foreground",
+                  (!task || task.status === "merged") && "text-muted-foreground",
                 )}
                 style={{ height: rowHeight(LIST, row) }}
                 onClick={() => open(row)}

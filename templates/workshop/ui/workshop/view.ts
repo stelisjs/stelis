@@ -1,6 +1,6 @@
 import { openClaude, type Task } from "../../events/projection.ts";
 
-export type Tone = "planned" | "active" | "done" | "failed";
+export type Tone = "planned" | "active" | "done" | "merged" | "failed";
 
 export function tone(task: Task): Tone {
   switch (task.status) {
@@ -15,7 +15,7 @@ export function tone(task: Task): Tone {
     case "implemented":
       return task.finished ? "done" : "failed";
     case "merged":
-      return "done";
+      return "merged";
   }
 }
 

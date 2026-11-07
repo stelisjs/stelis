@@ -82,18 +82,21 @@ const STATUS: Record<ReturnType<typeof tone>, string> = {
   planned: "",
   active: "bg-rail/10 text-rail",
   done: "bg-done/10 text-done",
+  merged: "",
   failed: "bg-destructive/10 text-destructive",
 };
 
 export function StatusBadge({ task }: { task: Task }) {
   return (
     <>
-      <Badge
-        variant={task.status === "new" ? "outline" : "secondary"}
-        className={STATUS[tone(task)]}
-      >
-        {statusLabel(task)}
-      </Badge>
+      {task.status !== "merged" && (
+        <Badge
+          variant={task.status === "new" ? "outline" : "secondary"}
+          className={STATUS[tone(task)]}
+        >
+          {statusLabel(task)}
+        </Badge>
+      )}
       {task.preview?.running && (
         <Badge variant="secondary" className={STATUS.active}>
           previewing
