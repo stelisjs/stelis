@@ -17,9 +17,9 @@ import {
 
 export const newTask = defineUiHandler({
   trigger: NewTask,
-  handler: async (_, { emit, send }) => {
+  handler: async ({ payload }, { emit, send }) => {
     const taskId = crypto.randomUUID();
-    await send(CreateTask.create({ taskId }), { await: true });
+    await send(CreateTask.create({ taskId, ...payload }), { await: true });
     await emit(TaskSelected.create({ taskId }));
   },
 });

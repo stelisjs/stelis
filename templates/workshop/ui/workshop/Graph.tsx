@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useShallow } from "stelisjs/react";
 import { Badge } from "./components/ui/badge.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
-import { graphRows, laneCount, layout, type Metrics, type Row } from "./graph.ts";
+import { graphRows, joinLane, laneCount, layout, type Metrics, type Row } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { tone, statusLabel, type Tone } from "./view.ts";
 
@@ -30,7 +30,7 @@ function railPath(
     `M ${lane} ${from}`,
     `L ${lane} ${to - bend}`,
     `Q ${lane} ${to} ${lane - bend} ${to}`,
-    `L ${x(m, 0)} ${to}`,
+    `L ${x(m, joinLane(rows, row))} ${to}`,
   ].join(" ");
 }
 

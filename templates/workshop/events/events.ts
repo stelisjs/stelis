@@ -4,7 +4,12 @@ import { Repository } from "./schema.ts";
 
 export const TaskCreated = event(
   "TaskCreated",
-  z.object({ taskId: z.string(), createdAt: z.iso.datetime() }),
+  z.object({
+    taskId: z.string(),
+    parent: z.string().optional(),
+    base: z.string().optional(),
+    createdAt: z.iso.datetime(),
+  }),
 );
 
 export const TaskWritten = event(

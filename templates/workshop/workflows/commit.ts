@@ -7,7 +7,7 @@ import {
   TaskMerged,
   TurnEnded,
 } from "../events/events.ts";
-import { findTask, tasks } from "../events/projection.ts";
+import { findTask, mergesInto, tasks } from "../events/projection.ts";
 import { isClean, mergeBranch, revParse } from "../git/git.ts";
 import { claude, commitPrompt, type Workshop } from "../workshop.ts";
 
@@ -42,7 +42,11 @@ export const commit = (workshop: Workshop) =>
       try {
         const sha = await committed(worktree, branch, base);
         await emit(TaskCommitted.create({ taskId, sha, committedAt: new Date().toISOString() }));
-        const merged = await mergeBranch(workshop.target, workshop.mainBranch, branch);
+        const into = mergesInto(await fold(tasks), task) ?? {
+          branch: workshop.mainBranch,
+          checkout: workshop.target,
+        };
+        const merged = await mergeBranch(into.checkout, into.branch, branch);
         await emit(TaskMerged.create({ taskId, sha: merged, mergedAt: new Date().toISOString() }));
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);

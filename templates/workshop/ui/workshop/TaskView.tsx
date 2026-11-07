@@ -1,7 +1,7 @@
 import { ArrowUpIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SessionTerminal } from "stelisjs/react";
-import type { Preview, Task } from "../../events/projection.ts";
+import { mergesInto, subtasksOf, type Preview, type Task } from "../../events/projection.ts";
 import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -232,7 +232,9 @@ function Review({ task }: { task: Task }) {
 
 function Commit({ task }: { task: Task }) {
   const { CommitTask } = useCommands();
-  const mainBranch = useStore((state) => state.repository?.mainBranch ?? "main");
+  const into = useStore(
+    (state) => mergesInto(state, task)?.branch ?? state.repository?.mainBranch ?? "main",
+  );
   const { commit } = task;
   switch (task.status) {
     case "new":
@@ -247,7 +249,7 @@ function Commit({ task }: { task: Task }) {
             {commit?.reason ??
               (commit
                 ? exitMessage(commit)
-                : `Claude commits the worktree, then the branch merges into ${mainBranch}.`)}
+                : `Claude commits the worktree, then the branch merges into ${into}.`)}
           </p>
           <Button onClick={() => CommitTask({ taskId: task.taskId })}>
             {commit ? "Commit again" : "Commit"}
@@ -261,7 +263,7 @@ function Commit({ task }: { task: Task }) {
         <p className="text-muted-foreground">Starting…</p>
       );
     case "merging":
-      return <p className="text-muted-foreground">Merging into {mainBranch}…</p>;
+      return <p className="text-muted-foreground">Merging into {into}…</p>;
     case "merged":
       return (
         <Card>
@@ -269,11 +271,11 @@ function Commit({ task }: { task: Task }) {
             Committed as <code className="font-mono text-xs">{commit?.sha?.slice(0, 7)}</code>
             {commit?.merged && commit.merged !== commit.sha ? (
               <>
-                , merged into {mainBranch} at{" "}
+                , merged into {into} at{" "}
                 <code className="font-mono text-xs">{commit.merged.slice(0, 7)}</code>.
               </>
             ) : (
-              <> on {mainBranch}.</>
+              <> on {into}.</>
             )}
           </p>
         </Card>
@@ -284,18 +286,20 @@ function Commit({ task }: { task: Task }) {
 function Delete({ task }: { task: Task }) {
   const { DeleteTask } = useCommands();
   const [confirming, setConfirming] = useState(false);
+  const subtasks = useStore((state) => subtasksOf(state, task.taskId).length > 0);
+  const blocked = subtasks
+    ? "Delete the subtasks first."
+    : tone(task) === "active"
+      ? "Stop the running terminal before deleting the task."
+      : undefined;
   if (!confirming)
     return (
       <Button
         variant="ghost"
         size="sm"
         className="ml-auto"
-        disabled={tone(task) === "active"}
-        title={
-          tone(task) === "active"
-            ? "Stop the running terminal before deleting the task."
-            : undefined
-        }
+        disabled={Boolean(blocked)}
+        title={blocked}
         onClick={() => setConfirming(true)}
       >
         Delete
@@ -311,6 +315,22 @@ function Delete({ task }: { task: Task }) {
         Cancel
       </Button>
     </span>
+  );
+}
+
+function Parent({ taskId }: { taskId: string }) {
+  const parent = useStore((state) => state.tasks[taskId]);
+  const { SelectTask } = useCommands();
+  if (!parent) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="text-muted-foreground"
+      onClick={() => SelectTask({ taskId })}
+    >
+      Subtask of {parent.title || "New task"}
+    </Button>
   );
 }
 
@@ -364,6 +384,7 @@ export function TaskView({ taskId }: { taskId: string }) {
             {task.branch}
           </Badge>
         )}
+        {task.parent && <Parent taskId={task.parent} />}
         <Delete key={task.taskId} task={task} />
       </header>
       <div className="flex gap-5">

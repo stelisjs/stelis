@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "../events/projection.ts";
-import { graphRows, laneCount, layout, LIST } from "../ui/workshop/graph.ts";
+import { graphRows, joinLane, laneCount, layout, LIST, type Row } from "../ui/workshop/graph.ts";
 
 const task = (taskId: string, extra: Partial<Task>): Task => ({
   taskId,
@@ -137,5 +137,49 @@ describe("the graph", () => {
       centers: [LIST.row / 2, LIST.row + LIST.tick / 2],
       height: LIST.row + LIST.tick,
     });
+  });
+
+  it("stacks a subtask above its parent and joins its rail to the parent's lane", () => {
+    const parent = task("task-1", { status: "implemented", base: "aaa" });
+    const child = task("task-2", { status: "implemented", parent: "task-1", base: "p-1" });
+    const planned = task("task-3", { parent: "task-1" });
+    const rows = graphRows({ tasks: { "task-1": parent, "task-2": child, "task-3": planned } }, [
+      commit("aaa", "Start"),
+    ]);
+
+    expect(rows.map((row) => row.key)).toEqual(["task-2", "task-3", "task-1", "aaa"]);
+    expect(rows[0]).toMatchObject({ lane: 2, base: 2, planned: false });
+    expect(rows[1]).toMatchObject({ lane: 3, base: 2, planned: true });
+    expect(rows[2]).toMatchObject({ lane: 1, base: 3 });
+    expect(joinLane(rows, rows[0] as Row & { kind: "task" })).toBe(1);
+    expect(joinLane(rows, rows[2] as Row & { kind: "task" })).toBe(0);
+    expect(laneCount(rows)).toBe(4);
+  });
+
+  it("puts a subtask of a landed task above its commit", () => {
+    const landed = task("task-1", {
+      status: "merged",
+      base: "aaa",
+      commit: { sha: "bbb", merged: "bbb" },
+    });
+    const child = task("task-2", { status: "implemented", parent: "task-1", base: "bbb" });
+    const rows = graphRows({ tasks: { "task-1": landed, "task-2": child } }, [
+      commit("bbb", "feat: landed"),
+      commit("aaa", "Start"),
+    ]);
+
+    expect(rows.map((row) => row.key)).toEqual(["task-2", "bbb", "aaa"]);
+    expect(rows[0]).toMatchObject({ lane: 1, base: 1 });
+  });
+
+  it("plans a task on the commit it starts from", () => {
+    const planned = task("task-1", { base: "aaa" });
+    const rows = graphRows({ tasks: { "task-1": planned } }, [
+      commit("bbb", "Later"),
+      commit("aaa", "Start"),
+    ]);
+
+    expect(rows.map((row) => row.key)).toEqual(["bbb", "task-1", "aaa"]);
+    expect(rows[1]).toMatchObject({ lane: 1, base: 2, planned: true });
   });
 });

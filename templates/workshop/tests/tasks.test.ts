@@ -177,6 +177,97 @@ describe("a task", () => {
   });
 });
 
+describe("a subtask", () => {
+  it("branches off its parent's branch and merges into it", async () => {
+    await implemented("task-40", "Parent");
+    const parent = state(tasks).tasks["task-40"]!;
+    await commitIn(parent.worktree!, "parent.md", "feat: parent work");
+    const tip = await revParse(parent.worktree!, "HEAD");
+
+    await dispatch(CreateTask, { taskId: "task-41", parent: "task-40" });
+    await dispatch(ImplementTask, { taskId: "task-41", prompt: "Child" });
+    const child = state(tasks).tasks["task-41"]!;
+    expect(child.base).toBe(tip);
+    expect(await revParse(child.worktree!, "HEAD")).toBe(tip);
+
+    steps(async (step) => {
+      await commitIn(step.cwd!, "child.md", "feat: child work");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-41" });
+    await settledCommit("task-41");
+
+    const merged = await revParse(parent.worktree!, "HEAD");
+    expect(merged).not.toBe(tip);
+    expectProjection(tasks, {
+      tasks: { "task-41": { status: "merged", parent: "task-40", commit: { merged } } },
+    });
+    expect(await git(parent.worktree!, ["log", "-1", "--format=%s"])).toContain("child work");
+    expect(await git(workshop.target, ["log", "--format=%s", "main"])).not.toContain("child");
+  });
+
+  it("branches off a chosen trunk commit", async () => {
+    const start = (await dispatch(ReadRepository, {})).commits.at(-1)!.sha;
+    await commitIn(workshop.target, "later.md", "feat: later");
+    await dispatch(CreateTask, { taskId: "task-42", base: start });
+    expectProjection(tasks, { tasks: { "task-42": { status: "new", base: start } } });
+
+    steps(() => ({ exitCode: 0 }));
+    await dispatch(ImplementTask, { taskId: "task-42", prompt: "From the start" });
+    const task = state(tasks).tasks["task-42"]!;
+    expect(task.base).toBe(start);
+    expect(await revParse(task.worktree!, "HEAD")).toBe(start);
+  });
+
+  it("merges into the trunk once its parent is merged", async () => {
+    await implemented("task-43", "Parent lands");
+    await dispatch(CreateTask, { taskId: "task-44", parent: "task-43" });
+    steps(async (step) => {
+      await commitIn(step.cwd!, "landed.md", "feat: parent landed");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-43" });
+    await settledCommit("task-43");
+
+    steps(() => ({ exitCode: 0 }));
+    await dispatch(ImplementTask, { taskId: "task-44", prompt: "Child after" });
+    steps(async (step) => {
+      await commitIn(step.cwd!, "after.md", "feat: child after");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-44" });
+    await settledCommit("task-44");
+
+    const merged = await revParse(workshop.target, "main");
+    expectProjection(tasks, { tasks: { "task-44": { status: "merged", commit: { merged } } } });
+    expect(await git(workshop.target, ["log", "-1", "--format=%s", "main"])).toContain(
+      "child after",
+    );
+  });
+
+  it("needs a parent with a branch that is not merged yet", async () => {
+    await dispatch(CreateTask, { taskId: "task-45" });
+    await expectRejected(CreateTask, { taskId: "task-46", parent: "task-45" }, /no branch/);
+    await implemented("task-47", "Merged parent");
+    steps(async (step) => {
+      await commitIn(step.cwd!, "done.md", "feat: done");
+      return { exitCode: 0 };
+    });
+    await dispatch(CommitTask, { taskId: "task-47" });
+    await settledCommit("task-47");
+    await expectRejected(CreateTask, { taskId: "task-48", parent: "task-47" }, /merged/);
+  });
+
+  it("keeps its parent from being deleted", async () => {
+    await implemented("task-49", "Keep parent");
+    await dispatch(CreateTask, { taskId: "task-50", parent: "task-49" });
+    await expectRejected(DeleteTask, { taskId: "task-49" }, /subtasks/);
+    await dispatch(DeleteTask, { taskId: "task-50" });
+    await dispatch(DeleteTask, { taskId: "task-49" });
+    expect(state(tasks).tasks["task-49"]).toBeUndefined();
+  });
+});
+
 describe("previewing a task", () => {
   it("runs the start command in the worktree", async () => {
     await implemented("task-21", "Preview me");

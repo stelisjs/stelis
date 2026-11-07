@@ -22,14 +22,21 @@ import {
   TaskWritten,
   TurnEnded,
 } from "../events/events.ts";
-import { findTask, runningIn, tasks, type Task } from "../events/projection.ts";
+import { findTask, runningIn, subtasksOf, tasks, type Task } from "../events/projection.ts";
 import { addWorktree, deleteBranch, log, removeWorktree, revParse } from "../git/git.ts";
 import { slugOf, titleOf, type Workshop } from "../workshop.ts";
 
 export const createTask = defineHandler({
   trigger: CreateTask,
   handler: async ({ payload }, { fold, emit }) => {
-    if ((await fold(tasks)).tasks[payload.taskId]) throw new Error("The task already exists.");
+    const state = await fold(tasks);
+    if (state.tasks[payload.taskId]) throw new Error("The task already exists.");
+    if (payload.parent) {
+      const parent = findTask(state, payload.parent);
+      if (!parent.branch) throw new Error("The parent task has no branch yet.");
+      if (parent.status === "merged")
+        throw new Error("The parent task is merged; branch off its commit instead.");
+    }
     await emit(TaskCreated.create({ ...payload, createdAt: new Date().toISOString() }));
   },
 });
@@ -54,13 +61,16 @@ export const implementTask = (workshop: Workshop) =>
   defineHandler({
     trigger: ImplementTask,
     handler: async ({ payload }, { fold, emit }) => {
-      const task = findTask(await fold(tasks), payload.taskId);
+      const state = await fold(tasks);
+      const task = findTask(state, payload.taskId);
       if (task.status !== "new") throw new Error("The task is already being implemented.");
       const title = titleOf(payload.prompt);
       const slug = slugOf(task.taskId, title);
       const branch = `task/${slug}`;
       const worktree = join(workshop.worktreeRoot, slug);
-      await addWorktree(workshop.target, worktree, branch, workshop.mainBranch);
+      const parent = task.parent ? findTask(state, task.parent) : undefined;
+      const from = parent?.branch ?? task.base ?? workshop.mainBranch;
+      await addWorktree(workshop.target, worktree, branch, from);
       await emit(
         ImplementationStarted.create({
           taskId: task.taskId,
@@ -68,7 +78,7 @@ export const implementTask = (workshop: Workshop) =>
           title,
           branch,
           worktree,
-          base: await revParse(workshop.target, workshop.mainBranch),
+          base: await revParse(workshop.target, from),
           startedAt: new Date().toISOString(),
         }),
       );
@@ -122,8 +132,10 @@ export const deleteTask = (workshop: Workshop) =>
   defineHandler({
     trigger: DeleteTask,
     handler: async ({ payload }, { fold, emit, runs }) => {
-      const task = findTask(await fold(tasks), payload.taskId);
+      const state = await fold(tasks);
+      const task = findTask(state, payload.taskId);
       if (task.status === "merging") throw new Error("The task is still merging.");
+      if (subtasksOf(state, task.taskId).length) throw new Error("Delete its subtasks first.");
       const runId = runningIn(task);
       if (runId) await runs.fail(runId, { reason: "The task was deleted." });
       if (task.worktree) await removeWorktree(workshop.target, task.worktree);

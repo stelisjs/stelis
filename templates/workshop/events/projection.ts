@@ -67,6 +67,7 @@ export interface Task extends Exit {
   status: TaskStatus;
   title: string;
   prompt: string;
+  parent?: string;
   branch?: string;
   worktree?: string;
   base?: string;
@@ -120,9 +121,8 @@ function exited(task: Task, exit: Exit): Task {
 export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
   switch (event.type) {
     case "TaskCreated": {
-      const { taskId, createdAt } = event.payload;
-      const task: Task = { taskId, createdAt, status: "new", title: "", prompt: "" };
-      return { tasks: { ...state.tasks, [taskId]: task } };
+      const task: Task = { ...event.payload, status: "new", title: "", prompt: "" };
+      return { tasks: { ...state.tasks, [task.taskId]: task } };
     }
     case "TaskWritten": {
       const { taskId, prompt, title } = event.payload;
@@ -213,3 +213,16 @@ export function findTask(state: Tasks, taskId: string): Task {
 }
 
 export const byCreation = (a: Task, b: Task) => a.createdAt.localeCompare(b.createdAt);
+
+export const subtasksOf = (state: Tasks, taskId: string) =>
+  Object.values(state.tasks).filter((task) => task.parent === taskId);
+
+export function mergesInto(
+  state: Tasks,
+  task: Task,
+): { branch: string; checkout: string } | undefined {
+  const parent = task.parent ? state.tasks[task.parent] : undefined;
+  return parent?.branch && parent.worktree && parent.status !== "merged"
+    ? { branch: parent.branch, checkout: parent.worktree }
+    : undefined;
+}
