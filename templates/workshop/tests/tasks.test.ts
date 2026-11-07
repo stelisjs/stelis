@@ -1,11 +1,12 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import {
   dispatch,
+  expectEvent,
   expectProjection,
   expectRejected,
   state,
@@ -26,6 +27,7 @@ import {
   ResolveConflict,
   WriteTask,
 } from "../commands/commands.ts";
+import { RunFailed } from "stelisjs/events";
 import { openClaude, tasks } from "../events/projection.ts";
 import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
@@ -367,7 +369,10 @@ describe("previewing a task", () => {
     expect(step?.cwd).toBe(state(tasks).tasks["task-21"]!.worktree);
     expectProjection(tasks, {
       tasks: {
-        "task-21": { status: "implemented", preview: { runId: step?.runId, finished: true } },
+        "task-21": {
+          status: "implemented",
+          preview: { runId: step?.runId, running: false, finished: true },
+        },
       },
     });
   });
@@ -380,35 +385,75 @@ describe("previewing a task", () => {
     await dispatch(PreviewTask, { taskId: "task-22" });
     expectProjection(tasks, {
       tasks: {
-        "task-22": { status: "implemented", preview: { finished: false, reason: "exit 130" } },
+        "task-22": { preview: { running: false, finished: false, reason: "exit 130" } },
       },
     });
   });
 
-  it("previews only an implemented task", async () => {
+  it("previews only a task with a worktree", async () => {
     await dispatch(CreateTask, { taskId: "task-23" });
-    await expectRejected(PreviewTask, { taskId: "task-23" }, /not implemented/);
+    await expectRejected(PreviewTask, { taskId: "task-23" }, /no worktree/);
   });
 
-  it("holds the task while the preview runs", async () => {
+  it("previews while claude is still implementing", async () => {
+    steps((step) => (step.workflow === "implement" ? new Promise(() => {}) : { exitCode: 0 }));
+    await dispatch(CreateTask, { taskId: "task-26" });
+    await dispatch(ImplementTask, { taskId: "task-26", prompt: "Preview early" });
+    await dispatch(PreviewTask, { taskId: "task-26" });
+    expectProjection(tasks, {
+      tasks: { "task-26": { status: "implementing", preview: { running: false, finished: true } } },
+    });
+  });
+
+  it("commits while the preview runs", async () => {
     await implemented("task-24", "Busy preview");
     let stop = () => {};
-    steps(() => new Promise((resolve) => (stop = () => resolve({ exitCode: 0 }))));
-    await dispatch(PreviewTask, { taskId: "task-24" });
-    await vi.waitFor(() =>
-      expectProjection(tasks, { tasks: { "task-24": { status: "previewing" } } }),
+    steps((step) =>
+      step.workflow === "preview"
+        ? new Promise((resolve) => (stop = () => resolve({ exitCode: 0 })))
+        : new Promise(() => {}),
     );
-    await expectRejected(CommitTask, { taskId: "task-24" }, /not implemented/);
+    await dispatch(PreviewTask, { taskId: "task-24" });
+    await vi.waitFor(() => expect(state(tasks).tasks["task-24"]?.preview?.runId).toBeDefined());
+    await dispatch(CommitTask, { taskId: "task-24" });
+    await endCommitTurn("task-24", (worktree) => commitIn(worktree, "busy.md", "feat: busy"));
+    expectProjection(tasks, {
+      tasks: { "task-24": { status: "merged", preview: { running: true } } },
+    });
     stop();
   });
 
-  it("forgets the preview when claude is reopened", async () => {
-    await implemented("task-25", "Reopen after preview");
-    steps(() => ({ exitCode: 0 }));
+  it("keeps the preview running while claude is reopened", async () => {
+    await implemented("task-25", "Reopen under preview");
+    let stop = () => {};
+    steps((step) =>
+      step.workflow === "preview"
+        ? new Promise((resolve) => (stop = () => resolve({ exitCode: 0 })))
+        : { exitCode: 0 },
+    );
     await dispatch(PreviewTask, { taskId: "task-25" });
+    const runId = await vi.waitFor(() => state(tasks).tasks["task-25"]!.preview!.runId!);
     await dispatch(ReopenImplementation, { taskId: "task-25", newSession: false });
     expectProjection(tasks, {
-      tasks: { "task-25": { status: "implemented", preview: undefined } },
+      tasks: { "task-25": { status: "implemented", preview: { runId, running: true } } },
+    });
+    stop();
+  });
+
+  it("restarts the preview in place of the one still running", async () => {
+    await implemented("task-27", "Restart me");
+    let stopFirst = () => {};
+    steps(() => new Promise((_, reject) => (stopFirst = () => reject(new Error("exit 143")))));
+    await dispatch(PreviewTask, { taskId: "task-27" });
+    const first = await vi.waitFor(() => state(tasks).tasks["task-27"]!.preview!.runId!);
+    steps(() => ({ exitCode: 0 }));
+    await dispatch(PreviewTask, { taskId: "task-27" });
+    const second = state(tasks).tasks["task-27"]!.preview!.runId;
+    expect(second).not.toBe(first);
+    stopFirst();
+    await vi.waitFor(() => expectEvent(RunFailed, { runId: first }));
+    expectProjection(tasks, {
+      tasks: { "task-27": { preview: { runId: second, running: false, finished: true } } },
     });
   });
 });
@@ -800,11 +845,16 @@ describe("deleting a task", () => {
     expect(existsSync(worktree!)).toBe(false);
   });
 
-  it("stops a running preview", async () => {
-    await implemented("task-18", "Preview then delete");
+  it("stops claude and the preview together", async () => {
     steps(() => new Promise(() => {}));
+    await dispatch(CreateTask, { taskId: "task-18" });
+    await dispatch(ImplementTask, { taskId: "task-18", prompt: "Preview then delete" });
     await dispatch(PreviewTask, { taskId: "task-18" });
-    await vi.waitFor(() => expect(state(tasks).tasks["task-18"]?.preview?.runId).toBeDefined());
+    await vi.waitFor(() => {
+      const task = state(tasks).tasks["task-18"]!;
+      expect(task.runId).toBeDefined();
+      expect(task.preview?.runId).toBeDefined();
+    });
 
     await dispatch(DeleteTask, { taskId: "task-18" });
 
@@ -831,5 +881,19 @@ describe("the repository", () => {
     expect(repository.mainBranch).toBe("main");
     expect(repository.preview).toBe("pnpm install && pnpm start");
     expect(repository.commits.at(-1)?.subject).toBe("Start");
+  });
+
+  it("lists the worktrees that are still on disk", async () => {
+    await implemented("task-28", "Here");
+    await implemented("task-29", "Gone");
+    const here = state(tasks).tasks["task-28"]!.worktree!;
+    const gone = state(tasks).tasks["task-29"]!.worktree!;
+    rmSync(gone, { recursive: true, force: true });
+
+    const repository = await dispatch(ReadRepository, {});
+
+    expect(repository.worktrees).toContain(here);
+    expect(repository.worktrees).not.toContain(gone);
+    await expectRejected(PreviewTask, { taskId: "task-29" }, /is gone/);
   });
 });

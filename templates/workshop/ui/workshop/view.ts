@@ -7,7 +7,6 @@ export function tone(task: Task): Tone {
     case "new":
       return "planned";
     case "implementing":
-    case "previewing":
     case "rebasing":
     case "committing":
     case "merging":
@@ -29,8 +28,6 @@ export function statusLabel(task: Task): string {
       return task.runId ? "implementing" : "starting";
     case "implemented":
       return task.finished ? "implemented" : `exited ${task.exit?.exitCode ?? ""}`.trim();
-    case "previewing":
-      return task.preview?.runId ? "previewing" : "starting";
     case "rebasing":
       return "rebasing";
     case "resolving":
@@ -52,14 +49,13 @@ export function deleteWarning(task: Task): string {
   const stopped =
     openClaude(task) || openClaude(task.rebase?.resolver) || openClaude(task.commit)
       ? "Claude is stopped."
-      : task.status === "previewing"
-        ? "The preview is stopped."
-        : task.status === "rebasing"
-          ? "The rebase is stopped."
-          : undefined;
+      : task.status === "rebasing"
+        ? "The rebase is stopped."
+        : undefined;
   const what =
     task.status === "merged"
       ? `Delete the task, its worktree and ${task.branch}?`
       : `Delete the task, its worktree and ${task.branch}, unmerged work included?`;
-  return [what, stopped].filter(Boolean).join(" ");
+  const preview = task.preview?.running ? "The preview is stopped." : undefined;
+  return [what, stopped, preview].filter(Boolean).join(" ");
 }
