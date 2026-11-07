@@ -1,5 +1,14 @@
 import { cn } from "cn";
-import { CheckIcon, CircleDashedIcon, LoaderIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CircleDashedIcon,
+  LoaderIcon,
+  MinusIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SessionTerminal } from "stelisjs/react";
 import {
@@ -668,6 +677,86 @@ function StepButton({
   );
 }
 
+function SessionItem({
+  session,
+  picked,
+  onPick,
+}: {
+  session: Session;
+  picked: Picked;
+  onPick: (next: Pick) => void;
+}) {
+  const current = picked.session?.sessionNum === session.sessionNum;
+  const [toggled, setToggled] = useState<boolean>();
+  const open = toggled ?? (sessionStatus(session) === "running" || current);
+  const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
+  const label = sessionLabel(session);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="ml-0.5 size-6"
+          aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
+          aria-expanded={open}
+          onClick={() => setToggled(!open)}
+        >
+          <Chevron />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn("flex-1 justify-start pl-1", current && "font-semibold")}
+          aria-label={label}
+          onClick={() => {
+            setToggled(true);
+            onPick({ sessionNum: session.sessionNum });
+          }}
+        >
+          {label}
+        </Button>
+      </div>
+      {open &&
+        session.stages.map((stage) => (
+          <StageButton
+            key={stage.name}
+            session={session}
+            stage={stage}
+            active={current && picked.stage?.name === stage.name}
+            onPick={onPick}
+          />
+        ))}
+    </div>
+  );
+}
+
+function StageButton({
+  session,
+  stage,
+  active,
+  onPick,
+}: {
+  session: Session;
+  stage: Stage;
+  active: boolean;
+  onPick: (next: Pick) => void;
+}) {
+  return (
+    <Button
+      variant={active ? "secondary" : "ghost"}
+      size="sm"
+      className="justify-start gap-2 pl-8"
+      aria-current={active ? "step" : undefined}
+      aria-label={`${sessionLabel(session)} ${STAGE_LABELS[stage.name]}`}
+      onClick={() => onPick({ sessionNum: session.sessionNum, stage: stage.name })}
+    >
+      <StageIcon stage={stage} />
+      {STAGE_LABELS[stage.name]}
+    </Button>
+  );
+}
+
 function Nav({
   issue,
   picked,
@@ -677,7 +766,6 @@ function Nav({
   picked: Picked;
   onPick: (next: Pick) => void;
 }) {
-  const sessions = sessionsOf(issue);
   const at = { issue, picked, onPick };
   return (
     <nav className="sticky top-4 flex w-44 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
@@ -686,39 +774,11 @@ function Nav({
         Sessions
         <NewSession issue={issue} />
       </div>
-      {sessions.map((session) => {
-        const current = picked.session?.sessionNum === session.sessionNum;
-        return (
-          <div key={session.sessionNum} className="flex flex-col gap-0.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn("justify-start pl-5", current && "font-semibold")}
-              aria-label={sessionLabel(session)}
-              onClick={() => onPick({ sessionNum: session.sessionNum })}
-            >
-              {sessionLabel(session)}
-            </Button>
-            {session.stages.map((stage) => {
-              const active = current && picked.stage?.name === stage.name;
-              return (
-                <Button
-                  key={stage.name}
-                  variant={active ? "secondary" : "ghost"}
-                  size="sm"
-                  className="justify-start gap-2 pl-8"
-                  aria-current={active ? "step" : undefined}
-                  aria-label={`${sessionLabel(session)} ${STAGE_LABELS[stage.name]}`}
-                  onClick={() => onPick({ sessionNum: session.sessionNum, stage: stage.name })}
-                >
-                  <StageIcon stage={stage} />
-                  {STAGE_LABELS[stage.name]}
-                </Button>
-              );
-            })}
-          </div>
-        );
-      })}
+      {sessionsOf(issue)
+        .reverse()
+        .map((session) => (
+          <SessionItem key={session.sessionNum} session={session} picked={picked} onPick={onPick} />
+        ))}
       <StepButton {...at} step="preview" />
       <StepButton {...at} step="review" />
       <StepButton {...at} step="merge" />
@@ -773,7 +833,12 @@ export function IssueView({ issueNum }: { issueNum: number }) {
         </div>
       )}
       <div className="flex gap-5">
-        <Nav issue={issue} picked={picked} onPick={(next) => SelectIssue({ issueNum, ...next })} />
+        <Nav
+          key={issue.issueNum}
+          issue={issue}
+          picked={picked}
+          onPick={(next) => SelectIssue({ issueNum, ...next })}
+        />
         <section className="min-w-0 max-w-4xl flex-1" aria-label={heading(picked)}>
           <h2 className="mt-0 mb-3 text-base font-semibold">{heading(picked)}</h2>
           {picked.step === "issue" && <Prompt key={issue.issueNum} issue={issue} />}

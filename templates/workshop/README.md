@@ -35,7 +35,7 @@ When lint, test or commit fails, the session resumes the agent's `claude` sessio
 
 The agent is sent back at most three times in a row. A fourth failure leaves the session failed, and Resume Claude on the agent stage starts a new round of three. The `ResumeSession` command takes the issue, the session and an optional prompt, and resumes that session's agent the same way; a `claude` still open in it is stopped first. Its optional `fixing` names the stage whose failure sends the agent back, and counts towards the three.
 
-The issue page lists each session with its stages beside the Issue, Preview, Review and Merge steps. A stage shows its terminal and how it ended, and the issue opens on the stage that is running or failed, or on Preview once the latest session is done.
+The issue page lists the sessions, newest first, beside the Issue, Preview, Review and Merge steps. A running session, or the one you have open, shows its stages, and the others are collapsed until you expand them. A stage shows its terminal and how it ended, and the issue opens on the stage that is running or failed, or on Preview once the latest session is done.
 
 ## Merging
 
