@@ -64,7 +64,11 @@ export const StageStarted = event(
 
 export const StageRunStarted = event(
   "StageRunStarted",
-  StageRef.extend({ runId: z.string(), sessionId: z.string().optional() }),
+  StageRef.extend({
+    runId: z.string(),
+    sessionId: z.string().optional(),
+    onto: z.string().optional(),
+  }),
 );
 
 export const StageEnded = event(

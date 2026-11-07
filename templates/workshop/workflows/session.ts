@@ -23,7 +23,15 @@ import {
   type Session,
   type Stage,
 } from "../events/projection.ts";
-import { git, isAncestor, isClean, rebaseInProgress, rebaseTarget, revParse } from "../git/git.ts";
+import {
+  git,
+  isAncestor,
+  isClean,
+  rebaseInProgress,
+  rebaseOnto,
+  rebaseTarget,
+  revParse,
+} from "../git/git.ts";
 import {
   claude,
   claudeFlags,
@@ -86,12 +94,13 @@ export function checkOf(
 
 async function rebaseOutcome(
   issue: Issue,
-  onto: string,
+  trunk: string,
+  onto: string | undefined,
   emit: WorkflowContext["emit"],
 ): Promise<Outcome> {
   const { issueNum, worktree = "" } = issue;
-  const target = await rebaseTarget(worktree, onto);
-  const base = await revParse(worktree, target);
+  const target = await rebaseTarget(worktree, trunk);
+  const base = onto ?? (await revParse(worktree, target));
   const sha = await revParse(worktree, "HEAD");
   if (!(await isAncestor(worktree, base, sha)))
     return { outcome: "failed", output: `The rebase was aborted; the branch is not on ${target}.` };
@@ -113,7 +122,7 @@ async function runClaude(
   ref: StageRef,
   cwd: string,
   args: (runId: string) => string[],
-  resumes: string | undefined,
+  { resumes, onto }: { resumes?: string; onto?: string },
   { execute, emit }: WorkflowContext,
 ): Promise<{ runId: string; finished: boolean }> {
   let runId = "";
@@ -122,7 +131,7 @@ async function runClaude(
       cwd,
       command: async (step) => {
         runId = step.runId;
-        await emit(StageRunStarted.create({ ...ref, runId, sessionId: resumes ?? runId }));
+        await emit(StageRunStarted.create({ ...ref, runId, sessionId: resumes ?? runId, onto }));
         const [url = "", ...rest] = args(runId);
         return claude(url, ...rest);
       },
@@ -164,35 +173,36 @@ async function agent(
       ref,
       worktree,
       () => [...flags, "--resume", resume, ...text(prompt)],
-      resume,
+      { resumes: resume },
       ctx,
     );
   } else if (session.kind === "rebase") {
-    const onto = workshop.mainBranch;
+    const trunk = workshop.mainBranch;
     try {
       await ctx.execute({
         cwd: worktree,
         command: async ({ runId }) => {
           await ctx.emit(StageRunStarted.create({ ...ref, runId }));
-          return rebaseCommand(workshop, onto);
+          return rebaseCommand(workshop, trunk);
         },
       });
     } catch {
-      if (!(await rebaseInProgress(worktree))) {
+      const onto = await rebaseOnto(worktree);
+      if (!onto) {
         await ctx.emit(ended(ref, { outcome: "failed", output: "The rebase failed." }));
         return;
       }
-      const target = await rebaseTarget(worktree, onto);
+      const target = await rebaseTarget(worktree, trunk);
       started = await runClaude(
         ref,
         worktree,
         (runId) => [...flags, "--session-id", runId, resolvePrompt(issueText(issue), target)],
-        undefined,
+        { onto },
         ctx,
       );
-      return agentExited(workshop, issue, session, ref, started, ctx);
+      return agentExited(workshop, issue, session, ref, started, onto, ctx);
     }
-    await ctx.emit(ended(ref, await rebaseOutcome(issue, onto, ctx.emit)));
+    await ctx.emit(ended(ref, await rebaseOutcome(issue, trunk, undefined, ctx.emit)));
     return;
   } else {
     const opening =
@@ -201,11 +211,11 @@ async function agent(
       ref,
       worktree,
       (runId) => [...flags, "--session-id", runId, ...text(opening)],
-      undefined,
+      {},
       ctx,
     );
   }
-  return agentExited(workshop, issue, session, ref, started, ctx);
+  return agentExited(workshop, issue, session, ref, started, stage.onto, ctx);
 }
 
 async function agentExited(
@@ -214,6 +224,7 @@ async function agentExited(
   session: Session,
   ref: StageRef,
   { runId, finished }: { runId: string; finished: boolean },
+  onto: string | undefined,
   ctx: WorkflowContext,
 ) {
   if (!(await stillRunning(ref, runId, ctx.fold))) return;
@@ -234,7 +245,7 @@ async function agentExited(
     );
     return;
   }
-  await ctx.emit(ended(ref, await rebaseOutcome(issue, workshop.mainBranch, ctx.emit)));
+  await ctx.emit(ended(ref, await rebaseOutcome(issue, workshop.mainBranch, onto, ctx.emit)));
 }
 
 async function check(
@@ -298,7 +309,7 @@ async function commit(
       runId,
       prompt,
     ],
-    undefined,
+    {},
     ctx,
   );
   if (!(await stillRunning(ref, runId, ctx.fold))) return;
@@ -388,7 +399,9 @@ export const turnEnded = (workshop: Workshop) =>
           return;
         }
         if (await rebaseInProgress(worktree)) return;
-        await ctx.emit(ended(ref, await rebaseOutcome(issue, workshop.mainBranch, ctx.emit)));
+        await ctx.emit(
+          ended(ref, await rebaseOutcome(issue, workshop.mainBranch, stage.onto, ctx.emit)),
+        );
         if (runId) await ctx.runs.fail(runId, { reason: "The rebase is over." });
         return;
       }

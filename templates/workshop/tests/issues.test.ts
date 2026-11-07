@@ -864,6 +864,21 @@ describe("a rebase session", () => {
     expect(issue(1).base).toBe(await revParse(workshop.target, "main"));
   });
 
+  it("finishes on the commit it rebased onto when the trunk moves meanwhile", async () => {
+    const { worktree, file, sessionId } = await conflicted("Moving trunk");
+    const onto = await revParse(workshop.target, "main");
+    await commitIn(workshop.target, "meanwhile.md", "feat: main moved meanwhile");
+
+    writeFileSync(join(worktree, file), "both\n");
+    await git(worktree, ["add", file]);
+    await git(worktree, ["-c", "core.editor=true", "rebase", "--continue"]);
+    await dispatch(EndTurn, { session_id: sessionId });
+    await settled(1, 2);
+
+    expect(stages(1, 2).agent).toBe("done");
+    expect(issue(1).base).toBe(onto);
+  });
+
   it("aborts a rebase stopped on conflicts", async () => {
     const { worktree, tip } = await conflicted("Abort clash");
 

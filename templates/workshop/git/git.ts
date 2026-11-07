@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -79,6 +79,14 @@ export async function rebaseInProgress(cwd: string): Promise<boolean> {
     if (existsSync(resolve(cwd, (await git(cwd, ["rev-parse", "--git-path", dir])).trim())))
       return true;
   return false;
+}
+
+export async function rebaseOnto(cwd: string): Promise<string | undefined> {
+  for (const dir of ["rebase-merge", "rebase-apply"]) {
+    const file = resolve(cwd, (await git(cwd, ["rev-parse", "--git-path", `${dir}/onto`])).trim());
+    if (existsSync(file)) return readFileSync(file, "utf8").trim();
+  }
+  return undefined;
 }
 
 export async function addWorktree(
