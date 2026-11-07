@@ -1,16 +1,15 @@
 import { defineWorkflow } from "stelisjs";
 import {
-  CommitExited,
   CommitRunStarted,
   CommitStarted,
   MergeFailed,
   TaskCommitted,
   TaskMerged,
+  TurnEnded,
 } from "../events/events.ts";
 import { findTask, tasks } from "../events/projection.ts";
 import { isClean, mergeBranch, revParse } from "../git/git.ts";
-import type { Workshop } from "../workshop.ts";
-import { runClaude } from "./implement.ts";
+import { claude, commitPrompt, type Workshop } from "../workshop.ts";
 
 async function committed(worktree: string, branch: string, base: string): Promise<string> {
   if (!(await isClean(worktree))) throw new Error(`${worktree} still has uncommitted changes.`);
@@ -24,29 +23,30 @@ export const commit = (workshop: Workshop) =>
     name: "commit",
     trigger: CommitStarted,
     concurrency: { limit: Infinity },
-    handler: async ({ payload }, ctx) => {
-      const task = findTask(await ctx.fold(tasks), payload.taskId);
+    handler: async ({ payload }, { fold, execute, emit }) => {
+      const task = findTask(await fold(tasks), payload.taskId);
       const { taskId, worktree = "", branch = "", base = "", prompt } = task;
-      const { finished } = await runClaude(
-        ctx,
-        { started: CommitRunStarted, exited: CommitExited },
-        taskId,
-        worktree,
-        (runId) => ({ sessionId: runId, command: workshop.commit(prompt, runId) }),
-      );
-      if (!finished) return;
+      await execute({
+        cwd: worktree,
+        command: async ({ runId }) => {
+          await emit(CommitRunStarted.create({ taskId, runId, sessionId: runId }));
+          return claude(
+            workshop.url,
+            "--session-id",
+            runId,
+            commitPrompt(prompt, workshop.mainBranch),
+          );
+        },
+        endOn: TurnEnded,
+      });
       try {
         const sha = await committed(worktree, branch, base);
-        await ctx.emit(
-          TaskCommitted.create({ taskId, sha, committedAt: new Date().toISOString() }),
-        );
+        await emit(TaskCommitted.create({ taskId, sha, committedAt: new Date().toISOString() }));
         const merged = await mergeBranch(workshop.target, workshop.mainBranch, branch);
-        await ctx.emit(
-          TaskMerged.create({ taskId, sha: merged, mergedAt: new Date().toISOString() }),
-        );
+        await emit(TaskMerged.create({ taskId, sha: merged, mergedAt: new Date().toISOString() }));
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        await ctx.emit(MergeFailed.create({ taskId, reason }));
+        await emit(MergeFailed.create({ taskId, reason }));
       }
     },
   });

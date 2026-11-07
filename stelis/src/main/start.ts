@@ -23,7 +23,13 @@ import {
 } from "../adapters/mcp/endpoint.js";
 import { reachingPostgres } from "../adapters/postgres/sql.js";
 import { combineTerminals } from "../core/runs/terminals.js";
-import { RunStarted, stelisCommands, stelisEvents, Started } from "../core/system/stelis-events.js";
+import {
+  RunStarted,
+  StepExited,
+  stelisCommands,
+  stelisEvents,
+  Started,
+} from "../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
 import { RunBoard } from "../core/runs/run-board.js";
 import { RunService } from "../core/runs/run-service.js";
@@ -146,6 +152,15 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
               workflowId: lineage.workflowId,
             },
           );
+        },
+        exited: async ({ runId, exitCode }, lineage) => {
+          await log.append(StepExited.create({ runId, exitCode }), {
+            origin: lineage.origin,
+            runId,
+            causationId: lineage.causationId,
+            correlationId: lineage.correlationId,
+            workflowId: lineage.workflowId,
+          });
         },
         succeeded: async (runId, data) => {
           await runService.succeed(runId, data);

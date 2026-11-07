@@ -17,6 +17,7 @@ import {
   stelisEvents,
   Started,
   RunStarted,
+  StepExited,
   WorkflowFailed,
   WorkflowCancelled,
   WorkflowSucceeded,
@@ -45,6 +46,7 @@ import { plainText } from "../../../shared/plain-text.js";
 const IssueAssigned = event("IssueAssigned", z.object({ url: z.string() }));
 const PlanReady = event("PlanReady", z.object({ url: z.string() }));
 const NoteAdded = event("NoteAdded", z.object({ note: z.string() }));
+const RunNoted = event("RunNoted", z.object({ runId: z.string(), note: z.string() }));
 
 const Summarize = command("Summarize", z.object({ url: z.string() }));
 const commands = buildCommandRegistry({ Summarize });
@@ -54,6 +56,7 @@ const registry = buildEventRegistry({
   IssueAssigned,
   PlanReady,
   NoteAdded,
+  RunNoted,
 });
 
 test("workflow origins round-trip and reject everything else", () => {
@@ -71,6 +74,8 @@ test("execute infers the result type from the shape, or the exit code without on
       command: async ({ runId }) => `run ${runId}`,
       reopen: async ({ runId }) => `resume ${runId}`,
     }),
+    entry: execute({ command: "x", endOn: (entry) => NoteAdded.is(entry) }),
+    named: execute({ command: "x", endOn: RunNoted }),
   });
   expectTypeOf(calls)
     .returns.toHaveProperty("plan")
@@ -79,6 +84,16 @@ test("execute infers the result type from the shape, or the exit code without on
   expectTypeOf(calls)
     .returns.toHaveProperty("async")
     .toEqualTypeOf<Promise<{ exitCode: number }>>();
+  expectTypeOf(calls).returns.toHaveProperty("entry").toEqualTypeOf<Promise<void>>();
+  expectTypeOf(calls).returns.toHaveProperty("named").toEqualTypeOf<Promise<void>>();
+  const unnamed = (execute: Execute) =>
+    // @ts-expect-error an entry ends a step by name only when its payload carries the runId
+    execute({ command: "x", endOn: NoteAdded });
+  expect(unnamed).toBeTypeOf("function");
+  const both = (execute: Execute) =>
+    // @ts-expect-error a step reports a result or ends on an entry, not both
+    execute({ command: "x", result: { planMarkdown: z.string() }, endOn: () => true });
+  expect(both).toBeTypeOf("function");
 });
 
 test("multiple triggers infer a union of payloads", () => {
@@ -195,6 +210,7 @@ describe("WorkflowRouter", () => {
       executor,
       warn,
       recordOutput,
+      runs: service,
     });
     await router.start();
   }
@@ -431,6 +447,163 @@ describe("WorkflowRouter", () => {
 
     await until(() => recorded(instance.workflowId).status === "failed", "the instance to fail");
     expect(recorded(instance.workflowId).error).toBe("handler blew up");
+  });
+
+  describe("a step that ends on an entry", () => {
+    const untilNoted = (entry: Envelope, { runId }: { runId: string }) =>
+      NoteAdded.is(entry) && entry.payload.note === runId;
+
+    test("finishes on the first entry the predicate accepts, and on no other", async () => {
+      let finished = false;
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (_issue, { execute }) => {
+          await execute({ command: "claude", endOn: untilNoted });
+          finished = true;
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(() => board.get("step-1") !== undefined, "the step on the board");
+
+      await log.append(NoteAdded.create({ note: "someone else" }), { origin: "test" });
+      for (let i = 0; i < 10; i++) await tick();
+      expect(finished).toBe(false);
+      expect(board.get("step-1")?.status).toBe("running");
+
+      await log.append(NoteAdded.create({ note: "step-1" }), { origin: "test" });
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+      expect(finished).toBe(true);
+      expect(executor.steps[0]?.endOn).toBe(untilNoted);
+      const outcome = (await loggedEvents()).find(
+        (e) => e.type === "stelis.WorkflowStepSucceeded",
+      )!;
+      expect(outcome.payload).toMatchObject({ event: "NoteAdded", eventId: expect.any(String) });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test("ends on the named entry about its run", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (_issue, { execute }) => {
+          await execute({ command: "claude", endOn: RunNoted });
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(() => board.get("step-1") !== undefined, "the step on the board");
+
+      await log.append(RunNoted.create({ runId: "step-2", note: "other" }), { origin: "test" });
+      for (let i = 0; i < 10; i++) await tick();
+      expect(board.get("step-1")?.status).toBe("running");
+
+      await log.append(RunNoted.create({ runId: "step-1", note: "done" }), { origin: "test" });
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+      expect(board.get("step-1")?.status).toBe("succeeded");
+    });
+
+    test("accepts an entry appended while the command is still being prepared", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (_issue, { execute, emit }) => {
+          await execute({
+            command: async ({ runId }) => {
+              await emit(NoteAdded.create({ note: runId }));
+              return "claude";
+            },
+            endOn: untilNoted,
+          });
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+      expect(board.get("step-1")?.status).toBe("succeeded");
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test("may accept its own StepExited, deciding on the exit code", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (_issue, { execute }) => {
+          await execute({
+            command: "diff",
+            endOn: (entry, { runId }) =>
+              StepExited.is(entry) && entry.payload.runId === runId && entry.payload.exitCode <= 1,
+          });
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(() => board.get("step-1") !== undefined, "the step on the board");
+
+      await log.append(StepExited.create({ runId: "step-1", exitCode: 1 }), { origin: "test" });
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+      expect(board.get("step-1")?.status).toBe("succeeded");
+    });
+
+    test("still fails on the exit code the process reports", async () => {
+      let caught: unknown;
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (_issue, { execute }) => {
+          try {
+            await execute({ command: "claude", endOn: untilNoted });
+          } catch (err) {
+            caught = err;
+          }
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(() => board.get("step-1") !== undefined, "the step on the board");
+      await service.fail("step-1", { exitCode: 143 });
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+      expect(caught).toBeInstanceOf(WorkflowStepFailure);
+      expect((caught as WorkflowStepFailure).data).toEqual({ exitCode: 143 });
+    });
+
+    test("stops watching once the step is over", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (_issue, { execute }) => {
+          await execute({ command: "claude", endOn: untilNoted });
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await completeStep("step-1", {});
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+
+      await log.append(NoteAdded.create({ note: "step-1" }), { origin: "test" });
+      for (let i = 0; i < 10; i++) await tick();
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test("cannot also report a result", async () => {
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (_issue, { execute }) => {
+          await execute({
+            command: "claude",
+            result: { planMarkdown: z.string() },
+            endOn: untilNoted,
+          } as never);
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(() => recorded(instance.workflowId).status === "failed", "the instance to fail");
+      expect(recorded(instance.workflowId).error).toMatch(/report a result and end on/);
+      expect(executor.steps).toHaveLength(0);
+    });
   });
 
   describe("a command trigger", () => {

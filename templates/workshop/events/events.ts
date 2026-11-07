@@ -40,16 +40,6 @@ export const ImplementationRunStarted = event(
   z.object({ taskId: z.string(), runId: z.string(), sessionId: z.string() }),
 );
 
-export const ImplementationExited = event(
-  "ImplementationExited",
-  z.object({
-    taskId: z.string(),
-    finished: z.boolean(),
-    exitCode: z.number().int().optional(),
-    reason: z.string().optional(),
-  }),
-);
-
 export const PreviewStarted = event(
   "PreviewStarted",
   z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),
@@ -60,16 +50,6 @@ export const PreviewRunStarted = event(
   z.object({ taskId: z.string(), runId: z.string() }),
 );
 
-export const PreviewExited = event(
-  "PreviewExited",
-  z.object({
-    taskId: z.string(),
-    finished: z.boolean(),
-    exitCode: z.number().int().optional(),
-    reason: z.string().optional(),
-  }),
-);
-
 export const CommitStarted = event(
   "CommitStarted",
   z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),
@@ -78,16 +58,6 @@ export const CommitStarted = event(
 export const CommitRunStarted = event(
   "CommitRunStarted",
   z.object({ taskId: z.string(), runId: z.string(), sessionId: z.string() }),
-);
-
-export const CommitExited = event(
-  "CommitExited",
-  z.object({
-    taskId: z.string(),
-    finished: z.boolean(),
-    exitCode: z.number().int().optional(),
-    reason: z.string().optional(),
-  }),
 );
 
 export const TaskCommitted = event(
@@ -104,6 +74,8 @@ export const MergeFailed = event(
   "MergeFailed",
   z.object({ taskId: z.string(), reason: z.string() }),
 );
+
+export const TurnEnded = event("TurnEnded", z.object({ runId: z.string() }));
 
 export const TaskDeleted = event(
   "TaskDeleted",

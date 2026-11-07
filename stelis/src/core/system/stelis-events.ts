@@ -52,6 +52,13 @@ export const WorkflowStepFailed = systemEvent(
 
 export const workflowStepEvents = { WorkflowStepSucceeded, WorkflowStepFailed } as const;
 
+export const StepExited = systemEvent(
+  "stelis.StepExited",
+  z.object({ runId: z.string(), exitCode: z.number().int() }),
+);
+
+export const stepEvents = { StepExited } as const;
+
 export const CommandRejected = systemEvent(
   "stelis.CommandRejected",
   z.object({ commandId: z.string(), command: z.string(), reason: z.string() }),
@@ -257,6 +264,7 @@ export const stelisEvents = {
   BotSettingsUpdated,
   ...runLifecycleEvents,
   ...workflowStepEvents,
+  ...stepEvents,
   ...commandEvents,
   ...chatEvents,
   ...chatToolEvents,

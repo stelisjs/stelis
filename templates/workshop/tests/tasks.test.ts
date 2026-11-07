@@ -165,10 +165,6 @@ describe("a task", () => {
     );
   });
 
-  it("ends only a running claude's turn", async () => {
-    await expectRejected(EndTurn, { session_id: "session-404" }, /No task is running/);
-  });
-
   it("records a failed run's exit code", async () => {
     steps(() => {
       throw new Error("exit 1");

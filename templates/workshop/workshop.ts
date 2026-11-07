@@ -9,11 +9,8 @@ export interface WorkshopSettings {
   url: string;
   mainBranch?: string;
   worktreeRoot?: string;
-  implement?: (prompt: string, sessionId: string) => string;
-  resume?: (sessionId: string) => string;
   preview?: string;
   previewDatabase: string;
-  commit?: (prompt: string, sessionId: string) => string;
 }
 
 export interface Workshop {
@@ -22,11 +19,8 @@ export interface Workshop {
   url: string;
   mainBranch: string;
   worktreeRoot: string;
-  implement: (prompt: string, sessionId: string) => string;
-  resume: (sessionId: string) => string;
   preview: string;
   previewDatabase: string;
-  commit: (prompt: string, sessionId: string) => string;
 }
 
 export const claude = (url: string, ...args: string[]) =>
@@ -46,23 +40,14 @@ export const commitPrompt = (task: string, mainBranch: string) =>
 export function defineWorkshop(settings: WorkshopSettings): Workshop {
   if (!settings.target) throw new Error("Name the target repository in WORKSHOP_TARGET.");
   const target = repositoryRoot(resolve(settings.target));
-  const mainBranch = settings.mainBranch ?? checkedOutBranch(target);
-  const { url } = settings;
   return {
     root: dirname(fileURLToPath(import.meta.url)),
     target,
-    url,
-    mainBranch,
+    url: settings.url,
+    mainBranch: settings.mainBranch ?? checkedOutBranch(target),
     worktreeRoot: settings.worktreeRoot ?? join(dirname(target), `${basename(target)}.worktrees`),
-    implement:
-      settings.implement ?? ((prompt, sessionId) => claude(url, "--session-id", sessionId, prompt)),
-    resume: settings.resume ?? ((sessionId) => claude(url, "--resume", sessionId)),
     preview: settings.preview || "pnpm install && pnpm start",
     previewDatabase: settings.previewDatabase,
-    commit:
-      settings.commit ??
-      ((prompt, sessionId) =>
-        claude(url, "--session-id", sessionId, commitPrompt(prompt, mainBranch))),
   };
 }
 

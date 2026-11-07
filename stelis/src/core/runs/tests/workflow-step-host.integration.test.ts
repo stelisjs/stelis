@@ -32,6 +32,13 @@ class FakeStepLog implements WorkflowStepLog {
     return Promise.resolve();
   }
 
+  readonly exits: { runId: string; exitCode: number }[] = [];
+
+  exited(step: { runId: string; exitCode: number }): Promise<void> {
+    this.exits.push({ ...step });
+    return Promise.resolve();
+  }
+
   succeeded(runId: string, data: Record<string, unknown>): Promise<void> {
     return this.settle(runId, { status: "succeeded", data });
   }
@@ -159,6 +166,26 @@ describe("WorkflowStepHost", () => {
     expect(stepLog.starts[0]).not.toHaveProperty("input.cwd");
     expect(stepLog.starts[0]).not.toHaveProperty("input.reopen");
     expect(stepLog.outcomes.get(runId)).toEqual(outcome);
+  });
+
+  test("the process's exit is recorded as StepExited before the outcome", async () => {
+    const running = await startHost();
+    const order: string[] = [];
+    const exited = stepLog.exited.bind(stepLog);
+    stepLog.exited = (step) => {
+      order.push(`exited ${step.exitCode}`);
+      return exited(step);
+    };
+    const settle = stepLog.settle.bind(stepLog);
+    stepLog.settle = (runId, outcome) => {
+      order.push(outcome.status);
+      return settle(runId, outcome);
+    };
+
+    const { runId } = await running.run(step({ command: "exit 3" }));
+
+    expect(stepLog.exits).toEqual([{ runId, exitCode: 3 }]);
+    expect(order).toEqual(["exited 3", "failed"]);
   });
 
   test("an exit-code step fails on anything else", async () => {
@@ -383,6 +410,22 @@ describe("WorkflowStepHost", () => {
 
     const { outcome } = await run;
     expect(outcome).toEqual({ status: "succeeded", data: { plan: "the plan" } });
+    await expect
+      .poll(() => output.get(started!) ?? "", { timeout: 5_000 })
+      .toContain("[exited: 143]");
+  });
+
+  test("a endOn step waits for its report rather than for the process", async () => {
+    const running = await startHost({ completionGraceMs: 100 });
+    let started: string | undefined;
+    const run = running.run(step({ command: "sleep 60", endOn: () => false }), {
+      onStarted: (id) => (started = id),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await stepLog.settle(started!, { status: "succeeded", data: { event: "TurnEnded" } });
+
+    const { outcome } = await run;
+    expect(outcome).toEqual({ status: "succeeded", data: { event: "TurnEnded" } });
     await expect
       .poll(() => output.get(started!) ?? "", { timeout: 5_000 })
       .toContain("[exited: 143]");

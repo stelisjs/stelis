@@ -8,14 +8,16 @@ import type { EventLog } from "../events/event-log.js";
 import {
   CronTriggered,
   CommandRejected,
+  RunStarted,
   WorkflowFailed,
   WorkflowCancelled,
   WorkflowSucceeded,
 } from "../system/stelis-events.js";
-import { UnknownWorkflow } from "./errors.js";
+import { UnknownRun, UnknownWorkflow } from "./errors.js";
 import { stelisRuns } from "../system/stelis-runs.js";
 import type { WarningHook } from "./run-board.js";
 import {
+  endsRun,
   handlerOrigin,
   isQueryHandler,
   workflowTriggers,
@@ -29,6 +31,8 @@ import {
   type HandlerDef,
   type Lineage,
   type QueryHandlerDef,
+  type StepCommand,
+  type StepEnd,
   type StepExecutor,
   type WorkflowContext,
   type WorkflowDef,
@@ -82,6 +86,12 @@ interface Live {
 
 type Settled = Pick<CommandOutcome, "status" | "reason" | "result">;
 
+interface StepWatcher {
+  endOn: StepEnd;
+  matched?: Envelope;
+  settling?: boolean;
+}
+
 export interface WorkflowRouterOptions {
   log: EventLog;
   workflows: readonly WorkflowDef[];
@@ -128,6 +138,7 @@ export class WorkflowRouter {
     { def: WorkflowDef; trigger: Envelope; record: WorkflowInstance }[]
   >();
   readonly #running = new Set<Promise<void>>();
+  readonly #watchers = new Map<string, StepWatcher>();
   readonly #settled = new Map<string, Settled>();
   readonly #waiters = new Map<string, Set<(settled: Settled | undefined) => void>>();
   readonly #spawnWaiters = new Map<string, Set<(instance: WorkflowInstance | undefined) => void>>();
@@ -408,9 +419,40 @@ export class WorkflowRouter {
       for (const handler of this.#handlers.get(event.type) ?? []) {
         this.#handle(handler, event);
       }
+      this.#watch(event);
     } catch (err) {
       this.#warn(`WorkflowRouter failed to route "${event.type}": ${reason(err)}`);
     }
+  }
+
+  #watch(event: Envelope): void {
+    if (RunStarted.is(event)) {
+      const watcher = this.#watchers.get(event.payload.runId);
+      if (watcher?.matched !== undefined) this.#settleStep(event.payload.runId, watcher);
+    }
+    for (const [runId, watcher] of this.#watchers) {
+      if (watcher.matched !== undefined) continue;
+      let accepted = false;
+      try {
+        accepted = watcher.endOn(event, { runId });
+      } catch (err) {
+        this.#warn(`Step ${runId} could not judge "${event.type}" as its end: ${reason(err)}`);
+      }
+      if (!accepted) continue;
+      watcher.matched = event;
+      this.#settleStep(runId, watcher);
+    }
+  }
+
+  #settleStep(runId: string, watcher: StepWatcher): void {
+    const { matched } = watcher;
+    if (matched === undefined || watcher.settling) return;
+    watcher.settling = true;
+    void this.#runs.succeed(runId, { event: matched.type, eventId: matched.id }).catch((err) => {
+      watcher.settling = false;
+      if (err instanceof UnknownRun) return;
+      this.#warn(`Step ${runId} matched "${matched.type}" but was not completed: ${reason(err)}`);
+    });
   }
 
   #trigger(def: WorkflowDef, trigger: Envelope): void {
@@ -694,30 +736,53 @@ export class WorkflowRouter {
       if (signal.aborted) {
         throw new Error(`Workflow "${def.name}" instance ${record.workflowId} is stopped.`);
       }
-      live.appended = true;
-      const { runId, outcome } = await this.#executor.run(
-        {
-          workflowId: record.workflowId,
-          workflow: def.name,
-          command: spec.command,
-          cwd: spec.cwd,
-          result: spec.result === undefined ? undefined : z.object(spec.result),
-          reopen: spec.reopen,
-          lineage: metadata,
-        },
-        {
-          signal,
-          onStarted: (runId) => {
-            record.currentStepRunId = runId;
-          },
-        },
-      );
-      record.currentStepRunId = undefined;
-      if (outcome.status === "failed") {
-        throw new WorkflowStepFailure(runId, outcome.data);
+      if (spec.endOn !== undefined && spec.result !== undefined) {
+        throw new TypeError(
+          `Workflow "${def.name}" step cannot both report a result and end on an entry.`,
+        );
       }
-      record.stepsCompleted += 1;
-      return outcome.data;
+      live.appended = true;
+      let watched: string | undefined;
+      const endOn =
+        spec.endOn === undefined || typeof spec.endOn === "function"
+          ? spec.endOn
+          : endsRun(spec.endOn);
+      const command: StepCommand =
+        endOn === undefined
+          ? spec.command
+          : async ({ runId }) => {
+              watched = runId;
+              this.#watchers.set(runId, { endOn });
+              return typeof spec.command === "function" ? spec.command({ runId }) : spec.command;
+            };
+      try {
+        const { runId, outcome } = await this.#executor.run(
+          {
+            workflowId: record.workflowId,
+            workflow: def.name,
+            command,
+            cwd: spec.cwd,
+            result: spec.result === undefined ? undefined : z.object(spec.result),
+            reopen: spec.reopen,
+            endOn,
+            lineage: metadata,
+          },
+          {
+            signal,
+            onStarted: (runId) => {
+              record.currentStepRunId = runId;
+            },
+          },
+        );
+        record.currentStepRunId = undefined;
+        if (outcome.status === "failed") {
+          throw new WorkflowStepFailure(runId, outcome.data);
+        }
+        record.stepsCompleted += 1;
+        return endOn === undefined ? outcome.data : undefined;
+      } finally {
+        if (watched !== undefined) this.#watchers.delete(watched);
+      }
     }) as Execute;
 
     const log = this.#logger(record.workflowId, `workflow "${def.name}" (${record.workflowId})`);

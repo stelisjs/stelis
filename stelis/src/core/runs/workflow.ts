@@ -92,16 +92,36 @@ export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends 
   ? z.infer<z.ZodObject<Shape>>
   : { exitCode: number };
 
+/** Whether an entry appended while the step runs ends it. */
+export type StepEnd = (entry: Envelope, step: { runId: string }) => boolean;
+
+/** An event or command whose payload names the run it is about. */
+export interface RunEntryDef<Payload extends { runId: string } = { runId: string }> {
+  readonly name: string;
+  readonly schema: z.ZodType<Payload>;
+  is(e: Envelope): e is Envelope<Payload>;
+}
+
+export function endsRun(def: RunEntryDef): StepEnd {
+  return (entry, { runId }) => def.is(entry) && entry.payload.runId === runId;
+}
+
 export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined> {
   command: StepCommand;
   cwd?: string;
   result?: Shape;
   reopen?: StepCommand;
+  endOn?: StepEnd | RunEntryDef;
 }
 
-export type Execute = <Shape extends z.ZodRawShape | undefined = undefined>(
-  spec: ExecuteSpec<Shape>,
-) => Promise<StepResult<Shape>>;
+export interface Execute {
+  <Payload extends { runId: string }>(
+    spec: ExecuteSpec<undefined> & { endOn: StepEnd | RunEntryDef<Payload>; result?: undefined },
+  ): Promise<void>;
+  <Shape extends z.ZodRawShape | undefined = undefined>(
+    spec: ExecuteSpec<Shape> & { endOn?: undefined },
+  ): Promise<StepResult<Shape>>;
+}
 
 export class WorkflowStepFailure extends Error {
   readonly runId: string;
@@ -257,6 +277,7 @@ export interface StepRun {
   cwd?: string;
   result?: z.ZodObject;
   reopen?: StepCommand;
+  endOn?: StepEnd;
   lineage: Lineage;
 }
 

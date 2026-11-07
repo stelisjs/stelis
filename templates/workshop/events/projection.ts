@@ -1,15 +1,12 @@
-import { eventUnion, projection } from "stelisjs/events";
+import { eventUnion, projection, RunFailed, RunSucceeded } from "stelisjs/events";
 import type { z } from "zod";
 import {
-  CommitExited,
   CommitRunStarted,
   CommitStarted,
-  ImplementationExited,
   ImplementationReopened,
   ImplementationRunStarted,
   ImplementationStarted,
   MergeFailed,
-  PreviewExited,
   PreviewRunStarted,
   PreviewStarted,
   TaskCommitted,
@@ -25,17 +22,16 @@ export const TaskEvent = eventUnion(
   ImplementationStarted,
   ImplementationReopened,
   ImplementationRunStarted,
-  ImplementationExited,
   PreviewStarted,
   PreviewRunStarted,
-  PreviewExited,
   CommitStarted,
   CommitRunStarted,
-  CommitExited,
   TaskCommitted,
   TaskMerged,
   MergeFailed,
   TaskDeleted,
+  RunSucceeded,
+  RunFailed,
 );
 export type TaskEvent = z.infer<typeof TaskEvent>;
 
@@ -48,24 +44,24 @@ export type TaskStatus =
   | "merging"
   | "merged";
 
-export interface Preview {
-  runId?: string;
+export interface Exit {
   finished?: boolean;
   exitCode?: number;
   reason?: string;
 }
 
-export interface Commit {
+export interface Preview extends Exit {
+  runId?: string;
+}
+
+export interface Commit extends Exit {
   runId?: string;
   sessionId?: string;
-  finished?: boolean;
-  exitCode?: number;
-  reason?: string;
   sha?: string;
   merged?: string;
 }
 
-export interface Task {
+export interface Task extends Exit {
   taskId: string;
   createdAt: string;
   status: TaskStatus;
@@ -76,9 +72,6 @@ export interface Task {
   base?: string;
   runId?: string;
   sessionId?: string;
-  finished?: boolean;
-  exitCode?: number;
-  reason?: string;
   preview?: Preview;
   commit?: Commit;
 }
@@ -92,6 +85,36 @@ export const initial = (): Tasks => ({ tasks: {} });
 function update(state: Tasks, taskId: string, change: (task: Task) => Task): Tasks {
   const task = state.tasks[taskId];
   return task ? { tasks: { ...state.tasks, [taskId]: change(task) } } : state;
+}
+
+export function runningIn(task: Task): string | undefined {
+  switch (task.status) {
+    case "implementing":
+      return task.runId;
+    case "previewing":
+      return task.preview?.runId;
+    case "committing":
+      return task.commit?.runId;
+    default:
+      return undefined;
+  }
+}
+
+function exited(task: Task, exit: Exit): Task {
+  switch (task.status) {
+    case "implementing":
+      return { ...task, ...exit, status: "implemented" };
+    case "previewing":
+      return { ...task, status: "implemented", preview: { ...task.preview, ...exit } };
+    case "committing":
+      return {
+        ...task,
+        status: exit.finished ? "merging" : "implemented",
+        commit: { ...task.commit, ...exit },
+      };
+    default:
+      return task;
+  }
 }
 
 export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
@@ -126,16 +149,6 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
       const { taskId, runId, sessionId } = event.payload;
       return update(state, taskId, (task) => ({ ...task, runId, sessionId }));
     }
-    case "ImplementationExited": {
-      const { taskId, finished, exitCode, reason } = event.payload;
-      return update(state, taskId, (task) => ({
-        ...task,
-        status: "implemented",
-        finished,
-        exitCode,
-        reason,
-      }));
-    }
     case "PreviewStarted": {
       const { taskId } = event.payload;
       return update(state, taskId, (task) => ({ ...task, status: "previewing", preview: {} }));
@@ -144,14 +157,6 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
       const { taskId, runId } = event.payload;
       return update(state, taskId, (task) => ({ ...task, preview: { runId } }));
     }
-    case "PreviewExited": {
-      const { taskId, finished, exitCode, reason } = event.payload;
-      return update(state, taskId, (task) => ({
-        ...task,
-        status: "implemented",
-        preview: { ...task.preview, finished, exitCode, reason },
-      }));
-    }
     case "CommitStarted": {
       const { taskId } = event.payload;
       return update(state, taskId, (task) => ({ ...task, status: "committing", commit: {} }));
@@ -159,14 +164,6 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
     case "CommitRunStarted": {
       const { taskId, runId, sessionId } = event.payload;
       return update(state, taskId, (task) => ({ ...task, commit: { runId, sessionId } }));
-    }
-    case "CommitExited": {
-      const { taskId, finished, exitCode, reason } = event.payload;
-      return update(state, taskId, (task) => ({
-        ...task,
-        status: finished ? "merging" : "implemented",
-        commit: { ...task.commit, finished, exitCode, reason },
-      }));
     }
     case "TaskCommitted": {
       const { taskId, sha } = event.payload;
@@ -191,6 +188,18 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
     case "TaskDeleted": {
       const { [event.payload.taskId]: _, ...rest } = state.tasks;
       return { tasks: rest };
+    }
+    case "stelis.RunSucceeded":
+    case "stelis.RunFailed": {
+      const { runId, data } = event.payload;
+      const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : undefined;
+      const exit: Exit = {
+        finished: event.type === "stelis.RunSucceeded" || exitCode === 0,
+        exitCode,
+        reason: typeof data["reason"] === "string" ? data["reason"] : undefined,
+      };
+      const owner = Object.values(state.tasks).find((task) => runningIn(task) === runId);
+      return owner ? update(state, owner.taskId, (task) => exited(task, exit)) : state;
     }
   }
 }

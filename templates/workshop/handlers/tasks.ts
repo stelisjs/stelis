@@ -20,8 +20,9 @@ import {
   TaskCreated,
   TaskDeleted,
   TaskWritten,
+  TurnEnded,
 } from "../events/events.ts";
-import { findTask, tasks, type Task } from "../events/projection.ts";
+import { findTask, runningIn, tasks, type Task } from "../events/projection.ts";
 import { addWorktree, deleteBranch, log, removeWorktree, revParse } from "../git/git.ts";
 import { slugOf, titleOf, type Workshop } from "../workshop.ts";
 
@@ -102,6 +103,13 @@ export const previewTask = defineHandler({
   },
 });
 
+export const endTurn = defineHandler({
+  trigger: EndTurn,
+  handler: async ({ payload }, { emit }) => {
+    await emit(TurnEnded.create({ runId: payload.session_id }));
+  },
+});
+
 export const commitTask = defineHandler({
   trigger: CommitTask,
   handler: async ({ payload }, { fold, emit }) => {
@@ -109,37 +117,6 @@ export const commitTask = defineHandler({
     await emit(CommitStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }));
   },
 });
-
-function runIn(task: Task, sessionId: string): string | undefined {
-  if (task.status === "implementing" && task.sessionId === sessionId) return task.runId;
-  if (task.status === "committing" && task.commit?.sessionId === sessionId)
-    return task.commit.runId;
-  return undefined;
-}
-
-export const endTurn = defineHandler({
-  trigger: EndTurn,
-  handler: async ({ payload }, { fold, runs }) => {
-    const runId = Object.values((await fold(tasks)).tasks)
-      .map((task) => runIn(task, payload.session_id))
-      .find(Boolean);
-    if (!runId) throw new Error(`No task is running claude session ${payload.session_id}.`);
-    await runs.succeed(runId);
-  },
-});
-
-function runningIn(task: Task): string | undefined {
-  switch (task.status) {
-    case "implementing":
-      return task.runId;
-    case "previewing":
-      return task.preview?.runId;
-    case "committing":
-      return task.commit?.runId;
-    default:
-      return undefined;
-  }
-}
 
 export const deleteTask = (workshop: Workshop) =>
   defineHandler({

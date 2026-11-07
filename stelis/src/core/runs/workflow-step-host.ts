@@ -17,6 +17,7 @@ export interface WorkflowStepLog {
     },
     lineage: Lineage,
   ): Promise<void>;
+  exited(step: { runId: string; exitCode: number }, lineage: Lineage): Promise<void>;
   succeeded(runId: string, data: Record<string, unknown>): Promise<void>;
   failed(runId: string, data: Record<string, unknown>): Promise<void>;
 }
@@ -53,6 +54,7 @@ const BLANK_INHERITED_RUN_ENV = {
 interface Run {
   health: SessionHealth;
   terminal: RunTerminal;
+  lineage?: Lineage;
   cwd?: string;
   reopen?: string;
   finishedAt?: number;
@@ -290,6 +292,7 @@ export class WorkflowStepHost implements StepExecutor {
     const terminal = new RunTerminal(runId, this.#warn);
     const state: Run = {
       terminal,
+      lineage: step.lineage,
       cwd: step.cwd,
       reopen,
       health: { runId, runType: WORKFLOW_STEP_RUN_TYPE, status: "running" },
@@ -331,9 +334,9 @@ export class WorkflowStepHost implements StepExecutor {
         return { runId, outcome };
       }
 
-      if (step.result === undefined) {
+      if (step.result === undefined && step.endOn === undefined) {
         const exitCode = await exited;
-        this.#finish(state, exitCode);
+        await this.#exit(state, exitCode);
         const outcome = await this.#report(runId, exitCode === 0 ? "succeeded" : "failed", {
           exitCode,
         });
@@ -387,7 +390,7 @@ export class WorkflowStepHost implements StepExecutor {
         return reportedBeforeExit;
       }
       const exitCode = await exited;
-      this.#finish(state, exitCode);
+      await this.#exit(state, exitCode);
 
       const settled = await this.#options.waitForOutcome(runId, {
         timeoutMs: this.#options.reportGraceMs ?? DEFAULT_REPORT_GRACE_MS,
@@ -426,10 +429,22 @@ export class WorkflowStepHost implements StepExecutor {
     const settle = exited
       .then((exitCode) => {
         clearTimeout(timer);
-        this.#finish(state, exitCode);
+        return this.#exit(state, exitCode);
       })
       .finally(() => this.#inFlight.delete(settle));
     this.#inFlight.add(settle);
+  }
+
+  async #exit(state: Run, exitCode: number): Promise<void> {
+    if (state.health.status === "exited") return;
+    this.#finish(state, exitCode);
+    const { runId } = state.health;
+    if (state.lineage === undefined) return;
+    try {
+      await this.#options.stepLog.exited({ runId, exitCode }, state.lineage);
+    } catch (err) {
+      this.#warn(`Workflow step "${runId}" exit could not be recorded: ${reason(err)}`);
+    }
   }
 
   #finish(state: Run, exitCode: number): void {

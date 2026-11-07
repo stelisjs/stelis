@@ -1,4 +1,4 @@
-import { eventUnion, RunFailed, RunStarted, RunSucceeded } from "stelisjs/events";
+import { eventUnion, RunStarted } from "stelisjs/events";
 import type { z } from "zod";
 import {
   CommandFailed,
@@ -13,8 +13,6 @@ import { initial as noTasks, reduceTasks, TaskEvent, type Tasks } from "../../ev
 export const StoreEvent = eventUnion(
   TaskEvent,
   RunStarted,
-  RunSucceeded,
-  RunFailed,
   RepositoryRead,
   TaskSelected,
   TaskViewClosed,
@@ -37,19 +35,19 @@ export const initial: State = { ...noTasks(), runs: {} };
 const TASK_TYPES = new Set(TaskEvent.events.map((def) => def.name));
 
 export function reduce(state: State, event: StoreEvent): State {
-  if (TASK_TYPES.has(event.type)) {
-    const next = { ...state, ...reduceTasks(state, event as TaskEvent) };
-    const closed = event.type === "TaskDeleted" && event.payload.taskId === state.selected;
-    return closed ? { ...next, selected: undefined } : next;
-  }
+  const next = TASK_TYPES.has(event.type)
+    ? { ...state, ...reduceTasks(state, event as TaskEvent) }
+    : state;
   switch (event.type) {
+    case "TaskDeleted":
+      return event.payload.taskId === state.selected ? { ...next, selected: undefined } : next;
     case "stelis.RunStarted":
-      return { ...state, runs: { ...state.runs, [event.payload.runId]: "running" } };
+      return { ...next, runs: { ...next.runs, [event.payload.runId]: "running" } };
     case "stelis.RunSucceeded":
     case "stelis.RunFailed":
-      return state.runs[event.payload.runId]
-        ? { ...state, runs: { ...state.runs, [event.payload.runId]: "exited" } }
-        : state;
+      return next.runs[event.payload.runId]
+        ? { ...next, runs: { ...next.runs, [event.payload.runId]: "exited" } }
+        : next;
     case "RepositoryRead":
       return { ...state, repository: event.payload };
     case "TaskSelected":
@@ -61,6 +59,6 @@ export function reduce(state: State, event: StoreEvent): State {
     case "ErrorDismissed":
       return { ...state, error: undefined };
     default:
-      return state;
+      return next;
   }
 }
