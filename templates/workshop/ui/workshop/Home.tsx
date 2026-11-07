@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { PlusIcon } from "lucide-react";
+import { GitCommitHorizontalIcon, PlusIcon } from "lucide-react";
 import { Button } from "./components/ui/button.tsx";
 import { Graph, useGraph } from "./Graph.tsx";
 import { branchFrom, LIST, rowHeight } from "./graph.ts";
@@ -42,9 +42,7 @@ export function Home() {
                 onClick={() => open(row)}
               >
                 {commit && (
-                  <code className="font-mono text-xs text-muted-foreground">
-                    {commit.sha.slice(0, 7)}
-                  </code>
+                  <GitCommitHorizontalIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
                 {task ? (
                   <strong className="font-medium">{task.title || "New task"}</strong>
