@@ -111,7 +111,6 @@ export interface Issue {
   status: IssueStatus;
   title: string;
   prompt: string;
-  parent?: number;
   branch?: string;
   worktree?: string;
   base?: string;
@@ -375,16 +374,3 @@ export function findSession(issue: Issue, sessionNum: number): Session {
 }
 
 export const byCreation = (a: Issue, b: Issue) => a.createdAt.localeCompare(b.createdAt);
-
-export const subIssuesOf = (state: Issues, issueNum: number) =>
-  Object.values(state.issues).filter((issue) => issue.parent === issueNum);
-
-export function mergesInto(
-  state: Issues,
-  issue: Issue,
-): { branch: string; checkout: string } | undefined {
-  const parent = issue.parent ? state.issues[issue.parent] : undefined;
-  return parent?.branch && parent.worktree && parent.status !== "merged"
-    ? { branch: parent.branch, checkout: parent.worktree }
-    : undefined;
-}

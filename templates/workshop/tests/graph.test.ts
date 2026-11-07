@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Issue } from "../events/projection.ts";
-import {
-  foldKey,
-  graphRows,
-  joinLane,
-  laneCount,
-  layout,
-  LIST,
-  type Row,
-} from "../ui/workshop/graph.ts";
+import { foldKey, graphRows, laneCount, layout, LIST } from "../ui/workshop/graph.ts";
 
 const issue = (issueNum: number, extra: Partial<Issue>): Issue => ({
   issueNum,
@@ -164,44 +156,5 @@ describe("the graph", () => {
       centers: [LIST.row / 2, LIST.row * 1.5, LIST.row * 2 + LIST.tick / 2],
       height: LIST.row * 2 + LIST.tick,
     });
-  });
-
-  it("stacks a sub-issue above its parent and joins its rail to the parent's lane", () => {
-    const parent = issue(1, { status: "open", base: "aaa" });
-    const child = issue(2, { status: "open", parent: 1, base: "p-1" });
-    const planned = issue(3, { parent: 1 });
-    const rows = graphRows({ 1: parent, 2: child, 3: planned }, [commit("aaa", "Start")]);
-
-    expect(rows.map((row) => row.key)).toEqual(["#2", "#3", "#1", "aaa"]);
-    expect(rows[0]).toMatchObject({ lane: 2, base: 2, planned: false });
-    expect(rows[1]).toMatchObject({ lane: 3, base: 2, planned: true });
-    expect(rows[2]).toMatchObject({ lane: 1, base: 2 });
-    expect(joinLane(rows, rows[0] as Row & { kind: "issue" })).toBe(1);
-    expect(joinLane(rows, rows[2] as Row & { kind: "issue" })).toBe(0);
-    expect(laneCount(rows)).toBe(4);
-  });
-
-  it("puts a sub-issue of a landed issue above its commit", () => {
-    const landed = issue(1, {
-      status: "merged",
-      base: "aaa",
-      merge: { into: "main", running: false, head: "bbb", sha: "bbb" },
-    });
-    const child = issue(2, { status: "open", parent: 1, base: "bbb" });
-    const rows = graphRows({ 1: landed, 2: child }, [
-      commit("bbb", "feat: landed"),
-      commit("aaa", "Start"),
-    ]);
-
-    expect(rows.map((row) => row.key)).toEqual(["#2", "bbb", "aaa"]);
-    expect(rows[0]).toMatchObject({ lane: 1, base: 1 });
-  });
-
-  it("plans an issue on the commit it starts from", () => {
-    const planned = issue(1, { base: "aaa" });
-    const rows = graphRows({ 1: planned }, [commit("bbb", "Later"), commit("aaa", "Start")]);
-
-    expect(rows.map((row) => row.key)).toEqual(["bbb", "#1", "aaa"]);
-    expect(rows[1]).toMatchObject({ lane: 1, base: 1, planned: true });
   });
 });

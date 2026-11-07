@@ -14,7 +14,7 @@ A new issue has an optional title and a description, and is implemented once it 
 
 The prompt input of a new issue picks the model, effort and permission mode `claude` starts with. Each of them falls back to `claude`'s own default when left unpicked, and a new issue starts from the last issue's choice. Every session on the issue starts `claude` with the issue's choice unless given its own, and the commit stage does too, with Sonnet as the model.
 
-Issues are numbered from 1 in the order they are created, and a number is never given out twice, deleted issues included. Implementing an issue cuts the branch `issue/<number>-<title>` from the trunk, or from the parent's branch for a sub-issue, and a worktree of the same name under `<target>.worktrees` beside the target.
+Issues are numbered from 1 in the order they are created, and a number is never given out twice, deleted issues included. Implementing an issue cuts the branch `issue/<number>-<title>` from the trunk, and a worktree of the same name under `<target>.worktrees` beside the target.
 
 An open issue is at `/issue/<number>`, which shows the step its status points to. A step you pick is at `/issue/<number>/<step>`, `/issue/3/preview` for instance, and a stage at `/issue/<number>/session/<session>/<stage>`, `/issue/3/session/1/lint`. A picked step stays until the issue's status changes; the URL then goes back to `/issue/<number>`.
 
@@ -39,17 +39,13 @@ The issue page lists the sessions, newest first, beside the Issue, Preview, Revi
 
 ## Merging
 
-The Merge step runs `scripts/merge.ts` in the checkout of the branch the issue merges into: the trunk's checkout, or the parent's worktree for a sub-issue. The script runs `git merge --no-edit` with the issue's branch, and the step shows its output in a terminal. It needs a clean worktree, at least one commit on the branch, the target branch checked out and no session running. A merge that fails is aborted, so the checkout is left as it was, and the terminal shows why it failed. Merges run one at a time.
+The Merge step runs `scripts/merge.ts` in the trunk's checkout. The script runs `git merge --no-edit` with the issue's branch, and the step shows its output in a terminal. It needs a clean worktree, at least one commit on the branch, the trunk checked out and no session running. A merge that fails is aborted, so the checkout is left as it was, and the terminal shows why it failed. Merges run one at a time.
 
-Every minute the workshop reads the trunk's head and records `TrunkMoved` when it changed, as a merge does right away. On that, and whenever a session reaches its commit stage, it checks each open issue with commits on its branch against the branch it merges into with `git merge-tree`, and records `MergeChecked`; the Merge step shows the result. An issue whose branch no longer merges gets a rebase session, unless a session is running on it or its last session was a rebase that failed on this same trunk head.
+Every minute the workshop reads the trunk's head and records `TrunkMoved` when it changed, as a merge does right away. On that, and whenever a session reaches its commit stage, it checks each open issue with commits on its branch against the trunk with `git merge-tree`, and records `MergeChecked`; the Merge step shows the result. An issue whose branch no longer merges gets a rebase session, unless a session is running on it or its last session was a rebase that failed on this same trunk head.
 
-A rebase session's agent stage runs `scripts/rebase.ts` in the worktree. The script fetches every remote, then rebases the branch onto the branch it merges into, or onto that branch's upstream when it is ahead, so the issue lands on what was fetched. A rebase that stops on conflicts starts `claude` in the worktree with a prompt to resolve the conflicts and continue the rebase; the stage ends when its turn ends with no rebase in progress, and Abort rebase runs `git rebase --abort` and fails the stage instead. Lint, test and commit then run on the rebased branch.
+A rebase session's agent stage runs `scripts/rebase.ts` in the worktree. The script fetches every remote, then rebases the branch onto the trunk, or onto the trunk's upstream when it is ahead, so the issue lands on what was fetched. A rebase that stops on conflicts starts `claude` in the worktree with a prompt to resolve the conflicts and continue the rebase; the stage ends when its turn ends with no rebase in progress, and Abort rebase runs `git rebase --abort` and fails the stage instead. Lint, test and commit then run on the rebased branch.
 
 The projection folds stelis's own `RunSucceeded` and `RunFailed` events to record how each process ended, so the workflows start the process and nothing more.
-
-## Sub-issues
-
-Hovering an issue or a commit on the home page shows a + that starts a sub-issue. A sub-issue of a commit branches off that commit and merges into the trunk. A sub-issue of an issue branches off the issue's branch and merges into it, so the parent lands all of it at once; once the parent is merged, its remaining sub-issues merge into the trunk. An issue is deleted only after its sub-issues are.
 
 ## Previews and reviews
 

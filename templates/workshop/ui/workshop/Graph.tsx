@@ -4,15 +4,7 @@ import { useState } from "react";
 import { useShallow } from "stelisjs/react";
 import { Badge } from "./components/ui/badge.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
-import {
-  foldKey,
-  graphRows,
-  joinLane,
-  laneCount,
-  layout,
-  type Metrics,
-  type Row,
-} from "./graph.ts";
+import { foldKey, graphRows, laneCount, layout, type Metrics, type Row } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { moreCommits, tone, statusLabel, type Tone } from "./view.ts";
 
@@ -39,7 +31,7 @@ function railPath(
     `M ${lane} ${from}`,
     `L ${lane} ${to - bend}`,
     `Q ${lane} ${to} ${lane - bend} ${to}`,
-    `L ${x(m, joinLane(rows, row))} ${to}`,
+    `L ${x(m, 0)} ${to}`,
   ].join(" ");
 }
 
@@ -73,9 +65,7 @@ function Lines({
   centers: readonly number[];
   height: number;
 }) {
-  const first = rows.findIndex((row) => row.kind !== "issue" || !row.issue.parent);
-  const top =
-    rows[first]?.kind === "issue" ? (centers[first] ?? 0) + metrics.row / 2 : centers[first];
+  const top = rows[0]?.kind === "issue" ? (centers[0] ?? 0) + metrics.row / 2 : centers[0];
   return (
     <svg
       className="absolute inset-0"
@@ -83,7 +73,7 @@ function Lines({
       height={height}
       aria-hidden="true"
     >
-      {first >= 0 && (
+      {rows.length > 0 && (
         <line
           className="stroke-border stroke-2"
           x1={x(metrics, 0)}

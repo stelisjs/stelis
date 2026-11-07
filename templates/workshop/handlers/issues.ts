@@ -31,14 +31,11 @@ import {
   findIssue,
   findSession,
   issues,
-  mergesInto,
   openClaude,
   runningSession,
   runsOf,
   stageOf,
-  subIssuesOf,
   type Issue,
-  type Issues,
 } from "../events/projection.ts";
 import {
   addWorktree,
@@ -56,16 +53,9 @@ import { slugOf, type Workshop } from "../workshop.ts";
 
 export const createIssue = defineHandler({
   trigger: CreateIssue,
-  handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(issues);
-    if (payload.parent) {
-      const parent = findIssue(state, payload.parent);
-      if (!parent.branch) throw new Error("The parent issue has no branch yet.");
-      if (parent.status === "merged")
-        throw new Error("The parent issue is merged; branch off its commit instead.");
-    }
-    const issueNum = state.last + 1;
-    await emit(IssueCreated.create({ issueNum, ...payload, createdAt: new Date().toISOString() }));
+  handler: async (_, { fold, emit }) => {
+    const issueNum = (await fold(issues)).last + 1;
+    await emit(IssueCreated.create({ issueNum, createdAt: new Date().toISOString() }));
     return { issueNum };
   },
 });
@@ -107,8 +97,7 @@ export const implementIssue = (workshop: Workshop) =>
   defineHandler({
     trigger: ImplementIssue,
     handler: async ({ payload }, { fold, emit }) => {
-      const state = await fold(issues);
-      const issue = findIssue(state, payload.issueNum);
+      const issue = findIssue(await fold(issues), payload.issueNum);
       if (issue.status !== "new") throw new Error("The issue is already being implemented.");
       const title = payload.title ?? issue.title;
       if (!title && !payload.prompt.trim())
@@ -116,9 +105,7 @@ export const implementIssue = (workshop: Workshop) =>
       const slug = slugOf(issue.issueNum, title);
       const branch = `issue/${slug}`;
       const worktree = join(workshop.worktreeRoot, slug);
-      const parent = issue.parent ? findIssue(state, issue.parent) : undefined;
-      const from = parent?.branch ?? issue.base ?? workshop.mainBranch;
-      await addWorktree(workshop.target, worktree, branch, from);
+      await addWorktree(workshop.target, worktree, branch, workshop.mainBranch);
       await emit(
         ImplementationStarted.create({
           issueNum: issue.issueNum,
@@ -126,7 +113,7 @@ export const implementIssue = (workshop: Workshop) =>
           title,
           branch,
           worktree,
-          base: await revParse(workshop.target, from),
+          base: await revParse(workshop.target, workshop.mainBranch),
           claude: payload.claude,
           startedAt: new Date().toISOString(),
         }),
@@ -242,26 +229,22 @@ async function mergeable(issue: Issue): Promise<Issue> {
   return issue;
 }
 
-export const mergeTarget = (state: Issues, issue: Issue, workshop: Workshop) =>
-  mergesInto(state, issue) ?? { branch: workshop.mainBranch, checkout: workshop.target };
-
 export const mergeIssue = (workshop: Workshop) =>
   defineHandler({
     trigger: MergeIssue,
     handler: async ({ payload }, { fold, emit }) => {
-      const state = await fold(issues);
-      const issue = await mergeable(open(findIssue(state, payload.issueNum)));
-      const into = mergeTarget(state, issue, workshop);
-      const current = checkedOutBranch(into.checkout);
-      if (current !== into.branch)
+      const issue = await mergeable(open(findIssue(await fold(issues), payload.issueNum)));
+      const { mainBranch, target } = workshop;
+      const current = checkedOutBranch(target);
+      if (current !== mainBranch)
         throw new Error(
-          `${into.checkout} has ${current} checked out, so ${issue.branch} cannot merge into ${into.branch}.`,
+          `${target} has ${current} checked out, so ${issue.branch} cannot merge into ${mainBranch}.`,
         );
       await emit(
         MergeStarted.create({
           issueNum: issue.issueNum,
-          into: into.branch,
-          checkout: into.checkout,
+          into: mainBranch,
+          checkout: target,
           startedAt: new Date().toISOString(),
         }),
       );
@@ -272,10 +255,7 @@ export const deleteIssue = (workshop: Workshop) =>
   defineHandler({
     trigger: DeleteIssue,
     handler: async ({ payload }, { fold, emit, runs }) => {
-      const state = await fold(issues);
-      const issue = findIssue(state, payload.issueNum);
-      if (subIssuesOf(state, issue.issueNum).length)
-        throw new Error("Delete its sub-issues first.");
+      const issue = findIssue(await fold(issues), payload.issueNum);
       for (const runId of runsOf(issue))
         await runs.fail(runId, { reason: "The issue was deleted." });
       if (issue.worktree) await removeWorktree(workshop.target, issue.worktree);

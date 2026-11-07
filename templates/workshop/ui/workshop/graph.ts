@@ -14,16 +14,6 @@ export type Row =
   | { kind: "commit"; key: string; commit: Commit; issue?: Issue }
   | { kind: "commits"; key: string; commits: Commit[]; issue?: undefined };
 
-export type From = { parent: number } | { base: string };
-
-export function branchFrom(row: Row): From | undefined {
-  if (row.kind === "commits") return undefined;
-  if (row.kind === "commit") return { base: row.commit.sha };
-  const { issue } = row;
-  if (issue.status === "merged") return issue.merge?.sha ? { base: issue.merge.sha } : undefined;
-  return issue.branch ? { parent: issue.issueNum } : undefined;
-}
-
 const anchor = (issue: Issue) => (issue.merge?.sha ? issue.merge.head : issue.base);
 
 function unlisted(issues: readonly Issue[], commits: readonly Commit[]) {
@@ -75,76 +65,48 @@ const issueRow = (issue: Issue): Row => ({
   planned: issue.status === "new",
 });
 
-function descendants(issues: readonly Issue[], issue: Issue): Issue[] {
-  return issues
-    .filter((child) => child.parent === issue.issueNum)
-    .flatMap((child) => [...descendants(issues, child), child]);
-}
-
 export function graphRows(
   issues: Readonly<Record<number, Issue>>,
   commits: readonly Commit[],
   expanded: ReadonlySet<string> = new Set(),
 ): Row[] {
   const list = Object.values(issues).sort(byCreation);
-  const roots = list.filter((issue) => !issue.parent);
   const rows: Row[] = [];
-  const push = (...list: Issue[]) => rows.push(...list.map(issueRow));
-  const open = (issue: Issue) => push(...descendants(list, issue), issue);
-  for (const issue of roots.toReversed()) if (!issue.base) open(issue);
+  const open = (issue: Issue) => rows.push(issueRow(issue));
+  for (const issue of list.toReversed()) if (!issue.base) open(issue);
   for (const commit of commits) {
-    const linked = roots.filter((issue) => anchor(issue) === commit.sha);
+    const linked = list.filter((issue) => anchor(issue) === commit.sha);
     const landed = linked.find((issue) => issue.merge?.sha);
     for (const issue of linked) if (issue !== landed) open(issue);
-    if (landed) push(...descendants(list, landed));
     rows.push({ kind: "commit", key: commit.sha, commit, issue: landed });
   }
-  for (const issue of unlisted(roots, commits)) open(issue);
+  for (const issue of unlisted(list, commits)) open(issue);
   const listed = fold(rows, expanded);
   assignBases(listed);
-  assignLanes(listed, issues);
+  assignLanes(listed);
   return listed;
 }
 
 function assignBases(rows: readonly Row[]) {
   rows.forEach((row, index) => {
-    if (row.kind !== "issue") return;
-    const { parent } = row.issue;
-    if (!parent) {
-      row.base = index;
-      return;
-    }
-    const joins = rows.findIndex(
-      (candidate, at) => at > index && candidate.issue?.issueNum === parent,
-    );
-    row.base = joins >= 0 ? joins : rows.length;
+    if (row.kind === "issue") row.base = index;
   });
 }
 
-function assignLanes(rows: readonly Row[], issues: Readonly<Record<number, Issue>>) {
-  const depth = (issue: Issue): number => {
-    const parent = issue.parent ? issues[issue.parent] : undefined;
-    return parent ? depth(parent) + 1 : 0;
-  };
+function assignLanes(rows: readonly Row[]) {
   const rails: { lane: number; from: number; to: number; planned: boolean }[] = [];
-  const placed = rows.flatMap((row, index) => (row.kind === "issue" ? [{ row, index }] : []));
-  placed.sort((a, b) => depth(a.row.issue) - depth(b.row.issue));
-  for (const { row, index } of placed) {
+  rows.forEach((row, index) => {
+    if (row.kind !== "issue") return;
     const active = rails.filter((rail) => rail.from <= row.base && rail.to >= index);
     const queue = row.planned
       ? active.find((rail) => rail.planned && rail.to === row.base)
       : undefined;
     const taken = new Set(active.map((rail) => rail.lane));
-    let lane = joinLane(rows, row) + 1;
+    let lane = 1;
     while (taken.has(lane)) lane++;
     row.lane = queue?.lane ?? lane;
     rails.push({ lane: row.lane, from: index, to: row.base, planned: row.planned });
-  }
-}
-
-export function joinLane(rows: readonly Row[], row: Row & { kind: "issue" }): number {
-  const joins = row.issue.parent ? rows[row.base] : undefined;
-  return joins?.kind === "issue" ? joins.lane : 0;
+  });
 }
 
 export function laneCount(rows: readonly Row[]): number {
