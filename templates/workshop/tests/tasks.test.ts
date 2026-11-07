@@ -6,7 +6,6 @@ import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import {
   app,
-  appended,
   dispatch,
   expectEvent,
   expectProjection,
@@ -33,7 +32,7 @@ import {
 } from "../commands/commands.ts";
 import { RunFailed } from "stelisjs/events";
 import { openClaude, tasks } from "../events/projection.ts";
-import { commitWip, git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
+import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
 import { workshop } from "../config.ts";
 import { previewCommand } from "../workflows/preview.ts";
 import { rebaseCommand } from "../workflows/rebase.ts";
@@ -667,11 +666,11 @@ async function implementing(taskId: string, prompt: string) {
   });
 }
 
-async function wipped(taskId: string, prompt: string) {
+async function changed(taskId: string, prompt: string) {
   const started = await implementing(taskId, prompt);
   writeFileSync(join(started.worktree, `${taskId}.md`), `${prompt}\n`);
   await dispatch(EndTurn, { session_id: started.sessionId });
-  await vi.waitFor(() => expect(state(tasks).tasks[taskId]!.wip).toHaveLength(1), WAIT);
+  await vi.waitFor(() => expect(state(tasks).tasks[taskId]!.status).toBe("implemented"), WAIT);
   return started;
 }
 
@@ -694,38 +693,18 @@ const staged = async (worktree: string) =>
   (await git(worktree, ["diff", "--cached", "--name-only"])).trim().split("\n");
 
 describe("committing a task", () => {
-  it("commits each of claude's turns as wip, without hooks", async () => {
-    const hooks = mkdtempSync(join(tmpdir(), "workshop-hooks-"));
-    writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    await git(workshop.target, ["config", "core.hooksPath", hooks]);
-    try {
-      const { worktree } = await wipped("task-70", "Add a menu");
-
-      const task = state(tasks).tasks["task-70"]!;
-      expect(task.wip).toEqual([await revParse(worktree, "HEAD")]);
-      expect(await git(worktree, ["log", "-1", "--format=%s"])).toBe("wip\n");
-      expect(await isClean(worktree)).toBe(true);
-      expectProjection(tasks, {
-        tasks: { "task-70": { status: "implemented", commit: undefined } },
-      });
-      expect(openClaude(task)).toBeDefined();
-    } finally {
-      await git(workshop.target, ["config", "--unset", "core.hooksPath"]);
-    }
-  });
-
-  it("leaves a turn that changed nothing uncommitted", async () => {
-    const { sessionId } = await implementing("task-71", "Change nothing");
-
-    await dispatch(EndTurn, { session_id: sessionId });
+  it("leaves claude's work uncommitted when its turn ends", async () => {
+    const { worktree, base } = await changed("task-70", "Add a menu");
     await app().settled();
 
-    expect(appended().map((entry) => entry.type)).not.toContain("WipCommitted");
-    expectProjection(tasks, { tasks: { "task-71": { status: "implemented", wip: undefined } } });
+    expect(await revParse(worktree, "HEAD")).toBe(base);
+    expect(await isClean(worktree)).toBe(false);
+    expectProjection(tasks, { tasks: { "task-70": { status: "implemented", commit: undefined } } });
+    expect(openClaude(state(tasks).tasks["task-70"])).toBeDefined();
   });
 
-  it("undoes the wip commits and has claude commit their staged changes", async () => {
-    const { worktree, base } = await wipped("task-72", "Add a footer bar");
+  it("stages the worktree's changes and has claude commit them", async () => {
+    const { worktree, base } = await changed("task-72", "Add a footer bar");
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -749,7 +728,7 @@ describe("committing a task", () => {
     expect(step?.cwd).toBe(worktree);
     expect(await revParse(worktree, "HEAD")).toBe(base);
     expect(await staged(worktree)).toEqual(["task-72.md"]);
-    expectProjection(tasks, { tasks: { "task-72": { status: "committing", wip: [] } } });
+    expectProjection(tasks, { tasks: { "task-72": { status: "committing" } } });
 
     await git(worktree, ["commit", "--quiet", "-m", "feat: add a footer bar"]);
     await dispatch(EndTurn, { session_id: session });
@@ -764,7 +743,7 @@ describe("committing a task", () => {
   });
 
   it("reopens the implementer with what the commit's claude reported, and commits again after its turn", async () => {
-    const { worktree, sessionId, base } = await wipped("task-73", "Lint me");
+    const { worktree, sessionId, base } = await changed("task-73", "Lint me");
     const ran: TestStep[] = [];
     steps((step) => {
       ran.push(step);
@@ -885,24 +864,6 @@ describe("merging a task", () => {
     await dispatch(MergeTask, { taskId: "task-9" });
     expectProjection(tasks, {
       tasks: { "task-9": { merge: { reason: expect.stringMatching(/uncommitted/) } } },
-    });
-  });
-
-  it("merges no wip commits", async () => {
-    await implemented("task-75", "Still wip");
-    const { worktree = "" } = state(tasks).tasks["task-75"]!;
-    writeFileSync(join(worktree, "wip.md"), "wip\n");
-    await commitWip(worktree);
-
-    await dispatch(MergeTask, { taskId: "task-75" });
-
-    expectProjection(tasks, {
-      tasks: {
-        "task-75": {
-          status: "implemented",
-          merge: { reason: expect.stringMatching(/wip commits/) },
-        },
-      },
     });
   });
 

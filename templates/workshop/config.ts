@@ -17,7 +17,7 @@ import {
   resolveConflict,
   writeTask,
 } from "./handlers/tasks.ts";
-import { commit, committed, wip } from "./workflows/commit.ts";
+import { commit, committed, recommit } from "./workflows/commit.ts";
 import { implement, reopen } from "./workflows/implement.ts";
 import { preview } from "./workflows/preview.ts";
 import { rebase, resolve, resolved } from "./workflows/rebase.ts";
@@ -62,7 +62,7 @@ export default {
     rebase(workshop),
     resolve(workshop),
     resolved,
-    wip,
+    recommit,
     commit(workshop),
     committed,
   ],

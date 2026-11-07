@@ -97,11 +97,6 @@ export const RebaseAborted = event(
   z.object({ taskId: z.string(), reason: z.string() }),
 );
 
-export const WipCommitted = event(
-  "WipCommitted",
-  z.object({ taskId: z.string(), sha: z.string(), committedAt: z.iso.datetime() }),
-);
-
 export const CommitStarted = event(
   "CommitStarted",
   z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),

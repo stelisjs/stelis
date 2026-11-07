@@ -51,7 +51,6 @@ import {
   rebaseInProgress,
   removeWorktree,
   revParse,
-  wipCommits,
   worktrees,
 } from "../git/git.ts";
 import { slugOf, titleOf, type Workshop } from "../workshop.ts";
@@ -244,8 +243,6 @@ async function mergeable(task: Task): Promise<string> {
   if (!(await isClean(worktree))) throw new Error(`${worktree} has uncommitted changes.`);
   const head = await revParse(worktree, "HEAD");
   if (head === base) throw new Error(`Nothing was committed on ${branch}.`);
-  if (await wipCommits(worktree, base))
-    throw new Error(`${branch} still has wip commits; commit the task first.`);
   return head;
 }
 

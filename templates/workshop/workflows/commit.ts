@@ -6,10 +6,9 @@ import {
   CommitStarted,
   TaskCommitted,
   TurnEnded,
-  WipCommitted,
 } from "../events/events.ts";
 import { findTask, openClaude, tasks } from "../events/projection.ts";
-import { commitWip, isClean, revParse, stageSince } from "../git/git.ts";
+import { git, isClean, revParse } from "../git/git.ts";
 import {
   claude,
   claudeFlags,
@@ -18,8 +17,8 @@ import {
   type Workshop,
 } from "../workshop.ts";
 
-export const wip = defineWorkflow({
-  name: "wip",
+export const recommit = defineWorkflow({
+  name: "recommit",
   trigger: TurnEnded,
   concurrency: { limit: Infinity },
   handler: async ({ payload }, { fold, emit }) => {
@@ -27,16 +26,13 @@ export const wip = defineWorkflow({
       (task) =>
         task.status === "implemented" &&
         task.sessionId === payload.sessionId &&
+        task.commit?.rejected !== undefined &&
         openClaude(task) !== undefined,
     );
-    if (!task?.worktree) return;
-    const { taskId, worktree } = task;
-    if (!(await isClean(worktree))) {
-      const sha = await commitWip(worktree);
-      await emit(WipCommitted.create({ taskId, sha, committedAt: new Date().toISOString() }));
-    }
-    if (task.commit?.rejected)
-      await emit(CommitStarted.create({ taskId, startedAt: new Date().toISOString() }));
+    if (task)
+      await emit(
+        CommitStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }),
+      );
   },
 });
 
@@ -47,11 +43,11 @@ export const commit = (workshop: Workshop) =>
     concurrency: { limit: Infinity },
     handler: async ({ payload }, { fold, execute, emit }) => {
       const task = findTask(await fold(tasks), payload.taskId);
-      const { taskId, worktree = "", base = "", prompt, claude: options = {} } = task;
+      const { taskId, worktree = "", prompt, claude: options = {} } = task;
       await execute({
         cwd: worktree,
         command: async ({ runId }) => {
-          await stageSince(worktree, base);
+          await git(worktree, ["add", "-A"]);
           await emit(CommitRunStarted.create({ taskId, runId, sessionId: runId }));
           return claude(
             workshop.url,

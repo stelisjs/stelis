@@ -23,7 +23,6 @@ import {
   TaskRebased,
   TaskWritten,
   TurnEnded,
-  WipCommitted,
 } from "./events.ts";
 
 export const TaskEvent = eventUnion(
@@ -40,7 +39,6 @@ export const TaskEvent = eventUnion(
   ResolverRunStarted,
   TaskRebased,
   RebaseAborted,
-  WipCommitted,
   CommitStarted,
   CommitRunStarted,
   TaskCommitted,
@@ -114,7 +112,6 @@ export interface Task extends Session {
   claude?: ClaudeOptions;
   sessionId?: string;
   finished?: boolean;
-  wip?: string[];
   preview?: Preview;
   rebase?: Rebase;
   commit?: Commit;
@@ -242,17 +239,13 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         rebaseWith({ ...task, status: "implemented" }, { sha: undefined, reason }),
       );
     }
-    case "WipCommitted": {
-      const { taskId, sha } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, wip: [...(task.wip ?? []), sha] }));
-    }
     case "CommitStarted": {
       const { taskId } = event.payload;
       return update(state, taskId, (task) => ({ ...task, status: "committing", commit: {} }));
     }
     case "CommitRunStarted": {
       const { taskId, runId, sessionId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, wip: [], commit: { runId, sessionId } }));
+      return update(state, taskId, (task) => ({ ...task, commit: { runId, sessionId } }));
     }
     case "TaskCommitted": {
       const { taskId, sha } = event.payload;
