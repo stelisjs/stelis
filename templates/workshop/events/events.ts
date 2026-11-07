@@ -1,21 +1,21 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
-import { ClaudeOptions, Repository } from "./schema.ts";
+import { ClaudeOptions, IssueNum, Repository } from "./schema.ts";
 
-export const TaskCreated = event(
-  "TaskCreated",
+export const IssueCreated = event(
+  "IssueCreated",
   z.object({
-    taskId: z.string(),
-    parent: z.string().optional(),
+    issueNum: IssueNum,
+    parent: IssueNum.optional(),
     base: z.string().optional(),
     createdAt: z.iso.datetime(),
   }),
 );
 
-export const TaskWritten = event(
-  "TaskWritten",
+export const IssueWritten = event(
+  "IssueWritten",
   z.object({
-    taskId: z.string(),
+    issueNum: IssueNum,
     prompt: z.string(),
     title: z.string(),
     writtenAt: z.iso.datetime(),
@@ -25,7 +25,7 @@ export const TaskWritten = event(
 export const ImplementationStarted = event(
   "ImplementationStarted",
   z.object({
-    taskId: z.string(),
+    issueNum: IssueNum,
     prompt: z.string(),
     title: z.string(),
     branch: z.string(),
@@ -39,7 +39,7 @@ export const ImplementationStarted = event(
 export const ImplementationReopened = event(
   "ImplementationReopened",
   z.object({
-    taskId: z.string(),
+    issueNum: IssueNum,
     newSession: z.boolean(),
     prompt: z.string().optional(),
     reopenedAt: z.iso.datetime(),
@@ -48,43 +48,43 @@ export const ImplementationReopened = event(
 
 export const ImplementationRunStarted = event(
   "ImplementationRunStarted",
-  z.object({ taskId: z.string(), runId: z.string(), sessionId: z.string() }),
+  z.object({ issueNum: IssueNum, runId: z.string(), sessionId: z.string() }),
 );
 
 export const PreviewStarted = event(
   "PreviewStarted",
-  z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),
+  z.object({ issueNum: IssueNum, startedAt: z.iso.datetime() }),
 );
 
 export const PreviewRunStarted = event(
   "PreviewRunStarted",
-  z.object({ taskId: z.string(), runId: z.string() }),
+  z.object({ issueNum: IssueNum, runId: z.string() }),
 );
 
 export const RebaseStarted = event(
   "RebaseStarted",
-  z.object({ taskId: z.string(), onto: z.string(), startedAt: z.iso.datetime() }),
+  z.object({ issueNum: IssueNum, onto: z.string(), startedAt: z.iso.datetime() }),
 );
 
 export const RebaseRunStarted = event(
   "RebaseRunStarted",
-  z.object({ taskId: z.string(), runId: z.string() }),
+  z.object({ issueNum: IssueNum, runId: z.string() }),
 );
 
 export const ResolutionStarted = event(
   "ResolutionStarted",
-  z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),
+  z.object({ issueNum: IssueNum, startedAt: z.iso.datetime() }),
 );
 
 export const ResolverRunStarted = event(
   "ResolverRunStarted",
-  z.object({ taskId: z.string(), runId: z.string(), sessionId: z.string() }),
+  z.object({ issueNum: IssueNum, runId: z.string(), sessionId: z.string() }),
 );
 
-export const TaskRebased = event(
-  "TaskRebased",
+export const IssueRebased = event(
+  "IssueRebased",
   z.object({
-    taskId: z.string(),
+    issueNum: IssueNum,
     onto: z.string(),
     base: z.string(),
     sha: z.string(),
@@ -94,33 +94,33 @@ export const TaskRebased = event(
 
 export const RebaseAborted = event(
   "RebaseAborted",
-  z.object({ taskId: z.string(), reason: z.string() }),
+  z.object({ issueNum: IssueNum, reason: z.string() }),
 );
 
 export const CommitStarted = event(
   "CommitStarted",
-  z.object({ taskId: z.string(), startedAt: z.iso.datetime() }),
+  z.object({ issueNum: IssueNum, startedAt: z.iso.datetime() }),
 );
 
 export const CommitRunStarted = event(
   "CommitRunStarted",
-  z.object({ taskId: z.string(), runId: z.string(), sessionId: z.string() }),
+  z.object({ issueNum: IssueNum, runId: z.string(), sessionId: z.string() }),
 );
 
-export const TaskCommitted = event(
-  "TaskCommitted",
-  z.object({ taskId: z.string(), sha: z.string(), committedAt: z.iso.datetime() }),
+export const IssueCommitted = event(
+  "IssueCommitted",
+  z.object({ issueNum: IssueNum, sha: z.string(), committedAt: z.iso.datetime() }),
 );
 
 export const CommitRejected = event(
   "CommitRejected",
-  z.object({ taskId: z.string(), output: z.string() }),
+  z.object({ issueNum: IssueNum, output: z.string() }),
 );
 
 export const MergeStarted = event(
   "MergeStarted",
   z.object({
-    taskId: z.string(),
+    issueNum: IssueNum,
     into: z.string(),
     checkout: z.string(),
     startedAt: z.iso.datetime(),
@@ -129,17 +129,17 @@ export const MergeStarted = event(
 
 export const MergeRunStarted = event(
   "MergeRunStarted",
-  z.object({ taskId: z.string(), runId: z.string() }),
+  z.object({ issueNum: IssueNum, runId: z.string() }),
 );
 
-export const TaskMerged = event(
-  "TaskMerged",
-  z.object({ taskId: z.string(), head: z.string(), sha: z.string(), mergedAt: z.iso.datetime() }),
+export const IssueMerged = event(
+  "IssueMerged",
+  z.object({ issueNum: IssueNum, head: z.string(), sha: z.string(), mergedAt: z.iso.datetime() }),
 );
 
 export const MergeFailed = event(
   "MergeFailed",
-  z.object({ taskId: z.string(), reason: z.string() }),
+  z.object({ issueNum: IssueNum, reason: z.string() }),
 );
 
 export const TurnEnded = event(
@@ -147,13 +147,13 @@ export const TurnEnded = event(
   z.object({ sessionId: z.string(), message: z.string().optional() }),
 );
 
-export const TaskDeleted = event(
-  "TaskDeleted",
-  z.object({ taskId: z.string(), deletedAt: z.iso.datetime() }),
+export const IssueDeleted = event(
+  "IssueDeleted",
+  z.object({ issueNum: IssueNum, deletedAt: z.iso.datetime() }),
 );
 
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
-export const TaskSelected = uiEvent("TaskSelected", z.object({ taskId: z.string() }));
-export const TaskViewClosed = uiEvent("TaskViewClosed", z.object({}));
+export const IssueSelected = uiEvent("IssueSelected", z.object({ issueNum: IssueNum }));
+export const IssueViewClosed = uiEvent("IssueViewClosed", z.object({}));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
 export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));

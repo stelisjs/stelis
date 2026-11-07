@@ -34,3 +34,7 @@ export const Repository = z.object({
   commits: z.array(Commit),
 });
 export type Repository = z.infer<typeof Repository>;
+
+export const IssueNum = z.number().int().positive();
+
+export const IssueRef = z.object({ issueNum: IssueNum });

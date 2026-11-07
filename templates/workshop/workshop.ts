@@ -35,14 +35,14 @@ export const claudeFlags = ({ model, effort, permissionMode }: ClaudeOptions): s
   ...(permissionMode ? ["--permission-mode", permissionMode] : []),
 ];
 
-export const commitPrompt = (task: string, mainBranch: string) =>
+export const commitPrompt = (issue: string, mainBranch: string) =>
   [
-    `The work in this worktree is staged. It is a branch off ${mainBranch} that implements the task below.`,
+    `The work in this worktree is staged. It is a branch off ${mainBranch} that implements the issue below.`,
     "Review the staged changes and commit them as one commit with a conventional commit message. Leave the worktree clean.",
     "If `git commit` fails, a hook rejecting the changes for instance, do not fix anything and do not retry: end your turn with what `git commit` printed, word for word.",
     "",
-    "Task:",
-    task,
+    "Issue:",
+    issue,
   ].join("\n");
 
 const REJECTION_LIMIT = 20_000;
@@ -56,13 +56,13 @@ export const rejectedCommitPrompt = (output: string) =>
     "```",
   ].join("\n");
 
-export const resolvePrompt = (task: string, onto: string) =>
+export const resolvePrompt = (issue: string, onto: string) =>
   [
-    `A rebase of this worktree's branch onto ${onto} stopped on conflicts. The branch implements the task below.`,
-    `Resolve the conflicts so that both the task and the changes on ${onto} keep working, stage the files and run \`git -c core.editor=true rebase --continue\`. Repeat for every commit that conflicts until the rebase finishes. Do not abort the rebase.`,
+    `A rebase of this worktree's branch onto ${onto} stopped on conflicts. The branch implements the issue below.`,
+    `Resolve the conflicts so that both the issue and the changes on ${onto} keep working, stage the files and run \`git -c core.editor=true rebase --continue\`. Repeat for every commit that conflicts until the rebase finishes. Do not abort the rebase.`,
     "",
-    "Task:",
-    task,
+    "Issue:",
+    issue,
   ].join("\n");
 
 export function defineWorkshop(settings: WorkshopSettings): Workshop {
@@ -89,7 +89,7 @@ export function titleOf(prompt: string): string {
   return line.length > 72 ? `${line.slice(0, 71).trimEnd()}…` : line;
 }
 
-export function slugOf(taskId: string, title: string): string {
+export function slugOf(issueNum: number, title: string): string {
   const words = title
     .toLowerCase()
     .normalize("NFKD")
@@ -100,5 +100,5 @@ export function slugOf(taskId: string, title: string): string {
     .join("-")
     .slice(0, 40)
     .replace(/-+$/, "");
-  return [taskId.slice(0, 6), words].filter(Boolean).join("-");
+  return [issueNum, words].filter(Boolean).join("-");
 }

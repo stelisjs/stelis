@@ -4,7 +4,7 @@ import {
   ImplementationRunStarted,
   ImplementationStarted,
 } from "../events/events.ts";
-import { findTask, tasks } from "../events/projection.ts";
+import { findIssue, issues } from "../events/projection.ts";
 import { claude, claudeFlags, type Workshop } from "../workshop.ts";
 
 export const implement = (workshop: Workshop) =>
@@ -13,13 +13,13 @@ export const implement = (workshop: Workshop) =>
     trigger: ImplementationStarted,
     concurrency: { limit: Infinity },
     handler: async (
-      { payload: { taskId, prompt, worktree, claude: options } },
+      { payload: { issueNum, prompt, worktree, claude: options } },
       { execute, emit },
     ) => {
       await execute({
         cwd: worktree,
         command: async ({ runId }) => {
-          await emit(ImplementationRunStarted.create({ taskId, runId, sessionId: runId }));
+          await emit(ImplementationRunStarted.create({ issueNum, runId, sessionId: runId }));
           return claude(workshop.url, ...claudeFlags(options), "--session-id", runId, prompt);
         },
       });
@@ -32,14 +32,14 @@ export const reopen = (workshop: Workshop) =>
     trigger: ImplementationReopened,
     concurrency: { limit: Infinity },
     handler: async ({ payload }, { fold, execute, emit }) => {
-      const task = findTask(await fold(tasks), payload.taskId);
-      const { taskId, worktree = "", prompt, claude: options = {} } = task;
-      const resume = payload.newSession ? undefined : task.sessionId;
+      const issue = findIssue(await fold(issues), payload.issueNum);
+      const { issueNum, worktree = "", prompt, claude: options = {} } = issue;
+      const resume = payload.newSession ? undefined : issue.sessionId;
       await execute({
         cwd: worktree,
         command: async ({ runId }) => {
           await emit(
-            ImplementationRunStarted.create({ taskId, runId, sessionId: resume ?? runId }),
+            ImplementationRunStarted.create({ issueNum, runId, sessionId: resume ?? runId }),
           );
           if (!resume)
             return claude(workshop.url, ...claudeFlags(options), "--session-id", runId, prompt);

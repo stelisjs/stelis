@@ -3,20 +3,20 @@ import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import {
   abortRebase,
-  commitTask,
-  createTask,
-  deleteTask,
+  commitIssue,
+  createIssue,
+  deleteIssue,
   endTurn,
-  implementTask,
-  mergeTask,
-  previewTask,
+  implementIssue,
+  mergeIssue,
+  previewIssue,
   readRepository,
-  rebaseTask,
+  rebaseIssue,
   reopenImplementation,
   reopenWithPrompt,
   resolveConflict,
-  writeTask,
-} from "./handlers/tasks.ts";
+  writeIssue,
+} from "./handlers/issues.ts";
 import { commit, committed, recommit } from "./workflows/commit.ts";
 import { implement, reopen } from "./workflows/implement.ts";
 import { merge } from "./workflows/merge.ts";
@@ -41,19 +41,19 @@ export default {
   events,
   commands,
   handlers: [
-    createTask,
-    writeTask,
-    implementTask(workshop),
+    createIssue,
+    writeIssue,
+    implementIssue(workshop),
     reopenImplementation,
     reopenWithPrompt,
-    previewTask,
-    rebaseTask(workshop),
+    previewIssue,
+    rebaseIssue(workshop),
     resolveConflict,
     abortRebase,
-    commitTask,
-    mergeTask(workshop),
+    commitIssue,
+    mergeIssue(workshop),
     endTurn,
-    deleteTask(workshop),
+    deleteIssue(workshop),
     readRepository(workshop),
   ],
   workflows: [

@@ -22,7 +22,7 @@ function railPath(
   m: Metrics,
   rows: readonly Row[],
   centers: readonly number[],
-  row: Row & { kind: "task" },
+  row: Row & { kind: "issue" },
   at: number,
 ) {
   const bend = m.lane / 2;
@@ -30,7 +30,7 @@ function railPath(
   const lane = x(m, row.lane);
   const next = rows.findIndex(
     (candidate, index) =>
-      index > at && index < row.base && candidate.kind === "task" && candidate.lane === row.lane,
+      index > at && index < row.base && candidate.kind === "issue" && candidate.lane === row.lane,
   );
   if (next >= 0) return `M ${lane} ${from} L ${lane} ${centers[next]}`;
   const to = centers[row.base] ?? (centers.at(-1) ?? 0) + m.row / 2;
@@ -72,7 +72,7 @@ function Lines({
   centers: readonly number[];
   height: number;
 }) {
-  const first = rows.findIndex((row) => row.kind !== "task");
+  const first = rows.findIndex((row) => row.kind !== "issue");
   return (
     <svg
       className="absolute inset-0"
@@ -90,10 +90,10 @@ function Lines({
         />
       )}
       {rows.map((row, at) =>
-        row.kind === "task" ? (
+        row.kind === "issue" ? (
           <path
             key={row.key}
-            className={cn("fill-none stroke-2", RAIL[row.planned ? "planned" : tone(row.task)])}
+            className={cn("fill-none stroke-2", RAIL[row.planned ? "planned" : tone(row.issue)])}
             d={railPath(metrics, rows, centers, row, at)}
           />
         ) : null,
@@ -112,26 +112,34 @@ function Dot({
   row: Row;
   center: number;
   metrics: Metrics;
-  selected?: string;
+  selected?: number;
   onSelect: (row: Row) => void;
 }) {
-  const { task } = row;
+  const { issue } = row;
   const commits = row.kind === "commits" ? row.commits : row.kind === "commit" ? [row.commit] : [];
   const commit = commits.length === 1 ? commits[0] : undefined;
   const shade =
-    row.kind === "task" ? (row.planned ? "planned" : tone(row.task)) : task ? tone(task) : "commit";
-  const lane = row.kind === "task" ? row.lane : 0;
-  const label = task ? task.title || "New task" : (commit?.subject ?? moreCommits(commits.length));
+    row.kind === "issue"
+      ? row.planned
+        ? "planned"
+        : tone(row.issue)
+      : issue
+        ? tone(issue)
+        : "commit";
+  const lane = row.kind === "issue" ? row.lane : 0;
+  const label = issue
+    ? issue.title || "New issue"
+    : (commit?.subject ?? moreCommits(commits.length));
   return (
     <Tooltip>
       <TooltipTrigger
         aria-label={label}
         className={cn(
           "absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          task ? "size-2" : "size-1.5",
+          issue ? "size-2" : "size-1.5",
           DOT[shade],
-          task &&
-            task.taskId === selected &&
+          issue &&
+            issue.issueNum === selected &&
             "ring-2 ring-foreground ring-offset-2 ring-offset-background",
         )}
         style={{ left: x(metrics, lane), top: center }}
@@ -139,13 +147,13 @@ function Dot({
       />
       <TooltipContent side="right" className="flex-wrap">
         {commit && <code className="font-mono">{commit.sha.slice(0, 7)}</code>}
-        {task ? (
+        {issue ? (
           <>
             <span>{label}</span>
             <Badge variant="outline" className="border-background/30 text-background">
-              {statusLabel(task)}
+              {statusLabel(issue)}
             </Badge>
-            {task.branch && <code className="font-mono">{task.branch}</code>}
+            {issue.branch && <code className="font-mono">{issue.branch}</code>}
           </>
         ) : (
           <span>{label}</span>
@@ -167,7 +175,7 @@ export function Graph({
   rows: readonly Row[];
   lanes: number;
   metrics: Metrics;
-  selected?: string;
+  selected?: number;
   onSelect: (row: Row) => void;
   className?: string;
 }) {
@@ -193,14 +201,14 @@ export function Graph({
 }
 
 export function useGraph() {
-  const { tasks, repository } = useStore(
-    useShallow((state) => ({ tasks: state.tasks, repository: state.repository })),
+  const { issues, repository } = useStore(
+    useShallow((state) => ({ issues: state.issues, repository: state.repository })),
   );
-  const { SelectTask } = useCommands();
+  const { SelectIssue } = useCommands();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const rows = graphRows({ tasks }, repository?.commits ?? [], expanded);
+  const rows = graphRows(issues, repository?.commits ?? [], expanded);
   const open = (row: Row) => {
-    if (row.task) return SelectTask({ taskId: row.task.taskId });
+    if (row.issue) return SelectIssue({ issueNum: row.issue.issueNum });
     const key = foldKey(rows, row);
     if (!key) return;
     setExpanded((before) => {

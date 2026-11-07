@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { Home } from "./Home.tsx";
-import { TaskView } from "./TaskView.tsx";
+import { IssueView } from "./IssueView.tsx";
 import { useCommands, useStore } from "./store.ts";
 import "./workshop.css";
 
@@ -11,12 +11,12 @@ export function App() {
   const selected = useStore((state) => state.selected);
   const error = useStore((state) => state.error);
   const merged = useStore((state) =>
-    Object.values(state.tasks)
-      .map((task) => task.merge?.sha)
+    Object.values(state.issues)
+      .map((issue) => issue.merge?.sha)
       .filter(Boolean)
       .join(","),
   );
-  const { DismissError, CloseTaskView, LoadRepository } = useCommands();
+  const { DismissError, CloseIssueView, LoadRepository } = useCommands();
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, merged]);
@@ -26,7 +26,7 @@ export function App() {
         <Button
           variant="ghost"
           className="h-auto px-0 text-base font-bold hover:bg-transparent"
-          onClick={CloseTaskView}
+          onClick={CloseIssueView}
         >
           Workshop
         </Button>
@@ -46,7 +46,7 @@ export function App() {
           </AlertAction>
         </Alert>
       )}
-      {selected ? <TaskView taskId={selected} /> : <Home />}
+      {selected === undefined ? <Home /> : <IssueView issueNum={selected} />}
     </div>
   );
 }

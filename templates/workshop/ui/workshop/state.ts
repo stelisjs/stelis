@@ -4,18 +4,23 @@ import {
   CommandFailed,
   ErrorDismissed,
   RepositoryRead,
-  TaskSelected,
-  TaskViewClosed,
+  IssueSelected,
+  IssueViewClosed,
 } from "../../events/events.ts";
 import type { ClaudeOptions, Repository } from "../../events/schema.ts";
-import { initial as noTasks, reduceTasks, TaskEvent, type Tasks } from "../../events/projection.ts";
+import {
+  initial as noIssues,
+  reduceIssues,
+  IssueEvent,
+  type Issues,
+} from "../../events/projection.ts";
 
 export const StoreEvent = eventUnion(
-  TaskEvent,
+  IssueEvent,
   RunStarted,
   RepositoryRead,
-  TaskSelected,
-  TaskViewClosed,
+  IssueSelected,
+  IssueViewClosed,
   CommandFailed,
   ErrorDismissed,
 );
@@ -23,27 +28,27 @@ export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export type RunStatus = "running" | "exited";
 
-export interface State extends Tasks {
+export interface State extends Issues {
   runs: Record<string, RunStatus>;
   repository?: Repository;
-  selected?: string;
+  selected?: number;
   error?: string;
   claude: ClaudeOptions;
 }
 
-export const initial: State = { ...noTasks(), runs: {}, claude: {} };
+export const initial: State = { ...noIssues(), runs: {}, claude: {} };
 
-const TASK_TYPES = new Set(TaskEvent.events.map((def) => def.name));
+const ISSUE_TYPES = new Set(IssueEvent.events.map((def) => def.name));
 
 export function reduce(state: State, event: StoreEvent): State {
-  const next = TASK_TYPES.has(event.type)
-    ? { ...state, ...reduceTasks(state, event as TaskEvent) }
+  const next = ISSUE_TYPES.has(event.type)
+    ? { ...state, ...reduceIssues(state, event as IssueEvent) }
     : state;
   switch (event.type) {
     case "ImplementationStarted":
       return { ...next, claude: event.payload.claude };
-    case "TaskDeleted":
-      return event.payload.taskId === state.selected ? { ...next, selected: undefined } : next;
+    case "IssueDeleted":
+      return event.payload.issueNum === state.selected ? { ...next, selected: undefined } : next;
     case "stelis.RunStarted":
       return { ...next, runs: { ...next.runs, [event.payload.runId]: "running" } };
     case "stelis.RunSucceeded":
@@ -53,9 +58,9 @@ export function reduce(state: State, event: StoreEvent): State {
         : next;
     case "RepositoryRead":
       return { ...state, repository: event.payload };
-    case "TaskSelected":
-      return { ...state, selected: event.payload.taskId };
-    case "TaskViewClosed":
+    case "IssueSelected":
+      return { ...state, selected: event.payload.issueNum };
+    case "IssueViewClosed":
       return { ...state, selected: undefined };
     case "CommandFailed":
       return { ...state, error: event.payload.reason };

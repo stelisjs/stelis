@@ -7,16 +7,16 @@ import { useCommands } from "./store.ts";
 import { moreCommits } from "./view.ts";
 
 export function Home() {
-  const { NewTask } = useCommands();
+  const { NewIssue } = useCommands();
   const { rows, lanes, open } = useGraph();
   return (
     <main className="max-w-5xl px-6 py-4">
       <div className="mb-3">
-        <Button onClick={() => NewTask({})}>New task</Button>
+        <Button onClick={() => NewIssue({})}>New issue</Button>
       </div>
       <section
         className="relative overflow-hidden rounded-xl border bg-card"
-        aria-label="Tasks and commits"
+        aria-label="Issues and commits"
       >
         <Graph
           className="absolute top-0 left-2"
@@ -27,7 +27,7 @@ export function Home() {
         />
         <ol style={{ paddingLeft: lanes * LIST.lane + 8 }}>
           {rows.map((row, at) => {
-            const { task } = row;
+            const { issue } = row;
             const commit = row.kind === "commit" ? row.commit : undefined;
             const from = branchFrom(row);
             return (
@@ -36,7 +36,7 @@ export function Home() {
                 className={cn(
                   "group flex cursor-pointer items-center gap-3 border-muted py-0 pr-2 pl-3 hover:bg-muted/60",
                   row.kind !== "commits" && rows[at + 1]?.kind !== "commits" && "border-b",
-                  !task && "text-muted-foreground",
+                  !issue && "text-muted-foreground",
                 )}
                 style={{ height: rowHeight(LIST, row) }}
                 onClick={() => open(row)}
@@ -44,8 +44,8 @@ export function Home() {
                 {commit && (
                   <GitCommitHorizontalIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
-                {task ? (
-                  <strong className="font-medium">{task.title || "New task"}</strong>
+                {issue ? (
+                  <strong className="font-medium">{issue.title || "New issue"}</strong>
                 ) : row.kind === "commits" ? (
                   <span className="flex flex-1 items-center gap-3 text-xs text-muted-foreground/60">
                     <span className="h-px flex-1 bg-muted" />
@@ -60,10 +60,10 @@ export function Home() {
                     variant="ghost"
                     size="icon-xs"
                     className="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                    aria-label="New subtask"
+                    aria-label="New sub-issue"
                     onClick={(event) => {
                       event.stopPropagation();
-                      NewTask(from);
+                      NewIssue(from);
                     }}
                   >
                     <PlusIcon />

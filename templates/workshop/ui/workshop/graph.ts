@@ -1,5 +1,5 @@
 import type { Commit } from "../../events/schema.ts";
-import { byCreation, type Task, type Tasks } from "../../events/projection.ts";
+import { byCreation, type Issue } from "../../events/projection.ts";
 
 export interface Metrics {
   row: number;
@@ -11,18 +11,18 @@ export const LIST: Metrics = { row: 44, tick: 20, lane: 20 };
 export const STRIP: Metrics = { row: 18, tick: 10, lane: 14 };
 
 export type Row =
-  | { kind: "task"; key: string; task: Task; lane: number; base: number; planned: boolean }
-  | { kind: "commit"; key: string; commit: Commit; task?: Task }
-  | { kind: "commits"; key: string; commits: Commit[]; task?: undefined };
+  | { kind: "issue"; key: string; issue: Issue; lane: number; base: number; planned: boolean }
+  | { kind: "commit"; key: string; commit: Commit; issue?: Issue }
+  | { kind: "commits"; key: string; commits: Commit[]; issue?: undefined };
 
-export type From = { parent: string } | { base: string };
+export type From = { parent: number } | { base: string };
 
 export function branchFrom(row: Row): From | undefined {
   if (row.kind === "commits") return undefined;
   if (row.kind === "commit") return { base: row.commit.sha };
-  const { task } = row;
-  if (task.status === "merged") return task.merge?.sha ? { base: task.merge.sha } : undefined;
-  return task.branch ? { parent: task.taskId } : undefined;
+  const { issue } = row;
+  if (issue.status === "merged") return issue.merge?.sha ? { base: issue.merge.sha } : undefined;
+  return issue.branch ? { parent: issue.issueNum } : undefined;
 }
 
 const holds = (row: Row, sha: string) =>
@@ -30,25 +30,25 @@ const holds = (row: Row, sha: string) =>
     ? row.key === sha
     : row.kind === "commits" && row.commits.some((commit) => commit.sha === sha);
 
-const anchor = (task: Task) => (task.merge?.sha ? task.merge.head : task.base);
+const anchor = (issue: Issue) => (issue.merge?.sha ? issue.merge.head : issue.base);
 
-function unlisted(tasks: readonly Task[], commits: readonly Commit[]) {
+function unlisted(issues: readonly Issue[], commits: readonly Commit[]) {
   const shown = new Set(commits.map((commit) => commit.sha));
-  return tasks.filter((task) => {
-    const at = anchor(task);
+  return issues.filter((issue) => {
+    const at = anchor(issue);
     return !!at && !shown.has(at);
   });
 }
 
 const plain = (row: Row | undefined) =>
-  row?.kind === "commits" || (row?.kind === "commit" && !row.task);
+  row?.kind === "commits" || (row?.kind === "commit" && !row.issue);
 
 function fold(rows: readonly Row[], expanded: ReadonlySet<string>): Row[] {
   const out: Row[] = [];
   let run = 0;
   let open = false;
   for (const row of rows) {
-    if (row.kind !== "commit" || row.task) {
+    if (row.kind !== "commit" || row.issue) {
       run = 0;
       out.push(row);
       continue;
@@ -72,67 +72,67 @@ export function foldKey(rows: readonly Row[], row: Row): string | undefined {
   return next && plain(next) ? next.key : undefined;
 }
 
-const taskRow = (task: Task): Row => ({
-  kind: "task",
-  key: task.taskId,
-  task,
+const issueRow = (issue: Issue): Row => ({
+  kind: "issue",
+  key: `#${issue.issueNum}`,
+  issue,
   lane: 0,
   base: 0,
-  planned: task.status === "new",
+  planned: issue.status === "new",
 });
 
-function descendants(tasks: readonly Task[], task: Task): Task[] {
-  return tasks
-    .filter((child) => child.parent === task.taskId)
-    .flatMap((child) => [...descendants(tasks, child), child]);
+function descendants(issues: readonly Issue[], issue: Issue): Issue[] {
+  return issues
+    .filter((child) => child.parent === issue.issueNum)
+    .flatMap((child) => [...descendants(issues, child), child]);
 }
 
 export function graphRows(
-  state: Tasks,
+  issues: Readonly<Record<number, Issue>>,
   commits: readonly Commit[],
   expanded: ReadonlySet<string> = new Set(),
 ): Row[] {
-  const tasks = Object.values(state.tasks).sort(byCreation);
-  const roots = tasks.filter((task) => !task.parent);
+  const list = Object.values(issues).sort(byCreation);
+  const roots = list.filter((issue) => !issue.parent);
   const rows: Row[] = [];
-  const push = (...list: Task[]) => rows.push(...list.map(taskRow));
-  const open = (task: Task) => push(...descendants(tasks, task), task);
-  for (const task of roots.toReversed()) if (!task.base) open(task);
+  const push = (...list: Issue[]) => rows.push(...list.map(issueRow));
+  const open = (issue: Issue) => push(...descendants(list, issue), issue);
+  for (const issue of roots.toReversed()) if (!issue.base) open(issue);
   for (const commit of commits) {
-    const linked = roots.filter((task) => anchor(task) === commit.sha);
-    const landed = linked.find((task) => task.merge?.sha);
-    for (const task of linked) if (task !== landed) open(task);
-    if (landed) push(...descendants(tasks, landed));
-    rows.push({ kind: "commit", key: commit.sha, commit, task: landed });
+    const linked = roots.filter((issue) => anchor(issue) === commit.sha);
+    const landed = linked.find((issue) => issue.merge?.sha);
+    for (const issue of linked) if (issue !== landed) open(issue);
+    if (landed) push(...descendants(list, landed));
+    rows.push({ kind: "commit", key: commit.sha, commit, issue: landed });
   }
-  for (const task of unlisted(roots, commits)) open(task);
+  for (const issue of unlisted(roots, commits)) open(issue);
   const listed = fold(rows, expanded);
   assignBases(listed);
-  assignLanes(listed, state);
+  assignLanes(listed, issues);
   return listed;
 }
 
 function assignBases(rows: readonly Row[]) {
   rows.forEach((row, index) => {
-    if (row.kind !== "task") return;
-    const { parent, base } = row.task;
+    if (row.kind !== "issue") return;
+    const { parent, base } = row.issue;
     const joins = rows.findIndex((candidate, at) => {
       if (at <= index) return false;
-      if (parent) return candidate.task?.taskId === parent;
-      return candidate.kind !== "task" && (!base || holds(candidate, base));
+      if (parent) return candidate.issue?.issueNum === parent;
+      return candidate.kind !== "issue" && (!base || holds(candidate, base));
     });
     row.base = joins >= 0 ? joins : rows.length;
   });
 }
 
-function assignLanes(rows: readonly Row[], state: Tasks) {
-  const depth = (task: Task): number => {
-    const parent = task.parent ? state.tasks[task.parent] : undefined;
+function assignLanes(rows: readonly Row[], issues: Readonly<Record<number, Issue>>) {
+  const depth = (issue: Issue): number => {
+    const parent = issue.parent ? issues[issue.parent] : undefined;
     return parent ? depth(parent) + 1 : 0;
   };
   const rails: { lane: number; from: number; to: number; planned: boolean }[] = [];
-  const placed = rows.flatMap((row, index) => (row.kind === "task" ? [{ row, index }] : []));
-  placed.sort((a, b) => depth(a.row.task) - depth(b.row.task));
+  const placed = rows.flatMap((row, index) => (row.kind === "issue" ? [{ row, index }] : []));
+  placed.sort((a, b) => depth(a.row.issue) - depth(b.row.issue));
   for (const { row, index } of placed) {
     const active = rails.filter((rail) => rail.from <= row.base && rail.to >= index);
     const queue = row.planned
@@ -146,13 +146,13 @@ function assignLanes(rows: readonly Row[], state: Tasks) {
   }
 }
 
-export function joinLane(rows: readonly Row[], row: Row & { kind: "task" }): number {
+export function joinLane(rows: readonly Row[], row: Row & { kind: "issue" }): number {
   const joins = rows[row.base];
-  return joins?.kind === "task" ? joins.lane : 0;
+  return joins?.kind === "issue" ? joins.lane : 0;
 }
 
 export function laneCount(rows: readonly Row[]): number {
-  return Math.max(1, ...rows.map((row) => (row.kind === "task" ? row.lane + 1 : 1)));
+  return Math.max(1, ...rows.map((row) => (row.kind === "issue" ? row.lane + 1 : 1)));
 }
 
 export const rowHeight = (m: Metrics, row: Row) => (row.kind === "commits" ? m.tick : m.row);

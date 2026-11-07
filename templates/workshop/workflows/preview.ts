@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { defineWorkflow, sh } from "stelisjs";
 import { PreviewRunStarted, PreviewStarted } from "../events/events.ts";
-import { findTask, tasks } from "../events/projection.ts";
+import { findIssue, issues } from "../events/projection.ts";
 import type { Workshop } from "../workshop.ts";
 
 export const previewCommand = (workshop: Workshop) =>
@@ -13,11 +13,11 @@ export const preview = (workshop: Workshop) =>
     trigger: PreviewStarted,
     concurrency: { limit: Infinity },
     handler: async ({ payload }, { fold, execute, emit }) => {
-      const { taskId, worktree = "" } = findTask(await fold(tasks), payload.taskId);
+      const { issueNum, worktree = "" } = findIssue(await fold(issues), payload.issueNum);
       await execute({
         cwd: worktree,
         command: async ({ runId }) => {
-          await emit(PreviewRunStarted.create({ taskId, runId }));
+          await emit(PreviewRunStarted.create({ issueNum, runId }));
           return previewCommand(workshop);
         },
       });

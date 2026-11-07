@@ -18,18 +18,18 @@ import {
   RebaseStarted,
   ResolutionStarted,
   ResolverRunStarted,
-  TaskCommitted,
-  TaskCreated,
-  TaskDeleted,
-  TaskMerged,
-  TaskRebased,
-  TaskWritten,
+  IssueCommitted,
+  IssueCreated,
+  IssueDeleted,
+  IssueMerged,
+  IssueRebased,
+  IssueWritten,
   TurnEnded,
 } from "./events.ts";
 
-export const TaskEvent = eventUnion(
-  TaskCreated,
-  TaskWritten,
+export const IssueEvent = eventUnion(
+  IssueCreated,
+  IssueWritten,
   ImplementationStarted,
   ImplementationReopened,
   ImplementationRunStarted,
@@ -39,24 +39,24 @@ export const TaskEvent = eventUnion(
   RebaseRunStarted,
   ResolutionStarted,
   ResolverRunStarted,
-  TaskRebased,
+  IssueRebased,
   RebaseAborted,
   CommitStarted,
   CommitRunStarted,
-  TaskCommitted,
+  IssueCommitted,
   CommitRejected,
   MergeStarted,
   MergeRunStarted,
-  TaskMerged,
+  IssueMerged,
   MergeFailed,
   TurnEnded,
-  TaskDeleted,
+  IssueDeleted,
   RunSucceeded,
   RunFailed,
 );
-export type TaskEvent = z.infer<typeof TaskEvent>;
+export type IssueEvent = z.infer<typeof IssueEvent>;
 
-export type TaskStatus =
+export type IssueStatus =
   | "new"
   | "implementing"
   | "implemented"
@@ -105,13 +105,13 @@ export interface Merge extends Session {
   reason?: string;
 }
 
-export interface Task extends Session {
-  taskId: string;
+export interface Issue extends Session {
+  issueNum: number;
   createdAt: string;
-  status: TaskStatus;
+  status: IssueStatus;
   title: string;
   prompt: string;
-  parent?: string;
+  parent?: number;
   branch?: string;
   worktree?: string;
   base?: string;
@@ -124,84 +124,88 @@ export interface Task extends Session {
   merge?: Merge;
 }
 
-export interface Tasks {
-  tasks: Record<string, Task>;
+export interface Issues {
+  issues: Record<number, Issue>;
+  last: number;
 }
 
-export const initial = (): Tasks => ({ tasks: {} });
+export const initial = (): Issues => ({ issues: {}, last: 0 });
 
-function update(state: Tasks, taskId: string, change: (task: Task) => Task): Tasks {
-  const task = state.tasks[taskId];
-  return task ? { tasks: { ...state.tasks, [taskId]: change(task) } } : state;
+function update(state: Issues, issueNum: number, change: (issue: Issue) => Issue): Issues {
+  const issue = state.issues[issueNum];
+  return issue ? { ...state, issues: { ...state.issues, [issueNum]: change(issue) } } : state;
 }
 
-const rebaseWith = (task: Task, change: Partial<Rebase>): Task =>
-  task.rebase ? { ...task, rebase: { ...task.rebase, ...change } } : task;
+const rebaseWith = (issue: Issue, change: Partial<Rebase>): Issue =>
+  issue.rebase ? { ...issue, rebase: { ...issue.rebase, ...change } } : issue;
 
 export const openClaude = (session: Session | undefined) =>
   session?.exit === undefined ? session?.runId : undefined;
 
-export function runsOf(task: Task): string[] {
+export function runsOf(issue: Issue): string[] {
   return [
-    openClaude(task),
-    task.preview?.running ? task.preview.runId : undefined,
-    task.status === "rebasing" ? task.rebase?.runId : undefined,
-    openClaude(task.rebase?.resolver),
-    openClaude(task.commit),
-    task.status === "merging" ? task.merge?.runId : undefined,
+    openClaude(issue),
+    issue.preview?.running ? issue.preview.runId : undefined,
+    issue.status === "rebasing" ? issue.rebase?.runId : undefined,
+    openClaude(issue.rebase?.resolver),
+    openClaude(issue.commit),
+    issue.status === "merging" ? issue.merge?.runId : undefined,
   ].filter((runId) => runId !== undefined);
 }
 
-function exited(task: Task, runId: string, exit: Exit): Task {
-  if (task.runId === runId)
+function exited(issue: Issue, runId: string, exit: Exit): Issue {
+  if (issue.runId === runId)
     return {
-      ...task,
-      status: task.status === "implementing" ? "implemented" : task.status,
-      finished: task.finished || exit.finished,
+      ...issue,
+      status: issue.status === "implementing" ? "implemented" : issue.status,
+      finished: issue.finished || exit.finished,
       exit,
     };
-  if (task.preview?.runId === runId)
-    return { ...task, preview: { ...task.preview, running: false, ...exit } };
-  const { rebase } = task;
+  if (issue.preview?.runId === runId)
+    return { ...issue, preview: { ...issue.preview, running: false, ...exit } };
+  const { rebase } = issue;
   if (rebase?.runId === runId)
     return {
-      ...task,
-      status: task.status === "rebasing" ? "implemented" : task.status,
+      ...issue,
+      status: issue.status === "rebasing" ? "implemented" : issue.status,
       rebase: { ...rebase, exit },
     };
   if (rebase?.resolver?.runId === runId)
-    return rebaseWith(task, { resolver: { ...rebase.resolver, exit } });
-  if (task.merge?.runId === runId)
+    return rebaseWith(issue, { resolver: { ...rebase.resolver, exit } });
+  if (issue.merge?.runId === runId)
     return {
-      ...task,
-      status: task.status === "merging" ? "implemented" : task.status,
-      merge: { ...task.merge, exit },
+      ...issue,
+      status: issue.status === "merging" ? "implemented" : issue.status,
+      merge: { ...issue.merge, exit },
     };
   return {
-    ...task,
-    status: task.status === "committing" ? "implemented" : task.status,
-    commit: { ...task.commit, exit },
+    ...issue,
+    status: issue.status === "committing" ? "implemented" : issue.status,
+    commit: { ...issue.commit, exit },
   };
 }
 
-export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
+export function reduceIssues(state: Issues, event: IssueEvent): Issues {
   switch (event.type) {
-    case "TaskCreated": {
-      const task: Task = { ...event.payload, status: "new", title: "", prompt: "" };
-      return { tasks: { ...state.tasks, [task.taskId]: task } };
+    case "IssueCreated": {
+      const issue: Issue = { ...event.payload, status: "new", title: "", prompt: "" };
+      return {
+        issues: { ...state.issues, [issue.issueNum]: issue },
+        last: Math.max(state.last, issue.issueNum),
+      };
     }
-    case "TaskWritten": {
-      const { taskId, prompt, title } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, prompt, title }));
+    case "IssueWritten": {
+      const { issueNum, prompt, title } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, prompt, title }));
     }
     case "ImplementationStarted": {
-      const { taskId, startedAt: _, ...started } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, ...started, status: "implementing" }));
+      const { issueNum, startedAt: _, ...started } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, ...started, status: "implementing" }));
     }
     case "ImplementationReopened": {
-      const { taskId } = event.payload;
-      return update(state, taskId, (task) => ({
-        ...task,
+      const { issueNum } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
         status: "implementing",
         runId: undefined,
         finished: undefined,
@@ -211,106 +215,112 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
       }));
     }
     case "ImplementationRunStarted": {
-      const { taskId, runId, sessionId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, runId, sessionId }));
+      const { issueNum, runId, sessionId } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, runId, sessionId }));
     }
     case "PreviewStarted": {
-      const { taskId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, preview: { running: true } }));
+      const { issueNum } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, preview: { running: true } }));
     }
     case "PreviewRunStarted": {
-      const { taskId, runId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, preview: { runId, running: true } }));
+      const { issueNum, runId } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, preview: { runId, running: true } }));
     }
     case "RebaseStarted": {
-      const { taskId, onto } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, status: "rebasing", rebase: { onto } }));
+      const { issueNum, onto } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
+        status: "rebasing",
+        rebase: { onto },
+      }));
     }
     case "RebaseRunStarted": {
-      const { taskId, runId } = event.payload;
-      return update(state, taskId, (task) => rebaseWith(task, { runId }));
+      const { issueNum, runId } = event.payload;
+      return update(state, issueNum, (issue) => rebaseWith(issue, { runId }));
     }
     case "ResolutionStarted": {
-      const { taskId } = event.payload;
-      return update(state, taskId, (task) =>
-        rebaseWith({ ...task, status: "resolving" }, { resolver: {} }),
+      const { issueNum } = event.payload;
+      return update(state, issueNum, (issue) =>
+        rebaseWith({ ...issue, status: "resolving" }, { resolver: {} }),
       );
     }
     case "ResolverRunStarted": {
-      const { taskId, runId, sessionId } = event.payload;
-      return update(state, taskId, (task) => rebaseWith(task, { resolver: { runId, sessionId } }));
+      const { issueNum, runId, sessionId } = event.payload;
+      return update(state, issueNum, (issue) =>
+        rebaseWith(issue, { resolver: { runId, sessionId } }),
+      );
     }
-    case "TaskRebased": {
-      const { taskId, onto, base, sha } = event.payload;
-      return update(state, taskId, (task) =>
-        rebaseWith({ ...task, status: "implemented", base }, { onto, sha, reason: undefined }),
+    case "IssueRebased": {
+      const { issueNum, onto, base, sha } = event.payload;
+      return update(state, issueNum, (issue) =>
+        rebaseWith({ ...issue, status: "implemented", base }, { onto, sha, reason: undefined }),
       );
     }
     case "RebaseAborted": {
-      const { taskId, reason } = event.payload;
-      return update(state, taskId, (task) =>
-        rebaseWith({ ...task, status: "implemented" }, { sha: undefined, reason }),
+      const { issueNum, reason } = event.payload;
+      return update(state, issueNum, (issue) =>
+        rebaseWith({ ...issue, status: "implemented" }, { sha: undefined, reason }),
       );
     }
     case "CommitStarted": {
-      const { taskId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, status: "committing", commit: {} }));
+      const { issueNum } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, status: "committing", commit: {} }));
     }
     case "CommitRunStarted": {
-      const { taskId, runId, sessionId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, commit: { runId, sessionId } }));
+      const { issueNum, runId, sessionId } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, commit: { runId, sessionId } }));
     }
-    case "TaskCommitted": {
-      const { taskId, sha } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, commit: { ...task.commit, sha } }));
+    case "IssueCommitted": {
+      const { issueNum, sha } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, commit: { ...issue.commit, sha } }));
     }
     case "CommitRejected": {
-      const { taskId, output } = event.payload;
-      return update(state, taskId, (task) => ({
-        ...task,
-        commit: { ...task.commit, rejected: output },
+      const { issueNum, output } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
+        commit: { ...issue.commit, rejected: output },
       }));
     }
     case "MergeStarted": {
-      const { taskId, into } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, status: "merging", merge: { into } }));
+      const { issueNum, into } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, status: "merging", merge: { into } }));
     }
     case "MergeRunStarted": {
-      const { taskId, runId } = event.payload;
-      return update(state, taskId, (task) => ({ ...task, merge: { ...task.merge, runId } }));
+      const { issueNum, runId } = event.payload;
+      return update(state, issueNum, (issue) => ({ ...issue, merge: { ...issue.merge, runId } }));
     }
-    case "TaskMerged": {
-      const { taskId, head, sha } = event.payload;
-      return update(state, taskId, (task) => ({
-        ...task,
+    case "IssueMerged": {
+      const { issueNum, head, sha } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
         status: "merged",
-        merge: { ...task.merge, head, sha },
+        merge: { ...issue.merge, head, sha },
       }));
     }
     case "MergeFailed": {
-      const { taskId, reason } = event.payload;
-      return update(state, taskId, (task) => ({
-        ...task,
+      const { issueNum, reason } = event.payload;
+      return update(state, issueNum, (issue) => ({
+        ...issue,
         status: "implemented",
-        merge: { ...task.merge, reason },
+        merge: { ...issue.merge, reason },
       }));
     }
     case "TurnEnded": {
       const { sessionId } = event.payload;
-      const implementing = Object.values(state.tasks).find(
-        (task) => task.status === "implementing" && task.sessionId === sessionId,
+      const implementing = Object.values(state.issues).find(
+        (issue) => issue.status === "implementing" && issue.sessionId === sessionId,
       );
       return implementing
-        ? update(state, implementing.taskId, (task) => ({
-            ...task,
+        ? update(state, implementing.issueNum, (issue) => ({
+            ...issue,
             status: "implemented",
             finished: true,
           }))
         : state;
     }
-    case "TaskDeleted": {
-      const { [event.payload.taskId]: _, ...rest } = state.tasks;
-      return { tasks: rest };
+    case "IssueDeleted": {
+      const { [event.payload.issueNum]: _, ...rest } = state.issues;
+      return { ...state, issues: rest };
     }
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {
@@ -321,30 +331,30 @@ export function reduceTasks(state: Tasks, event: TaskEvent): Tasks {
         exitCode,
         reason: typeof data["reason"] === "string" ? data["reason"] : undefined,
       };
-      const owner = Object.values(state.tasks).find((task) => runsOf(task).includes(runId));
-      return owner ? update(state, owner.taskId, (task) => exited(task, runId, exit)) : state;
+      const owner = Object.values(state.issues).find((issue) => runsOf(issue).includes(runId));
+      return owner ? update(state, owner.issueNum, (issue) => exited(issue, runId, exit)) : state;
     }
   }
 }
 
-export const tasks = projection(TaskEvent, { initial, reduce: reduceTasks });
+export const issues = projection(IssueEvent, { initial, reduce: reduceIssues });
 
-export function findTask(state: Tasks, taskId: string): Task {
-  const task = state.tasks[taskId];
-  if (!task) throw new Error(`There is no task ${taskId}.`);
-  return task;
+export function findIssue(state: Issues, issueNum: number): Issue {
+  const issue = state.issues[issueNum];
+  if (!issue) throw new Error(`There is no issue #${issueNum}.`);
+  return issue;
 }
 
-export const byCreation = (a: Task, b: Task) => a.createdAt.localeCompare(b.createdAt);
+export const byCreation = (a: Issue, b: Issue) => a.createdAt.localeCompare(b.createdAt);
 
-export const subtasksOf = (state: Tasks, taskId: string) =>
-  Object.values(state.tasks).filter((task) => task.parent === taskId);
+export const subIssuesOf = (state: Issues, issueNum: number) =>
+  Object.values(state.issues).filter((issue) => issue.parent === issueNum);
 
 export function mergesInto(
-  state: Tasks,
-  task: Task,
+  state: Issues,
+  issue: Issue,
 ): { branch: string; checkout: string } | undefined {
-  const parent = task.parent ? state.tasks[task.parent] : undefined;
+  const parent = issue.parent ? state.issues[issue.parent] : undefined;
   return parent?.branch && parent.worktree && parent.status !== "merged"
     ? { branch: parent.branch, checkout: parent.worktree }
     : undefined;

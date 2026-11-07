@@ -4,12 +4,12 @@ import { SessionTerminal } from "stelisjs/react";
 import {
   mergesInto,
   openClaude,
-  subtasksOf,
+  subIssuesOf,
   type Exit,
   type Merge,
   type Preview,
   type Rebase,
-  type Task,
+  type Issue,
 } from "../../events/projection.ts";
 import type { ClaudeOptions, Effort, Model, PermissionMode } from "../../events/schema.ts";
 import { Badge } from "./components/ui/badge.tsx";
@@ -32,10 +32,18 @@ import { STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { deleteWarning, statusLabel, tone, vscodeUrl } from "./view.ts";
 
-type Step = "task" | "implement" | "preview" | "review" | "commit" | "rebase" | "resolve" | "merge";
+type Step =
+  | "issue"
+  | "implement"
+  | "preview"
+  | "review"
+  | "commit"
+  | "rebase"
+  | "resolve"
+  | "merge";
 
 const STEPS: Record<Step, string> = {
-  task: "Task",
+  issue: "Issue",
   implement: "Implement",
   preview: "Preview",
   review: "Review",
@@ -47,19 +55,19 @@ const STEPS: Record<Step, string> = {
 
 const SUBSTEPS = new Set<Step>(["resolve"]);
 
-function defaultStep(task: Task): Step {
-  switch (task.status) {
+function defaultStep(issue: Issue): Step {
+  switch (issue.status) {
     case "new":
-      return "task";
+      return "issue";
     case "implementing":
       return "implement";
     case "committing":
       return "commit";
     case "implemented":
-      if (task.merge) return "merge";
-      if (task.commit) return "commit";
-      if (task.rebase) return "rebase";
-      return task.finished ? "preview" : "implement";
+      if (issue.merge) return "merge";
+      if (issue.commit) return "commit";
+      if (issue.rebase) return "rebase";
+      return issue.finished ? "preview" : "implement";
     case "rebasing":
       return "rebase";
     case "resolving":
@@ -78,18 +86,18 @@ const STATUS: Record<ReturnType<typeof tone>, string> = {
   failed: "bg-destructive/10 text-destructive",
 };
 
-export function StatusBadge({ task }: { task: Task }) {
+export function StatusBadge({ issue }: { issue: Issue }) {
   return (
     <>
-      {task.status !== "merged" && (
+      {issue.status !== "merged" && (
         <Badge
-          variant={task.status === "new" ? "outline" : "secondary"}
-          className={STATUS[tone(task)]}
+          variant={issue.status === "new" ? "outline" : "secondary"}
+          className={STATUS[tone(issue)]}
         >
-          {statusLabel(task)}
+          {statusLabel(issue)}
         </Badge>
       )}
-      {task.preview?.running && (
+      {issue.preview?.running && (
         <Badge variant="secondary" className={STATUS.active}>
           previewing
         </Badge>
@@ -160,15 +168,15 @@ function Choice<T extends string>({
 
 const AUTOSAVE_MS = 500;
 
-function Prompt({ task }: { task: Task }) {
-  const { ImplementTask, WriteTask } = useCommands();
+function Prompt({ issue }: { issue: Issue }) {
+  const { ImplementIssue, WriteIssue } = useCommands();
   const last = useStore((state) => state.claude);
-  const [prompt, setPrompt] = useState(task.prompt);
+  const [prompt, setPrompt] = useState(issue.prompt);
   const [claude, setClaude] = useState<ClaudeOptions>(last);
   const choose = (change: Partial<ClaudeOptions>) => setClaude({ ...claude, ...change });
   const unsaved = useRef<{ prompt: string; timer: ReturnType<typeof setTimeout> }>(undefined);
-  const { taskId } = task;
-  const save = (text: string) => WriteTask({ taskId, prompt: text });
+  const { issueNum } = issue;
+  const save = (text: string) => WriteIssue({ issueNum, prompt: text });
   const cancel = () => {
     if (unsaved.current) clearTimeout(unsaved.current.timer);
     unsaved.current = undefined;
@@ -189,22 +197,22 @@ function Prompt({ task }: { task: Task }) {
       if (unsaved.current) save(unsaved.current.prompt);
       cancel();
     },
-    [taskId],
+    [issueNum],
   );
-  if (task.status !== "new")
+  if (issue.status !== "new")
     return (
       <pre className="m-0 rounded-lg border bg-card px-3 py-2.5 font-sans text-sm whitespace-pre-wrap">
-        {task.prompt}
+        {issue.prompt}
       </pre>
     );
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!prompt.trim()) return;
     cancel();
-    ImplementTask({ taskId, prompt, claude });
+    ImplementIssue({ issueNum, prompt, claude });
   };
   return (
-    <form aria-label="Task" onSubmit={submit}>
+    <form aria-label="Issue" onSubmit={submit}>
       <InputGroup className="bg-card">
         <InputGroupTextarea
           autoFocus
@@ -269,16 +277,17 @@ function Terminal({ runId }: { runId: string }) {
 const exitMessage = (exit: Exit) =>
   exit.finished ? "Claude finished." : `Claude exited: ${exit.reason ?? exit.exitCode}.`;
 
-function Exited({ task, exit }: { task: Task; exit: Exit }) {
-  const { ReopenImplementation, PreviewTask } = useCommands();
-  const reopen = (newSession: boolean) => ReopenImplementation({ taskId: task.taskId, newSession });
+function Exited({ issue, exit }: { issue: Issue; exit: Exit }) {
+  const { ReopenImplementation, PreviewIssue } = useCommands();
+  const reopen = (newSession: boolean) =>
+    ReopenImplementation({ issueNum: issue.issueNum, newSession });
   return (
     <Card>
       <p className="m-0 mb-3 text-muted-foreground">
-        {task.finished ? "Claude finished." : exitMessage(exit)}
+        {issue.finished ? "Claude finished." : exitMessage(exit)}
       </p>
       <div className="flex gap-2">
-        <Button onClick={() => PreviewTask({ taskId: task.taskId })}>Preview</Button>
+        <Button onClick={() => PreviewIssue({ issueNum: issue.issueNum })}>Preview</Button>
         <Button variant="outline" onClick={() => reopen(false)}>
           Reopen Claude
         </Button>
@@ -290,27 +299,34 @@ function Exited({ task, exit }: { task: Task; exit: Exit }) {
   );
 }
 
-function Implementation({ task }: { task: Task }) {
-  if (task.status === "new") return <p className="text-muted-foreground">Not started.</p>;
-  if (!task.runId) return <p className="text-muted-foreground">Starting…</p>;
-  if (task.status === "implemented" && task.exit) return <Exited task={task} exit={task.exit} />;
+function Implementation({ issue }: { issue: Issue }) {
+  if (issue.status === "new") return <p className="text-muted-foreground">Not started.</p>;
+  if (!issue.runId) return <p className="text-muted-foreground">Starting…</p>;
+  if (issue.status === "implemented" && issue.exit)
+    return <Exited issue={issue} exit={issue.exit} />;
   return (
     <div className="flex flex-col gap-3">
-      {task.status === "implemented" && openClaude(task) && (
+      {issue.status === "implemented" && openClaude(issue) && (
         <p className="m-0 text-muted-foreground">
-          Claude finished its turn and stays open until the task is merged. Ask for more here, or
+          Claude finished its turn and stays open until the issue is merged. Ask for more here, or
           move on to Preview.
         </p>
       )}
-      <Terminal runId={task.runId} />
+      <Terminal runId={issue.runId} />
     </div>
   );
 }
 
-function Worktree({ task, children }: { task: Task; children: (worktree: string) => ReactNode }) {
+function Worktree({
+  issue,
+  children,
+}: {
+  issue: Issue;
+  children: (worktree: string) => ReactNode;
+}) {
   const worktrees = useStore((state) => state.repository?.worktrees);
-  const { worktree } = task;
-  if (!worktree) return <p className="text-muted-foreground">Implement the task first.</p>;
+  const { worktree } = issue;
+  if (!worktree) return <p className="text-muted-foreground">Implement the issue first.</p>;
   if (worktrees && !worktrees.includes(worktree))
     return (
       <p className="text-muted-foreground">
@@ -327,12 +343,12 @@ const previewMessage = ({ running, finished, exitCode, reason }: Preview) =>
       ? "The preview finished."
       : `The preview exited: ${reason ?? exitCode}.`;
 
-function Preview({ task }: { task: Task }) {
-  const { PreviewTask } = useCommands();
+function Preview({ issue }: { issue: Issue }) {
+  const { PreviewIssue } = useCommands();
   const command = useStore((state) => state.repository?.preview);
-  const { preview } = task;
+  const { preview } = issue;
   return (
-    <Worktree task={task}>
+    <Worktree issue={issue}>
       {() => (
         <div className="flex flex-col gap-3">
           <Card>
@@ -346,7 +362,7 @@ function Preview({ task }: { task: Task }) {
                 </>
               )}
             </p>
-            <Button onClick={() => PreviewTask({ taskId: task.taskId })}>
+            <Button onClick={() => PreviewIssue({ issueNum: issue.issueNum })}>
               {preview?.running ? "Restart" : preview ? "Preview again" : "Preview"}
             </Button>
           </Card>
@@ -361,9 +377,9 @@ function Preview({ task }: { task: Task }) {
   );
 }
 
-function Review({ task }: { task: Task }) {
+function Review({ issue }: { issue: Issue }) {
   return (
-    <Worktree task={task}>
+    <Worktree issue={issue}>
       {(worktree) => (
         <Card>
           <p className="m-0 mb-3 text-muted-foreground">
@@ -376,8 +392,8 @@ function Review({ task }: { task: Task }) {
   );
 }
 
-const useMergeTarget = (task: Task) =>
-  useStore((state) => mergesInto(state, task)?.branch ?? state.repository?.mainBranch ?? "main");
+const useMergeTarget = (issue: Issue) =>
+  useStore((state) => mergesInto(state, issue)?.branch ?? state.repository?.mainBranch ?? "main");
 
 function RebaseOutcome({ rebase }: { rebase: Rebase }) {
   if (rebase.sha)
@@ -392,19 +408,19 @@ function RebaseOutcome({ rebase }: { rebase: Rebase }) {
   return null;
 }
 
-function Rebase({ task }: { task: Task }) {
-  const { RebaseTask } = useCommands();
-  const onto = useMergeTarget(task);
-  const { rebase } = task;
+function Rebase({ issue }: { issue: Issue }) {
+  const { RebaseIssue } = useCommands();
+  const onto = useMergeTarget(issue);
+  const { rebase } = issue;
   const terminal = rebase?.runId ? (
     <Terminal runId={rebase.runId} />
   ) : (
     <p className="text-muted-foreground">Starting…</p>
   );
-  switch (task.status) {
+  switch (issue.status) {
     case "new":
     case "implementing":
-      return <p className="text-muted-foreground">Implement the task first.</p>;
+      return <p className="text-muted-foreground">Implement the issue first.</p>;
     case "rebasing":
       return terminal;
     case "resolving":
@@ -432,7 +448,7 @@ function Rebase({ task }: { task: Task }) {
                 </>
               )}
             </p>
-            <Button onClick={() => RebaseTask({ taskId: task.taskId })}>
+            <Button onClick={() => RebaseIssue({ issueNum: issue.issueNum })}>
               {rebase ? "Rebase again" : "Rebase"}
             </Button>
           </Card>
@@ -440,17 +456,17 @@ function Rebase({ task }: { task: Task }) {
         </div>
       );
     case "committing":
-      return <p className="text-muted-foreground">The task is being committed.</p>;
+      return <p className="text-muted-foreground">The issue is being committed.</p>;
     case "merging":
-      return <p className="text-muted-foreground">The task is being merged.</p>;
+      return <p className="text-muted-foreground">The issue is being merged.</p>;
     case "merged":
-      return <p className="text-muted-foreground">The task is merged.</p>;
+      return <p className="text-muted-foreground">The issue is merged.</p>;
   }
 }
 
-function Resolve({ task }: { task: Task }) {
+function Resolve({ issue }: { issue: Issue }) {
   const { ResolveConflict, AbortRebase } = useCommands();
-  const { rebase } = task;
+  const { rebase } = issue;
   const resolver = rebase?.resolver;
   if (!rebase || !resolver)
     return <p className="text-muted-foreground">The rebase has no conflicts.</p>;
@@ -459,7 +475,7 @@ function Resolve({ task }: { task: Task }) {
   ) : (
     <p className="text-muted-foreground">Starting…</p>
   );
-  if (task.status !== "resolving")
+  if (issue.status !== "resolving")
     return (
       <div className="flex flex-col gap-3">
         <Card>
@@ -470,7 +486,7 @@ function Resolve({ task }: { task: Task }) {
         {resolver.runId && terminal}
       </div>
     );
-  const { taskId } = task;
+  const { issueNum } = issue;
   return (
     <div className="flex flex-col gap-3">
       <Card>
@@ -481,9 +497,9 @@ function Resolve({ task }: { task: Task }) {
         </p>
         <div className="flex gap-2">
           {resolver.exit && (
-            <Button onClick={() => ResolveConflict({ taskId })}>Resolve again</Button>
+            <Button onClick={() => ResolveConflict({ issueNum })}>Resolve again</Button>
           )}
-          <Button variant="outline" onClick={() => AbortRebase({ taskId })}>
+          <Button variant="outline" onClick={() => AbortRebase({ issueNum })}>
             Abort rebase
           </Button>
         </div>
@@ -493,7 +509,7 @@ function Resolve({ task }: { task: Task }) {
   );
 }
 
-function commitMessage({ status, commit }: Task): ReactNode {
+function commitMessage({ status, commit }: Issue): ReactNode {
   if (!commit)
     return "Stages the worktree's changes and has a Sonnet Claude commit them, hooks included.";
   if (commit.rejected)
@@ -510,26 +526,28 @@ function commitMessage({ status, commit }: Task): ReactNode {
   return "Claude is committing.";
 }
 
-function Commit({ task }: { task: Task }) {
-  const { CommitTask } = useCommands();
-  const { commit } = task;
-  if (task.status === "new") return <p className="text-muted-foreground">Not started.</p>;
+function Commit({ issue }: { issue: Issue }) {
+  const { CommitIssue } = useCommands();
+  const { commit } = issue;
+  if (issue.status === "new") return <p className="text-muted-foreground">Not started.</p>;
   const terminal = commit?.runId ? (
     <Terminal runId={commit.runId} />
   ) : (
     <p className="text-muted-foreground">Starting…</p>
   );
-  if (task.status === "committing") return terminal;
-  if (task.status === "merging")
-    return <p className="text-muted-foreground">The task is being merged.</p>;
-  const committable = task.status === "implemented";
+  if (issue.status === "committing") return terminal;
+  if (issue.status === "merging")
+    return <p className="text-muted-foreground">The issue is being merged.</p>;
+  const committable = issue.status === "implemented";
   return (
     <div className="flex flex-col gap-3">
       <Card>
         <p className={`m-0 text-muted-foreground ${committable ? "mb-3" : ""}`}>
-          {commitMessage(task)}
+          {commitMessage(issue)}
         </p>
-        {committable && <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit</Button>}
+        {committable && (
+          <Button onClick={() => CommitIssue({ issueNum: issue.issueNum })}>Commit</Button>
+        )}
       </Card>
       {commit?.runId && terminal}
     </div>
@@ -542,22 +560,22 @@ function mergeMessage(merge: Merge | undefined, into: string): string {
   return `Merges the branch into ${into} with git merge.`;
 }
 
-function Merge({ task }: { task: Task }) {
-  const { MergeTask } = useCommands();
-  const target = useMergeTarget(task);
-  const { merge } = task;
+function Merge({ issue }: { issue: Issue }) {
+  const { MergeIssue } = useCommands();
+  const target = useMergeTarget(issue);
+  const { merge } = issue;
   const into = merge?.into ?? target;
   const terminal = merge?.runId ? (
     <Terminal runId={merge.runId} />
   ) : (
     <p className="text-muted-foreground">Starting…</p>
   );
-  switch (task.status) {
+  switch (issue.status) {
     case "new":
     case "implementing":
-      return <p className="text-muted-foreground">Implement the task first.</p>;
+      return <p className="text-muted-foreground">Implement the issue first.</p>;
     case "committing":
-      return <p className="text-muted-foreground">The task is being committed.</p>;
+      return <p className="text-muted-foreground">The issue is being committed.</p>;
     case "rebasing":
     case "resolving":
       return <p className="text-muted-foreground">Finish the rebase first.</p>;
@@ -568,7 +586,7 @@ function Merge({ task }: { task: Task }) {
         <div className="flex flex-col gap-3">
           <Card>
             <p className="m-0 mb-3 text-muted-foreground">{mergeMessage(merge, into)}</p>
-            <Button onClick={() => MergeTask({ taskId: task.taskId })}>
+            <Button onClick={() => MergeIssue({ issueNum: issue.issueNum })}>
               {merge ? "Merge again" : "Merge"}
             </Button>
           </Card>
@@ -596,14 +614,14 @@ function Merge({ task }: { task: Task }) {
   }
 }
 
-function Delete({ task }: { task: Task }) {
-  const { DeleteTask } = useCommands();
+function Delete({ issue }: { issue: Issue }) {
+  const { DeleteIssue } = useCommands();
   const [confirming, setConfirming] = useState(false);
-  const subtasks = useStore((state) => subtasksOf(state, task.taskId).length > 0);
-  const blocked = subtasks
-    ? "Delete the subtasks first."
-    : tone(task) === "active"
-      ? "Stop the running terminal before deleting the task."
+  const subIssues = useStore((state) => subIssuesOf(state, issue.issueNum).length > 0);
+  const blocked = subIssues
+    ? "Delete the sub-issues first."
+    : tone(issue) === "active"
+      ? "Stop the running terminal before deleting the issue."
       : undefined;
   if (!confirming)
     return (
@@ -620,8 +638,12 @@ function Delete({ task }: { task: Task }) {
     );
   return (
     <span className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
-      {deleteWarning(task)}
-      <Button variant="destructive" size="sm" onClick={() => DeleteTask({ taskId: task.taskId })}>
+      {deleteWarning(issue)}
+      <Button
+        variant="destructive"
+        size="sm"
+        onClick={() => DeleteIssue({ issueNum: issue.issueNum })}
+      >
         Delete
       </Button>
       <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
@@ -631,28 +653,28 @@ function Delete({ task }: { task: Task }) {
   );
 }
 
-function Parent({ taskId }: { taskId: string }) {
-  const parent = useStore((state) => state.tasks[taskId]);
-  const { SelectTask } = useCommands();
+function Parent({ issueNum }: { issueNum: number }) {
+  const parent = useStore((state) => state.issues[issueNum]);
+  const { SelectIssue } = useCommands();
   if (!parent) return null;
   return (
     <Button
       variant="ghost"
       size="sm"
       className="text-muted-foreground"
-      onClick={() => SelectTask({ taskId })}
+      onClick={() => SelectIssue({ issueNum })}
     >
-      Subtask of {parent.title || "New task"}
+      Sub-issue of {parent.title || "New issue"}
     </Button>
   );
 }
 
-function Strip({ selected }: { selected: string }) {
+function Strip({ selected }: { selected: number }) {
   const { rows, lanes, open } = useGraph();
   return (
     <aside
       className="no-scrollbar sticky top-4 max-h-[calc(100vh-6rem)] shrink-0 self-start overflow-y-auto p-1"
-      aria-label="Tasks and commits"
+      aria-label="Issues and commits"
     >
       <Graph rows={rows} lanes={lanes} metrics={STRIP} selected={selected} onSelect={open} />
     </aside>
@@ -660,16 +682,16 @@ function Strip({ selected }: { selected: string }) {
 }
 
 function Steps({
-  task,
+  issue,
   step,
   onSelect,
 }: {
-  task: Task;
+  issue: Issue;
   step: Step;
   onSelect: (step: Step) => void;
 }) {
   const shown = (Object.keys(STEPS) as Step[]).filter(
-    (candidate) => candidate !== "resolve" || task.rebase?.resolver,
+    (candidate) => candidate !== "resolve" || issue.rebase?.resolver,
   );
   return (
     <nav className="sticky top-4 flex w-36 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
@@ -689,44 +711,44 @@ function Steps({
   );
 }
 
-export function TaskView({ taskId }: { taskId: string }) {
-  const task = useStore((state) => state.tasks[taskId]);
-  const { CloseTaskView, LoadRepository } = useCommands();
-  const [shown, setShown] = useState<{ status: Task["status"]; step: Step }>();
-  const worktree = task?.worktree;
+export function IssueView({ issueNum }: { issueNum: number }) {
+  const issue = useStore((state) => state.issues[issueNum]);
+  const { CloseIssueView, LoadRepository } = useCommands();
+  const [shown, setShown] = useState<{ status: Issue["status"]; step: Step }>();
+  const worktree = issue?.worktree;
   useEffect(() => {
     LoadRepository();
-  }, [LoadRepository, taskId, worktree]);
-  if (!task) return null;
-  const step = shown?.status === task.status ? shown.step : defaultStep(task);
+  }, [LoadRepository, issueNum, worktree]);
+  if (!issue) return null;
+  const step = shown?.status === issue.status ? shown.step : defaultStep(issue);
   return (
     <main className="px-6 py-4">
       <header className="mb-4 flex items-center gap-3">
-        <Button variant="outline" size="sm" onClick={CloseTaskView}>
-          ← Tasks
+        <Button variant="outline" size="sm" onClick={CloseIssueView}>
+          ← Issues
         </Button>
-        <strong className="font-medium">{task.title || "New task"}</strong>
-        <StatusBadge task={task} />
-        {task.parent && <Parent taskId={task.parent} />}
-        <Delete key={task.taskId} task={task} />
+        <strong className="font-medium">{issue.title || "New issue"}</strong>
+        <StatusBadge issue={issue} />
+        {issue.parent && <Parent issueNum={issue.parent} />}
+        <Delete key={issue.issueNum} issue={issue} />
       </header>
       <div className="flex gap-5">
-        <Strip selected={taskId} />
+        <Strip selected={issueNum} />
         <Steps
-          task={task}
+          issue={issue}
           step={step}
-          onSelect={(next) => setShown({ status: task.status, step: next })}
+          onSelect={(next) => setShown({ status: issue.status, step: next })}
         />
         <section className="min-w-0 max-w-4xl flex-1" aria-label={STEPS[step]}>
           <h2 className="mt-0 mb-3 text-base font-semibold">{STEPS[step]}</h2>
-          {step === "task" && <Prompt key={task.taskId} task={task} />}
-          {step === "implement" && <Implementation task={task} />}
-          {step === "preview" && <Preview task={task} />}
-          {step === "review" && <Review task={task} />}
-          {step === "rebase" && <Rebase task={task} />}
-          {step === "resolve" && <Resolve task={task} />}
-          {step === "commit" && <Commit task={task} />}
-          {step === "merge" && <Merge task={task} />}
+          {step === "issue" && <Prompt key={issue.issueNum} issue={issue} />}
+          {step === "implement" && <Implementation issue={issue} />}
+          {step === "preview" && <Preview issue={issue} />}
+          {step === "review" && <Review issue={issue} />}
+          {step === "rebase" && <Rebase issue={issue} />}
+          {step === "resolve" && <Resolve issue={issue} />}
+          {step === "commit" && <Commit issue={issue} />}
+          {step === "merge" && <Merge issue={issue} />}
         </section>
       </div>
     </main>

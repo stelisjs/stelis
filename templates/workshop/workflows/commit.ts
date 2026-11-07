@@ -4,10 +4,10 @@ import {
   CommitRejected,
   CommitRunStarted,
   CommitStarted,
-  TaskCommitted,
+  IssueCommitted,
   TurnEnded,
 } from "../events/events.ts";
-import { findTask, openClaude, tasks } from "../events/projection.ts";
+import { findIssue, openClaude, issues } from "../events/projection.ts";
 import { git, isClean, revParse } from "../git/git.ts";
 import {
   claude,
@@ -22,16 +22,16 @@ export const recommit = defineWorkflow({
   trigger: TurnEnded,
   concurrency: { limit: Infinity },
   handler: async ({ payload }, { fold, emit }) => {
-    const task = Object.values((await fold(tasks)).tasks).find(
-      (task) =>
-        task.status === "implemented" &&
-        task.sessionId === payload.sessionId &&
-        task.commit?.rejected !== undefined &&
-        openClaude(task) !== undefined,
+    const issue = Object.values((await fold(issues)).issues).find(
+      (issue) =>
+        issue.status === "implemented" &&
+        issue.sessionId === payload.sessionId &&
+        issue.commit?.rejected !== undefined &&
+        openClaude(issue) !== undefined,
     );
-    if (task)
+    if (issue)
       await emit(
-        CommitStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }),
+        CommitStarted.create({ issueNum: issue.issueNum, startedAt: new Date().toISOString() }),
       );
   },
 });
@@ -42,13 +42,13 @@ export const commit = (workshop: Workshop) =>
     trigger: CommitStarted,
     concurrency: { limit: Infinity },
     handler: async ({ payload }, { fold, execute, emit }) => {
-      const task = findTask(await fold(tasks), payload.taskId);
-      const { taskId, worktree = "", prompt, claude: options = {} } = task;
+      const issue = findIssue(await fold(issues), payload.issueNum);
+      const { issueNum, worktree = "", prompt, claude: options = {} } = issue;
       await execute({
         cwd: worktree,
         command: async ({ runId }) => {
           await git(worktree, ["add", "-A"]);
-          await emit(CommitRunStarted.create({ taskId, runId, sessionId: runId }));
+          await emit(CommitRunStarted.create({ issueNum, runId, sessionId: runId }));
           return claude(
             workshop.url,
             ...claudeFlags({ ...options, model: "sonnet" }),
@@ -66,25 +66,25 @@ export const committed = defineWorkflow({
   trigger: TurnEnded,
   concurrency: { limit: Infinity },
   handler: async ({ payload }, { fold, emit, send, runs }) => {
-    const task = Object.values((await fold(tasks)).tasks).find(
-      (task) => task.status === "committing" && task.commit?.sessionId === payload.sessionId,
+    const issue = Object.values((await fold(issues)).issues).find(
+      (issue) => issue.status === "committing" && issue.commit?.sessionId === payload.sessionId,
     );
-    const runId = openClaude(task?.commit);
-    if (!task?.worktree || !runId) return;
-    const { taskId, worktree } = task;
+    const runId = openClaude(issue?.commit);
+    if (!issue?.worktree || !runId) return;
+    const { issueNum, worktree } = issue;
     if (await isClean(worktree)) {
       const sha = await revParse(worktree, "HEAD");
-      await emit(TaskCommitted.create({ taskId, sha, committedAt: new Date().toISOString() }));
+      await emit(IssueCommitted.create({ issueNum, sha, committedAt: new Date().toISOString() }));
       await runs.fail(runId, { reason: "The work is committed." });
       return;
     }
     const output =
       payload.message ?? "Claude ended its turn with uncommitted changes in the worktree.";
     await runs.fail(runId, { reason: "The commit failed." });
-    await emit(CommitRejected.create({ taskId, output }));
+    await emit(CommitRejected.create({ issueNum, output }));
     await send(
       ReopenWithPrompt.create({
-        taskId,
+        issueNum,
         stage: "implementer",
         prompt: rejectedCommitPrompt(output),
       }),

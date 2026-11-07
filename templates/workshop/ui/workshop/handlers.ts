@@ -1,40 +1,40 @@
 import { defineUiHandler } from "stelisjs/events";
 import {
-  CloseTaskView,
-  CreateTask,
+  CloseIssueView,
+  CreateIssue,
   DismissError,
   LoadRepository,
-  NewTask,
+  NewIssue,
   ReadRepository,
-  SelectTask,
+  SelectIssue,
 } from "../../commands/commands.ts";
+import { IssueRef } from "../../events/schema.ts";
 import {
   ErrorDismissed,
   RepositoryRead,
-  TaskSelected,
-  TaskViewClosed,
+  IssueSelected,
+  IssueViewClosed,
 } from "../../events/events.ts";
 
-export const newTask = defineUiHandler({
-  trigger: NewTask,
+export const newIssue = defineUiHandler({
+  trigger: NewIssue,
   handler: async ({ payload }, { emit, send }) => {
-    const taskId = crypto.randomUUID();
-    await send(CreateTask.create({ taskId, ...payload }), { await: true });
-    await emit(TaskSelected.create({ taskId }));
+    const outcome = await send(CreateIssue.create(payload), { await: true });
+    if (outcome.status === "done") await emit(IssueSelected.create(IssueRef.parse(outcome.result)));
   },
 });
 
-export const selectTask = defineUiHandler({
-  trigger: SelectTask,
+export const selectIssue = defineUiHandler({
+  trigger: SelectIssue,
   handler: async ({ payload }, { emit }) => {
-    await emit(TaskSelected.create(payload));
+    await emit(IssueSelected.create(payload));
   },
 });
 
-export const closeTaskView = defineUiHandler({
-  trigger: CloseTaskView,
+export const closeIssueView = defineUiHandler({
+  trigger: CloseIssueView,
   handler: async (_, { emit }) => {
-    await emit(TaskViewClosed.create({}));
+    await emit(IssueViewClosed.create({}));
   },
 });
 

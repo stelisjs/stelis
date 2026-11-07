@@ -1,19 +1,20 @@
 import { command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
-import { ClaudeOptions, Repository } from "../events/schema.ts";
+import { ClaudeOptions, IssueNum, IssueRef, Repository } from "../events/schema.ts";
 
-const TaskId = z.object({ taskId: z.string() });
+const From = z.object({ parent: IssueNum.optional(), base: z.string().optional() });
 
-const From = z.object({ parent: z.string().optional(), base: z.string().optional() });
+export const CreateIssue = command("CreateIssue", From, { result: IssueRef });
 
-export const CreateTask = command("CreateTask", TaskId.extend(From.shape));
+export const WriteIssue = command(
+  "WriteIssue",
+  z.object({ issueNum: IssueNum, prompt: z.string() }),
+);
 
-export const WriteTask = command("WriteTask", z.object({ taskId: z.string(), prompt: z.string() }));
-
-export const ImplementTask = command(
-  "ImplementTask",
+export const ImplementIssue = command(
+  "ImplementIssue",
   z.object({
-    taskId: z.string(),
+    issueNum: IssueNum,
     prompt: z.string().trim().min(1),
     claude: ClaudeOptions.default({}),
   }),
@@ -21,41 +22,41 @@ export const ImplementTask = command(
 
 export const ReopenImplementation = command(
   "ReopenImplementation",
-  z.object({ taskId: z.string(), newSession: z.boolean() }),
+  z.object({ issueNum: IssueNum, newSession: z.boolean() }),
 );
 
 export const ReopenWithPrompt = command(
   "ReopenWithPrompt",
   z.object({
-    taskId: z.string(),
+    issueNum: IssueNum,
     stage: z.enum(["implementer"]),
     prompt: z.string().trim().min(1),
   }),
 );
 
-export const PreviewTask = command("PreviewTask", TaskId);
+export const PreviewIssue = command("PreviewIssue", IssueRef);
 
-export const RebaseTask = command("RebaseTask", TaskId);
+export const RebaseIssue = command("RebaseIssue", IssueRef);
 
-export const ResolveConflict = command("ResolveConflict", TaskId);
+export const ResolveConflict = command("ResolveConflict", IssueRef);
 
-export const AbortRebase = command("AbortRebase", TaskId);
+export const AbortRebase = command("AbortRebase", IssueRef);
 
-export const CommitTask = command("CommitTask", TaskId);
+export const CommitIssue = command("CommitIssue", IssueRef);
 
-export const MergeTask = command("MergeTask", TaskId);
+export const MergeIssue = command("MergeIssue", IssueRef);
 
 export const EndTurn = command(
   "EndTurn",
   z.object({ session_id: z.string(), last_assistant_message: z.string().optional() }),
 );
 
-export const DeleteTask = command("DeleteTask", TaskId);
+export const DeleteIssue = command("DeleteIssue", IssueRef);
 
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
 
-export const NewTask = uiCommand("NewTask", From);
-export const SelectTask = uiCommand("SelectTask", TaskId);
-export const CloseTaskView = uiCommand("CloseTaskView", z.object({}));
+export const NewIssue = uiCommand("NewIssue", From);
+export const SelectIssue = uiCommand("SelectIssue", IssueRef);
+export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));
 export const DismissError = uiCommand("DismissError", z.object({}));
