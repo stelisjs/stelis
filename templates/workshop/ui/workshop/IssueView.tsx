@@ -1,4 +1,3 @@
-import { ArrowUpIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SessionTerminal } from "stelisjs/react";
 import {
@@ -210,9 +209,6 @@ function Prompt({ issue }: { issue: Issue }) {
           value={prompt}
           placeholder="What to build."
           onChange={(event) => change(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) submit(event);
-          }}
         />
         <InputGroupAddon align="block-end" className="gap-1">
           <Choice
@@ -233,16 +229,14 @@ function Prompt({ issue }: { issue: Issue }) {
             value={claude.permissionMode}
             onChange={(permissionMode) => choose({ permissionMode })}
           />
-          <span className="ml-auto text-xs font-normal">Shift+Enter for a new line.</span>
           <InputGroupButton
             type="submit"
-            size="icon-sm"
+            size="sm"
             variant="default"
-            className="rounded-full"
+            className="ml-auto"
             disabled={!prompt.trim()}
-            aria-label="Implement"
           >
-            <ArrowUpIcon />
+            Implement
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
