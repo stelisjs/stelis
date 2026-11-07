@@ -55,7 +55,7 @@ const DOT: Record<Tone | "commit", string> = {
   planned: "border-2 border-muted-foreground bg-card",
   active: "bg-rail animate-blink motion-reduce:animate-none",
   done: "bg-done",
-  merged: "bg-muted-foreground",
+  merged: "bg-merged",
   failed: "bg-destructive",
 };
 
