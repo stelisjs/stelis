@@ -1,7 +1,6 @@
 import {
   currentStage,
   latestSession,
-  openClaude,
   sessionStatus,
   type Issue,
   type Session,
@@ -72,25 +71,6 @@ export const sessionLabel = (session: Session) => `${session.sessionNum} ${KINDS
 
 export const vscodeUrl = (path: string) =>
   `vscode://file${path.split("/").map(encodeURIComponent).join("/")}`;
-
-export function deleteWarning(issue: Issue): string {
-  if (!issue.branch) return "Delete this issue?";
-  const stages = Object.values(issue.sessions).flatMap((session) => session.stages);
-  const claude = stages.some((stage) => stage.sessionId && openClaude(stage));
-  const stopped = claude
-    ? "Claude is stopped."
-    : stages.some((stage) => stage.status === "running")
-      ? "The running stage is stopped."
-      : issue.merge?.running
-        ? "The merge is stopped."
-        : undefined;
-  const what =
-    issue.status === "merged"
-      ? `Delete the issue, its worktree and ${issue.branch}?`
-      : `Delete the issue, its worktree and ${issue.branch}, unmerged work included?`;
-  const preview = issue.preview?.running ? "The preview is stopped." : undefined;
-  return [what, stopped, preview].filter(Boolean).join(" ");
-}
 
 export const moreCommits = (count: number) => `+${count} more commit${count === 1 ? "" : "s"}`;
 

@@ -12,7 +12,6 @@ import {
   sessionsOf,
   sessionStatus,
   stageOf,
-  subIssuesOf,
   type Issue,
   type Preview,
   type Session,
@@ -27,7 +26,6 @@ import type {
   StageName,
   Step,
 } from "../../events/schema.ts";
-import { Badge } from "./components/ui/badge.tsx";
 import { Button } from "./components/ui/button.tsx";
 import {
   DropdownMenu,
@@ -51,13 +49,11 @@ import {
 } from "./components/ui/select.tsx";
 import { useCommands, useStore } from "./store.ts";
 import {
-  deleteWarning,
   exitMessage,
   KINDS,
   sessionLabel,
   STAGE_LABELS,
   statusLabel,
-  tone,
   vscodeUrl,
 } from "./view.ts";
 
@@ -83,34 +79,6 @@ function defaultPick(issue: Issue): Picked {
   const latest = latestSession(issue);
   if (!latest) return { step: "issue" };
   return sessionStatus(latest) === "done" ? { step: "preview" } : pick(latest);
-}
-
-const STATUS: Record<ReturnType<typeof tone>, string> = {
-  planned: "",
-  active: "bg-rail/10 text-rail",
-  done: "bg-done/10 text-done",
-  merged: "",
-  failed: "bg-destructive/10 text-destructive",
-};
-
-export function StatusBadge({ issue }: { issue: Issue }) {
-  return (
-    <>
-      {issue.status !== "merged" && (
-        <Badge
-          variant={issue.status === "new" ? "outline" : "secondary"}
-          className={STATUS[tone(issue)]}
-        >
-          {statusLabel(issue)}
-        </Badge>
-      )}
-      {issue.preview?.running && (
-        <Badge variant="secondary" className={STATUS.active}>
-          previewing
-        </Badge>
-      )}
-    </>
-  );
 }
 
 const MODELS: Record<Model, string> = {
@@ -561,45 +529,6 @@ function MergeStep({ issue }: { issue: Issue }) {
   );
 }
 
-function Delete({ issue }: { issue: Issue }) {
-  const { DeleteIssue } = useCommands();
-  const [confirming, setConfirming] = useState(false);
-  const subIssues = useStore((state) => subIssuesOf(state, issue.issueNum).length > 0);
-  const blocked = subIssues
-    ? "Delete the sub-issues first."
-    : tone(issue) === "active"
-      ? "Stop the running terminal before deleting the issue."
-      : undefined;
-  if (!confirming)
-    return (
-      <Button
-        variant="ghost"
-        size="sm"
-        className="ml-auto"
-        disabled={Boolean(blocked)}
-        title={blocked}
-        onClick={() => setConfirming(true)}
-      >
-        Delete
-      </Button>
-    );
-  return (
-    <span className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
-      {deleteWarning(issue)}
-      <Button
-        variant="destructive"
-        size="sm"
-        onClick={() => DeleteIssue({ issueNum: issue.issueNum })}
-      >
-        Delete
-      </Button>
-      <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
-        Cancel
-      </Button>
-    </span>
-  );
-}
-
 function Parent({ issueNum }: { issueNum: number }) {
   const parent = useStore((state) => state.issues[issueNum]);
   const { SelectIssue } = useCommands();
@@ -774,7 +703,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const step = useStore((state) => state.step);
   const sessionNum = useStore((state) => state.sessionNum);
   const stageName = useStore((state) => state.stage);
-  const { LoadRepository, SelectIssue } = useCommands();
+  const { LoadRepository, SelectIssue, CloseIssueView } = useCommands();
   const worktree = issue?.worktree;
   const label = issue ? statusLabel(issue) : undefined;
   const seen = useRef({ issueNum, label });
@@ -792,12 +721,24 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const session = sessionNum !== undefined ? issue.sessions[sessionNum] : undefined;
   const picked: Picked = step ? { step } : session ? pick(session, stageName) : defaultPick(issue);
   return (
-    <article className="min-w-0 flex-1" aria-label={issue.title || "New issue"}>
-      <div className="mb-4 flex min-h-8 items-center gap-3">
-        <StatusBadge issue={issue} />
-        {issue.parent && <Parent issueNum={issue.parent} />}
-        <Delete key={issue.issueNum} issue={issue} />
-      </div>
+    <article
+      className="relative min-w-0 flex-1 rounded-xl border bg-card px-5 py-4"
+      aria-label={issue.title || "New issue"}
+    >
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="absolute top-2 right-2"
+        aria-label="Close"
+        onClick={CloseIssueView}
+      >
+        <XIcon />
+      </Button>
+      {issue.parent && (
+        <div className="mb-3">
+          <Parent issueNum={issue.parent} />
+        </div>
+      )}
       <div className="flex gap-5">
         <Nav issue={issue} picked={picked} onPick={(next) => SelectIssue({ issueNum, ...next })} />
         <section className="min-w-0 max-w-4xl flex-1" aria-label={heading(picked)}>

@@ -18,9 +18,6 @@ export function Timeline({ selected }: { selected?: number }) {
           : "max-w-5xl flex-1",
       )}
     >
-      <div className="mb-3">
-        <Button onClick={() => NewIssue({})}>New issue</Button>
-      </div>
       <section
         className="relative overflow-hidden rounded-xl border bg-card"
         aria-label="Issues and commits"

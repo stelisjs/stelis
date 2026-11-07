@@ -44,7 +44,7 @@ export function App() {
       .filter(Boolean)
       .join(","),
   );
-  const { DismissError, CloseIssueView, LoadRepository } = useCommands();
+  const { DismissError, CloseIssueView, LoadRepository, NewIssue } = useCommands();
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, merged]);
@@ -75,7 +75,10 @@ export function App() {
           </AlertAction>
         </Alert>
       )}
-      <main className="flex items-start gap-6 px-6 py-4">
+      <div className="px-6 pt-4">
+        <Button onClick={() => NewIssue({})}>New issue</Button>
+      </div>
+      <main className="flex items-start gap-6 px-6 pt-3 pb-4">
         <Timeline selected={selected} />
         {selected !== undefined && <IssueView issueNum={selected} />}
       </main>
