@@ -31,21 +31,11 @@ import { STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { deleteWarning, statusLabel, tone, vscodeUrl } from "./view.ts";
 
-type Step =
-  | "task"
-  | "implement"
-  | "wip"
-  | "preview"
-  | "review"
-  | "commit"
-  | "rebase"
-  | "resolve"
-  | "merge";
+type Step = "task" | "implement" | "preview" | "review" | "commit" | "rebase" | "resolve" | "merge";
 
 const STEPS: Record<Step, string> = {
   task: "Task",
   implement: "Implement",
-  wip: "WIP commits",
   preview: "Preview",
   review: "Review",
   commit: "Commit",
@@ -54,7 +44,7 @@ const STEPS: Record<Step, string> = {
   merge: "Merge",
 };
 
-const SUBSTEPS = new Set<Step>(["wip", "resolve"]);
+const SUBSTEPS = new Set<Step>(["resolve"]);
 
 function defaultStep(task: Task): Step {
   switch (task.status) {
@@ -306,8 +296,8 @@ function Implementation({ task }: { task: Task }) {
     <div className="flex flex-col gap-3">
       {task.status === "implemented" && openClaude(task) && (
         <p className="m-0 text-muted-foreground">
-          Claude finished its turn and stays open until the task is merged. Its work is committed as
-          wip. Ask for more here, or move on to Preview.
+          Claude finished its turn and stays open until the task is merged. Ask for more here, or
+          move on to Preview.
         </p>
       )}
       <Terminal runId={task.runId} />
@@ -499,30 +489,9 @@ function Resolve({ task }: { task: Task }) {
   );
 }
 
-function Wip({ task }: { task: Task }) {
-  const { wip = [] } = task;
-  return (
-    <Card>
-      <p className="m-0 text-muted-foreground">
-        Each of Claude's turns that changes the worktree is committed as wip, without hooks. Commit
-        turns them into one commit.
-      </p>
-      {wip.length > 0 && (
-        <ul className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
-          {wip.map((sha) => (
-            <li key={sha}>
-              <code className="font-mono text-xs">{sha.slice(0, 7)}</code> wip
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
 function commitMessage({ status, commit }: Task): ReactNode {
   if (!commit)
-    return "Undoes the wip commits, leaving their changes staged, and has a Sonnet Claude commit them, hooks included.";
+    return "Stages the worktree's changes and has a Sonnet Claude commit them, hooks included.";
   if (commit.rejected)
     return status === "implementing"
       ? "The commit failed. Claude is fixing what it reported in Implement; the commit runs again when its turn ends."
@@ -676,9 +645,7 @@ function Steps({
   onSelect: (step: Step) => void;
 }) {
   const shown = (Object.keys(STEPS) as Step[]).filter(
-    (candidate) =>
-      (candidate !== "resolve" || task.rebase?.resolver) &&
-      (candidate !== "wip" || task.status !== "new"),
+    (candidate) => candidate !== "resolve" || task.rebase?.resolver,
   );
   return (
     <nav className="sticky top-4 flex w-36 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
@@ -730,7 +697,6 @@ export function TaskView({ taskId }: { taskId: string }) {
           <h2 className="mt-0 mb-3 text-base font-semibold">{STEPS[step]}</h2>
           {step === "task" && <Prompt key={task.taskId} task={task} />}
           {step === "implement" && <Implementation task={task} />}
-          {step === "wip" && <Wip task={task} />}
           {step === "preview" && <Preview task={task} />}
           {step === "review" && <Review task={task} />}
           {step === "rebase" && <Rebase task={task} />}

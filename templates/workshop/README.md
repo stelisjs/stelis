@@ -20,13 +20,11 @@ The implementing `claude` stays open after its turn: the task becomes implemente
 
 ## Commits
 
-Every turn of the implementing `claude` that leaves the worktree dirty is committed as `wip` when it ends, with `--no-verify`, so hooks do not run on work in progress. The WIP commits step under Implement lists them.
+The Commit step, after Review, stages every change in the worktree and starts a Sonnet `claude` there with a prompt to commit them. That commit runs the repository's hooks. When the `claude`'s turn ends with a clean worktree, the task records the commit and that `claude` is stopped.
 
-The Commit step, after Review, makes the commit that lands. It soft-resets the branch to where it started, which undoes the `wip` commits and leaves all of their changes staged, then starts a Sonnet `claude` in the worktree with a prompt to commit them. That commit runs the repository's hooks. When the `claude`'s turn ends with a clean worktree, the task records the commit and that `claude` is stopped.
+When `git commit` fails, a pre-commit hook rejecting the changes for instance, the committing `claude` ends its turn with what `git commit` printed, which the Stop hook posts as `last_assistant_message`. The workshop stops it and sends `ReopenWithPrompt` to the implementer with that output. The task goes back to implementing; when that turn ends, the Commit step starts again.
 
-When `git commit` fails, a pre-commit hook rejecting the changes for instance, the committing `claude` ends its turn with what `git commit` printed, which the Stop hook posts as `last_assistant_message`. The workshop stops it and sends `ReopenWithPrompt` to the implementer with that output. The task goes back to implementing; when that turn ends, its work is committed as `wip` and the Commit step starts again.
-
-The Merge step merges the committed branch into the trunk, or into the parent's branch for a subtask. It needs a clean worktree, at least one commit on the branch and no `wip` commits left on it; when the merge fails, the step shows why.
+The Merge step merges the committed branch into the trunk, or into the parent's branch for a subtask. It needs a clean worktree and at least one commit on the branch; when the merge fails, the step shows why.
 
 The projection folds stelis's own `RunSucceeded` and `RunFailed` events to record how each process ended, so the workflows start the process and nothing more.
 
