@@ -4,7 +4,6 @@ import { Button } from "./components/ui/button.tsx";
 import { Graph, useGraph } from "./Graph.tsx";
 import { branchFrom, LIST, rowHeight } from "./graph.ts";
 import { useCommands } from "./store.ts";
-import { StatusBadge } from "./TaskView.tsx";
 import { moreCommits } from "./view.ts";
 
 export function Home() {
@@ -48,10 +47,7 @@ export function Home() {
                   </code>
                 )}
                 {task ? (
-                  <>
-                    <strong className="font-medium">{task.title || "New task"}</strong>
-                    <StatusBadge task={task} />
-                  </>
+                  <strong className="font-medium">{task.title || "New task"}</strong>
                 ) : row.kind === "commits" ? (
                   <span className="flex flex-1 items-center gap-3 text-xs text-muted-foreground/60">
                     <span className="h-px flex-1 bg-muted" />

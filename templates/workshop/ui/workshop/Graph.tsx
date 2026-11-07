@@ -53,7 +53,7 @@ const RAIL: Record<Tone, string> = {
 const DOT: Record<Tone | "commit", string> = {
   commit: "border-2 border-muted-foreground bg-card",
   planned: "border-2 border-muted-foreground bg-card",
-  active: "bg-rail",
+  active: "bg-rail animate-blink motion-reduce:animate-none",
   done: "bg-done",
   merged: "bg-muted-foreground",
   failed: "bg-destructive",
