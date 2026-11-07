@@ -8,6 +8,7 @@ import {
   DeleteTask,
   EndTurn,
   ImplementTask,
+  MergeTask,
   PreviewTask,
   ReadRepository,
   RebaseTask,
@@ -20,12 +21,14 @@ import {
   CommitStarted,
   ImplementationReopened,
   ImplementationStarted,
+  MergeFailed,
   PreviewStarted,
   RebaseAborted,
   RebaseStarted,
   ResolutionStarted,
   TaskCreated,
   TaskDeleted,
+  TaskMerged,
   TaskWritten,
   TurnEnded,
 } from "../events/events.ts";
@@ -42,10 +45,13 @@ import {
   addWorktree,
   deleteBranch,
   git,
+  isClean,
   log,
+  mergeBranch,
   rebaseInProgress,
   removeWorktree,
   revParse,
+  wipCommits,
   worktrees,
 } from "../git/git.ts";
 import { slugOf, titleOf, type Workshop } from "../workshop.ts";
@@ -126,7 +132,6 @@ export const reopenImplementation = defineHandler({
   handler: async ({ payload }, { fold, emit }) => {
     const task = implemented(findTask(await fold(tasks), payload.taskId));
     if (openClaude(task)) throw new Error("Claude is still open.");
-    if (openClaude(task.commit)) throw new Error("Close the commit's Claude first.");
     await emit(
       ImplementationReopened.create({
         taskId: task.taskId,
@@ -148,7 +153,6 @@ export const reopenWithPrompt = defineHandler({
   trigger: ReopenWithPrompt,
   handler: async ({ payload }, { fold, emit, runs }) => {
     const task = implementing(findTask(await fold(tasks), payload.taskId));
-    if (openClaude(task.commit)) throw new Error("Close the commit's Claude first.");
     const open = openClaude(task);
     if (open) await runs.fail(open, { reason: "Claude was reopened with a new prompt." });
     await emit(
@@ -218,7 +222,9 @@ export const abortRebase = defineHandler({
 export const endTurn = defineHandler({
   trigger: EndTurn,
   handler: async ({ payload }, { emit }) => {
-    await emit(TurnEnded.create({ sessionId: payload.session_id }));
+    await emit(
+      TurnEnded.create({ sessionId: payload.session_id, message: payload.last_assistant_message }),
+    );
   },
 });
 
@@ -226,10 +232,47 @@ export const commitTask = defineHandler({
   trigger: CommitTask,
   handler: async ({ payload }, { fold, emit }) => {
     const task = implemented(findTask(await fold(tasks), payload.taskId));
-    if (openClaude(task.commit)) throw new Error("The commit's Claude is still open.");
+    const { worktree = "", base = "" } = task;
+    if ((await isClean(worktree)) && (await revParse(worktree, "HEAD")) === base)
+      throw new Error("There is nothing to commit.");
     await emit(CommitStarted.create({ taskId: task.taskId, startedAt: new Date().toISOString() }));
   },
 });
+
+async function mergeable(task: Task): Promise<string> {
+  const { worktree = "", branch, base = "" } = task;
+  if (!(await isClean(worktree))) throw new Error(`${worktree} has uncommitted changes.`);
+  const head = await revParse(worktree, "HEAD");
+  if (head === base) throw new Error(`Nothing was committed on ${branch}.`);
+  if (await wipCommits(worktree, base))
+    throw new Error(`${branch} still has wip commits; commit the task first.`);
+  return head;
+}
+
+export const mergeTask = (workshop: Workshop) =>
+  defineHandler({
+    trigger: MergeTask,
+    handler: async ({ payload }, { fold, emit, runs }) => {
+      const state = await fold(tasks);
+      const task = implemented(findTask(state, payload.taskId));
+      const { taskId, branch = "" } = task;
+      const into = mergesInto(state, task) ?? {
+        branch: workshop.mainBranch,
+        checkout: workshop.target,
+      };
+      try {
+        const head = await mergeable(task);
+        const sha = await mergeBranch(into.checkout, into.branch, branch);
+        await emit(TaskMerged.create({ taskId, head, sha, mergedAt: new Date().toISOString() }));
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        await emit(MergeFailed.create({ taskId, reason }));
+        return;
+      }
+      const open = openClaude(task);
+      if (open) await runs.fail(open, { reason: "The task is merged." });
+    },
+  });
 
 export const deleteTask = (workshop: Workshop) =>
   defineHandler({
@@ -237,7 +280,6 @@ export const deleteTask = (workshop: Workshop) =>
     handler: async ({ payload }, { fold, emit, runs }) => {
       const state = await fold(tasks);
       const task = findTask(state, payload.taskId);
-      if (task.status === "merging") throw new Error("The task is still merging.");
       if (subtasksOf(state, task.taskId).length) throw new Error("Delete its subtasks first.");
       for (const runId of runsOf(task)) await runs.fail(runId, { reason: "The task was deleted." });
       if (task.worktree) await removeWorktree(workshop.target, task.worktree);

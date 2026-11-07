@@ -21,8 +21,7 @@ export function branchFrom(row: Row): From | undefined {
   if (row.kind === "commits") return undefined;
   if (row.kind === "commit") return { base: row.commit.sha };
   const { task } = row;
-  if (task.status === "merged")
-    return task.commit?.merged ? { base: task.commit.merged } : undefined;
+  if (task.status === "merged") return task.merge?.sha ? { base: task.merge.sha } : undefined;
   return task.branch ? { parent: task.taskId } : undefined;
 }
 
@@ -31,7 +30,7 @@ const holds = (row: Row, sha: string) =>
     ? row.key === sha
     : row.kind === "commits" && row.commits.some((commit) => commit.sha === sha);
 
-const anchor = (task: Task) => (task.commit?.merged ? task.commit.sha : task.base);
+const anchor = (task: Task) => (task.merge?.sha ? task.merge.head : task.base);
 
 function unlisted(tasks: readonly Task[], commits: readonly Commit[]) {
   const shown = new Set(commits.map((commit) => commit.sha));
@@ -88,7 +87,7 @@ export function graphRows(
   for (const task of roots.toReversed()) if (!task.base) open(task);
   for (const commit of commits) {
     const linked = roots.filter((task) => anchor(task) === commit.sha);
-    const landed = linked.find((task) => task.commit?.merged);
+    const landed = linked.find((task) => task.merge?.sha);
     for (const task of linked) if (task !== landed) open(task);
     if (landed) push(...descendants(tasks, landed));
     listCommit(rows, commit, landed, expanded);

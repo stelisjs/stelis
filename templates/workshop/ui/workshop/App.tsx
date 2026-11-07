@@ -12,7 +12,7 @@ export function App() {
   const error = useStore((state) => state.error);
   const merged = useStore((state) =>
     Object.values(state.tasks)
-      .map((task) => task.commit?.merged)
+      .map((task) => task.merge?.sha)
       .filter(Boolean)
       .join(","),
   );

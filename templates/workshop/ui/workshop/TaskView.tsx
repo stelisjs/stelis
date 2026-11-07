@@ -31,17 +31,30 @@ import { STRIP } from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { deleteWarning, statusLabel, tone, vscodeUrl } from "./view.ts";
 
-type Step = "task" | "implement" | "preview" | "review" | "rebase" | "resolve" | "commit";
+type Step =
+  | "task"
+  | "implement"
+  | "wip"
+  | "preview"
+  | "review"
+  | "commit"
+  | "rebase"
+  | "resolve"
+  | "merge";
 
 const STEPS: Record<Step, string> = {
   task: "Task",
   implement: "Implement",
+  wip: "WIP commits",
   preview: "Preview",
   review: "Review",
+  commit: "Commit",
   rebase: "Rebase",
   resolve: "Resolve conflict",
-  commit: "Commit",
+  merge: "Merge",
 };
+
+const SUBSTEPS = new Set<Step>(["wip", "resolve"]);
 
 function defaultStep(task: Task): Step {
   switch (task.status) {
@@ -49,7 +62,10 @@ function defaultStep(task: Task): Step {
       return "task";
     case "implementing":
       return "implement";
+    case "committing":
+      return "commit";
     case "implemented":
+      if (task.merge) return "merge";
       if (task.commit) return "commit";
       if (task.rebase) return "rebase";
       return task.finished ? "preview" : "implement";
@@ -57,8 +73,8 @@ function defaultStep(task: Task): Step {
       return "rebase";
     case "resolving":
       return "resolve";
-    default:
-      return "commit";
+    case "merged":
+      return "merge";
   }
 }
 
@@ -259,7 +275,7 @@ const exitMessage = (exit: Exit) =>
   exit.finished ? "Claude finished." : `Claude exited: ${exit.reason ?? exit.exitCode}.`;
 
 function Exited({ task, exit }: { task: Task; exit: Exit }) {
-  const { ReopenImplementation, PreviewTask, CommitTask } = useCommands();
+  const { ReopenImplementation, PreviewTask } = useCommands();
   const reopen = (newSession: boolean) => ReopenImplementation({ taskId: task.taskId, newSession });
   return (
     <Card>
@@ -268,7 +284,6 @@ function Exited({ task, exit }: { task: Task; exit: Exit }) {
       </p>
       <div className="flex gap-2">
         <Button onClick={() => PreviewTask({ taskId: task.taskId })}>Preview</Button>
-        <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit</Button>
         <Button variant="outline" onClick={() => reopen(false)}>
           Reopen Claude
         </Button>
@@ -288,8 +303,8 @@ function Implementation({ task }: { task: Task }) {
     <div className="flex flex-col gap-3">
       {task.status === "implemented" && openClaude(task) && (
         <p className="m-0 text-muted-foreground">
-          Claude finished its turn and stays open until the task is merged. Ask for more here, or
-          move on to Preview.
+          Claude finished its turn and stays open until the task is merged. Its work is committed as
+          wip. Ask for more here, or move on to Preview.
         </p>
       )}
       <Terminal runId={task.runId} />
@@ -430,7 +445,6 @@ function Rebase({ task }: { task: Task }) {
         </div>
       );
     case "committing":
-    case "merging":
       return <p className="text-muted-foreground">The task is being committed.</p>;
     case "merged":
       return <p className="text-muted-foreground">The task is merged.</p>;
@@ -482,77 +496,106 @@ function Resolve({ task }: { task: Task }) {
   );
 }
 
+function Wip({ task }: { task: Task }) {
+  const { wip = [] } = task;
+  return (
+    <Card>
+      <p className="m-0 text-muted-foreground">
+        Each of Claude's turns that changes the worktree is committed as wip, without hooks. Commit
+        turns them into one commit.
+      </p>
+      {wip.length > 0 && (
+        <ul className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
+          {wip.map((sha) => (
+            <li key={sha}>
+              <code className="font-mono text-xs">{sha.slice(0, 7)}</code> wip
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function commitMessage({ status, commit }: Task): ReactNode {
+  if (!commit)
+    return "Undoes the wip commits, leaving their changes staged, and has a Sonnet Claude commit them, hooks included.";
+  if (commit.rejected)
+    return status === "implementing"
+      ? "The commit failed. Claude is fixing what it reported in Implement; the commit runs again when its turn ends."
+      : "The commit failed.";
+  if (commit.sha)
+    return (
+      <>
+        Committed as <code className="font-mono text-xs">{commit.sha.slice(0, 7)}</code>.
+      </>
+    );
+  if (commit.exit) return exitMessage(commit.exit);
+  return "Claude is committing.";
+}
+
 function Commit({ task }: { task: Task }) {
   const { CommitTask } = useCommands();
-  const into = useMergeTarget(task);
   const { commit } = task;
+  if (task.status === "new") return <p className="text-muted-foreground">Not started.</p>;
   const terminal = commit?.runId ? (
     <Terminal runId={commit.runId} />
   ) : (
     <p className="text-muted-foreground">Starting…</p>
   );
+  if (task.status === "committing") return terminal;
+  const committable = task.status === "implemented";
+  return (
+    <div className="flex flex-col gap-3">
+      <Card>
+        <p className={`m-0 text-muted-foreground ${committable ? "mb-3" : ""}`}>
+          {commitMessage(task)}
+        </p>
+        {committable && <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit</Button>}
+      </Card>
+      {commit?.runId && terminal}
+    </div>
+  );
+}
+
+function Merge({ task }: { task: Task }) {
+  const { MergeTask } = useCommands();
+  const into = useMergeTarget(task);
+  const { merge } = task;
   switch (task.status) {
     case "new":
     case "implementing":
       return <p className="text-muted-foreground">Implement the task first.</p>;
+    case "committing":
+      return <p className="text-muted-foreground">The task is being committed.</p>;
     case "rebasing":
     case "resolving":
       return <p className="text-muted-foreground">Finish the rebase first.</p>;
-    case "implemented": {
-      if (!commit)
-        return (
-          <Card>
-            <p className="m-0 mb-3 text-muted-foreground">
-              Claude commits the worktree, then the branch merges into {into}.
-            </p>
-            <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit</Button>
-          </Card>
-        );
-      const open = openClaude(commit) !== undefined;
-      const message =
-        commit.reason ?? (commit.exit ? exitMessage(commit.exit) : "Claude is still open.");
+    case "implemented":
       return (
-        <div className="flex flex-col gap-3">
-          <Card>
-            <p className={`m-0 text-muted-foreground ${open ? "" : "mb-3"}`}>
-              {message}
-              {open && " Ask Claude below to fix it; the merge runs again when its turn ends."}
-            </p>
-            {!open && (
-              <Button onClick={() => CommitTask({ taskId: task.taskId })}>Commit again</Button>
-            )}
-          </Card>
-          {commit.runId && terminal}
-        </div>
-      );
-    }
-    case "committing":
-      return terminal;
-    case "merging":
-      return (
-        <div className="flex flex-col gap-3">
-          <p className="m-0 text-muted-foreground">Merging into {into}…</p>
-          {terminal}
-        </div>
+        <Card>
+          <p className="m-0 mb-3 text-muted-foreground">
+            {merge?.reason ?? `Merges the branch into ${into}.`}
+          </p>
+          <Button onClick={() => MergeTask({ taskId: task.taskId })}>
+            {merge ? "Merge again" : "Merge"}
+          </Button>
+        </Card>
       );
     case "merged":
       return (
-        <div className="flex flex-col gap-3">
-          <Card>
-            <p className="m-0 text-muted-foreground">
-              Committed as <code className="font-mono text-xs">{commit?.sha?.slice(0, 7)}</code>
-              {commit?.merged && commit.merged !== commit.sha ? (
-                <>
-                  , merged into {into} at{" "}
-                  <code className="font-mono text-xs">{commit.merged.slice(0, 7)}</code>.
-                </>
-              ) : (
-                <> on {into}.</>
-              )}
-            </p>
-          </Card>
-          {commit?.runId && terminal}
-        </div>
+        <Card>
+          <p className="m-0 text-muted-foreground">
+            Merged into {into}
+            {merge?.sha && (
+              <>
+                {" "}
+                at <code className="font-mono text-xs">{merge.sha.slice(0, 7)}</code>
+              </>
+            )}
+            .
+          </p>
+        </Card>
       );
   }
 }
@@ -630,7 +673,9 @@ function Steps({
   onSelect: (step: Step) => void;
 }) {
   const shown = (Object.keys(STEPS) as Step[]).filter(
-    (candidate) => candidate !== "resolve" || task.rebase?.resolver,
+    (candidate) =>
+      (candidate !== "resolve" || task.rebase?.resolver) &&
+      (candidate !== "wip" || task.status !== "new"),
   );
   return (
     <nav className="sticky top-4 flex w-36 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
@@ -639,7 +684,7 @@ function Steps({
           key={candidate}
           variant={candidate === step ? "secondary" : "ghost"}
           size="sm"
-          className={candidate === "resolve" ? "justify-start pl-6" : "justify-start"}
+          className={SUBSTEPS.has(candidate) ? "justify-start pl-6" : "justify-start"}
           aria-current={candidate === step ? "step" : undefined}
           onClick={() => onSelect(candidate)}
         >
@@ -682,11 +727,13 @@ export function TaskView({ taskId }: { taskId: string }) {
           <h2 className="mt-0 mb-3 text-base font-semibold">{STEPS[step]}</h2>
           {step === "task" && <Prompt key={task.taskId} task={task} />}
           {step === "implement" && <Implementation task={task} />}
+          {step === "wip" && <Wip task={task} />}
           {step === "preview" && <Preview task={task} />}
           {step === "review" && <Review task={task} />}
           {step === "rebase" && <Rebase task={task} />}
           {step === "resolve" && <Resolve task={task} />}
           {step === "commit" && <Commit task={task} />}
+          {step === "merge" && <Merge task={task} />}
         </section>
       </div>
     </main>
