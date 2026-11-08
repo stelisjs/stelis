@@ -49,7 +49,6 @@ export default defineConfig({
       "stelis/public-doc-comments": "error",
       "stelis/no-inline-svg": "error",
       "stelis/no-cross-ui-imports": "error",
-      "sonarjs/cognitive-complexity": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
     },
     overrides: [
@@ -105,7 +104,6 @@ export default defineConfig({
         specifier: "vite-plus/oxlint-plugin",
       },
       "eslint-plugin-no-comments",
-      "eslint-plugin-sonarjs",
       "./eslint-rules/plugin.js",
     ],
   },
