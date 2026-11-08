@@ -824,7 +824,7 @@ function StepButton({
     <Button
       variant={picked.step === step ? "secondary" : "ghost"}
       size="sm"
-      className="justify-start gap-2 pl-1"
+      className={cn("justify-start gap-2 pl-1", picked.step !== step && "text-muted-foreground")}
       aria-current={picked.step === step ? "step" : undefined}
       aria-label={LABELS[step]}
       disabled={Boolean(blocked)}
@@ -855,7 +855,7 @@ function SessionButton({
     <Button
       variant={active ? "secondary" : "ghost"}
       size="sm"
-      className="justify-start gap-2 pl-7"
+      className={cn("justify-start gap-2 pl-7", !active && "text-muted-foreground")}
       aria-current={active ? "step" : undefined}
       aria-label={label}
       onClick={() => onPick({ sessionNum: session.sessionNum })}
@@ -882,7 +882,12 @@ function Nav({
       {sectionsOf(issue).map((section, index) =>
         section === "sessions" ? (
           <div key={section} className="flex flex-col gap-0.5">
-            <div className="flex h-7 items-center gap-2 pr-1 pl-1 text-[0.8rem] font-medium">
+            <div
+              className={cn(
+                "flex h-7 items-center gap-2 pr-1 pl-1 text-[0.8rem] font-medium",
+                !picked.session && "text-muted-foreground",
+              )}
+            >
               <Ordinal value={index + 1} />
               <span className="flex-1">{LABELS.sessions}</span>
               <NewSession issue={issue} />
