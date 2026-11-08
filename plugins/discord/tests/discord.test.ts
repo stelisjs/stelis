@@ -208,7 +208,7 @@ describe("Discord plugin", () => {
   const received = (id: string, channelId = "42") =>
     MessageReceived.create(toPayload({ ...message(id), channel_id: channelId }));
   const catchUp = (plugin: ReturnType<typeof createDiscordPlugin>) =>
-    plugin.workflows.find((workflow) => workflow.name === "discord.fetchMissedMessages")!;
+    plugin.workflows.fetchMissedMessages;
 
   test("records messages people posted in each channel since the last one received before the latest start as one batch", async () => {
     const { fetch, plugin, log, events, context } = setup();
@@ -400,7 +400,7 @@ describe("Discord plugin", () => {
       Response.json([message("102", true), message("101"), message("100", true)]),
     );
     const input = log(FetchMessages.create({ channelId: "42", after: "99" }));
-    await plugin.workflows[0].handler(input, context);
+    await plugin.workflows.fetchMessages.handler(input, context);
     expect(fetch.mock.calls[0][0]).toBe(
       "https://discord.com/api/v10/channels/42/messages?limit=100&after=99",
     );
@@ -411,9 +411,9 @@ describe("Discord plugin", () => {
       "102",
     ]);
     const restarted = createDiscordPlugin({ token: "test-token" });
-    await restarted.workflows[0].handler(input, context);
+    await restarted.workflows.fetchMessages.handler(input, context);
     expect(events).toHaveLength(4);
-    expect(plugin.workflows[0].concurrency?.limit).toBe(1);
+    expect(plugin.workflows.fetchMessages.concurrency?.limit).toBe(1);
   });
 
   test("keeps large snowflake IDs ordered without floating point rounding", async () => {
@@ -421,7 +421,10 @@ describe("Discord plugin", () => {
     fetch.mockResolvedValue(
       Response.json([message("999999999999999999"), message("999999999999999998")]),
     );
-    await plugin.workflows[0].handler(log(FetchMessages.create({ channelId: "42" })), context);
+    await plugin.workflows.fetchMessages.handler(
+      log(FetchMessages.create({ channelId: "42" })),
+      context,
+    );
     expect(events.map((event) => (event.payload as { messageId: string }).messageId)).toEqual([
       "999999999999999998",
       "999999999999999999",
@@ -438,7 +441,7 @@ describe("Discord plugin", () => {
       return response.promise;
     });
 
-    const fetching = plugin.workflows[0].handler(
+    const fetching = plugin.workflows.fetchMessages.handler(
       log(FetchMessages.create({ channelId: "42" })),
       context,
     );
@@ -480,7 +483,10 @@ describe("Discord plugin", () => {
           context,
         );
       const receive = () =>
-        plugin.workflows[0].handler(log(FetchMessages.create({ channelId: "42" })), context);
+        plugin.workflows.fetchMessages.handler(
+          log(FetchMessages.create({ channelId: "42" })),
+          context,
+        );
       const sentFirst = blocked === MessageSent;
       const first = sentFirst ? send() : receive();
       await appending.promise;
@@ -517,7 +523,10 @@ describe("Discord plugin", () => {
       ),
     ).rejects.toMatchObject({ status: 500 });
     fetch.mockResolvedValueOnce(Response.json([message()]));
-    await plugin.workflows[0].handler(log(FetchMessages.create({ channelId: "42" })), context);
+    await plugin.workflows.fetchMessages.handler(
+      log(FetchMessages.create({ channelId: "42" })),
+      context,
+    );
     expect(events.map((event) => event.type)).toEqual([MessageReceived.name]);
   });
 
@@ -575,7 +584,10 @@ describe("Discord plugin", () => {
     const { fetch, plugin, log, events, context } = setup();
     fetch.mockResolvedValue(Response.json([message(), { id: "bad" }]));
     await expect(
-      plugin.workflows[0].handler(log(FetchMessages.create({ channelId: "42" })), context),
+      plugin.workflows.fetchMessages.handler(
+        log(FetchMessages.create({ channelId: "42" })),
+        context,
+      ),
     ).rejects.toThrow();
     expect(events).toEqual([]);
   });

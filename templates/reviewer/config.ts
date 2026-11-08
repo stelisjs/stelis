@@ -28,7 +28,7 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events,
   commands,
-  workflows: [loadDiff],
+  workflows: { loadDiff },
   handlers: [
     openReview(reviewsDir),
     listRefs,

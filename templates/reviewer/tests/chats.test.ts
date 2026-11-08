@@ -78,12 +78,13 @@ describe("the chat panel", () => {
     const chat = await panel();
     expect(chat.entries.map(({ from, text }) => ({ from, text }))).toEqual([
       { from: "user", text: expect.stringContaining("requestId") },
+      { from: "tool", text: "RecordExplanation" },
       { from: "bot", text: "Recorded one explanation." },
     ]);
     const session = app()
       .log.filter((event) => RunStarted.is(event))
       .find((event) => event.payload.runType === BOT_SESSION_RUN_TYPE);
-    expect(chat.entries[1]!.runId).toBe(session?.payload.runId);
+    expect(chat.entries[2]!.runId).toBe(session?.payload.runId);
   });
 
   test("the session's tool calls show between the messages and finish with the session", async () => {
@@ -115,7 +116,7 @@ describe("the chat panel", () => {
       }),
       ChatToolFinished.create({ chatId, bot: "agent", callId: "toolu_2", error: "Exit code 1" }),
     );
-    expect(started.chats.entries[chatId]!.slice(2)).toEqual([
+    expect(started.chats.entries[chatId]!.slice(3)).toEqual([
       {
         id: "toolu_1",
         from: "tool",
@@ -133,7 +134,7 @@ describe("the chat panel", () => {
       { ...started, chats: { ...started.chats, running: { [runId]: chatId } } },
       RunSucceeded.create({ runId, data: {} }),
     );
-    expect(ended.chats.entries[chatId]![2]!.tool).toMatchObject({ status: "done" });
+    expect(ended.chats.entries[chatId]![3]!.tool).toMatchObject({ status: "done" });
     expect(ended.chats.running).toEqual({});
   });
 

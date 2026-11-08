@@ -60,7 +60,6 @@ const staller = defineHandler({
 });
 
 const watched = defineWorkflow({
-  name: "watched",
   trigger: Started,
   handler: (_, { signal }) =>
     new Promise<void>((resolve) => {
@@ -69,7 +68,6 @@ const watched = defineWorkflow({
 });
 
 const summarizer = defineWorkflow({
-  name: "summarizer",
   trigger: Summarize,
   handler: async (sent, { emit }) => {
     await emit(Counted.create({ n: sent.payload.n }));
@@ -93,7 +91,7 @@ beforeEach(async () => {
   log = new EventLog({ store, registry, commands });
   workflowRouter = new WorkflowRouter({
     log,
-    workflows: [summarizer, watched],
+    workflows: { summarizer, watched },
     handlers: [counting, staller],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
   });

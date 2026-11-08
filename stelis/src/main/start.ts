@@ -305,13 +305,13 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     attachmentUrls.serveAt(`http://localhost:${port}`);
     started.push(async () => await server.close());
 
-    if (config.workflows.length > 0) {
+    if (Object.keys(config.workflows).length > 0) {
       await stepHost.start(`http://localhost:${port}`);
       started.push(async () => await stepHost.stop());
     } else {
       await stepHost.sweep();
     }
-    if (config.workflows.length > 0 || handlers.length > 0) {
+    if (Object.keys(config.workflows).length > 0 || handlers.length > 0) {
       await workflowRouter.start();
       started.push(() => workflowRouter.stop());
     }

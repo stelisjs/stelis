@@ -258,7 +258,10 @@ test("concurrent live delivery and history import record a message only once", a
     vi.fn(async () => Response.json([message()])),
   );
   connection.dispatch("MESSAGE_CREATE", message());
-  await plugin.workflows[0].handler(testLog()(FetchMessages.create({ channelId: "42" })), context);
+  await plugin.workflows.fetchMessages.handler(
+    testLog()(FetchMessages.create({ channelId: "42" })),
+    context,
+  );
   connection.dispatch("MESSAGE_CREATE", message("101"));
   await vi.waitFor(async () => expect(await received()).toHaveLength(2));
   expect(
@@ -373,7 +376,7 @@ test("invalid intents fail the listener workflow and clean up the connection", a
   const { router } = await system();
   await vi.waitFor(() =>
     expect(router.snapshot()[0]).toMatchObject({
-      name: "discord.listenForMessages",
+      name: "listenForMessages",
       status: "failed",
       error: expect.stringContaining("Discord message listener failed"),
     }),
@@ -408,7 +411,10 @@ test("live and fetched attachment messages share one download and failed imports
   fetchMock.mockResolvedValueOnce(
     Response.json([withFiles, { ...message("101"), attachments: [file] }]),
   );
-  await plugin.workflows[0].handler(testLog()(FetchMessages.create({ channelId: "42" })), context);
+  await plugin.workflows.fetchMessages.handler(
+    testLog()(FetchMessages.create({ channelId: "42" })),
+    context,
+  );
   expect(await received()).toHaveLength(2);
   expect(fetchMock).toHaveBeenCalledTimes(3);
   for (const event of await received()) {

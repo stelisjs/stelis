@@ -1,10 +1,11 @@
+import { toolName } from "stelisjs";
 import { expect, test } from "vitest";
 import config from "../config.ts";
 import { cookbookBot } from "./seeded-bot.ts";
 
 test("configures the dynamic cookbook bot and its command handlers", () => {
   expect(config).not.toHaveProperty("bots");
-  expect(cookbookBot.mcpTools.map((tool) => tool.name)).toEqual([
+  expect(cookbookBot.mcpTools.map(toolName)).toEqual([
     "WorkflowStatus",
     "ReadCookbook",
     "AddRecipe",

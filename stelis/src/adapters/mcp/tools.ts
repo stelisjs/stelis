@@ -17,7 +17,7 @@ import {
   UnknownTool,
   UnknownWorkflow,
 } from "../../core/runs/errors.js";
-import { toolTrigger } from "../../core/bots/bot.js";
+import { toolName, toolTrigger } from "../../core/bots/bot.js";
 import type { ChatService } from "../../core/bots/chat-service.js";
 import type { EventLog } from "../../core/events/event-log.js";
 import { sendTool, type CommandRouter } from "../../core/events/send-command.js";
@@ -205,7 +205,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     if (allowed !== undefined && !allowed.includes(tool)) continue;
     const command = toolTrigger(tool);
     server.registerTool(
-      tool.name,
+      toolName(tool),
       {
         description: command.schema.description ?? defaultDescription(tool),
         inputSchema: mcpToolInput(tool),
@@ -227,7 +227,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
               await requireChats(options.chats).runTool(
                 chatId,
                 runId,
-                tool.name,
+                toolName(tool),
                 input,
                 context.mcpReq.signal,
               ),
@@ -258,7 +258,7 @@ function defaultDescription(tool: McpTool): string {
   if (isQueryDef(tool)) return `Read ${tool.name}. Returns its answer as result; nothing is saved.`;
   if (isCommandDef(tool))
     return `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; check saved state before retrying a pending change.`;
-  return `Start ${tool.name}. Returns a workflowId. Inspect the outcome through project status tools.`;
+  return `Start ${toolName(tool)}. Returns a workflowId. Inspect the outcome through project status tools.`;
 }
 
 function bindSessionId(schema: z.ZodString, id: string | undefined) {

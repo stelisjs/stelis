@@ -53,7 +53,6 @@ const localized = defineBot({
 });
 
 const rebaseFlow = defineWorkflow({
-  name: "rebaseFlow",
   trigger: Rebase,
   async handler(rebase, { execute, emit }) {
     await execute({ command: "true" });
@@ -94,7 +93,7 @@ const runner = defineBot({
   id: "runner",
   name: "runner",
   newSession: ({ chatId, message }) =>
-    `id=$(stelis run rebaseFlow --input ${shellQuote(message.content)}) && ` +
+    `id=$(stelis run Rebase --input ${shellQuote(message.content)}) && ` +
     `out=$(${shellQuote(process.execPath)} ${shellQuote(`${import.meta.dirname}/wait-workflow.mjs`)} "$id") && ` +
     `stelis say --chat ${chatId} "tool: $out"`,
   mcpTools: [rebaseFlow],
@@ -151,7 +150,7 @@ export default {
   events: { Rebased, LanguageChanged },
   commands: { Rebase, SaveBranch, ChangeLanguage },
   handlers: [saveBranch, changeLanguage],
-  workflows: [rebaseFlow],
+  workflows: { rebaseFlow },
   bots: [
     attachmentReader,
     directRunner,

@@ -8,6 +8,7 @@ import type { Envelope } from "../events/event.js";
 import type { AppendOptions, EventLog } from "../events/event-log.js";
 import type { Queries } from "../events/queries.js";
 import { sendTool, type BotToolResult, type CommandRouter } from "../events/send-command.js";
+import { toolName as nameOfTool } from "./bot.js";
 import {
   ChatNotReady,
   NotAChatSession,
@@ -491,7 +492,7 @@ export class ChatService {
     const chat = this.#chat(chatId);
     const bot = this.#bot(chat.bot);
     if (bot === undefined) throw new UnknownBot(chat.bot);
-    const tool = bot.mcpTools.find((candidate) => candidate.name === toolName);
+    const tool = bot.mcpTools.find((candidate) => nameOfTool(candidate) === toolName);
     if (tool === undefined) throw new UnknownTool(bot.name, toolName);
     const lineage = this.#sessionLineage(chat, runId);
     const workflows = this.#workflows;

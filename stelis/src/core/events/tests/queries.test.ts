@@ -198,8 +198,8 @@ describe("the registry", () => {
   });
 
   test("refuses a workflow triggered by a query", () => {
-    expect(() =>
-      defineWorkflow({ name: "react", trigger: ReadNotes as never, handler: async () => {} }),
-    ).toThrow(/A query is never appended, so nothing can react to it/);
+    expect(() => defineWorkflow({ trigger: ReadNotes as never, handler: async () => {} })).toThrow(
+      /A query is never appended, so nothing can react to it/,
+    );
   });
 });

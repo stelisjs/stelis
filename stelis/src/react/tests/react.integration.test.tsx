@@ -66,7 +66,7 @@ beforeEach(async () => {
   log = new EventLog({ store, registry, commands });
   workflowRouter = new WorkflowRouter({
     log,
-    workflows: [],
+    workflows: {},
     handlers: [addItem],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
   });

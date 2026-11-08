@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { instantiateDynamicBot, resolveBotState, type BotSessionContext } from "stelisjs";
+import { instantiateDynamicBot, resolveBotState, toolName, type BotSessionContext } from "stelisjs";
 import config from "../config.ts";
 import { claudeTemplate } from "../bots/claude-template.ts";
 import { botCommand, messageQuery } from "./bot-command.ts";
@@ -17,7 +17,7 @@ test("the registered template applies chosen settings to fresh and reopened cook
     effort: "low",
     allowedTools: ["Read", "ReadCookbook"],
   });
-  expect(bot.mcpTools.map((tool) => tool.name)).toEqual([
+  expect(bot.mcpTools.map(toolName)).toEqual([
     "WorkflowStatus",
     "ReadCookbook",
     "AddRecipe",

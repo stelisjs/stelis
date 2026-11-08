@@ -7,7 +7,6 @@ import { listenForMessages } from "../message-listener.js";
 
 export function createMessageListenerWorkflow(api: API, options: DiscordOptions) {
   return defineWorkflow({
-    name: "discord.listenForMessages",
     trigger: [Started, SettingsChanged],
     concurrency: { limit: 1, onOverlap: "restart" },
     async handler(_, context) {

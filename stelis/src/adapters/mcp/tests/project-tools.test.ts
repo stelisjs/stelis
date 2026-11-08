@@ -90,7 +90,6 @@ const Save = command(
 const Saved = event("Saved", z.object({ label: z.string() }));
 const Work = command("Work", z.object({ label: z.string() }));
 const work = defineWorkflow({
-  name: "work",
   trigger: Work,
   async handler() {},
 });
@@ -111,7 +110,7 @@ test("discovers and invokes project commands and workflows without a bot or rout
   const router = new WorkflowRouter({
     log,
     handlers: [handler],
-    workflows: [work],
+    workflows: { work },
     executor: {
       run: async () => {
         throw new Error("No steps in this test");
@@ -173,7 +172,7 @@ test("discovers and invokes project commands and workflows without a bot or rout
     });
 
     const started = await client.callTool({
-      name: "work",
+      name: "Work",
       arguments: { label: "workflow result" },
     });
     expect(started.isError).not.toBe(true);
@@ -200,14 +199,14 @@ test("rejects duplicate, reserved, invalid and non-object project tool contracts
 
 test("workflow tools accept a single command array and reject ambiguous triggers", () => {
   expect(() =>
-    validateMcpTools([defineWorkflow({ name: "single", trigger: [Work], async handler() {} })]),
+    validateMcpTools([defineWorkflow({ trigger: [Work], async handler() {} })]),
   ).not.toThrow();
   for (const trigger of [
     [Work, Save],
     [Work, Saved],
   ]) {
-    expect(() =>
-      validateMcpTools([defineWorkflow({ name: "multiple", trigger, async handler() {} })]),
-    ).toThrow(/command triggers/);
+    expect(() => validateMcpTools([defineWorkflow({ trigger, async handler() {} })])).toThrow(
+      /command triggers/,
+    );
   }
 });

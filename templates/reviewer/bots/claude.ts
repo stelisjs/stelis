@@ -1,4 +1,4 @@
-import { shellQuote, type BotConfig, type BotSession, type BotTool } from "stelisjs";
+import { shellQuote, toolName, type BotConfig, type BotSession, type BotTool } from "stelisjs";
 import { z } from "zod";
 
 export const claudeSettings = {
@@ -24,7 +24,7 @@ export function claudeCommand(
     "Read",
     "Grep",
     "Glob",
-    ...["stelis_say", "stelis_chat_history", ...tools.map((tool) => tool.name)].map(
+    ...["stelis_say", "stelis_chat_history", ...tools.map(toolName)].map(
       (name) => `mcp__stelis__${name}`,
     ),
   ];

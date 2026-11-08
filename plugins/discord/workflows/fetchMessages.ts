@@ -6,7 +6,6 @@ import { FetchMessages, ImportMessage } from "../commands.js";
 
 export function createFetchMessagesWorkflow(api: API, options: DiscordOptions) {
   return defineWorkflow({
-    name: "discord.fetchMessages",
     trigger: FetchMessages,
     async handler({ payload }, context) {
       const { signal } = context;

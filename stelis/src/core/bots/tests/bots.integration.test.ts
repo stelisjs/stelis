@@ -268,7 +268,7 @@ test("invalid tool input is refused with the zod issues", async () => {
   const response = await fetch(url(`/api/chats/${chatId}/tools`), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ runId, tool: "rebaseFlow", input: { branch: 7 } }),
+    body: JSON.stringify({ runId, tool: "Rebase", input: { branch: 7 } }),
   });
   expect(response.status).toBe(400);
   const body = (await response.json()) as {
@@ -330,7 +330,7 @@ test("a scripted bot gets a command handler result directly from the CLI", async
     result: { branch: "main", saved: true },
     caused: [expect.objectContaining({ type: "Rebased", origin: "handler:SaveBranch" })],
   });
-  expect(await api("/api/workflows")).toMatchObject({ workflows: [] });
+  expect(await api("/api/workflows")).toMatchObject({ workflows: {} });
 });
 
 test("named MCP tools discover schemas and preserve bot session lineage and permissions", async () => {
@@ -407,7 +407,7 @@ test("named MCP tools discover schemas and preserve bot session lineage and perm
         "SaveBranch",
       );
       expect(
-        (await restricted.callTool({ name: "rebaseFlow", arguments: { branch: "main" } })).isError,
+        (await restricted.callTool({ name: "Rebase", arguments: { branch: "main" } })).isError,
       ).toBe(true);
     } finally {
       await restricted.close();

@@ -31,7 +31,6 @@ import {
 import { workshop } from "../project.config.ts";
 
 export const stage = defineWorkflow({
-  name: "stage",
   trigger: StageStarted,
   concurrency: { limit: Infinity },
   handler: async ({ payload: { issueNum, stage } }, ctx) => {
@@ -140,7 +139,6 @@ export const stage = defineWorkflow({
 });
 
 export const session = defineWorkflow({
-  name: "session",
   trigger: [SessionStarted, SessionResumed],
   concurrency: { limit: Infinity },
   handler: async (event, ctx) => {

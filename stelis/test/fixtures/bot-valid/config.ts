@@ -5,7 +5,6 @@ const Rebase = command("Rebase", z.object({ branch: z.string() }));
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
 
 export const rebaseFlow = defineWorkflow({
-  name: "rebaseFlow",
   trigger: Rebase,
   async handler(rebase, { emit }) {
     await emit(Rebased.create({ branch: rebase.payload.branch }));
@@ -25,6 +24,6 @@ export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",
   events: { Rebased },
   commands: { Rebase },
-  workflows: [rebaseFlow],
+  workflows: { rebaseFlow },
   bots: [helper],
 } satisfies StelisConfig;

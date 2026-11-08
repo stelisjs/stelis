@@ -15,8 +15,8 @@ import {
 
 const Rebase = command("Rebase", z.object({ branch: z.string(), force: z.boolean().optional() }));
 const Ticked = event("Ticked", z.object({}));
-const rebaseFlow = defineWorkflow({ name: "rebaseFlow", trigger: Rebase, async handler() {} });
-const tickFlow = defineWorkflow({ name: "tickFlow", trigger: Ticked, async handler() {} });
+const rebaseFlow = defineWorkflow({ trigger: Rebase, async handler() {} });
+const tickFlow = defineWorkflow({ trigger: Ticked, async handler() {} });
 
 describe("defineBot", () => {
   test("fills in empty tools and keeps the rest", () => {

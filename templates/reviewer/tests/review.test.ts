@@ -165,9 +165,11 @@ describe("asking the agent", () => {
       "stelis.ChatOpened",
       "stelis.ChatMessageReceived",
       "stelis.RunStarted",
+      "stelis.ChatToolStarted",
       RecordExplanation,
       AgentAsked,
       ExplanationRecorded,
+      "stelis.ChatToolFinished",
       "stelis.RunSucceeded",
       "stelis.BotSessionSucceeded",
     );

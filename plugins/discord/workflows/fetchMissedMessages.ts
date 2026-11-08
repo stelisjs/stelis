@@ -14,7 +14,6 @@ type Received = z.infer<typeof receivedPayload>;
 
 export function createFetchMissedMessagesWorkflow(api: API, options: DiscordOptions) {
   return defineWorkflow({
-    name: "discord.fetchMissedMessages",
     trigger: Started,
     async handler(started, context) {
       const lastRead = await context.fold(latestMessageIds, { until: started });

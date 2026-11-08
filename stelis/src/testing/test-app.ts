@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { createStelisServer } from "../adapters/http/app.js";
 import { AttachmentUrls } from "../core/bots/attachment-urls.js";
-import type { BotChatMessage } from "../core/bots/bot.js";
+import { toolName, type BotChatMessage } from "../core/bots/bot.js";
 import { BotSessionHost } from "../core/bots/bot-session-host.js";
 import { ChatBoard } from "../core/bots/chat-board.js";
 import { ChatService } from "../core/bots/chat-service.js";
@@ -206,7 +206,7 @@ export async function testApp(
       chatId,
       messages: botHost.startedWith(runId).map((message) => attachmentUrls.forBot(message)),
       tool: (tool, input) =>
-        chats.runTool(chatId, runId, tool.name, input, AbortSignal.timeout(10_000)),
+        chats.runTool(chatId, runId, toolName(tool), input, AbortSignal.timeout(10_000)),
       say: (content) => chats.say(chatId, runId, content),
     };
     void Promise.resolve()

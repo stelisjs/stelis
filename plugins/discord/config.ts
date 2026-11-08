@@ -87,11 +87,11 @@ export function createDiscordPlugin(options: DiscordOptions = {}) {
       },
     ],
     handlers: [createSendMessageHandler(api, options), createImportMessageHandler(api, options)],
-    workflows: [
-      createFetchMessagesWorkflow(api, options),
-      createMessageListenerWorkflow(api, options),
-      createFetchMissedMessagesWorkflow(api, options),
-    ],
+    workflows: {
+      fetchMessages: createFetchMessagesWorkflow(api, options),
+      listenForMessages: createMessageListenerWorkflow(api, options),
+      fetchMissedMessages: createFetchMissedMessagesWorkflow(api, options),
+    },
   });
 }
 

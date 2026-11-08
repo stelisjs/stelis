@@ -1,7 +1,7 @@
 import type { EventLog } from "../events/event-log.js";
 import { parseCron, type CronSchedule } from "./cron-schedule.js";
 import { CronTriggered } from "../system/stelis-events.js";
-import { workflowTriggers, type WorkflowDef } from "./workflow.js";
+import { workflowTriggers, type RegisteredWorkflow } from "./workflow.js";
 import { reason } from "../../shared/reason.js";
 
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
@@ -20,7 +20,11 @@ export class WorkflowScheduler {
   readonly #warn: (message: string) => void;
   readonly #pending = new Set<Promise<void>>();
 
-  constructor(log: EventLog, workflows: readonly WorkflowDef[], warn: (message: string) => void) {
+  constructor(
+    log: EventLog,
+    workflows: readonly RegisteredWorkflow[],
+    warn: (message: string) => void,
+  ) {
     this.#log = log;
     this.#warn = warn;
     this.#entries = workflows.flatMap((def) =>

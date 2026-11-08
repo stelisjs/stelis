@@ -83,9 +83,8 @@ setupApp(
         },
       }),
     ],
-    workflows: [
-      defineWorkflow({
-        name: "plan",
+    workflows: {
+      plan: defineWorkflow({
         trigger: Plan,
         handler: async ({ payload }, { execute, emit }) => {
           const planned = await execute({
@@ -95,7 +94,7 @@ setupApp(
           if (planned.status === "succeeded") await emit(Planned.create({ plan: planned.plan }));
         },
       }),
-    ],
+    },
   },
   { beforeEach, afterEach },
 );

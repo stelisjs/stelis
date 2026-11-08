@@ -265,7 +265,7 @@ test("concurrent imports store one batch and replayed duplicates do no I/O", asy
       log,
       attachments,
       handlers: plugin.handlers,
-      workflows: [],
+      workflows: {},
       executor: { run: vi.fn() },
     });
   let running = router();
@@ -358,11 +358,14 @@ test("history records failed imports beside received messages", async () => {
     status: "done" as const,
     result: await handler.handler(envelope(pending), context),
   })) as unknown as HandlerContext["send"];
-  await plugin.workflows[0].handler(envelope(FetchMessages.create({ channelId: "42" })), {
-    ...context,
-    execute: vi.fn(),
-    workflowId: "history",
-  });
+  await plugin.workflows.fetchMessages.handler(
+    envelope(FetchMessages.create({ channelId: "42" })),
+    {
+      ...context,
+      execute: vi.fn(),
+      workflowId: "history",
+    },
+  );
   expect(events.filter(MessageReceived.is).map((event) => event.payload.messageId)).toEqual([
     "101",
   ]);

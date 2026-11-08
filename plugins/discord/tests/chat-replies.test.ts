@@ -50,7 +50,7 @@ test.each([undefined, "Here is the answer"])(
     };
     const router = new WorkflowRouter({
       log,
-      workflows: [],
+      workflows: {},
       handlers: [...plugin.handlers, sendBotReplyHandler(() => service)],
       executor: {
         run: async () => {

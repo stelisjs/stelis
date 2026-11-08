@@ -13,7 +13,6 @@ const SlowRequested = command("SlowRequested", z.object({}));
 const PlanShipped = event("PlanShipped", z.object({ plan: z.string() }));
 
 const issueFlow = defineWorkflow({
-  name: "issueFlow",
   trigger: IssueAssigned,
   handler: async (issue, { execute, emit }) => {
     await execute({ command: "true" });
@@ -32,7 +31,6 @@ const issueFlow = defineWorkflow({
 });
 
 const slowFlow = defineWorkflow({
-  name: "slowFlow",
   trigger: SlowRequested,
   handler: async (_slow, { execute }) => {
     await execute({ command: "sleep 600" });
@@ -45,5 +43,5 @@ export default {
   events: { IssueAssigned, PlanShipped },
   commands: { SlowRequested, AssignIssue },
   handlers: [assignIssue],
-  workflows: [issueFlow, slowFlow],
+  workflows: { issueFlow, slowFlow },
 } satisfies StelisConfig;

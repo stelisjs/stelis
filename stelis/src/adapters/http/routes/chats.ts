@@ -1,5 +1,6 @@
 import type { Router } from "express";
 import { z } from "zod";
+import { toolName } from "../../../core/bots/bot.js";
 import type { ChatService } from "../../../core/bots/chat-service.js";
 import { afterResponse } from "../after-response.js";
 import type { RouteDeps } from "../app.js";
@@ -30,7 +31,7 @@ export function chatRoutes(router: Router, { chats, uploads }: RouteDeps): void 
       bots: (chats?.bots() ?? []).map((bot) => ({
         id: bot.id,
         name: bot.name,
-        tools: bot.mcpTools.map((tool) => tool.name),
+        tools: bot.mcpTools.map(toolName),
         ...chats?.dynamicBotInstance(bot.id),
         settings: chats?.botSettings(bot.id),
       })),

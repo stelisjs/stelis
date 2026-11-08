@@ -55,7 +55,6 @@ const directHandler = defineHandler({
 const Draw = command("Draw", z.object({}));
 const Rebased = event("Rebased", z.object({ branch: z.string() }));
 const rebaseFlow = defineWorkflow({
-  name: "rebaseFlow",
   trigger: Rebase,
   async handler(rebase, { emit }) {
     await emit(Rebased.create({ branch: rebase.payload.branch }));
@@ -175,7 +174,13 @@ describe("ChatService", () => {
       id: "helper",
       name: "Display name",
       newSession: "true",
-      mcpTools: [rebaseFlow, Direct, Rebase],
+      mcpTools: [rebaseFlow, Direct],
+    });
+    const direct = defineBot({
+      id: "direct",
+      name: "Direct",
+      newSession: "true",
+      mcpTools: [Rebase],
     });
     const registry = buildEventRegistry({ ...stelisEvents, Rebased });
     log = new EventLog({
@@ -192,7 +197,7 @@ describe("ChatService", () => {
     chatMessageHandler = sendBotReplyHandler(() => service);
     router = new WorkflowRouter({
       log,
-      workflows: [rebaseFlow],
+      workflows: { rebaseFlow },
       handlers: [directHandler, chatMessageHandler],
       executor,
       warn,
@@ -203,7 +208,7 @@ describe("ChatService", () => {
       attachments: new MemoryAttachmentStore(),
       log,
       board,
-      bots: [helper],
+      bots: [helper, direct],
       sessions,
       runBoard,
       workflows: router,
@@ -322,7 +327,7 @@ describe("ChatService", () => {
     });
     const drawing = new WorkflowRouter({
       log,
-      workflows: [],
+      workflows: {},
       handlers: [drawer],
       executor: { run: () => Promise.reject(new Error("no steps here")) },
       attachments: store,
@@ -692,7 +697,7 @@ describe("ChatService", () => {
     const { messageId } = await service.receive(chatId, "rebase please");
     sessions.run({ runId: "s1", chatId, bot: "helper", lastMessageId: messageId });
 
-    const started = await service.runTool(chatId, "s1", "rebaseFlow", { branch: "main" }, never);
+    const started = await service.runTool(chatId, "s1", "Rebase", { branch: "main" }, never);
     const sent = (await logged()).find((e) => e.kind === "command")!;
     expect(sent.id).toBe(started.commandId);
     expect(sent.type).toBe("Rebase");
@@ -788,8 +793,8 @@ describe("ChatService", () => {
   });
 
   test("a direct command can also be handled by a workflow", async () => {
-    const { chatId } = await service.open("helper");
-    sessions.run({ runId: "s1", chatId, bot: "helper" });
+    const { chatId } = await service.open("direct");
+    sessions.run({ runId: "s1", chatId, bot: "direct" });
     expect(await service.runTool(chatId, "s1", "Rebase", { branch: "main" }, never)).toMatchObject({
       status: "done",
       caused: expect.arrayContaining([
@@ -816,7 +821,7 @@ describe("ChatService", () => {
     await expect(service.runTool(chatId, "s1", "deployFlow", {}, never)).rejects.toThrow(
       UnknownTool,
     );
-    const rejected = service.runTool(chatId, "s1", "rebaseFlow", { branch: 7 }, never);
+    const rejected = service.runTool(chatId, "s1", "Rebase", { branch: 7 }, never);
     await expect(rejected).rejects.toThrow(ToolInputError);
     await expect(rejected).rejects.toMatchObject({
       issues: [expect.objectContaining({ path: ["branch"] })],

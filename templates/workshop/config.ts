@@ -46,6 +46,6 @@ export default {
     readDiff,
     setSidebarOptions,
   ],
-  workflows: [stage, session, preview, merge, watchTrunk, checkMerges],
+  workflows: { stage, session, preview, merge, watchTrunk, checkMerges },
   ui: [{ port: workshop.uiPort, entrypoint: "./ui/workshop" }],
 } satisfies StelisConfig;

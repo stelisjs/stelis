@@ -108,6 +108,7 @@ export {
 } from "./core/runs/workflow.js";
 export type {
   WorkflowDef,
+  WorkflowRecord,
   WorkflowTrigger,
   WorkflowSpec,
   WorkflowConcurrency,
@@ -159,6 +160,7 @@ export {
   botOrigin,
   renderBotPrompt,
   resolveBotState,
+  toolName,
   BOT_ORIGIN_PREFIX,
 } from "./core/bots/bot.js";
 export type {

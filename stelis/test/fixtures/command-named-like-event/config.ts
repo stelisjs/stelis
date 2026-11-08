@@ -4,11 +4,11 @@ import { command, defineWorkflow, event, type StelisConfig } from "stelisjs";
 const SummarizeCommand = command("Summarize", z.object({}));
 const SummarizeEvent = event("Summarize", z.object({}));
 
-const flow = defineWorkflow({ name: "flow", trigger: SummarizeCommand, handler: async () => {} });
+const flow = defineWorkflow({ trigger: SummarizeCommand, handler: async () => {} });
 
 export default {
   db: "postgres://stelis:stelis@localhost:5432/stelis",
   events: { SummarizeEvent },
   commands: { SummarizeCommand },
-  workflows: [flow],
+  workflows: { flow },
 } satisfies StelisConfig;

@@ -77,7 +77,7 @@ beforeEach(async () => {
   });
   router = new WorkflowRouter({
     log,
-    workflows: [],
+    workflows: {},
     handlers: [sendChatMessageHandler(() => service, warn), sendBotReplyHandler(() => service)],
     executor: { run: () => Promise.reject(new Error("no steps here")) },
     warn,

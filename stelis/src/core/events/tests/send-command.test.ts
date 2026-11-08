@@ -9,7 +9,7 @@ import { sendAndAwait, sendTool, type CommandRouter } from "../send-command.js";
 
 const Save = command("Save", z.object({ label: z.string().min(1) }));
 const Work = command("Work", z.object({}));
-const work = defineWorkflow({ name: "work", trigger: Work, async handler() {} });
+const work = defineWorkflow({ trigger: Work, async handler() {} });
 
 function setup(router: Partial<CommandRouter> = {}) {
   const log = new EventLog({

@@ -5,7 +5,6 @@ import { canMerge, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 
 export const watchTrunk = defineWorkflow({
-  name: "watchTrunk",
   trigger: cron("* * * * *"),
   concurrency: { onOverlap: "ignore" },
   handler: async (_, { fold, emit }) => {
@@ -15,7 +14,6 @@ export const watchTrunk = defineWorkflow({
 });
 
 export const checkMerges = defineWorkflow({
-  name: "checkMerges",
   trigger: [TrunkMoved, StageEnded, IssueRebased],
   handler: async (event, { fold, emit }) => {
     if (StageEnded.is(event) && event.payload.stage !== "commit") return;

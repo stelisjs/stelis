@@ -63,7 +63,7 @@ describe("plugins", () => {
   test("merges every participant and validates tools against the combined registry", () => {
     const base = plugin();
     const Work = command("demo.Work", shape);
-    const workflow = defineWorkflow({ name: "demo.work", trigger: Work, async handler() {} });
+    const workflow = defineWorkflow({ trigger: Work, async handler() {} });
     const bot = defineBot({
       id: "demo.bot",
       name: "Demo",
@@ -71,14 +71,13 @@ describe("plugins", () => {
       mcpTools: [workflow],
     });
     const scheduled = defineWorkflow({
-      name: "demo.tick",
       trigger: cron("* * * * *"),
       async handler() {},
     });
     const spec: StelisPlugin = {
       ...base,
       commands: { ...base.commands, Work },
-      workflows: [workflow, scheduled],
+      workflows: { work: workflow, tick: scheduled },
       bots: [bot],
       dynamicBotTemplates: [
         {
@@ -112,7 +111,7 @@ describe("plugins", () => {
       mcpTools: [base.commands.Act],
     });
     const loaded = resolve([spec], { bots: [hostBot], port: 4321 });
-    expect(loaded.config.workflows).toEqual([workflow, scheduled]);
+    expect(loaded.config.workflows).toEqual({ "demo.work": workflow, "demo.tick": scheduled });
     expect(loaded.config.bots).toEqual([hostBot, bot]);
     expect(loaded.config.dynamicBotTemplates[0].name).toBe("demo.template");
     expect(loaded.config.triggerTemplates).toEqual(spec.triggerTemplates);
@@ -277,16 +276,15 @@ describe("plugins", () => {
     );
   });
 
-  test("rejects conflicting workflow names and bot IDs", () => {
+  test("rejects conflicting workflow keys and bot IDs", () => {
     const spec = plugin();
     const flow = defineWorkflow({
-      name: "flow",
       trigger: spec.events.Happened,
       async handler() {},
     });
-    expect(() => resolve([{ ...spec, workflows: [flow] }], { workflows: [flow] })).toThrow(
-      /Workflow "flow".*defined twice/,
-    );
+    expect(() =>
+      resolve([{ ...spec, workflows: { flow } }], { workflows: { "demo.flow": flow } }),
+    ).toThrow('Plugin "demo" duplicates workflows entry "demo.flow".');
     const bot = defineBot({ id: "bot", name: "Bot", newSession: "true" });
     expect(() => resolve([{ ...spec, bots: [bot] }], { bots: [bot] })).toThrow(
       /Bot "bot".*defined twice/,

@@ -5,7 +5,6 @@ const First = event("First", z.object({ value: z.string() }));
 const Second = event("Second", z.object({ count: z.number() }));
 
 defineWorkflow({
-  name: "single",
   trigger: First,
   async handler(event) {
     event.payload.value satisfies string;
@@ -15,7 +14,6 @@ defineWorkflow({
 });
 
 const combined = defineWorkflow({
-  name: "combined",
   trigger: [First, Second, cron("* * * * *")],
   concurrency: { limit: 1, onOverlap: "restart" },
   async handler(event) {
@@ -34,5 +32,5 @@ const combined = defineWorkflow({
 export default {
   db: "postgres://localhost/stelis",
   events: { First, Second },
-  workflows: [combined],
+  workflows: { combined },
 } satisfies StelisConfig;

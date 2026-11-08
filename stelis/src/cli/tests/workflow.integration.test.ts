@@ -132,11 +132,10 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
   const events = await loggedEvents();
   for (const step of steps) {
     const own = events.filter((e) => e.runId === step.runId).map((e) => e.type);
-    expect(own.filter((type) => type !== "stelis.RunCompletionRejected")).toEqual([
-      "stelis.RunStarted",
-      "stelis.RunSucceeded",
-      "stelis.WorkflowStepSucceeded",
-    ]);
+    expect(
+      own.filter((type) => type !== "stelis.RunCompletionRejected" && type !== "stelis.StepExited"),
+    ).toEqual(["stelis.RunStarted", "stelis.RunSucceeded", "stelis.WorkflowStepSucceeded"]);
+    expect(own.filter((type) => type === "stelis.StepExited")).toHaveLength(1);
   }
 }, 60_000);
 

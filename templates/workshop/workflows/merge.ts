@@ -9,7 +9,6 @@ export const mergeCommand = (branch: string) =>
   sh`node ${join(workshop.root, "scripts/merge.ts")} ${branch}`;
 
 export const merge = defineWorkflow({
-  name: "merge",
   trigger: MergeStarted,
   handler: async ({ payload: { issueNum, into, checkout } }, { fold, execute, emit }) => {
     const { branch = "" } = findIssue(await fold(issues), issueNum);

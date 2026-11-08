@@ -10,7 +10,6 @@ const BranchRebased = event(
 const RunSucceeded = event("RunSucceeded", z.object({ note: z.string() }));
 
 const rebase = defineWorkflow({
-  name: "rebase",
   trigger: Rebase,
   handler: async (requested, { execute, emit }) => {
     const rebased = await execute({ command: "sleep 600", result: { sha: z.string() } });
@@ -24,5 +23,5 @@ export default {
   db: process.env.DATABASE_URL ?? "postgres://stelis:stelis@localhost:5432/stelis",
   events: { BranchRebased, RunSucceeded },
   commands: { Rebase },
-  workflows: [rebase],
+  workflows: { rebase },
 } satisfies StelisConfig;

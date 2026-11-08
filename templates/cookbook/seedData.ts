@@ -1,4 +1,4 @@
-import { DynamicBotCreated } from "stelisjs";
+import { DynamicBotCreated, toolName } from "stelisjs";
 import { initial } from "./events/projection.ts";
 import { claudeTemplate } from "./bots/claude-template.ts";
 
@@ -11,12 +11,7 @@ export const seedData = [
       avatar: "orbit",
       config: {
         model: "claude-sonnet-5",
-        allowedTools: [
-          "Read",
-          "WebSearch",
-          "WebFetch",
-          ...claudeTemplate.mcpTools.map((tool) => tool.name),
-        ],
+        allowedTools: ["Read", "WebSearch", "WebFetch", ...claudeTemplate.mcpTools.map(toolName)],
       },
       reopenedSessionPrompt: "{{pendingMessages}}",
       newSessionPrompt: `Manage recipes and pantry stock. Use WebSearch/WebFetch to research missing details

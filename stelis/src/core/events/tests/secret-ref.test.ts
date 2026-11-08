@@ -67,7 +67,7 @@ afterEach(async () => {
 function startRouter(log: EventLog, handlers: HandlerDef[]) {
   router = new WorkflowRouter({
     log,
-    workflows: [],
+    workflows: {},
     handlers,
     executor: { run: vi.fn() },
   });

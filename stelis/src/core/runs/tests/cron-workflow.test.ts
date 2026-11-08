@@ -5,7 +5,7 @@ import { buildEventRegistry, event, type Envelope } from "../../events/event.js"
 import { CronTriggered, stelisEvents, WorkflowSucceeded } from "../../system/stelis-events.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { cron } from "../cron.js";
-import { defineWorkflow, type WorkflowDef } from "../workflow.js";
+import { defineWorkflow, type WorkflowDef, type WorkflowRecord } from "../workflow.js";
 import { WorkflowRouter } from "../workflow-router.js";
 
 const Noted = event("Noted", z.object({ value: z.string() }));
@@ -32,7 +32,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function start(workflows: WorkflowDef[], warn = vi.fn()) {
+async function start(workflows: WorkflowRecord, warn = vi.fn()) {
   router = new WorkflowRouter({ log, workflows, executor, warn });
   await router.start();
   return warn;
@@ -48,7 +48,6 @@ test("cron validates expressions and types the handler payload", () => {
   expect(() => cron("nope")).toThrow(/five fields/);
   expect(() => cron("0 0 30 2 *")).toThrow(/never matches/);
   defineWorkflow({
-    name: "typed",
     trigger: cron("* * * * *"),
     async handler(event) {
       expectTypeOf(event.payload).toEqualTypeOf<{
@@ -68,10 +67,10 @@ test("Stelis records each tick and runs only its workflow with normal step and e
     },
   );
   const later = vi.fn(async () => {});
-  await start([
-    defineWorkflow({ name: "minute", trigger: cron("* * * * *"), handler }),
-    defineWorkflow({ name: "later", trigger: cron("*/5 * * * *"), handler: later }),
-  ]);
+  await start({
+    minute: defineWorkflow({ trigger: cron("* * * * *"), handler }),
+    later: defineWorkflow({ trigger: cron("*/5 * * * *"), handler: later }),
+  });
   expect(handler).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(30_000);
   expect(handler).toHaveBeenCalledTimes(1);
@@ -98,10 +97,10 @@ test("two workflows sharing a schedule each run exactly once", async () => {
   const a = vi.fn(async () => {}),
     b = vi.fn(async () => {});
   const trigger = cron("* * * * *");
-  await start([
-    defineWorkflow({ name: "a", trigger, handler: a }),
-    defineWorkflow({ name: "b", trigger, handler: b }),
-  ]);
+  await start({
+    a: defineWorkflow({ trigger, handler: a }),
+    b: defineWorkflow({ trigger, handler: b }),
+  });
   await vi.advanceTimersByTimeAsync(30_000);
   expect(a).toHaveBeenCalledTimes(1);
   expect(b).toHaveBeenCalledTimes(1);
@@ -115,7 +114,7 @@ test("scheduled instances queue behind concurrency.limit and stop aborts active 
       signal.addEventListener("abort", () => resolve(), { once: true });
     });
   });
-  await start([defineWorkflow({ name: "slow", trigger: cron("* * * * *"), handler })]);
+  await start({ slow: defineWorkflow({ trigger: cron("* * * * *"), handler }) });
   await vi.advanceTimersByTimeAsync(90_000);
   expect(router.snapshot().map((instance) => instance.status)).toEqual(["running", "queued"]);
   releases[0]();
@@ -129,7 +128,7 @@ test("scheduled instances queue behind concurrency.limit and stop aborts active 
 
 test("restart ignores historical ticks and missed minutes", async () => {
   const handler = vi.fn(async () => {});
-  const workflows = [defineWorkflow({ name: "tick", trigger: cron("* * * * *"), handler })];
+  const workflows = { tick: defineWorkflow({ trigger: cron("* * * * *"), handler }) };
   await start(workflows);
   await vi.advanceTimersByTimeAsync(30_000);
   await router.stop();
@@ -143,7 +142,7 @@ test("restart ignores historical ticks and missed minutes", async () => {
 
 test("a failed trigger append warns and the next minute still runs", async () => {
   const handler = vi.fn(async () => {});
-  const warn = await start([defineWorkflow({ name: "tick", trigger: cron("* * * * *"), handler })]);
+  const warn = await start({ tick: defineWorkflow({ trigger: cron("* * * * *"), handler }) });
   vi.spyOn(store, "append").mockRejectedValueOnce(new Error("database unavailable"));
   await vi.advanceTimersByTimeAsync(30_000);
   expect(warn).toHaveBeenCalledWith(expect.stringContaining("database unavailable"));
@@ -154,7 +153,7 @@ test("a failed trigger append warns and the next minute still runs", async () =>
 
 test("a distant schedule uses bounded timers without firing early", async () => {
   const handler = vi.fn(async () => {});
-  await start([defineWorkflow({ name: "yearly", trigger: cron("0 0 1 1 *"), handler })]);
+  await start({ yearly: defineWorkflow({ trigger: cron("0 0 1 1 *"), handler }) });
   await vi.advanceTimersByTimeAsync(2 ** 31);
   expect(handler).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(1);
@@ -162,7 +161,7 @@ test("a distant schedule uses bounded timers without firing early", async () => 
 
 test("shutdown waits for an in-flight tick append and never starts its handler", async () => {
   const handler = vi.fn(async () => {});
-  await start([defineWorkflow({ name: "tick", trigger: cron("* * * * *"), handler })]);
+  await start({ tick: defineWorkflow({ trigger: cron("* * * * *"), handler }) });
   const append = store.append.bind(store);
   let release!: () => void;
   vi.spyOn(store, "append").mockImplementationOnce(async (batch) => {
@@ -186,13 +185,12 @@ test("shutdown waits for an in-flight tick append and never starts its handler",
 
 test("a workflow can mix events and multiple schedules without duplicate routing", async () => {
   const handler = vi.fn(async () => {});
-  await start([
-    defineWorkflow({
-      name: "mixed",
+  await start({
+    mixed: defineWorkflow({
       trigger: [Noted, cron("* * * * *"), cron("*/2 * * * *")],
       handler,
     }),
-  ]);
+  });
   expect(router.definitions()[0].triggers).toEqual([
     { kind: "event", name: "Noted" },
     { kind: "cron", expression: "* * * * *", nextAt: new Date(2026, 0, 1, 12, 1).getTime() },

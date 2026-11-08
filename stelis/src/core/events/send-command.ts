@@ -8,7 +8,7 @@ import {
 import type { Envelope } from "./event.js";
 import type { AppendOptions, EventLog } from "./event-log.js";
 import type { Queries } from "./queries.js";
-import { parseToolInput, toolTrigger, type BotTool } from "../bots/bot.js";
+import { parseToolInput, toolName, toolTrigger, type BotTool } from "../bots/bot.js";
 import { ToolInputError } from "../runs/errors.js";
 
 export const COMMAND_WAIT_MS = 25_000;
@@ -60,7 +60,7 @@ export async function sendTool(
   signal: AbortSignal,
 ): Promise<BotToolResult> {
   const parsed = parseToolInput(tool, input);
-  if (!parsed.success) throw new ToolInputError(tool.name, parsed.issues);
+  if (!parsed.success) throw new ToolInputError(toolName(tool), parsed.issues);
   if (isQueryDef(tool)) {
     if (queries === undefined)
       throw new Error(`This server answers no queries, so not "${tool.name}".`);
@@ -72,7 +72,7 @@ export async function sendTool(
     };
   }
   if (router === undefined)
-    throw new Error(`This server has no command router, so not "${tool.name}".`);
+    throw new Error(`This server has no command router, so not "${toolName(tool)}".`);
   const command: PendingCommand = { kind: "command", type: toolTrigger(tool).name, payload: input };
   if (isCommandDef(tool)) {
     const outcome = await sendAndAwait(log, router, command, metadata, { signal });
@@ -81,7 +81,7 @@ export async function sendTool(
   const [envelope] = await log.append(command, metadata);
   const instance = await bounded({ signal }, (bound) => router.instanceFor(envelope!.id, bound));
   if (instance === undefined) {
-    throw new Error(`Workflow "${tool.name}" did not start for command ${envelope!.id}.`);
+    throw new Error(`Workflow tool "${toolName(tool)}" did not start for command ${envelope!.id}.`);
   }
   return { commandId: envelope!.id, workflowId: instance.workflowId };
 }

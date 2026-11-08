@@ -30,7 +30,7 @@ describe("loadConfig", () => {
     const loaded = await loadConfig(fixture("defaults"));
 
     expect(loaded.config.seedData).toEqual([]);
-    expect(loaded.config.workflows).toEqual([]);
+    expect(loaded.config.workflows).toEqual({});
     expect(loaded.config.dynamicBotTemplates).toEqual([]);
     expect(loaded.config.mcp).toEqual({ tools: [] });
     expect(loaded.config.port).toBe(DEFAULT_PORT);
@@ -71,7 +71,7 @@ describe("loadConfig", () => {
   test("loads a bot with a registered command tool handled without a workflow", async () => {
     const loaded = await loadConfig(fixture("bot-command-valid"));
     expect(loaded.config.bots[0]!.mcpTools[0]).toBe(loaded.commands.get("Read"));
-    expect(loaded.config.workflows).toEqual([]);
+    expect(loaded.config.workflows).toEqual({});
     expect(loaded.config.mcp.tools).toEqual([loaded.commands.get("Read")]);
   });
 
@@ -103,13 +103,13 @@ describe("loadConfig", () => {
 
   test("rejects a bot tool whose workflow is triggered by an event", async () => {
     await expect(loadConfig(fixture("bot-tool-event-trigger"))).rejects.toThrow(
-      /tool "onTick".*exactly one command trigger/,
+      /Bot "helper".*workflow tool without exactly one command trigger/,
     );
   });
 
   test("rejects a bot tool that is not in `workflows`", async () => {
     await expect(loadConfig(fixture("bot-tool-undeclared"))).rejects.toThrow(
-      /tool "rebaseFlow", which is not in `workflows`/,
+      /tool "Rebase", which is not in `workflows`/,
     );
   });
 
@@ -143,12 +143,6 @@ describe("loadConfig", () => {
     );
   });
 
-  test("rejects two workflows sharing a name", async () => {
-    await expect(loadConfig(fixture("duplicate-workflow"))).rejects.toThrow(
-      /Workflow "issueFlow" .* is defined twice/,
-    );
-  });
-
   test("reports an invalid workflow as a config error", async () => {
     const loading = loadConfig(fixture("invalid-workflow"));
     await expect(loading).rejects.toThrow(ConfigError);
@@ -160,7 +154,10 @@ describe("loadConfig", () => {
   test("loads workflows with cron triggers", async () => {
     const loaded = await loadConfig(fixture("cron-project"));
     expect(
-      loaded.config.workflows.map(({ name, trigger }) => [name, (trigger as WorkflowTrigger).kind]),
+      Object.entries(loaded.config.workflows).map(([name, { trigger }]) => [
+        name,
+        (trigger as WorkflowTrigger).kind,
+      ]),
     ).toEqual([
       ["refreshFeed", "cron"],
       ["nightlyReport", "cron"],
@@ -266,23 +263,25 @@ test("command ownership checks every trigger in a workflow", () => {
   const Second = command("Second", z.object({}));
   const Changed = event("Changed", z.object({}));
   const workflow = defineWorkflow({
-    name: "both",
     trigger: [Changed, First, Second],
     async handler() {},
   });
   const commands = buildCommandRegistry({ First, Second });
   expect(() =>
-    assertOneHandlerPerCommand({ workflows: [workflow], handlers: [] }, commands),
+    assertOneHandlerPerCommand({ workflows: { both: workflow }, handlers: [] }, commands),
   ).not.toThrow();
   expect(() =>
     assertOneHandlerPerCommand(
-      { workflows: [workflow], handlers: [defineHandler({ trigger: Second, async handler() {} })] },
+      {
+        workflows: { both: workflow },
+        handlers: [defineHandler({ trigger: Second, async handler() {} })],
+      },
       commands,
     ),
   ).toThrow(/Second.*two handlers/);
   expect(() =>
     assertOneHandlerPerCommand(
-      { workflows: [workflow], handlers: [] },
+      { workflows: { both: workflow }, handlers: [] },
       buildCommandRegistry({ First }),
     ),
   ).toThrow(/Second.*not in/);

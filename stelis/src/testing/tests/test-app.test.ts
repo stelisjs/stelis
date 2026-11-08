@@ -19,9 +19,8 @@ const config = {
   events: { Planned, Answered },
   mcp: { tools: [Answer] },
   commands: { Plan, Ask, Answer, Finish },
-  workflows: [
-    defineWorkflow({
-      name: "plan",
+  workflows: {
+    plan: defineWorkflow({
       trigger: Plan,
       handler: async ({ payload }, { execute, emit }) => {
         const planned = await execute({
@@ -31,7 +30,7 @@ const config = {
         if (planned.status === "succeeded") await emit(Planned.create({ plan: planned.plan }));
       },
     }),
-  ],
+  },
   handlers: [
     defineHandler({
       trigger: Ask,

@@ -8,7 +8,6 @@ export const previewCommand = () =>
   sh`node ${join(workshop.root, "scripts/preview.ts")} ${workshop.previewDatabase} ${workshop.preview}`;
 
 export const preview = defineWorkflow({
-  name: "preview",
   trigger: PreviewStarted,
   concurrency: { limit: Infinity },
   handler: async ({ payload }, { fold, execute }) => {

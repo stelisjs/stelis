@@ -9,9 +9,8 @@ export default {
   db: process.env.DATABASE_URL!,
   port: Number(process.env.STELIS_PORT ?? 0),
   events: { ListenerReady, ListenerClosed },
-  workflows: [
-    defineWorkflow({
-      name: "listener",
+  workflows: {
+    listener: defineWorkflow({
       trigger: Started,
       async handler(_, { signal, emit }) {
         const aborted = new Promise<void>((resolve) => {
@@ -28,5 +27,5 @@ export default {
         }
       },
     }),
-  ],
+  },
 } satisfies StelisConfig;

@@ -26,7 +26,6 @@ export function diffCommand(review: Review, out: string): string {
 }
 
 export const loadDiff = defineWorkflow({
-  name: "loadDiff",
   trigger: LoadDiff,
   concurrency: { limit: 1, onOverlap: "queue" },
   handler: async ({ payload }, { fold, execute, emit }) => {

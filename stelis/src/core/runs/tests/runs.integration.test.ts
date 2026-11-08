@@ -23,7 +23,6 @@ const Started = event("Started", z.object({}));
 const registry = buildEventRegistry({ ...stelisEvents, Started });
 
 const watched = defineWorkflow({
-  name: "watched",
   trigger: Started,
   handler: (_, { signal }) =>
     new Promise<void>((resolve) => {
@@ -51,7 +50,7 @@ beforeEach(async () => {
   await runBoard.start();
   workflowRouter = new WorkflowRouter({
     log,
-    workflows: [watched],
+    workflows: { watched },
     executor: { run: () => Promise.reject(new Error("no steps here")) },
   });
   await workflowRouter.start();

@@ -250,8 +250,12 @@ export function toolTrigger(tool: BotTool): CommandDef | QueryDef {
   if (isCommandDef(tool) || isQueryDef(tool)) return tool;
   const triggers = workflowTriggers(tool);
   if (triggers.length !== 1 || !isCommandDef(triggers[0]))
-    throw new TypeError(`Workflow tool "${tool.name}" needs exactly one command trigger.`);
+    throw new TypeError("Workflow tools need exactly one command trigger.");
   return triggers[0];
+}
+
+export function toolName(tool: BotTool): string {
+  return toolTrigger(tool).name;
 }
 
 /** Appends chat instructions. MCP supplies session context, descriptions and schemas. */
