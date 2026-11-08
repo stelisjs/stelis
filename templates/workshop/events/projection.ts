@@ -1,4 +1,11 @@
-import { eventUnion, projection, RunFailed, RunStarted, RunSucceeded } from "stelisjs/events";
+import {
+  eventUnion,
+  projection,
+  RunFailed,
+  RunStarted,
+  RunSucceeded,
+  type Envelope,
+} from "stelisjs/events";
 import { z } from "zod";
 import { IssueNum, StageName, type ClaudeOptions, type SessionKind } from "./schema.ts";
 import {
@@ -338,11 +345,12 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
   }
 }
 
-export function reduceIssues(state: Issues, event: IssueEvent): Issues {
+export function reduceIssues(state: Issues, event: IssueEvent, envelope: Envelope): Issues {
   switch (event.type) {
     case "IssueCreated": {
       const issue: Issue = {
         ...event.payload,
+        createdAt: envelope.timestamp.toISOString(),
         status: "new",
         title: "",
         prompt: "",
@@ -360,11 +368,12 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
       return update(state, issueNum, (issue) => ({ ...issue, prompt, title }));
     }
     case "ImplementationStarted": {
-      const { issueNum, startedAt: _, ...started } = event.payload;
+      const { issueNum, ...started } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, ...started, status: "open" }));
     }
     case "SessionStarted": {
-      const { issueNum, sessionNum, kind, prompt, claude, startedAt } = event.payload;
+      const { issueNum, sessionNum, kind, prompt, claude } = event.payload;
+      const startedAt = envelope.timestamp.toISOString();
       const session: Session = { sessionNum, kind, prompt, claude, startedAt, status: "running" };
       return update(state, issueNum, (issue) => ({
         ...resetAfter(issue, "agent"),
@@ -425,7 +434,7 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
     case "TrunkMoved":
       return { ...state, trunk: event.payload.sha };
     case "MergeChecked": {
-      const { issueNum, checkedAt: _, ...mergeCheck } = event.payload;
+      const { issueNum, ...mergeCheck } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, mergeCheck }));
     }
     case "MergeStarted": {

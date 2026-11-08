@@ -24,8 +24,7 @@ export const merge = defineWorkflow({
     }
     const head = await revParse(checkout, branch);
     const sha = await revParse(checkout, into);
-    await emit(IssueMerged.create({ issueNum, head, sha, mergedAt: new Date().toISOString() }));
-    if (into === workshop.mainBranch)
-      await emit(TrunkMoved.create({ sha, at: new Date().toISOString() }));
+    await emit(IssueMerged.create({ issueNum, head, sha }));
+    if (into === workshop.mainBranch) await emit(TrunkMoved.create({ sha }));
   },
 });

@@ -61,7 +61,7 @@ export const createIssue = defineHandler({
   trigger: CreateIssue,
   handler: async (_, { fold, emit }) => {
     const issueNum = (await fold(issues)).last + 1;
-    await emit(IssueCreated.create({ issueNum, createdAt: new Date().toISOString() }));
+    await emit(IssueCreated.create({ issueNum }));
     return { issueNum };
   },
 });
@@ -76,7 +76,6 @@ export const writeIssue = defineHandler({
         issueNum: issue.issueNum,
         title: payload.title ?? issue.title,
         prompt: payload.prompt ?? issue.prompt,
-        writtenAt: new Date().toISOString(),
       }),
     );
   },
@@ -90,9 +89,7 @@ async function startSession(
   emit: HandlerContext["emit"],
 ) {
   const ref = { issueNum: issue.issueNum, sessionNum: newSessionNum(issue) };
-  await emit(
-    SessionStarted.create({ ...ref, kind, prompt, claude, startedAt: new Date().toISOString() }),
-  );
+  await emit(SessionStarted.create({ ...ref, kind, prompt, claude }));
   return ref;
 }
 
@@ -117,14 +114,12 @@ export const implementIssue = defineHandler({
         worktree,
         base: await revParse(workshop.target, workshop.mainBranch),
         claude: payload.claude,
-        startedAt: new Date().toISOString(),
       }),
     );
     await emit(
       StageStarted.create({
         issueNum: issue.issueNum,
         stage: "setup",
-        startedAt: new Date().toISOString(),
       }),
     );
   },
@@ -179,7 +174,6 @@ export const resumeSession = defineHandler({
         issueNum: issue.issueNum,
         sessionNum: session.sessionNum,
         prompt,
-        resumedAt: new Date().toISOString(),
       }),
     );
   },
@@ -197,7 +191,6 @@ export const runStage = defineHandler({
       StageStarted.create({
         issueNum: issue.issueNum,
         stage: payload.stage,
-        startedAt: new Date().toISOString(),
       }),
     );
   },
@@ -221,7 +214,6 @@ export const abortRebase = defineHandler({
         sessionNum: session.sessionNum,
         outcome: "failed",
         output: reason,
-        endedAt: new Date().toISOString(),
       }),
     );
   },
@@ -231,9 +223,7 @@ export const previewIssue = defineHandler({
   trigger: PreviewIssue,
   handler: async ({ payload }, { fold, emit }) => {
     const issue = withWorktree(findIssue(await fold(issues), payload.issueNum));
-    await emit(
-      PreviewStarted.create({ issueNum: issue.issueNum, startedAt: new Date().toISOString() }),
-    );
+    await emit(PreviewStarted.create({ issueNum: issue.issueNum }));
   },
 });
 
@@ -271,7 +261,6 @@ export const mergeIssue = defineHandler({
         issueNum: issue.issueNum,
         into: mainBranch,
         checkout: target,
-        startedAt: new Date().toISOString(),
       }),
     );
   },
@@ -284,9 +273,7 @@ export const deleteIssue = defineHandler({
     for (const runId of runsOf(issue)) await runs.fail(runId, { reason: "The issue was deleted." });
     if (issue.worktree) await removeWorktree(workshop.target, issue.worktree);
     if (issue.branch) await deleteBranch(workshop.target, issue.branch);
-    await emit(
-      IssueDeleted.create({ issueNum: issue.issueNum, deletedAt: new Date().toISOString() }),
-    );
+    await emit(IssueDeleted.create({ issueNum: issue.issueNum }));
   },
 });
 

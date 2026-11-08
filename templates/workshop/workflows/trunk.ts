@@ -10,8 +10,7 @@ export const watchTrunk = defineWorkflow({
   concurrency: { onOverlap: "ignore" },
   handler: async (_, { fold, emit }) => {
     const sha = await revParse(workshop.target, workshop.mainBranch);
-    if ((await fold(issues)).trunk !== sha)
-      await emit(TrunkMoved.create({ sha, at: new Date().toISOString() }));
+    if ((await fold(issues)).trunk !== sha) await emit(TrunkMoved.create({ sha }));
   },
 });
 
@@ -45,7 +44,6 @@ export const checkMerges = defineWorkflow({
             sha,
             head,
             mergeable,
-            checkedAt: new Date().toISOString(),
           }),
         );
     }

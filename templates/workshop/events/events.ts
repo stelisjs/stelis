@@ -16,7 +16,6 @@ export const IssueCreated = event(
   "IssueCreated",
   z.object({
     issueNum: IssueNum,
-    createdAt: z.iso.datetime(),
   }),
 );
 
@@ -26,7 +25,6 @@ export const IssueWritten = event(
     issueNum: IssueNum,
     prompt: z.string(),
     title: z.string(),
-    writtenAt: z.iso.datetime(),
   }),
 );
 
@@ -40,7 +38,6 @@ export const ImplementationStarted = event(
     worktree: z.string(),
     base: z.string(),
     claude: ClaudeOptions,
-    startedAt: z.iso.datetime(),
   }),
 );
 
@@ -50,7 +47,6 @@ export const SessionStarted = event(
     kind: SessionKind,
     prompt: z.string().optional(),
     claude: ClaudeOptions,
-    startedAt: z.iso.datetime(),
   }),
 );
 
@@ -58,7 +54,6 @@ export const SessionResumed = event(
   "SessionResumed",
   SessionRef.extend({
     prompt: z.string().optional(),
-    resumedAt: z.iso.datetime(),
   }),
 );
 
@@ -67,11 +62,10 @@ export const SessionEnded = event(
   SessionRef.extend({
     outcome: z.enum(["done", "failed"]),
     output: z.string().optional(),
-    endedAt: z.iso.datetime(),
   }),
 );
 
-export const StageStarted = event("StageStarted", StageRef.extend({ startedAt: z.iso.datetime() }));
+export const StageStarted = event("StageStarted", StageRef);
 
 export const StageEnded = event(
   "StageEnded",
@@ -79,7 +73,6 @@ export const StageEnded = event(
     outcome: z.enum(["done", "failed", "skipped"]),
     output: z.string().optional(),
     sha: z.string().optional(),
-    endedAt: z.iso.datetime(),
   }),
 );
 
@@ -90,16 +83,12 @@ export const IssueRebased = event(
     onto: z.string(),
     base: z.string(),
     sha: z.string(),
-    rebasedAt: z.iso.datetime(),
   }),
 );
 
-export const PreviewStarted = event(
-  "PreviewStarted",
-  z.object({ issueNum: IssueNum, startedAt: z.iso.datetime() }),
-);
+export const PreviewStarted = event("PreviewStarted", z.object({ issueNum: IssueNum }));
 
-export const TrunkMoved = event("TrunkMoved", z.object({ sha: z.string(), at: z.iso.datetime() }));
+export const TrunkMoved = event("TrunkMoved", z.object({ sha: z.string() }));
 
 export const MergeChecked = event(
   "MergeChecked",
@@ -109,7 +98,6 @@ export const MergeChecked = event(
     sha: z.string(),
     head: z.string(),
     mergeable: z.boolean(),
-    checkedAt: z.iso.datetime(),
   }),
 );
 
@@ -119,13 +107,12 @@ export const MergeStarted = event(
     issueNum: IssueNum,
     into: z.string(),
     checkout: z.string(),
-    startedAt: z.iso.datetime(),
   }),
 );
 
 export const IssueMerged = event(
   "IssueMerged",
-  z.object({ issueNum: IssueNum, head: z.string(), sha: z.string(), mergedAt: z.iso.datetime() }),
+  z.object({ issueNum: IssueNum, head: z.string(), sha: z.string() }),
 );
 
 export const MergeFailed = event(
@@ -138,10 +125,7 @@ export const TurnEnded = event(
   z.object({ sessionId: z.string(), message: z.string().optional() }),
 );
 
-export const IssueDeleted = event(
-  "IssueDeleted",
-  z.object({ issueNum: IssueNum, deletedAt: z.iso.datetime() }),
-);
+export const IssueDeleted = event("IssueDeleted", z.object({ issueNum: IssueNum }));
 
 export const SidebarOptionsChanged = event("SidebarOptionsChanged", SidebarOptions.partial());
 

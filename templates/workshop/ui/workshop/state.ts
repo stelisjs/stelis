@@ -1,4 +1,4 @@
-import { eventUnion, RunStarted } from "stelisjs/events";
+import { eventUnion, RunStarted, type Envelope } from "stelisjs/events";
 import type { z } from "zod";
 import {
   CommandFailed,
@@ -76,10 +76,11 @@ function notify(state: State, type: Notice["type"], message: string): State {
 
 const ISSUE_TYPES = new Set(IssueEvent.events.map((def) => def.name));
 
-export function reduce(state: State, event: StoreEvent): State {
-  const next = ISSUE_TYPES.has(event.type)
-    ? { ...state, ...reduceIssues(state, event as IssueEvent) }
-    : state;
+export function reduce(state: State, event: StoreEvent, envelope?: Envelope): State {
+  const next =
+    envelope && ISSUE_TYPES.has(event.type)
+      ? { ...state, ...reduceIssues(state, event as IssueEvent, envelope) }
+      : state;
   switch (event.type) {
     case "ImplementationStarted":
       return { ...next, claude: event.payload.claude };

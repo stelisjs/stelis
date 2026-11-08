@@ -49,7 +49,6 @@ export const stage = defineWorkflow({
               issueNum,
               stage,
               outcome: "skipped",
-              endedAt: new Date().toISOString(),
             }),
           );
         } else {
@@ -65,7 +64,6 @@ export const stage = defineWorkflow({
                 stage,
                 outcome: "failed",
                 output: output.trim(),
-                endedAt: new Date().toISOString(),
               }),
             );
             return;
@@ -75,7 +73,6 @@ export const stage = defineWorkflow({
               issueNum,
               stage,
               outcome: "done",
-              endedAt: new Date().toISOString(),
             }),
           );
         }
@@ -88,7 +85,6 @@ export const stage = defineWorkflow({
               sessionNum: 1,
               kind: "implement",
               claude: issue.claude ?? {},
-              startedAt: new Date().toISOString(),
             }),
           );
         }
@@ -101,7 +97,6 @@ export const stage = defineWorkflow({
               issueNum,
               stage,
               outcome: "skipped",
-              endedAt: new Date().toISOString(),
             }),
           );
           return;
@@ -125,7 +120,6 @@ export const stage = defineWorkflow({
                 stage,
                 outcome: "failed",
                 output: "Claude exited before committing.",
-                endedAt: new Date().toISOString(),
               }),
             );
             return;
@@ -138,7 +132,6 @@ export const stage = defineWorkflow({
               stage,
               outcome: "done",
               sha: await revParse(worktree, "HEAD"),
-              endedAt: new Date().toISOString(),
             }),
           );
           return;
@@ -151,7 +144,6 @@ export const stage = defineWorkflow({
             stage,
             outcome: "failed",
             output: message ?? "Claude ended its turn with uncommitted changes in the worktree.",
-            endedAt: new Date().toISOString(),
           }),
         );
       }
@@ -198,7 +190,6 @@ export const session = defineWorkflow({
               sessionNum,
               outcome: "failed",
               output: "The rebase failed.",
-              endedAt: new Date().toISOString(),
             }),
           );
           return;
@@ -234,7 +225,6 @@ export const session = defineWorkflow({
             sessionNum,
             outcome: "failed",
             output: "Claude exited before its turn ended.",
-            endedAt: new Date().toISOString(),
           }),
         );
         return;
@@ -246,7 +236,6 @@ export const session = defineWorkflow({
           issueNum,
           sessionNum,
           outcome: "done",
-          endedAt: new Date().toISOString(),
         }),
       );
       return;
@@ -262,7 +251,6 @@ export const session = defineWorkflow({
           sessionNum,
           outcome: "failed",
           output: `The rebase was aborted; the branch is not on ${target}.`,
-          endedAt: new Date().toISOString(),
         }),
       );
       return;
@@ -273,7 +261,6 @@ export const session = defineWorkflow({
         onto: target,
         base,
         sha,
-        rebasedAt: new Date().toISOString(),
       }),
     );
     await ctx.emit(
@@ -281,7 +268,6 @@ export const session = defineWorkflow({
         issueNum,
         sessionNum,
         outcome: "done",
-        endedAt: new Date().toISOString(),
       }),
     );
   },

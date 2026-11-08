@@ -1273,11 +1273,7 @@ describe("merging an issue", () => {
   });
 });
 
-const trunkMoved = async () =>
-  emit(TrunkMoved, {
-    sha: await revParse(workshop.target, "main"),
-    at: new Date().toISOString(),
-  });
+const trunkMoved = async () => emit(TrunkMoved, { sha: await revParse(workshop.target, "main") });
 
 describe("when the trunk moves", () => {
   it("records that a branch still merges", async () => {
