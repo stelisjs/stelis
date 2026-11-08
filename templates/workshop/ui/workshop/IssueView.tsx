@@ -768,6 +768,7 @@ function NewSession({ issue }: { issue: Issue }) {
             variant="ghost"
             size="icon-xs"
             aria-label="New session"
+            className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100"
             disabled={Boolean(blocked)}
             title={blocked}
           />
@@ -900,7 +901,7 @@ function Nav({
           <div key={section} className="flex flex-col gap-0.5">
             <div
               className={cn(
-                "flex h-7 items-center gap-2 pr-1 pl-1 text-[0.8rem] font-medium",
+                "group flex h-7 items-center gap-2 pr-1 pl-1 text-[0.8rem] font-medium",
                 index > reached && "text-muted-foreground/50",
               )}
             >
