@@ -49,8 +49,8 @@ The session's terminal keeps what `claude` printed, and **Resume Claude** reopen
 
 ## Lint, tests and commit
 
-1. **Lint** runs the config's `lint` command, or `pnpm lint` when the worktree's `package.json` has a `lint` script, and is skipped when neither is set.
-2. **Tests** does the same with `test` and the `test` script.
+1. **Lint** runs the config's `lint` command, and is skipped when it is not set.
+2. **Tests** does the same with `test`.
 3. **Commit** stages every change and starts a Sonnet `claude` with a prompt to commit them, running the repository's hooks. It ends when that `claude`'s turn ends with a clean worktree, and is skipped when the worktree is already clean.
 
 The stages are meant to run in order: a stage that ended shows **Next**. Next on lint starts tests with the `RunStage` command, Next on tests goes to Human review, whose Next starts commit, and Next on commit goes to Merge, or to Rebase while it is listed. Any stage can also be started from its page with Run, so commit can follow a session straight away, and Run again repeats a stage that already ran. Starting a stage puts every stage after it back to not started; the stages it jumps over stay not started. `RunStage` takes the issue and the stage, and refuses only while something runs on the issue.

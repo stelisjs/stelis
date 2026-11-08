@@ -281,21 +281,6 @@ export function runsOf(issue: Issue): string[] {
   ].filter((runId) => runId !== undefined);
 }
 
-export type ClaudeOwner =
-  | { issue: Issue; session: Session; stage?: undefined }
-  | { issue: Issue; stage: Stage; session?: undefined };
-
-export function claudeOwner(state: Issues, sessionId: string): ClaudeOwner | undefined {
-  for (const issue of Object.values(state.issues)) {
-    for (const session of Object.values(issue.sessions))
-      if (session.sessionId === sessionId && session.status === "running")
-        return { issue, session };
-    for (const stage of issue.stages)
-      if (stage.sessionId === sessionId && stage.status === "running") return { issue, stage };
-  }
-  return undefined;
-}
-
 function exited(issue: Issue, runId: string, exit: Exit): Issue {
   if (issue.preview?.runId === runId)
     return { ...issue, preview: { ...issue.preview, running: false, ...exit } };

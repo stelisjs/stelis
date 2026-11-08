@@ -19,7 +19,7 @@ import {
 import { setSidebarOptions } from "./handlers/sidebar.ts";
 import { merge } from "./workflows/merge.ts";
 import { preview } from "./workflows/preview.ts";
-import { session, stage, turnEnded } from "./workflows/session.ts";
+import { session, stage } from "./workflows/session.ts";
 import { checkMerges, watchTrunk } from "./workflows/trunk.ts";
 import { workshop } from "./project.config.ts";
 
@@ -44,6 +44,6 @@ export default {
     readDiff,
     setSidebarOptions,
   ],
-  workflows: [stage, session, turnEnded, preview, merge, watchTrunk, checkMerges],
+  workflows: [stage, session, preview, merge, watchTrunk, checkMerges],
   ui: [{ port: workshop.uiPort, entrypoint: "./ui/workshop" }],
 } satisfies StelisConfig;
