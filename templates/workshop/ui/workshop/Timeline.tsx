@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { Trash2Icon } from "lucide-react";
+import { useState } from "react";
 import { Graph, useGraph } from "./Graph.tsx";
 import { LIST, rowHeight } from "./graph.ts";
 import { Button } from "./components/ui/button.tsx";
@@ -9,17 +10,21 @@ import { moreCommits } from "./view.ts";
 export function Timeline({ selected }: { selected?: number }) {
   const { rows, lanes, open } = useGraph();
   const { DeleteIssue } = useCommands();
+  const [hovered, setHovered] = useState<string>();
+  const gutter = lanes * LIST.lane + 8;
   return (
     <section className="relative" aria-label="Issues and commits">
       <Graph
-        className="absolute top-0 left-2"
+        className="absolute top-0 left-2 z-10"
         rows={rows}
         lanes={lanes}
         metrics={LIST}
         selected={selected}
+        hovered={hovered}
         onSelect={open}
+        onHover={setHovered}
       />
-      <ol style={{ paddingLeft: lanes * LIST.lane + 8 }}>
+      <ol className="text-[13px]">
         {rows.map((row, at) => {
           const { issue } = row;
           const commit = row.kind === "commit" ? row.commit : undefined;
@@ -28,18 +33,27 @@ export function Timeline({ selected }: { selected?: number }) {
             <li
               key={row.key}
               className={cn(
-                "group flex cursor-pointer items-center gap-3 border-muted py-0 pr-2 pl-3 hover:bg-muted/60",
-                row.kind !== "commits" && rows[at + 1]?.kind !== "commits" && "border-b",
+                "group relative flex cursor-pointer items-center gap-3 py-0 pr-2",
                 !issue && "text-muted-foreground",
+                hovered === row.key && "bg-muted/60",
                 current && "bg-muted",
               )}
-              style={{ height: rowHeight(LIST, row) }}
+              style={{ height: rowHeight(LIST, row), paddingLeft: gutter + 12 }}
               aria-current={current ? "true" : undefined}
               onClick={() => open(row)}
+              onPointerEnter={() => setHovered(row.key)}
+              onPointerLeave={() => setHovered(undefined)}
             >
+              {row.kind !== "commits" && rows[at + 1]?.kind !== "commits" && (
+                <span
+                  className="absolute right-0 bottom-0 h-px bg-muted"
+                  style={{ left: gutter }}
+                  aria-hidden="true"
+                />
+              )}
               {issue ? (
                 <>
-                  <strong className="truncate font-medium">{issue.title || "New issue"}</strong>
+                  <span className="truncate">{issue.title || "New issue"}</span>
                   {issue.status !== "merged" && (
                     <Button
                       variant="ghost"

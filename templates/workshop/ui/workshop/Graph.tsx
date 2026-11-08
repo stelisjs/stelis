@@ -99,14 +99,16 @@ function Dot({
   row,
   center,
   metrics,
-  selected,
+  raised,
   onSelect,
+  onHover,
 }: {
   row: Row;
   center: number;
   metrics: Metrics;
-  selected?: number;
+  raised: boolean;
   onSelect: (row: Row) => void;
+  onHover: (key?: string) => void;
 }) {
   const { issue } = row;
   const commits = row.kind === "commits" ? row.commits : row.kind === "commit" ? [row.commit] : [];
@@ -128,15 +130,15 @@ function Dot({
       <TooltipTrigger
         aria-label={label}
         className={cn(
-          "absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full outline-none transition-[scale] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
           issue ? "size-2" : "size-1.5",
           DOT[shade],
-          issue &&
-            issue.issueNum === selected &&
-            "ring-2 ring-foreground ring-offset-2 ring-offset-background",
+          raised && "scale-150",
         )}
         style={{ left: x(metrics, lane), top: center }}
         onClick={() => onSelect(row)}
+        onPointerEnter={() => onHover(row.key)}
+        onPointerLeave={() => onHover(undefined)}
       />
       <TooltipContent side="right" className="flex-wrap">
         {commit && <code className="font-mono">{commit.sha.slice(0, 7)}</code>}
@@ -162,20 +164,24 @@ export function Graph({
   lanes,
   metrics,
   selected,
+  hovered,
   onSelect,
+  onHover,
   className,
 }: {
   rows: readonly Row[];
   lanes: number;
   metrics: Metrics;
   selected?: number;
+  hovered?: string;
   onSelect: (row: Row) => void;
+  onHover: (key?: string) => void;
   className?: string;
 }) {
   const { centers, height } = layout(metrics, rows);
   return (
     <div
-      className={cn("relative shrink-0", className)}
+      className={cn("pointer-events-none relative shrink-0", className)}
       style={{ width: lanes * metrics.lane, height }}
     >
       <Lines rows={rows} lanes={lanes} metrics={metrics} centers={centers} height={height} />
@@ -185,8 +191,9 @@ export function Graph({
           row={row}
           center={centers[at] ?? 0}
           metrics={metrics}
-          selected={selected}
+          raised={row.key === hovered || (!!row.issue && row.issue.issueNum === selected)}
           onSelect={onSelect}
+          onHover={onHover}
         />
       ))}
     </div>

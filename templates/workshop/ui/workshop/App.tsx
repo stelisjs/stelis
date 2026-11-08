@@ -98,7 +98,7 @@ export function App() {
   return (
     <div className="flex h-screen overflow-hidden p-4">
       <aside
-        className="flex shrink-0 flex-col overflow-hidden rounded-xl border bg-card"
+        className="flex shrink-0 flex-col overflow-hidden rounded-xl border bg-card font-system"
         style={{ width }}
       >
         <div className="flex items-center justify-between border-b py-2 pr-2 pl-4">
