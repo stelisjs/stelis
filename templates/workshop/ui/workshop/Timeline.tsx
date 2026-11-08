@@ -1,10 +1,14 @@
 import { cn } from "cn";
+import { Trash2Icon } from "lucide-react";
 import { Graph, useGraph } from "./Graph.tsx";
 import { LIST, rowHeight } from "./graph.ts";
+import { Button } from "./components/ui/button.tsx";
+import { useCommands } from "./store.ts";
 import { moreCommits } from "./view.ts";
 
 export function Timeline({ selected }: { selected?: number }) {
   const { rows, lanes, open } = useGraph();
+  const { DeleteIssue } = useCommands();
   const sidebar = selected !== undefined;
   return (
     <div
@@ -35,7 +39,7 @@ export function Timeline({ selected }: { selected?: number }) {
               <li
                 key={row.key}
                 className={cn(
-                  "flex cursor-pointer items-center gap-3 border-muted py-0 pr-2 pl-3 hover:bg-muted/60",
+                  "group flex cursor-pointer items-center gap-3 border-muted py-0 pr-2 pl-3 hover:bg-muted/60",
                   row.kind !== "commits" && rows[at + 1]?.kind !== "commits" && "border-b",
                   !issue && "text-muted-foreground",
                   current && "bg-muted",
@@ -45,7 +49,24 @@ export function Timeline({ selected }: { selected?: number }) {
                 onClick={() => open(row)}
               >
                 {issue ? (
-                  <strong className="truncate font-medium">{issue.title || "New issue"}</strong>
+                  <>
+                    <strong className="truncate font-medium">{issue.title || "New issue"}</strong>
+                    {sidebar && issue.status !== "merged" && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        aria-label="Delete issue"
+                        title="Delete issue"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          DeleteIssue({ issueNum: issue.issueNum });
+                        }}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    )}
+                  </>
                 ) : row.kind === "commits" ? (
                   <span className="flex flex-1 items-center gap-3 text-xs text-muted-foreground/60">
                     <span className="h-px flex-1 bg-muted" />
