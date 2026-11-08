@@ -26,14 +26,14 @@ The issue page lists the issue's steps in the order the work goes through them, 
 2. **Sessions**, with a + to start another, and every session listed under it
 3. **Lint**
 4. **Tests**
-5. **Human review**, with the lines added and removed beside it
+5. **Review**, with the lines added and removed beside it
 6. **Commit**
 7. **Rebase**, listed only while the branch conflicts with the trunk
 8. **Merge**
 
 The numbers follow the list, so Merge is 7 when Rebase is not listed. Setup, lint, tests and commit are the issue's stages: each runs in the issue's worktree with its own run and terminal, shows how it ended, and shows its status beside its name. A stage or a session can start whenever you want, even while others run on the issue; only a stage that is already running cannot start again.
 
-The issue opens on the step its status points to: the stage or session that is running, failed or ended last, Human review once the tests are through, and Merge, or Rebase while it is listed, once the work is committed.
+The issue opens on the step its status points to: the stage or session that is running, failed or ended last, Review once the tests are through, and Merge, or Rebase while it is listed, once the work is committed.
 
 ## Setup
 
@@ -53,15 +53,15 @@ The session's terminal keeps what `claude` printed, and **Resume Claude** reopen
 2. **Tests** does the same with `test`.
 3. **Commit** stages every change and starts a Sonnet `claude` with a prompt to commit them, running the repository's hooks. It ends when that `claude`'s turn ends with a clean worktree, and is skipped when the worktree is already clean.
 
-The stages are meant to run in order: a stage that ended shows **Next**. Next on lint starts tests with the `RunStage` command, Next on tests goes to Human review, whose Next starts commit, and Next on commit goes to Merge, or to Rebase while it is listed. Any stage can also be started from its page with Run, so commit can follow a session straight away, and Run again repeats a stage that already ran. Starting a stage puts every stage after it back to not started; the stages it jumps over stay not started. `RunStage` takes the issue and the stage, and refuses only while something runs on the issue.
+The stages are meant to run in order: a stage that ended shows **Next**. Next on lint starts tests with the `RunStage` command, Next on tests goes to Review, whose Next starts commit, and Next on commit goes to Merge, or to Rebase while it is listed. Any stage can also be started from its page with Run, so commit can follow a session straight away, and Run again repeats a stage that already ran. Starting a stage puts every stage after it back to not started; the stages it jumps over stay not started. `RunStage` takes the issue and the stage, and refuses only while something runs on the issue.
 
 A failed lint, tests or commit offers **Send to Claude**, Run again and Next. Send to Claude resumes the `claude` of the session that ran last with the output and a prompt to fix it; when its turn ends you look at what it did and start lint again. The stage's last failure stays on its page meanwhile. Run again runs the failed stage once more, and Next goes on past it. The stage keeps the last 256 KiB of what its command printed. The prompt holds the last 20,000 characters of that and names a file with all of it, which every session's `claude` is started with `--add-dir` to read. When `git commit` fails, a pre-commit hook rejecting the changes for instance, the committing `claude` ends its turn with what `git commit` printed, which is what the session gets.
 
-## Human review
+## Review
 
-Human review counts the lines the worktree changed since the branch's base, committed or not and new files included, with the `ReadDiff` query, and opens the worktree in VS Code. It also previews the issue: Preview runs the target from the issue's worktree through `scripts/preview.ts`. The script stops the preview that is still running, if any, empties the `previewDatabase` on the workshop's Postgres, then runs the config's `preview` command in the worktree's root with `DATABASE_URL` pointing at that database. It is the same command you would use to start the target by hand, with whatever its config reads from the environment to keep it off the trunk's ports; cd into the app first if it lives in a subdirectory. The terminal below shows what the target prints, and Restart preview runs the command again in place of the preview that is still running.
+Review counts the lines the worktree changed since the branch's base, committed or not and new files included, with the `ReadDiff` query, and opens the worktree in VS Code. It also previews the issue: Preview runs the target from the issue's worktree through `scripts/preview.ts`. The script stops the preview that is still running, if any, empties the `previewDatabase` on the workshop's Postgres, then runs the config's `preview` command in the worktree's root with `DATABASE_URL` pointing at that database. It is the same command you would use to start the target by hand, with whatever its config reads from the environment to keep it off the trunk's ports; cd into the app first if it lives in a subdirectory. The terminal below shows what the target prints, and Restart preview runs the command again in place of the preview that is still running.
 
-Human review, Rebase and Merge work on the issue's worktree, so they are open from the moment the issue is implemented until it is deleted, and each says so when the worktree's directory is gone.
+Review, Rebase and Merge work on the issue's worktree, so they are open from the moment the issue is implemented until it is deleted, and each says so when the worktree's directory is gone.
 
 This repository's `project.config.ts` previews the workshop itself: its `preview` command builds stelis and starts the workshop from the worktree. The `project.config.ts` inside that worktree is the one that runs, and it knows it is a preview because it sits in a linked git worktree, so it serves on 4334 and 4336 and keeps its event log in the preview database, which starts empty on every preview. Its relative `target` resolves inside the worktree, so the previewed workshop manages the worktree's own branch.
 

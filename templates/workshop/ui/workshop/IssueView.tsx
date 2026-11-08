@@ -83,7 +83,7 @@ const LABELS: Record<Step | "sessions", string> = {
   sessions: "Sessions",
   lint: "Lint",
   test: "Tests",
-  review: "Human review",
+  review: "Review",
   commit: "Commit",
   rebase: "Rebase",
   merge: "Merge",
