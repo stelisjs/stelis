@@ -48,7 +48,6 @@ const StepTags = z.discriminatedUnion("workflow", [
     workflow: z.literal("stage"),
     issueNum: IssueNum,
     stage: StageName,
-    sessionId: z.string().optional(),
   }),
   z.object({
     workflow: z.literal("session"),
@@ -92,7 +91,6 @@ export interface Stage extends Run {
   name: StageName;
   status: StageStatus;
   attempts: number;
-  sessionId?: string;
   output?: string;
   sha?: string;
 }
@@ -318,7 +316,6 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
         status: "running",
         runId,
         exit: undefined,
-        sessionId: tags.sessionId ?? stage.sessionId,
       }));
     case "session":
       return updateSession(state, tags, (session) => ({

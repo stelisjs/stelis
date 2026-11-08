@@ -20,9 +20,13 @@ export interface Workshop {
   test?: string;
 }
 
-export const claude = (url: string, ...args: string[]) =>
+export const claude = (url: string, runId: string, ...args: string[]) =>
   sh`claude --settings ${JSON.stringify({
-    hooks: { Stop: [{ hooks: [{ type: "http", url: `${url}/api/commands/${EndTurn.name}` }] }] },
+    hooks: {
+      Stop: [
+        { hooks: [{ type: "http", url: `${url}/api/runs/${runId}/commands/${EndTurn.name}` }] },
+      ],
+    },
   })} ${args}`;
 
 export const claudeFlags = ({ model, effort, permissionMode }: ClaudeOptions): string[] => [
