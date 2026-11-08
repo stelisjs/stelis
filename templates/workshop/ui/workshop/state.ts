@@ -1,4 +1,4 @@
-import { eventUnion, RunStarted, type Envelope } from "stelisjs/events";
+import { eventUnion, type Envelope } from "stelisjs/events";
 import type { z } from "zod";
 import {
   CommandFailed,
@@ -25,7 +25,6 @@ import {
 
 export const StoreEvent = eventUnion(
   IssueEvent,
-  RunStarted,
   RepositoryRead,
   DiffRead,
   IssueSelected,
