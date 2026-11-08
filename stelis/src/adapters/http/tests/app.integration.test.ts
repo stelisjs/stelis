@@ -352,6 +352,17 @@ describe("POST /api/commands", () => {
       .toEqual({ n: 7 });
   });
 
+  test("stamps the run the path names on the command", async () => {
+    const res = await fetch(`${base}/api/runs/run-7/commands/Summarize`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ n: 7 }),
+    });
+    expect(res.status).toBe(200);
+    const sent = (await res.json()) as Envelope;
+    expect(sent).toMatchObject({ type: "Summarize", runId: "run-7", payload: { n: 7 } });
+  });
+
   describe("?await=1", () => {
     const sendAwaited = (body: unknown, query = "await=1") =>
       fetch(`${base}/api/commands?${query}`, {

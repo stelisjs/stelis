@@ -44,4 +44,9 @@ export function commandRoutes(router: Router, { log, workflowRouter }: RouteDeps
     const entry = { type: req.params.type, payload: req.body ?? {} };
     res.json(await sendExternal(log, entry, DEFAULT_ORIGIN));
   });
+
+  router.post("/api/runs/:runId/commands/:type", async (req, res) => {
+    const entry = { type: req.params.type, payload: req.body ?? {}, runId: req.params.runId };
+    res.json(await sendExternal(log, entry, DEFAULT_ORIGIN));
+  });
 }

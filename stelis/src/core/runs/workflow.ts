@@ -117,19 +117,19 @@ export type StepEnd = (entry: Envelope, step: { runId: string }) => boolean;
  * reason when a handler failed the run. A run a handler succeeded itself
  * ended on no entry.
  */
-export type StepEnding =
-  | { status: "succeeded"; entry?: Envelope }
+export type StepEnding<Entry extends Envelope = Envelope> =
+  | { status: "succeeded"; entry?: Entry }
   | { status: "failed"; exitCode?: number; reason?: string };
 
-/** An event or command whose payload names the run it is about. */
-export interface RunEntryDef<Payload extends { runId: string } = { runId: string }> {
-  readonly name: string;
-  readonly schema: z.ZodType<Payload>;
-  is(e: Envelope): e is Envelope<Payload>;
+export function endsRun(def: EntryDef): StepEnd {
+  return (entry, { runId }) =>
+    def.is(entry) && (entry.runId === runId || payloadRunId(entry.payload) === runId);
 }
 
-export function endsRun(def: RunEntryDef): StepEnd {
-  return (entry, { runId }) => def.is(entry) && entry.payload.runId === runId;
+function payloadRunId(payload: unknown): unknown {
+  return typeof payload === "object" && payload !== null && "runId" in payload
+    ? payload.runId
+    : undefined;
 }
 
 export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined> {
@@ -138,7 +138,7 @@ export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined
   cwd?: string;
   result?: Shape;
   reopen?: StepCommand;
-  endOn?: StepEnd | RunEntryDef;
+  endOn?: StepEnd | EntryDef;
 }
 
 /**
@@ -147,9 +147,10 @@ export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined
  * only when stelis cancelled the step.
  */
 export interface Execute {
-  <Payload extends { runId: string }>(
-    spec: ExecuteSpec<undefined> & { endOn: StepEnd | RunEntryDef<Payload>; result?: undefined },
-  ): Promise<StepEnding>;
+  <Def extends EntryDef>(
+    spec: ExecuteSpec<undefined> & { endOn: Def; result?: undefined },
+  ): Promise<StepEnding<Envelope<z.infer<Def["schema"]>>>>;
+  (spec: ExecuteSpec<undefined> & { endOn: StepEnd; result?: undefined }): Promise<StepEnding>;
   <Shape extends z.ZodRawShape | undefined = undefined>(
     spec: ExecuteSpec<Shape> & { endOn?: undefined },
   ): Promise<StepResult<Shape>>;

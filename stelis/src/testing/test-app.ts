@@ -82,8 +82,11 @@ export interface TestAppOptions {
 }
 
 export interface TestApp {
-  /** Appends the command and resolves with its outcome once its handler or workflow ends. */
-  send(command: PendingCommand): Promise<CommandOutcome>;
+  /**
+   * Appends the command, for the run `runId` names if given, and resolves with
+   * its outcome once its handler or workflow ends.
+   */
+  send(command: PendingCommand, options?: { runId?: string }): Promise<CommandOutcome>;
   /** Resolves with the query's answer; a throw rejects with its reason. Nothing is appended. */
   query<Result>(query: PendingQuery<unknown, Result>): Promise<Result>;
   emit(event: PendingEvent): Promise<Envelope>;
@@ -288,8 +291,8 @@ export async function testApp(
   };
 
   return {
-    async send(command) {
-      const [envelope] = await log.append(command, { origin: ORIGIN });
+    async send(command, { runId } = {}) {
+      const [envelope] = await log.append(command, { origin: ORIGIN, runId });
       if (!router.handles(command.type))
         return { command: envelope!, status: "pending", caused: [] };
       return await router.awaitCommand(envelope!, AbortSignal.timeout(10_000));

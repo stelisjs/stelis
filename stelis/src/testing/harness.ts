@@ -125,13 +125,16 @@ type Answer<Def> = Def extends QueryDef
  * returns its result. A command that is rejected or fails throws its reason.
  * Under {@link setupApp} a command goes straight to the app; under `setupPage`
  * the page dispatches it, UI commands included, as a click on it would. A
- * query always goes straight to the app and returns its answer.
+ * query always goes straight to the app and returns its answer. A `runId`
+ * sends the command for that run, as `POST /api/runs/:runId/commands/:type`
+ * does.
  */
 export async function dispatch<Def extends Dispatchable>(
   def: Def,
   payload: Payload<Def>,
+  options: { runId?: string } = {},
 ): Promise<Answer<Def>> {
-  const outcome = await send(def, payload);
+  const outcome = await send(def, payload, options);
   if (outcome.status !== "done") {
     const why = outcome.reason === undefined ? "" : `: ${outcome.reason}`;
     throw new Error(`${def.name} was ${describe(outcome.status)}${why}`);
@@ -218,6 +221,7 @@ export function expectTypes(...types: (EntryDef | string)[]): void {
 async function send<Def extends Dispatchable>(
   def: Def,
   payload: Payload<Def>,
+  { runId }: { runId?: string } = {},
 ): Promise<PageOutcome> {
   const running = app();
   cursor = running.log.length;
@@ -231,9 +235,12 @@ async function send<Def extends Dispatchable>(
   if (driver === undefined && def.kind === "uiCommand") {
     throw new Error(`${def.name} is a UI command: only a page dispatches it, under setupPage().`);
   }
+  if (driver !== undefined && runId !== undefined) {
+    throw new Error(`${def.name} names a run: a page dispatches no command for a run.`);
+  }
   const outcome =
     driver === undefined
-      ? await running.send(def.create(payload))
+      ? await running.send(def.create(payload), { runId })
       : await driver.dispatch(def, payload);
   await settle(running);
   return outcome;

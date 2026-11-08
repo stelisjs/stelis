@@ -98,11 +98,9 @@ test("execute infers the report from the shape, or the exit code and output with
     .returns.toHaveProperty("async")
     .toEqualTypeOf<Promise<{ runId: string; exitCode: number; output: string }>>();
   expectTypeOf(calls).returns.toHaveProperty("entry").toEqualTypeOf<Promise<StepEnding>>();
-  expectTypeOf(calls).returns.toHaveProperty("named").toEqualTypeOf<Promise<StepEnding>>();
-  const unnamed = (execute: Execute) =>
-    // @ts-expect-error an entry ends a step by name only when its payload carries the runId
-    execute({ command: "x", endOn: NoteAdded });
-  expect(unnamed).toBeTypeOf("function");
+  expectTypeOf(calls)
+    .returns.toHaveProperty("named")
+    .toEqualTypeOf<Promise<StepEnding<Envelope<{ runId: string; note: string }>>>>();
   const both = (execute: Execute) =>
     // @ts-expect-error a step reports a result or ends on an entry, not both
     execute({ command: "x", result: { planMarkdown: z.string() }, endOn: () => true });
@@ -584,6 +582,32 @@ describe("WorkflowRouter", () => {
       await log.append(RunNoted.create({ runId: "step-1", note: "done" }), { origin: "test" });
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
       expect(board.get("step-1")?.status).toBe("succeeded");
+    });
+
+    test("ends on the named entry appended for its run", async () => {
+      let resolved: unknown;
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (_issue, { execute }) => {
+          resolved = await execute({ command: "claude", endOn: NoteAdded });
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(() => board.get("step-1") !== undefined, "the step on the board");
+
+      await log.append(NoteAdded.create({ note: "unowned" }), { origin: "test" });
+      await log.append(NoteAdded.create({ note: "other" }), { origin: "test", runId: "step-2" });
+      for (let i = 0; i < 10; i++) await tick();
+      expect(board.get("step-1")?.status).toBe("running");
+
+      await log.append(NoteAdded.create({ note: "done" }), { origin: "test", runId: "step-1" });
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+      expect(resolved).toEqual({
+        status: "succeeded",
+        entry: expect.objectContaining({ runId: "step-1", payload: { note: "done" } }),
+      });
     });
 
     test("accepts an entry appended while the command is still being prepared", async () => {

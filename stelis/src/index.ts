@@ -130,7 +130,6 @@ export type {
   StepTags,
   StepEnd,
   StepEnding,
-  RunEntryDef,
   StepResult,
   StepExit,
   StepReport,

@@ -5,6 +5,7 @@ import { event } from "../../core/events/event.js";
 import { projection } from "../../core/events/projection.js";
 import { defineHandler, defineWorkflow } from "../../core/runs/workflow.js";
 import {
+  appended,
   dispatch,
   emit,
   expectEvent,
@@ -107,6 +108,11 @@ test("a dispatched command returns its typed result and leaves its events behind
   expectEvent(TodoAdded, { text: "Buy milk" });
   expectEvents(TodoAdded, [{ todoId, text: "Buy milk" }]);
   expectProjection(todoList, [{ text: "Buy milk", archived: false }]);
+});
+
+test("a command dispatched for a run carries its runId", async () => {
+  await dispatch(AddTodo, { text: "Buy milk" }, { runId: "run-1" });
+  expect(appended().find((entry) => AddTodo.is(entry))?.runId).toBe("run-1");
 });
 
 test("a seeded projection is what handlers and expectations fold, with later events on top", async () => {
