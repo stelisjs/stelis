@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { PlusIcon } from "lucide-react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { IssueView } from "./IssueView.tsx";
@@ -34,6 +35,28 @@ function useLocationSync() {
   }, [SelectIssue, CloseIssueView]);
 }
 
+const SIDEBAR = { initial: 320, min: 200, max: 720 };
+
+function useSidebarWidth() {
+  const [width, setWidth] = useState(SIDEBAR.initial);
+  const resize = (event: PointerEvent<HTMLDivElement>) => {
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    document.body.style.userSelect = "none";
+    const left = handle.previousElementSibling?.getBoundingClientRect().left ?? 0;
+    const move = (at: globalThis.PointerEvent) =>
+      setWidth(Math.min(SIDEBAR.max, Math.max(SIDEBAR.min, at.clientX - left)));
+    const stop = () => {
+      document.body.style.userSelect = "";
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", stop);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", stop);
+  };
+  return { width, resize };
+}
+
 export function App() {
   const repository = useStore((state) => state.repository);
   const selected = useStore((state) => state.selected);
@@ -44,44 +67,66 @@ export function App() {
       .filter(Boolean)
       .join(","),
   );
-  const { DismissError, CloseIssueView, LoadRepository, NewIssue } = useCommands();
+  const { DismissError, LoadRepository, NewIssue } = useCommands();
+  const { width, resize } = useSidebarWidth();
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, merged]);
   useLocationSync();
   return (
-    <div>
-      <header className="flex items-baseline gap-4 border-b bg-card px-6 py-3">
-        <Button
-          variant="ghost"
-          className="h-auto px-0 text-base font-bold hover:bg-transparent"
-          onClick={CloseIssueView}
-        >
-          Workshop
-        </Button>
+    <div className="flex h-screen overflow-hidden p-4">
+      <aside
+        className="flex shrink-0 flex-col overflow-hidden rounded-xl border bg-card"
+        style={{ width }}
+      >
+        <div className="flex items-center justify-between border-b py-2 pr-2 pl-4">
+          <span className="font-bold">Workshop</span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New issue"
+            title="New issue"
+            onClick={() => NewIssue()}
+          >
+            <PlusIcon />
+          </Button>
+        </div>
+        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+          <Timeline selected={selected} />
+        </div>
         {repository && (
-          <span className="text-muted-foreground" title="Target repository">
-            {repository.path} <code className="font-mono text-xs">{repository.mainBranch}</code>
-          </span>
+          <div
+            className="truncate border-t px-4 py-2 text-xs text-muted-foreground"
+            title="Target repository"
+          >
+            {repository.path} <code className="font-mono">{repository.mainBranch}</code>
+          </div>
         )}
-      </header>
-      {error && (
-        <Alert variant="destructive" className="mx-6 mt-3 w-auto">
-          <AlertTitle>{error}</AlertTitle>
-          <AlertAction>
-            <Button variant="ghost" size="xs" onClick={DismissError}>
-              Dismiss
-            </Button>
-          </AlertAction>
-        </Alert>
-      )}
-      <div className="px-6 pt-4">
-        <Button onClick={() => NewIssue()}>New issue</Button>
+      </aside>
+      <div
+        className="flex w-4 shrink-0 cursor-col-resize touch-none justify-center after:w-px after:bg-transparent after:transition-colors hover:after:bg-ring"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        onPointerDown={resize}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        {error && (
+          <Alert variant="destructive" className="w-auto">
+            <AlertTitle>{error}</AlertTitle>
+            <AlertAction>
+              <Button variant="ghost" size="xs" onClick={DismissError}>
+                Dismiss
+              </Button>
+            </AlertAction>
+          </Alert>
+        )}
+        {selected !== undefined && (
+          <main className="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-card">
+            <IssueView issueNum={selected} />
+          </main>
+        )}
       </div>
-      <main className="flex items-start gap-6 px-6 pt-3 pb-4">
-        <Timeline selected={selected} />
-        {selected !== undefined && <IssueView issueNum={selected} />}
-      </main>
     </div>
   );
 }

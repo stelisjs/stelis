@@ -981,10 +981,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const session = sessionNum !== undefined ? issue.sessions[sessionNum] : undefined;
   const picked: Picked = step ? { step } : session ? pick(session, stageName) : defaultPick(issue);
   return (
-    <article
-      className="relative min-w-0 flex-1 rounded-xl border bg-card px-5 py-4"
-      aria-label={issue.title || "New issue"}
-    >
+    <article className="relative px-5 py-4" aria-label={issue.title || "New issue"}>
       <Button
         variant="ghost"
         size="icon-sm"
@@ -1001,7 +998,7 @@ export function IssueView({ issueNum }: { issueNum: number }) {
           picked={picked}
           onPick={(next) => SelectIssue({ issueNum, ...next })}
         />
-        <section className="min-w-0 max-w-4xl flex-1" aria-label={heading(issue, picked)}>
+        <section className="min-w-0 flex-1" aria-label={heading(issue, picked)}>
           {picked.step === "issue" ? (
             <IssueTitle issue={issue} />
           ) : (
