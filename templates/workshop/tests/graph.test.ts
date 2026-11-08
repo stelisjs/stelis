@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Issue } from "../events/projection.ts";
-import { foldKey, graphRows, laneCount, layout, LIST } from "../ui/workshop/graph.ts";
+import { foldKey, graphRows, groupedRows, laneCount, layout, LIST } from "../ui/workshop/graph.ts";
 
 const issue = (issueNum: number, extra: Partial<Issue>): Issue => ({
   issueNum,
@@ -142,7 +142,7 @@ describe("the graph", () => {
     ];
     const folded = graphRows({}, commits);
     const key = foldKey(folded, folded[1]!);
-    const rows = graphRows({}, commits, new Set([key!]));
+    const rows = graphRows({}, commits, { expanded: new Set([key!]) });
 
     expect(key).toBe("ccc");
     expect(rows.map((row) => [row.kind, row.key])).toEqual([
@@ -191,5 +191,43 @@ describe("the graph", () => {
       centers: [LIST.row / 2, LIST.row * 1.5, LIST.row * 2 + LIST.tick / 2],
       height: LIST.row * 2 + LIST.tick,
     });
+  });
+
+  it("lists only issues when commits are hidden", () => {
+    const merged = issue(1, {
+      status: "merged",
+      base: "aaa",
+      merge: { into: "main", running: false, head: "ccc", sha: "ccc" },
+    });
+    const open = issue(2, { status: "open", base: "bbb" });
+    const rows = graphRows(
+      { 1: merged, 2: open },
+      [commit("ccc", "feat: landed"), commit("bbb", "Second"), commit("aaa", "First")],
+      { commits: false },
+    );
+
+    expect(rows.map((row) => row.key)).toEqual(["ccc", "#2"]);
+    expect(rows[1]).toMatchObject({ kind: "issue", lane: 1, base: 1 });
+  });
+
+  it("groups issues into todo, in progress and done, with the trunk under done", () => {
+    const planned = issue(1, {});
+    const open = issue(2, { status: "open", base: "bbb" });
+    const merged = issue(3, {
+      status: "merged",
+      base: "aaa",
+      merge: { into: "main", running: false, head: "bbb", sha: "bbb" },
+    });
+    const groups = groupedRows({ 1: planned, 2: open, 3: merged }, [
+      commit("bbb", "feat: landed"),
+      commit("aaa", "First"),
+    ]);
+
+    expect(groups.map(({ group, rows }) => [group, rows.map((row) => row.key)])).toEqual([
+      ["todo", ["#1"]],
+      ["progress", ["#2"]],
+      ["done", ["bbb", "aaa"]],
+    ]);
+    expect(groups[1]!.rows[0]).toMatchObject({ lane: 1, base: 0 });
   });
 });

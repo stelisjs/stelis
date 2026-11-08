@@ -16,6 +16,7 @@ import {
   startSessionHandler,
   writeIssue,
 } from "./handlers/issues.ts";
+import { setSidebarOptions } from "./handlers/sidebar.ts";
 import { merge } from "./workflows/merge.ts";
 import { preview } from "./workflows/preview.ts";
 import { session, stage, turnEnded } from "./workflows/session.ts";
@@ -41,6 +42,7 @@ export default {
     deleteIssue,
     readRepository,
     readDiff,
+    setSidebarOptions,
   ],
   workflows: [stage, session, turnEnded, preview, merge, watchTrunk, checkMerges],
   ui: [{ port: workshop.uiPort, entrypoint: "./ui/workshop" }],

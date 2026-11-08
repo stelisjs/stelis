@@ -77,3 +77,10 @@ export const IssueLocation = IssueRef.extend({
   sessionNum: SessionNum.optional(),
 });
 export type IssueLocation = z.infer<typeof IssueLocation>;
+
+export const SidebarOptions = z.object({
+  commits: z.boolean(),
+  graph: z.boolean(),
+  grouped: z.boolean(),
+});
+export type SidebarOptions = z.infer<typeof SidebarOptions>;

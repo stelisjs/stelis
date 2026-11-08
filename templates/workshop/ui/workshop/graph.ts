@@ -81,11 +81,7 @@ const issueRow = (issue: Issue): Row => ({
   planned: issue.status === "new",
 });
 
-export function graphRows(
-  issues: Readonly<Record<number, Issue>>,
-  commits: readonly Commit[],
-  expanded: ReadonlySet<string> = new Set(),
-): Row[] {
+function timeline(issues: Readonly<Record<number, Issue>>, commits: readonly Commit[]): Row[] {
   const list = Object.values(issues).sort(byCreation);
   const rows: Row[] = [];
   const open = (issue: Issue) => rows.push(issueRow(issue));
@@ -97,10 +93,55 @@ export function graphRows(
     rows.push({ kind: "commit", key: commit.sha, commit, issue: landed });
   }
   for (const issue of unlisted(list, commits)) open(issue);
-  const listed = fold(rows, expanded);
+  return rows;
+}
+
+export interface RowOptions {
+  expanded?: ReadonlySet<string>;
+  commits?: boolean;
+}
+
+function settle(rows: readonly Row[], { expanded = new Set(), commits = true }: RowOptions) {
+  const listed = commits ? fold(rows, expanded) : rows.filter((row) => row.issue);
   assignBases(listed);
   assignLanes(listed);
   return listed;
+}
+
+export function graphRows(
+  issues: Readonly<Record<number, Issue>>,
+  commits: readonly Commit[],
+  options: RowOptions = {},
+): Row[] {
+  return settle(timeline(issues, commits), options);
+}
+
+export type Group = "todo" | "progress" | "done";
+
+export const GROUPS: Record<Group, string> = {
+  todo: "Todo",
+  progress: "In progress",
+  done: "Done",
+};
+
+function groupOf({ issue }: Row): Group {
+  if (!issue || issue.status === "merged") return "done";
+  return issue.status === "new" ? "todo" : "progress";
+}
+
+export function groupedRows(
+  issues: Readonly<Record<number, Issue>>,
+  commits: readonly Commit[],
+  options: RowOptions = {},
+): { group: Group; rows: Row[] }[] {
+  const rows = timeline(issues, commits);
+  return (Object.keys(GROUPS) as Group[]).map((group) => ({
+    group,
+    rows: settle(
+      rows.filter((row) => groupOf(row) === group),
+      options,
+    ),
+  }));
 }
 
 function assignBases(rows: readonly Row[]) {

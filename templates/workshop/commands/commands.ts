@@ -10,6 +10,7 @@ import {
   Repository,
   SessionKind,
   SessionRef,
+  SidebarOptions,
   StageRef,
 } from "../events/schema.ts";
 
@@ -63,6 +64,8 @@ export const EndTurn = command(
 );
 
 export const DeleteIssue = command("DeleteIssue", IssueRef);
+
+export const SetSidebarOptions = command("SetSidebarOptions", SidebarOptions.partial());
 
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
 

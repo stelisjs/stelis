@@ -8,6 +8,7 @@ import {
   Repository,
   SessionKind,
   SessionRef,
+  SidebarOptions,
   StageRef,
 } from "./schema.ts";
 
@@ -169,6 +170,8 @@ export const IssueDeleted = event(
   "IssueDeleted",
   z.object({ issueNum: IssueNum, deletedAt: z.iso.datetime() }),
 );
+
+export const SidebarOptionsChanged = event("SidebarOptionsChanged", SidebarOptions.partial());
 
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
 export const DiffRead = uiEvent("DiffRead", DiffStat.extend({ issueNum: IssueNum }));

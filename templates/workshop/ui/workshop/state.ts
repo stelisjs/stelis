@@ -7,8 +7,15 @@ import {
   RepositoryRead,
   IssueSelected,
   IssueViewClosed,
+  SidebarOptionsChanged,
 } from "../../events/events.ts";
-import type { ClaudeOptions, DiffStat, Repository, Step } from "../../events/schema.ts";
+import type {
+  ClaudeOptions,
+  DiffStat,
+  Repository,
+  SidebarOptions,
+  Step,
+} from "../../events/schema.ts";
 import {
   initial as noIssues,
   reduceIssues,
@@ -25,6 +32,7 @@ export const StoreEvent = eventUnion(
   IssueViewClosed,
   CommandFailed,
   NoticeDismissed,
+  SidebarOptionsChanged,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
@@ -46,6 +54,7 @@ export interface State extends Issues {
   notices: Notice[];
   noticed: number;
   claude: ClaudeOptions;
+  sidebar: SidebarOptions;
 }
 
 export const initial: State = {
@@ -55,6 +64,7 @@ export const initial: State = {
   notices: [],
   noticed: 0,
   claude: {},
+  sidebar: { commits: true, graph: true, grouped: false },
 };
 
 const CLOSED = { selected: undefined, step: undefined, sessionNum: undefined };
@@ -100,6 +110,8 @@ export function reduce(state: State, event: StoreEvent): State {
       return notify(state, "error", event.payload.reason);
     case "NoticeDismissed":
       return { ...state, notices: state.notices.filter(({ id }) => id !== event.payload.id) };
+    case "SidebarOptionsChanged":
+      return { ...state, sidebar: { ...state.sidebar, ...event.payload } };
     default:
       return next;
   }

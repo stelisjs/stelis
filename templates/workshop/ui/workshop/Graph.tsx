@@ -4,7 +4,16 @@ import { useState } from "react";
 import { useShallow } from "stelisjs/react";
 import { Badge } from "./components/ui/badge.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip.tsx";
-import { foldKey, graphRows, laneCount, layout, type Metrics, type Row } from "./graph.ts";
+import {
+  foldKey,
+  graphRows,
+  groupedRows,
+  laneCount,
+  layout,
+  type Group,
+  type Metrics,
+  type Row,
+} from "./graph.ts";
 import { useCommands, useStore } from "./store.ts";
 import { moreCommits, tone, statusLabel, type Tone } from "./view.ts";
 
@@ -201,13 +210,21 @@ export function Graph({
 }
 
 export function useGraph() {
-  const { issues, repository } = useStore(
-    useShallow((state) => ({ issues: state.issues, repository: state.repository })),
+  const { issues, repository, sidebar } = useStore(
+    useShallow((state) => ({
+      issues: state.issues,
+      repository: state.repository,
+      sidebar: state.sidebar,
+    })),
   );
   const { SelectIssue } = useCommands();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const rows = graphRows(issues, repository?.commits ?? [], expanded);
-  const open = (row: Row) => {
+  const commits = repository?.commits ?? [];
+  const options = { expanded, commits: sidebar.commits };
+  const sections: { group?: Group; rows: Row[] }[] = sidebar.grouped
+    ? groupedRows(issues, commits, options).filter(({ rows }) => rows.length > 0)
+    : [{ rows: graphRows(issues, commits, options) }];
+  const open = (rows: readonly Row[], row: Row) => {
     if (row.issue) return SelectIssue({ issueNum: row.issue.issueNum });
     const key = foldKey(rows, row);
     if (!key) return;
@@ -217,5 +234,6 @@ export function useGraph() {
       return next;
     });
   };
-  return { rows, lanes: laneCount(rows), open };
+  const lanes = Math.max(1, ...sections.map(({ rows }) => laneCount(rows)));
+  return { sections, lanes, graph: sidebar.graph, open };
 }

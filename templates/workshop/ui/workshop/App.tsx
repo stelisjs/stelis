@@ -1,6 +1,13 @@
-import { PlusIcon } from "lucide-react";
+import { FunnelIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Button } from "./components/ui/button.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu.tsx";
 import { toast } from "./components/ui/toast.tsx";
 import { IssueView } from "./IssueView.tsx";
 import { pathOf, routeOf } from "./route.ts";
@@ -56,6 +63,48 @@ function useNoticeToasts() {
   }, [notices, DismissNotice]);
 }
 
+function SidebarOptionsMenu() {
+  const sidebar = useStore((state) => state.sidebar);
+  const { SetSidebarOptions } = useCommands();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Sidebar options"
+            title="Sidebar options"
+          />
+        }
+      >
+        <FunnelIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuCheckboxItem
+          checked={sidebar.commits}
+          onCheckedChange={(commits) => SetSidebarOptions({ commits })}
+        >
+          Show commits
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={sidebar.graph}
+          onCheckedChange={(graph) => SetSidebarOptions({ graph })}
+        >
+          Show commit graph
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          checked={sidebar.grouped}
+          onCheckedChange={(grouped) => SetSidebarOptions({ grouped })}
+        >
+          Group by status
+        </DropdownMenuCheckboxItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 const SIDEBAR = { initial: 320, min: 200, max: 720 };
 
 function useSidebarWidth() {
@@ -102,15 +151,18 @@ export function App() {
       >
         <div className="flex items-center justify-between border-b py-2 pr-2 pl-4">
           <span className="font-bold">Workshop</span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="New issue"
-            title="New issue"
-            onClick={() => NewIssue()}
-          >
-            <PlusIcon />
-          </Button>
+          <div className="flex items-center gap-1">
+            <SidebarOptionsMenu />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="New issue"
+              title="New issue"
+              onClick={() => NewIssue()}
+            >
+              <PlusIcon />
+            </Button>
+          </div>
         </div>
         <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
           <Timeline selected={selected} />
