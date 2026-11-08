@@ -69,6 +69,7 @@ const THEME = {
 
 const FOCUS_IN = "\x1b[I";
 const FOCUS_OUT = "\x1b[O";
+const META_ENTER = "\x1b\r";
 
 interface TerminalPaneProps extends TerminalProps {
   path: string;
@@ -117,6 +118,20 @@ function TerminalPane({ path, name, running = true, visible = true, testId }: Te
       opened.loadAddon(new Unicode11Addon());
       opened.unicode.activeVersion = "11";
       opened.open(holder.current);
+      opened.attachCustomKeyEventHandler((event) => {
+        const shiftEnter =
+          event.key === "Enter" &&
+          event.shiftKey &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey;
+        if (!shiftEnter) return true;
+        if (event.type === "keydown") {
+          event.preventDefault();
+          opened?.input(META_ENTER);
+        }
+        return false;
+      });
       try {
         const webgl = new WebglAddon();
         webgl.onContextLoss(() => webgl.dispose());
