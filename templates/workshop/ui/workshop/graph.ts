@@ -27,23 +27,35 @@ function unlisted(issues: readonly Issue[], commits: readonly Commit[]) {
 const plain = (row: Row | undefined) =>
   row?.kind === "commits" || (row?.kind === "commit" && !row.issue);
 
+const FOLD_OVER = 3;
+
+type CommitRow = Extract<Row, { kind: "commit" }>;
+
+function foldRun(run: readonly CommitRow[], expanded: ReadonlySet<string>): Row[] {
+  const [first, second] = run;
+  if (!first || !second || run.length <= FOLD_OVER || expanded.has(second.key)) return [...run];
+  return [
+    first,
+    { kind: "commits", key: second.key, commits: run.slice(1).map((row) => row.commit) },
+  ];
+}
+
 function fold(rows: readonly Row[], expanded: ReadonlySet<string>): Row[] {
   const out: Row[] = [];
-  let run = 0;
-  let open = false;
+  let run: CommitRow[] = [];
+  const flush = () => {
+    out.push(...foldRun(run, expanded));
+    run = [];
+  };
   for (const row of rows) {
-    if (row.kind !== "commit" || row.issue) {
-      run = 0;
+    if (row.kind === "commit" && !row.issue) {
+      run.push(row);
+    } else {
+      flush();
       out.push(row);
-      continue;
     }
-    run++;
-    if (run === 2) open = expanded.has(row.key);
-    const last = out.at(-1);
-    if (run === 1 || open) out.push(row);
-    else if (last?.kind === "commits") last.commits.push(row.commit);
-    else out.push({ kind: "commits", key: row.key, commits: [row.commit] });
   }
+  flush();
   return out;
 }
 
@@ -52,8 +64,12 @@ export function foldKey(rows: readonly Row[], row: Row): string | undefined {
   if (!plain(row)) return undefined;
   let head = rows.indexOf(row);
   while (head > 0 && plain(rows[head - 1])) head--;
-  const next = rows[head + 1];
-  return next && plain(next) ? next.key : undefined;
+  let size = 0;
+  for (let at = head; plain(rows[at]); at++) {
+    const entry = rows[at]!;
+    size += entry.kind === "commits" ? entry.commits.length : 1;
+  }
+  return size > FOLD_OVER ? rows[head + 1]?.key : undefined;
 }
 
 const issueRow = (issue: Issue): Row => ({

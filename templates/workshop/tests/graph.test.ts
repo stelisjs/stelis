@@ -79,17 +79,34 @@ describe("the graph", () => {
     expect(laneCount(rows)).toBe(2);
   });
 
-  it("lists the first of a run of plain commits and folds the rest below it", () => {
+  it("lists the first of a run of more than three plain commits and folds the rest below it", () => {
     const rows = graphRows({}, [
+      commit("ddd", "Fourth"),
       commit("ccc", "Third"),
       commit("bbb", "Second"),
       commit("aaa", "First"),
     ]);
 
     expect(rows).toEqual([
-      { kind: "commit", key: "ccc", commit: commit("ccc", "Third"), issue: undefined },
-      { kind: "commits", key: "bbb", commits: [commit("bbb", "Second"), commit("aaa", "First")] },
+      { kind: "commit", key: "ddd", commit: commit("ddd", "Fourth"), issue: undefined },
+      {
+        kind: "commits",
+        key: "ccc",
+        commits: [commit("ccc", "Third"), commit("bbb", "Second"), commit("aaa", "First")],
+      },
     ]);
+  });
+
+  it("lists every commit of a run of up to three plain commits", () => {
+    const commits = [commit("ccc", "Third"), commit("bbb", "Second"), commit("aaa", "First")];
+    const rows = graphRows({}, commits);
+
+    expect(rows.map((row) => [row.kind, row.key])).toEqual([
+      ["commit", "ccc"],
+      ["commit", "bbb"],
+      ["commit", "aaa"],
+    ]);
+    expect(rows.map((row) => foldKey(rows, row))).toEqual([undefined, undefined, undefined]);
   });
 
   it("lists a lone plain commit without a fold below it", () => {
@@ -110,31 +127,42 @@ describe("the graph", () => {
       ["commit", "ccc"],
       ["issue", "#2"],
       ["commit", "bbb"],
-      ["commits", "aaa"],
+      ["commit", "aaa"],
     ]);
     expect(rows[1]).toMatchObject({ kind: "issue", lane: 1, base: 1 });
   });
 
   it("lists every commit of a run whose fold is expanded", () => {
-    const commits = [commit("ccc", "Third"), commit("bbb", "Second"), commit("aaa", "First")];
+    const commits = [
+      commit("ddd", "Fourth"),
+      commit("ccc", "Third"),
+      commit("bbb", "Second"),
+      commit("aaa", "First"),
+    ];
     const folded = graphRows({}, commits);
     const key = foldKey(folded, folded[1]!);
     const rows = graphRows({}, commits, new Set([key!]));
 
-    expect(key).toBe("bbb");
+    expect(key).toBe("ccc");
     expect(rows.map((row) => [row.kind, row.key])).toEqual([
+      ["commit", "ddd"],
       ["commit", "ccc"],
       ["commit", "bbb"],
       ["commit", "aaa"],
     ]);
-    expect(rows.map((row) => foldKey(rows, row))).toEqual(["bbb", "bbb", "bbb"]);
+    expect(rows.map((row) => foldKey(rows, row))).toEqual(["ccc", "ccc", "ccc", "ccc"]);
   });
 
   it("folds a run again when its first commit is clicked", () => {
-    const commits = [commit("bbb", "Second"), commit("aaa", "First")];
+    const commits = [
+      commit("ccc", "Third"),
+      commit("bbb", "Second"),
+      commit("aaa", "First"),
+      commit("000", "Zeroth"),
+    ];
     const rows = graphRows({}, commits);
 
-    expect(foldKey(rows, rows[0]!)).toBe("aaa");
+    expect(foldKey(rows, rows[0]!)).toBe("bbb");
   });
 
   it("has nothing to fold for a landed commit or a lone commit", () => {
@@ -149,9 +177,15 @@ describe("the graph", () => {
   });
 
   it("gives a folded row less height than an issue", () => {
-    const open = issue(2, { status: "open", base: "bbb" });
-    const rows = graphRows({ 2: open }, [commit("bbb", "Second"), commit("aaa", "First")]);
+    const open = issue(2, { status: "open", base: "ddd" });
+    const rows = graphRows({ 2: open }, [
+      commit("ddd", "Fourth"),
+      commit("ccc", "Third"),
+      commit("bbb", "Second"),
+      commit("aaa", "First"),
+    ]);
 
+    expect(rows.map((row) => row.kind)).toEqual(["issue", "commit", "commits"]);
     expect(layout(LIST, rows)).toEqual({
       centers: [LIST.row / 2, LIST.row * 1.5, LIST.row * 2 + LIST.tick / 2],
       height: LIST.row * 2 + LIST.tick,
