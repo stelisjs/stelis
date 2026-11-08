@@ -84,6 +84,7 @@ export const resolvePrompt = (issue: string, onto: string) =>
   [
     `A rebase of this worktree's branch onto ${onto} stopped on conflicts. The branch implements the issue below.`,
     `Resolve the conflicts so that both the issue and the changes on ${onto} keep working, stage the files and run \`git -c core.editor=true rebase --continue\`. Repeat for every commit that conflicts until the rebase finishes. Do not abort the rebase.`,
+    "Do not run the linter or the tests: the workshop runs them as separate stages.",
     "",
     "Issue:",
     issue,
