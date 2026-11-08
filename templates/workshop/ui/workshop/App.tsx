@@ -1,4 +1,4 @@
-import { FunnelIcon, PlusIcon } from "lucide-react";
+import { ListFilterIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -78,7 +78,7 @@ function SidebarOptionsMenu() {
           />
         }
       >
-        <FunnelIcon />
+        <ListFilterIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
         <DropdownMenuCheckboxItem
