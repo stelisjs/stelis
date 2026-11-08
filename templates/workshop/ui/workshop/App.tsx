@@ -1,5 +1,6 @@
 import { ListFilterIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { Chat } from "stelisjs/react";
 import { Button } from "./components/ui/button.tsx";
 import {
   DropdownMenu,
@@ -190,6 +191,7 @@ export function App() {
           </main>
         )}
       </div>
+      <Chat dynamicBots emptyMessage="Describe a change and the bot writes it up as an issue." />
     </div>
   );
 }

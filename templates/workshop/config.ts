@@ -1,4 +1,5 @@
 import type { StelisConfig } from "stelisjs";
+import { claudeTemplate, TOOLS } from "./bots/claude-template.ts";
 import * as events from "./events/events.ts";
 import * as commands from "./commands/commands.ts";
 import {
@@ -47,5 +48,7 @@ export default {
     setSidebarOptions,
   ],
   workflows: { stage, commit, session, preview, merge, watchTrunk, checkMerges },
+  dynamicBotTemplates: [claudeTemplate],
+  mcp: { tools: TOOLS },
   ui: [{ port: workshop.uiPort, entrypoint: "./ui/workshop" }],
 } satisfies StelisConfig;

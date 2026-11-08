@@ -23,6 +23,7 @@
     "config.ts",
     "project.config.ts",
     "workshop.ts",
+    "bots",
     "events",
     "commands",
     "handlers",
