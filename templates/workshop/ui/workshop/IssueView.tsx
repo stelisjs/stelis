@@ -793,7 +793,7 @@ type Pick = { step?: Step; sessionNum?: number };
 
 function Ordinal({ value }: { value?: number }) {
   return (
-    <span className="w-4 shrink-0 text-right text-muted-foreground tabular-nums">
+    <span className="w-4 shrink-0 text-right tabular-nums">
       {value !== undefined && `${value}.`}
     </span>
   );
@@ -810,12 +810,14 @@ function StepButton({
   step,
   num,
   picked,
+  dim,
   onPick,
 }: {
   issue: Issue;
   step: Step;
   num?: number;
   picked: Picked;
+  dim: boolean;
   onPick: (next: Pick) => void;
 }) {
   const blocked = blockedStep(issue, step);
@@ -824,7 +826,10 @@ function StepButton({
     <Button
       variant={picked.step === step ? "secondary" : "ghost"}
       size="sm"
-      className={cn("justify-start gap-2 pl-1", picked.step !== step && "text-muted-foreground")}
+      className={cn(
+        "justify-start gap-2 pl-1 disabled:opacity-100",
+        dim && "text-muted-foreground/50",
+      )}
       aria-current={picked.step === step ? "step" : undefined}
       aria-label={LABELS[step]}
       disabled={Boolean(blocked)}
@@ -843,11 +848,13 @@ function SessionButton({
   issue,
   session,
   active,
+  dim,
   onPick,
 }: {
   issue: Issue;
   session: Session;
   active: boolean;
+  dim: boolean;
   onPick: (next: Pick) => void;
 }) {
   const label = sessionName(issue, session);
@@ -855,7 +862,7 @@ function SessionButton({
     <Button
       variant={active ? "secondary" : "ghost"}
       size="sm"
-      className={cn("justify-start gap-2 pl-7", !active && "text-muted-foreground")}
+      className={cn("justify-start gap-2 pl-7", dim && "text-muted-foreground/50")}
       aria-current={active ? "step" : undefined}
       aria-label={label}
       onClick={() => onPick({ sessionNum: session.sessionNum })}
@@ -876,34 +883,44 @@ function Nav({
   onPick: (next: Pick) => void;
 }) {
   const at = { issue, picked, onPick };
+  const sections = sectionsOf(issue);
+  const sessions = sessionsOf(issue);
+  const pickedSession = picked.session;
+  const reached = pickedSession
+    ? sections.indexOf("sessions")
+    : sections.findIndex((section) => section === picked.step);
+  const reachedSession = pickedSession
+    ? sessions.findIndex((session) => session.sessionNum === pickedSession.sessionNum)
+    : sessions.length;
   return (
     <nav className="sticky top-4 flex w-48 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
-      <StepButton {...at} step="issue" />
-      {sectionsOf(issue).map((section, index) =>
+      <StepButton {...at} step="issue" dim={false} />
+      {sections.map((section, index) =>
         section === "sessions" ? (
           <div key={section} className="flex flex-col gap-0.5">
             <div
               className={cn(
                 "flex h-7 items-center gap-2 pr-1 pl-1 text-[0.8rem] font-medium",
-                !picked.session && "text-muted-foreground",
+                index > reached && "text-muted-foreground/50",
               )}
             >
               <Ordinal value={index + 1} />
               <span className="flex-1">{LABELS.sessions}</span>
               <NewSession issue={issue} />
             </div>
-            {sessionsOf(issue).map((session) => (
+            {sessions.map((session, position) => (
               <SessionButton
                 key={session.sessionNum}
                 issue={issue}
                 session={session}
-                active={picked.session?.sessionNum === session.sessionNum}
+                active={position === reachedSession}
+                dim={index > reached || (index === reached && position > reachedSession)}
                 onPick={onPick}
               />
             ))}
           </div>
         ) : (
-          <StepButton key={section} {...at} step={section} num={index + 1} />
+          <StepButton key={section} {...at} step={section} num={index + 1} dim={index > reached} />
         ),
       )}
     </nav>
