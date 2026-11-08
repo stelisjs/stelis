@@ -25,12 +25,12 @@ export function workflowActivity(state: Activity[], event: Envelope): Activity[]
     RunStarted.is(event) &&
     event.payload.runType === WORKFLOW_STEP_RUN_TYPE &&
     event.workflowId &&
-    typeof event.payload.input.workflow === "string" &&
-    isCookbookWorkflow(event.payload.input.workflow)
+    typeof event.payload.tags.workflow === "string" &&
+    isCookbookWorkflow(event.payload.tags.workflow)
   ) {
     update = {
       workflowId: event.workflowId,
-      name: event.payload.input.workflow,
+      name: event.payload.tags.workflow,
       runId: event.payload.runId,
       status: "unfinished",
     };

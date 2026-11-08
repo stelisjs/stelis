@@ -1,12 +1,6 @@
 import { join } from "node:path";
 import { defineWorkflow, sh } from "stelisjs";
-import {
-  IssueMerged,
-  MergeFailed,
-  MergeRunStarted,
-  MergeStarted,
-  TrunkMoved,
-} from "../events/events.ts";
+import { IssueMerged, MergeFailed, MergeStarted, TrunkMoved } from "../events/events.ts";
 import { findIssue, issues } from "../events/projection.ts";
 import { revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
@@ -21,10 +15,8 @@ export const merge = defineWorkflow({
     const { branch = "" } = findIssue(await fold(issues), issueNum);
     const { exitCode } = await execute({
       cwd: checkout,
-      command: async ({ runId }) => {
-        await emit(MergeRunStarted.create({ issueNum, runId }));
-        return mergeCommand(branch);
-      },
+      tags: { issueNum },
+      command: mergeCommand(branch),
     });
     if (exitCode !== 0) {
       await emit(MergeFailed.create({ issueNum, reason: `The merge into ${into} failed.` }));

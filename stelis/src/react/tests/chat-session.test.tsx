@@ -158,7 +158,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
         ...envelope(1, "stelis.RunStarted", {
           runId: "done",
           runType: BOT_SESSION_RUN_TYPE,
-          input: { chatId: "chat", command: "claude", reopenTerminal: "claude --resume done" },
+          tags: { chatId: "chat", command: "claude", reopenTerminal: "claude --resume done" },
         }),
         correlationId: "chat",
       },
@@ -166,7 +166,7 @@ test("a finished session's reply reopens its terminal when the run declared how"
         ...envelope(2, "stelis.RunStarted", {
           runId: "pruned",
           runType: BOT_SESSION_RUN_TYPE,
-          input: { chatId: "chat", command: "claude" },
+          tags: { chatId: "chat", command: "claude" },
         }),
         correlationId: "chat",
       },

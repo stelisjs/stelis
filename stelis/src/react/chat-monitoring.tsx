@@ -60,7 +60,7 @@ export const monitoringLabels = {
   activitySource: "Source",
   activityRun: "Run",
   activityStory: "Story",
-  activityInput: "Input",
+  activityTags: "Tags",
   activityOutcome: "Outcome",
   activityOutput: "Output",
   activityPayload: "Payload",
@@ -609,8 +609,8 @@ function RunDetails({
           {item.session.cwd !== undefined ? `${item.session.cwd}\n` : ""}$ {item.session.command}
         </pre>
       ) : null}
-      <Section title={labels.activityInput}>
-        <Json value={run.input} />
+      <Section title={labels.activityTags}>
+        <Json value={run.tags} />
       </Section>
       {run.data !== undefined ? (
         <Section title={labels.activityOutcome}>

@@ -84,7 +84,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     "stelis_get_run",
     {
       description:
-        "Inspect one Stelis Run before acting. Returns its input, current state, and completion contracts.",
+        "Inspect one Stelis Run before acting. Returns its tags, current state, and completion contracts.",
       inputSchema: getRunInput,
       outputSchema: getRunOutput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },

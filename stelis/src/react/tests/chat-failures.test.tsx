@@ -46,7 +46,7 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
     envelope(4, "stelis.RunStarted", {
       runId: "failed-run",
       runType: BOT_SESSION_RUN_TYPE,
-      input: { chatId: "book" },
+      tags: { chatId: "book" },
     }),
   ];
   const failure = envelope(5, "stelis.RunFailed", {
@@ -62,7 +62,7 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
     envelope(7, "stelis.RunStarted", {
       runId: "success",
       runType: BOT_SESSION_RUN_TYPE,
-      input: { chatId: "book" },
+      tags: { chatId: "book" },
     }),
     envelope(8, "stelis.ChatMessageSent", {
       chatId: "book",
@@ -77,14 +77,14 @@ test.each([false, true])("keeps failed sessions in message order, replay: %s", a
     envelope(11, "stelis.RunStarted", {
       runId: "other-chat",
       runType: BOT_SESSION_RUN_TYPE,
-      input: { chatId: "another-chat" },
+      tags: { chatId: "another-chat" },
     }),
     envelope(12, "stelis.RunFailed", { runId: "other-chat", data: {} }),
     {
       ...envelope(13, "stelis.RunStarted", {
         runId: "workflow-step",
         runType: "stelis.workflow.step",
-        input: { chatId: "book" },
+        tags: { chatId: "book" },
       }),
       correlationId: "book",
     },
@@ -144,7 +144,7 @@ test.each([false, true])(
       envelope(3, "stelis.RunStarted", {
         runId: "old",
         runType: BOT_SESSION_RUN_TYPE,
-        input: { chatId: "book" },
+        tags: { chatId: "book" },
       }),
       envelope(4, "stelis.ChatMessageSent", {
         chatId: "book",
@@ -155,7 +155,7 @@ test.each([false, true])(
       envelope(6, "stelis.RunStarted", {
         runId: "new",
         runType: BOT_SESSION_RUN_TYPE,
-        input: { chatId: "book" },
+        tags: { chatId: "book" },
       }),
     ];
     const completion = {

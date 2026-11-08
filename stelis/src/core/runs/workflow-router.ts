@@ -762,6 +762,7 @@ export class WorkflowRouter {
             workflowId: record.workflowId,
             workflow: def.name,
             command,
+            tags: spec.tags,
             cwd: spec.cwd,
             result: spec.result === undefined ? undefined : z.object(spec.result),
             reopen: spec.reopen,

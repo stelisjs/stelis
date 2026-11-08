@@ -277,9 +277,9 @@ export function reviews(state: State, event: ReviewEvent): State {
       return withSessions(state, { waiting: { ...state.sessions.waiting, [chatId]: waiting } });
     }
     case "stelis.RunStarted": {
-      const { runType, runId, input } = event.payload;
+      const { runType, runId, tags } = event.payload;
       if (runType !== BOT_SESSION_RUN_TYPE) return state;
-      return started(state, String(input["chatId"]), runId);
+      return started(state, String(tags["chatId"]), runId);
     }
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {

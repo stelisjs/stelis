@@ -115,7 +115,7 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
 
   const planStep = steps.find(
     (t) =>
-      typeof t.input["command"] === "string" && (t.input["command"] as string).includes("--data"),
+      typeof t.tags["command"] === "string" && (t.tags["command"] as string).includes("--data"),
   )!;
   const log = await runLog(planStep.runId);
   expect(log).toMatch(/expected string/);
@@ -123,9 +123,9 @@ test("a trigger runs the workflow's steps to done, result flowing between them",
 
   const echoStep = steps.find(
     (t) =>
-      typeof t.input["command"] === "string" && (t.input["command"] as string).startsWith("echo"),
+      typeof t.tags["command"] === "string" && (t.tags["command"] as string).startsWith("echo"),
   )!;
-  expect(echoStep.input["command"]).toBe('echo "consumed: plan for https://issues/7"');
+  expect(echoStep.tags["command"]).toBe('echo "consumed: plan for https://issues/7"');
   const shipped = (await loggedEvents()).find((e) => e.type === "PlanShipped");
   expect(shipped?.payload).toEqual({ plan: "plan for https://issues/7" });
 

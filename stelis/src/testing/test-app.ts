@@ -231,9 +231,9 @@ export async function testApp(
     chats: chatBoard,
     runBoard,
     sessionLog: {
-      started: async ({ runId, input }, lineage) => {
+      started: async ({ runId, tags }, lineage) => {
         await log.append(
-          RunStarted.create({ runId, runType: BOT_SESSION_RUN_TYPE, input: { ...input } }),
+          RunStarted.create({ runId, runType: BOT_SESSION_RUN_TYPE, tags: { ...tags } }),
           { ...lineage, runId },
         );
       },
@@ -394,11 +394,12 @@ class ScriptedSteps implements StepExecutor {
     try {
       const command =
         typeof step.command === "function" ? await step.command({ runId }) : step.command;
+      const tags = typeof step.tags === "function" ? await step.tags({ runId }) : step.tags;
       await this.log.append(
         RunStarted.create({
           runId,
           runType: WORKFLOW_STEP_RUN_TYPE,
-          input: { workflow: step.workflow, command, cwd: step.cwd },
+          tags: { ...tags, workflow: step.workflow, command, cwd: step.cwd },
         }),
         { ...step.lineage, runId },
       );

@@ -62,15 +62,6 @@ export const SessionResumed = event(
   }),
 );
 
-export const SessionRunStarted = event(
-  "SessionRunStarted",
-  SessionRef.extend({
-    runId: z.string(),
-    sessionId: z.string().optional(),
-    onto: z.string().optional(),
-  }),
-);
-
 export const SessionEnded = event(
   "SessionEnded",
   SessionRef.extend({
@@ -81,14 +72,6 @@ export const SessionEnded = event(
 );
 
 export const StageStarted = event("StageStarted", StageRef.extend({ startedAt: z.iso.datetime() }));
-
-export const StageRunStarted = event(
-  "StageRunStarted",
-  StageRef.extend({
-    runId: z.string(),
-    sessionId: z.string().optional(),
-  }),
-);
 
 export const StageEnded = event(
   "StageEnded",
@@ -116,11 +99,6 @@ export const PreviewStarted = event(
   z.object({ issueNum: IssueNum, startedAt: z.iso.datetime() }),
 );
 
-export const PreviewRunStarted = event(
-  "PreviewRunStarted",
-  z.object({ issueNum: IssueNum, runId: z.string() }),
-);
-
 export const TrunkMoved = event("TrunkMoved", z.object({ sha: z.string(), at: z.iso.datetime() }));
 
 export const MergeChecked = event(
@@ -143,11 +121,6 @@ export const MergeStarted = event(
     checkout: z.string(),
     startedAt: z.iso.datetime(),
   }),
-);
-
-export const MergeRunStarted = event(
-  "MergeRunStarted",
-  z.object({ issueNum: IssueNum, runId: z.string() }),
 );
 
 export const IssueMerged = event(

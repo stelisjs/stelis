@@ -19,17 +19,14 @@ const LINEAGE: Lineage = {
 };
 
 class FakeStepLog implements WorkflowStepLog {
-  readonly starts: { runId: string; input: Record<string, unknown> }[] = [];
+  readonly starts: { runId: string; tags: Record<string, unknown> }[] = [];
   readonly outcomes = new Map<string, RunOutcome>();
   readonly #waiters = new Map<string, Set<(outcome: RunOutcome) => void>>();
   failStarts = false;
 
-  started(step: {
-    runId: string;
-    input: { workflow: string; command: string; cwd?: string; reopen?: string };
-  }): Promise<void> {
+  started(step: { runId: string; tags: Record<string, unknown> }): Promise<void> {
     if (this.failStarts) return Promise.reject(new Error("log is down"));
-    this.starts.push({ runId: step.runId, input: { ...step.input } });
+    this.starts.push({ runId: step.runId, tags: { ...step.tags } });
     return Promise.resolve();
   }
 
@@ -97,7 +94,7 @@ function stranded(
   return {
     runId,
     runType,
-    input: { workflow: "issueFlow", command: "sleep 60" },
+    tags: { workflow: "issueFlow", command: "sleep 60" },
     correlationId: "corr",
     startedAt: new Date(),
     startedPosition: 1,
@@ -161,15 +158,29 @@ describe("WorkflowStepHost", () => {
     host = undefined;
   });
 
-  test("an exit-code step omits absent optional input and succeeds on 0", async () => {
+  test("an exit-code step omits absent optional tags and succeeds on 0", async () => {
     const running = await startHost();
     const { runId, outcome } = await running.run(step({ command: "true" }));
 
     expect(outcome).toEqual({ status: "succeeded", data: { exitCode: 0 } });
-    expect(stepLog.starts).toEqual([{ runId, input: { workflow: "issueFlow", command: "true" } }]);
-    expect(stepLog.starts[0]).not.toHaveProperty("input.cwd");
-    expect(stepLog.starts[0]).not.toHaveProperty("input.reopen");
+    expect(stepLog.starts).toEqual([{ runId, tags: { workflow: "issueFlow", command: "true" } }]);
+    expect(stepLog.starts[0]).not.toHaveProperty("tags.cwd");
+    expect(stepLog.starts[0]).not.toHaveProperty("tags.reopen");
     expect(stepLog.outcomes.get(runId)).toEqual(outcome);
+  });
+
+  test("the step's tags are recorded beside the command, which keeps its own keys", async () => {
+    const running = await startHost();
+    const { runId } = await running.run(
+      step({
+        command: "true",
+        tags: ({ runId }) => ({ issueNum: 7, sessionId: runId, command: "not this" }),
+      }),
+    );
+
+    expect(stepLog.starts).toEqual([
+      { runId, tags: { issueNum: 7, sessionId: runId, workflow: "issueFlow", command: "true" } },
+    ]);
   });
 
   test("the process's exit is recorded as StepExited before the outcome", async () => {
@@ -259,7 +270,7 @@ describe("WorkflowStepHost", () => {
         reopen: ({ runId: id }) => `echo resume-${id}`,
       }),
     );
-    expect(stepLog.starts[0]?.input).toMatchObject({
+    expect(stepLog.starts[0]?.tags).toMatchObject({
       command: `echo ${runId}`,
       reopen: `echo resume-${runId}`,
     });
@@ -300,7 +311,7 @@ describe("WorkflowStepHost", () => {
     expect(runId).toBe(commandRunId);
     expect(stepLog.starts[0]).toEqual({
       runId,
-      input: {
+      tags: {
         workflow: "issueFlow",
         command: `echo command-${runId}`,
         reopen: `echo reopen-${runId}`,
@@ -621,15 +632,15 @@ describe("WorkflowStepHost", () => {
         },
       }),
     );
-    const input = stepLog.starts[0]!.input;
+    const tags = stepLog.starts[0]!.tags;
     boardRuns.push({
       ...stranded(runId, "succeeded"),
-      input,
+      tags,
       data: { exitCode: 0 },
     });
 
     expect(running.snapshot()).toEqual([]);
-    expect(input["reopen"]).toBe(`echo persisted-${runId}`);
+    expect(tags["reopen"]).toBe(`echo persisted-${runId}`);
     expect(running.reopen(runId)).toBeUndefined();
     await expect
       .poll(() => output.get(runId) ?? "", { timeout: 5_000 })
@@ -659,7 +670,7 @@ describe("WorkflowStepHost", () => {
       boardRuns: [
         {
           ...stranded(runId, "failed"),
-          input: {
+          tags: {
             workflow: "issueFlow",
             command: "false",
             reopen: `echo resumed-${runId}`,

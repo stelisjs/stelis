@@ -105,7 +105,7 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
 }
 
 async function started(
-  options: { workflowId?: string; runType?: string; input?: Record<string, unknown> } = {},
+  options: { workflowId?: string; runType?: string; tags?: Record<string, unknown> } = {},
 ): Promise<string> {
   const runId = uuidv7();
   const runType = options.runType ?? WORKFLOW_STEP_RUN_TYPE;
@@ -114,7 +114,7 @@ async function started(
     RunStarted.create({
       runId,
       runType,
-      input: options.input ?? { workflow: "rebase", command: "git rebase main" },
+      tags: options.tags ?? { workflow: "rebase", command: "git rebase main" },
     }),
     { origin: "test", runId, workflowId: options.workflowId },
   );
@@ -251,7 +251,7 @@ describe("GET /api/runs", () => {
   };
 
   test("returns folded snapshots in start order", async () => {
-    const first = await started({ input: { workflow: "rebase", command: "true" } });
+    const first = await started({ tags: { workflow: "rebase", command: "true" } });
     const second = await started();
     await post(`/api/runs/${first}/success`, { data: { sha: "abc123" } });
     await until(() => runBoard.get(first)!.status === "succeeded", "the completion to fold");
@@ -259,13 +259,13 @@ describe("GET /api/runs", () => {
     const runs = await list();
     expect(runs.map((t) => t.runId)).toEqual([first, second]);
     expect(runs[0]!.status).toBe("succeeded");
-    expect(runs[0]!.input).toEqual({ workflow: "rebase", command: "true" });
+    expect(runs[0]!.tags).toEqual({ workflow: "rebase", command: "true" });
     expect(runs[1]!.status).toBe("running");
   });
 
   test("filters by run type", async () => {
     const step = await started();
-    await started({ runType: BOT_SESSION_RUN_TYPE, input: { bot: "b", chatId: "c" } });
+    await started({ runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
 
     expect((await list(`?type=${WORKFLOW_STEP_RUN_TYPE}`)).map((t) => t.runId)).toEqual([step]);
   });

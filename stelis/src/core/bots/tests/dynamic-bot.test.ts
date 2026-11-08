@@ -590,10 +590,10 @@ test.each([false, true])(
         chats: { get: () => ({ bot: created.id, messages }), eventIdOf: (id) => id },
         runBoard: { all: () => runs, get: (runId) => runs.find((run) => run.runId === runId) },
         sessionLog: {
-          started: async ({ runId, input }) => {
+          started: async ({ runId, tags }) => {
             runs.push({
               runId,
-              input,
+              tags,
               runType: "stelis.bot.session",
               status: "running",
               correlationId: "chat",

@@ -174,7 +174,7 @@ describe("recipe status", () => {
         RunStarted.create({
           runId: "worker-1",
           runType: WORKFLOW_STEP_RUN_TYPE,
-          input: { workflow: "addRecipe" },
+          tags: { workflow: "addRecipe" },
         }),
         { workflowId: "wf-1", correlationId: "chat-1" },
       ),
@@ -190,7 +190,7 @@ describe("recipe status", () => {
         RunStarted.create({
           runId: "worker-2",
           runType: WORKFLOW_STEP_RUN_TYPE,
-          input: { workflow: "editRecipe" },
+          tags: { workflow: "editRecipe" },
         }),
         { workflowId: "wf-2", correlationId: "chat-1" },
       ),

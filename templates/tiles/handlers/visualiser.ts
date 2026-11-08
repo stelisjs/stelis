@@ -68,7 +68,7 @@ const attempts = projection(
       } else if (VisualisationRendered.is(event) || VisualisationFailed.is(event)) {
         state.pending.delete(event.payload.visualisationId);
       } else if (RunStarted.is(event) && event.payload.runType === BOT_SESSION_RUN_TYPE) {
-        const chatId = event.payload.input["chatId"];
+        const chatId = event.payload.tags["chatId"];
         const visualisationId = typeof chatId === "string" ? state.chats.get(chatId) : undefined;
         state.pending.get(visualisationId ?? "")?.runs.push(event.payload.runId);
       } else if (ChatToolStarted.is(event) && event.payload.tool === GenerateImage.name) {

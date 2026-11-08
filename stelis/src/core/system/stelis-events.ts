@@ -13,7 +13,7 @@ export const RunStarted = systemEvent(
   z.object({
     runId: z.string(),
     runType: z.string(),
-    input: inputObject,
+    tags: inputObject,
   }),
 );
 

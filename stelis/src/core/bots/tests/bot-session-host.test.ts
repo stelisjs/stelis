@@ -282,8 +282,8 @@ describe("bot session reopen window", () => {
     receive(at("second", gap));
     await idle(host);
     const [first, second] = sessionLog.started.mock.calls.map(([run]) => run);
-    expect(second!.input.reopen).toBe(reopen ? true : undefined);
-    expect(second!.input.command).toBe(reopen ? `resume ${first!.runId}` : `new ${second!.runId}`);
+    expect(second!.tags.reopen).toBe(reopen ? true : undefined);
+    expect(second!.tags.command).toBe(reopen ? `resume ${first!.runId}` : `new ${second!.runId}`);
   });
 
   test("starts a new conversation after expiry and resumes that conversation next", async () => {
@@ -297,8 +297,8 @@ describe("bot session reopen window", () => {
       await idle(host);
     }
     const runs = sessionLog.started.mock.calls.map(([run]) => run);
-    expect(runs.map((run) => run.input.reopen)).toEqual([undefined, undefined, true]);
-    expect(runs[2]!.input.command).toBe(`resume ${runs[1]!.runId}`);
+    expect(runs.map((run) => run.tags.reopen)).toEqual([undefined, undefined, true]);
+    expect(runs[2]!.tags.command).toBe(`resume ${runs[1]!.runId}`);
   });
 
   test("measures from the preceding bot reply, not the previous session start", async () => {
@@ -309,7 +309,7 @@ describe("bot session reopen window", () => {
     history.push({ ...at("reply", 300_000), from: "bot" });
     receive(at("follow-up", 300_001));
     await idle(host);
-    expect(sessionLog.started.mock.calls[1]![0].input.reopen).toBe(true);
+    expect(sessionLog.started.mock.calls[1]![0].tags.reopen).toBe(true);
   });
 
   test("uses the first queued arrival even when the process finishes after the window", async () => {
@@ -322,7 +322,7 @@ describe("bot session reopen window", () => {
     vi.spyOn(Date, "now").mockReturnValue(base + 900_000);
     processes.processes[0]!.exit(0);
     await vi.waitFor(() => expect(sessionLog.succeeded).toHaveBeenCalledTimes(2));
-    expect(sessionLog.started.mock.calls[1]![0].input.reopen).toBe(true);
+    expect(sessionLog.started.mock.calls[1]![0].tags.reopen).toBe(true);
   });
 
   test.each([undefined, { withinMs: 0, command: "resume" }])(
@@ -335,7 +335,7 @@ describe("bot session reopen window", () => {
       await idle(host);
       receive(at("second", 0));
       await idle(host);
-      expect(sessionLog.started.mock.calls.map(([run]) => run.input.command)).toEqual([
+      expect(sessionLog.started.mock.calls.map(([run]) => run.tags.command)).toEqual([
         "new",
         "new",
       ]);
@@ -356,7 +356,7 @@ describe("bot session reopen window", () => {
       receive(at(id, offset));
       await idle(host);
     }
-    expect(sessionLog.started.mock.calls.map(([run]) => run.input.reopen)).toEqual([
+    expect(sessionLog.started.mock.calls.map(([run]) => run.tags.reopen)).toEqual([
       undefined,
       undefined,
       undefined,
@@ -367,9 +367,9 @@ describe("bot session reopen window", () => {
     "restores the latest conversation after restart when its launch %s",
     async (status) => {
       const runs: RunState[] = [
-        { runId: "old", input: { chatId: "chat" }, status: "succeeded" },
-        { runId: "old-reopen", input: { chatId: "chat", reopen: true }, status: "succeeded" },
-        { runId: "new", input: { chatId: "chat" }, status },
+        { runId: "old", tags: { chatId: "chat" }, status: "succeeded" },
+        { runId: "old-reopen", tags: { chatId: "chat", reopen: true }, status: "succeeded" },
+        { runId: "new", tags: { chatId: "chat" }, status },
       ].map((run, index) => ({
         ...run,
         status: run.status as RunState["status"],
@@ -382,17 +382,17 @@ describe("bot session reopen window", () => {
       receive(at("next", 1));
       await idle(host);
       const run = sessionLog.started.mock.calls[0]![0];
-      expect(run.input.command).toBe(status === "succeeded" ? "resume new" : `new ${run.runId}`);
+      expect(run.tags.command).toBe(status === "succeeded" ? "resume new" : `new ${run.runId}`);
     },
   );
 });
 
 describe("reopening a finished session's terminal", () => {
-  const run = (runId: string, status: RunState["status"], input = {}): RunState => ({
+  const run = (runId: string, status: RunState["status"], tags = {}): RunState => ({
     runId,
     runType: BOT_SESSION_RUN_TYPE,
     status,
-    input: { bot: "helper", chatId: "chat", ...input },
+    tags: { bot: "helper", chatId: "chat", ...tags },
     correlationId: "chat",
     startedAt: new Date(),
     startedPosition: 0,
@@ -409,13 +409,13 @@ describe("reopening a finished session's terminal", () => {
     const { host, receive, sessionLog } = await start(bot, [], runs);
     receive(message("first"));
     await idle(host);
-    const { runId, input } = sessionLog.started.mock.calls[0]![0];
-    expect(input.reopenTerminal).toBe(`attach ${runId} {}`);
+    const { runId, tags } = sessionLog.started.mock.calls[0]![0];
+    expect(tags.reopenTerminal).toBe(`attach ${runId} {}`);
     expect(host.snapshot()).toEqual([expect.objectContaining({ runId, reopenable: true })]);
 
-    runs.push(run(runId, "running", input));
+    runs.push(run(runId, "running", tags));
     expect(host.reopen(runId)).toBe("not-finished");
-    runs[0] = run(runId, "succeeded", input);
+    runs[0] = run(runId, "succeeded", tags);
     processes.script = () => undefined;
     expect(host.reopen(runId)).toBeUndefined();
     expect(processes.specs.at(-1)).toMatchObject({
@@ -430,7 +430,7 @@ describe("reopening a finished session's terminal", () => {
     await idle(host);
   });
 
-  test("rebuilds a run this process no longer holds from its recorded input", async () => {
+  test("rebuilds a run this process no longer holds from its recorded tags", async () => {
     const bot = defineBot({ id: "helper", name: "helper", newSession: "true" });
     const runs = [
       run("kept", "failed", { reopenTerminal: "attach kept", cwd: "sub" }),

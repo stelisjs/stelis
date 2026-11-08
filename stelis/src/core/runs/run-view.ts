@@ -4,5 +4,5 @@ export interface RunView {
   runId: string;
   runType: string;
   status: RunStatus;
-  input: Record<string, unknown>;
+  tags: Record<string, unknown>;
 }

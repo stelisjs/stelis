@@ -1,15 +1,15 @@
 import { describe, expect, test } from "vite-plus/test";
-import { formatRows, inputSummary } from "../run-format.js";
+import { formatRows, recordSummary } from "../run-format.js";
 
-describe("inputSummary", () => {
+describe("recordSummary", () => {
   test("shows the short scalars a reader tells two runs apart by", () => {
-    expect(inputSummary({ repo: "web", attempt: 2, force: false })).toBe(
+    expect(recordSummary({ repo: "web", attempt: 2, force: false })).toBe(
       `{ repo: "web", attempt: 2, force: false }`,
     );
   });
 
   test("collapses and cuts a value too long for a line", () => {
-    const summary = inputSummary({
+    const summary = recordSummary({
       prompt: `Rebase the branch onto main\nand\tresolve conflicts.`,
     });
 
@@ -17,8 +17,8 @@ describe("inputSummary", () => {
   });
 
   test("leaves out what a line cannot carry", () => {
-    expect(inputSummary({})).toBe("{}");
-    expect(inputSummary({ files: ["a.ts"], nested: { deeper: { still: "x" } } })).toBe("{}");
+    expect(recordSummary({})).toBe("{}");
+    expect(recordSummary({ files: ["a.ts"], nested: { deeper: { still: "x" } } })).toBe("{}");
   });
 });
 

@@ -11,7 +11,7 @@ export type RunStatus = "running" | "succeeded" | "failed";
 export interface RunState {
   runId: string;
   runType: string;
-  input: Record<string, unknown>;
+  tags: Record<string, unknown>;
   workflowId?: string;
   correlationId: string;
   startedAt: Date;
@@ -57,7 +57,7 @@ export function foldRunState(
     return {
       runId: event.payload.runId,
       runType: event.payload.runType,
-      input: event.payload.input,
+      tags: event.payload.tags,
       workflowId: event.workflowId,
       correlationId: event.correlationId,
       startedAt: event.timestamp,

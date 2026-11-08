@@ -152,10 +152,10 @@ test("a reopen bot continues one session across messages", async () => {
   expect(secondReply.content).toBe(`resumed ${firstSession}: carry on`);
   expect(second).toBeDefined();
   const listed = await api<{
-    runs: { runId: string; runType: string; input: Record<string, unknown> }[];
+    runs: { runId: string; runType: string; tags: Record<string, unknown> }[];
   }>(`/api/runs`);
   const sessions = listed.runs.filter((run) => run.runType === "stelis.bot.session");
-  expect(sessions.map((run) => run.input["reopen"])).toEqual([undefined, true]);
+  expect(sessions.map((run) => run.tags["reopen"])).toEqual([undefined, true]);
 }, 45_000);
 
 test("a session that waits receives the next message without exiting", async () => {

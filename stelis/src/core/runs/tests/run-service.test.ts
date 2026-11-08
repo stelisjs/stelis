@@ -22,7 +22,7 @@ import { RunService } from "../run-service.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
 
 const registry = buildEventRegistry(stelisEvents);
-const STEP_INPUT = { workflow: "rebase", command: "git rebase main" };
+const STEP_TAGS = { workflow: "rebase", command: "git rebase main" };
 const stepResult = z.object({ sha: z.string() });
 
 describe("RunService", () => {
@@ -32,13 +32,13 @@ describe("RunService", () => {
 
   const start = (
     runId: string,
-    options: { runType?: string; input?: Record<string, unknown>; workflowId?: string } = {},
+    options: { runType?: string; tags?: Record<string, unknown>; workflowId?: string } = {},
   ) =>
     log.append(
       RunStarted.create({
         runId,
         runType: options.runType ?? WORKFLOW_STEP_RUN_TYPE,
-        input: options.input ?? STEP_INPUT,
+        tags: options.tags ?? STEP_TAGS,
       }),
       { origin: "test", runId, workflowId: options.workflowId },
     );
@@ -66,7 +66,7 @@ describe("RunService", () => {
   describe("list", () => {
     test("lists every run in start order, or the runs of one type", async () => {
       await start("t-1");
-      await start("t-2", { runType: BOT_SESSION_RUN_TYPE, input: { bot: "b", chatId: "c" } });
+      await start("t-2", { runType: BOT_SESSION_RUN_TYPE, tags: { bot: "b", chatId: "c" } });
       await start("t-3");
       await board.start();
 
@@ -88,7 +88,7 @@ describe("RunService", () => {
         runId: "t-1",
         runType: WORKFLOW_STEP_RUN_TYPE,
         status: "running",
-        input: STEP_INPUT,
+        tags: STEP_TAGS,
         completion: {
           success: {
             event: WorkflowStepSucceeded.name,
@@ -97,19 +97,19 @@ describe("RunService", () => {
           },
           failure: {
             event: WorkflowStepFailed.name,
-            validationMode: "merged_input",
-            existingInput: STEP_INPUT,
+            validationMode: "merged_tags",
+            existingTags: STEP_TAGS,
           },
         },
       });
-      expect(service.inspect("t-1").completion.success).not.toHaveProperty("existingInput");
+      expect(service.inspect("t-1").completion.success).not.toHaveProperty("existingTags");
     });
 
-    test("describes the type's own schema as merged-input when the run has none", () => {
+    test("describes the type's own schema as merged-tags when the run has none", () => {
       expect(service.inspect("t-2").completion.success).toMatchObject({
         event: WorkflowStepSucceeded.name,
-        validationMode: "merged_input",
-        existingInput: STEP_INPUT,
+        validationMode: "merged_tags",
+        existingTags: STEP_TAGS,
       });
     });
 
@@ -186,7 +186,7 @@ describe("RunService", () => {
       expect(succeeded!.workflowId).toBe("w-1");
     });
 
-    test("fails through the run type's onFail event, merged with the run's input", async () => {
+    test("fails through the run type's onFail event, merged with the run's tags", async () => {
       await service.fail("t-1", { reason: "conflict" });
 
       const events = await loggedEvents();
@@ -194,7 +194,7 @@ describe("RunService", () => {
         "stelis.RunFailed",
         WorkflowStepFailed.name,
       ]);
-      expect(events.at(-1)!.payload).toEqual({ ...STEP_INPUT, reason: "conflict" });
+      expect(events.at(-1)!.payload).toEqual({ ...STEP_TAGS, reason: "conflict" });
     });
 
     test("double completion is rejected", async () => {
@@ -243,7 +243,7 @@ describe("RunService", () => {
     });
 
     test("a run of a type Stelis does not ship cannot be completed", async () => {
-      await start("t-2", { runType: "rebase", input: {} });
+      await start("t-2", { runType: "rebase", tags: {} });
       await tick();
       await expect(service.succeed("t-2", {})).rejects.toBeInstanceOf(UnregisteredRunType);
     });

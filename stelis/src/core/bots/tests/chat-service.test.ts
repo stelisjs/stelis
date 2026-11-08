@@ -259,7 +259,7 @@ describe("ChatService", () => {
       RunStarted.create({
         runId,
         runType: BOT_SESSION_RUN_TYPE,
-        input: { bot: "helper", chatId },
+        tags: { bot: "helper", chatId },
       }),
       { origin: "test", runId },
     );

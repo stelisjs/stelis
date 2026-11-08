@@ -137,12 +137,12 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       runBoard,
       schemas: stepResultSchemas,
       stepLog: {
-        started: async ({ runId, input }, lineage) => {
+        started: async ({ runId, tags }, lineage) => {
           await log.append(
             RunStarted.create({
               runId,
               runType: WORKFLOW_STEP_RUN_TYPE,
-              input: { ...input },
+              tags: { ...tags },
             }),
             {
               origin: lineage.origin,
@@ -224,9 +224,9 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
       chats: chatBoard,
       runBoard,
       sessionLog: {
-        started: async ({ runId, input }, lineage) => {
+        started: async ({ runId, tags }, lineage) => {
           await log.append(
-            RunStarted.create({ runId, runType: BOT_SESSION_RUN_TYPE, input: { ...input } }),
+            RunStarted.create({ runId, runType: BOT_SESSION_RUN_TYPE, tags: { ...tags } }),
             {
               origin: lineage.origin,
               runId,

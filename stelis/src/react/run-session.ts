@@ -14,11 +14,11 @@ export interface ChatSession {
 }
 
 export function sessionFromRun(
-  run: Pick<RunState, "runId" | "runType" | "input" | "workflowId">,
+  run: Pick<RunState, "runId" | "runType" | "tags" | "workflowId">,
   origin: string,
   steps: Map<string, number>,
 ): ChatSession {
-  const { runId, runType, input, workflowId } = run;
+  const { runId, runType, tags, workflowId } = run;
   let step: number | undefined;
   if (runType === WORKFLOW_STEP_RUN_TYPE && workflowId !== undefined) {
     step = (steps.get(workflowId) ?? 0) + 1;
@@ -28,15 +28,15 @@ export function sessionFromRun(
     runId,
     workflowId,
     step,
-    bot: runType === BOT_SESSION_RUN_TYPE && typeof input.bot === "string" ? input.bot : undefined,
+    bot: runType === BOT_SESSION_RUN_TYPE && typeof tags.bot === "string" ? tags.bot : undefined,
     workflow:
       workflowId === undefined
         ? undefined
-        : typeof input.workflow === "string"
-          ? input.workflow
+        : typeof tags.workflow === "string"
+          ? tags.workflow
           : (workflowNameFromOrigin(origin) ?? runType),
-    command: typeof input.command === "string" ? input.command : undefined,
-    cwd: typeof input.cwd === "string" ? input.cwd : undefined,
-    reopenable: typeof input.reopenTerminal === "string" || typeof input.reopen === "string",
+    command: typeof tags.command === "string" ? tags.command : undefined,
+    cwd: typeof tags.cwd === "string" ? tags.cwd : undefined,
+    reopenable: typeof tags.reopenTerminal === "string" || typeof tags.reopen === "string",
   };
 }

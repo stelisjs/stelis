@@ -615,7 +615,7 @@ describe("GET /api/runs/:id", () => {
       RunStarted.create({
         runId: "t-1",
         runType: WORKFLOW_STEP_RUN_TYPE,
-        input: { workflow: "flow", command: "true" },
+        tags: { workflow: "flow", command: "true" },
       }),
       {
         origin: "workflow:flow",
@@ -634,7 +634,7 @@ describe("GET /api/runs/:id", () => {
       runId: "t-1",
       runType: WORKFLOW_STEP_RUN_TYPE,
       status: "running",
-      input: { workflow: "flow", command: "true" },
+      tags: { workflow: "flow", command: "true" },
       workflowId: "w-1",
       correlationId: "corr-1",
     });
@@ -646,7 +646,7 @@ describe("GET /api/runs/:id", () => {
       RunStarted.create({
         runId: "t-2",
         runType: WORKFLOW_STEP_RUN_TYPE,
-        input: { workflow: "flow", command: "true" },
+        tags: { workflow: "flow", command: "true" },
       }),
       { origin: "workflow:flow", runId: "t-2", correlationId: "corr-2" },
     );
@@ -676,7 +676,7 @@ describe("GET /api/runs", () => {
       RunStarted.create({
         runId: "step",
         runType: WORKFLOW_STEP_RUN_TYPE,
-        input: { workflow: "flow", command: "true" },
+        tags: { workflow: "flow", command: "true" },
       }),
       { origin: "workflow:flow", runId: "step" },
     );
@@ -684,7 +684,7 @@ describe("GET /api/runs", () => {
       RunStarted.create({
         runId: "session",
         runType: BOT_SESSION_RUN_TYPE,
-        input: { bot: "helper", chatId: "c-1", command: "true" },
+        tags: { bot: "helper", chatId: "c-1", command: "true" },
       }),
       { origin: "bot:helper", runId: "session" },
     );

@@ -1,6 +1,6 @@
 import type { Envelope } from "../core/events/event.js";
 import { parseFlags } from "./args.js";
-import { formatRows, inputSummary } from "./run-format.js";
+import { formatRows, recordSummary } from "./run-format.js";
 import { CliError, request, resolveBaseUrl } from "./shared.js";
 
 export interface EventsOptions {
@@ -104,7 +104,7 @@ function print(selected: readonly WireEnvelope[]): void {
 
 function payloadSummary(payload: unknown): string {
   if (typeof payload === "object" && payload !== null && !Array.isArray(payload)) {
-    return inputSummary(payload as Record<string, unknown>);
+    return recordSummary(payload as Record<string, unknown>);
   }
   return JSON.stringify(payload);
 }

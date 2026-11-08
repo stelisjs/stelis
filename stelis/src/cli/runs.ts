@@ -1,4 +1,4 @@
-import { formatRows, inputSummary } from "./run-format.js";
+import { formatRows, recordSummary } from "./run-format.js";
 import type { RunStatus } from "../core/runs/run-fold.js";
 import type { RunView } from "../core/runs/run-view.js";
 import { request, resolveBaseUrl } from "./shared.js";
@@ -12,7 +12,7 @@ interface RunDetail {
   runId: string;
   runType: string;
   status: RunStatus;
-  input: Record<string, unknown>;
+  tags: Record<string, unknown>;
   workflowId?: string;
   correlationId: string;
   startedAt: string;
@@ -40,8 +40,8 @@ function printList(runs: readonly RunView[]): void {
   }
 
   for (const line of formatRows([
-    ["RUN", "TYPE", "STATUS", "INPUT"],
-    ...runs.map((run) => [run.runId, run.runType, run.status, inputSummary(run.input)]),
+    ["RUN", "TYPE", "STATUS", "TAGS"],
+    ...runs.map((run) => [run.runId, run.runType, run.status, recordSummary(run.tags)]),
   ])) {
     console.log(line);
   }
@@ -58,7 +58,7 @@ function printDetail(detail: RunDetail): void {
   if (detail.workflowId !== undefined) rows.push(["workflow", detail.workflowId]);
   for (const line of formatRows(rows)) console.log(line);
 
-  printJson("input", detail.input);
+  printJson("tags", detail.tags);
   if (detail.data !== undefined) printJson("outcome", detail.data);
 
   console.log();

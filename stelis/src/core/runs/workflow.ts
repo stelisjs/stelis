@@ -88,6 +88,11 @@ export function workflowNameFromOrigin(origin: string): string | undefined {
 
 export type StepCommand = string | ((step: { runId: string }) => string | Promise<string>);
 
+/** What the step is about, recorded on its `stelis.RunStarted` beside the command and cwd. */
+export type StepTags =
+  | Record<string, unknown>
+  | ((step: { runId: string }) => Record<string, unknown> | Promise<Record<string, unknown>>);
+
 /** What a plain step's process did: its exit code and the end of its terminal output as text. */
 export interface StepExit {
   runId: string;
@@ -129,6 +134,7 @@ export function endsRun(def: RunEntryDef): StepEnd {
 
 export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined> {
   command: StepCommand;
+  tags?: StepTags;
   cwd?: string;
   result?: Shape;
   reopen?: StepCommand;
@@ -295,6 +301,7 @@ export interface StepRun {
   workflowId: string;
   workflow: string;
   command: StepCommand;
+  tags?: StepTags;
   cwd?: string;
   result?: z.ZodObject;
   reopen?: StepCommand;

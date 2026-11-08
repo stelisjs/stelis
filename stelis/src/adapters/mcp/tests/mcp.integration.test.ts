@@ -99,7 +99,7 @@ async function startStep(owner = "acme", workflowId?: string): Promise<string> {
     RunStarted.create({
       runId,
       runType: WORKFLOW_STEP_RUN_TYPE,
-      input: { workflow: "repo", command: `work ${owner}` },
+      tags: { workflow: "repo", command: `work ${owner}` },
     }),
     { origin: "workflow:repo", runId, workflowId },
   );
@@ -142,7 +142,7 @@ describe("the MCP client contract", () => {
     expect(structured(inspected)).toMatchObject({
       runId,
       status: "running",
-      input: { workflow: "repo", command: "work acme" },
+      tags: { workflow: "repo", command: "work acme" },
       completion: {
         success: {
           event: "stelis.WorkflowStepSucceeded",
@@ -152,7 +152,7 @@ describe("the MCP client contract", () => {
             required: ["sha"],
           },
         },
-        failure: { event: "stelis.WorkflowStepFailed", validationMode: "merged_input" },
+        failure: { event: "stelis.WorkflowStepFailed", validationMode: "merged_tags" },
       },
     });
     expect(inspected.structuredContent).not.toHaveProperty("prompt");
@@ -175,10 +175,10 @@ describe("the MCP client contract", () => {
       client.callTool({ name: "stelis_get_run", arguments: { runId: firstId } }),
       client.callTool({ name: "stelis_get_run", arguments: { runId: secondId } }),
     ]);
-    expect(structured(first)).toMatchObject({ runId: firstId, input: { command: "work first" } });
+    expect(structured(first)).toMatchObject({ runId: firstId, tags: { command: "work first" } });
     expect(structured(second)).toMatchObject({
       runId: secondId,
-      input: { command: "work second" },
+      tags: { command: "work second" },
     });
 
     await client.callTool({

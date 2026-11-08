@@ -60,7 +60,7 @@ program
   .command("runs")
   .description("list runs, workflow steps and bot sessions, or show one in full")
   .usage("[run-id] [--type <type>]")
-  .argument("[run-id]", "the run to show: status, input, outcome, workflow")
+  .argument("[run-id]", "the run to show: status, tags, outcome, workflow")
   .option("--type <type>", "only runs of this type")
   .option("--server <url>", SERVER_FLAG)
   .action(async (runId: string | undefined, options: RunsOptions) => await runs(runId, options));

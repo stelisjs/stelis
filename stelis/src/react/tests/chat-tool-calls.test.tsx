@@ -58,7 +58,7 @@ test("tool calls from the session stay in the chat once finished, and end with t
       envelope(4, "stelis.RunStarted", {
         runId: "cook",
         runType: BOT_SESSION_RUN_TYPE,
-        input: { chatId: "book" },
+        tags: { chatId: "book" },
       }),
       envelope(5, "stelis.ChatToolStarted", {
         chatId: "book",

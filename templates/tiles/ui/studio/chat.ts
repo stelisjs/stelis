@@ -94,8 +94,8 @@ export function reduceChat(chat: Chat, event: ChatEvent, envelope?: Envelope): C
       );
     }
     case "stelis.RunStarted": {
-      const { runType, runId, input } = event.payload;
-      return runType === BOT_SESSION_RUN_TYPE && input["chatId"] === chat.chatId
+      const { runType, runId, tags } = event.payload;
+      return runType === BOT_SESSION_RUN_TYPE && tags["chatId"] === chat.chatId
         ? { ...chat, running: [...chat.running, runId] }
         : chat;
     }

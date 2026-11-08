@@ -585,9 +585,9 @@ function chats(state: Chats, event: StoreEvent, envelope?: Envelope): Chats {
       return finishTools(state, chatId, callId, toolResult(output, error));
     }
     case "stelis.RunStarted": {
-      const { runType, runId, input } = event.payload;
+      const { runType, runId, tags } = event.payload;
       if (runType !== BOT_SESSION_RUN_TYPE) return state;
-      return { ...state, running: { ...state.running, [runId]: String(input["chatId"]) } };
+      return { ...state, running: { ...state.running, [runId]: String(tags["chatId"]) } };
     }
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {

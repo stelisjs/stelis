@@ -164,7 +164,7 @@ class ScriptedExecutor implements StepExecutor {
         RunStarted.create({
           runId,
           runType: WORKFLOW_STEP_RUN_TYPE,
-          input: { workflow: step.workflow, command, cwd: step.cwd },
+          tags: { workflow: step.workflow, command, cwd: step.cwd },
         }),
         {
           origin: step.lineage.origin,
@@ -371,7 +371,7 @@ describe("WorkflowRouter", () => {
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
   });
 
-  test("the recorded outcome event holds the result fields, not the step input", async () => {
+  test("the recorded outcome event holds the result fields, not the step tags", async () => {
     const flow = defineWorkflow({
       name: "issueFlow",
       trigger: IssueAssigned,
@@ -408,7 +408,7 @@ describe("WorkflowRouter", () => {
     expect(resolved).toEqual({ status: "succeeded", count: 5, retries: 0 });
   });
 
-  test("a result field is not satisfied by the step's input", async () => {
+  test("a result field is not satisfied by the step's tags", async () => {
     const flow = defineWorkflow({
       name: "issueFlow",
       trigger: IssueAssigned,
@@ -1815,7 +1815,7 @@ describe("WorkflowRouter", () => {
         RunStarted.create({
           runId: "t-old",
           runType: WORKFLOW_STEP_RUN_TYPE,
-          input: { workflow: "issueFlow", command: "plan" },
+          tags: { workflow: "issueFlow", command: "plan" },
         }),
         {
           origin: "workflow:issueFlow",

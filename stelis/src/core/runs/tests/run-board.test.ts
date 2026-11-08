@@ -42,7 +42,7 @@ const start = (runId: string, overrides: Partial<Envelope> = {}) =>
     RunStarted.create({
       runId,
       runType: "stelis.workflow.step",
-      input: { workflow: "rebase", command: "git rebase main" },
+      tags: { workflow: "rebase", command: "git rebase main" },
     }),
     overrides,
   );
@@ -62,7 +62,7 @@ describe("foldRun lifecycle", () => {
     ).get("t-1")!;
     expect(run.status).toBe("succeeded");
     expect(run.runType).toBe("stelis.workflow.step");
-    expect(run.input).toEqual({ workflow: "rebase", command: "git rebase main" });
+    expect(run.tags).toEqual({ workflow: "rebase", command: "git rebase main" });
     expect(run.workflowId).toBe("p1");
     expect(run.correlationId).toBe("corr-1");
     expect(run.startedAt).toEqual(new Date(1000));
@@ -165,7 +165,7 @@ describe("RunBoard", () => {
     log.append(pending, { origin: "test", runId });
 
   const started = (runId: string, runType = "stelis.workflow.step") =>
-    RunStarted.create({ runId, runType, input: { command: "true" } });
+    RunStarted.create({ runId, runType, tags: { command: "true" } });
 
   test("folds live events from the log tail once started", async () => {
     const board = new RunBoard({ log });

@@ -1,6 +1,6 @@
-import { eventUnion, projection, RunFailed, RunSucceeded } from "stelisjs/events";
-import type { z } from "zod";
-import type { ClaudeOptions, SessionKind, StageName } from "./schema.ts";
+import { eventUnion, projection, RunFailed, RunStarted, RunSucceeded } from "stelisjs/events";
+import { z } from "zod";
+import { IssueNum, StageName, type ClaudeOptions, type SessionKind } from "./schema.ts";
 import {
   ImplementationStarted,
   IssueCreated,
@@ -10,16 +10,12 @@ import {
   IssueWritten,
   MergeChecked,
   MergeFailed,
-  MergeRunStarted,
   MergeStarted,
-  PreviewRunStarted,
   PreviewStarted,
   SessionEnded,
   SessionResumed,
-  SessionRunStarted,
   SessionStarted,
   StageEnded,
-  StageRunStarted,
   StageStarted,
   TrunkMoved,
 } from "./events.ts";
@@ -30,25 +26,41 @@ export const IssueEvent = eventUnion(
   ImplementationStarted,
   SessionStarted,
   SessionResumed,
-  SessionRunStarted,
   SessionEnded,
   StageStarted,
-  StageRunStarted,
   StageEnded,
   IssueRebased,
   PreviewStarted,
-  PreviewRunStarted,
   TrunkMoved,
   MergeChecked,
   MergeStarted,
-  MergeRunStarted,
   IssueMerged,
   MergeFailed,
   IssueDeleted,
+  RunStarted,
   RunSucceeded,
   RunFailed,
 );
 export type IssueEvent = z.infer<typeof IssueEvent>;
+
+const StepTags = z.discriminatedUnion("workflow", [
+  z.object({
+    workflow: z.literal("stage"),
+    issueNum: IssueNum,
+    stage: StageName,
+    sessionId: z.string().optional(),
+  }),
+  z.object({
+    workflow: z.literal("session"),
+    issueNum: IssueNum,
+    sessionNum: z.number().int(),
+    sessionId: z.string().optional(),
+    onto: z.string().optional(),
+  }),
+  z.object({ workflow: z.literal("merge"), issueNum: IssueNum }),
+  z.object({ workflow: z.literal("preview"), issueNum: IssueNum }),
+]);
+export type StepTags = z.infer<typeof StepTags>;
 
 export const STAGES: readonly StageName[] = ["setup", "lint", "test", "commit"];
 
@@ -295,6 +307,40 @@ function exited(issue: Issue, runId: string, exit: Exit): Issue {
   return { ...issue, sessions, stages };
 }
 
+function started(state: Issues, runId: string, raw: Record<string, unknown>): Issues {
+  const parsed = StepTags.safeParse(raw);
+  if (!parsed.success) return state;
+  const tags = parsed.data;
+  switch (tags.workflow) {
+    case "stage":
+      return updateStage(state, tags, (stage) => ({
+        ...stage,
+        status: "running",
+        runId,
+        exit: undefined,
+        sessionId: tags.sessionId ?? stage.sessionId,
+      }));
+    case "session":
+      return updateSession(state, tags, (session) => ({
+        ...session,
+        status: "running",
+        runId,
+        exit: undefined,
+        sessionId: tags.sessionId ?? session.sessionId,
+        onto: tags.onto ?? session.onto,
+      }));
+    case "merge":
+      return update(state, tags.issueNum, (issue) =>
+        issue.merge ? { ...issue, merge: { ...issue.merge, runId } } : issue,
+      );
+    case "preview":
+      return update(state, tags.issueNum, (issue) => ({
+        ...issue,
+        preview: { runId, running: true },
+      }));
+  }
+}
+
 export function reduceIssues(state: Issues, event: IssueEvent): Issues {
   switch (event.type) {
     case "IssueCreated": {
@@ -341,17 +387,6 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
         (issue) => ({ ...resetAfter(issue, "agent"), lastSessionNum: sessionNum }),
       );
     }
-    case "SessionRunStarted": {
-      const { runId, sessionId, onto } = event.payload;
-      return updateSession(state, event.payload, (session) => ({
-        ...session,
-        status: "running",
-        runId,
-        exit: undefined,
-        sessionId: sessionId ?? session.sessionId,
-        onto: onto ?? session.onto,
-      }));
-    }
     case "SessionEnded": {
       const { outcome, output } = event.payload;
       return updateSession(state, event.payload, (session) => ({
@@ -373,16 +408,6 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
         (issue) => resetAfter(issue, name),
       );
     }
-    case "StageRunStarted": {
-      const { runId, sessionId } = event.payload;
-      return updateStage(state, event.payload, (stage) => ({
-        ...stage,
-        status: "running",
-        runId,
-        exit: undefined,
-        sessionId: sessionId ?? stage.sessionId,
-      }));
-    }
     case "StageEnded": {
       const { outcome, output, sha } = event.payload;
       return updateStage(state, event.payload, (stage) => ({
@@ -400,10 +425,6 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
       const { issueNum } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, preview: { running: true } }));
     }
-    case "PreviewRunStarted": {
-      const { issueNum, runId } = event.payload;
-      return update(state, issueNum, (issue) => ({ ...issue, preview: { runId, running: true } }));
-    }
     case "TrunkMoved":
       return { ...state, trunk: event.payload.sha };
     case "MergeChecked": {
@@ -413,12 +434,6 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
     case "MergeStarted": {
       const { issueNum, into } = event.payload;
       return update(state, issueNum, (issue) => ({ ...issue, merge: { into, running: true } }));
-    }
-    case "MergeRunStarted": {
-      const { issueNum, runId } = event.payload;
-      return update(state, issueNum, (issue) =>
-        issue.merge ? { ...issue, merge: { ...issue.merge, runId } } : issue,
-      );
     }
     case "IssueMerged": {
       const { issueNum, head, sha } = event.payload;
@@ -438,6 +453,8 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
       const { [event.payload.issueNum]: _, ...rest } = state.issues;
       return { ...state, issues: rest };
     }
+    case "stelis.RunStarted":
+      return started(state, event.payload.runId, event.payload.tags);
     case "stelis.RunSucceeded":
     case "stelis.RunFailed": {
       const { runId, data } = event.payload;

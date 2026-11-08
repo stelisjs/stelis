@@ -550,7 +550,7 @@ export class ChatService {
     const running = this.#sessions.session(runId);
     if (running !== undefined && running.chatId === chat.chatId) return running;
     const run = this.#runBoard.get(runId);
-    if (run?.runType === BOT_SESSION_RUN_TYPE && run.input["chatId"] === chat.chatId) {
+    if (run?.runType === BOT_SESSION_RUN_TYPE && run.tags["chatId"] === chat.chatId) {
       const lastUser = chat.messages.findLast((message) => message.from === "user");
       return lastUser === undefined ? {} : { lastMessageId: lastUser.messageId };
     }

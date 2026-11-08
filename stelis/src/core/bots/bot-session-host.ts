@@ -25,7 +25,7 @@ export interface BotSessionLog {
   started(
     session: {
       runId: string;
-      input: {
+      tags: {
         bot: string;
         chatId: string;
         command: string;
@@ -355,7 +355,7 @@ export class BotSessionHost {
     const state = this.#options.runBoard.get(runId);
     if (state === undefined || state.runType !== BOT_SESSION_RUN_TYPE) return "unknown-run";
     let run = this.#runs.get(runId);
-    const recorded = state.input["reopenTerminal"];
+    const recorded = state.tags["reopenTerminal"];
     const command = run?.reopenTerminal ?? (typeof recorded === "string" ? recorded : undefined);
     if (command === undefined) return "not-declared";
     if (!isTerminal(state.status)) return "not-finished";
@@ -363,13 +363,13 @@ export class BotSessionHost {
     if (!this.#started || this.#stopping) return "unavailable";
 
     if (run === undefined) {
-      const botId = String(state.input["bot"]);
+      const botId = String(state.tags["bot"]);
       const bot = this.#options.botRegistry?.get(botId) ?? this.#bots.get(botId);
       if (bot === undefined) return "unavailable";
-      const recordedCwd = state.input["cwd"];
+      const recordedCwd = state.tags["cwd"];
       run = {
         runId,
-        chatId: String(state.input["chatId"]),
+        chatId: String(state.tags["chatId"]),
         bot,
         messages: [],
         terminal: new RunTerminal(runId, this.#warn),
@@ -454,11 +454,11 @@ export class BotSessionHost {
     if (chat.sessions === undefined) {
       chat.sessions = [];
       for (const run of this.#options.runBoard.all()) {
-        if (run.runType !== BOT_SESSION_RUN_TYPE || run.input["chatId"] !== chat.chatId) {
+        if (run.runType !== BOT_SESSION_RUN_TYPE || run.tags["chatId"] !== chat.chatId) {
           continue;
         }
-        if (run.input["reopen"] !== true) chat.sessions = [];
-        if (run.status === "succeeded" && run.input["botSessionGeneration"] === generation)
+        if (run.tags["reopen"] !== true) chat.sessions = [];
+        if (run.status === "succeeded" && run.tags["botSessionGeneration"] === generation)
           chat.sessions.push(run.runId);
       }
     }
@@ -575,7 +575,7 @@ export class BotSessionHost {
     await this.#options.sessionLog.started(
       {
         runId,
-        input: {
+        tags: {
           bot: bot.id,
           chatId,
           command,

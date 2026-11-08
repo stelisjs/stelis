@@ -5,7 +5,6 @@ import type { z } from "zod";
 import {
   WorkflowStepFailure,
   type Lineage,
-  type StepCommand,
   type StepExecution,
   type StepExecutor,
   type StepRun,
@@ -18,14 +17,15 @@ import { reason } from "../../shared/reason.js";
 import { note } from "./run-log-recorder.js";
 import { OutputTail } from "./output-tail.js";
 
+export interface StepTags extends Record<string, unknown> {
+  workflow: string;
+  command: string;
+  cwd?: string;
+  reopen?: string;
+}
+
 export interface WorkflowStepLog {
-  started(
-    step: {
-      runId: string;
-      input: { workflow: string; command: string; cwd?: string; reopen?: string };
-    },
-    lineage: Lineage,
-  ): Promise<void>;
+  started(step: { runId: string; tags: StepTags }, lineage: Lineage): Promise<void>;
   exited(step: { runId: string; exitCode: number }, lineage: Lineage): Promise<void>;
   succeeded(runId: string, data: Record<string, unknown>): Promise<void>;
   failed(runId: string, data: Record<string, unknown>): Promise<void>;
@@ -194,7 +194,7 @@ export class WorkflowStepHost implements StepExecutor {
     const state = this.#options.runBoard.get(runId);
     if (state === undefined) return "unknown-run";
     let run = this.#runs.get(runId);
-    const recordedReopen = state.input["reopen"];
+    const recordedReopen = state.tags["reopen"];
     const reopen = run?.reopen ?? (typeof recordedReopen === "string" ? recordedReopen : undefined);
     if (reopen === undefined) return "not-declared";
     if (!isTerminal(state.status)) return "not-finished";
@@ -207,7 +207,7 @@ export class WorkflowStepHost implements StepExecutor {
       if (recordOutput !== undefined) {
         terminal.subscribe((chunk) => recordOutput(runId, chunk));
       }
-      const recordedCwd = state.input["cwd"];
+      const recordedCwd = state.tags["cwd"];
       run = {
         terminal,
         cwd: typeof recordedCwd === "string" ? recordedCwd : undefined,
@@ -220,7 +220,7 @@ export class WorkflowStepHost implements StepExecutor {
 
     this.#options.recordOutput?.(
       runId,
-      note(`workflow "${String(state.input["workflow"])}" step reopened: ${reopen}`),
+      note(`workflow "${String(state.tags["workflow"])}" step reopened: ${reopen}`),
     );
     run.health = { runId, runType: WORKFLOW_STEP_RUN_TYPE, status: "running" };
     run.finishedAt = undefined;
@@ -278,12 +278,15 @@ export class WorkflowStepHost implements StepExecutor {
       step.reopen === undefined
         ? undefined
         : await this.#resolve(step.reopen, runId, options.signal);
+    const tags =
+      step.tags === undefined ? {} : await this.#resolve(step.tags, runId, options.signal);
     this.#throwIfPreparationCancelled(runId, options.signal);
 
     await this.#options.stepLog.started(
       {
         runId,
-        input: {
+        tags: {
+          ...tags,
           workflow: step.workflow,
           command,
           ...(step.cwd === undefined ? {} : { cwd: step.cwd }),
@@ -351,13 +354,16 @@ export class WorkflowStepHost implements StepExecutor {
     }
   }
 
-  async #resolve(
-    command: StepCommand,
+  async #resolve<T>(
+    given: T | ((step: { runId: string }) => T | Promise<T>),
     runId: string,
     signal: AbortSignal | undefined,
-  ): Promise<string> {
+  ): Promise<T> {
     this.#throwIfPreparationCancelled(runId, signal);
-    const result = typeof command === "function" ? command({ runId }) : command;
+    const result =
+      typeof given === "function"
+        ? (given as (step: { runId: string }) => T | Promise<T>)({ runId })
+        : given;
     const work = Promise.resolve(result);
     void work.catch(() => {});
     const onCancelled = () => rejectCancelled?.(preparationCancelled(runId));

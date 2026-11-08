@@ -43,7 +43,7 @@ test("a run is one row from its start, carrying its outcome; its lifecycle event
       {
         runId: "step-1",
         runType: WORKFLOW_STEP_RUN_TYPE,
-        input: { workflow: "noteOnTick", command: "claude -p 'write a line'", cwd: "/work" },
+        tags: { workflow: "noteOnTick", command: "claude -p 'write a line'", cwd: "/work" },
       },
       { origin: "workflow:noteOnTick", workflowId: "w-1" },
     ),
@@ -77,17 +77,17 @@ test("steps are numbered per workflow instance and bot sessions name their bot",
   const items = feed([
     event(
       "stelis.RunStarted",
-      { runId: "a", runType: WORKFLOW_STEP_RUN_TYPE, input: {} },
+      { runId: "a", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
       { origin: "workflow:tick", workflowId: "w-1" },
     ),
     event(
       "stelis.RunStarted",
-      { runId: "b", runType: WORKFLOW_STEP_RUN_TYPE, input: {} },
+      { runId: "b", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
       { origin: "workflow:tick", workflowId: "w-1" },
     ),
     event(
       "stelis.RunStarted",
-      { runId: "c", runType: WORKFLOW_STEP_RUN_TYPE, input: {} },
+      { runId: "c", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
       { origin: "workflow:tick", workflowId: "w-2" },
     ),
     event(
@@ -95,7 +95,7 @@ test("steps are numbered per workflow instance and bot sessions name their bot",
       {
         runId: "s",
         runType: BOT_SESSION_RUN_TYPE,
-        input: { bot: "notes", reopenTerminal: "claude" },
+        tags: { bot: "notes", reopenTerminal: "claude" },
       },
       { origin: "bot:notes" },
     ),
@@ -112,9 +112,9 @@ test("steps are numbered per workflow instance and bot sessions name their bot",
 
 test("a failed run and failure events are flagged; a run's own failure events flag the run, not their row", () => {
   const items = feed([
-    event("stelis.RunStarted", { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, input: {} }),
+    event("stelis.RunStarted", { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} }),
     event("stelis.RunFailed", { runId: "x", data: { exitCode: 1 } }),
-    event("stelis.RunStarted", { runId: "y", runType: WORKFLOW_STEP_RUN_TYPE, input: {} }),
+    event("stelis.RunStarted", { runId: "y", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} }),
     event("stelis.RunSucceeded", { runId: "y", data: {} }),
     event("stelis.RunCompletionRejected", { runId: "y", issues: [] }),
     event("stelis.CommandRejected", { commandId: "c", command: "Do", reason: "no" }),
@@ -135,12 +135,12 @@ test("the counts follow the rows, one per kind", () => {
   for (const entry of [
     event(
       "stelis.RunStarted",
-      { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, input: {} },
+      { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
       { workflowId: "w-1" },
     ),
     event("stelis.RunFailed", { runId: "x", data: { exitCode: 1 } }),
     event("stelis.WorkflowStepFailed", { exitCode: 1 }, { runId: "x", workflowId: "w-1" }),
-    event("stelis.RunStarted", { runId: "y", runType: BOT_SESSION_RUN_TYPE, input: {} }),
+    event("stelis.RunStarted", { runId: "y", runType: BOT_SESSION_RUN_TYPE, tags: {} }),
     event("notes.Write", {}, { kind: "command" }),
   ])
     fold.fold(entry);
@@ -159,12 +159,12 @@ test("steps count workflow steps only, numbered as the chat's terminals number t
   const items = feed([
     event(
       "stelis.RunStarted",
-      { runId: "s", runType: BOT_SESSION_RUN_TYPE, input: { bot: "notes" } },
+      { runId: "s", runType: BOT_SESSION_RUN_TYPE, tags: { bot: "notes" } },
       { origin: "workflow:tick", workflowId: "w-1" },
     ),
     event(
       "stelis.RunStarted",
-      { runId: "a", runType: WORKFLOW_STEP_RUN_TYPE, input: {} },
+      { runId: "a", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} },
       { origin: "workflow:tick", workflowId: "w-1" },
     ),
   ]);
@@ -176,7 +176,7 @@ test("steps count workflow steps only, numbered as the chat's terminals number t
 
 test("a row that changes is replaced, leaving earlier snapshots as they were", () => {
   const fold = createMonitoring();
-  fold.fold(event("stelis.RunStarted", { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, input: {} }));
+  fold.fold(event("stelis.RunStarted", { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} }));
   const [before] = fold.snapshot().items;
   fold.fold(event("stelis.RunSucceeded", { runId: "x", data: {} }));
   const [after] = fold.snapshot().items;

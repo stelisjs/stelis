@@ -1,7 +1,7 @@
 const SUMMARY_VALUE_LIMIT = 40;
 
-export function inputSummary(input: Record<string, unknown>): string {
-  return summaryRecord(input) ?? "{}";
+export function recordSummary(record: Record<string, unknown>): string {
+  return summaryRecord(record) ?? "{}";
 }
 
 function summaryValue(value: unknown): string | undefined {

@@ -150,14 +150,14 @@ export async function runProcess(
 export async function seedRun(
   pool: Pool,
   runType: string,
-  input: Record<string, unknown>,
+  tags: Record<string, unknown>,
   workflowId?: string,
 ): Promise<string> {
   const store = new EventStore(pool);
   await store.ensureSchema();
   const log = new EventLog({ store, registry: buildEventRegistry(stelisEvents) });
   const runId = uuidv7();
-  await log.append(RunStarted.create({ runId, runType, input }), {
+  await log.append(RunStarted.create({ runId, runType, tags }), {
     origin: "test",
     runId,
     workflowId,

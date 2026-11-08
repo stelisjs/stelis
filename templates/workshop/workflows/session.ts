@@ -4,10 +4,8 @@ import {
   IssueRebased,
   SessionEnded,
   SessionResumed,
-  SessionRunStarted,
   SessionStarted,
   StageEnded,
-  StageRunStarted,
   StageStarted,
   TurnEnded,
 } from "../events/events.ts";
@@ -57,10 +55,8 @@ export const stage = defineWorkflow({
         } else {
           const { exitCode, output } = await ctx.execute({
             cwd: worktree,
-            command: async ({ runId }) => {
-              await ctx.emit(StageRunStarted.create({ issueNum, stage, runId }));
-              return command;
-            },
+            tags: { issueNum, stage },
+            command,
           });
           if (exitCode !== 0) {
             await ctx.emit(
@@ -115,10 +111,8 @@ export const stage = defineWorkflow({
         const flags = claudeFlags({ ...issue.claude, model: "sonnet" });
         const ending = await ctx.execute({
           cwd: worktree,
-          command: async ({ runId }) => {
-            await ctx.emit(StageRunStarted.create({ issueNum, stage, runId, sessionId: runId }));
-            return claude(workshop.url, ...flags, "--session-id", runId, prompt);
-          },
+          tags: ({ runId }) => ({ issueNum, stage, sessionId: runId }),
+          command: ({ runId }) => claude(workshop.url, ...flags, "--session-id", runId, prompt),
           endOn: (entry, { runId }) => TurnEnded.is(entry) && entry.payload.sessionId === runId,
         });
         if (ending.status === "failed") {
@@ -180,22 +174,18 @@ export const session = defineWorkflow({
     if (session.sessionId) {
       const sessionId = session.sessionId;
       const prompt = SessionResumed.is(event) ? event.payload.prompt : undefined;
+      const args = prompt === undefined ? [] : [prompt];
       ending = await ctx.execute({
         cwd: worktree,
-        command: async ({ runId }) => {
-          await ctx.emit(SessionRunStarted.create({ issueNum, sessionNum, runId, sessionId }));
-          const args = prompt === undefined ? [] : [prompt];
-          return claude(workshop.url, ...flags, "--resume", sessionId, ...args);
-        },
+        tags: { issueNum, sessionNum, sessionId },
+        command: claude(workshop.url, ...flags, "--resume", sessionId, ...args),
         endOn: (entry) => TurnEnded.is(entry) && entry.payload.sessionId === sessionId,
       });
     } else if (session.kind === "rebase") {
       const { exitCode } = await ctx.execute({
         cwd: worktree,
-        command: async ({ runId }) => {
-          await ctx.emit(SessionRunStarted.create({ issueNum, sessionNum, runId }));
-          return sh`node ${join(workshop.root, "scripts/rebase.ts")} ${trunk}`;
-        },
+        tags: { issueNum, sessionNum },
+        command: sh`node ${join(workshop.root, "scripts/rebase.ts")} ${trunk}`,
       });
       if (exitCode !== 0) {
         onto = await rebaseOnto(worktree);
@@ -212,30 +202,22 @@ export const session = defineWorkflow({
           return;
         }
         const target = await rebaseTarget(worktree, trunk);
+        const prompt = resolvePrompt(issueText(issue), target);
         ending = await ctx.execute({
           cwd: worktree,
-          command: async ({ runId }) => {
-            await ctx.emit(
-              SessionRunStarted.create({ issueNum, sessionNum, runId, sessionId: runId, onto }),
-            );
-            const prompt = resolvePrompt(issueText(issue), target);
-            return claude(workshop.url, ...flags, "--session-id", runId, prompt);
-          },
+          tags: ({ runId }) => ({ issueNum, sessionNum, sessionId: runId, onto }),
+          command: ({ runId }) => claude(workshop.url, ...flags, "--session-id", runId, prompt),
           endOn: (entry, { runId }) => TurnEnded.is(entry) && entry.payload.sessionId === runId,
         });
       }
     } else {
       const opening =
         session.kind === "implement" ? implementPrompt(issueText(issue)) : session.prompt;
+      const args = opening === undefined ? [] : [opening];
       ending = await ctx.execute({
         cwd: worktree,
-        command: async ({ runId }) => {
-          await ctx.emit(
-            SessionRunStarted.create({ issueNum, sessionNum, runId, sessionId: runId }),
-          );
-          const args = opening === undefined ? [] : [opening];
-          return claude(workshop.url, ...flags, "--session-id", runId, ...args);
-        },
+        tags: ({ runId }) => ({ issueNum, sessionNum, sessionId: runId }),
+        command: ({ runId }) => claude(workshop.url, ...flags, "--session-id", runId, ...args),
         endOn: (entry, { runId }) => TurnEnded.is(entry) && entry.payload.sessionId === runId,
       });
     }

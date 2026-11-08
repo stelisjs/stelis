@@ -39,15 +39,15 @@ export interface CompletionResult {
 export interface CompletionContract extends SchemaInspection {
   outcome: "success" | "failure";
   event: string;
-  validationMode: "merged_input" | "data_only";
-  existingInput?: Record<string, unknown>;
+  validationMode: "merged_tags" | "data_only";
+  existingTags?: Record<string, unknown>;
 }
 
 export interface RunInspection {
   runId: string;
   runType: string;
   status: RunState["status"];
-  input: Record<string, unknown>;
+  tags: Record<string, unknown>;
   workflowId?: string;
   correlationId: string;
   data?: Record<string, unknown>;
@@ -112,7 +112,7 @@ export class RunService {
       runId: run.runId,
       runType: run.runType,
       status: run.status,
-      input: run.input,
+      tags: run.tags,
       ...(run.workflowId === undefined ? {} : { workflowId: run.workflowId }),
       correlationId: run.correlationId,
       ...(run.data === undefined ? {} : { data: run.data }),
@@ -205,7 +205,7 @@ export class RunService {
 
     const { outcomeDef, runSchema } = this.#completionContract(run, kind);
     const parsed = (runSchema ?? outcomeDef.schema).safeParse(
-      runSchema === undefined ? { ...run.input, ...data } : data,
+      runSchema === undefined ? { ...run.tags, ...data } : data,
     );
     if (!parsed.success) {
       await this.#log.append(RunCompletionRejected.create({ runId, issues: parsed.error.issues }), {
@@ -266,8 +266,8 @@ export class RunService {
     return {
       outcome: kind === "success" ? "success" : "failure",
       event: outcomeDef.name,
-      validationMode: runSchema === undefined ? "merged_input" : "data_only",
-      ...(runSchema === undefined ? { existingInput: run.input } : {}),
+      validationMode: runSchema === undefined ? "merged_tags" : "data_only",
+      ...(runSchema === undefined ? { existingTags: run.tags } : {}),
       ...inspected,
     };
   }

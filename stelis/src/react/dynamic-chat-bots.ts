@@ -169,7 +169,7 @@ function foldChatEvent({ chats, latest, running }: ChatProjection, event: Envelo
   if (message) appendEntry(chats, message.chatId, message.entry);
   foldToolEvent(chats, event);
   if (RunStarted.is(event) && event.payload.runType === BOT_SESSION_RUN_TYPE) {
-    running.set(event.payload.runId, String(event.payload.input.chatId));
+    running.set(event.payload.runId, String(event.payload.tags.chatId));
   }
   if (RunSucceeded.is(event) || RunFailed.is(event)) {
     const chatId = running.get(event.payload.runId);

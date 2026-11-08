@@ -14,7 +14,7 @@ export const WORKFLOW_STEP_RUN_TYPE = `${RESERVED_RUN_PREFIX}workflow.step`;
  * here are loose.
  */
 export const workflowStepRun = defineRunType({
-  input: z.object({
+  tags: z.object({
     workflow: z.string(),
     command: z.string(),
     cwd: z.string().optional(),
@@ -31,7 +31,7 @@ export const BOT_SESSION_RUN_TYPE = `${RESERVED_RUN_PREFIX}bot.session`;
  * the outcome.
  */
 export const botSessionRun = defineRunType({
-  input: z.object({
+  tags: z.object({
     bot: z.string(),
     chatId: z.string(),
     command: z.string(),

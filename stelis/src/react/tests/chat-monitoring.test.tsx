@@ -76,7 +76,7 @@ const history = [
     ...envelope(2, "stelis.RunStarted", {
       runId: "step-1",
       runType: WORKFLOW_STEP_RUN_TYPE,
-      input: { workflow: "noteOnTick", command: "claude -p 'write a line'" },
+      tags: { workflow: "noteOnTick", command: "claude -p 'write a line'" },
     }),
     origin: "workflow:noteOnTick",
     workflowId: "w-1",
@@ -86,7 +86,7 @@ const history = [
     ...envelope(4, "stelis.RunStarted", {
       runId: "session-1",
       runType: BOT_SESSION_RUN_TYPE,
-      input: { bot: "notes" },
+      tags: { bot: "notes" },
     }),
     origin: "bot:notes",
   },
@@ -318,7 +318,7 @@ test("a run that succeeds after a rejected completion is flagged without reading
   server();
   await openMonitoring();
   await deliver(
-    envelope(1, "stelis.RunStarted", { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, input: {} }),
+    envelope(1, "stelis.RunStarted", { runId: "x", runType: WORKFLOW_STEP_RUN_TYPE, tags: {} }),
     envelope(2, "stelis.RunCompletionRejected", { runId: "x", issues: [] }),
     envelope(3, "stelis.RunSucceeded", { runId: "x", data: {} }),
   );
