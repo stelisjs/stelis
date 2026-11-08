@@ -156,6 +156,20 @@ export const stageOf = (session: Session, name: StageName) =>
 export const sessionsOf = (issue: Issue): Session[] =>
   Object.values(issue.sessions).sort((a, b) => a.sessionNum - b.sessionNum);
 
+const KIND_NAMES: Record<SessionKind, string> = {
+  implement: "Implement",
+  empty: "Session",
+  rebase: "Rebase",
+};
+
+export function sessionName(issue: Issue, session: Session): string {
+  const name = KIND_NAMES[session.kind];
+  const nth = sessionsOf(issue).filter(
+    (other) => other.kind === session.kind && other.sessionNum <= session.sessionNum,
+  ).length;
+  return nth > 1 ? `${name} (${nth})` : name;
+}
+
 export const latestSession = (issue: Issue): Session | undefined => sessionsOf(issue).at(-1);
 
 export const currentStage = (session: Session): Stage =>

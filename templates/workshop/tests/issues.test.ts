@@ -500,7 +500,7 @@ describe("a session", () => {
     await expectRejected(
       StartSession,
       { issueNum: 1, kind: "empty" },
-      /Session 1 is still running/,
+      /Implement is still running/,
     );
   });
 
@@ -992,7 +992,7 @@ describe("a rebase session", () => {
       agent("--session-id", resolver.runId, resolvePrompt("Clash", "main")),
     );
     expect(stages(1, 2).agent).toBe("running");
-    await expectRejected(MergeIssue, { issueNum: 1 }, /Session 2 is still running/);
+    await expectRejected(MergeIssue, { issueNum: 1 }, /Rebase is still running/);
 
     await dispatch(EndTurn, { session_id: sessionId });
     await app().settled();
@@ -1168,7 +1168,7 @@ describe("merging an issue", () => {
     await expectRejected(MergeIssue, { issueNum: 1 }, /not implemented/);
     const { worktree } = await implementing("Busy");
     await commitIn(worktree, "busy-session.md", "feat: busy session");
-    await expectRejected(MergeIssue, { issueNum: 2 }, /Session 1 is still running/);
+    await expectRejected(MergeIssue, { issueNum: 2 }, /Implement is still running/);
   });
 });
 

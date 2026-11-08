@@ -36,6 +36,7 @@ import {
   openClaude,
   runningSession,
   runsOf,
+  sessionName,
   stageOf,
   type Issue,
   type Session,
@@ -88,7 +89,7 @@ async function startSession(
   emit: HandlerContext["emit"],
 ) {
   const running = runningSession(issue);
-  if (running) throw new Error(`Session ${running.sessionNum} is still running.`);
+  if (running) throw new Error(`${sessionName(issue, running)} is still running.`);
   const sessionNum = Math.max(0, ...Object.keys(issue.sessions).map(Number)) + 1;
   const ref = { issueNum: issue.issueNum, sessionNum };
   const startedAt = new Date().toISOString();
@@ -253,7 +254,7 @@ export const endTurn = defineHandler({
 async function mergeable(issue: Issue): Promise<Issue> {
   const { worktree = "", branch, base = "" } = issue;
   const running = runningSession(issue);
-  if (running) throw new Error(`Session ${running.sessionNum} is still running.`);
+  if (running) throw new Error(`${sessionName(issue, running)} is still running.`);
   if (!(await isClean(worktree))) throw new Error(`${worktree} has uncommitted changes.`);
   if ((await revParse(worktree, "HEAD")) === base)
     throw new Error(`Nothing was committed on ${branch}.`);
