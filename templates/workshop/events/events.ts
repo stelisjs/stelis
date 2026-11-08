@@ -1,7 +1,6 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
 import {
-  CheckedStage,
   ClaudeOptions,
   IssueLocation,
   IssueNum,
@@ -57,7 +56,6 @@ export const StageStarted = event(
   "StageStarted",
   StageRef.extend({
     prompt: z.string().optional(),
-    fixing: CheckedStage.optional(),
     startedAt: z.iso.datetime(),
   }),
 );

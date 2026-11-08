@@ -11,12 +11,13 @@ import {
   previewIssue,
   readRepository,
   resumeSession,
+  runStage,
   startSessionHandler,
   writeIssue,
 } from "./handlers/issues.ts";
 import { merge } from "./workflows/merge.ts";
 import { preview } from "./workflows/preview.ts";
-import { advance, stage, turnEnded } from "./workflows/session.ts";
+import { stage, turnEnded } from "./workflows/session.ts";
 import { checkMerges, watchTrunk } from "./workflows/trunk.ts";
 import { workshop } from "./project.config.ts";
 
@@ -31,6 +32,7 @@ export default {
     implementIssue,
     startSessionHandler,
     resumeSession,
+    runStage,
     abortRebase,
     previewIssue,
     mergeIssue,
@@ -38,6 +40,6 @@ export default {
     deleteIssue,
     readRepository,
   ],
-  workflows: [stage, advance, turnEnded, preview, merge, watchTrunk, checkMerges],
+  workflows: [stage, turnEnded, preview, merge, watchTrunk, checkMerges],
   ui: [{ port: workshop.uiPort, entrypoint: "./ui/workshop" }],
 } satisfies StelisConfig;

@@ -1,6 +1,7 @@
 import {
   currentStage,
   latestSession,
+  nextStage,
   sessionStatus,
   type Issue,
   type Session,
@@ -21,6 +22,8 @@ export function tone(issue: Issue): Tone {
       return "active";
     case "failed":
       return "failed";
+    case "waiting":
+      return "planned";
     case "done":
       return "done";
   }
@@ -55,13 +58,11 @@ export function statusLabel(issue: Issue): string {
   const stage = currentStage(latest);
   switch (sessionStatus(latest)) {
     case "running":
-      return stage?.status === "running"
-        ? latest.kind === "rebase" && stage.name === "agent"
-          ? "rebasing"
-          : RUNNING[stage.name]
-        : "starting";
+      return latest.kind === "rebase" && stage.name === "agent" ? "rebasing" : RUNNING[stage.name];
     case "failed":
-      return `${stage?.name ?? "session"} failed`;
+      return `${stage.name} failed`;
+    case "waiting":
+      return `waiting for ${nextStage(latest)}`;
     case "done":
       return latest.kind === "rebase" ? "rebased" : "implemented";
   }

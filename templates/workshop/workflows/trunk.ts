@@ -1,14 +1,6 @@
 import { cron, defineWorkflow } from "stelisjs";
-import { StartSession } from "../commands/commands.ts";
 import { MergeChecked, StageEnded, TrunkMoved } from "../events/events.ts";
-import {
-  issues,
-  latestSession,
-  runningSession,
-  sessionStatus,
-  type Issue,
-  type Issues,
-} from "../events/projection.ts";
+import { issues, type Issues } from "../events/projection.ts";
 import { canMerge, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 
@@ -23,17 +15,10 @@ export const watchTrunk = defineWorkflow({
   },
 });
 
-const gaveUpOn = (issue: Issue, sha: string) => {
-  const latest = latestSession(issue);
-  return (
-    latest?.kind === "rebase" && sessionStatus(latest) === "failed" && issue.mergeCheck?.sha === sha
-  );
-};
-
 export const checkMerges = defineWorkflow({
   name: "checkMerges",
   trigger: [TrunkMoved, StageEnded],
-  handler: async (event, { fold, emit, send }) => {
+  handler: async (event, { fold, emit }) => {
     const only = StageEnded.is(event) ? event.payload : undefined;
     if (only && only.stage !== "commit") return;
     const state: Issues = await fold(issues);
@@ -62,10 +47,6 @@ export const checkMerges = defineWorkflow({
             checkedAt: new Date().toISOString(),
           }),
         );
-      if (!mergeable && !runningSession(issue) && !gaveUpOn(issue, sha))
-        await send(StartSession.create({ issueNum: issue.issueNum, kind: "rebase" }), {
-          await: true,
-        });
     }
   },
 });

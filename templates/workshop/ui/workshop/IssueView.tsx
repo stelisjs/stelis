@@ -15,8 +15,8 @@ import { SessionTerminal } from "stelisjs/react";
 import {
   currentStage,
   latestSession,
+  nextStage,
   openClaude,
-  ROUNDS,
   runningSession,
   sessionsOf,
   sessionStatus,
@@ -27,6 +27,7 @@ import {
   type Stage,
 } from "../../events/projection.ts";
 import type {
+  CheckedStage,
   ClaudeOptions,
   Effort,
   Model,
@@ -70,7 +71,7 @@ type Picked =
   | { step?: undefined; session: Session; stage: Stage };
 
 function pick(session: Session, stage?: StageName): Picked {
-  const picked = (stage && stageOf(session, stage)) ?? currentStage(session) ?? session.stages[0]!;
+  const picked = (stage && stageOf(session, stage)) ?? currentStage(session);
   return { session, stage: picked };
 }
 
@@ -302,6 +303,69 @@ function Output({ output }: { output: string }) {
   );
 }
 
+function Actions({ children }: { children: ReactNode }) {
+  return <div className="mt-3 flex gap-2 empty:hidden">{children}</div>;
+}
+
+function blockedBy(issue: Issue): string | undefined {
+  if (issue.status === "merged") return "The issue is merged.";
+  const running = runningSession(issue);
+  return running && `The ${currentStage(running).name} stage is still running.`;
+}
+
+interface StageProps {
+  issue: Issue;
+  session: Session;
+  stage: Stage;
+}
+
+function Next({ issue, session, stage }: StageProps) {
+  const { RunStage } = useCommands();
+  const next = currentStage(session).name === stage.name ? nextStage(session) : undefined;
+  if (!next) return null;
+  const blocked = blockedBy(issue);
+  return (
+    <Button
+      disabled={Boolean(blocked)}
+      title={blocked}
+      onClick={() =>
+        RunStage({ issueNum: issue.issueNum, sessionNum: session.sessionNum, stage: next })
+      }
+    >
+      Next: {STAGE_LABELS[next]}
+    </Button>
+  );
+}
+
+function Retry({ issue, session, stage, name }: StageProps & { name: CheckedStage }) {
+  const { ResumeSession, RunStage } = useCommands();
+  if (stage.status !== "failed") return null;
+  const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
+  const blocked = blockedBy(issue);
+  const unsent = stageOf(session, "agent")?.sessionId
+    ? blocked
+    : (blocked ?? "This session's agent never started Claude.");
+  return (
+    <>
+      <Button
+        disabled={Boolean(unsent)}
+        title={unsent}
+        onClick={() => ResumeSession({ ...ref, fixing: name })}
+      >
+        Send to Claude
+      </Button>
+      <Button
+        variant="outline"
+        disabled={Boolean(blocked)}
+        title={blocked}
+        onClick={() => RunStage({ ...ref, stage: name })}
+      >
+        Run again
+      </Button>
+    </>
+  );
+}
+
 function agentMessage(session: Session, stage: Stage): string {
   const open = openClaude(stage) !== undefined;
   switch (stage.status) {
@@ -312,7 +376,8 @@ function agentMessage(session: Session, stage: Stage): string {
         return stage.sessionId
           ? "The rebase stopped on conflicts. Claude resolves them and continues the rebase; the stage ends when its turn ends with no rebase in progress."
           : "Rebasing the branch.";
-      return open ? "Claude is working; the stage ends when its turn ends." : "Starting…";
+      if (open) return "Claude is working.";
+      return stage.runId && !stage.sessionId ? "Setting up the worktree." : "Starting…";
     case "done":
       if (session.kind === "rebase") return "Rebased.";
       return open
@@ -325,55 +390,48 @@ function agentMessage(session: Session, stage: Stage): string {
   }
 }
 
-function Agent({ issue, session, stage }: { issue: Issue; session: Session; stage: Stage }) {
+function Agent({ issue, session, stage }: StageProps) {
   const { ResumeSession, AbortRebase } = useCommands();
   const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
   const busy = runningSession(issue) !== undefined && stage.status !== "running";
   const resumable =
     stage.sessionId !== undefined && !openClaude(stage) && !busy && issue.status !== "merged";
   const abortable = session.kind === "rebase" && stage.status === "running" && stage.sessionId;
+  const done = stage.status === "done";
   return (
     <div className="flex flex-col gap-3">
       <Card>
-        <p className={cn("m-0 text-muted-foreground", (resumable || abortable) && "mb-3")}>
-          {agentMessage(session, stage)}
-        </p>
-        <div className="flex gap-2">
-          {resumable && <Button onClick={() => ResumeSession(ref)}>Resume Claude</Button>}
+        <p className="m-0 text-muted-foreground">{agentMessage(session, stage)}</p>
+        <Actions>
+          {done && <Next issue={issue} session={session} stage={stage} />}
+          {resumable && (
+            <Button variant={done ? "outline" : "default"} onClick={() => ResumeSession(ref)}>
+              Resume Claude
+            </Button>
+          )}
           {abortable && (
             <Button variant="outline" onClick={() => AbortRebase(ref)}>
               Abort rebase
             </Button>
           )}
-        </div>
+        </Actions>
       </Card>
       {stage.runId && <Terminal runId={stage.runId} />}
     </div>
   );
 }
 
-const STOPPED = `The agent was sent back ${ROUNDS} times in a row without fixing it, so the session stopped. Resume Claude on the agent stage to start another round.`;
-
 function fixing(stage: Stage): string | undefined {
   return stage.status === "pending" && stage.output
-    ? "Failed. The agent is fixing what it reported, and this stage runs again once its turn ends."
+    ? "Failed last time; the agent was sent back. Run it again once its turn ends."
     : undefined;
 }
 
-function failed(session: Session, own: string): string {
-  return session.fixes >= ROUNDS ? `${own} ${STOPPED}` : own;
-}
-
-function checkMessage(
-  name: "lint" | "test",
-  session: Session,
-  stage: Stage,
-  command: string | undefined,
-): ReactNode {
+function checkMessage(name: "lint" | "test", stage: Stage, command: string | undefined): ReactNode {
   const script = command ?? `pnpm ${name}`;
   switch (stage.status) {
     case "pending":
-      return fixing(stage) ?? `Runs ${script} in the worktree once the agent's turn ends.`;
+      return fixing(stage) ?? `Runs ${script} in the worktree when you start it.`;
     case "running":
       return `Running ${script}.`;
     case "done":
@@ -381,7 +439,7 @@ function checkMessage(
     case "skipped":
       return `Skipped: the worktree's package.json has no ${name} script and project.config.ts sets no ${name} command.`;
     case "failed":
-      return failed(session, "Failed.");
+      return "Failed.";
   }
 }
 
@@ -399,33 +457,30 @@ function Failure({ stage }: { stage: Stage }) {
   );
 }
 
-function Check({
-  name,
-  session,
-  stage,
-}: {
-  name: "lint" | "test";
-  session: Session;
-  stage: Stage;
-}) {
+function Check({ name, ...props }: StageProps & { name: "lint" | "test" }) {
   const command = useStore((state) => state.repository?.[name]);
+  const { stage } = props;
   return (
     <div className="flex flex-col gap-3">
       <Card>
-        <p className="m-0 text-muted-foreground">{checkMessage(name, session, stage, command)}</p>
+        <p className="m-0 text-muted-foreground">{checkMessage(name, stage, command)}</p>
         <Failure stage={stage} />
+        <Actions>
+          <Retry {...props} name={name} />
+          <Next {...props} />
+        </Actions>
       </Card>
       {stage.runId && <Terminal runId={stage.runId} />}
     </div>
   );
 }
 
-function commitMessage(session: Session, stage: Stage): ReactNode {
+function commitMessage(stage: Stage): ReactNode {
   switch (stage.status) {
     case "pending":
       return (
         fixing(stage) ??
-        "Stages the worktree's changes once the tests pass and has a Sonnet Claude commit them, hooks included."
+        "Stages the worktree's changes and has a Sonnet Claude commit them, hooks included."
       );
     case "running":
       return "Claude is committing.";
@@ -438,31 +493,36 @@ function commitMessage(session: Session, stage: Stage): ReactNode {
         </>
       );
     case "failed":
-      return failed(session, "The commit failed.");
+      return "The commit failed.";
   }
 }
 
-function Commit({ session, stage }: { session: Session; stage: Stage }) {
+function Commit(props: StageProps) {
+  const { stage } = props;
   return (
     <div className="flex flex-col gap-3">
       <Card>
-        <p className="m-0 text-muted-foreground">{commitMessage(session, stage)}</p>
+        <p className="m-0 text-muted-foreground">{commitMessage(stage)}</p>
         <Failure stage={stage} />
+        <Actions>
+          <Retry {...props} name="commit" />
+        </Actions>
       </Card>
       {stage.runId && <Terminal runId={stage.runId} />}
     </div>
   );
 }
 
-function StagePanel({ issue, session, stage }: { issue: Issue; session: Session; stage: Stage }) {
-  switch (stage.name) {
+function StagePanel(props: StageProps) {
+  const { name } = props.stage;
+  switch (name) {
     case "agent":
-      return <Agent issue={issue} session={session} stage={stage} />;
+      return <Agent {...props} />;
     case "lint":
     case "test":
-      return <Check name={stage.name} session={session} stage={stage} />;
+      return <Check {...props} name={name} />;
     case "commit":
-      return <Commit session={session} stage={stage} />;
+      return <Commit {...props} />;
   }
 }
 
@@ -547,18 +607,20 @@ function mergeMessage(issue: Issue, into: string): ReactNode {
   if (merge?.reason) return merge.reason;
   if (merge?.exit) return `The merge exited: ${merge.exit.reason ?? merge.exit.exitCode}.`;
   if (mergeCheck && !mergeCheck.mergeable)
-    return `The branch conflicts with ${mergeCheck.onto}; a rebase session starts when no session is running.`;
+    return `The branch conflicts with ${mergeCheck.onto}. Rebase it to merge.`;
   if (mergeCheck)
     return `The branch merges cleanly into ${mergeCheck.onto} at ${mergeCheck.sha.slice(0, 7)}.`;
-  return `Merges the branch into ${into} with git merge. Each commit on ${into} checks the branch still merges, and starts a rebase session when it does not.`;
+  return `Merges the branch into ${into} with git merge. Each commit on ${into} checks the branch still merges.`;
 }
 
 function MergeStep({ issue }: { issue: Issue }) {
-  const { MergeIssue } = useCommands();
+  const { MergeIssue, StartSession } = useCommands();
   const target = useStore((state) => state.repository?.mainBranch ?? "main");
-  const { merge } = issue;
+  const { merge, mergeCheck } = issue;
   const into = merge?.into ?? target;
   const running = runningSession(issue);
+  const blocked = running && `Session ${running.sessionNum} is still running.`;
+  const conflicts = mergeCheck?.mergeable === false;
   if (issue.status === "merged")
     return (
       <div className="flex flex-col gap-3">
@@ -582,15 +644,27 @@ function MergeStep({ issue }: { issue: Issue }) {
       {() => (
         <div className="flex flex-col gap-3">
           <Card>
-            <p className="m-0 mb-3 text-muted-foreground">{mergeMessage(issue, into)}</p>
+            <p className="m-0 text-muted-foreground">{mergeMessage(issue, into)}</p>
             {!merge?.running && (
-              <Button
-                onClick={() => MergeIssue({ issueNum: issue.issueNum })}
-                disabled={running !== undefined}
-                title={running && `Session ${running.sessionNum} is still running.`}
-              >
-                {merge ? "Merge again" : "Merge"}
-              </Button>
+              <Actions>
+                <Button
+                  variant={conflicts ? "outline" : "default"}
+                  onClick={() => MergeIssue({ issueNum: issue.issueNum })}
+                  disabled={Boolean(blocked)}
+                  title={blocked}
+                >
+                  {merge ? "Merge again" : "Merge"}
+                </Button>
+                {conflicts && (
+                  <Button
+                    onClick={() => StartSession({ issueNum: issue.issueNum, kind: "rebase" })}
+                    disabled={Boolean(blocked)}
+                    title={blocked}
+                  >
+                    Rebase
+                  </Button>
+                )}
+              </Actions>
             )}
           </Card>
           {merge?.runId && <Terminal runId={merge.runId} />}
@@ -701,7 +775,8 @@ function SessionItem({
 }) {
   const current = picked.session?.sessionNum === session.sessionNum;
   const [toggled, setToggled] = useState<boolean>();
-  const open = toggled ?? (sessionStatus(session) === "running" || current);
+  const status = sessionStatus(session);
+  const open = toggled ?? (status === "running" || status === "waiting" || current);
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
   const label = sessionLabel(session);
   return (

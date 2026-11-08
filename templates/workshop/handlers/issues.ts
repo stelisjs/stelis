@@ -11,6 +11,7 @@ import {
   PreviewIssue,
   ReadRepository,
   ResumeSession,
+  RunStage,
   StartSession,
   WriteIssue,
 } from "../commands/commands.ts";
@@ -28,14 +29,17 @@ import {
 } from "../events/events.ts";
 import type { ClaudeOptions, SessionKind } from "../events/schema.ts";
 import {
+  currentStage,
   findIssue,
   findSession,
   issues,
   openClaude,
   runningSession,
   runsOf,
+  STAGES,
   stageOf,
   type Issue,
+  type Session,
 } from "../events/projection.ts";
 import {
   addWorktree,
@@ -50,7 +54,7 @@ import {
   worktrees,
 } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
-import { slugOf } from "../workshop.ts";
+import { failurePrompt, slugOf } from "../workshop.ts";
 
 export const createIssue = defineHandler({
   trigger: CreateIssue,
@@ -148,17 +152,29 @@ export const startSessionHandler = defineHandler({
   },
 });
 
+function idle(issue: Issue, resuming?: Session) {
+  const running = runningSession(issue);
+  if (!running) return;
+  const { name } = currentStage(running);
+  if (running.sessionNum === resuming?.sessionNum && name === "agent") return;
+  throw new Error(`The ${name} stage is still running.`);
+}
+
 export const resumeSession = defineHandler({
   trigger: ResumeSession,
   handler: async ({ payload }, { fold, emit, runs }) => {
     const issue = open(findIssue(await fold(issues), payload.issueNum));
     const session = findSession(issue, payload.sessionNum);
-    const busy = session.stages.find(
-      (stage) => stage.name !== "agent" && stage.status === "running",
-    );
-    if (busy) throw new Error(`The ${busy.name} stage is still running.`);
+    idle(issue, session);
     const agent = stageOf(session, "agent");
     if (!agent?.sessionId) throw new Error("The agent has not started yet.");
+    let { prompt } = payload;
+    if (payload.fixing && prompt === undefined) {
+      const failed = stageOf(session, payload.fixing);
+      if (failed?.output === undefined)
+        throw new Error(`The ${payload.fixing} stage has no failure to send.`);
+      prompt = failurePrompt(payload.fixing, failed.output, failed.log);
+    }
     const claude = openClaude(agent);
     if (claude) await runs.fail(claude, { reason: "Claude was resumed with a new prompt." });
     await emit(
@@ -166,8 +182,26 @@ export const resumeSession = defineHandler({
         issueNum: issue.issueNum,
         sessionNum: session.sessionNum,
         stage: "agent",
-        prompt: payload.prompt,
-        fixing: payload.fixing,
+        prompt,
+        startedAt: new Date().toISOString(),
+      }),
+    );
+  },
+});
+
+export const runStage = defineHandler({
+  trigger: RunStage,
+  handler: async ({ payload }, { fold, emit }) => {
+    const issue = open(findIssue(await fold(issues), payload.issueNum));
+    const session = findSession(issue, payload.sessionNum);
+    idle(issue);
+    const previous = STAGES[STAGES.indexOf(payload.stage) - 1]!;
+    if (stageOf(session, previous)?.status === "pending") throw new Error(`Run ${previous} first.`);
+    await emit(
+      StageStarted.create({
+        issueNum: issue.issueNum,
+        sessionNum: session.sessionNum,
+        stage: payload.stage,
         startedAt: new Date().toISOString(),
       }),
     );

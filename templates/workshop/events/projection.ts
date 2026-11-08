@@ -1,6 +1,6 @@
 import { eventUnion, projection, RunFailed, RunSucceeded } from "stelisjs/events";
 import type { z } from "zod";
-import type { ClaudeOptions, SessionKind, StageName } from "./schema.ts";
+import type { CheckedStage, ClaudeOptions, SessionKind, StageName } from "./schema.ts";
 import {
   ImplementationStarted,
   IssueCreated,
@@ -46,8 +46,6 @@ export type IssueEvent = z.infer<typeof IssueEvent>;
 
 export const STAGES: readonly StageName[] = ["agent", "lint", "test", "commit"];
 
-export const ROUNDS = 3;
-
 export type IssueStatus = "new" | "open" | "merged";
 
 export interface Exit {
@@ -86,10 +84,9 @@ export interface Session {
   claude: ClaudeOptions;
   startedAt: string;
   stages: Stage[];
-  fixes: number;
 }
 
-export type SessionStatus = "running" | "failed" | "done";
+export type SessionStatus = "running" | "failed" | "waiting" | "done";
 
 export interface MergeCheck {
   onto: string;
@@ -161,14 +158,21 @@ export const sessionsOf = (issue: Issue): Session[] =>
 
 export const latestSession = (issue: Issue): Session | undefined => sessionsOf(issue).at(-1);
 
-export function sessionStatus(session: Session): SessionStatus {
-  if (session.stages.some((stage) => stage.status === "running" || stage.status === "pending"))
-    return session.stages.some((stage) => stage.status === "failed") ? "failed" : "running";
-  return session.stages.some((stage) => stage.status === "failed") ? "failed" : "done";
+export const currentStage = (session: Session): Stage =>
+  session.stages.findLast((stage) => stage.status !== "pending") ?? session.stages[0]!;
+
+export function nextStage(session: Session): CheckedStage | undefined {
+  const current = currentStage(session);
+  if (current.status === "running") return undefined;
+  return STAGES[STAGES.indexOf(current.name) + 1] as CheckedStage | undefined;
 }
 
-export const currentStage = (session: Session): Stage | undefined =>
-  session.stages.find((stage) => stage.status !== "done" && stage.status !== "skipped");
+export function sessionStatus(session: Session): SessionStatus {
+  const current = currentStage(session);
+  if (current.status === "running") return "running";
+  if (current.status === "failed") return "failed";
+  return nextStage(session) ? "waiting" : "done";
+}
 
 export const runningSession = (issue: Issue): Session | undefined =>
   sessionsOf(issue).find((session) => sessionStatus(session) === "running");
@@ -247,7 +251,6 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
         claude,
         startedAt,
         stages: STAGES.map((name) => ({ name, status: "pending", attempts: 0 })),
-        fixes: 0,
       };
       return update(state, issueNum, (issue) => ({
         ...issue,
@@ -255,7 +258,7 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
       }));
     }
     case "StageStarted": {
-      const { issueNum, sessionNum, stage: name, fixing } = event.payload;
+      const { issueNum, sessionNum, stage: name } = event.payload;
       return update(state, issueNum, (issue) => {
         const session = issue.sessions[sessionNum];
         if (!session) return issue;
@@ -272,11 +275,7 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
               ? { ...stage, status: "pending" as const, sha: undefined }
               : stage,
         );
-        const fixes = name !== "agent" ? session.fixes : fixing ? session.fixes + 1 : 0;
-        return {
-          ...issue,
-          sessions: { ...issue.sessions, [sessionNum]: { ...session, stages, fixes } },
-        };
+        return { ...issue, sessions: { ...issue.sessions, [sessionNum]: { ...session, stages } } };
       });
     }
     case "StageRunStarted": {

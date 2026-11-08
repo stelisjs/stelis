@@ -47,6 +47,8 @@ export const ResumeSession = command(
   }),
 );
 
+export const RunStage = command("RunStage", SessionRef.extend({ stage: CheckedStage }));
+
 export const AbortRebase = command("AbortRebase", SessionRef);
 
 export const PreviewIssue = command("PreviewIssue", IssueRef);

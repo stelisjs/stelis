@@ -23,6 +23,7 @@ export const workshop: Workshop = {
   previewDatabase: "postgres://stelis:stelis@localhost:5433/preview",
   preview:
     "pnpm install && pnpm build && cd templates/workshop && node ../../stelis/dist/cli/index.js start",
+  setup: "pnpm install && pnpm build",
   lint: undefined,
   test: undefined,
 };

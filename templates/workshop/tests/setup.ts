@@ -39,6 +39,7 @@ vi.mock("../project.config.ts", () => {
     db: "postgres://stelis:stelis@localhost:5433/workshop",
     previewDatabase: "postgres://stelis:stelis@localhost:5433/preview",
     preview: "pnpm install && pnpm start",
+    setup: undefined,
     lint: undefined,
     test: undefined,
   };

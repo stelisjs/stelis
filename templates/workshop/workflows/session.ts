@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineWorkflow, sh, type WorkflowContext } from "stelisjs";
-import { ResumeSession } from "../commands/commands.ts";
 import {
   IssueRebased,
   StageEnded,
@@ -15,8 +14,6 @@ import {
   findSession,
   issues,
   openClaude,
-  ROUNDS,
-  STAGES,
   stageByClaude,
   stageOf,
   type Issue,
@@ -38,7 +35,6 @@ import {
   commitPrompt,
   agentFlags,
   excerpt,
-  failurePrompt,
   LOG_DIR,
   implementPrompt,
   issueText,
@@ -199,6 +195,13 @@ async function agent(
     await ctx.emit(ended(ref, await rebaseOutcome(issue, trunk, undefined, ctx.emit)));
     return;
   } else {
+    if (workshop.setup) {
+      const { outcome, log } = await logged(ref, worktree, workshop.setup, ctx);
+      if (outcome.outcome === "failed") {
+        await ctx.emit(ended(ref, outcome, log));
+        return;
+      }
+    }
     const opening =
       session.kind === "implement" ? implementPrompt(issueText(issue)) : session.prompt;
     started = await runClaude(
@@ -241,17 +244,12 @@ async function agentExited(
   await ctx.emit(ended(ref, await rebaseOutcome(issue, workshop.mainBranch, onto, ctx.emit)));
 }
 
-async function check(
-  issue: Issue,
-  ref: StageRef & { stage: "lint" | "test" },
+async function logged(
+  ref: StageRef,
+  worktree: string,
+  command: string,
   ctx: WorkflowContext,
-) {
-  const { worktree = "" } = issue;
-  const command = checkOf(worktree, ref.stage);
-  if (!command) {
-    await ctx.emit(ended(ref, { outcome: "skipped" }));
-    return;
-  }
+): Promise<{ outcome: Outcome; log?: string }> {
   let log = "";
   try {
     await ctx.execute({
@@ -265,16 +263,27 @@ async function check(
   } catch (error) {
     const output = existsSync(log) ? readFileSync(log, "utf8").trim() : "";
     const reason = error instanceof Error ? error.message : String(error);
-    await ctx.emit(
-      ended(
-        ref,
-        { outcome: "failed", output: output || `\`${command}\` failed: ${reason}` },
-        output ? log : undefined,
-      ),
-    );
+    return {
+      outcome: { outcome: "failed", output: output || `\`${command}\` failed: ${reason}` },
+      log: output ? log : undefined,
+    };
+  }
+  return { outcome: { outcome: "done" } };
+}
+
+async function check(
+  issue: Issue,
+  ref: StageRef & { stage: "lint" | "test" },
+  ctx: WorkflowContext,
+) {
+  const { worktree = "" } = issue;
+  const command = checkOf(worktree, ref.stage);
+  if (!command) {
+    await ctx.emit(ended(ref, { outcome: "skipped" }));
     return;
   }
-  await ctx.emit(ended(ref, { outcome: "done" }));
+  const { outcome, log } = await logged(ref, worktree, command, ctx);
+  await ctx.emit(ended(ref, outcome, log));
 }
 
 async function commit(issue: Issue, session: Session, ref: StageRef, ctx: WorkflowContext) {
@@ -327,40 +336,6 @@ export const stage = defineWorkflow({
       case "commit":
         return commit(issue, session, { ...ref, stage: "commit" }, ctx);
     }
-  },
-});
-
-export const advance = defineWorkflow({
-  name: "advance",
-  trigger: StageEnded,
-  concurrency: { limit: Infinity },
-  handler: async ({ payload }, { fold, emit, send }) => {
-    const { issueNum, sessionNum, stage: name, outcome, output } = payload;
-    const issue = findIssue(await fold(issues), issueNum);
-    const session = findSession(issue, sessionNum);
-    if (outcome === "failed") {
-      if (name === "agent" || session.fixes >= ROUNDS || output === undefined) return;
-      await send(
-        ResumeSession.create({
-          issueNum,
-          sessionNum,
-          prompt: failurePrompt(name, output, payload.log),
-          fixing: name,
-        }),
-        { await: true },
-      );
-      return;
-    }
-    const next = STAGES[STAGES.indexOf(name) + 1];
-    if (next)
-      await emit(
-        StageStarted.create({
-          issueNum,
-          sessionNum,
-          stage: next,
-          startedAt: new Date().toISOString(),
-        }),
-      );
   },
 });
 

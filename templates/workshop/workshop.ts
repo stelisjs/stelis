@@ -15,6 +15,7 @@ export interface Workshop {
   db: string;
   previewDatabase: string;
   preview: string;
+  setup?: string;
   lint?: string;
   test?: string;
 }
@@ -39,7 +40,7 @@ export const agentFlags = (options: ClaudeOptions): string[] => [
 ];
 
 export const AGENT_RULES =
-  "Do not run the linter or the tests and do not commit: the workshop runs lint, test and commit once your turn ends, and sends you back what fails.";
+  "Do not run the linter or the tests and do not commit: the workshop runs them as separate stages and sends you back what fails.";
 
 export const implementPrompt = (issue: string) => `${issue}\n\n${AGENT_RULES}`;
 
