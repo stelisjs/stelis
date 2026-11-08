@@ -337,8 +337,7 @@ function Actions({ children }: { children: ReactNode }) {
 }
 
 function blockedBy(issue: Issue): string | undefined {
-  if (issue.status === "merged") return "The issue is merged.";
-  return stillRunning(issue);
+  return issue.status === "merged" ? "The issue is merged." : undefined;
 }
 
 function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?: Session }) {
@@ -771,12 +770,7 @@ const NEW_SESSIONS: Partial<Record<SessionKind, string>> = {
 
 function NewSession({ issue }: { issue: Issue }) {
   const { StartSession } = useCommands();
-  const blocked =
-    issue.status === "new"
-      ? "Implement the issue first."
-      : issue.status === "merged"
-        ? "The issue is merged."
-        : stillRunning(issue);
+  const blocked = issue.status === "new" ? "Implement the issue first." : blockedBy(issue);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

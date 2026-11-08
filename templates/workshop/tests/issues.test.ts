@@ -538,13 +538,14 @@ describe("a session", () => {
     );
   });
 
-  it("runs one at a time per issue", async () => {
+  it("starts a session while another one is running", async () => {
     await implementing("Busy");
-    await expectRejected(
-      StartSession,
-      { issueNum: 1, kind: "empty" },
-      /Implement is still running/,
-    );
+    expect(await dispatch(StartSession, { issueNum: 1, kind: "empty" })).toEqual({
+      issueNum: 1,
+      sessionNum: 2,
+    });
+    expect(session(1, 1).status).toBe("running");
+    expect(session(1, 2).status).toBe("running");
   });
 
   it("waits once the agent's turn ends, and does not block a new session", async () => {
@@ -580,9 +581,12 @@ describe("a session", () => {
     expect(nextPhase(issue(1))).toBe("lint");
   });
 
-  it("runs a stage only once nothing runs on the issue", async () => {
-    await implementing("Not yet");
-    await expectRejected(RunStage, { issueNum: 1, stage: "lint" }, /Implement is still running/);
+  it("runs a stage while a session is running", async () => {
+    await implementing("Meanwhile");
+    steps(() => ({ exitCode: 0 }));
+    await dispatch(RunStage, { issueNum: 1, stage: "lint" });
+    await vi.waitFor(() => expect(stages(1).lint).toBe("skipped"), WAIT);
+    expect(session(1, 1).status).toBe("running");
   });
 
   it("runs any stage out of order, leaving the stages it jumps over pending", async () => {

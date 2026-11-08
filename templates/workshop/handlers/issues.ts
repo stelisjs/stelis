@@ -40,7 +40,6 @@ import {
   stageOf,
   stillRunning,
   type Issue,
-  type Session,
 } from "../events/projection.ts";
 import {
   addWorktree,
@@ -83,11 +82,6 @@ export const writeIssue = defineHandler({
   },
 });
 
-function idle(issue: Issue, resuming?: Session) {
-  const running = stillRunning(issue);
-  if (running && !(resuming && resuming.status === "running")) throw new Error(running);
-}
-
 async function startSession(
   issue: Issue,
   kind: SessionKind,
@@ -95,7 +89,6 @@ async function startSession(
   prompt: string | undefined,
   emit: HandlerContext["emit"],
 ) {
-  idle(issue);
   const ref = { issueNum: issue.issueNum, sessionNum: newSessionNum(issue) };
   await emit(
     SessionStarted.create({ ...ref, kind, prompt, claude, startedAt: new Date().toISOString() }),
@@ -168,7 +161,6 @@ export const resumeSession = defineHandler({
   handler: async ({ payload }, { fold, emit, runs }) => {
     const issue = open(findIssue(await fold(issues), payload.issueNum));
     const session = findSession(issue, payload.sessionNum);
-    idle(issue, session);
     if (!session.sessionId) throw new Error("The session has not started Claude.");
     let { prompt } = payload;
     if (payload.fixing && prompt === undefined) {
@@ -194,9 +186,10 @@ export const runStage = defineHandler({
   trigger: RunStage,
   handler: async ({ payload }, { fold, emit }) => {
     const issue = open(findIssue(await fold(issues), payload.issueNum));
-    idle(issue);
-    if (!stageOf(issue, payload.stage))
-      throw new Error(`Issue #${issue.issueNum} has no ${payload.stage} stage.`);
+    const stage = stageOf(issue, payload.stage);
+    if (!stage) throw new Error(`Issue #${issue.issueNum} has no ${payload.stage} stage.`);
+    if (stage.status === "running")
+      throw new Error(`The ${payload.stage} stage is already running.`);
     await emit(
       StageStarted.create({
         issueNum: issue.issueNum,

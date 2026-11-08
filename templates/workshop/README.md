@@ -31,7 +31,7 @@ The issue page lists the issue's steps in the order the work goes through them, 
 7. **Rebase**, listed only while the branch conflicts with the trunk
 8. **Merge**
 
-The numbers follow the list, so Merge is 7 when Rebase is not listed. Setup, lint, tests and commit are the issue's stages: each runs once at a time in the issue's worktree, shows its terminal and how it ended, and shows its status beside its name. Nothing runs on an issue while a stage or a session runs on it.
+The numbers follow the list, so Merge is 7 when Rebase is not listed. Setup, lint, tests and commit are the issue's stages: each runs in the issue's worktree with its own run and terminal, shows how it ended, and shows its status beside its name. A stage or a session can start whenever you want, even while others run on the issue; only a stage that is already running cannot start again.
 
 The issue opens on the step its status points to: the stage or session that is running, failed or ended last, Human review once the tests are through, and Merge, or Rebase while it is listed, once the work is committed.
 

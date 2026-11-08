@@ -182,7 +182,7 @@ function resetAfter(issue: Issue, phase: Phase): Issue {
   return {
     ...issue,
     stages: issue.stages.map((stage) =>
-      PHASES.indexOf(stage.name) > at
+      PHASES.indexOf(stage.name) > at && stage.status !== "running"
         ? { ...stage, status: "pending" as const, sha: undefined }
         : stage,
     ),
@@ -257,12 +257,12 @@ export function progress(issue: Issue): Progress {
 }
 
 export function stillRunning(issue: Issue): string | undefined {
-  const running = runningPhase(issue);
-  if (!running) return undefined;
   const session = runningSession(issue);
-  return running.phase === "agent" && session
-    ? `${sessionName(issue, session)} is still running.`
-    : `The ${running.phase} stage is still running.`;
+  if (session) return `${sessionName(issue, session)} is still running.`;
+  const stage = issue.stages.find((stage) => stage.status === "running");
+  if (stage) return `The ${stage.name} stage is still running.`;
+  const running = runningPhase(issue);
+  return running ? `The ${running.phase} stage is still running.` : undefined;
 }
 
 export function committed(issue: Issue): boolean {
