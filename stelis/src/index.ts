@@ -84,6 +84,7 @@ export type {
   Projection,
   ProjectionSpec,
   ProjectionFoldOptions,
+  UnionProjectionSpec,
   Reducer,
 } from "./core/events/projection.js";
 export type { Secret, SecretManager, SecretRef } from "./core/events/secret-ref.js";

@@ -10,7 +10,8 @@ It records what happens in Postgres and uses that history to drive work and upda
 - **Send a command to request work.** One handler or workflow receives it, reads
   the history it needs, and decides what to do.
 - **Record facts as events.** Events and commands go into one append-only log.
-  For example, `AddNote` requests a change; `NoteAdded` records it.
+  For example, `AddNote` requests a change; `NoteAdded` records it. Each
+  entry's envelope `timestamp` is when it was appended
 - **Use workflows for multiple steps.** A workflow starts from a command, an
   event, or a schedule. Its steps can run shell commands or agent sessions. A
   step resolves with what the command did, such as its exit code and output,

@@ -9,6 +9,11 @@ export interface ProjectionSpec<State, Event = Envelope> {
   reduce: Reducer<State, Event>;
 }
 
+export interface UnionProjectionSpec<State, Event> {
+  initial: () => State;
+  reduce: (state: State, event: Event, envelope: Envelope) => State;
+}
+
 export interface Projection<State> extends ProjectionSpec<State> {
   readonly types: readonly (EntryDef | string)[];
 }
@@ -24,7 +29,8 @@ export interface Projection<State> extends ProjectionSpec<State> {
  * const recorded = await context.fold(recordedIds, { until: trigger });
  * ```
  *
- * Given an `eventUnion` instead, `reduce` receives each event parsed into that union:
+ * Given an `eventUnion` instead, `reduce` receives each event parsed into that union,
+ * and the envelope it came in for its `timestamp` and the rest:
  *
  * ```ts
  * const OrderEvent = eventUnion(OrderPlaced, OrderShipped);
@@ -35,7 +41,7 @@ export interface Projection<State> extends ProjectionSpec<State> {
  */
 export function projection<State, Event>(
   union: EventUnion<Event>,
-  spec: ProjectionSpec<State, Event>,
+  spec: UnionProjectionSpec<State, Event>,
 ): Projection<State>;
 export function projection<State>(
   types: readonly (EntryDef | string)[],
@@ -43,14 +49,14 @@ export function projection<State>(
 ): Projection<State>;
 export function projection<State>(
   source: EventUnion | readonly (EntryDef | string)[],
-  spec: ProjectionSpec<State, never>,
+  spec: UnionProjectionSpec<State, never>,
 ): Projection<State> {
   if (isEventUnion(source)) {
-    const reduce = spec.reduce as Reducer<State, unknown>;
+    const reduce = spec.reduce as UnionProjectionSpec<State, unknown>["reduce"];
     return {
       types: source.events.filter(isEventDef),
       initial: spec.initial,
-      reduce: (state, event) => reduce(state, source.parse(event)),
+      reduce: (state, event) => reduce(state, source.parse(event), event),
     };
   }
   return { types: source, initial: spec.initial, reduce: spec.reduce as Reducer<State> };

@@ -55,13 +55,14 @@ test("a test fold reads a projection the way the log does", async () => {
   );
 });
 
-test("a projection over an event union reduces parsed events of its own types", async () => {
+test("a projection over an event union reduces parsed events of its own types beside their envelopes", async () => {
   const { fold } = await seed();
   const Item = eventUnion(Added);
   const parsed = projection(Item, {
     initial: () => [] as unknown[],
-    reduce: (list, e) => {
+    reduce: (list, e, envelope) => {
       expectTypeOf(e).toEqualTypeOf<{ type: "Added"; payload: { item: string } }>();
+      expect(envelope).toMatchObject({ type: "Added", timestamp: expect.any(Date) });
       list.push(e);
       return list;
     },
