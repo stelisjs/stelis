@@ -31,40 +31,34 @@ export function workflowTriggers(def: { trigger: WorkflowTriggers }): readonly W
   return Array.isArray(def.trigger) ? def.trigger : [def.trigger as WorkflowTrigger];
 }
 
-export function validateWorkflow(def: Pick<WorkflowDef, "name" | "trigger" | "concurrency">): void {
+export function validateWorkflow(
+  def: Pick<WorkflowDef, "trigger" | "concurrency">,
+  name?: string,
+): void {
+  const label = name === undefined ? "Workflow" : `Workflow "${name}"`;
   if ("maxConcurrent" in def)
-    throw new TypeError(
-      `Workflow "${def.name}" does not accept maxConcurrent; set concurrency.limit.`,
-    );
+    throw new TypeError(`${label} does not accept maxConcurrent; set concurrency.limit.`);
   const triggers = workflowTriggers(def);
-  if (triggers.length === 0)
-    throw new TypeError(`Workflow "${def.name}" needs at least one trigger.`);
+  if (triggers.length === 0) throw new TypeError(`${label} needs at least one trigger.`);
   const missing = triggers.findIndex((trigger) => typeof trigger?.kind !== "string");
   if (missing !== -1)
-    throw new TypeError(
-      `Workflow "${def.name}" trigger ${missing} is not an event, command, or cron trigger.`,
-    );
+    throw new TypeError(`${label} trigger ${missing} is not an event, command, or cron trigger.`);
   const query = triggers.find((trigger) => (trigger.kind as string) === "query");
   if (query !== undefined)
     throw new TypeError(
-      `Workflow "${def.name}" triggers on query "${query.name}". A query is never appended, so nothing can react to it.`,
+      `${label} triggers on query "${query.name}". A query is never appended, so nothing can react to it.`,
     );
   const keys = triggers.map((trigger) =>
     trigger.kind === "cron" ? `cron:${trigger.expression}` : `${trigger.kind}:${trigger.name}`,
   );
-  if (new Set(keys).size !== keys.length)
-    throw new TypeError(`Workflow "${def.name}" has duplicate triggers.`);
+  if (new Set(keys).size !== keys.length) throw new TypeError(`${label} has duplicate triggers.`);
   const { limit = 1, onOverlap = "queue" } = def.concurrency ?? {};
   if (limit !== Infinity && (!Number.isInteger(limit) || limit < 1))
-    throw new TypeError(
-      `Workflow "${def.name}" concurrency.limit must be a positive integer or Infinity.`,
-    );
+    throw new TypeError(`${label} concurrency.limit must be a positive integer or Infinity.`);
   if (!["queue", "restart", "ignore"].includes(onOverlap))
-    throw new TypeError(
-      `Workflow "${def.name}" concurrency.onOverlap must be queue, restart, or ignore.`,
-    );
+    throw new TypeError(`${label} concurrency.onOverlap must be queue, restart, or ignore.`);
   if (onOverlap === "restart" && limit !== 1)
-    throw new TypeError(`Workflow "${def.name}" restart requires concurrency.limit: 1.`);
+    throw new TypeError(`${label} restart requires concurrency.limit: 1.`);
 }
 
 export interface Lineage {
@@ -187,15 +181,16 @@ export interface WorkflowContext extends HandlerContext {
 }
 
 export interface WorkflowSpec<Trigger extends WorkflowTriggers> {
-  name: string;
   trigger: Trigger;
+  /** Declined triggers spawn nothing and append nothing. */
+  where?: (event: Envelope<TriggerPayload<Trigger>>) => boolean;
   concurrency?: WorkflowConcurrency;
   handler: (event: Envelope<TriggerPayload<Trigger>>, ctx: WorkflowContext) => Promise<void>;
 }
 
 export interface WorkflowDef {
-  readonly name: string;
   readonly trigger: WorkflowTriggers;
+  readonly where?: (event: Envelope) => boolean;
   readonly concurrency?: WorkflowConcurrency;
   readonly handler: (event: Envelope, ctx: WorkflowContext) => Promise<void>;
 }
@@ -209,14 +204,24 @@ export function defineWorkflow<Trigger extends WorkflowTriggers>(
 ): WorkflowDef {
   validateWorkflow(spec);
   return {
-    name: spec.name,
     trigger: spec.trigger,
+    ...(spec.where ? { where: spec.where as WorkflowDef["where"] } : {}),
     concurrency: {
       limit: spec.concurrency?.limit ?? 1,
       onOverlap: spec.concurrency?.onOverlap ?? "queue",
     },
     handler: spec.handler as WorkflowDef["handler"],
   };
+}
+
+export interface RegisteredWorkflow extends WorkflowDef {
+  readonly name: string;
+}
+
+export type WorkflowRecord = Readonly<Record<string, WorkflowDef>>;
+
+export function registerWorkflows(workflows: WorkflowRecord): RegisteredWorkflow[] {
+  return Object.entries(workflows).map(([name, def]) => ({ ...def, name }));
 }
 
 export const HANDLER_ORIGIN_PREFIX = "handler:";

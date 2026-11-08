@@ -39,6 +39,7 @@ import {
   type StepRun,
   type StepRunOptions,
   type WorkflowDef,
+  type WorkflowRecord,
 } from "../workflow.js";
 import { WorkflowRouter, type WorkflowInstance } from "../workflow-router.js";
 import { MemoryStore, tick } from "../../../testing/memory-store.js";
@@ -109,7 +110,6 @@ test("execute infers the report from the shape, or the exit code and output with
 
 test("multiple triggers infer a union of payloads", () => {
   defineWorkflow({
-    name: "typed",
     trigger: [IssueAssigned, NoteAdded],
     async handler(event) {
       expectTypeOf(event.payload).toEqualTypeOf<{ url: string } | { note: string }>();
@@ -118,7 +118,7 @@ test("multiple triggers infer a union of payloads", () => {
 });
 
 test("workflow definitions reject invalid concurrency and ambiguous triggers", () => {
-  const spec = { name: "invalid", trigger: IssueAssigned, async handler() {} };
+  const spec = { trigger: IssueAssigned, async handler() {} };
   for (const limit of [0, -1, 1.5, NaN, -Infinity]) {
     expect(() => defineWorkflow({ ...spec, concurrency: { limit } })).toThrow(/positive integer/);
   }
@@ -127,7 +127,7 @@ test("workflow definitions reject invalid concurrency and ambiguous triggers", (
   ).toThrow(/restart requires/);
   expect(() => defineWorkflow({ ...spec, trigger: [] })).toThrow(/at least one trigger/);
   expect(() => defineWorkflow({ ...spec, trigger: [IssueAssigned, undefined!] })).toThrow(
-    'Workflow "invalid" trigger 1 is not an event, command, or cron trigger.',
+    "Workflow trigger 1 is not an event, command, or cron trigger.",
   );
   expect(() => defineWorkflow({ ...spec, trigger: [IssueAssigned, IssueAssigned] })).toThrow(
     /duplicate triggers/,
@@ -213,7 +213,7 @@ describe("WorkflowRouter", () => {
     instances().find((i) => i.workflowId === workflowId)!;
 
   async function startRouter(
-    workflows: WorkflowDef[],
+    workflows: WorkflowRecord,
     handlers?: HandlerDef[],
     recordOutput?: (runId: string, chunk: string) => void,
   ): Promise<void> {
@@ -263,7 +263,6 @@ describe("WorkflowRouter", () => {
   test("runs steps in sequence, feeding one result into the next command", async () => {
     const seen: string[] = [];
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (issue, { execute }) => {
         const plan = await execute({
@@ -275,7 +274,7 @@ describe("WorkflowRouter", () => {
         await execute({ command: `implement ${plan.planMarkdown}` });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
 
     await completeStep("step-1", { planMarkdown: "the plan" });
@@ -291,13 +290,12 @@ describe("WorkflowRouter", () => {
 
   test("a spec's `cwd` and `reopen` reach the executor's step run", async () => {
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         await execute({ command: "true", cwd: "../the-repo", reopen: "claude --resume abc" });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
     await completeStep("step-1", { exitCode: 0 });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
@@ -309,13 +307,12 @@ describe("WorkflowRouter", () => {
   test("an instance's log lines are recorded under its workflow id", async () => {
     const output = new Map<string, string>();
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (issue, { log: write }) => {
         write("triaging", issue.payload.url);
       },
     });
-    await startRouter([flow], [], (runId, chunk) =>
+    await startRouter({ issueFlow: flow }, [], (runId, chunk) =>
       output.set(runId, (output.get(runId) ?? "") + chunk),
     );
     const instance = await triggerIssue();
@@ -328,13 +325,12 @@ describe("WorkflowRouter", () => {
 
   test("every step's start carries the instance's lineage", async () => {
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         await execute({ command: "one" });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
     await completeStep("step-1", { exitCode: 0 });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
@@ -349,13 +345,12 @@ describe("WorkflowRouter", () => {
 
   test("a completion that fails the step's result schema is rejected at the gate", async () => {
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         await execute({ command: "plan", result: { planMarkdown: z.string() } });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
 
     await until(() => board.get("step-1") !== undefined, "the step on the board");
@@ -371,13 +366,12 @@ describe("WorkflowRouter", () => {
 
   test("the recorded outcome event holds the result fields, not the step tags", async () => {
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         await execute({ command: "plan", result: { planMarkdown: z.string() } });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
     await completeStep("step-1", { planMarkdown: "the plan" });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
@@ -389,7 +383,6 @@ describe("WorkflowRouter", () => {
   test("the awaited value is the parsed result, coercions and defaults included", async () => {
     let resolved: unknown;
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         resolved = await execute({
@@ -398,7 +391,7 @@ describe("WorkflowRouter", () => {
         });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
     await completeStep("step-1", { count: "5" });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
@@ -408,13 +401,12 @@ describe("WorkflowRouter", () => {
 
   test("a result field is not satisfied by the step's tags", async () => {
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         await execute({ command: "plan", result: { command: z.string() } });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     await triggerIssue();
 
     await until(() => board.get("step-1") !== undefined, "the step on the board");
@@ -424,13 +416,12 @@ describe("WorkflowRouter", () => {
   test("a plain step resolves with its exit code and output, whatever the code", async () => {
     let resolved: unknown;
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         resolved = await execute({ command: "doomed" });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     executor.outputs.set("step-1", "it broke\n");
     const instance = await triggerIssue();
 
@@ -445,13 +436,12 @@ describe("WorkflowRouter", () => {
   test("a step failed without an exit code resolves with code 1", async () => {
     let resolved: unknown;
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         resolved = await execute({ command: "doomed" });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
 
     await until(() => board.get("step-1") !== undefined, "the step on the board");
@@ -464,13 +454,12 @@ describe("WorkflowRouter", () => {
   test("a result step resolves with a reported failure", async () => {
     let resolved: unknown;
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         resolved = await execute({ command: "plan", result: { planMarkdown: z.string() } });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
 
     await until(() => board.get("step-1") !== undefined, "the step on the board");
@@ -483,7 +472,6 @@ describe("WorkflowRouter", () => {
   test("a cancelled step rejects the await and fails the instance", async () => {
     let caught: unknown;
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         try {
@@ -494,7 +482,7 @@ describe("WorkflowRouter", () => {
         }
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     executor.cancel = "stelis stopped before the step finished.";
     const instance = await triggerIssue();
 
@@ -511,13 +499,12 @@ describe("WorkflowRouter", () => {
 
   test("a handler that throws fails its instance and the process stays up", async () => {
     const flow = defineWorkflow({
-      name: "explodes",
       trigger: IssueAssigned,
       handler: async () => {
         throw new Error("handler blew up");
       },
     });
-    await startRouter([flow]);
+    await startRouter({ explodes: flow });
     const instance = await triggerIssue();
 
     await until(() => recorded(instance.workflowId).status === "failed", "the instance to fail");
@@ -532,14 +519,13 @@ describe("WorkflowRouter", () => {
       let finished = false;
       let resolved: unknown;
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
           resolved = await execute({ command: "claude", endOn: untilNoted });
           finished = true;
         },
       });
-      await startRouter([flow]);
+      await startRouter({ explodes: flow });
       const instance = await triggerIssue();
       await until(() => board.get("step-1") !== undefined, "the step on the board");
 
@@ -565,13 +551,12 @@ describe("WorkflowRouter", () => {
 
     test("ends on the named entry about its run", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
           await execute({ command: "claude", endOn: RunNoted });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await until(() => board.get("step-1") !== undefined, "the step on the board");
 
@@ -587,13 +572,12 @@ describe("WorkflowRouter", () => {
     test("ends on the named entry appended for its run", async () => {
       let resolved: unknown;
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
           resolved = await execute({ command: "claude", endOn: NoteAdded });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await until(() => board.get("step-1") !== undefined, "the step on the board");
 
@@ -612,7 +596,6 @@ describe("WorkflowRouter", () => {
 
     test("accepts an entry appended while the command is still being prepared", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute, emit }) => {
           await execute({
@@ -624,7 +607,7 @@ describe("WorkflowRouter", () => {
           });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
       expect(board.get("step-1")?.status).toBe("succeeded");
@@ -633,7 +616,6 @@ describe("WorkflowRouter", () => {
 
     test("may accept its own StepExited, deciding on the exit code", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
           await execute({
@@ -643,7 +625,7 @@ describe("WorkflowRouter", () => {
           });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await until(() => board.get("step-1") !== undefined, "the step on the board");
 
@@ -655,13 +637,12 @@ describe("WorkflowRouter", () => {
     test("resolves with the exit code when the process exits first", async () => {
       let resolved: unknown = "pending";
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
           resolved = await execute({ command: "claude", endOn: untilNoted });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await until(() => board.get("step-1") !== undefined, "the step on the board");
       await service.fail("step-1", { exitCode: 143 });
@@ -672,13 +653,12 @@ describe("WorkflowRouter", () => {
     test("resolves with the reason when a handler fails the run", async () => {
       let resolved: unknown = "pending";
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
           resolved = await execute({ command: "claude", endOn: untilNoted });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await until(() => board.get("step-1") !== undefined, "the step on the board");
       await service.fail("step-1", { reason: "Resumed with a new prompt." });
@@ -688,13 +668,12 @@ describe("WorkflowRouter", () => {
 
     test("stops watching once the step is over", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
           await execute({ command: "claude", endOn: untilNoted });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await completeStep("step-1", {});
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
@@ -706,7 +685,6 @@ describe("WorkflowRouter", () => {
 
     test("cannot also report a result", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
           await execute({
@@ -716,7 +694,7 @@ describe("WorkflowRouter", () => {
           } as never);
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await until(() => recorded(instance.workflowId).status === "failed", "the instance to fail");
       expect(recorded(instance.workflowId).error).toMatch(/report a result and end on/);
@@ -743,14 +721,13 @@ describe("WorkflowRouter", () => {
 
     test("spawns the handler, whose appends are caused by the command", async () => {
       const flow = defineWorkflow({
-        name: "summarize",
         trigger: Summarize,
         handler: async (sent, { emit }) => {
           await emit(NoteAdded.create({ note: sent.payload.url }));
           await emit(PlanReady.create({ url: sent.payload.url }));
         },
       });
-      await startRouter([flow]);
+      await startRouter({ summarize: flow });
       const { command: sent, instance } = await sendSummarize();
 
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
@@ -774,13 +751,12 @@ describe("WorkflowRouter", () => {
 
     test("a handler failing before it appends anything records the refusal", async () => {
       const flow = defineWorkflow({
-        name: "refuses",
         trigger: Summarize,
         handler: async () => {
           throw new Error("not today");
         },
       });
-      await startRouter([flow]);
+      await startRouter({ refuses: flow });
       const { command: sent, instance } = await sendSummarize();
 
       await until(async () => (await rejections()).length > 0, "the rejection to land");
@@ -797,14 +773,13 @@ describe("WorkflowRouter", () => {
 
     test("a handler that appended before failing is a failed instance, not a refusal", async () => {
       const flow = defineWorkflow({
-        name: "halfway",
         trigger: Summarize,
         handler: async (sent, { emit }) => {
           await emit(PlanReady.create({ url: sent.payload.url }));
           throw new Error("later on");
         },
       });
-      await startRouter([flow]);
+      await startRouter({ halfway: flow });
       const { instance } = await sendSummarize();
 
       await until(() => recorded(instance.workflowId).status === "failed", "the instance to fail");
@@ -814,12 +789,11 @@ describe("WorkflowRouter", () => {
 
     test("the boot replay does not re-spawn a command already in history", async () => {
       const flow = defineWorkflow({
-        name: "summarize",
         trigger: Summarize,
         handler: async () => {},
       });
       await log.append(Summarize.create({ url: "https://issues/9" }), { origin: "http" });
-      await startRouter([flow]);
+      await startRouter({ summarize: flow });
       await tick();
       await tick();
       expect(instances()).toEqual([]);
@@ -849,7 +823,7 @@ describe("WorkflowRouter", () => {
           seen.push(`second:${issue.payload.url}`);
         },
       });
-      await startRouter([], [first, second]);
+      await startRouter({}, [first, second]);
       await log.append(IssueAssigned.create({ url: "https://issues/9" }), { origin: "test" });
 
       await until(() => seen.length === 2, "both handlers to run");
@@ -863,7 +837,7 @@ describe("WorkflowRouter", () => {
           throw new Error("no sender to answer");
         },
       });
-      await startRouter([], [explodes]);
+      await startRouter({}, [explodes]);
       await log.append(IssueAssigned.create({ url: "https://issues/9" }), { origin: "test" });
 
       await until(
@@ -886,7 +860,7 @@ describe("WorkflowRouter", () => {
         },
       });
       await log.append(IssueAssigned.create({ url: "https://issues/9" }), { origin: "test" });
-      await startRouter([], [hide]);
+      await startRouter({}, [hide]);
       const sent = await sendSummarize();
 
       await until(async () => (await loggedEvents()).some((e) => PlanReady.is(e)), "the emit");
@@ -912,7 +886,7 @@ describe("WorkflowRouter", () => {
           throw new Error("not on the pages");
         },
       });
-      await startRouter([], [hide]);
+      await startRouter({}, [hide]);
       const sent = await sendSummarize();
 
       await until(
@@ -939,7 +913,7 @@ describe("WorkflowRouter", () => {
           await emit(PlanReady.create({ url: String(last + 1) }));
         },
       });
-      await startRouter([], [count]);
+      await startRouter({}, [count]);
       await Promise.all([sendSummarize(), sendSummarize(), sendSummarize()]);
 
       await until(
@@ -958,7 +932,7 @@ describe("WorkflowRouter", () => {
           write("summarising", { url: sent.payload.url });
         },
       });
-      await startRouter([], [hide], (runId, chunk) => recorded.push([runId, chunk]));
+      await startRouter({}, [hide], (runId, chunk) => recorded.push([runId, chunk]));
       const sent = await sendSummarize();
 
       await until(() => recorded.length === 2, "the header and the line");
@@ -971,7 +945,7 @@ describe("WorkflowRouter", () => {
     test("two handlers for one command are refused", () => {
       const one = defineHandler({ trigger: Summarize, handler: async () => {} });
       expect(
-        () => new WorkflowRouter({ log, workflows: [], handlers: [one, one], executor }),
+        () => new WorkflowRouter({ log, workflows: {}, handlers: [one, one], executor }),
       ).toThrow(/Command "Summarize" has two handlers/);
     });
   });
@@ -994,7 +968,7 @@ describe("WorkflowRouter", () => {
           await emit(PlanReady.create({ url: sent.payload.url }));
         },
       });
-      await startRouter([], [hide]);
+      await startRouter({}, [hide]);
       const sent = await send();
 
       const outcome = await router.awaitCommand(sent, never);
@@ -1005,10 +979,9 @@ describe("WorkflowRouter", () => {
     });
 
     test("returns a read-only handler result without appending a workflow outcome", async () => {
-      await startRouter(
-        [],
-        [defineHandler({ trigger: Summarize, handler: async () => ({ count: 3 }) })],
-      );
+      await startRouter({}, [
+        defineHandler({ trigger: Summarize, handler: async () => ({ count: 3 }) }),
+      ]);
       const sent = await send();
       await tick();
       expect(await router.awaitCommand(sent, never)).toEqual({
@@ -1027,7 +1000,7 @@ describe("WorkflowRouter", () => {
           throw new Error("still being extracted");
         },
       });
-      await startRouter([], [hide]);
+      await startRouter({}, [hide]);
       const sent = await send();
 
       expect(await router.awaitCommand(sent, never)).toEqual({
@@ -1041,14 +1014,13 @@ describe("WorkflowRouter", () => {
 
     test("resolves `failed` when a workflow throws after appending, with its step", async () => {
       const flow = defineWorkflow({
-        name: "halfway",
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           await execute({ command: "plan" });
           throw new Error("later on");
         },
       });
-      await startRouter([flow]);
+      await startRouter({ halfway: flow });
       const sent = await send();
       await until(() => executor.steps.length === 1, "the step to start");
       await completeStep("step-1", {});
@@ -1064,7 +1036,7 @@ describe("WorkflowRouter", () => {
 
     test("answers a waiter that arrives after the handler already returned", async () => {
       const hide = defineHandler({ trigger: Summarize, handler: async () => {} });
-      await startRouter([], [hide]);
+      await startRouter({}, [hide]);
       const sent = await send();
       await tick();
       await tick();
@@ -1074,13 +1046,12 @@ describe("WorkflowRouter", () => {
 
     test("resolves `pending` when the signal fires first", async () => {
       const flow = defineWorkflow({
-        name: "slow",
         trigger: Summarize,
         handler: async (_sent, { execute }) => {
           await execute({ command: "forever" });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ slow: flow });
       const sent = await send();
       const controller = new AbortController();
       const waiting = router.awaitCommand(sent, controller.signal);
@@ -1091,7 +1062,7 @@ describe("WorkflowRouter", () => {
 
     test("`handles` says whether a command settles here", async () => {
       const hide = defineHandler({ trigger: Summarize, handler: async () => {} });
-      await startRouter([], [hide]);
+      await startRouter({}, [hide]);
       expect(router.handles("Summarize")).toBe(true);
       expect(router.handles("Elsewhere")).toBe(false);
     });
@@ -1100,7 +1071,6 @@ describe("WorkflowRouter", () => {
   test("ctx.fold folds the log, narrowed by types and kinds", async () => {
     const folded: unknown[] = [];
     const flow = defineWorkflow({
-      name: "counts",
       trigger: Summarize,
       handler: async (_sent, { fold }) => {
         const count = (n: number) => n + 1;
@@ -1113,7 +1083,7 @@ describe("WorkflowRouter", () => {
     await log.append(IssueAssigned.create({ url: "a" }), { origin: "test" });
     await log.append(IssueAssigned.create({ url: "b" }), { origin: "test" });
     await log.append(PlanReady.create({ url: "a" }), { origin: "test" });
-    await startRouter([flow]);
+    await startRouter({ counts: flow });
     await log.append(Summarize.create({ url: "a" }), { origin: "http" });
 
     await until(() => folded.length === 4, "the folds");
@@ -1122,13 +1092,12 @@ describe("WorkflowRouter", () => {
 
   test("ctx.emit stamps the workflow's origin and instance id", async () => {
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (issue, { emit }) => {
         await emit(PlanReady.create({ url: issue.payload.url }));
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
@@ -1141,7 +1110,6 @@ describe("WorkflowRouter", () => {
   test("context.send routes commands locally and preserves the caller's lineage", async () => {
     let seen: unknown;
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       async handler(issue, { send }) {
         const queued = await send(Summarize.create({ url: "first" }));
@@ -1161,7 +1129,7 @@ describe("WorkflowRouter", () => {
         return { url: command.payload.url };
       },
     });
-    await startRouter([flow], [handler]);
+    await startRouter({ issueFlow: flow }, [handler]);
     const instance = await triggerIssue("nested");
     await until(() => recorded(instance.workflowId).status === "done", "the nested commands");
     const commands = await Array.fromAsync(log.read({ kinds: ["command"] }));
@@ -1189,16 +1157,15 @@ describe("WorkflowRouter", () => {
   test("context.send returns a rejected command outcome to its caller", async () => {
     let seen: unknown;
     await startRouter(
-      [
-        defineWorkflow({
-          name: "issueFlow",
+      {
+        issueFlow: defineWorkflow({
           trigger: IssueAssigned,
           async handler(_, { send }) {
             const outcome = await send(Summarize.create({ url: "x" }), { await: true });
             seen = { status: outcome.status, reason: outcome.reason };
           },
         }),
-      ],
+      },
       [
         defineHandler({
           trigger: Summarize,
@@ -1218,16 +1185,15 @@ describe("WorkflowRouter", () => {
 
   test("context.send returns pending when no local handler accepts a command", async () => {
     let seen: unknown;
-    await startRouter([
-      defineWorkflow({
-        name: "issueFlow",
+    await startRouter({
+      issueFlow: defineWorkflow({
         trigger: IssueAssigned,
         async handler(_, { send }) {
           const outcome = await send(Summarize.create({ url: "x" }), { await: true });
           seen = outcome.status;
         },
       }),
-    ]);
+    });
     const instance = await triggerIssue();
     await until(() => recorded(instance.workflowId).status === "done", "the unhandled command");
     expect(seen).toBe("pending");
@@ -1238,9 +1204,8 @@ describe("WorkflowRouter", () => {
     let settled: string | undefined;
     let refused = false;
     await startRouter(
-      [
-        defineWorkflow({
-          name: "issueFlow",
+      {
+        issueFlow: defineWorkflow({
           trigger: IssueAssigned,
           async handler(_, { send }) {
             const outcome = await send(Summarize.create({ url: "x" }), { await: true });
@@ -1252,7 +1217,7 @@ describe("WorkflowRouter", () => {
             }
           },
         }),
-      ],
+      },
       [
         defineHandler({
           trigger: Summarize,
@@ -1275,13 +1240,12 @@ describe("WorkflowRouter", () => {
 
   test("stop() aborts a handler awaiting a step", async () => {
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async (_issue, { execute }) => {
         await execute({ command: "forever" });
       },
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
 
     await router.stop();
@@ -1299,7 +1263,6 @@ describe("WorkflowRouter", () => {
         signal.addEventListener("abort", () => resolve(), { once: true });
       });
     const flow = defineWorkflow({
-      name: "listener",
       trigger: Started,
       async handler(_, { signal, emit }) {
         try {
@@ -1318,7 +1281,7 @@ describe("WorkflowRouter", () => {
         throw new Error("cleanup failed");
       },
     });
-    await startRouter([flow], [handler]);
+    await startRouter({ listener: flow }, [handler]);
     await log.append(
       [
         Started.create({}),
@@ -1362,14 +1325,13 @@ describe("WorkflowRouter", () => {
   test("startup workflows run for each new Started event, never for history", async () => {
     const run = vi.fn();
     const flow = defineWorkflow({
-      name: "startup",
       trigger: Started,
       async handler() {
         run();
       },
     });
     await log.append(Started.create({}), { origin: "stelis" });
-    await startRouter([flow]);
+    await startRouter({ startup: flow });
     await tick();
     expect(run).not.toHaveBeenCalled();
     await log.append(Started.create({}), { origin: "stelis" });
@@ -1387,11 +1349,10 @@ describe("WorkflowRouter", () => {
 
     test("a finished instance records WorkflowSucceeded", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async () => {},
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await until(
         async () => (await loggedEvents()).some((e) => WorkflowSucceeded.is(e)),
@@ -1406,13 +1367,12 @@ describe("WorkflowRouter", () => {
 
     test("a failed instance records WorkflowFailed with the reason", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async () => {
           throw new Error("no branch");
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       await until(
         async () => (await loggedEvents()).some((e) => WorkflowFailed.is(e)),
@@ -1430,13 +1390,12 @@ describe("WorkflowRouter", () => {
     test("awaitInstance resolves with the outcome, at once for a finished one", async () => {
       let release!: () => void;
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async () => {
           await new Promise<void>((resolve) => (release = resolve));
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
 
       const waiting = router.awaitInstance(instance.workflowId, never);
@@ -1456,13 +1415,12 @@ describe("WorkflowRouter", () => {
 
     test("awaitInstance resolves undefined when the signal fires first", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_, { execute }) => {
           await execute({ command: "plan" });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const instance = await triggerIssue();
       const controller = new AbortController();
       const waiting = router.awaitInstance(instance.workflowId, controller.signal);
@@ -1472,14 +1430,13 @@ describe("WorkflowRouter", () => {
 
     test("instanceFor finds the instance a command spawned, or waits for it", async () => {
       const flow = defineWorkflow({
-        name: "summarizeFlow",
         trigger: Summarize,
         concurrency: { limit: 1 },
         handler: async (_sent, { execute }) => {
           await execute({ command: "plan" });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ summarizeFlow: flow });
       const [first] = await log.append(Summarize.create({ url: "a" }), { origin: "test" });
       const spawned = await router.instanceFor(first!.id, never);
       expect(spawned?.triggerEventId).toBe(first!.id);
@@ -1493,18 +1450,16 @@ describe("WorkflowRouter", () => {
 
     test("a replay knows a finished instance from its outcome event", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         handler: async () => {},
       });
       const failing = defineWorkflow({
-        name: "planFlow",
         trigger: PlanReady,
         handler: async () => {
           throw new Error("broke");
         },
       });
-      await startRouter([flow, failing]);
+      await startRouter({ issueFlow: flow, planFlow: failing });
       const finished = await triggerIssue();
       await log.append(PlanReady.create({ url: "x" }), { origin: "test" });
       await until(
@@ -1520,7 +1475,7 @@ describe("WorkflowRouter", () => {
 
       const replayed = new WorkflowRouter({
         log,
-        workflows: [flow, failing],
+        workflows: { issueFlow: flow, planFlow: failing },
         executor,
         warn,
       });
@@ -1542,11 +1497,10 @@ describe("WorkflowRouter", () => {
 
   test("snapshot hands out copies", async () => {
     const flow = defineWorkflow({
-      name: "issueFlow",
       trigger: IssueAssigned,
       handler: async () => {},
     });
-    await startRouter([flow]);
+    await startRouter({ issueFlow: flow });
     const instance = await triggerIssue();
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
@@ -1556,28 +1510,93 @@ describe("WorkflowRouter", () => {
     expect(recorded(instance.workflowId).orphanedOutcomes).toEqual([]);
   });
 
-  test("two workflows named alike are refused", () => {
-    const one = defineWorkflow({ name: "dup", trigger: IssueAssigned, handler: async () => {} });
-    const two = defineWorkflow({ name: "dup", trigger: PlanReady, handler: async () => {} });
-    expect(() => new WorkflowRouter({ log, workflows: [one, two], executor, warn })).toThrow(
-      'Duplicate workflow name: "dup".',
-    );
+  describe("where", () => {
+    test("a declined trigger spawns no instance and appends nothing", async () => {
+      const seen: string[] = [];
+      await startRouter({
+        picky: defineWorkflow({
+          trigger: IssueAssigned,
+          where: ({ payload }) => payload.url.endsWith("/2"),
+          async handler(event) {
+            seen.push(event.payload.url);
+          },
+        }),
+      });
+      await log.append(IssueAssigned.create({ url: "https://issues/1" }), { origin: "test" });
+      const second = await triggerIssue("https://issues/2");
+      await until(() => recorded(second.workflowId).status === "done", "the accepted trigger");
+
+      expect(seen).toEqual(["https://issues/2"]);
+      expect(instances()).toHaveLength(1);
+      const outcomes = (await loggedEvents()).filter((e) => e.type.startsWith("stelis.Workflow"));
+      expect(outcomes.map((e) => e.causationId)).toEqual([second.triggerEventId]);
+    });
+
+    test("a declined trigger does not count against an ignore limit", async () => {
+      const gate = Promise.withResolvers<void>();
+      await startRouter({
+        picky: defineWorkflow({
+          trigger: IssueAssigned,
+          where: ({ payload }) => payload.url !== "skip",
+          concurrency: { onOverlap: "ignore" },
+          handler: () => gate.promise,
+        }),
+      });
+      try {
+        await triggerIssue();
+        await log.append(IssueAssigned.create({ url: "skip" }), { origin: "test" });
+        await tick();
+        await tick();
+        expect(instances()).toHaveLength(1);
+        expect((await loggedEvents()).filter((e) => e.type.startsWith("stelis."))).toEqual([]);
+      } finally {
+        gate.resolve();
+      }
+    });
+
+    test("a throwing predicate warns and declines", async () => {
+      await startRouter({
+        broken: defineWorkflow({
+          trigger: IssueAssigned,
+          where: () => {
+            throw new Error("bad predicate");
+          },
+          handler: async () => {},
+        }),
+      });
+      await log.append(IssueAssigned.create({ url: "https://issues/1" }), { origin: "test" });
+      await until(() => warn.mock.calls.length > 0, "the warning");
+      expect(warn).toHaveBeenCalledWith(
+        'Workflow "broken" could not judge "IssueAssigned" as a trigger: bad predicate',
+      );
+      expect(instances()).toEqual([]);
+    });
+
+    test("sees the union of payloads across a trigger array", () => {
+      defineWorkflow({
+        trigger: [IssueAssigned, NoteAdded],
+        where: (event) => {
+          expectTypeOf(event.payload).toEqualTypeOf<{ url: string } | { note: string }>();
+          return true;
+        },
+        handler: async () => {},
+      });
+    });
   });
 
   describe("overlapping triggers", () => {
     test("different triggers share a queue and retain their own lineage", async () => {
       const seen: Envelope[] = [];
       const gate = Promise.withResolvers<void>();
-      await startRouter([
-        defineWorkflow({
-          name: "combined",
+      await startRouter({
+        combined: defineWorkflow({
           trigger: [IssueAssigned, NoteAdded],
           async handler(event) {
             seen.push(event);
             await gate.promise;
           },
         }),
-      ]);
+      });
       try {
         const first = await triggerIssue();
         const [note] = await log.append(NoteAdded.create({ note: "next" }), { origin: "test" });
@@ -1602,7 +1621,6 @@ describe("WorkflowRouter", () => {
       const starts: string[] = [];
       const signals: AbortSignal[] = [];
       const flow = defineWorkflow({
-        name: "listener",
         trigger: [IssueAssigned, PlanReady],
         concurrency: { limit: 1, onOverlap: "restart" },
         async handler(event, { signal }) {
@@ -1614,7 +1632,7 @@ describe("WorkflowRouter", () => {
           if (event.payload.url === "first") await cleanup.promise;
         },
       });
-      await startRouter([flow]);
+      await startRouter({ listener: flow });
       try {
         const first = await triggerIssue("first");
         const [secondEvent] = await log.append(PlanReady.create({ url: "second" }), {
@@ -1635,7 +1653,7 @@ describe("WorkflowRouter", () => {
         await router.stop();
         const cancellations = (await loggedEvents()).filter(WorkflowCancelled.is);
         expect(cancellations.map((e) => e.workflowId)).toEqual([first.workflowId]);
-        const replay = new WorkflowRouter({ log, workflows: [flow], executor, warn });
+        const replay = new WorkflowRouter({ log, workflows: { listener: flow }, executor, warn });
         await replay.start();
         expect(replay.snapshot().filter((i) => i.status === "cancelled")).toHaveLength(1);
         expect(replay.has(second.workflowId)).toBe(false);
@@ -1649,9 +1667,8 @@ describe("WorkflowRouter", () => {
     test("shutdown during restart cleanup does not start the replacement", async () => {
       const cleanup = Promise.withResolvers<void>();
       const starts: string[] = [];
-      await startRouter([
-        defineWorkflow({
-          name: "listener",
+      await startRouter({
+        listener: defineWorkflow({
           trigger: IssueAssigned,
           concurrency: { onOverlap: "restart" },
           async handler(event, { signal }) {
@@ -1662,7 +1679,7 @@ describe("WorkflowRouter", () => {
             await cleanup.promise;
           },
         }),
-      ]);
+      });
       try {
         await triggerIssue("first");
         await triggerIssue("replacement");
@@ -1680,14 +1697,13 @@ describe("WorkflowRouter", () => {
       const handler = vi.fn(async () => {
         await gate.promise;
       });
-      await startRouter([
-        defineWorkflow({
-          name: "busy",
+      await startRouter({
+        busy: defineWorkflow({
           trigger: [IssueAssigned, Summarize],
           concurrency: { onOverlap: "ignore" },
           handler,
         }),
-      ]);
+      });
       try {
         await triggerIssue();
         await log.append(IssueAssigned.create({ url: "ignored" }), { origin: "test" });
@@ -1714,16 +1730,15 @@ describe("WorkflowRouter", () => {
     });
 
     test("restart settles the interrupted command and cancels its active step", async () => {
-      await startRouter([
-        defineWorkflow({
-          name: "replace",
+      await startRouter({
+        replace: defineWorkflow({
           trigger: [Summarize, IssueAssigned],
           concurrency: { onOverlap: "restart" },
           async handler(_, { execute }) {
             await execute({ command: "step" });
           },
         }),
-      ]);
+      });
       const [command] = await log.append(Summarize.create({ url: "first" }), { origin: "test" });
       await until(() => executor.steps.length === 1, "first step");
       const next = await triggerIssue("replacement");
@@ -1742,7 +1757,6 @@ describe("WorkflowRouter", () => {
       "further triggers queue and run in order: %s limit",
       async (mode) => {
         const spec: WorkflowDef = {
-          name: "issueFlow",
           trigger: IssueAssigned,
           concurrency: mode === "explicit" ? { limit: 1 } : undefined,
           handler: async (_issue, { execute }) => {
@@ -1750,7 +1764,7 @@ describe("WorkflowRouter", () => {
           },
         };
         const flow = mode === "plain" ? spec : defineWorkflow(spec);
-        await startRouter([flow]);
+        await startRouter({ issueFlow: flow });
         const first = await triggerIssue("https://issues/1");
         const second = await triggerIssue("https://issues/2");
         const third = await triggerIssue("https://issues/3");
@@ -1777,14 +1791,13 @@ describe("WorkflowRouter", () => {
 
     test.each([2, Infinity])("honors an explicit concurrency limit of %s", async (limit) => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         concurrency: { limit },
         handler: async (_issue, { execute }) => {
           await execute({ command: "step" });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       const first = await triggerIssue("https://issues/1");
       const second = await triggerIssue("https://issues/2");
       const third = await triggerIssue("https://issues/3");
@@ -1806,14 +1819,13 @@ describe("WorkflowRouter", () => {
 
     test("a queued trigger is dropped by stop() and not recorded as abandoned on the next boot", async () => {
       const flow = defineWorkflow({
-        name: "issueFlow",
         trigger: IssueAssigned,
         concurrency: { limit: 1 },
         handler: async (_issue, { execute }) => {
           await execute({ command: "forever" });
         },
       });
-      await startRouter([flow]);
+      await startRouter({ issueFlow: flow });
       await triggerIssue("https://issues/1");
       const queued = await triggerIssue("https://issues/2");
       expect(recorded(queued.workflowId).status).toBe("queued");
@@ -1821,7 +1833,7 @@ describe("WorkflowRouter", () => {
       await router.stop();
       await tick();
 
-      const restarted = new WorkflowRouter({ log, workflows: [], executor, warn });
+      const restarted = new WorkflowRouter({ log, workflows: {}, executor, warn });
       await restarted.start();
       expect(restarted.snapshot().some((i) => i.workflowId === queued.workflowId)).toBe(false);
       await restarted.stop();
@@ -1855,7 +1867,7 @@ describe("WorkflowRouter", () => {
 
     test("boot replay marks a workflow id from history abandoned, not respawned", async () => {
       const triggerId = await seedInFlight();
-      await startRouter([]);
+      await startRouter({});
 
       const abandoned = recorded(OLD_WORKFLOW_ID);
       expect(abandoned.status).toBe("abandoned");
@@ -1866,7 +1878,7 @@ describe("WorkflowRouter", () => {
 
     test("an outcome for an abandoned instance is recorded as orphaned", async () => {
       await seedInFlight();
-      await startRouter([]);
+      await startRouter({});
 
       await service.succeed("t-old", { done: true });
       await until(

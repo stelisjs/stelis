@@ -23,6 +23,9 @@ import {
   workflowTriggers,
   workflowNameFromOrigin,
   workflowOrigin,
+  registerWorkflows,
+  type RegisteredWorkflow,
+  type WorkflowRecord,
   type Execute,
   type ExecuteSpec,
   type Fold,
@@ -36,7 +39,6 @@ import {
   type StepExit,
   type StepExecutor,
   type WorkflowContext,
-  type WorkflowDef,
   type WorkflowEmit,
   type WorkflowSend,
 } from "./workflow.js";
@@ -95,7 +97,7 @@ interface StepWatcher {
 
 export interface WorkflowRouterOptions {
   log: EventLog;
-  workflows: readonly WorkflowDef[];
+  workflows: WorkflowRecord;
   handlers?: readonly (HandlerDef | QueryHandlerDef)[];
   attachments?: HandlerContext["attachments"];
   executor: StepExecutor;
@@ -119,13 +121,13 @@ export class WorkflowRouter {
   readonly #log: EventLog;
   readonly #attachments: HandlerContext["attachments"];
   readonly #runs: HandlerContext["runs"];
-  readonly #workflows: readonly WorkflowDef[];
+  readonly #workflows: readonly RegisteredWorkflow[];
   readonly #scheduler: WorkflowScheduler;
-  readonly #scheduled = new Map<string, WorkflowDef>();
+  readonly #scheduled = new Map<string, RegisteredWorkflow>();
   readonly #executor: StepExecutor;
   readonly #warn: WarningHook;
   readonly #recordOutput: WorkflowRouterOptions["recordOutput"];
-  readonly #byTrigger = new Map<string, WorkflowDef[]>();
+  readonly #byTrigger = new Map<string, RegisteredWorkflow[]>();
   readonly #handlers = new Map<string, HandlerDef[]>();
   readonly #commandHandlers = new Set<string>();
   readonly #runOutcomeTypes = new Set<string>();
@@ -136,7 +138,7 @@ export class WorkflowRouter {
   readonly #liveByName = new Map<string, Set<Live>>();
   readonly #pending = new Map<
     string,
-    { def: WorkflowDef; trigger: Envelope; record: WorkflowInstance }[]
+    { def: RegisteredWorkflow; trigger: Envelope; record: WorkflowInstance }[]
   >();
   readonly #running = new Set<Promise<void>>();
   readonly #watchers = new Map<string, StepWatcher>();
@@ -158,9 +160,9 @@ export class WorkflowRouter {
     this.#warn = options.warn ?? noop;
     this.#recordOutput = options.recordOutput;
 
-    this.#workflows = options.workflows;
-    this.#scheduler = new WorkflowScheduler(this.#log, options.workflows, this.#warn);
-    this.#indexWorkflows(options.workflows);
+    this.#workflows = registerWorkflows(options.workflows);
+    this.#scheduler = new WorkflowScheduler(this.#log, this.#workflows, this.#warn);
+    this.#indexWorkflows(this.#workflows);
     this.#indexHandlers(options.handlers ?? []);
 
     for (const run of Object.values(stelisRuns)) {
@@ -169,13 +171,8 @@ export class WorkflowRouter {
     }
   }
 
-  #indexWorkflows(workflows: readonly WorkflowDef[]): void {
-    const names = new Set<string>();
+  #indexWorkflows(workflows: readonly RegisteredWorkflow[]): void {
     for (const def of workflows) {
-      if (names.has(def.name)) {
-        throw new Error(`Duplicate workflow name: "${def.name}".`);
-      }
-      names.add(def.name);
       for (const trigger of workflowTriggers(def)) {
         if (trigger.kind === "cron") this.#scheduled.set(def.name, def);
         else appendTo(this.#byTrigger, trigger.name, def);
@@ -403,7 +400,7 @@ export class WorkflowRouter {
       }
       const triggered = this.#byTrigger.get(event.type) ?? [];
       for (const def of triggered) {
-        this.#trigger(def, event);
+        if (this.#accepts(def, event)) this.#trigger(def, event);
       }
       if (CronTriggered.is(event)) {
         const def = this.#scheduled.get(event.payload.workflow);
@@ -412,7 +409,8 @@ export class WorkflowRouter {
           !triggered.includes(def) &&
           workflowTriggers(def).some(
             (trigger) => trigger.kind === "cron" && trigger.expression === event.payload.expression,
-          )
+          ) &&
+          this.#accepts(def, event)
         ) {
           this.#trigger(def, event);
         }
@@ -423,6 +421,18 @@ export class WorkflowRouter {
       this.#watch(event);
     } catch (err) {
       this.#warn(`WorkflowRouter failed to route "${event.type}": ${reason(err)}`);
+    }
+  }
+
+  #accepts(def: RegisteredWorkflow, event: Envelope): boolean {
+    if (def.where === undefined) return true;
+    try {
+      return def.where(event);
+    } catch (err) {
+      this.#warn(
+        `Workflow "${def.name}" could not judge "${event.type}" as a trigger: ${reason(err)}`,
+      );
+      return false;
     }
   }
 
@@ -456,7 +466,7 @@ export class WorkflowRouter {
     });
   }
 
-  #trigger(def: WorkflowDef, trigger: Envelope): void {
+  #trigger(def: RegisteredWorkflow, trigger: Envelope): void {
     if (this.#atCapacity(def)) {
       const policy = def.concurrency?.onOverlap ?? "queue";
       if (policy === "ignore") {
@@ -483,14 +493,14 @@ export class WorkflowRouter {
     this.#spawn(def, trigger);
   }
 
-  #enqueue(def: WorkflowDef, trigger: Envelope): void {
+  #enqueue(def: RegisteredWorkflow, trigger: Envelope): void {
     const record = this.#newRecord(def, trigger, "queued");
     const queue = this.#pending.get(def.name) ?? [];
     queue.push({ def, trigger, record });
     this.#pending.set(def.name, queue);
   }
 
-  #spawn(def: WorkflowDef, trigger: Envelope, record?: WorkflowInstance): void {
+  #spawn(def: RegisteredWorkflow, trigger: Envelope, record?: WorkflowInstance): void {
     record ??= this.#newRecord(def, trigger, "running");
     record.status = "running";
 
@@ -550,11 +560,11 @@ export class WorkflowRouter {
     this.#ended(record);
   }
 
-  #atCapacity(def: WorkflowDef): boolean {
+  #atCapacity(def: RegisteredWorkflow): boolean {
     return (this.#liveByName.get(def.name)?.size ?? 0) >= (def.concurrency?.limit ?? 1);
   }
 
-  #newRecord(def: WorkflowDef, trigger: Envelope, status: WorkflowStatus): WorkflowInstance {
+  #newRecord(def: RegisteredWorkflow, trigger: Envelope, status: WorkflowStatus): WorkflowInstance {
     const record: WorkflowInstance = {
       workflowId: uuidv7(),
       name: def.name,
@@ -569,7 +579,7 @@ export class WorkflowRouter {
     return record;
   }
 
-  #drop(def: WorkflowDef, trigger: Envelope, why: string): void {
+  #drop(def: RegisteredWorkflow, trigger: Envelope, why: string): void {
     for (const waiter of this.#spawnWaiters.get(trigger.id) ?? []) waiter(undefined);
     if (trigger.kind !== "command") return;
     const refusal = this.#reject(workflowOrigin(def.name), trigger, why)
@@ -600,7 +610,7 @@ export class WorkflowRouter {
     this.#ended(record);
   }
 
-  #dequeue(def: WorkflowDef): void {
+  #dequeue(def: RegisteredWorkflow): void {
     if (this.#controller === undefined) return;
     if (this.#atCapacity(def)) return;
     const queue = this.#pending.get(def.name);
@@ -726,7 +736,7 @@ export class WorkflowRouter {
   readonly #fold: Fold;
 
   #context(
-    def: WorkflowDef,
+    def: RegisteredWorkflow,
     record: WorkflowInstance,
     trigger: Envelope,
     live: Live,
