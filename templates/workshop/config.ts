@@ -13,6 +13,7 @@ import {
   readRepository,
   resumeSession,
   runStage,
+  startImplementation,
   startSessionHandler,
   writeIssue,
 } from "./handlers/issues.ts";
@@ -32,6 +33,7 @@ export default {
     createIssue,
     writeIssue,
     implementIssue,
+    startImplementation,
     startSessionHandler,
     resumeSession,
     runStage,

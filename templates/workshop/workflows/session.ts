@@ -9,7 +9,7 @@ import {
   StageStarted,
 } from "../events/events.ts";
 import { EndTurn } from "../commands/commands.ts";
-import { agentOf, findIssue, findSession, issues, stageOf } from "../events/projection.ts";
+import { findIssue, findSession, issues, stageOf } from "../events/projection.ts";
 import {
   git,
   isAncestor,
@@ -73,18 +73,6 @@ export const stage = defineWorkflow({
               issueNum,
               stage,
               outcome: "done",
-            }),
-          );
-        }
-        if (stage === "setup") {
-          const issue = findIssue(await ctx.fold(issues), issueNum);
-          if (agentOf(issue)) return;
-          await ctx.emit(
-            SessionStarted.create({
-              issueNum,
-              sessionNum: 1,
-              kind: "implement",
-              claude: issue.claude ?? {},
             }),
           );
         }

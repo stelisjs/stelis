@@ -26,11 +26,13 @@ import {
   SessionEnded,
   SessionResumed,
   SessionStarted,
+  StageEnded,
   StageStarted,
   TurnEnded,
 } from "../events/events.ts";
 import type { ClaudeOptions, SessionKind } from "../events/schema.ts";
 import {
+  agentOf,
   findIssue,
   findSession,
   issues,
@@ -122,6 +124,16 @@ export const implementIssue = defineHandler({
         stage: "setup",
       }),
     );
+  },
+});
+
+export const startImplementation = defineHandler({
+  trigger: StageEnded,
+  handler: async ({ payload }, { fold, emit }) => {
+    if (payload.stage !== "setup" || payload.outcome === "failed") return;
+    const issue = findIssue(await fold(issues), payload.issueNum);
+    if (agentOf(issue)) return;
+    await startSession(issue, "implement", issue.claude ?? {}, undefined, emit);
   },
 });
 
