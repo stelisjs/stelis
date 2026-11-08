@@ -82,7 +82,6 @@ export interface Stage extends Run {
   attempts: number;
   sessionId?: string;
   output?: string;
-  log?: string;
   sha?: string;
 }
 
@@ -400,12 +399,11 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
       }));
     }
     case "StageEnded": {
-      const { outcome, output, log, sha } = event.payload;
+      const { outcome, output, sha } = event.payload;
       return updateStage(state, event.payload, (stage) => ({
         ...stage,
         status: outcome,
         output,
-        log,
         sha,
       }));
     }

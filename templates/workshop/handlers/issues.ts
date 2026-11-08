@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineHandler, type HandlerContext } from "stelisjs";
 import {
@@ -55,7 +55,7 @@ import {
   worktrees,
 } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
-import { failurePrompt, slugOf } from "../workshop.ts";
+import { failurePrompt, LOG_DIR, slugOf } from "../workshop.ts";
 
 export const createIssue = defineHandler({
   trigger: CreateIssue,
@@ -167,7 +167,10 @@ export const resumeSession = defineHandler({
       const failed = stageOf(issue, payload.fixing);
       if (failed?.output === undefined)
         throw new Error(`The ${payload.fixing} stage has no failure to send.`);
-      prompt = failurePrompt(payload.fixing, failed.output, failed.log);
+      const log = join(LOG_DIR, `${failed.runId ?? `${issue.issueNum}-${failed.name}`}.log`);
+      mkdirSync(LOG_DIR, { recursive: true });
+      writeFileSync(log, failed.output);
+      prompt = failurePrompt(payload.fixing, failed.output, log);
     }
     const claude = openClaude(session);
     if (claude) await runs.fail(claude, { reason: "Claude was resumed with a new prompt." });

@@ -49,7 +49,7 @@ import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 import { mergeCommand } from "../workflows/merge.ts";
 import { previewCommand } from "../workflows/preview.ts";
-import { checkCommand, checkLog, rebaseCommand } from "../workflows/session.ts";
+import { rebaseCommand } from "../workflows/session.ts";
 import {
   agentFlags,
   claude,
@@ -73,10 +73,19 @@ afterEach(() => {
 
 async function run(step: TestStep) {
   try {
-    await shell("/bin/sh", ["-c", step.command], { cwd: step.cwd });
-    return { exitCode: 0 };
-  } catch {
-    throw new Error("exit 1");
+    const { stdout, stderr } = await shell("/bin/sh", ["-c", step.command], { cwd: step.cwd });
+    return { exitCode: 0, output: stdout + stderr };
+  } catch (error) {
+    const {
+      code,
+      stdout = "",
+      stderr = "",
+    } = error as {
+      code?: number;
+      stdout?: string;
+      stderr?: string;
+    };
+    return { exitCode: typeof code === "number" ? code : 1, output: stdout + stderr };
   }
 }
 
@@ -345,10 +354,10 @@ describe("an issue", () => {
     );
   });
 
-  it("ends the agent stage when claude ends its turn, and keeps claude open", async () => {
+  it("ends the session and stops claude when its turn ends", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, title: "Stay open" });
+    await dispatch(ImplementIssue, { issueNum: 1, title: "Stop" });
     const sessionId = await claudeSession(1, "agent");
 
     await dispatch(EndTurn, { session_id: sessionId });
@@ -362,45 +371,24 @@ describe("an issue", () => {
       commit: "pending",
     });
     expect(progress(issue(1))).toBe("waiting");
-    expect(openClaude(session(1))).toBeDefined();
-    expect(session(1).exit).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(session(1).exit).toMatchObject({ finished: false, reason: "Claude ended its turn." }),
+    );
+    expect(openClaude(session(1))).toBeUndefined();
 
     await dispatch(EndTurn, { session_id: sessionId });
     await app().settled();
-    expect(stages(1).agent).toBe("done");
-  });
-
-  it("stops claude once the issue is merged", async () => {
-    steps(() => new Promise(() => {}));
-    await dispatch(CreateIssue, {});
-    await dispatch(ImplementIssue, { issueNum: 1, title: "Land me" });
-    const sessionId = await claudeSession(1, "agent");
-    await commitIn(issue(1).worktree!, "landed.md", "feat: land");
-    await dispatch(EndTurn, { session_id: sessionId });
-    await settled(1);
-
-    await merge(1);
-
-    await vi.waitFor(() => {
-      expect(issue(1).status).toBe("merged");
-      expect(session(1).exit).toMatchObject({
-        finished: false,
-        reason: "The issue is merged.",
-      });
-    });
-    expect(openClaude(session(1))).toBeUndefined();
+    expect(session(1).status).toBe("done");
   });
 
   it("records a failed run's exit code", async () => {
-    steps(() => {
-      throw new Error("exit 1");
-    });
+    steps(() => ({ exitCode: 1 }));
     await dispatch(CreateIssue, {});
     await dispatch(ImplementIssue, { issueNum: 1, title: "Fail" });
     await settled(1);
     expect(session(1)).toMatchObject({
       status: "failed",
-      exit: { finished: false, reason: "exit 1" },
+      exit: { finished: false, exitCode: 1 },
     });
   });
 });
@@ -419,7 +407,7 @@ describe("setting up the worktree", () => {
 
     const [setup, claude] = ran;
     const worktree = issue(1).worktree!;
-    expect(setup?.command).toBe(checkCommand(setup?.runId ?? "", "echo ready > setup.txt"));
+    expect(setup?.command).toBe("echo ready > setup.txt");
     expect(setup?.cwd).toBe(worktree);
     expect(readFileSync(join(worktree, "setup.txt"), "utf8")).toBe("ready\n");
     expect(claude?.command).toBe(
@@ -649,13 +637,11 @@ describe("previewing an issue", () => {
 
   it("records how the preview stopped", async () => {
     await implemented("Stop me");
-    steps(() => {
-      throw new Error("exit 130");
-    });
+    steps(() => ({ exitCode: 130 }));
     await dispatch(PreviewIssue, { issueNum: 1 });
     expectProjection(issues, {
       issues: {
-        1: { preview: { running: false, finished: false, reason: "exit 130" } },
+        1: { preview: { running: false, finished: false, exitCode: 130 } },
       },
     });
   });
@@ -696,7 +682,7 @@ describe("previewing an issue", () => {
   it("restarts the preview in place of the one still running", async () => {
     await implemented("Restart me");
     let stopFirst = () => {};
-    steps(() => new Promise((_, reject) => (stopFirst = () => reject(new Error("exit 143")))));
+    steps(() => new Promise((resolve) => (stopFirst = () => resolve({ exitCode: 143 }))));
     await dispatch(PreviewIssue, { issueNum: 1 });
     const first = await vi.waitFor(() => issue(1).preview!.runId!);
     steps(() => ({ exitCode: 0 }));
@@ -744,7 +730,7 @@ describe("linting and testing", () => {
       commit: "pending",
     });
     const [lint] = ran;
-    expect(lint?.command).toBe(checkCommand(lint?.runId ?? "", "pnpm lint"));
+    expect(lint?.command).toBe("pnpm lint");
     expect(lint?.cwd).toBe(worktree);
     expect(stage(1, "lint")).toMatchObject({ runId: lint?.runId, exit: { finished: true } });
 
@@ -758,7 +744,7 @@ describe("linting and testing", () => {
       test: "done",
       commit: "running",
     });
-    expect(ran[1]?.command).toBe(checkCommand(ran[1]?.runId ?? "", "pnpm test"));
+    expect(ran[1]?.command).toBe("pnpm test");
   });
 
   it("runs the lint and test commands the config names instead", async () => {
@@ -772,10 +758,7 @@ describe("linting and testing", () => {
     });
     await dispatch(EndTurn, { session_id: sessionId });
     await through(1);
-    expect(ran.map((step) => step.command)).toEqual([
-      checkCommand(ran[0]?.runId ?? "", "make lint"),
-      checkCommand(ran[1]?.runId ?? "", "make check"),
-    ]);
+    expect(ran.map((step) => step.command)).toEqual(["make lint", "make check"]);
     expect((await dispatch(ReadRepository, {})).lint).toBe("make lint");
   });
 
@@ -793,7 +776,7 @@ describe("linting and testing", () => {
     await app().settled();
 
     const output = "src/a.ts: unused variable";
-    const log = checkLog(ran[0]?.runId ?? "");
+    const log = join(LOG_DIR, `${ran[0]?.runId}.log`);
     expect(ran).toHaveLength(1);
     expect(ran[0]?.cwd).toBe(worktree);
     expect(progress(issue(1))).toBe("failed");
@@ -801,10 +784,8 @@ describe("linting and testing", () => {
       status: "failed",
       attempts: 1,
       output,
-      log,
-      exit: { finished: false },
+      exit: { finished: false, exitCode: 1 },
     });
-    expect(readFileSync(log, "utf8").trim()).toBe(output);
     await expectRejected(
       ResumeSession,
       { issueNum: 1, sessionNum: 1, fixing: "test" },
@@ -816,8 +797,9 @@ describe("linting and testing", () => {
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
     expect(ran[1]?.command).toBe(agent("--resume", sessionId, failurePrompt("lint", output, log)));
     expect(failurePrompt("lint", output, log)).toContain(log);
+    expect(readFileSync(log, "utf8")).toBe(output);
     expect(stages(1)).toMatchObject({ agent: "running", lint: "pending", test: "pending" });
-    expect(stage(1, "lint")).toMatchObject({ output, log });
+    expect(stage(1, "lint")).toMatchObject({ output });
 
     await dispatch(EndTurn, { session_id: sessionId });
     await settled(1);
@@ -880,12 +862,12 @@ describe("linting and testing", () => {
     await dispatch(ResumeSession, { issueNum: 1, sessionNum: 1, fixing: "lint" });
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
 
-    const { output = "", log = "" } = stage(1, "lint");
-    expect(output.length).toBeLessThanOrEqual(20_001);
-    expect(output.startsWith("…")).toBe(true);
-    expect(output).not.toContain("the one that matters");
+    const log = join(LOG_DIR, `${ran[0]?.runId}.log`);
+    const prompt = ran[1]?.command ?? "";
+    expect(prompt).toContain(log);
+    expect(prompt).not.toContain("the one that matters");
+    expect(prompt).toContain("warning after 3000");
     expect(readFileSync(log, "utf8")).toContain("error: the one that matters");
-    expect(ran[1]?.command).toContain(log);
   });
 });
 
@@ -948,10 +930,10 @@ describe("committing", () => {
       status: "done",
       runId: step?.runId,
       sha: await revParse(worktree, "HEAD"),
-      exit: { reason: "The work is committed." },
+      exit: { reason: "Claude ended its turn." },
     });
     expect(await revParse(worktree, "HEAD~1")).toBe(base);
-    expect(openClaude(session(1))).toBeDefined();
+    expect(openClaude(session(1))).toBeUndefined();
   });
 
   it("ends on a failed commit, then commits again or sends the failure to the agent when told to", async () => {
@@ -975,7 +957,7 @@ describe("committing", () => {
       status: "failed",
       attempts: 1,
       output: reported,
-      exit: { reason: "The commit failed." },
+      exit: { reason: "Claude ended its turn." },
     });
 
     await dispatch(RunStage, { issueNum: 1, stage: "commit" });
@@ -987,7 +969,10 @@ describe("committing", () => {
 
     await dispatch(ResumeSession, { issueNum: 1, sessionNum: 1, fixing: "commit" });
     await vi.waitFor(() => expect(ran).toHaveLength(3), WAIT);
-    expect(ran[2]?.command).toBe(agent("--resume", sessionId, failurePrompt("commit", reported)));
+    const log = join(LOG_DIR, `${ran[1]?.runId}.log`);
+    expect(ran[2]?.command).toBe(
+      agent("--resume", sessionId, failurePrompt("commit", reported, log)),
+    );
     expect(stages(1)).toMatchObject({ agent: "running", commit: "pending" });
 
     writeFileSync(join(worktree, "changed.md"), "Linted\n");
@@ -1070,7 +1055,7 @@ describe("a rebase session", () => {
     expect(await revParse(worktree, "HEAD")).toBe(head);
   });
 
-  it("hands conflicts to claude and finishes when its turn ends without a rebase in progress", async () => {
+  it("hands conflicts to claude, keeps the rebase running across its turns, and finishes once no rebase is in progress", async () => {
     const { ran, worktree, file, sessionId } = await conflicted("Clash");
     const resolver = ran[1]!;
     expect(resolver.cwd).toBe(worktree);
@@ -1081,10 +1066,18 @@ describe("a rebase session", () => {
     await expectRejected(MergeIssue, { issueNum: 1 }, /Rebase is still running/);
 
     await dispatch(EndTurn, { session_id: sessionId });
+    await vi.waitFor(() =>
+      expect(session(1, 2).exit).toMatchObject({ reason: "Claude ended its turn." }),
+    );
     await app().settled();
     expect(await rebaseInProgress(worktree)).toBe(true);
     expect(stages(1).agent).toBe("running");
+    await expectRejected(MergeIssue, { issueNum: 1 }, /Rebase is still running/);
 
+    await dispatch(ResumeSession, { issueNum: 1, sessionNum: 2 });
+    await vi.waitFor(() => expect(ran).toHaveLength(3), WAIT);
+    expect(ran[2]?.command).toBe(agent("--resume", sessionId));
+    await claudeSession(1, "agent", 2);
     writeFileSync(join(worktree, file), "both\n");
     await git(worktree, ["add", file]);
     await git(worktree, ["-c", "core.editor=true", "rebase", "--continue"]);
@@ -1094,7 +1087,7 @@ describe("a rebase session", () => {
     expect(await revParse(worktree, "HEAD~1")).toBe(await revParse(workshop.target, "main"));
     expect(session(1, 2)).toMatchObject({
       status: "done",
-      exit: { reason: "The rebase is over." },
+      exit: { reason: "Claude ended its turn." },
     });
     expect(issue(1).base).toBe(await revParse(workshop.target, "main"));
     await vi.waitFor(() => expect(issue(1).mergeCheck?.mergeable).toBe(true), WAIT);
@@ -1130,23 +1123,22 @@ describe("a rebase session", () => {
     await expectRejected(AbortRebase, { issueNum: 1, sessionNum: 2 }, /no rebase stopped/);
   });
 
-  it("resumes the resolver once it exited", async () => {
-    const exits = [() => Promise.reject(new Error("exit 1")), () => new Promise(() => {})];
+  it("keeps the rebase running when the resolver exits, and resumes it", async () => {
+    const exits = [() => Promise.resolve({ exitCode: 1 }), () => new Promise(() => {})];
     await implemented("Resolve twice");
     const { worktree = "" } = issue(1);
     await commitIn(worktree, "changed.md", "feat: twice on the branch");
     await commitIn(workshop.target, "changed.md", "feat: twice on main");
     const ran = rebaseSteps(() => exits.shift()!() as Promise<Record<string, unknown>>);
     await dispatch(StartSession, { issueNum: 1, kind: "rebase" });
-    await vi.waitFor(
-      () =>
-        expect(session(1, 2)).toMatchObject({
-          status: "failed",
-          output: "Claude exited before its turn ended.",
-          exit: { reason: "exit 1" },
-        }),
-      WAIT,
-    );
+    await vi.waitFor(() => {
+      expect(ran).toHaveLength(2);
+      expect(session(1, 2)).toMatchObject({
+        status: "running",
+        runId: ran[1]!.runId,
+        exit: { exitCode: 1 },
+      });
+    }, WAIT);
 
     await dispatch(ResumeSession, { issueNum: 1, sessionNum: 2 });
 
@@ -1232,7 +1224,7 @@ describe("merging an issue", () => {
             running: false,
             sha: undefined,
             reason: "The merge into main failed.",
-            exit: { finished: false, reason: "exit 1" },
+            exit: { finished: false, exitCode: 1 },
           },
         },
       },

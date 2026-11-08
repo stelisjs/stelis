@@ -87,11 +87,11 @@ setupApp(
         name: "plan",
         trigger: Plan,
         handler: async ({ payload }, { execute, emit }) => {
-          const { plan } = await execute({
+          const planned = await execute({
             command: `plan ${payload.topic}`,
             result: { plan: z.string() },
           });
-          await emit(Planned.create({ plan }));
+          if (planned.status === "succeeded") await emit(Planned.create({ plan: planned.plan }));
         },
       }),
     ],

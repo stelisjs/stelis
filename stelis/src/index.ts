@@ -130,8 +130,11 @@ export type {
   StepEnd,
   RunEntryDef,
   StepResult,
+  StepExit,
+  StepReport,
   StepRun,
   StepRunOptions,
+  StepExecution,
   StepExecutor,
 } from "./core/runs/workflow.js";
 export { WorkflowRouter, UNKNOWN_WORKFLOW_NAME } from "./core/runs/workflow-router.js";

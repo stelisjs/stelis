@@ -88,7 +88,11 @@ export function app(): TestApp {
   return current;
 }
 
-/** The data each workflow step succeeds with from now on; a throw fails the step. */
+/**
+ * What each workflow step does from now on: a script resolves a plain step with
+ * the `exitCode` and `output` it returns, and a step with `result` with the data.
+ * A throw stands for a cancelled step.
+ */
 export function steps(script: NonNullable<TestAppOptions["steps"]>): void {
   app();
   options.steps = script;

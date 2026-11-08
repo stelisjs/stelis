@@ -26,7 +26,13 @@ import type { ProcessHost, ProcessSpec } from "../core/runs/ports.js";
 import { RunAlreadyTerminal } from "../core/runs/errors.js";
 import { RunBoard } from "../core/runs/run-board.js";
 import { RunService } from "../core/runs/run-service.js";
-import type { StepExecutor, StepRun, StepRunOptions } from "../core/runs/workflow.js";
+import {
+  WorkflowStepFailure,
+  type StepExecution,
+  type StepExecutor,
+  type StepRun,
+  type StepRunOptions,
+} from "../core/runs/workflow.js";
 import { WorkflowRouter } from "../core/runs/workflow-router.js";
 import { RunStarted, stelisCommands, stelisEvents } from "../core/system/stelis-events.js";
 import { BOT_SESSION_RUN_TYPE, WORKFLOW_STEP_RUN_TYPE } from "../core/system/stelis-runs.js";
@@ -62,9 +68,11 @@ export type FakeBot = (session: FakeBotSession) => void | Promise<void>;
 
 export interface TestAppOptions {
   /**
-   * The data each workflow step succeeds with. A throw fails the step with the
-   * error's message as its `reason`. A handler that completes the run through
-   * `ctx.runs` first settles it instead.
+   * What each workflow step did. A plain step resolves with the `exitCode`
+   * (0 when absent) and `output` returned; a step with `result` succeeds with
+   * the data returned. A throw stands for a cancelled step: the run fails with
+   * the error's message as its `reason` and `execute` throws. A handler that
+   * completes the run through `ctx.runs` first settles it instead.
    */
   steps?: (step: TestStep) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /** Fake bots by bot id. A session of any other bot runs until a test exits its process. */
@@ -351,6 +359,11 @@ export async function testApp(
   };
 }
 
+interface Scripted {
+  output?: string;
+  cancelled?: string;
+}
+
 class ScriptedSteps implements StepExecutor {
   readonly log: EventLog;
   readonly board: RunBoard;
@@ -373,7 +386,7 @@ class ScriptedSteps implements StepExecutor {
     this.options = options;
   }
 
-  async run(step: StepRun, options: StepRunOptions = {}) {
+  async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
     const runId = `step-${++this.#counter}`;
     if (step.result !== undefined) this.schemas.set(runId, step.result);
     try {
@@ -389,28 +402,55 @@ class ScriptedSteps implements StepExecutor {
       );
       options.onStarted?.(runId);
       while (this.board.get(runId) === undefined) await tick();
-      const completed = this.#complete({ runId, workflow: step.workflow, command, cwd: step.cwd });
+      const scripted: Scripted = {};
+      const plain = step.result === undefined && step.endOn === undefined;
+      const completed = this.#complete(
+        { runId, workflow: step.workflow, command, cwd: step.cwd },
+        plain,
+        scripted,
+      );
       const outcome = await Promise.race([
         this.service.waitForOutcome(runId, { signal: options.signal }),
         completed.then(() => this.service.waitForOutcome(runId, { signal: options.signal })),
-      ]);
-      if (outcome.status === "timeout") throw new Error(`Step ${runId} timed out.`);
-      return { runId, outcome };
+      ]).catch(async (err: unknown) => {
+        if (!options.signal?.aborted) throw err;
+        scripted.cancelled = "The workflow stopped before the step finished.";
+        await this.#fail(runId, scripted.cancelled);
+        return undefined;
+      });
+      if (scripted.cancelled !== undefined)
+        throw new WorkflowStepFailure(runId, { reason: scripted.cancelled });
+      if (outcome === undefined || outcome.status === "timeout")
+        throw new Error(`Step ${runId} timed out.`);
+      return { runId, outcome, output: scripted.output };
     } finally {
       this.schemas.delete(runId);
     }
   }
 
-  async #complete(step: TestStep): Promise<void> {
+  async #complete(step: TestStep, plain: boolean, scripted: Scripted): Promise<void> {
     try {
       const script = this.options.steps;
       if (!script) throw new Error("testApp was given no `steps` to run.");
-      await this.service.succeed(step.runId, await script(step));
+      const data = await script(step);
+      if (!plain) {
+        await this.service.succeed(step.runId, data);
+        return;
+      }
+      const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : 0;
+      scripted.output = typeof data["output"] === "string" ? data["output"] : "";
+      if (exitCode === 0) await this.service.succeed(step.runId, { exitCode });
+      else await this.service.fail(step.runId, { exitCode });
     } catch (err) {
       if (err instanceof RunAlreadyTerminal) return;
-      await this.service.fail(step.runId, { reason: reason(err) }).catch((failure: unknown) => {
-        if (!(failure instanceof RunAlreadyTerminal)) throw failure;
-      });
+      scripted.cancelled = reason(err);
+      await this.#fail(step.runId, scripted.cancelled);
     }
+  }
+
+  async #fail(runId: string, why: string): Promise<void> {
+    await this.service.fail(runId, { reason: why }).catch((failure: unknown) => {
+      if (!(failure instanceof RunAlreadyTerminal)) throw failure;
+    });
   }
 }

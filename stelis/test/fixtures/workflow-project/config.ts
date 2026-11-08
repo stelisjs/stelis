@@ -25,6 +25,7 @@ const issueFlow = defineWorkflow({
       },
       result: { plan: z.string() },
     });
+    if (planned.status === "failed") return;
     await execute({ command: `echo "consumed: ${planned.plan}"` });
     await emit(PlanShipped.create({ plan: planned.plan }));
   },

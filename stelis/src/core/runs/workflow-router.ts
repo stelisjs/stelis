@@ -23,7 +23,6 @@ import {
   workflowTriggers,
   workflowNameFromOrigin,
   workflowOrigin,
-  WorkflowStepFailure,
   type Execute,
   type ExecuteSpec,
   type Fold,
@@ -33,6 +32,8 @@ import {
   type QueryHandlerDef,
   type StepCommand,
   type StepEnd,
+  type StepExecution,
+  type StepExit,
   type StepExecutor,
   type WorkflowContext,
   type WorkflowDef,
@@ -756,7 +757,7 @@ export class WorkflowRouter {
               return typeof spec.command === "function" ? spec.command({ runId }) : spec.command;
             };
       try {
-        const { runId, outcome } = await this.#executor.run(
+        const execution = await this.#executor.run(
           {
             workflowId: record.workflowId,
             workflow: def.name,
@@ -775,11 +776,11 @@ export class WorkflowRouter {
           },
         );
         record.currentStepRunId = undefined;
-        if (outcome.status === "failed") {
-          throw new WorkflowStepFailure(runId, outcome.data);
-        }
         record.stepsCompleted += 1;
-        return endOn === undefined ? outcome.data : undefined;
+        if (endOn !== undefined) return undefined;
+        return spec.result === undefined
+          ? stepExit(execution)
+          : { ...execution.outcome.data, status: execution.outcome.status };
       } finally {
         if (watched !== undefined) this.#watchers.delete(watched);
       }
@@ -933,4 +934,10 @@ function completion(runs: WorkflowRouterOptions["runs"]): HandlerContext["runs"]
       await runs[kind](runId, data);
     };
   return { succeed: report("succeed"), fail: report("fail") };
+}
+
+function stepExit({ outcome, output = "" }: StepExecution): StepExit {
+  const { exitCode } = outcome.data;
+  if (typeof exitCode === "number") return { exitCode, output };
+  return { exitCode: outcome.status === "succeeded" ? 0 : 1, output };
 }

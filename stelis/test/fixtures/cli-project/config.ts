@@ -13,8 +13,9 @@ const rebase = defineWorkflow({
   name: "rebase",
   trigger: Rebase,
   handler: async (requested, { execute, emit }) => {
-    const { sha } = await execute({ command: "sleep 600", result: { sha: z.string() } });
-    await emit(BranchRebased.create({ ...requested.payload, sha }));
+    const rebased = await execute({ command: "sleep 600", result: { sha: z.string() } });
+    if (rebased.status === "succeeded")
+      await emit(BranchRebased.create({ ...requested.payload, sha: rebased.sha }));
   },
 });
 

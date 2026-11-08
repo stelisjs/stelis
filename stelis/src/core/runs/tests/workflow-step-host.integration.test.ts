@@ -3,7 +3,8 @@ import { z } from "zod";
 import { WORKFLOW_STEP_RUN_TYPE } from "../../system/stelis-runs.js";
 import type { RunState } from "../run-fold.js";
 import type { RunOutcome, WaitOptions, WaitResult } from "../run-service.js";
-import type { Lineage, StepRun } from "../workflow.js";
+import type { ProcessHost } from "../ports.js";
+import { WorkflowStepFailure, type Lineage, type StepRun } from "../workflow.js";
 import { WorkflowStepHost, type WorkflowStepLog } from "../workflow-step-host.js";
 import { PtyProcessHost } from "../../../adapters/pty/pty-process-host.js";
 import { plainText } from "../../../shared/plain-text.js";
@@ -117,6 +118,7 @@ describe("WorkflowStepHost", () => {
       reportGraceMs?: number;
       completionGraceMs?: number;
       maxFinishedRuns?: number;
+      processes?: ProcessHost;
     } = {},
   ): Promise<WorkflowStepHost> {
     stepLog = new FakeStepLog();
@@ -124,7 +126,9 @@ describe("WorkflowStepHost", () => {
     schemas = new Map();
     boardRuns = options.boardRuns ?? [];
     host = new WorkflowStepHost({
-      processes: new PtyProcessHost({ projectRoot: process.cwd(), configKey: "workflows" }),
+      processes:
+        options.processes ??
+        new PtyProcessHost({ projectRoot: process.cwd(), configKey: "workflows" }),
       runBoard: {
         get: (runId) => boardRuns.find((run) => run.runId === runId),
         all: () => boardRuns,
@@ -192,6 +196,42 @@ describe("WorkflowStepHost", () => {
     const running = await startHost();
     const { outcome } = await running.run(step({ command: "exit 3" }));
     expect(outcome).toEqual({ status: "failed", data: { exitCode: 3 } });
+  });
+
+  test("an exit-code step resolves with its terminal output as plain text", async () => {
+    const running = await startHost();
+    const { output } = await running.run(
+      step({ command: "printf '\\033[31mred\\033[0m line\\n'; echo second; exit 2" }),
+    );
+    expect(output).toContain("red line\nsecond\n");
+    expect(output).not.toContain("\x1b");
+  });
+
+  test("the output keeps only the end of a long run", async () => {
+    const running = await startHost();
+    const { output } = await running.run(
+      step({
+        command:
+          "i=0; while [ $i -lt 6000 ]; do echo \"line $i $(printf '%080d' 0)\"; i=$((i+1)); done",
+      }),
+    );
+    expect(new TextEncoder().encode(output).byteLength).toBeLessThanOrEqual(256 * 1024);
+    expect(output).toContain("line 5999 ");
+    expect(output).not.toContain("line 0 ");
+  });
+
+  test("a step that cannot start resolves with code 1 and the reason as its output", async () => {
+    const running = await startHost({
+      processes: {
+        spawn: () => {
+          throw new Error("no shell");
+        },
+      },
+    });
+    const { runId, outcome, output } = await running.run(step({ command: "true" }));
+    expect(output).toBe("The step could not start: no shell");
+    expect(outcome).toEqual({ status: "failed", data: { exitCode: 1, reason: output } });
+    expect(stepLog.outcomes.get(runId)).toEqual(outcome);
   });
 
   test("the spawned command sees the stelis env", async () => {
@@ -306,7 +346,7 @@ describe("WorkflowStepHost", () => {
 
     controller.abort();
     const error = await rejected;
-    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(WorkflowStepFailure);
     expect((error as Error).message).toMatch(/cancelled before it started/);
     command.reject(new Error("late rejection"));
     await new Promise((resolve) => setImmediate(resolve));
@@ -468,27 +508,47 @@ describe("WorkflowStepHost", () => {
     expect(running.snapshot()).toEqual([]);
   });
 
-  test("aborting the run's signal kills the process and fails the step", async () => {
+  test.each([
+    ["an exit-code", {}],
+    ["a result", { result: z.object({ plan: z.string() }) }],
+  ])("aborting the run's signal kills %s step, fails it and rejects", async (_kind, overrides) => {
     const running = await startHost();
     const controller = new AbortController();
-    const run = running.run(step({ command: "sleep 60" }), { signal: controller.signal });
+    let started: string | undefined;
+    const run = running.run(step({ command: "sleep 60", ...overrides }), {
+      signal: controller.signal,
+      onStarted: (id) => (started = id),
+    });
+    const rejected = run.catch((error: unknown) => error);
     await new Promise((resolve) => setTimeout(resolve, 200));
     controller.abort();
 
-    const { outcome } = await run;
-    expect(outcome.status).toBe("failed");
-    expect(outcome.data["exitCode"]).toBe(143);
+    const error = await rejected;
+    const reason = "The workflow stopped before the step finished.";
+    expect(error).toBeInstanceOf(WorkflowStepFailure);
+    expect((error as WorkflowStepFailure).data).toEqual({ reason });
+    expect(stepLog.outcomes.get(started!)).toEqual({
+      status: "failed",
+      data: { exitCode: 143, reason },
+    });
   });
 
-  test("stop() terminates a running step and its outcome is recorded", async () => {
+  test("stop() terminates a running step, records its outcome and rejects", async () => {
     const running = await startHost();
-    const run = running.run(step({ command: "sleep 60" }));
+    let started: string | undefined;
+    const run = running.run(step({ command: "sleep 60" }), { onStarted: (id) => (started = id) });
+    const rejected = run.catch((error: unknown) => error);
     await new Promise((resolve) => setTimeout(resolve, 200));
     await running.stop();
 
-    const { outcome } = await run;
-    expect(outcome.status).toBe("failed");
-    expect(outcome.data["exitCode"]).toBe(143);
+    const error = await rejected;
+    const reason = "stelis stopped before the step finished.";
+    expect(error).toBeInstanceOf(WorkflowStepFailure);
+    expect((error as WorkflowStepFailure).data).toEqual({ reason });
+    expect(stepLog.outcomes.get(started!)).toEqual({
+      status: "failed",
+      data: { exitCode: 143, reason },
+    });
   });
 
   test("boot sweep fails every step a previous process left running", async () => {

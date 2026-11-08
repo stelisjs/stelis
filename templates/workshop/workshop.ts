@@ -56,7 +56,7 @@ export const commitPrompt = (issue: string, mainBranch: string) =>
 
 const OUTPUT_LIMIT = 20_000;
 
-export const excerpt = (output: string) =>
+const excerpt = (output: string) =>
   output.length > OUTPUT_LIMIT ? `…${output.slice(-OUTPUT_LIMIT)}` : output;
 
 const FAILURES: Record<CheckedStage, string> = {
@@ -65,15 +65,11 @@ const FAILURES: Record<CheckedStage, string> = {
   commit: "Committing the work in this worktree failed with the output below.",
 };
 
-export const failurePrompt = (stage: CheckedStage, output: string, log?: string) =>
+export const failurePrompt = (stage: CheckedStage, output: string, log: string) =>
   [
     `${FAILURES[stage]} Fix what it reports. ${AGENT_RULES}`,
-    ...(log
-      ? [
-          "",
-          `The full output is in ${log}; the output below is only its end, so search the full output for every error.`,
-        ]
-      : []),
+    "",
+    `The full output is in ${log}; the output below is only its end, so search the full output for every error.`,
     "",
     "```",
     excerpt(output),

@@ -2,12 +2,21 @@ import { uuidv7 } from "uuidv7";
 import { isTerminal, type RunState } from "./run-fold.js";
 import type { RunOutcome, WaitOptions, WaitResult } from "./run-service.js";
 import type { z } from "zod";
-import type { Lineage, StepCommand, StepExecutor, StepRun, StepRunOptions } from "./workflow.js";
+import {
+  WorkflowStepFailure,
+  type Lineage,
+  type StepCommand,
+  type StepExecution,
+  type StepExecutor,
+  type StepRun,
+  type StepRunOptions,
+} from "./workflow.js";
 import { WORKFLOW_STEP_RUN_TYPE } from "../system/stelis-runs.js";
 import type { ProcessHost } from "./ports.js";
 import { RunTerminal, type ReopenRefusal, type SessionHealth } from "./terminals.js";
 import { reason } from "../../shared/reason.js";
 import { note } from "./run-log-recorder.js";
+import { OutputTail } from "./output-tail.js";
 
 export interface WorkflowStepLog {
   started(
@@ -58,12 +67,13 @@ interface Run {
   cwd?: string;
   reopen?: string;
   finishedAt?: number;
+  cancelled?: string;
 }
 
 /**
  * Starts and supervises one process per workflow step. `run` rejects at its
- * caller only when the step cannot be recorded at all; everything after that
- * resolves to an outcome.
+ * caller when the step cannot be recorded at all or when it was cancelled;
+ * everything else resolves to an outcome.
  */
 export class WorkflowStepHost implements StepExecutor {
   readonly #options: WorkflowStepHostOptions;
@@ -94,6 +104,8 @@ export class WorkflowStepHost implements StepExecutor {
     this.#stopping = true;
     this.#shutdown.abort();
     for (const run of this.#runs.values()) {
+      if (run.health.status === "running")
+        run.cancelled ??= "stelis stopped before the step finished.";
       run.terminal.kill("SIGTERM");
     }
     const hardKill = setTimeout(() => {
@@ -148,10 +160,7 @@ export class WorkflowStepHost implements StepExecutor {
     this.#existing(runId).terminal.resize(cols, rows);
   }
 
-  async run(
-    step: StepRun,
-    options: StepRunOptions = {},
-  ): Promise<{ runId: string; outcome: RunOutcome }> {
+  async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
     if (!this.#started || this.#stopping) {
       throw new Error("WorkflowStepHost is not running.");
     }
@@ -263,11 +272,7 @@ export class WorkflowStepHost implements StepExecutor {
     }
   }
 
-  async #execute(
-    step: StepRun,
-    runId: string,
-    options: StepRunOptions,
-  ): Promise<{ runId: string; outcome: RunOutcome }> {
+  async #execute(step: StepRun, runId: string, options: StepRunOptions): Promise<StepExecution> {
     const command = await this.#resolve(step.command, runId, options.signal);
     const reopen =
       step.reopen === undefined
@@ -309,7 +314,13 @@ export class WorkflowStepHost implements StepExecutor {
       terminal.subscribe((chunk) => recordOutput(runId, chunk));
     }
 
-    const onAbort = () => terminal.kill("SIGTERM");
+    const plain = step.result === undefined && step.endOn === undefined;
+    const tail = new OutputTail();
+    const unsubscribe = plain ? terminal.subscribe((chunk) => tail.write(chunk)) : () => {};
+    const onAbort = () => {
+      state.cancelled ??= "The workflow stopped before the step finished.";
+      terminal.kill("SIGTERM");
+    };
     options.signal?.addEventListener("abort", onAbort, { once: true });
     try {
       let exited: Promise<number>;
@@ -327,23 +338,15 @@ export class WorkflowStepHost implements StepExecutor {
       } catch (err) {
         recordOutput?.(runId, note(`workflow step could not start: ${reason(err)}`));
         this.#finish(state, 1);
-        const outcome = await this.#report(runId, "failed", {
-          exitCode: 1,
-          reason: `The step could not start: ${reason(err)}`,
-        });
-        return { runId, outcome };
+        const output = `The step could not start: ${reason(err)}`;
+        const outcome = await this.#report(runId, "failed", { exitCode: 1, reason: output });
+        return { runId, outcome, output };
       }
 
-      if (step.result === undefined && step.endOn === undefined) {
-        const exitCode = await exited;
-        await this.#exit(state, exitCode);
-        const outcome = await this.#report(runId, exitCode === 0 ? "succeeded" : "failed", {
-          exitCode,
-        });
-        return { runId, outcome };
-      }
+      if (plain) return await this.#ran(state, exited, tail);
       return { runId, outcome: await this.#settle(runId, state, exited) };
     } finally {
+      unsubscribe();
       options.signal?.removeEventListener("abort", onAbort);
     }
   }
@@ -391,6 +394,7 @@ export class WorkflowStepHost implements StepExecutor {
       }
       const exitCode = await exited;
       await this.#exit(state, exitCode);
+      if (state.cancelled !== undefined) return await this.#cancel(state, exitCode);
 
       const settled = await this.#options.waitForOutcome(runId, {
         timeoutMs: this.#options.reportGraceMs ?? DEFAULT_REPORT_GRACE_MS,
@@ -403,6 +407,24 @@ export class WorkflowStepHost implements StepExecutor {
     } finally {
       waiting.abort();
     }
+  }
+
+  async #ran(state: Run, exited: Promise<number>, tail: OutputTail): Promise<StepExecution> {
+    const { runId } = state.health;
+    const exitCode = await exited;
+    await this.#exit(state, exitCode);
+    if (state.cancelled !== undefined) return await this.#cancel(state, exitCode);
+    const outcome = await this.#report(runId, exitCode === 0 ? "succeeded" : "failed", {
+      exitCode,
+    });
+    return { runId, outcome, output: tail.text() };
+  }
+
+  async #cancel(state: Run, exitCode: number): Promise<never> {
+    const { runId } = state.health;
+    const cancelled = state.cancelled!;
+    await this.#report(runId, "failed", { exitCode, reason: cancelled });
+    throw new WorkflowStepFailure(runId, { reason: cancelled });
   }
 
   async #report(
@@ -475,6 +497,6 @@ export class WorkflowStepHost implements StepExecutor {
   }
 }
 
-function preparationCancelled(runId: string): Error {
-  return new Error(`Workflow step "${runId}" was cancelled before it started.`);
+function preparationCancelled(runId: string): WorkflowStepFailure {
+  return new WorkflowStepFailure(runId, { reason: "The step was cancelled before it started." });
 }

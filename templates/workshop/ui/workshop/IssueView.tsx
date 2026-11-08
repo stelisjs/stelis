@@ -415,16 +415,14 @@ function sessionMessage(session: Session): string {
   const open = openClaude(session) !== undefined;
   switch (session.status) {
     case "running":
-      if (session.kind === "rebase")
-        return session.sessionId
-          ? "The rebase stopped on conflicts. Claude resolves them and continues the rebase; the session ends when its turn ends with no rebase in progress."
-          : "Rebasing the branch.";
-      return open ? "Claude is working." : "Starting…";
+      if (session.kind !== "rebase") return open ? "Claude is working." : "Starting…";
+      if (!session.sessionId) return "Rebasing the branch.";
+      return open
+        ? "The rebase stopped on conflicts. Claude resolves them and continues the rebase; the session ends when its turn ends with no rebase in progress."
+        : "The rebase is still stopped on conflicts. Resume Claude to finish it, or abort the rebase.";
     case "done":
       if (session.kind === "rebase") return "Rebased.";
-      return open
-        ? "Claude finished its turn and stays open until the issue is merged. Ask for more here, or resume it with a prompt."
-        : exitMessage(session);
+      return "Claude finished its turn. Resume it to ask for more.";
     case "failed":
       return session.output ?? exitMessage(session);
   }
@@ -468,16 +466,7 @@ function fixing(stage: Stage): string | undefined {
 
 function Failure({ stage }: { stage: Stage }) {
   if (!stage.output || (stage.status !== "failed" && stage.status !== "pending")) return null;
-  return (
-    <>
-      <Output output={stage.output} />
-      {stage.log && (
-        <p className="m-0 mt-2 text-xs text-muted-foreground">
-          Full output: <code className="font-mono">{stage.log}</code>
-        </p>
-      )}
-    </>
-  );
+  return <Output output={stage.output} />;
 }
 
 function setupMessage(stage: Stage, command: string | undefined): ReactNode {

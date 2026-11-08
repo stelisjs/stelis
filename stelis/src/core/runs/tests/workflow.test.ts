@@ -66,7 +66,7 @@ test("workflow origins round-trip and reject everything else", () => {
   expect(workflowNameFromOrigin("cli")).toBeUndefined();
 });
 
-test("execute infers the result type from the shape, or the exit code without one", () => {
+test("execute infers the report from the shape, or the exit code and output without one", () => {
   const calls = (execute: Execute) => ({
     plan: execute({ command: "x", result: { planMarkdown: z.string() } }),
     exit: execute({ command: "x" }),
@@ -79,11 +79,23 @@ test("execute infers the result type from the shape, or the exit code without on
   });
   expectTypeOf(calls)
     .returns.toHaveProperty("plan")
-    .toEqualTypeOf<Promise<{ planMarkdown: string }>>();
-  expectTypeOf(calls).returns.toHaveProperty("exit").toEqualTypeOf<Promise<{ exitCode: number }>>();
+    .toEqualTypeOf<
+      Promise<
+        | ({ status: "succeeded" } & { planMarkdown: string })
+        | ({ status: "failed" } & Record<string, unknown>)
+      >
+    >();
+  const reported = async (execute: Execute) => {
+    const plan = await execute({ command: "x", result: { planMarkdown: z.string() } });
+    if (plan.status === "succeeded") expectTypeOf(plan.planMarkdown).toEqualTypeOf<string>();
+  };
+  expect(reported).toBeTypeOf("function");
+  expectTypeOf(calls)
+    .returns.toHaveProperty("exit")
+    .toEqualTypeOf<Promise<{ exitCode: number; output: string }>>();
   expectTypeOf(calls)
     .returns.toHaveProperty("async")
-    .toEqualTypeOf<Promise<{ exitCode: number }>>();
+    .toEqualTypeOf<Promise<{ exitCode: number; output: string }>>();
   expectTypeOf(calls).returns.toHaveProperty("entry").toEqualTypeOf<Promise<void>>();
   expectTypeOf(calls).returns.toHaveProperty("named").toEqualTypeOf<Promise<void>>();
   const unnamed = (execute: Execute) =>
@@ -126,6 +138,8 @@ test("workflow definitions reject invalid concurrency and ambiguous triggers", (
 class ScriptedExecutor implements StepExecutor {
   readonly commands: string[] = [];
   readonly steps: StepRun[] = [];
+  readonly outputs = new Map<string, string>();
+  cancel: string | undefined;
   #counter = 0;
   private readonly deps: {
     log: EventLog;
@@ -160,11 +174,12 @@ class ScriptedExecutor implements StepExecutor {
         },
       );
       options.onStarted?.(runId);
+      if (this.cancel !== undefined) throw new WorkflowStepFailure(runId, { reason: this.cancel });
       const outcome = await this.deps.service.waitForOutcome(runId, {
         signal: options.signal,
       });
       if (outcome.status === "timeout") throw new Error("waitForOutcome timed out");
-      return { runId, outcome };
+      return { runId, outcome, output: this.outputs.get(runId) };
     } finally {
       this.deps.schemas.delete(runId);
     }
@@ -256,6 +271,7 @@ describe("WorkflowRouter", () => {
           command: ({ runId }) => `plan ${runId} ${issue.payload.url}`,
           result: { planMarkdown: z.string() },
         });
+        if (plan.status === "failed") return;
         seen.push(plan.planMarkdown);
         await execute({ command: `implement ${plan.planMarkdown}` });
       },
@@ -388,7 +404,7 @@ describe("WorkflowRouter", () => {
     await completeStep("step-1", { count: "5" });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
-    expect(resolved).toEqual({ count: 5, retries: 0 });
+    expect(resolved).toEqual({ status: "succeeded", count: 5, retries: 0 });
   });
 
   test("a result field is not satisfied by the step's input", async () => {
@@ -406,7 +422,66 @@ describe("WorkflowRouter", () => {
     await expect(service.succeed("step-1", {})).rejects.toBeInstanceOf(CompletionValidationError);
   });
 
-  test("a failed step rejects the await with the fail data", async () => {
+  test("a plain step resolves with its exit code and output, whatever the code", async () => {
+    let resolved: unknown;
+    const flow = defineWorkflow({
+      name: "issueFlow",
+      trigger: IssueAssigned,
+      handler: async (_issue, { execute }) => {
+        resolved = await execute({ command: "doomed" });
+      },
+    });
+    await startRouter([flow]);
+    executor.outputs.set("step-1", "it broke\n");
+    const instance = await triggerIssue();
+
+    await until(() => board.get("step-1") !== undefined, "the step on the board");
+    await service.fail("step-1", { exitCode: 2 });
+    await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+
+    expect(resolved).toEqual({ exitCode: 2, output: "it broke\n" });
+    expect(recorded(instance.workflowId).stepsCompleted).toBe(1);
+  });
+
+  test("a step failed without an exit code resolves with code 1", async () => {
+    let resolved: unknown;
+    const flow = defineWorkflow({
+      name: "issueFlow",
+      trigger: IssueAssigned,
+      handler: async (_issue, { execute }) => {
+        resolved = await execute({ command: "doomed" });
+      },
+    });
+    await startRouter([flow]);
+    const instance = await triggerIssue();
+
+    await until(() => board.get("step-1") !== undefined, "the step on the board");
+    await service.fail("step-1", { reason: "Stopped by a handler." });
+    await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+
+    expect(resolved).toEqual({ exitCode: 1, output: "" });
+  });
+
+  test("a result step resolves with a reported failure", async () => {
+    let resolved: unknown;
+    const flow = defineWorkflow({
+      name: "issueFlow",
+      trigger: IssueAssigned,
+      handler: async (_issue, { execute }) => {
+        resolved = await execute({ command: "plan", result: { planMarkdown: z.string() } });
+      },
+    });
+    await startRouter([flow]);
+    const instance = await triggerIssue();
+
+    await until(() => board.get("step-1") !== undefined, "the step on the board");
+    await service.fail("step-1", { why: "no plan" });
+    await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+
+    expect(resolved).toEqual({ status: "failed", why: "no plan" });
+  });
+
+  test("a cancelled step rejects the await and fails the instance", async () => {
     let caught: unknown;
     const flow = defineWorkflow({
       name: "issueFlow",
@@ -421,15 +496,16 @@ describe("WorkflowRouter", () => {
       },
     });
     await startRouter([flow]);
+    executor.cancel = "stelis stopped before the step finished.";
     const instance = await triggerIssue();
 
-    await until(() => board.get("step-1") !== undefined, "the step on the board");
-    await service.fail("step-1", { exitCode: 2 });
     await until(() => recorded(instance.workflowId).status === "failed", "the workflow to fail");
 
     expect(caught).toBeInstanceOf(WorkflowStepFailure);
     expect((caught as WorkflowStepFailure).runId).toBe("step-1");
-    expect((caught as WorkflowStepFailure).data).toEqual({ exitCode: 2 });
+    expect((caught as WorkflowStepFailure).data).toEqual({
+      reason: "stelis stopped before the step finished.",
+    });
     expect(recorded(instance.workflowId).error).toContain("step-1");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("issueFlow"));
   });
@@ -546,17 +622,13 @@ describe("WorkflowRouter", () => {
       expect(board.get("step-1")?.status).toBe("succeeded");
     });
 
-    test("still fails on the exit code the process reports", async () => {
-      let caught: unknown;
+    test("resolves with nothing when the process exits first", async () => {
+      let resolved: unknown = "pending";
       const flow = defineWorkflow({
         name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
-          try {
-            await execute({ command: "claude", endOn: untilNoted });
-          } catch (err) {
-            caught = err;
-          }
+          resolved = await execute({ command: "claude", endOn: untilNoted });
         },
       });
       await startRouter([flow]);
@@ -564,8 +636,7 @@ describe("WorkflowRouter", () => {
       await until(() => board.get("step-1") !== undefined, "the step on the board");
       await service.fail("step-1", { exitCode: 143 });
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
-      expect(caught).toBeInstanceOf(WorkflowStepFailure);
-      expect((caught as WorkflowStepFailure).data).toEqual({ exitCode: 143 });
+      expect(resolved).toBeUndefined();
     });
 
     test("stops watching once the step is over", async () => {

@@ -88,9 +88,19 @@ export function workflowNameFromOrigin(origin: string): string | undefined {
 
 export type StepCommand = string | ((step: { runId: string }) => string | Promise<string>);
 
+/** What a plain step's process did: its exit code and the end of its terminal output as text. */
+export interface StepExit {
+  exitCode: number;
+  output: string;
+}
+
+export type StepReport<Shape extends z.ZodRawShape> =
+  | ({ status: "succeeded" } & z.infer<z.ZodObject<Shape>>)
+  | ({ status: "failed" } & Record<string, unknown>);
+
 export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends z.ZodRawShape
-  ? z.infer<z.ZodObject<Shape>>
-  : { exitCode: number };
+  ? StepReport<Shape>
+  : StepExit;
 
 /** Whether an entry appended while the step runs ends it. */
 export type StepEnd = (entry: Envelope, step: { runId: string }) => boolean;
@@ -114,6 +124,10 @@ export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined
   endOn?: StepEnd | RunEntryDef;
 }
 
+/**
+ * Resolves with what the command did, whatever its exit code; rejects with
+ * {@link WorkflowStepFailure} only when stelis cancelled the step.
+ */
 export interface Execute {
   <Payload extends { runId: string }>(
     spec: ExecuteSpec<undefined> & { endOn: StepEnd | RunEntryDef<Payload>; result?: undefined },
@@ -123,22 +137,17 @@ export interface Execute {
   ): Promise<StepResult<Shape>>;
 }
 
+/** Thrown by `execute` when stelis cancelled the step before its command finished. */
 export class WorkflowStepFailure extends Error {
   readonly runId: string;
-  readonly data: Record<string, unknown>;
+  readonly data: { reason: string };
 
-  constructor(runId: string, data: Record<string, unknown>) {
-    super(`Workflow step ${runId} failed${describeFailure(data)}.`);
+  constructor(runId: string, data: { reason: string }) {
+    super(`Workflow step ${runId} did not finish: ${data.reason}`);
     this.name = "WorkflowStepFailure";
     this.runId = runId;
     this.data = data;
   }
-}
-
-function describeFailure(data: Record<string, unknown>): string {
-  if (typeof data["reason"] === "string") return `: ${data["reason"]}`;
-  if (typeof data["exitCode"] === "number") return ` with exit code ${data["exitCode"]}`;
-  return "";
 }
 
 export type WorkflowEmit = (pending: PendingEvent) => Promise<Envelope>;
@@ -286,6 +295,14 @@ export interface StepRunOptions {
   onStarted?(runId: string): void;
 }
 
+export interface StepExecution {
+  runId: string;
+  outcome: RunOutcome;
+  /** A plain step's terminal output, or why it could not start. */
+  output?: string;
+}
+
+/** Rejects with {@link WorkflowStepFailure} when stelis cancelled the step. */
 export interface StepExecutor {
-  run(step: StepRun, options?: StepRunOptions): Promise<{ runId: string; outcome: RunOutcome }>;
+  run(step: StepRun, options?: StepRunOptions): Promise<StepExecution>;
 }

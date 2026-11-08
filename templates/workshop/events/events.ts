@@ -95,7 +95,6 @@ export const StageEnded = event(
   StageRef.extend({
     outcome: z.enum(["done", "failed", "skipped"]),
     output: z.string().optional(),
-    log: z.string().optional(),
     sha: z.string().optional(),
     endedAt: z.iso.datetime(),
   }),

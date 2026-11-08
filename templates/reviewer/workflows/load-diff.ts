@@ -35,10 +35,15 @@ export const loadDiff = defineWorkflow({
     if (!review) throw new Error(`There is no review ${reviewId}.`);
     const snapshotId = randomUUID();
     try {
-      const { parts, pullRequest } = await execute({
+      const loaded = await execute({
         command: diffCommand(review, `.stelis/reviews/${reviewId}/${snapshotId}`),
         result: { parts: z.array(PartSnapshot), pullRequest: PullRequest.optional() },
       });
+      if (loaded.status === "failed") {
+        await emit(DiffLoadFailed.create({ reviewId, reason: failure(loaded) }));
+        return;
+      }
+      const { parts, pullRequest } = loaded;
       if (pullRequest) await emit(PullRequestRead.create({ reviewId, pullRequest }));
       const loadedAt = new Date().toISOString();
       await emit(DiffLoaded.create({ reviewId, snapshotId, loadedAt, parts }));
@@ -69,8 +74,14 @@ async function samePatches(
   }
 }
 
+function failure(report: Record<string, unknown>): string {
+  if (typeof report["reason"] === "string") return report["reason"];
+  return typeof report["exitCode"] === "number"
+    ? `The diff exited with code ${report["exitCode"]}.`
+    : "The diff failed.";
+}
+
 function reason(error: unknown): string {
-  if (error instanceof WorkflowStepFailure && typeof error.data["reason"] === "string")
-    return error.data["reason"];
+  if (error instanceof WorkflowStepFailure) return error.data.reason;
   return error instanceof Error ? error.message : String(error);
 }
