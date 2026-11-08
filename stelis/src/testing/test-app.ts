@@ -70,9 +70,11 @@ export interface TestAppOptions {
   /**
    * What each workflow step did. A plain step resolves with the `exitCode`
    * (0 when absent) and `output` returned; a step with `result` succeeds with
-   * the data returned. A throw stands for a cancelled step: the run fails with
-   * the error's message as its `reason` and `execute` throws. A handler that
-   * completes the run through `ctx.runs` first settles it instead.
+   * the data returned; a step with `endOn` exits with the `exitCode` before
+   * its entry arrives, and ends on the entry while the script is pending. A
+   * throw stands for a cancelled step: the run fails with the error's message
+   * as its `reason` and `execute` throws. A handler that completes the run
+   * through `ctx.runs` first settles it instead.
    */
   steps?: (step: TestStep) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /** Fake bots by bot id. A session of any other bot runs until a test exits its process. */
@@ -403,10 +405,9 @@ class ScriptedSteps implements StepExecutor {
       options.onStarted?.(runId);
       while (this.board.get(runId) === undefined) await tick();
       const scripted: Scripted = {};
-      const plain = step.result === undefined && step.endOn === undefined;
       const completed = this.#complete(
         { runId, workflow: step.workflow, command, cwd: step.cwd },
-        plain,
+        step,
         scripted,
       );
       const outcome = await Promise.race([
@@ -428,19 +429,20 @@ class ScriptedSteps implements StepExecutor {
     }
   }
 
-  async #complete(step: TestStep, plain: boolean, scripted: Scripted): Promise<void> {
+  async #complete(step: TestStep, spec: StepRun, scripted: Scripted): Promise<void> {
     try {
       const script = this.options.steps;
       if (!script) throw new Error("testApp was given no `steps` to run.");
       const data = await script(step);
-      if (!plain) {
+      if (spec.result !== undefined) {
         await this.service.succeed(step.runId, data);
         return;
       }
       const exitCode = typeof data["exitCode"] === "number" ? data["exitCode"] : 0;
       scripted.output = typeof data["output"] === "string" ? data["output"] : "";
-      if (exitCode === 0) await this.service.succeed(step.runId, { exitCode });
-      else await this.service.fail(step.runId, { exitCode });
+      if (spec.endOn !== undefined || exitCode !== 0)
+        await this.service.fail(step.runId, { exitCode });
+      else await this.service.succeed(step.runId, { exitCode });
     } catch (err) {
       if (err instanceof RunAlreadyTerminal) return;
       scripted.cancelled = reason(err);

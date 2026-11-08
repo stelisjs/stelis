@@ -777,10 +777,14 @@ export class WorkflowRouter {
         );
         record.currentStepRunId = undefined;
         record.stepsCompleted += 1;
-        if (endOn !== undefined) return undefined;
-        return spec.result === undefined
-          ? stepExit(execution)
-          : { ...execution.outcome.data, status: execution.outcome.status };
+        const { status, data } = execution.outcome;
+        if (endOn === undefined)
+          return spec.result === undefined ? stepExit(execution) : { ...data, status };
+        if (status !== "succeeded") return { ...data, status };
+        return {
+          status,
+          entry: watched === undefined ? undefined : this.#watchers.get(watched)?.matched,
+        };
       } finally {
         if (watched !== undefined) this.#watchers.delete(watched);
       }
@@ -936,8 +940,8 @@ function completion(runs: WorkflowRouterOptions["runs"]): HandlerContext["runs"]
   return { succeed: report("succeed"), fail: report("fail") };
 }
 
-function stepExit({ outcome, output = "" }: StepExecution): StepExit {
+function stepExit({ runId, outcome, output = "" }: StepExecution): StepExit {
   const { exitCode } = outcome.data;
-  if (typeof exitCode === "number") return { exitCode, output };
-  return { exitCode: outcome.status === "succeeded" ? 0 : 1, output };
+  if (typeof exitCode === "number") return { runId, exitCode, output };
+  return { runId, exitCode: outcome.status === "succeeded" ? 0 : 1, output };
 }

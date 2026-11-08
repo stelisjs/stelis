@@ -90,6 +90,7 @@ export type StepCommand = string | ((step: { runId: string }) => string | Promis
 
 /** What a plain step's process did: its exit code and the end of its terminal output as text. */
 export interface StepExit {
+  runId: string;
   exitCode: number;
   output: string;
 }
@@ -104,6 +105,16 @@ export type StepResult<Shape extends z.ZodRawShape | undefined> = Shape extends 
 
 /** Whether an entry appended while the step runs ends it. */
 export type StepEnd = (entry: Envelope, step: { runId: string }) => boolean;
+
+/**
+ * How a step that ends on an entry ended: on the entry it waited for, or
+ * failed, with the exit code when its process exited first and with the
+ * reason when a handler failed the run. A run a handler succeeded itself
+ * ended on no entry.
+ */
+export type StepEnding =
+  | { status: "succeeded"; entry?: Envelope }
+  | { status: "failed"; exitCode?: number; reason?: string };
 
 /** An event or command whose payload names the run it is about. */
 export interface RunEntryDef<Payload extends { runId: string } = { runId: string }> {
@@ -125,13 +136,14 @@ export interface ExecuteSpec<Shape extends z.ZodRawShape | undefined = undefined
 }
 
 /**
- * Resolves with what the command did, whatever its exit code; rejects with
- * {@link WorkflowStepFailure} only when stelis cancelled the step.
+ * Resolves with what the command did, whatever its exit code, or with how a
+ * step that ends on an entry ended; rejects with {@link WorkflowStepFailure}
+ * only when stelis cancelled the step.
  */
 export interface Execute {
   <Payload extends { runId: string }>(
     spec: ExecuteSpec<undefined> & { endOn: StepEnd | RunEntryDef<Payload>; result?: undefined },
-  ): Promise<void>;
+  ): Promise<StepEnding>;
   <Shape extends z.ZodRawShape | undefined = undefined>(
     spec: ExecuteSpec<Shape> & { endOn?: undefined },
   ): Promise<StepResult<Shape>>;

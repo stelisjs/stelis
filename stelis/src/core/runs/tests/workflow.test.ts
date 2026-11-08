@@ -34,6 +34,7 @@ import {
   WorkflowStepFailure,
   type Execute,
   type HandlerDef,
+  type StepEnding,
   type StepExecutor,
   type StepRun,
   type StepRunOptions,
@@ -92,12 +93,12 @@ test("execute infers the report from the shape, or the exit code and output with
   expect(reported).toBeTypeOf("function");
   expectTypeOf(calls)
     .returns.toHaveProperty("exit")
-    .toEqualTypeOf<Promise<{ exitCode: number; output: string }>>();
+    .toEqualTypeOf<Promise<{ runId: string; exitCode: number; output: string }>>();
   expectTypeOf(calls)
     .returns.toHaveProperty("async")
-    .toEqualTypeOf<Promise<{ exitCode: number; output: string }>>();
-  expectTypeOf(calls).returns.toHaveProperty("entry").toEqualTypeOf<Promise<void>>();
-  expectTypeOf(calls).returns.toHaveProperty("named").toEqualTypeOf<Promise<void>>();
+    .toEqualTypeOf<Promise<{ runId: string; exitCode: number; output: string }>>();
+  expectTypeOf(calls).returns.toHaveProperty("entry").toEqualTypeOf<Promise<StepEnding>>();
+  expectTypeOf(calls).returns.toHaveProperty("named").toEqualTypeOf<Promise<StepEnding>>();
   const unnamed = (execute: Execute) =>
     // @ts-expect-error an entry ends a step by name only when its payload carries the runId
     execute({ command: "x", endOn: NoteAdded });
@@ -439,7 +440,7 @@ describe("WorkflowRouter", () => {
     await service.fail("step-1", { exitCode: 2 });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
-    expect(resolved).toEqual({ exitCode: 2, output: "it broke\n" });
+    expect(resolved).toEqual({ runId: "step-1", exitCode: 2, output: "it broke\n" });
     expect(recorded(instance.workflowId).stepsCompleted).toBe(1);
   });
 
@@ -459,7 +460,7 @@ describe("WorkflowRouter", () => {
     await service.fail("step-1", { reason: "Stopped by a handler." });
     await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
 
-    expect(resolved).toEqual({ exitCode: 1, output: "" });
+    expect(resolved).toEqual({ runId: "step-1", exitCode: 1, output: "" });
   });
 
   test("a result step resolves with a reported failure", async () => {
@@ -531,11 +532,12 @@ describe("WorkflowRouter", () => {
 
     test("finishes on the first entry the predicate accepts, and on no other", async () => {
       let finished = false;
+      let resolved: unknown;
       const flow = defineWorkflow({
         name: "issueFlow",
         trigger: IssueAssigned,
         handler: async (_issue, { execute }) => {
-          await execute({ command: "claude", endOn: untilNoted });
+          resolved = await execute({ command: "claude", endOn: untilNoted });
           finished = true;
         },
       });
@@ -556,6 +558,10 @@ describe("WorkflowRouter", () => {
         (e) => e.type === "stelis.WorkflowStepSucceeded",
       )!;
       expect(outcome.payload).toMatchObject({ event: "NoteAdded", eventId: expect.any(String) });
+      expect(resolved).toEqual({
+        status: "succeeded",
+        entry: expect.objectContaining({ type: "NoteAdded", payload: { note: "step-1" } }),
+      });
       expect(warn).not.toHaveBeenCalled();
     });
 
@@ -622,7 +628,7 @@ describe("WorkflowRouter", () => {
       expect(board.get("step-1")?.status).toBe("succeeded");
     });
 
-    test("resolves with nothing when the process exits first", async () => {
+    test("resolves with the exit code when the process exits first", async () => {
       let resolved: unknown = "pending";
       const flow = defineWorkflow({
         name: "issueFlow",
@@ -636,7 +642,24 @@ describe("WorkflowRouter", () => {
       await until(() => board.get("step-1") !== undefined, "the step on the board");
       await service.fail("step-1", { exitCode: 143 });
       await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
-      expect(resolved).toBeUndefined();
+      expect(resolved).toEqual({ status: "failed", exitCode: 143 });
+    });
+
+    test("resolves with the reason when a handler fails the run", async () => {
+      let resolved: unknown = "pending";
+      const flow = defineWorkflow({
+        name: "issueFlow",
+        trigger: IssueAssigned,
+        handler: async (_issue, { execute }) => {
+          resolved = await execute({ command: "claude", endOn: untilNoted });
+        },
+      });
+      await startRouter([flow]);
+      const instance = await triggerIssue();
+      await until(() => board.get("step-1") !== undefined, "the step on the board");
+      await service.fail("step-1", { reason: "Resumed with a new prompt." });
+      await until(() => recorded(instance.workflowId).status === "done", "the workflow to finish");
+      expect(resolved).toEqual({ status: "failed", reason: "Resumed with a new prompt." });
     });
 
     test("stops watching once the step is over", async () => {

@@ -128,6 +128,7 @@ export type {
   ExecuteSpec,
   StepCommand,
   StepEnd,
+  StepEnding,
   RunEntryDef,
   StepResult,
   StepExit,
