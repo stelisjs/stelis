@@ -21,6 +21,7 @@
   },
   "include": [
     "config.ts",
+    "project.config.ts",
     "workshop.ts",
     "events",
     "commands",

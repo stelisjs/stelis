@@ -42,7 +42,7 @@ import {
 } from "../events/projection.ts";
 import type { StageName } from "../events/schema.ts";
 import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
-import { workshop } from "../config.ts";
+import { workshop } from "../project.config.ts";
 import { mergeCommand } from "../workflows/merge.ts";
 import { previewCommand } from "../workflows/preview.ts";
 import { checkCommand, checkLog, rebaseCommand } from "../workflows/session.ts";
@@ -466,7 +466,7 @@ describe("previewing an issue", () => {
     await dispatch(PreviewIssue, { issueNum: 1 });
 
     const [step] = ran;
-    expect(step?.command).toBe(previewCommand(workshop));
+    expect(step?.command).toBe(previewCommand());
     expect(step?.command).toMatch(/scripts\/preview\.ts .*\/preview 'pnpm install && pnpm start'$/);
     expect(step?.cwd).toBe(issue(1).worktree);
     expectProjection(issues, {
@@ -563,13 +563,13 @@ describe("linting and testing", () => {
 
     expect(stages(1)).toEqual({ agent: "done", lint: "done", test: "done", commit: "running" });
     const [lint, test] = ran;
-    expect(lint?.command).toBe(checkCommand(workshop, lint?.runId ?? "", "pnpm lint"));
-    expect(test?.command).toBe(checkCommand(workshop, test?.runId ?? "", "pnpm test"));
+    expect(lint?.command).toBe(checkCommand(lint?.runId ?? "", "pnpm lint"));
+    expect(test?.command).toBe(checkCommand(test?.runId ?? "", "pnpm test"));
     expect(lint?.cwd).toBe(worktree);
     expect(stage(1, "lint")).toMatchObject({ runId: lint?.runId, exit: { finished: true } });
   });
 
-  it("runs the commands WORKSHOP_LINT and WORKSHOP_TEST name instead", async () => {
+  it("runs the lint and test commands the config names instead", async () => {
     workshop.lint = "make lint";
     workshop.test = "make check";
     const { sessionId } = await implementing("Configured");
@@ -581,8 +581,8 @@ describe("linting and testing", () => {
     await dispatch(EndTurn, { session_id: sessionId });
     await settled(1);
     expect(ran.map((step) => step.command)).toEqual([
-      checkCommand(workshop, ran[0]?.runId ?? "", "make lint"),
-      checkCommand(workshop, ran[1]?.runId ?? "", "make check"),
+      checkCommand(ran[0]?.runId ?? "", "make lint"),
+      checkCommand(ran[1]?.runId ?? "", "make check"),
     ]);
     expect((await dispatch(ReadRepository, {})).lint).toBe("make lint");
   });
@@ -819,7 +819,7 @@ describe("a rebase session", () => {
 
     const main = await revParse(workshop.target, "main");
     const head = await revParse(worktree, "HEAD");
-    expect(ran[0]?.command).toBe(rebaseCommand(workshop, "main"));
+    expect(ran[0]?.command).toBe(rebaseCommand("main"));
     expect(ran[0]?.cwd).toBe(worktree);
     expect(ran).toHaveLength(1);
     expect(await revParse(worktree, "HEAD~1")).toBe(main);
@@ -926,7 +926,7 @@ describe("a rebase session", () => {
     await commitIn(clone, "upstream-work.md", "feat: work in the clone");
     await commitIn(workshop.target, "upstream-main.md", "feat: upstream moved on");
 
-    await shell("/bin/sh", ["-c", rebaseCommand(workshop, "main")], { cwd: clone });
+    await shell("/bin/sh", ["-c", rebaseCommand("main")], { cwd: clone });
 
     expect(await revParse(clone, "HEAD~1")).toBe(await revParse(workshop.target, "main"));
     expect(await revParse(clone, "main")).not.toBe(await revParse(workshop.target, "main"));
@@ -949,7 +949,7 @@ describe("merging an issue", () => {
 
     await vi.waitFor(() => expect(issue(1).status).toBe("merged"), WAIT);
     expect(ran.map(({ command, cwd }) => ({ command, cwd }))).toEqual([
-      { command: mergeCommand(workshop, branch), cwd: workshop.target },
+      { command: mergeCommand(branch), cwd: workshop.target },
     ]);
     expect(await revParse(workshop.target, "main")).toBe(head);
     expectProjection(issues, {
@@ -1062,7 +1062,7 @@ describe("when the trunk moves", () => {
     const sessionId = await claudeSession(1, "agent", 2);
     expect(issue(1).mergeCheck?.mergeable).toBe(false);
     expect(session(1, 2).kind).toBe("rebase");
-    expect(ran[0]?.command).toBe(rebaseCommand(workshop, "main"));
+    expect(ran[0]?.command).toBe(rebaseCommand("main"));
     expect(ran[1]?.command).toBe(
       agent("--session-id", ran[1]?.runId ?? "", resolvePrompt("Clashes", "main")),
     );

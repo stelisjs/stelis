@@ -43,8 +43,8 @@ import {
   implementPrompt,
   issueText,
   resolvePrompt,
-  type Workshop,
 } from "../workshop.ts";
+import { workshop } from "../project.config.ts";
 
 interface StageRef {
   issueNum: number;
@@ -65,12 +65,12 @@ const ended = (ref: StageRef, outcome: Outcome, log?: string) =>
     endedAt: new Date().toISOString(),
   });
 
-export const rebaseCommand = (workshop: Workshop, onto: string) =>
+export const rebaseCommand = (onto: string) =>
   sh`node ${join(workshop.root, "scripts/rebase.ts")} ${onto}`;
 
 export const checkLog = (runId: string) => join(LOG_DIR, `${runId}.log`);
 
-export const checkCommand = (workshop: Workshop, runId: string, command: string) =>
+export const checkCommand = (runId: string, command: string) =>
   sh`node ${join(workshop.root, "scripts/check.ts")} ${checkLog(runId)} ${command}`;
 
 function scripted(worktree: string, name: string): boolean {
@@ -82,11 +82,7 @@ function scripted(worktree: string, name: string): boolean {
   }
 }
 
-export function checkOf(
-  workshop: Workshop,
-  worktree: string,
-  stage: "lint" | "test",
-): string | undefined {
+export function checkOf(worktree: string, stage: "lint" | "test"): string | undefined {
   const chosen = workshop[stage];
   if (chosen) return chosen;
   return scripted(worktree, stage) ? `pnpm ${stage}` : undefined;
@@ -132,8 +128,7 @@ async function runClaude(
       command: async (step) => {
         runId = step.runId;
         await emit(StageRunStarted.create({ ...ref, runId, sessionId: resumes ?? runId, onto }));
-        const [url = "", ...rest] = args(runId);
-        return claude(url, ...rest);
+        return claude(workshop.url, ...args(runId));
       },
     });
     return { runId, finished: typeof exitCode !== "number" || exitCode === 0 };
@@ -151,7 +146,6 @@ const stillRunning = async (ref: StageRef, runId: string, fold: WorkflowContext[
 };
 
 async function agent(
-  workshop: Workshop,
   issue: Issue,
   session: Session,
   stage: Stage,
@@ -164,7 +158,7 @@ async function agent(
     sessionNum: session.sessionNum,
     stage: "agent",
   };
-  const flags = [workshop.url, ...agentFlags(session.claude)];
+  const flags = agentFlags(session.claude);
   const text = (value?: string) => (value === undefined ? [] : [value]);
   let started: { runId: string; finished: boolean };
   if (stage.sessionId) {
@@ -183,7 +177,7 @@ async function agent(
         cwd: worktree,
         command: async ({ runId }) => {
           await ctx.emit(StageRunStarted.create({ ...ref, runId }));
-          return rebaseCommand(workshop, trunk);
+          return rebaseCommand(trunk);
         },
       });
     } catch {
@@ -200,7 +194,7 @@ async function agent(
         { onto },
         ctx,
       );
-      return agentExited(workshop, issue, session, ref, started, onto, ctx);
+      return agentExited(issue, session, ref, started, onto, ctx);
     }
     await ctx.emit(ended(ref, await rebaseOutcome(issue, trunk, undefined, ctx.emit)));
     return;
@@ -215,11 +209,10 @@ async function agent(
       ctx,
     );
   }
-  return agentExited(workshop, issue, session, ref, started, stage.onto, ctx);
+  return agentExited(issue, session, ref, started, stage.onto, ctx);
 }
 
 async function agentExited(
-  workshop: Workshop,
   issue: Issue,
   session: Session,
   ref: StageRef,
@@ -249,13 +242,12 @@ async function agentExited(
 }
 
 async function check(
-  workshop: Workshop,
   issue: Issue,
   ref: StageRef & { stage: "lint" | "test" },
   ctx: WorkflowContext,
 ) {
   const { worktree = "" } = issue;
-  const command = checkOf(workshop, worktree, ref.stage);
+  const command = checkOf(worktree, ref.stage);
   if (!command) {
     await ctx.emit(ended(ref, { outcome: "skipped" }));
     return;
@@ -267,7 +259,7 @@ async function check(
       command: async ({ runId }) => {
         log = checkLog(runId);
         await ctx.emit(StageRunStarted.create({ ...ref, runId }));
-        return checkCommand(workshop, runId, command);
+        return checkCommand(runId, command);
       },
     });
   } catch (error) {
@@ -285,13 +277,7 @@ async function check(
   await ctx.emit(ended(ref, { outcome: "done" }));
 }
 
-async function commit(
-  workshop: Workshop,
-  issue: Issue,
-  session: Session,
-  ref: StageRef,
-  ctx: WorkflowContext,
-) {
+async function commit(issue: Issue, session: Session, ref: StageRef, ctx: WorkflowContext) {
   const { worktree = "" } = issue;
   if (await isClean(worktree)) {
     await ctx.emit(ended(ref, { outcome: "skipped" }));
@@ -303,7 +289,6 @@ async function commit(
     ref,
     worktree,
     (runId) => [
-      workshop.url,
       ...claudeFlags({ ...session.claude, model: "sonnet" }),
       "--session-id",
       runId,
@@ -323,28 +308,27 @@ async function commit(
   );
 }
 
-export const stage = (workshop: Workshop) =>
-  defineWorkflow({
-    name: "stage",
-    trigger: StageStarted,
-    concurrency: { limit: Infinity },
-    handler: async ({ payload }, ctx) => {
-      const issue = findIssue(await ctx.fold(issues), payload.issueNum);
-      const session = findSession(issue, payload.sessionNum);
-      const current = stageOf(session, payload.stage);
-      if (!current) return;
-      const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
-      switch (payload.stage) {
-        case "agent":
-          return agent(workshop, issue, session, current, payload.prompt, ctx);
-        case "lint":
-        case "test":
-          return check(workshop, issue, { ...ref, stage: payload.stage }, ctx);
-        case "commit":
-          return commit(workshop, issue, session, { ...ref, stage: "commit" }, ctx);
-      }
-    },
-  });
+export const stage = defineWorkflow({
+  name: "stage",
+  trigger: StageStarted,
+  concurrency: { limit: Infinity },
+  handler: async ({ payload }, ctx) => {
+    const issue = findIssue(await ctx.fold(issues), payload.issueNum);
+    const session = findSession(issue, payload.sessionNum);
+    const current = stageOf(session, payload.stage);
+    if (!current) return;
+    const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
+    switch (payload.stage) {
+      case "agent":
+        return agent(issue, session, current, payload.prompt, ctx);
+      case "lint":
+      case "test":
+        return check(issue, { ...ref, stage: payload.stage }, ctx);
+      case "commit":
+        return commit(issue, session, { ...ref, stage: "commit" }, ctx);
+    }
+  },
+});
 
 export const advance = defineWorkflow({
   name: "advance",
@@ -380,37 +364,36 @@ export const advance = defineWorkflow({
   },
 });
 
-export const turnEnded = (workshop: Workshop) =>
-  defineWorkflow({
-    name: "turnEnded",
-    trigger: TurnEnded,
-    concurrency: { limit: Infinity },
-    handler: async ({ payload }, ctx) => {
-      const state = await ctx.fold(issues);
-      const found = stageByClaude(state, payload.sessionId);
-      const worktree = found?.issue.worktree;
-      if (!found || !worktree) return;
-      const { issue, session, stage } = found;
-      const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum, stage: stage.name };
-      const runId = openClaude(stage);
-      if (stage.name === "agent") {
-        if (session.kind !== "rebase") {
-          await ctx.emit(ended(ref, { outcome: "done" }));
-          return;
-        }
-        if (await rebaseInProgress(worktree)) return;
-        await ctx.emit(
-          ended(ref, await rebaseOutcome(issue, workshop.mainBranch, stage.onto, ctx.emit)),
-        );
-        if (runId) await ctx.runs.fail(runId, { reason: "The rebase is over." });
+export const turnEnded = defineWorkflow({
+  name: "turnEnded",
+  trigger: TurnEnded,
+  concurrency: { limit: Infinity },
+  handler: async ({ payload }, ctx) => {
+    const state = await ctx.fold(issues);
+    const found = stageByClaude(state, payload.sessionId);
+    const worktree = found?.issue.worktree;
+    if (!found || !worktree) return;
+    const { issue, session, stage } = found;
+    const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum, stage: stage.name };
+    const runId = openClaude(stage);
+    if (stage.name === "agent") {
+      if (session.kind !== "rebase") {
+        await ctx.emit(ended(ref, { outcome: "done" }));
         return;
       }
-      if (stage.name !== "commit") return;
-      const outcome = await commitOutcome(worktree, payload.message);
-      await ctx.emit(ended(ref, outcome));
-      if (runId)
-        await ctx.runs.fail(runId, {
-          reason: outcome.outcome === "done" ? "The work is committed." : "The commit failed.",
-        });
-    },
-  });
+      if (await rebaseInProgress(worktree)) return;
+      await ctx.emit(
+        ended(ref, await rebaseOutcome(issue, workshop.mainBranch, stage.onto, ctx.emit)),
+      );
+      if (runId) await ctx.runs.fail(runId, { reason: "The rebase is over." });
+      return;
+    }
+    if (stage.name !== "commit") return;
+    const outcome = await commitOutcome(worktree, payload.message);
+    await ctx.emit(ended(ref, outcome));
+    if (runId)
+      await ctx.runs.fail(runId, {
+        reason: outcome.outcome === "done" ? "The work is committed." : "The commit failed.",
+      });
+  },
+});

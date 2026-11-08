@@ -1,32 +1,22 @@
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { sh } from "stelisjs";
 import { EndTurn } from "./commands/commands.ts";
 import type { ClaudeOptions, StageName } from "./events/schema.ts";
-import { checkedOutBranch, repositoryRoot } from "./git/git.ts";
-
-export interface WorkshopSettings {
-  target: string;
-  url: string;
-  mainBranch?: string;
-  worktreeRoot?: string;
-  preview?: string;
-  lint?: string;
-  test?: string;
-  previewDatabase: string;
-}
 
 export interface Workshop {
   root: string;
   target: string;
-  url: string;
   mainBranch: string;
   worktreeRoot: string;
+  port: number;
+  uiPort: number;
+  url: string;
+  db: string;
+  previewDatabase: string;
   preview: string;
   lint?: string;
   test?: string;
-  previewDatabase: string;
 }
 
 export const claude = (url: string, ...args: string[]) =>
@@ -97,22 +87,6 @@ export const resolvePrompt = (issue: string, onto: string) =>
     "Issue:",
     issue,
   ].join("\n");
-
-export function defineWorkshop(settings: WorkshopSettings): Workshop {
-  if (!settings.target) throw new Error("Name the target repository in WORKSHOP_TARGET.");
-  const target = repositoryRoot(resolve(settings.target));
-  return {
-    root: dirname(fileURLToPath(import.meta.url)),
-    target,
-    url: settings.url,
-    mainBranch: settings.mainBranch ?? checkedOutBranch(target),
-    worktreeRoot: settings.worktreeRoot ?? join(dirname(target), `${basename(target)}.worktrees`),
-    preview: settings.preview || "pnpm install && pnpm start",
-    lint: settings.lint || undefined,
-    test: settings.test || undefined,
-    previewDatabase: settings.previewDatabase,
-  };
-}
 
 export const issueText = ({ title, prompt }: { title: string; prompt: string }) =>
   !title ? prompt : prompt.trim() ? `# ${title}\n\n${prompt}` : title;

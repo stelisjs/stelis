@@ -5,10 +5,10 @@ A workshop for one developer building another project with agents.
 ```sh
 pnpm install
 docker compose up -d
-WORKSHOP_TARGET=~/code/my-app pnpm stelis start
+pnpm stelis start
 ```
 
-Open http://localhost:4236. `WORKSHOP_TARGET` names the repository the workshop manages. It must be a git repository; its checked-out branch is the trunk issues branch off, shown in the header. The workshop serves on 4234 and 4236 and keeps its event log in its own Postgres on 5433, so it runs beside the target's own `stelis start` on 1234, 1236 and 5432. `WORKSHOP_DATABASE_URL` points it at another Postgres.
+Open http://localhost:4236. A clone of the workshop manages one project, and `project.config.ts` is where its settings live: edit it before the first start. Every value in it is a literal, and the handlers, workflows and `config.ts` import it. `target` names the repository the workshop manages, as a path relative to the file or absolute; it must be inside a git repository, and `stelis start` fails at once when it is not. `mainBranch` is the trunk issues branch off, shown in the header, and `worktreeRoot` the directory the issues' worktrees go in, `<target>.worktrees` beside the target. The workshop serves on `port` and `uiPort`, 4234 and 4236, and keeps its event log in `db`, its own Postgres on 5433, so it runs beside the target's own `stelis start` on 1234, 1236 and 5432. A second clone for another project picks ports, preview ports and a Postgres port that nothing else on the machine uses, and changes the port in `docker-compose.yml` with `db`.
 
 A new issue has an optional title and a description, and is implemented once it has at least one of them. The title is shown above the description and is edited with the pencil that appears when hovering it. `claude` starts with the title as a heading followed by the description, and the title names the issue's branch, which is just `issue/<number>` for an untitled issue.
 
@@ -25,8 +25,8 @@ Everything that runs on an issue runs in a session. Implementing an issue cuts i
 A session runs four stages in order, each in the issue's worktree:
 
 1. **Agent** starts `claude`, told not to lint, test or commit. `claude` is interactive and would never end on its own, so the workshop starts it with a Stop hook that posts the `EndTurn` command when the turn ends, and the handler records `TurnEnded` for that `claude` session; the stage ends there.
-2. **Lint** runs `WORKSHOP_LINT`, or `pnpm lint` when the worktree's `package.json` has a `lint` script, and is skipped when neither is set.
-3. **Test** does the same with `WORKSHOP_TEST` and the `test` script.
+2. **Lint** runs the config's `lint` command, or `pnpm lint` when the worktree's `package.json` has a `lint` script, and is skipped when neither is set.
+3. **Test** does the same with `test` and the `test` script.
 4. **Commit** stages every change and starts a Sonnet `claude` with a prompt to commit them, running the repository's hooks. It ends when that `claude`'s turn ends with a clean worktree, and is skipped when the worktree is already clean.
 
 The agent's `claude` stays open after its turn, so you can read what happened or ask for more; it is stopped once the issue is merged or deleted. Closing it yourself records its exit code and offers to resume it, in the same `claude` session.
@@ -51,13 +51,9 @@ The projection folds stelis's own `RunSucceeded` and `RunFailed` events to recor
 
 The Preview, Review and Merge steps work on the issue's worktree, so they are open from the moment the issue is implemented until it is deleted: while Claude is still working, after the branch is merged, and while a session runs. Each says so when the worktree's directory is gone. Review opens the worktree in VS Code.
 
-The preview step runs the target from the issue's worktree through `scripts/preview.ts`. The script stops the preview that is still running, if any, empties the `preview` database on the workshop's Postgres, then runs `WORKSHOP_PREVIEW` in the worktree's root with `DATABASE_URL` pointing at that database. The command is `pnpm install && pnpm start` unless set. It is the same command you would use to start the target by hand, with whatever its config reads from the environment to keep it off the trunk's ports; cd into the app first if it lives in a subdirectory. The terminal in the Preview step shows what the target prints, and Restart runs the command again in place of the preview that is still running.
+The preview step runs the target from the issue's worktree through `scripts/preview.ts`. The script stops the preview that is still running, if any, empties the `previewDatabase` on the workshop's Postgres, then runs the config's `preview` command in the worktree's root with `DATABASE_URL` pointing at that database. It is the same command you would use to start the target by hand, with whatever its config reads from the environment to keep it off the trunk's ports; cd into the app first if it lives in a subdirectory. The terminal in the Preview step shows what the target prints, and Restart runs the command again in place of the preview that is still running.
 
-The workshop itself reads `WORKSHOP_PORT`, `WORKSHOP_UI_PORT` and `WORKSHOP_DATABASE_URL`, so a worktree of this repository previews with
-
-```sh
-WORKSHOP_PREVIEW='pnpm install && pnpm build && cd templates/workshop && WORKSHOP_PORT=4334 WORKSHOP_UI_PORT=4336 WORKSHOP_DATABASE_URL=$DATABASE_URL WORKSHOP_TARGET=. node ../../stelis/dist/cli/index.js start'
-```
+This repository's `project.config.ts` previews the workshop itself: its `preview` command builds stelis and starts the workshop from the worktree. The `project.config.ts` inside that worktree is the one that runs, and it knows it is a preview because it sits in a linked git worktree, so it serves on 4334 and 4336 and keeps its event log in the preview database, which starts empty on every preview. Its relative `target` resolves inside the worktree, so the previewed workshop manages the worktree's own branch.
 
 ## Tests
 
@@ -66,4 +62,4 @@ pnpm test
 pnpm typecheck
 ```
 
-`tests/` drives an issue through the flat test harness against a throwaway git repository that `vitest.config.ts` creates. A scripted step stands in for `claude`; the git work of cutting the branch and the worktree runs for real, and so do the lint and test commands a test sets on the workshop.
+`tests/` drives an issue through the flat test harness against a throwaway git repository that `tests/setup.ts` creates and substitutes into a mock of `project.config.ts`. A scripted step stands in for `claude`; the git work of cutting the branch and the worktree runs for real, and so do the lint and test commands a test sets on the mocked config.

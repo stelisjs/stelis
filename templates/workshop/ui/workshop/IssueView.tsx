@@ -379,7 +379,7 @@ function checkMessage(
     case "done":
       return "Passed.";
     case "skipped":
-      return `Skipped: the worktree's package.json has no ${name} script and WORKSHOP_${name.toUpperCase()} is not set.`;
+      return `Skipped: the worktree's package.json has no ${name} script and project.config.ts sets no ${name} command.`;
     case "failed":
       return failed(session, "Failed.");
   }

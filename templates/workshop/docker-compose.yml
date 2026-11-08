@@ -1,5 +1,5 @@
 # Postgres for the workshop's own event log, on 5433 so it runs beside the
-# target project's Postgres on 5432.
+# target project's Postgres on 5432. The host port matches `db` in project.config.ts.
 services:
   postgres:
     image: postgres:18.4

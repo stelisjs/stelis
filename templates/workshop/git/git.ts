@@ -34,6 +34,17 @@ export function repositoryRoot(path: string): string {
   }
 }
 
+export function inLinkedWorktree(path: string): boolean {
+  const [gitDir, commonDir] = execFileSync(
+    "git",
+    ["-C", path, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  )
+    .trim()
+    .split("\n");
+  return gitDir !== commonDir;
+}
+
 export function checkedOutBranch(path: string): string {
   return execFileSync("git", ["-C", path, "symbolic-ref", "--short", "HEAD"], {
     encoding: "utf8",

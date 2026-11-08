@@ -49,7 +49,8 @@ import {
   revParse,
   worktrees,
 } from "../git/git.ts";
-import { slugOf, type Workshop } from "../workshop.ts";
+import { workshop } from "../project.config.ts";
+import { slugOf } from "../workshop.ts";
 
 export const createIssue = defineHandler({
   trigger: CreateIssue,
@@ -93,34 +94,33 @@ async function startSession(
   return ref;
 }
 
-export const implementIssue = (workshop: Workshop) =>
-  defineHandler({
-    trigger: ImplementIssue,
-    handler: async ({ payload }, { fold, emit }) => {
-      const issue = findIssue(await fold(issues), payload.issueNum);
-      if (issue.status !== "new") throw new Error("The issue is already being implemented.");
-      const title = payload.title ?? issue.title;
-      if (!title && !payload.prompt.trim())
-        throw new Error("Give the issue a title or a description.");
-      const slug = slugOf(issue.issueNum, title);
-      const branch = `issue/${slug}`;
-      const worktree = join(workshop.worktreeRoot, slug);
-      await addWorktree(workshop.target, worktree, branch, workshop.mainBranch);
-      await emit(
-        ImplementationStarted.create({
-          issueNum: issue.issueNum,
-          prompt: payload.prompt,
-          title,
-          branch,
-          worktree,
-          base: await revParse(workshop.target, workshop.mainBranch),
-          claude: payload.claude,
-          startedAt: new Date().toISOString(),
-        }),
-      );
-      await startSession(issue, "implement", payload.claude, undefined, emit);
-    },
-  });
+export const implementIssue = defineHandler({
+  trigger: ImplementIssue,
+  handler: async ({ payload }, { fold, emit }) => {
+    const issue = findIssue(await fold(issues), payload.issueNum);
+    if (issue.status !== "new") throw new Error("The issue is already being implemented.");
+    const title = payload.title ?? issue.title;
+    if (!title && !payload.prompt.trim())
+      throw new Error("Give the issue a title or a description.");
+    const slug = slugOf(issue.issueNum, title);
+    const branch = `issue/${slug}`;
+    const worktree = join(workshop.worktreeRoot, slug);
+    await addWorktree(workshop.target, worktree, branch, workshop.mainBranch);
+    await emit(
+      ImplementationStarted.create({
+        issueNum: issue.issueNum,
+        prompt: payload.prompt,
+        title,
+        branch,
+        worktree,
+        base: await revParse(workshop.target, workshop.mainBranch),
+        claude: payload.claude,
+        startedAt: new Date().toISOString(),
+      }),
+    );
+    await startSession(issue, "implement", payload.claude, undefined, emit);
+  },
+});
 
 function withWorktree(issue: Issue): Issue {
   if (!issue.worktree) throw new Error("The issue has no worktree yet.");
@@ -229,53 +229,49 @@ async function mergeable(issue: Issue): Promise<Issue> {
   return issue;
 }
 
-export const mergeIssue = (workshop: Workshop) =>
-  defineHandler({
-    trigger: MergeIssue,
-    handler: async ({ payload }, { fold, emit }) => {
-      const issue = await mergeable(open(findIssue(await fold(issues), payload.issueNum)));
-      const { mainBranch, target } = workshop;
-      const current = checkedOutBranch(target);
-      if (current !== mainBranch)
-        throw new Error(
-          `${target} has ${current} checked out, so ${issue.branch} cannot merge into ${mainBranch}.`,
-        );
-      await emit(
-        MergeStarted.create({
-          issueNum: issue.issueNum,
-          into: mainBranch,
-          checkout: target,
-          startedAt: new Date().toISOString(),
-        }),
+export const mergeIssue = defineHandler({
+  trigger: MergeIssue,
+  handler: async ({ payload }, { fold, emit }) => {
+    const issue = await mergeable(open(findIssue(await fold(issues), payload.issueNum)));
+    const { mainBranch, target } = workshop;
+    const current = checkedOutBranch(target);
+    if (current !== mainBranch)
+      throw new Error(
+        `${target} has ${current} checked out, so ${issue.branch} cannot merge into ${mainBranch}.`,
       );
-    },
-  });
+    await emit(
+      MergeStarted.create({
+        issueNum: issue.issueNum,
+        into: mainBranch,
+        checkout: target,
+        startedAt: new Date().toISOString(),
+      }),
+    );
+  },
+});
 
-export const deleteIssue = (workshop: Workshop) =>
-  defineHandler({
-    trigger: DeleteIssue,
-    handler: async ({ payload }, { fold, emit, runs }) => {
-      const issue = findIssue(await fold(issues), payload.issueNum);
-      for (const runId of runsOf(issue))
-        await runs.fail(runId, { reason: "The issue was deleted." });
-      if (issue.worktree) await removeWorktree(workshop.target, issue.worktree);
-      if (issue.branch) await deleteBranch(workshop.target, issue.branch);
-      await emit(
-        IssueDeleted.create({ issueNum: issue.issueNum, deletedAt: new Date().toISOString() }),
-      );
-    },
-  });
+export const deleteIssue = defineHandler({
+  trigger: DeleteIssue,
+  handler: async ({ payload }, { fold, emit, runs }) => {
+    const issue = findIssue(await fold(issues), payload.issueNum);
+    for (const runId of runsOf(issue)) await runs.fail(runId, { reason: "The issue was deleted." });
+    if (issue.worktree) await removeWorktree(workshop.target, issue.worktree);
+    if (issue.branch) await deleteBranch(workshop.target, issue.branch);
+    await emit(
+      IssueDeleted.create({ issueNum: issue.issueNum, deletedAt: new Date().toISOString() }),
+    );
+  },
+});
 
-export const readRepository = (workshop: Workshop) =>
-  defineHandler({
-    trigger: ReadRepository,
-    handler: async () => ({
-      path: workshop.target,
-      mainBranch: workshop.mainBranch,
-      preview: workshop.preview,
-      lint: workshop.lint,
-      test: workshop.test,
-      worktrees: await worktrees(workshop.target),
-      commits: await log(workshop.target, workshop.mainBranch, 40),
-    }),
-  });
+export const readRepository = defineHandler({
+  trigger: ReadRepository,
+  handler: async () => ({
+    path: workshop.target,
+    mainBranch: workshop.mainBranch,
+    preview: workshop.preview,
+    lint: workshop.lint,
+    test: workshop.test,
+    worktrees: await worktrees(workshop.target),
+    commits: await log(workshop.target, workshop.mainBranch, 40),
+  }),
+});
