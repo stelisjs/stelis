@@ -20,7 +20,7 @@ An open issue is at `/issue/<number>`, which shows the step its status points to
 
 ## Sessions
 
-Everything that runs on an issue runs in a session. Implementing an issue cuts its branch and starts session 1, an implement session, and the + beside Sessions on the issue page starts another: Implement issue starts `claude` with the issue text again, Empty session starts `claude` with no prompt for you to drive from the terminal. A session is created by the `StartSession` command, which takes the issue, a kind (`implement`, `empty`, `rebase`), an optional prompt and optional `claude` options; the Rebase button on the Merge step sends it with `rebase`. One session runs at a time per issue: while a stage runs, no other session starts and the issue does not merge.
+Everything that runs on an issue runs in a session. Implementing an issue cuts its branch and starts an implement session, and the + beside Sessions on the issue page starts another: Implement issue starts `claude` with the issue text again, Empty session starts `claude` with no prompt for you to drive from the terminal. A session is created by the `StartSession` command, which takes the issue, a kind (`implement`, `empty`, `rebase`), an optional prompt and optional `claude` options; the Rebase button on the Merge step sends it with `rebase`. Sessions are named after their kind, and a repeated kind is numbered: Implement, Implement (2), Rebase, Implement (3). One session runs at a time per issue: while a stage runs, no other session starts and the issue does not merge.
 
 A session has five stages, each run in the issue's worktree. Setup starts with the session and hands over to the agent, and nothing after the agent runs until you start it:
 

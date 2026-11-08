@@ -4,10 +4,9 @@ import {
   nextStage,
   sessionStatus,
   type Issue,
-  type Session,
   type Stage,
 } from "../../events/projection.ts";
-import type { SessionKind, StageName } from "../../events/schema.ts";
+import type { StageName } from "../../events/schema.ts";
 
 export type Tone = "planned" | "active" | "done" | "merged" | "failed";
 
@@ -28,12 +27,6 @@ export function tone(issue: Issue): Tone {
       return "done";
   }
 }
-
-export const KINDS: Record<SessionKind, string> = {
-  implement: "Implement",
-  empty: "Session",
-  rebase: "Rebase",
-};
 
 export const STAGE_LABELS: Record<StageName, string> = {
   setup: "Setup",
@@ -69,8 +62,6 @@ export function statusLabel(issue: Issue): string {
       return latest.kind === "rebase" ? "rebased" : "implemented";
   }
 }
-
-export const sessionLabel = (session: Session) => `${session.sessionNum} ${KINDS[session.kind]}`;
 
 export const vscodeUrl = (path: string) =>
   `vscode://file${path.split("/").map(encodeURIComponent).join("/")}`;

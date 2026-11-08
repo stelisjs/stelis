@@ -18,6 +18,7 @@ import {
   nextStage,
   openClaude,
   runningSession,
+  sessionName,
   sessionsOf,
   sessionStatus,
   stageOf,
@@ -57,7 +58,7 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { exitMessage, KINDS, sessionLabel, STAGE_LABELS, statusLabel, vscodeUrl } from "./view.ts";
+import { exitMessage, STAGE_LABELS, statusLabel, vscodeUrl } from "./view.ts";
 
 const STEPS: Record<Step, string> = {
   issue: "Issue",
@@ -686,7 +687,7 @@ function MergeStep({ issue }: { issue: Issue }) {
   const { merge, mergeCheck } = issue;
   const into = merge?.into ?? target;
   const running = runningSession(issue);
-  const blocked = running && `Session ${running.sessionNum} is still running.`;
+  const blocked = running && `${sessionName(issue, running)} is still running.`;
   const conflicts = mergeCheck?.mergeable === false;
   if (issue.status === "merged")
     return (
@@ -771,7 +772,7 @@ function NewSession({ issue }: { issue: Issue }) {
       : issue.status === "merged"
         ? "The issue is merged."
         : running
-          ? `Session ${running.sessionNum} is still running.`
+          ? `${sessionName(issue, running)} is still running.`
           : undefined;
   return (
     <DropdownMenu>
@@ -832,10 +833,12 @@ function StepButton({
 }
 
 function SessionItem({
+  issue,
   session,
   picked,
   onPick,
 }: {
+  issue: Issue;
   session: Session;
   picked: Picked;
   onPick: (next: Pick) => void;
@@ -845,7 +848,7 @@ function SessionItem({
   const status = sessionStatus(session);
   const open = toggled ?? (status === "running" || status === "waiting" || current);
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
-  const label = sessionLabel(session);
+  const label = sessionName(issue, session);
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center">
@@ -876,6 +879,7 @@ function SessionItem({
         session.stages.map((stage) => (
           <StageButton
             key={stage.name}
+            label={label}
             session={session}
             stage={stage}
             active={current && picked.stage?.name === stage.name}
@@ -887,11 +891,13 @@ function SessionItem({
 }
 
 function StageButton({
+  label,
   session,
   stage,
   active,
   onPick,
 }: {
+  label: string;
   session: Session;
   stage: Stage;
   active: boolean;
@@ -903,7 +909,7 @@ function StageButton({
       size="sm"
       className="justify-start gap-2 pl-8"
       aria-current={active ? "step" : undefined}
-      aria-label={`${sessionLabel(session)} ${STAGE_LABELS[stage.name]}`}
+      aria-label={`${label} ${STAGE_LABELS[stage.name]}`}
       onClick={() => onPick({ sessionNum: session.sessionNum, stage: stage.name })}
     >
       <StageIcon stage={stage} />
@@ -932,7 +938,13 @@ function Nav({
       {sessionsOf(issue)
         .reverse()
         .map((session) => (
-          <SessionItem key={session.sessionNum} session={session} picked={picked} onPick={onPick} />
+          <SessionItem
+            key={session.sessionNum}
+            issue={issue}
+            session={session}
+            picked={picked}
+            onPick={onPick}
+          />
         ))}
       <StepButton {...at} step="preview" />
       <StepButton {...at} step="review" />
@@ -941,10 +953,10 @@ function Nav({
   );
 }
 
-const heading = (picked: Picked) =>
+const heading = (issue: Issue, picked: Picked) =>
   picked.step
     ? STEPS[picked.step]
-    : `${KINDS[picked.session.kind]} ${picked.session.sessionNum}: ${STAGE_LABELS[picked.stage.name]}`;
+    : `${sessionName(issue, picked.session)}: ${STAGE_LABELS[picked.stage.name]}`;
 
 export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
@@ -989,11 +1001,11 @@ export function IssueView({ issueNum }: { issueNum: number }) {
           picked={picked}
           onPick={(next) => SelectIssue({ issueNum, ...next })}
         />
-        <section className="min-w-0 max-w-4xl flex-1" aria-label={heading(picked)}>
+        <section className="min-w-0 max-w-4xl flex-1" aria-label={heading(issue, picked)}>
           {picked.step === "issue" ? (
             <IssueTitle issue={issue} />
           ) : (
-            <h2 className="mt-0 mb-3 text-base font-semibold">{heading(picked)}</h2>
+            <h2 className="mt-0 mb-3 text-base font-semibold">{heading(issue, picked)}</h2>
           )}
           {picked.step === "issue" && <Prompt key={issue.issueNum} issue={issue} />}
           {picked.step === "preview" && <PreviewStep issue={issue} />}
