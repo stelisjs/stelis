@@ -75,6 +75,10 @@ The Merge step runs `scripts/merge.ts` in the trunk's checkout. The script runs 
 
 The projection folds stelis's own `RunSucceeded` and `RunFailed` events to record how each process ended, so the workflows start the process and nothing more.
 
+## Chat
+
+The chat button in the bottom corner opens the stelis chat widget. A bot is created there from the `claude` template in `bots/claude-template.ts`, which picks its model, effort and allowed tools. The bot runs `claude` in the workshop's own directory and reaches the workshop through the MCP server in `.mcp.json`: it can create an issue with `CreateIssue`, give it a title and description with `WriteIssue`, and read the repository and an issue's diff with `ReadRepository` and `ReadDiff`. Implementing the issue stays with you on the issue page. A turn ends through the `stelis end-session` hook in `.claude/bot-hooks.json`, and a message sent within five minutes resumes the same `claude` session.
+
 ## Tests
 
 ```sh
