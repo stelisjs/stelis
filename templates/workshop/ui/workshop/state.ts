@@ -2,12 +2,13 @@ import { eventUnion, RunStarted } from "stelisjs/events";
 import type { z } from "zod";
 import {
   CommandFailed,
+  DiffRead,
   NoticeDismissed,
   RepositoryRead,
   IssueSelected,
   IssueViewClosed,
 } from "../../events/events.ts";
-import type { ClaudeOptions, Repository, StageName, Step } from "../../events/schema.ts";
+import type { ClaudeOptions, DiffStat, Repository, Step } from "../../events/schema.ts";
 import {
   initial as noIssues,
   reduceIssues,
@@ -19,6 +20,7 @@ export const StoreEvent = eventUnion(
   IssueEvent,
   RunStarted,
   RepositoryRead,
+  DiffRead,
   IssueSelected,
   IssueViewClosed,
   CommandFailed,
@@ -37,18 +39,25 @@ export interface Notice {
 export interface State extends Issues {
   runs: Record<string, RunStatus>;
   repository?: Repository;
+  diffs: Record<number, DiffStat>;
   selected?: number;
   step?: Step;
   sessionNum?: number;
-  stage?: StageName;
   notices: Notice[];
   noticed: number;
   claude: ClaudeOptions;
 }
 
-export const initial: State = { ...noIssues(), runs: {}, notices: [], noticed: 0, claude: {} };
+export const initial: State = {
+  ...noIssues(),
+  runs: {},
+  diffs: {},
+  notices: [],
+  noticed: 0,
+  claude: {},
+};
 
-const CLOSED = { selected: undefined, step: undefined, sessionNum: undefined, stage: undefined };
+const CLOSED = { selected: undefined, step: undefined, sessionNum: undefined };
 
 function notify(state: State, type: Notice["type"], message: string): State {
   const noticed = state.noticed + 1;
@@ -77,9 +86,13 @@ export function reduce(state: State, event: StoreEvent): State {
         : next;
     case "RepositoryRead":
       return { ...state, repository: event.payload };
+    case "DiffRead": {
+      const { issueNum, ...diff } = event.payload;
+      return { ...state, diffs: { ...state.diffs, [issueNum]: diff } };
+    }
     case "IssueSelected": {
-      const { issueNum, step, sessionNum, stage } = event.payload;
-      return { ...state, selected: issueNum, step, sessionNum, stage };
+      const { issueNum, step, sessionNum } = event.payload;
+      return { ...state, selected: issueNum, step, sessionNum };
     }
     case "IssueViewClosed":
       return { ...state, ...CLOSED };

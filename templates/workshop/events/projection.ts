@@ -14,6 +14,9 @@ import {
   MergeStarted,
   PreviewRunStarted,
   PreviewStarted,
+  SessionEnded,
+  SessionResumed,
+  SessionRunStarted,
   SessionStarted,
   StageEnded,
   StageRunStarted,
@@ -26,6 +29,9 @@ export const IssueEvent = eventUnion(
   IssueWritten,
   ImplementationStarted,
   SessionStarted,
+  SessionResumed,
+  SessionRunStarted,
+  SessionEnded,
   StageStarted,
   StageRunStarted,
   StageEnded,
@@ -44,7 +50,11 @@ export const IssueEvent = eventUnion(
 );
 export type IssueEvent = z.infer<typeof IssueEvent>;
 
-export const STAGES: readonly StageName[] = ["setup", "agent", "lint", "test", "commit"];
+export const STAGES: readonly StageName[] = ["setup", "lint", "test", "commit"];
+
+export type Phase = StageName | "agent";
+
+export const PHASES: readonly Phase[] = ["setup", "agent", "lint", "test", "commit"];
 
 export type IssueStatus = "new" | "open" | "merged";
 
@@ -71,22 +81,31 @@ export interface Stage extends Run {
   status: StageStatus;
   attempts: number;
   sessionId?: string;
-  onto?: string;
   output?: string;
   log?: string;
   sha?: string;
 }
 
-export interface Session {
+export type SessionStatus = "running" | "done" | "failed";
+
+export interface Session extends Run {
   sessionNum: number;
   kind: SessionKind;
   prompt?: string;
   claude: ClaudeOptions;
   startedAt: string;
-  stages: Stage[];
+  status: SessionStatus;
+  sessionId?: string;
+  onto?: string;
+  output?: string;
 }
 
-export type SessionStatus = "running" | "failed" | "waiting" | "done";
+export interface Position {
+  phase: Phase;
+  status: StageStatus;
+}
+
+export type Progress = "running" | "failed" | "waiting" | "done";
 
 export interface MergeCheck {
   onto: string;
@@ -113,7 +132,9 @@ export interface Issue {
   worktree?: string;
   base?: string;
   claude?: ClaudeOptions;
+  stages: Stage[];
   sessions: Record<number, Session>;
+  lastSessionNum?: number;
   preview?: Preview;
   mergeCheck?: MergeCheck;
   merge?: Merge;
@@ -134,24 +155,45 @@ function update(state: Issues, issueNum: number, change: (issue: Issue) => Issue
 
 function updateStage(
   state: Issues,
-  ref: { issueNum: number; sessionNum: number; stage: StageName },
-  change: (stage: Stage, index: number) => Stage,
+  ref: { issueNum: number; stage: StageName },
+  change: (stage: Stage) => Stage,
+): Issues {
+  return update(state, ref.issueNum, (issue) => ({
+    ...issue,
+    stages: issue.stages.map((stage) => (stage.name === ref.stage ? change(stage) : stage)),
+  }));
+}
+
+function updateSession(
+  state: Issues,
+  ref: { issueNum: number; sessionNum: number },
+  change: (session: Session) => Session,
 ): Issues {
   return update(state, ref.issueNum, (issue) => {
     const session = issue.sessions[ref.sessionNum];
-    if (!session) return issue;
-    const stages = session.stages.map((stage, index) =>
-      stage.name === ref.stage ? change(stage, index) : stage,
-    );
-    return { ...issue, sessions: { ...issue.sessions, [ref.sessionNum]: { ...session, stages } } };
+    return session
+      ? { ...issue, sessions: { ...issue.sessions, [ref.sessionNum]: change(session) } }
+      : issue;
   });
+}
+
+function resetAfter(issue: Issue, phase: Phase): Issue {
+  const at = PHASES.indexOf(phase);
+  return {
+    ...issue,
+    stages: issue.stages.map((stage) =>
+      PHASES.indexOf(stage.name) > at
+        ? { ...stage, status: "pending" as const, sha: undefined }
+        : stage,
+    ),
+  };
 }
 
 export const openClaude = (run: Run | undefined) =>
   run?.exit === undefined ? run?.runId : undefined;
 
-export const stageOf = (session: Session, name: StageName) =>
-  session.stages.find((stage) => stage.name === name);
+export const stageOf = (issue: Issue, name: StageName) =>
+  issue.stages.find((stage) => stage.name === name);
 
 export const sessionsOf = (issue: Issue): Session[] =>
   Object.values(issue.sessions).sort((a, b) => a.sessionNum - b.sessionNum);
@@ -170,58 +212,88 @@ export function sessionName(issue: Issue, session: Session): string {
   return nth > 1 ? `${name} (${nth})` : name;
 }
 
-export const latestSession = (issue: Issue): Session | undefined => sessionsOf(issue).at(-1);
+export const newSessionNum = (issue: Issue) =>
+  Math.max(0, ...Object.keys(issue.sessions).map(Number)) + 1;
 
-export const currentStage = (session: Session): Stage =>
-  session.stages.findLast((stage) => stage.status !== "pending") ?? session.stages[0]!;
-
-const running = ({ name, status }: Stage) =>
-  status === "running" || (name === "setup" && status !== "failed" && status !== "pending");
-
-export function nextStage(session: Session): StageName | undefined {
-  const current = currentStage(session);
-  if (running(current)) return undefined;
-  return STAGES[STAGES.indexOf(current.name) + 1];
-}
-
-export function sessionStatus(session: Session): SessionStatus {
-  const current = currentStage(session);
-  if (running(current)) return "running";
-  if (current.status === "failed") return "failed";
-  return nextStage(session) ? "waiting" : "done";
-}
+export const agentOf = (issue: Issue): Session | undefined =>
+  issue.lastSessionNum === undefined ? undefined : issue.sessions[issue.lastSessionNum];
 
 export const runningSession = (issue: Issue): Session | undefined =>
-  sessionsOf(issue).find((session) => sessionStatus(session) === "running");
+  sessionsOf(issue).find((session) => session.status === "running");
+
+export const claudeSessionOf = (issue: Issue): Session | undefined =>
+  [agentOf(issue), ...sessionsOf(issue).reverse()].find((session) => session?.sessionId);
+
+export function positions(issue: Issue): Position[] {
+  return PHASES.flatMap((phase): Position[] => {
+    if (phase === "agent") return [{ phase, status: agentOf(issue)?.status ?? "pending" }];
+    const stage = stageOf(issue, phase);
+    return stage ? [{ phase, status: stage.status }] : [];
+  });
+}
+
+const live = (issue: Issue, { phase, status }: Position) =>
+  status === "running" ||
+  (phase === "setup" && (status === "done" || status === "skipped") && !agentOf(issue));
+
+function locate(issue: Issue) {
+  const all = positions(issue);
+  const running = all.find((position) => live(issue, position));
+  const current = running ?? all.findLast((position) => position.status !== "pending") ?? all[0]!;
+  return { current, running, next: running ? undefined : all[all.indexOf(current) + 1]?.phase };
+}
+
+export const currentPhase = (issue: Issue): Position => locate(issue).current;
+
+export const runningPhase = (issue: Issue): Position | undefined => locate(issue).running;
+
+export const nextPhase = (issue: Issue): Phase | undefined => locate(issue).next;
+
+export function progress(issue: Issue): Progress {
+  const { current, running, next } = locate(issue);
+  if (running) return "running";
+  if (current.status === "failed") return "failed";
+  return next ? "waiting" : "done";
+}
+
+export function stillRunning(issue: Issue): string | undefined {
+  const running = runningPhase(issue);
+  if (!running) return undefined;
+  const session = runningSession(issue);
+  return running.phase === "agent" && session
+    ? `${sessionName(issue, session)} is still running.`
+    : `The ${running.phase} stage is still running.`;
+}
+
+export function committed(issue: Issue): boolean {
+  const commit = stageOf(issue, "commit");
+  return !commit || commit.status === "done" || commit.status === "skipped";
+}
+
+export const needsRebase = (issue: Issue) =>
+  issue.status === "open" && issue.mergeCheck?.mergeable === false;
 
 export function runsOf(issue: Issue): string[] {
   return [
-    ...sessionsOf(issue).flatMap((session) => session.stages.map(openClaude)),
+    ...sessionsOf(issue).map(openClaude),
+    ...issue.stages.map(openClaude),
     issue.preview?.running ? issue.preview.runId : undefined,
     issue.merge?.running ? issue.merge.runId : undefined,
   ].filter((runId) => runId !== undefined);
 }
 
-export interface StageLocation {
-  issue: Issue;
-  session: Session;
-  stage: Stage;
-}
+export type ClaudeOwner =
+  | { issue: Issue; session: Session; stage?: undefined }
+  | { issue: Issue; stage: Stage; session?: undefined };
 
-export function stageByRun(state: Issues, runId: string): StageLocation | undefined {
-  for (const issue of Object.values(state.issues))
+export function claudeOwner(state: Issues, sessionId: string): ClaudeOwner | undefined {
+  for (const issue of Object.values(state.issues)) {
     for (const session of Object.values(issue.sessions))
-      for (const stage of session.stages)
-        if (stage.runId === runId) return { issue, session, stage };
-  return undefined;
-}
-
-export function stageByClaude(state: Issues, sessionId: string): StageLocation | undefined {
-  for (const issue of Object.values(state.issues))
-    for (const session of Object.values(issue.sessions))
-      for (const stage of session.stages)
-        if (stage.sessionId === sessionId && stage.status === "running")
-          return { issue, session, stage };
+      if (session.sessionId === sessionId && session.status === "running")
+        return { issue, session };
+    for (const stage of issue.stages)
+      if (stage.sessionId === sessionId && stage.status === "running") return { issue, stage };
+  }
   return undefined;
 }
 
@@ -232,19 +304,24 @@ function exited(issue: Issue, runId: string, exit: Exit): Issue {
   const sessions = Object.fromEntries(
     Object.entries(issue.sessions).map(([key, session]) => [
       key,
-      {
-        ...session,
-        stages: session.stages.map((stage) => (stage.runId === runId ? { ...stage, exit } : stage)),
-      },
+      session.runId === runId ? { ...session, exit } : session,
     ]),
   );
-  return { ...issue, sessions };
+  const stages = issue.stages.map((stage) => (stage.runId === runId ? { ...stage, exit } : stage));
+  return { ...issue, sessions, stages };
 }
 
 export function reduceIssues(state: Issues, event: IssueEvent): Issues {
   switch (event.type) {
     case "IssueCreated": {
-      const issue: Issue = { ...event.payload, status: "new", title: "", prompt: "", sessions: {} };
+      const issue: Issue = {
+        ...event.payload,
+        status: "new",
+        title: "",
+        prompt: "",
+        stages: STAGES.map((name) => ({ name, status: "pending", attempts: 0 })),
+        sessions: {},
+      };
       return {
         ...state,
         issues: { ...state.issues, [issue.issueNum]: issue },
@@ -261,49 +338,65 @@ export function reduceIssues(state: Issues, event: IssueEvent): Issues {
     }
     case "SessionStarted": {
       const { issueNum, sessionNum, kind, prompt, claude, startedAt } = event.payload;
-      const session: Session = {
-        sessionNum,
-        kind,
-        prompt,
-        claude,
-        startedAt,
-        stages: STAGES.map((name) => ({ name, status: "pending", attempts: 0 })),
-      };
+      const session: Session = { sessionNum, kind, prompt, claude, startedAt, status: "running" };
       return update(state, issueNum, (issue) => ({
-        ...issue,
+        ...resetAfter(issue, "agent"),
         sessions: { ...issue.sessions, [sessionNum]: session },
+        lastSessionNum: sessionNum,
+      }));
+    }
+    case "SessionResumed": {
+      const { issueNum, sessionNum } = event.payload;
+      return update(
+        updateSession(state, event.payload, (session) => ({
+          ...session,
+          status: "running",
+          output: undefined,
+        })),
+        issueNum,
+        (issue) => ({ ...resetAfter(issue, "agent"), lastSessionNum: sessionNum }),
+      );
+    }
+    case "SessionRunStarted": {
+      const { runId, sessionId, onto } = event.payload;
+      return updateSession(state, event.payload, (session) => ({
+        ...session,
+        status: "running",
+        runId,
+        exit: undefined,
+        sessionId: sessionId ?? session.sessionId,
+        onto: onto ?? session.onto,
+      }));
+    }
+    case "SessionEnded": {
+      const { outcome, output } = event.payload;
+      return updateSession(state, event.payload, (session) => ({
+        ...session,
+        status: outcome,
+        output,
       }));
     }
     case "StageStarted": {
-      const { issueNum, sessionNum, stage: name } = event.payload;
-      return update(state, issueNum, (issue) => {
-        const session = issue.sessions[sessionNum];
-        if (!session) return issue;
-        const at = STAGES.indexOf(name);
-        const stages = session.stages.map((stage, index) =>
-          index === at
-            ? {
-                ...stage,
-                status: "running" as const,
-                attempts: stage.attempts + 1,
-                output: undefined,
-              }
-            : index > at
-              ? { ...stage, status: "pending" as const, sha: undefined }
-              : stage,
-        );
-        return { ...issue, sessions: { ...issue.sessions, [sessionNum]: { ...session, stages } } };
-      });
+      const { issueNum, stage: name } = event.payload;
+      return update(
+        updateStage(state, event.payload, (stage) => ({
+          ...stage,
+          status: "running",
+          attempts: stage.attempts + 1,
+          output: undefined,
+        })),
+        issueNum,
+        (issue) => resetAfter(issue, name),
+      );
     }
     case "StageRunStarted": {
-      const { runId, sessionId, onto } = event.payload;
+      const { runId, sessionId } = event.payload;
       return updateStage(state, event.payload, (stage) => ({
         ...stage,
         status: "running",
         runId,
         exit: undefined,
         sessionId: sessionId ?? stage.sessionId,
-        onto: onto ?? stage.onto,
       }));
     }
     case "StageEnded": {

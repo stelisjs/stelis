@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   CheckedStage,
   ClaudeOptions,
+  DiffStat,
   IssueLocation,
   IssueNum,
   IssueRef,
@@ -65,8 +66,11 @@ export const DeleteIssue = command("DeleteIssue", IssueRef);
 
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
 
+export const ReadDiff = query("ReadDiff", IssueRef, { result: DiffStat });
+
 export const NewIssue = uiCommand("NewIssue", z.object({}));
 export const SelectIssue = uiCommand("SelectIssue", IssueLocation);
 export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));
+export const LoadDiff = uiCommand("LoadDiff", IssueRef);
 export const DismissNotice = uiCommand("DismissNotice", z.object({ id: z.string() }));

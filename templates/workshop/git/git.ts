@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -157,3 +157,26 @@ export async function log(cwd: string, ref: string, count: number): Promise<Comm
 export const canMerge = async (cwd: string, onto: string, head: string) =>
   (await isAncestor(cwd, head, onto)) ||
   (await succeeds(cwd, ["merge-tree", "--write-tree", onto, head]));
+
+function lines(path: string): number {
+  try {
+    const text = readFileSync(path, "utf8");
+    if (text.includes("\0")) return 0;
+    return text.split("\n").length - (text.endsWith("\n") || text === "" ? 1 : 0);
+  } catch {
+    return 0;
+  }
+}
+
+export async function diffStat(cwd: string, base: string) {
+  let added = 0;
+  let removed = 0;
+  for (const line of (await git(cwd, ["diff", "--numstat", base])).split("\n")) {
+    const [plus = "-", minus = "-"] = line.split("\t");
+    if (plus !== "-") added += Number(plus);
+    if (minus !== "-") removed += Number(minus);
+  }
+  const untracked = await git(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  for (const file of untracked.split("\0").filter(Boolean)) added += lines(join(cwd, file));
+  return { added, removed };
+}

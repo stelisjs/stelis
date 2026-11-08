@@ -1,8 +1,6 @@
 import { cn } from "cn";
 import {
   CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   CircleDashedIcon,
   LoaderIcon,
   MinusIcon,
@@ -13,19 +11,25 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SessionTerminal } from "stelisjs/react";
 import {
-  currentStage,
-  latestSession,
-  nextStage,
+  agentOf,
+  claudeSessionOf,
+  committed,
+  currentPhase,
+  needsRebase,
+  nextPhase,
   openClaude,
-  runningSession,
+  progress,
   sessionName,
   sessionsOf,
-  sessionStatus,
   stageOf,
+  STAGES,
+  stillRunning,
   type Issue,
+  type Phase,
   type Preview,
   type Session,
   type Stage,
+  type StageStatus,
 } from "../../events/projection.ts";
 import type {
   CheckedStage,
@@ -58,30 +62,54 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { useCommands, useStore } from "./store.ts";
-import { exitMessage, STAGE_LABELS, statusLabel, vscodeUrl } from "./view.ts";
+import { exitMessage, statusLabel, vscodeUrl } from "./view.ts";
 
-const STEPS: Record<Step, string> = {
+type Section = Exclude<Step, "issue"> | "sessions";
+
+const SECTIONS: readonly Section[] = [
+  "setup",
+  "sessions",
+  "lint",
+  "test",
+  "review",
+  "commit",
+  "rebase",
+  "merge",
+];
+
+const LABELS: Record<Step | "sessions", string> = {
   issue: "Issue",
-  preview: "Preview",
-  review: "Review",
+  setup: "Setup",
+  sessions: "Sessions",
+  lint: "Lint",
+  test: "Tests",
+  review: "Human review",
+  commit: "Commit",
+  rebase: "Rebase",
   merge: "Merge",
 };
 
-type Picked =
-  | { step: Step; session?: undefined; stage?: undefined }
-  | { step?: undefined; session: Session; stage: Stage };
+const isStage = (name: string): name is StageName => (STAGES as readonly string[]).includes(name);
 
-function pick(session: Session, stage?: StageName): Picked {
-  const picked = (stage && stageOf(session, stage)) ?? currentStage(session);
-  return { session, stage: picked };
+function sectionsOf(issue: Issue): Section[] {
+  return SECTIONS.filter((section) => {
+    if (section === "rebase") return needsRebase(issue);
+    return !isStage(section) || stageOf(issue, section) !== undefined;
+  });
 }
+
+type Picked = { step: Step; session?: undefined } | { step?: undefined; session: Session };
 
 function defaultPick(issue: Issue): Picked {
   if (issue.status === "new") return { step: "issue" };
   if (issue.status === "merged" || issue.merge?.running) return { step: "merge" };
-  const latest = latestSession(issue);
-  if (!latest) return { step: "issue" };
-  return sessionStatus(latest) === "done" ? { step: "preview" } : pick(latest);
+  const status = progress(issue);
+  if (status === "done") return { step: needsRebase(issue) ? "rebase" : "merge" };
+  if (status === "waiting" && nextPhase(issue) === "commit") return { step: "review" };
+  const { phase } = currentPhase(issue);
+  if (phase !== "agent") return { step: phase };
+  const session = agentOf(issue);
+  return session ? { session } : { step: "setup" };
 }
 
 const MODELS: Record<Model, string> = {
@@ -310,47 +338,56 @@ function Actions({ children }: { children: ReactNode }) {
 
 function blockedBy(issue: Issue): string | undefined {
   if (issue.status === "merged") return "The issue is merged.";
-  const running = runningSession(issue);
-  return running && `The ${currentStage(running).name} stage is still running.`;
+  return stillRunning(issue);
 }
 
-interface StageProps {
-  issue: Issue;
-  session: Session;
-  stage: Stage;
-}
-
-function Next({ issue, session, stage }: StageProps) {
-  const { RunStage } = useCommands();
-  const next = currentStage(session).name === stage.name ? nextStage(session) : undefined;
-  if (!next) return null;
+function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?: Session }) {
+  const { RunStage, StartSession, SelectIssue } = useCommands();
+  const current = currentPhase(issue);
+  if (current.phase !== phase || (session && agentOf(issue)?.sessionNum !== session.sessionNum))
+    return null;
+  if (current.status === "running" || current.status === "pending") return null;
+  const next = nextPhase(issue);
+  if (!next && current.status === "failed") return null;
+  const { issueNum } = issue;
+  const variant = current.status === "failed" ? "outline" : "default";
+  if (next === "commit" || !next) {
+    if (progress(issue) === "running") return null;
+    const step = next ? "review" : needsRebase(issue) ? "rebase" : "merge";
+    return (
+      <Button variant={variant} onClick={() => SelectIssue({ issueNum, step })}>
+        Next: {LABELS[step]}
+      </Button>
+    );
+  }
   const blocked = blockedBy(issue);
   return (
     <Button
-      variant={stage.status === "failed" ? "outline" : "default"}
+      variant={variant}
       disabled={Boolean(blocked)}
       title={blocked}
       onClick={() =>
-        RunStage({ issueNum: issue.issueNum, sessionNum: session.sessionNum, stage: next })
+        next === "agent"
+          ? StartSession({ issueNum, kind: "implement" })
+          : RunStage({ issueNum, stage: next })
       }
     >
-      Next: {STAGE_LABELS[next]}
+      Next: {next === "agent" ? "Implement" : LABELS[next]}
     </Button>
   );
 }
 
-function SendToClaude({ issue, session, stage, name }: StageProps & { name: CheckedStage }) {
+function SendToClaude({ issue, stage, name }: { issue: Issue; stage: Stage; name: CheckedStage }) {
   const { ResumeSession } = useCommands();
   if (stage.status !== "failed") return null;
-  const blocked = blockedBy(issue);
-  const unsent = stageOf(session, "agent")?.sessionId
-    ? blocked
-    : (blocked ?? "This session's agent never started Claude.");
+  const session = claudeSessionOf(issue);
+  const unsent = blockedBy(issue) ?? (session ? undefined : "No session has started Claude.");
   return (
     <Button
       disabled={Boolean(unsent)}
       title={unsent}
       onClick={() =>
+        session &&
         ResumeSession({ issueNum: issue.issueNum, sessionNum: session.sessionNum, fixing: name })
       }
     >
@@ -359,7 +396,7 @@ function SendToClaude({ issue, session, stage, name }: StageProps & { name: Chec
   );
 }
 
-function RunButton({ issue, session, stage, name }: StageProps & { name: CheckedStage }) {
+function RunButton({ issue, stage }: { issue: Issue; stage: Stage }) {
   const { RunStage } = useCommands();
   if (stage.status === "running") return null;
   const blocked = blockedBy(issue);
@@ -368,62 +405,45 @@ function RunButton({ issue, session, stage, name }: StageProps & { name: Checked
       variant={stage.status === "pending" ? "default" : "outline"}
       disabled={Boolean(blocked)}
       title={blocked}
-      onClick={() =>
-        RunStage({ issueNum: issue.issueNum, sessionNum: session.sessionNum, stage: name })
-      }
+      onClick={() => RunStage({ issueNum: issue.issueNum, stage: stage.name })}
     >
-      {stage.attempts > 0 ? "Run again" : `Run ${STAGE_LABELS[name].toLowerCase()}`}
+      {stage.attempts > 0 ? "Run again" : `Run ${LABELS[stage.name].toLowerCase()}`}
     </Button>
   );
 }
 
-function StageActions(props: StageProps & { name: CheckedStage }) {
-  return (
-    <Actions>
-      <SendToClaude {...props} />
-      <Next {...props} />
-      <RunButton {...props} />
-    </Actions>
-  );
-}
-
-function agentMessage(session: Session, stage: Stage): string {
-  const open = openClaude(stage) !== undefined;
-  switch (stage.status) {
-    case "pending":
-      return "Not started.";
+function sessionMessage(session: Session): string {
+  const open = openClaude(session) !== undefined;
+  switch (session.status) {
     case "running":
       if (session.kind === "rebase")
-        return stage.sessionId
-          ? "The rebase stopped on conflicts. Claude resolves them and continues the rebase; the stage ends when its turn ends with no rebase in progress."
+        return session.sessionId
+          ? "The rebase stopped on conflicts. Claude resolves them and continues the rebase; the session ends when its turn ends with no rebase in progress."
           : "Rebasing the branch.";
       return open ? "Claude is working." : "Starting…";
     case "done":
       if (session.kind === "rebase") return "Rebased.";
       return open
         ? "Claude finished its turn and stays open until the issue is merged. Ask for more here, or resume it with a prompt."
-        : exitMessage(stage);
+        : exitMessage(session);
     case "failed":
-      return stage.output ?? exitMessage(stage);
-    case "skipped":
-      return "Skipped.";
+      return session.output ?? exitMessage(session);
   }
 }
 
-function Agent({ issue, session, stage }: StageProps) {
+function SessionPanel({ issue, session }: { issue: Issue; session: Session }) {
   const { ResumeSession, AbortRebase } = useCommands();
   const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
-  const busy = runningSession(issue) !== undefined && stage.status !== "running";
-  const resumable =
-    stage.sessionId !== undefined && !openClaude(stage) && !busy && issue.status !== "merged";
-  const abortable = session.kind === "rebase" && stage.status === "running" && stage.sessionId;
-  const done = stage.status === "done";
+  const busy = blockedBy(issue) !== undefined && session.status !== "running";
+  const resumable = session.sessionId !== undefined && !openClaude(session) && !busy;
+  const abortable = session.kind === "rebase" && session.status === "running" && session.sessionId;
+  const done = session.status === "done";
   return (
     <div className="flex flex-col gap-3">
       <Card>
-        <p className="m-0 text-muted-foreground">{agentMessage(session, stage)}</p>
+        <p className="m-0 text-muted-foreground">{sessionMessage(session)}</p>
         <Actions>
-          {done && <Next issue={issue} session={session} stage={stage} />}
+          {done && <Next issue={issue} phase="agent" session={session} />}
           {resumable && (
             <Button variant={done ? "outline" : "default"} onClick={() => ResumeSession(ref)}>
               Resume Claude
@@ -436,7 +456,7 @@ function Agent({ issue, session, stage }: StageProps) {
           )}
         </Actions>
       </Card>
-      {stage.runId && <Terminal runId={stage.runId} />}
+      {session.runId && <Terminal runId={session.runId} />}
     </div>
   );
 }
@@ -445,22 +465,6 @@ function fixing(stage: Stage): string | undefined {
   return stage.status === "pending" && stage.output
     ? "Failed last time; the agent was sent back. Run it again once its turn ends."
     : undefined;
-}
-
-function checkMessage(name: "lint" | "test", stage: Stage, command: string | undefined): ReactNode {
-  const script = command ?? `pnpm ${name}`;
-  switch (stage.status) {
-    case "pending":
-      return fixing(stage) ?? `Runs ${script} in the worktree when you start it.`;
-    case "running":
-      return `Running ${script}.`;
-    case "done":
-      return "Passed.";
-    case "skipped":
-      return `Skipped: the worktree's package.json has no ${name} script and project.config.ts sets no ${name} command.`;
-    case "failed":
-      return "Failed.";
-  }
 }
 
 function Failure({ stage }: { stage: Stage }) {
@@ -477,19 +481,35 @@ function Failure({ stage }: { stage: Stage }) {
   );
 }
 
-function Check({ name, ...props }: StageProps & { name: "lint" | "test" }) {
-  const command = useStore((state) => state.repository?.[name]);
-  const { stage } = props;
-  return (
-    <div className="flex flex-col gap-3">
-      <Card>
-        <p className="m-0 text-muted-foreground">{checkMessage(name, stage, command)}</p>
-        <Failure stage={stage} />
-        <StageActions {...props} name={name} />
-      </Card>
-      {stage.runId && <Terminal runId={stage.runId} />}
-    </div>
-  );
+function setupMessage(stage: Stage, command: string | undefined): ReactNode {
+  switch (stage.status) {
+    case "pending":
+      return "Not started.";
+    case "running":
+      return command ? `Running ${command}.` : "Setting up the worktree.";
+    case "done":
+      return "The worktree is set up.";
+    case "skipped":
+      return "Skipped: project.config.ts sets no setup command.";
+    case "failed":
+      return "Failed.";
+  }
+}
+
+function checkMessage(name: "lint" | "test", stage: Stage, command: string | undefined): ReactNode {
+  const script = command ?? `pnpm ${name}`;
+  switch (stage.status) {
+    case "pending":
+      return fixing(stage) ?? `Runs ${script} in the worktree when you start it.`;
+    case "running":
+      return `Running ${script}.`;
+    case "done":
+      return "Passed.";
+    case "skipped":
+      return `Skipped: the worktree's package.json has no ${name} script and project.config.ts sets no ${name} command.`;
+    case "failed":
+      return "Failed.";
+  }
 }
 
 function commitMessage(stage: Stage): ReactNode {
@@ -514,84 +534,29 @@ function commitMessage(stage: Stage): ReactNode {
   }
 }
 
-function Commit(props: StageProps) {
-  const { stage } = props;
+function StagePanel({ issue, stage }: { issue: Issue; stage: Stage }) {
+  const repository = useStore((state) => state.repository);
+  const { name } = stage;
+  const message =
+    name === "setup"
+      ? setupMessage(stage, repository?.setup)
+      : name === "commit"
+        ? commitMessage(stage)
+        : checkMessage(name, stage, repository?.[name]);
   return (
     <div className="flex flex-col gap-3">
       <Card>
-        <p className="m-0 text-muted-foreground">{commitMessage(stage)}</p>
-        <Failure stage={stage} />
-        <StageActions {...props} name="commit" />
-      </Card>
-      {stage.runId && <Terminal runId={stage.runId} />}
-    </div>
-  );
-}
-
-function setupMessage(session: Session, stage: Stage, command: string | undefined): ReactNode {
-  switch (stage.status) {
-    case "pending":
-      return "Not started.";
-    case "running":
-      return command ? `Running ${command}.` : "Setting up the worktree.";
-    case "done":
-      return "The worktree is set up.";
-    case "skipped":
-      return session.kind === "rebase"
-        ? "Skipped: a rebase session starts from a worktree already set up."
-        : "Skipped: project.config.ts sets no setup command.";
-    case "failed":
-      return "Failed.";
-  }
-}
-
-function Setup(props: StageProps) {
-  const { RunStage } = useCommands();
-  const command = useStore((state) => state.repository?.setup);
-  const { issue, session, stage } = props;
-  const blocked = blockedBy(issue);
-  return (
-    <div className="flex flex-col gap-3">
-      <Card>
-        <p className="m-0 text-muted-foreground">{setupMessage(session, stage, command)}</p>
+        <p className="m-0 text-muted-foreground">{message}</p>
         <Failure stage={stage} />
         <Actions>
-          {stage.status === "failed" && (
-            <Button
-              disabled={Boolean(blocked)}
-              title={blocked}
-              onClick={() =>
-                RunStage({
-                  issueNum: issue.issueNum,
-                  sessionNum: session.sessionNum,
-                  stage: "setup",
-                })
-              }
-            >
-              Run again
-            </Button>
-          )}
-          <Next {...props} />
+          {name !== "setup" && <SendToClaude issue={issue} stage={stage} name={name} />}
+          <Next issue={issue} phase={name} />
+          <RunButton issue={issue} stage={stage} />
         </Actions>
       </Card>
       {stage.runId && <Terminal runId={stage.runId} />}
     </div>
   );
-}
-
-function StagePanel(props: StageProps) {
-  const { name } = props.stage;
-  switch (name) {
-    case "setup":
-      return <Setup {...props} />;
-    case "agent":
-      return <Agent {...props} />;
-    case "lint":
-    case "test":
-      return <Check {...props} name={name} />;
-    case "commit":
-      return <Commit {...props} />;
-  }
 }
 
 function Worktree({
@@ -620,27 +585,58 @@ const previewMessage = ({ running, finished, exitCode, reason }: Preview) =>
       ? "The preview finished."
       : `The preview exited: ${reason ?? exitCode}.`;
 
-function PreviewStep({ issue }: { issue: Issue }) {
-  const { PreviewIssue } = useCommands();
+function DiffStat({ issueNum }: { issueNum: number }) {
+  const diff = useStore((state) => state.diffs[issueNum]);
+  if (!diff) return null;
+  return (
+    <span className="font-mono text-xs tabular-nums">
+      <span className="text-done">+{diff.added}</span>{" "}
+      <span className="text-destructive">−{diff.removed}</span>
+    </span>
+  );
+}
+
+function Review({ issue }: { issue: Issue }) {
+  const { PreviewIssue, RunStage } = useCommands();
   const command = useStore((state) => state.repository?.preview);
   const { preview } = issue;
+  const blocked = blockedBy(issue);
   return (
     <Worktree issue={issue}>
-      {() => (
+      {(worktree) => (
         <div className="flex flex-col gap-3">
+          <Card>
+            <p className="m-0 mb-3 text-muted-foreground">
+              The worktree is at <code className="font-mono text-xs">{worktree}</code>.
+            </p>
+            <Actions>
+              {nextPhase(issue) === "commit" && (
+                <Button
+                  disabled={Boolean(blocked)}
+                  title={blocked}
+                  onClick={() => RunStage({ issueNum: issue.issueNum, stage: "commit" })}
+                >
+                  Next: Commit
+                </Button>
+              )}
+              <Button variant="outline" render={<a href={vscodeUrl(worktree)} />}>
+                Open in VS Code
+              </Button>
+            </Actions>
+          </Card>
           <Card>
             <p className="m-0 mb-3 text-muted-foreground">
               {preview ? (
                 previewMessage(preview)
               ) : (
                 <>
-                  Runs <code className="font-mono text-xs">{command}</code> in the worktree with an
-                  empty database. A preview already running is stopped first.
+                  Preview runs <code className="font-mono text-xs">{command}</code> in the worktree
+                  with an empty database. A preview already running is stopped first.
                 </>
               )}
             </p>
-            <Button onClick={() => PreviewIssue({ issueNum: issue.issueNum })}>
-              {preview?.running ? "Restart" : preview ? "Preview again" : "Preview"}
+            <Button variant="outline" onClick={() => PreviewIssue({ issueNum: issue.issueNum })}>
+              {preview?.running ? "Restart preview" : preview ? "Preview again" : "Preview"}
             </Button>
           </Card>
           {preview?.runId ? (
@@ -654,15 +650,30 @@ function PreviewStep({ issue }: { issue: Issue }) {
   );
 }
 
-function Review({ issue }: { issue: Issue }) {
+function RebaseStep({ issue }: { issue: Issue }) {
+  const { StartSession } = useCommands();
+  const onto = issue.mergeCheck?.onto ?? "the trunk";
+  const blocked = blockedBy(issue);
   return (
     <Worktree issue={issue}>
-      {(worktree) => (
+      {() => (
         <Card>
-          <p className="m-0 mb-3 text-muted-foreground">
-            The worktree is at <code className="font-mono text-xs">{worktree}</code>.
+          <p className="m-0 text-muted-foreground">
+            {needsRebase(issue)
+              ? `The branch conflicts with ${onto}. A rebase session rebases it onto ${onto} and has Claude resolve the conflicts.`
+              : `The branch merges into ${onto} without a rebase.`}
           </p>
-          <Button render={<a href={vscodeUrl(worktree)} />}>Open in VS Code</Button>
+          <Actions>
+            {needsRebase(issue) && (
+              <Button
+                onClick={() => StartSession({ issueNum: issue.issueNum, kind: "rebase" })}
+                disabled={Boolean(blocked)}
+                title={blocked}
+              >
+                Rebase
+              </Button>
+            )}
+          </Actions>
         </Card>
       )}
     </Worktree>
@@ -681,14 +692,19 @@ function mergeMessage(issue: Issue, into: string): ReactNode {
   return `Merges the branch into ${into} with git merge. Each commit on ${into} checks the branch still merges.`;
 }
 
+function unmergeable(issue: Issue): string | undefined {
+  if (issue.status === "merged" || issue.merge?.running) return undefined;
+  if (needsRebase(issue)) return "Rebase the branch first.";
+  if (!committed(issue)) return "Commit the work first.";
+  return undefined;
+}
+
 function MergeStep({ issue }: { issue: Issue }) {
-  const { MergeIssue, StartSession } = useCommands();
+  const { MergeIssue } = useCommands();
   const target = useStore((state) => state.repository?.mainBranch ?? "main");
-  const { merge, mergeCheck } = issue;
+  const { merge } = issue;
   const into = merge?.into ?? target;
-  const running = runningSession(issue);
-  const blocked = running && `${sessionName(issue, running)} is still running.`;
-  const conflicts = mergeCheck?.mergeable === false;
+  const blocked = stillRunning(issue) ?? unmergeable(issue);
   if (issue.status === "merged")
     return (
       <div className="flex flex-col gap-3">
@@ -716,22 +732,12 @@ function MergeStep({ issue }: { issue: Issue }) {
             {!merge?.running && (
               <Actions>
                 <Button
-                  variant={conflicts ? "outline" : "default"}
                   onClick={() => MergeIssue({ issueNum: issue.issueNum })}
                   disabled={Boolean(blocked)}
                   title={blocked}
                 >
                   {merge ? "Merge again" : "Merge"}
                 </Button>
-                {conflicts && (
-                  <Button
-                    onClick={() => StartSession({ issueNum: issue.issueNum, kind: "rebase" })}
-                    disabled={Boolean(blocked)}
-                    title={blocked}
-                  >
-                    Rebase
-                  </Button>
-                )}
               </Actions>
             )}
           </Card>
@@ -742,9 +748,9 @@ function MergeStep({ issue }: { issue: Issue }) {
   );
 }
 
-function StageIcon({ stage }: { stage: Stage }) {
+function StatusIcon({ status }: { status: StageStatus }) {
   const className = "size-3.5 shrink-0";
-  switch (stage.status) {
+  switch (status) {
     case "pending":
       return <CircleDashedIcon className={cn(className, "text-muted-foreground/50")} />;
     case "running":
@@ -765,15 +771,12 @@ const NEW_SESSIONS: Partial<Record<SessionKind, string>> = {
 
 function NewSession({ issue }: { issue: Issue }) {
   const { StartSession } = useCommands();
-  const running = runningSession(issue);
   const blocked =
     issue.status === "new"
       ? "Implement the issue first."
       : issue.status === "merged"
         ? "The issue is merged."
-        : running
-          ? `${sessionName(issue, running)} is still running.`
-          : undefined;
+        : stillRunning(issue);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -803,117 +806,79 @@ function NewSession({ issue }: { issue: Issue }) {
   );
 }
 
-type Pick = { step?: Step; sessionNum?: number; stage?: StageName };
+type Pick = { step?: Step; sessionNum?: number };
+
+function Ordinal({ value }: { value?: number }) {
+  return (
+    <span className="w-4 shrink-0 text-right text-muted-foreground tabular-nums">
+      {value !== undefined && `${value}.`}
+    </span>
+  );
+}
+
+function blockedStep(issue: Issue, step: Step): string | undefined {
+  if (step === "issue") return undefined;
+  if (!issue.worktree) return "Implement the issue first.";
+  return step === "merge" ? unmergeable(issue) : undefined;
+}
 
 function StepButton({
   issue,
   step,
+  num,
   picked,
   onPick,
 }: {
   issue: Issue;
   step: Step;
+  num?: number;
   picked: Picked;
   onPick: (next: Pick) => void;
 }) {
-  const blocked = step !== "issue" && !issue.worktree ? "Implement the issue first." : undefined;
+  const blocked = blockedStep(issue, step);
+  const stage = isStage(step) ? stageOf(issue, step) : undefined;
   return (
     <Button
       variant={picked.step === step ? "secondary" : "ghost"}
       size="sm"
-      className="justify-start"
+      className="justify-start gap-2 pl-1"
       aria-current={picked.step === step ? "step" : undefined}
+      aria-label={LABELS[step]}
       disabled={Boolean(blocked)}
       title={blocked}
       onClick={() => onPick({ step })}
     >
-      {STEPS[step]}
+      <Ordinal value={num} />
+      <span className="flex-1 text-left">{LABELS[step]}</span>
+      {stage && issue.status !== "new" && <StatusIcon status={stage.status} />}
+      {step === "review" && issue.worktree && <DiffStat issueNum={issue.issueNum} />}
     </Button>
   );
 }
 
-function SessionItem({
+function SessionButton({
   issue,
   session,
-  picked,
+  active,
   onPick,
 }: {
   issue: Issue;
   session: Session;
-  picked: Picked;
-  onPick: (next: Pick) => void;
-}) {
-  const current = picked.session?.sessionNum === session.sessionNum;
-  const [toggled, setToggled] = useState<boolean>();
-  const status = sessionStatus(session);
-  const open = toggled ?? (status === "running" || status === "waiting" || current);
-  const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
-  const label = sessionName(issue, session);
-  return (
-    <div className="flex flex-col gap-0.5">
-      <div className="flex items-center">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-0.5 size-6"
-          aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
-          aria-expanded={open}
-          onClick={() => setToggled(!open)}
-        >
-          <Chevron />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={cn("flex-1 justify-start pl-1", current && "font-semibold")}
-          aria-label={label}
-          onClick={() => {
-            setToggled(true);
-            onPick({ sessionNum: session.sessionNum });
-          }}
-        >
-          {label}
-        </Button>
-      </div>
-      {open &&
-        session.stages.map((stage) => (
-          <StageButton
-            key={stage.name}
-            label={label}
-            session={session}
-            stage={stage}
-            active={current && picked.stage?.name === stage.name}
-            onPick={onPick}
-          />
-        ))}
-    </div>
-  );
-}
-
-function StageButton({
-  label,
-  session,
-  stage,
-  active,
-  onPick,
-}: {
-  label: string;
-  session: Session;
-  stage: Stage;
   active: boolean;
   onPick: (next: Pick) => void;
 }) {
+  const label = sessionName(issue, session);
   return (
     <Button
       variant={active ? "secondary" : "ghost"}
       size="sm"
-      className="justify-start gap-2 pl-8"
+      className="justify-start gap-2 pl-7"
       aria-current={active ? "step" : undefined}
-      aria-label={`${label} ${STAGE_LABELS[stage.name]}`}
-      onClick={() => onPick({ sessionNum: session.sessionNum, stage: stage.name })}
+      aria-label={label}
+      onClick={() => onPick({ sessionNum: session.sessionNum })}
     >
-      <StageIcon stage={stage} />
-      {STAGE_LABELS[stage.name]}
+      <StatusIcon status={session.status} />
+      {label}
     </Button>
   );
 }
@@ -929,47 +894,51 @@ function Nav({
 }) {
   const at = { issue, picked, onPick };
   return (
-    <nav className="sticky top-4 flex w-44 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
+    <nav className="sticky top-4 flex w-48 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
       <StepButton {...at} step="issue" />
-      <div className="flex h-7 items-center justify-between pr-1 pl-2.5 text-[0.8rem] font-medium">
-        Sessions
-        <NewSession issue={issue} />
-      </div>
-      {sessionsOf(issue)
-        .reverse()
-        .map((session) => (
-          <SessionItem
-            key={session.sessionNum}
-            issue={issue}
-            session={session}
-            picked={picked}
-            onPick={onPick}
-          />
-        ))}
-      <StepButton {...at} step="preview" />
-      <StepButton {...at} step="review" />
-      <StepButton {...at} step="merge" />
+      {sectionsOf(issue).map((section, index) =>
+        section === "sessions" ? (
+          <div key={section} className="flex flex-col gap-0.5">
+            <div className="flex h-7 items-center gap-2 pr-1 pl-1 text-[0.8rem] font-medium">
+              <Ordinal value={index + 1} />
+              <span className="flex-1">{LABELS.sessions}</span>
+              <NewSession issue={issue} />
+            </div>
+            {sessionsOf(issue).map((session) => (
+              <SessionButton
+                key={session.sessionNum}
+                issue={issue}
+                session={session}
+                active={picked.session?.sessionNum === session.sessionNum}
+                onPick={onPick}
+              />
+            ))}
+          </div>
+        ) : (
+          <StepButton key={section} {...at} step={section} num={index + 1} />
+        ),
+      )}
     </nav>
   );
 }
 
 const heading = (issue: Issue, picked: Picked) =>
-  picked.step
-    ? STEPS[picked.step]
-    : `${sessionName(issue, picked.session)}: ${STAGE_LABELS[picked.stage.name]}`;
+  picked.step ? LABELS[picked.step] : sessionName(issue, picked.session);
 
 export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
   const step = useStore((state) => state.step);
   const sessionNum = useStore((state) => state.sessionNum);
-  const stageName = useStore((state) => state.stage);
-  const { LoadRepository, SelectIssue, CloseIssueView } = useCommands();
+  const { LoadRepository, LoadDiff, SelectIssue, CloseIssueView } = useCommands();
   const worktree = issue?.worktree;
   const label = issue ? statusLabel(issue) : undefined;
   const seen = useRef({ issueNum, label });
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, issueNum, worktree]);
+  useEffect(() => {
+    if (worktree) LoadDiff({ issueNum });
+  }, [LoadDiff, issueNum, worktree, issue]);
   const pinned = step !== undefined || sessionNum !== undefined;
   useEffect(() => {
     const before = seen.current;
@@ -979,7 +948,8 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   }, [SelectIssue, issueNum, label, pinned]);
   if (!issue) return null;
   const session = sessionNum !== undefined ? issue.sessions[sessionNum] : undefined;
-  const picked: Picked = step ? { step } : session ? pick(session, stageName) : defaultPick(issue);
+  const picked: Picked = step ? { step } : session ? { session } : defaultPick(issue);
+  const stage = picked.step && isStage(picked.step) ? stageOf(issue, picked.step) : undefined;
   return (
     <article className="relative px-5 py-4" aria-label={issue.title || "New issue"}>
       <Button
@@ -1002,15 +972,17 @@ export function IssueView({ issueNum }: { issueNum: number }) {
           {picked.step === "issue" ? (
             <IssueTitle issue={issue} />
           ) : (
-            <h2 className="mt-0 mb-3 text-base font-semibold">{heading(issue, picked)}</h2>
+            <h2 className="mt-0 mb-3 flex items-baseline gap-2 text-base font-semibold">
+              {heading(issue, picked)}
+              {picked.step === "review" && <DiffStat issueNum={issue.issueNum} />}
+            </h2>
           )}
           {picked.step === "issue" && <Prompt key={issue.issueNum} issue={issue} />}
-          {picked.step === "preview" && <PreviewStep issue={issue} />}
+          {stage && <StagePanel issue={issue} stage={stage} />}
           {picked.step === "review" && <Review issue={issue} />}
+          {picked.step === "rebase" && <RebaseStep issue={issue} />}
           {picked.step === "merge" && <MergeStep issue={issue} />}
-          {picked.session && (
-            <StagePanel issue={issue} session={picked.session} stage={picked.stage} />
-          )}
+          {picked.session && <SessionPanel issue={issue} session={picked.session} />}
         </section>
       </div>
     </article>

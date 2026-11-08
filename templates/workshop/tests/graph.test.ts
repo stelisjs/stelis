@@ -8,6 +8,7 @@ const issue = (issueNum: number, extra: Partial<Issue>): Issue => ({
   status: "new",
   title: `#${issueNum}`,
   prompt: "",
+  stages: [],
   sessions: {},
   ...extra,
 });

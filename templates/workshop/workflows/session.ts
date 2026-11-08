@@ -3,6 +3,10 @@ import { join } from "node:path";
 import { defineWorkflow, sh, type WorkflowContext } from "stelisjs";
 import {
   IssueRebased,
+  SessionEnded,
+  SessionResumed,
+  SessionRunStarted,
+  SessionStarted,
   StageEnded,
   StageRunStarted,
   StageStarted,
@@ -10,15 +14,15 @@ import {
 } from "../events/events.ts";
 import type { StageName } from "../events/schema.ts";
 import {
+  agentOf,
+  claudeOwner,
   findIssue,
   findSession,
   issues,
   openClaude,
-  stageByClaude,
   stageOf,
   type Issue,
   type Session,
-  type Stage,
 } from "../events/projection.ts";
 import {
   git,
@@ -44,9 +48,15 @@ import { workshop } from "../project.config.ts";
 
 interface StageRef {
   issueNum: number;
-  sessionNum: number;
   stage: StageName;
 }
+
+interface SessionRef {
+  issueNum: number;
+  sessionNum: number;
+}
+
+type SessionOutcome = { outcome: "done" } | { outcome: "failed"; output: string };
 
 type Outcome =
   | { outcome: "done" | "skipped"; sha?: string }
@@ -58,6 +68,13 @@ const ended = (ref: StageRef, outcome: Outcome, log?: string) =>
     ...outcome,
     ...(outcome.outcome === "failed" ? { output: excerpt(outcome.output) } : {}),
     log,
+    endedAt: new Date().toISOString(),
+  });
+
+const sessionEnded = (ref: SessionRef, outcome: SessionOutcome) =>
+  SessionEnded.create({
+    ...ref,
+    ...outcome,
     endedAt: new Date().toISOString(),
   });
 
@@ -89,7 +106,7 @@ async function rebaseOutcome(
   trunk: string,
   onto: string | undefined,
   emit: WorkflowContext["emit"],
-): Promise<Outcome> {
+): Promise<SessionOutcome> {
   const { issueNum, worktree = "" } = issue;
   const target = await rebaseTarget(worktree, trunk);
   const base = onto ?? (await revParse(worktree, target));
@@ -99,7 +116,7 @@ async function rebaseOutcome(
   await emit(
     IssueRebased.create({ issueNum, onto: target, base, sha, rebasedAt: new Date().toISOString() }),
   );
-  return { outcome: "done", sha };
+  return { outcome: "done" };
 }
 
 async function commitOutcome(worktree: string, message: string | undefined): Promise<Outcome> {
@@ -111,11 +128,10 @@ async function commitOutcome(worktree: string, message: string | undefined): Pro
 }
 
 async function runClaude(
-  ref: StageRef,
   cwd: string,
   args: (runId: string) => string[],
-  { resumes, onto }: { resumes?: string; onto?: string },
-  { execute, emit }: WorkflowContext,
+  announce: (runId: string) => Promise<void>,
+  { execute }: WorkflowContext,
 ): Promise<{ runId: string; finished: boolean }> {
   let runId = "";
   try {
@@ -123,7 +139,7 @@ async function runClaude(
       cwd,
       command: async (step) => {
         runId = step.runId;
-        await emit(StageRunStarted.create({ ...ref, runId, sessionId: resumes ?? runId, onto }));
+        await announce(runId);
         return claude(workshop.url, ...args(runId));
       },
     });
@@ -133,37 +149,36 @@ async function runClaude(
   }
 }
 
-const stillRunning = async (ref: StageRef, runId: string, fold: WorkflowContext["fold"]) => {
-  const stage = stageOf(
-    findSession(findIssue(await fold(issues), ref.issueNum), ref.sessionNum),
-    ref.stage,
-  );
+async function sessionStillRunning(ref: SessionRef, runId: string, fold: WorkflowContext["fold"]) {
+  const session = findSession(findIssue(await fold(issues), ref.issueNum), ref.sessionNum);
+  return session.status === "running" && session.runId === runId;
+}
+
+async function stageStillRunning(ref: StageRef, runId: string, fold: WorkflowContext["fold"]) {
+  const stage = stageOf(findIssue(await fold(issues), ref.issueNum), ref.stage);
   return stage?.status === "running" && stage.runId === runId;
-};
+}
 
 async function agent(
   issue: Issue,
   session: Session,
-  stage: Stage,
   prompt: string | undefined,
   ctx: WorkflowContext,
 ) {
   const { worktree = "" } = issue;
-  const ref: StageRef = {
-    issueNum: issue.issueNum,
-    sessionNum: session.sessionNum,
-    stage: "agent",
+  const ref: SessionRef = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
+  const announce = (resumes?: string, onto?: string) => async (runId: string) => {
+    await ctx.emit(SessionRunStarted.create({ ...ref, runId, sessionId: resumes ?? runId, onto }));
   };
   const flags = agentFlags(session.claude);
   const text = (value?: string) => (value === undefined ? [] : [value]);
   let started: { runId: string; finished: boolean };
-  if (stage.sessionId) {
-    const resume = stage.sessionId;
+  if (session.sessionId) {
+    const resume = session.sessionId;
     started = await runClaude(
-      ref,
       worktree,
       () => [...flags, "--resume", resume, ...text(prompt)],
-      { resumes: resume },
+      announce(resume),
       ctx,
     );
   } else if (session.kind === "rebase") {
@@ -172,69 +187,72 @@ async function agent(
       await ctx.execute({
         cwd: worktree,
         command: async ({ runId }) => {
-          await ctx.emit(StageRunStarted.create({ ...ref, runId }));
+          await ctx.emit(SessionRunStarted.create({ ...ref, runId }));
           return rebaseCommand(trunk);
         },
       });
     } catch {
       const onto = await rebaseOnto(worktree);
       if (!onto) {
-        await ctx.emit(ended(ref, { outcome: "failed", output: "The rebase failed." }));
+        await ctx.emit(sessionEnded(ref, { outcome: "failed", output: "The rebase failed." }));
         return;
       }
       const target = await rebaseTarget(worktree, trunk);
       started = await runClaude(
-        ref,
         worktree,
         (runId) => [...flags, "--session-id", runId, resolvePrompt(issueText(issue), target)],
-        { onto },
+        announce(undefined, onto),
         ctx,
       );
       return agentExited(issue, session, ref, started, onto, ctx);
     }
-    await ctx.emit(ended(ref, await rebaseOutcome(issue, trunk, undefined, ctx.emit)));
+    await ctx.emit(sessionEnded(ref, await rebaseOutcome(issue, trunk, undefined, ctx.emit)));
     return;
   } else {
     const opening =
       session.kind === "implement" ? implementPrompt(issueText(issue)) : session.prompt;
     started = await runClaude(
-      ref,
       worktree,
       (runId) => [...flags, "--session-id", runId, ...text(opening)],
-      {},
+      announce(),
       ctx,
     );
   }
-  return agentExited(issue, session, ref, started, stage.onto, ctx);
+  return agentExited(issue, session, ref, started, session.onto, ctx);
 }
 
 async function agentExited(
   issue: Issue,
   session: Session,
-  ref: StageRef,
+  ref: SessionRef,
   { runId, finished }: { runId: string; finished: boolean },
   onto: string | undefined,
   ctx: WorkflowContext,
 ) {
-  if (!(await stillRunning(ref, runId, ctx.fold))) return;
+  if (!(await sessionStillRunning(ref, runId, ctx.fold))) return;
   const { worktree = "" } = issue;
   if (!finished) {
     await ctx.emit(
-      ended(ref, { outcome: "failed", output: "Claude exited before its turn ended." }),
+      sessionEnded(ref, { outcome: "failed", output: "Claude exited before its turn ended." }),
     );
     return;
   }
   if (session.kind !== "rebase") {
-    await ctx.emit(ended(ref, { outcome: "done" }));
+    await ctx.emit(sessionEnded(ref, { outcome: "done" }));
     return;
   }
   if (await rebaseInProgress(worktree)) {
     await ctx.emit(
-      ended(ref, { outcome: "failed", output: "Claude exited with the rebase in progress." }),
+      sessionEnded(ref, {
+        outcome: "failed",
+        output: "Claude exited with the rebase in progress.",
+      }),
     );
     return;
   }
-  await ctx.emit(ended(ref, await rebaseOutcome(issue, workshop.mainBranch, onto, ctx.emit)));
+  await ctx.emit(
+    sessionEnded(ref, await rebaseOutcome(issue, workshop.mainBranch, onto, ctx.emit)),
+  );
 }
 
 async function logged(
@@ -264,16 +282,24 @@ async function logged(
   return { outcome: { outcome: "done" } };
 }
 
-async function setup(issue: Issue, session: Session, ref: StageRef, ctx: WorkflowContext) {
+async function setup(issue: Issue, ref: StageRef, ctx: WorkflowContext) {
   const { worktree = "" } = issue;
-  const command = session.kind === "rebase" ? undefined : workshop.setup;
+  const command = workshop.setup;
   const { outcome, log }: { outcome: Outcome; log?: string } = command
     ? await logged(ref, worktree, command, ctx)
     : { outcome: { outcome: "skipped" } };
   await ctx.emit(ended(ref, outcome, log));
   if (outcome.outcome === "failed") return;
+  const current = findIssue(await ctx.fold(issues), issue.issueNum);
+  if (agentOf(current)) return;
   await ctx.emit(
-    StageStarted.create({ ...ref, stage: "agent", startedAt: new Date().toISOString() }),
+    SessionStarted.create({
+      issueNum: issue.issueNum,
+      sessionNum: 1,
+      kind: "implement",
+      claude: current.claude ?? {},
+      startedAt: new Date().toISOString(),
+    }),
   );
 }
 
@@ -292,7 +318,7 @@ async function check(
   await ctx.emit(ended(ref, outcome, log));
 }
 
-async function commit(issue: Issue, session: Session, ref: StageRef, ctx: WorkflowContext) {
+async function commit(issue: Issue, ref: StageRef, ctx: WorkflowContext) {
   const { worktree = "" } = issue;
   if (await isClean(worktree)) {
     await ctx.emit(ended(ref, { outcome: "skipped" }));
@@ -301,18 +327,19 @@ async function commit(issue: Issue, session: Session, ref: StageRef, ctx: Workfl
   await git(worktree, ["add", "-A"]);
   const prompt = commitPrompt(issueText(issue), workshop.mainBranch);
   const { runId, finished } = await runClaude(
-    ref,
     worktree,
     (runId) => [
-      ...claudeFlags({ ...session.claude, model: "sonnet" }),
+      ...claudeFlags({ ...issue.claude, model: "sonnet" }),
       "--session-id",
       runId,
       prompt,
     ],
-    {},
+    async (runId) => {
+      await ctx.emit(StageRunStarted.create({ ...ref, runId, sessionId: runId }));
+    },
     ctx,
   );
-  if (!(await stillRunning(ref, runId, ctx.fold))) return;
+  if (!(await stageStillRunning(ref, runId, ctx.fold))) return;
   await ctx.emit(
     ended(
       ref,
@@ -329,21 +356,28 @@ export const stage = defineWorkflow({
   concurrency: { limit: Infinity },
   handler: async ({ payload }, ctx) => {
     const issue = findIssue(await ctx.fold(issues), payload.issueNum);
-    const session = findSession(issue, payload.sessionNum);
-    const current = stageOf(session, payload.stage);
-    if (!current) return;
-    const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
+    if (!stageOf(issue, payload.stage)) return;
+    const ref = { issueNum: issue.issueNum };
     switch (payload.stage) {
       case "setup":
-        return setup(issue, session, { ...ref, stage: "setup" }, ctx);
-      case "agent":
-        return agent(issue, session, current, payload.prompt, ctx);
+        return setup(issue, { ...ref, stage: "setup" }, ctx);
       case "lint":
       case "test":
         return check(issue, { ...ref, stage: payload.stage }, ctx);
       case "commit":
-        return commit(issue, session, { ...ref, stage: "commit" }, ctx);
+        return commit(issue, { ...ref, stage: "commit" }, ctx);
     }
+  },
+});
+
+export const session = defineWorkflow({
+  name: "session",
+  trigger: [SessionStarted, SessionResumed],
+  concurrency: { limit: Infinity },
+  handler: async (event, ctx) => {
+    const issue = findIssue(await ctx.fold(issues), event.payload.issueNum);
+    const prompt = SessionResumed.is(event) ? event.payload.prompt : undefined;
+    return agent(issue, findSession(issue, event.payload.sessionNum), prompt, ctx);
   },
 });
 
@@ -352,28 +386,30 @@ export const turnEnded = defineWorkflow({
   trigger: TurnEnded,
   concurrency: { limit: Infinity },
   handler: async ({ payload }, ctx) => {
-    const state = await ctx.fold(issues);
-    const found = stageByClaude(state, payload.sessionId);
+    const found = claudeOwner(await ctx.fold(issues), payload.sessionId);
     const worktree = found?.issue.worktree;
     if (!found || !worktree) return;
-    const { issue, session, stage } = found;
-    const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum, stage: stage.name };
-    const runId = openClaude(stage);
-    if (stage.name === "agent") {
+    const { issue } = found;
+    if (found.session) {
+      const { session } = found;
+      const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
       if (session.kind !== "rebase") {
-        await ctx.emit(ended(ref, { outcome: "done" }));
+        await ctx.emit(sessionEnded(ref, { outcome: "done" }));
         return;
       }
       if (await rebaseInProgress(worktree)) return;
       await ctx.emit(
-        ended(ref, await rebaseOutcome(issue, workshop.mainBranch, stage.onto, ctx.emit)),
+        sessionEnded(ref, await rebaseOutcome(issue, workshop.mainBranch, session.onto, ctx.emit)),
       );
+      const runId = openClaude(session);
       if (runId) await ctx.runs.fail(runId, { reason: "The rebase is over." });
       return;
     }
+    const { stage } = found;
     if (stage.name !== "commit") return;
     const outcome = await commitOutcome(worktree, payload.message);
-    await ctx.emit(ended(ref, outcome));
+    await ctx.emit(ended({ issueNum: issue.issueNum, stage: "commit" }, outcome));
+    const runId = openClaude(stage);
     if (runId)
       await ctx.runs.fail(runId, {
         reason: outcome.outcome === "done" ? "The work is committed." : "The commit failed.",

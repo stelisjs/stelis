@@ -13,18 +13,17 @@ function useLocationSync() {
   const selected = useStore((state) => state.selected);
   const step = useStore((state) => state.step);
   const sessionNum = useStore((state) => state.sessionNum);
-  const stage = useStore((state) => state.stage);
   const { SelectIssue, CloseIssueView } = useCommands();
   const shown = useRef(selected);
   useEffect(() => {
-    const path = pathOf({ selected, step, sessionNum, stage });
+    const path = pathOf({ selected, step, sessionNum });
     if (path !== location.pathname) {
       const unpinned = shown.current === selected && step === undefined && sessionNum === undefined;
       if (unpinned) history.replaceState(null, "", path);
       else history.pushState(null, "", path);
     }
     shown.current = selected;
-  }, [selected, step, sessionNum, stage]);
+  }, [selected, step, sessionNum]);
   useEffect(() => {
     const follow = () => {
       const { selected, ...route } = routeOf(location.pathname);

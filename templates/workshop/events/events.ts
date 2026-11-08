@@ -2,6 +2,7 @@ import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
 import {
   ClaudeOptions,
+  DiffStat,
   IssueLocation,
   IssueNum,
   Repository,
@@ -52,20 +53,39 @@ export const SessionStarted = event(
   }),
 );
 
-export const StageStarted = event(
-  "StageStarted",
-  StageRef.extend({
+export const SessionResumed = event(
+  "SessionResumed",
+  SessionRef.extend({
     prompt: z.string().optional(),
-    startedAt: z.iso.datetime(),
+    resumedAt: z.iso.datetime(),
   }),
 );
+
+export const SessionRunStarted = event(
+  "SessionRunStarted",
+  SessionRef.extend({
+    runId: z.string(),
+    sessionId: z.string().optional(),
+    onto: z.string().optional(),
+  }),
+);
+
+export const SessionEnded = event(
+  "SessionEnded",
+  SessionRef.extend({
+    outcome: z.enum(["done", "failed"]),
+    output: z.string().optional(),
+    endedAt: z.iso.datetime(),
+  }),
+);
+
+export const StageStarted = event("StageStarted", StageRef.extend({ startedAt: z.iso.datetime() }));
 
 export const StageRunStarted = event(
   "StageRunStarted",
   StageRef.extend({
     runId: z.string(),
     sessionId: z.string().optional(),
-    onto: z.string().optional(),
   }),
 );
 
@@ -151,6 +171,7 @@ export const IssueDeleted = event(
 );
 
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
+export const DiffRead = uiEvent("DiffRead", DiffStat.extend({ issueNum: IssueNum }));
 export const IssueSelected = uiEvent("IssueSelected", IssueLocation);
 export const IssueViewClosed = uiEvent("IssueViewClosed", z.object({}));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));

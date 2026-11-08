@@ -1,12 +1,12 @@
 import {
-  currentStage,
-  latestSession,
-  nextStage,
-  sessionStatus,
+  currentPhase,
+  nextPhase,
+  progress,
+  agentOf,
   type Issue,
-  type Stage,
+  type Phase,
+  type Run,
 } from "../../events/projection.ts";
-import type { StageName } from "../../events/schema.ts";
 
 export type Tone = "planned" | "active" | "done" | "merged" | "failed";
 
@@ -14,9 +14,7 @@ export function tone(issue: Issue): Tone {
   if (issue.status === "new") return "planned";
   if (issue.status === "merged") return "merged";
   if (issue.merge?.running) return "active";
-  const latest = latestSession(issue);
-  if (!latest) return "done";
-  switch (sessionStatus(latest)) {
+  switch (progress(issue)) {
     case "running":
       return "active";
     case "failed":
@@ -28,15 +26,15 @@ export function tone(issue: Issue): Tone {
   }
 }
 
-export const STAGE_LABELS: Record<StageName, string> = {
+const PHASE_LABELS: Record<Phase, string> = {
   setup: "Setup",
-  agent: "Agent",
+  agent: "Session",
   lint: "Lint",
-  test: "Test",
+  test: "Tests",
   commit: "Commit",
 };
 
-const RUNNING: Record<StageName, string> = {
+const RUNNING: Record<Phase, string> = {
   setup: "setting up",
   agent: "implementing",
   lint: "linting",
@@ -44,22 +42,29 @@ const RUNNING: Record<StageName, string> = {
   commit: "committing",
 };
 
+const WAITING: Record<Phase, string> = {
+  setup: "waiting for setup",
+  agent: "waiting for a session",
+  lint: "waiting for lint",
+  test: "waiting for tests",
+  commit: "in review",
+};
+
 export function statusLabel(issue: Issue): string {
   if (issue.status === "new") return "new";
   if (issue.status === "merged") return "merged";
   if (issue.merge?.running) return "merging";
-  const latest = latestSession(issue);
-  if (!latest) return "implemented";
-  const stage = currentStage(latest);
-  switch (sessionStatus(latest)) {
+  const { phase } = currentPhase(issue);
+  const rebasing = phase === "agent" && agentOf(issue)?.kind === "rebase";
+  switch (progress(issue)) {
     case "running":
-      return latest.kind === "rebase" && stage.name === "agent" ? "rebasing" : RUNNING[stage.name];
+      return rebasing ? "rebasing" : RUNNING[phase];
     case "failed":
-      return `${stage.name} failed`;
+      return rebasing ? "rebase failed" : `${PHASE_LABELS[phase].toLowerCase()} failed`;
     case "waiting":
-      return `waiting for ${nextStage(latest)}`;
+      return WAITING[nextPhase(issue)!];
     case "done":
-      return latest.kind === "rebase" ? "rebased" : "implemented";
+      return "committed";
   }
 }
 
@@ -68,7 +73,7 @@ export const vscodeUrl = (path: string) =>
 
 export const moreCommits = (count: number) => `+${count} more commit${count === 1 ? "" : "s"}`;
 
-export const exitMessage = (stage: Stage) =>
-  stage.exit?.finished
+export const exitMessage = (run: Run) =>
+  run.exit?.finished
     ? "Claude finished."
-    : `Claude exited: ${stage.exit?.reason ?? stage.exit?.exitCode}.`;
+    : `Claude exited: ${run.exit?.reason ?? run.exit?.exitCode}.`;

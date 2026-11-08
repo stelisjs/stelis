@@ -1,5 +1,5 @@
 import { cron, defineWorkflow } from "stelisjs";
-import { MergeChecked, StageEnded, TrunkMoved } from "../events/events.ts";
+import { IssueRebased, MergeChecked, StageEnded, TrunkMoved } from "../events/events.ts";
 import { issues, type Issues } from "../events/projection.ts";
 import { canMerge, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
@@ -17,14 +17,15 @@ export const watchTrunk = defineWorkflow({
 
 export const checkMerges = defineWorkflow({
   name: "checkMerges",
-  trigger: [TrunkMoved, StageEnded],
+  trigger: [TrunkMoved, StageEnded, IssueRebased],
   handler: async (event, { fold, emit }) => {
-    const only = StageEnded.is(event) ? event.payload : undefined;
-    if (only && only.stage !== "commit") return;
+    if (StageEnded.is(event) && event.payload.stage !== "commit") return;
+    const only =
+      StageEnded.is(event) || IssueRebased.is(event) ? event.payload.issueNum : undefined;
     const state: Issues = await fold(issues);
     const candidates = Object.values(state.issues).filter(
       (issue) =>
-        issue.status === "open" && issue.branch && (!only || issue.issueNum === only.issueNum),
+        issue.status === "open" && issue.branch && (only === undefined || issue.issueNum === only),
     );
     for (const issue of candidates) {
       const { branch = "", base = "" } = issue;

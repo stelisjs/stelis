@@ -9,6 +9,7 @@ import {
   ImplementIssue,
   MergeIssue,
   PreviewIssue,
+  ReadDiff,
   ReadRepository,
   ResumeSession,
   RunStage,
@@ -22,22 +23,22 @@ import {
   IssueWritten,
   MergeStarted,
   PreviewStarted,
+  SessionEnded,
+  SessionResumed,
   SessionStarted,
-  StageEnded,
   StageStarted,
   TurnEnded,
 } from "../events/events.ts";
 import type { ClaudeOptions, SessionKind } from "../events/schema.ts";
 import {
-  currentStage,
   findIssue,
   findSession,
   issues,
+  newSessionNum,
   openClaude,
-  runningSession,
   runsOf,
-  sessionName,
   stageOf,
+  stillRunning,
   type Issue,
   type Session,
 } from "../events/projection.ts";
@@ -45,6 +46,7 @@ import {
   addWorktree,
   checkedOutBranch,
   deleteBranch,
+  diffStat,
   git,
   isClean,
   log,
@@ -81,6 +83,11 @@ export const writeIssue = defineHandler({
   },
 });
 
+function idle(issue: Issue, resuming?: Session) {
+  const running = stillRunning(issue);
+  if (running && !(resuming && resuming.status === "running")) throw new Error(running);
+}
+
 async function startSession(
   issue: Issue,
   kind: SessionKind,
@@ -88,13 +95,11 @@ async function startSession(
   prompt: string | undefined,
   emit: HandlerContext["emit"],
 ) {
-  const running = runningSession(issue);
-  if (running) throw new Error(`${sessionName(issue, running)} is still running.`);
-  const sessionNum = Math.max(0, ...Object.keys(issue.sessions).map(Number)) + 1;
-  const ref = { issueNum: issue.issueNum, sessionNum };
-  const startedAt = new Date().toISOString();
-  await emit(SessionStarted.create({ ...ref, kind, prompt, claude, startedAt }));
-  await emit(StageStarted.create({ ...ref, stage: "setup", startedAt }));
+  idle(issue);
+  const ref = { issueNum: issue.issueNum, sessionNum: newSessionNum(issue) };
+  await emit(
+    SessionStarted.create({ ...ref, kind, prompt, claude, startedAt: new Date().toISOString() }),
+  );
   return ref;
 }
 
@@ -122,7 +127,13 @@ export const implementIssue = defineHandler({
         startedAt: new Date().toISOString(),
       }),
     );
-    await startSession(issue, "implement", payload.claude, undefined, emit);
+    await emit(
+      StageStarted.create({
+        issueNum: issue.issueNum,
+        stage: "setup",
+        startedAt: new Date().toISOString(),
+      }),
+    );
   },
 });
 
@@ -152,38 +163,28 @@ export const startSessionHandler = defineHandler({
   },
 });
 
-function idle(issue: Issue, resuming?: Session) {
-  const running = runningSession(issue);
-  if (!running) return;
-  const { name } = currentStage(running);
-  if (running.sessionNum === resuming?.sessionNum && name === "agent") return;
-  throw new Error(`The ${name} stage is still running.`);
-}
-
 export const resumeSession = defineHandler({
   trigger: ResumeSession,
   handler: async ({ payload }, { fold, emit, runs }) => {
     const issue = open(findIssue(await fold(issues), payload.issueNum));
     const session = findSession(issue, payload.sessionNum);
     idle(issue, session);
-    const agent = stageOf(session, "agent");
-    if (!agent?.sessionId) throw new Error("The agent has not started yet.");
+    if (!session.sessionId) throw new Error("The session has not started Claude.");
     let { prompt } = payload;
     if (payload.fixing && prompt === undefined) {
-      const failed = stageOf(session, payload.fixing);
+      const failed = stageOf(issue, payload.fixing);
       if (failed?.output === undefined)
         throw new Error(`The ${payload.fixing} stage has no failure to send.`);
       prompt = failurePrompt(payload.fixing, failed.output, failed.log);
     }
-    const claude = openClaude(agent);
+    const claude = openClaude(session);
     if (claude) await runs.fail(claude, { reason: "Claude was resumed with a new prompt." });
     await emit(
-      StageStarted.create({
+      SessionResumed.create({
         issueNum: issue.issueNum,
         sessionNum: session.sessionNum,
-        stage: "agent",
         prompt,
-        startedAt: new Date().toISOString(),
+        resumedAt: new Date().toISOString(),
       }),
     );
   },
@@ -193,12 +194,12 @@ export const runStage = defineHandler({
   trigger: RunStage,
   handler: async ({ payload }, { fold, emit }) => {
     const issue = open(findIssue(await fold(issues), payload.issueNum));
-    const session = findSession(issue, payload.sessionNum);
     idle(issue);
+    if (!stageOf(issue, payload.stage))
+      throw new Error(`Issue #${issue.issueNum} has no ${payload.stage} stage.`);
     await emit(
       StageStarted.create({
         issueNum: issue.issueNum,
-        sessionNum: session.sessionNum,
         stage: payload.stage,
         startedAt: new Date().toISOString(),
       }),
@@ -211,19 +212,17 @@ export const abortRebase = defineHandler({
   handler: async ({ payload }, { fold, emit, runs }) => {
     const issue = findIssue(await fold(issues), payload.issueNum);
     const session = findSession(issue, payload.sessionNum);
-    const agent = stageOf(session, "agent");
-    if (session.kind !== "rebase" || agent?.status !== "running")
+    if (session.kind !== "rebase" || session.status !== "running")
       throw new Error("The session has no rebase stopped on conflicts.");
     const reason = "The rebase was aborted.";
-    const claude = openClaude(agent);
+    const claude = openClaude(session);
     if (claude) await runs.fail(claude, { reason });
     if (issue.worktree && (await rebaseInProgress(issue.worktree)))
       await git(issue.worktree, ["rebase", "--abort"]);
     await emit(
-      StageEnded.create({
+      SessionEnded.create({
         issueNum: issue.issueNum,
         sessionNum: session.sessionNum,
-        stage: "agent",
         outcome: "failed",
         output: reason,
         endedAt: new Date().toISOString(),
@@ -253,8 +252,8 @@ export const endTurn = defineHandler({
 
 async function mergeable(issue: Issue): Promise<Issue> {
   const { worktree = "", branch, base = "" } = issue;
-  const running = runningSession(issue);
-  if (running) throw new Error(`${sessionName(issue, running)} is still running.`);
+  const running = stillRunning(issue);
+  if (running) throw new Error(running);
   if (!(await isClean(worktree))) throw new Error(`${worktree} has uncommitted changes.`);
   if ((await revParse(worktree, "HEAD")) === base)
     throw new Error(`Nothing was committed on ${branch}.`);
@@ -307,4 +306,14 @@ export const readRepository = defineHandler({
     worktrees: await worktrees(workshop.target),
     commits: await log(workshop.target, workshop.mainBranch, 40),
   }),
+});
+
+export const readDiff = defineHandler({
+  trigger: ReadDiff,
+  handler: async ({ payload }, { fold }) => {
+    const { worktree, base } = findIssue(await fold(issues), payload.issueNum);
+    return worktree && base && existsSync(worktree)
+      ? diffStat(worktree, base)
+      : { added: 0, removed: 0 };
+  },
 });

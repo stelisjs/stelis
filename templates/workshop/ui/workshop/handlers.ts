@@ -3,13 +3,16 @@ import {
   CloseIssueView,
   CreateIssue,
   DismissNotice,
+  LoadDiff,
   LoadRepository,
   NewIssue,
+  ReadDiff,
   ReadRepository,
   SelectIssue,
 } from "../../commands/commands.ts";
 import { IssueRef } from "../../events/schema.ts";
 import {
+  DiffRead,
   NoticeDismissed,
   RepositoryRead,
   IssueSelected,
@@ -42,6 +45,14 @@ export const loadRepository = defineUiHandler({
   trigger: LoadRepository,
   handler: async (_, { emit, query }) => {
     await emit(RepositoryRead.create(await query(ReadRepository.create({}))));
+  },
+});
+
+export const loadDiff = defineUiHandler({
+  trigger: LoadDiff,
+  handler: async ({ payload }, { emit, query }) => {
+    const diff = await query(ReadDiff.create(payload));
+    await emit(DiffRead.create({ ...payload, ...diff }));
   },
 });
 
