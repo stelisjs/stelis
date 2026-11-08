@@ -32,109 +32,87 @@ import { workshop } from "../project.config.ts";
 
 export const stage = defineWorkflow({
   trigger: StageStarted,
+  where: ({ payload }) => payload.stage !== "commit",
   concurrency: { limit: Infinity },
   handler: async ({ payload: { issueNum, stage } }, ctx) => {
+    if (stage === "commit") return;
+    const issue = findIssue(await ctx.fold(issues), issueNum);
+    if (!stageOf(issue, stage)) return;
+    const command = workshop[stage];
+    if (!command) {
+      await ctx.emit(StageEnded.create({ issueNum, stage, outcome: "skipped" }));
+      return;
+    }
+    const { exitCode, output } = await ctx.execute({
+      cwd: issue.worktree ?? "",
+      tags: { issueNum, stage },
+      command,
+    });
+    await ctx.emit(
+      exitCode === 0
+        ? StageEnded.create({ issueNum, stage, outcome: "done" })
+        : StageEnded.create({ issueNum, stage, outcome: "failed", output: output.trim() }),
+    );
+  },
+});
+
+export const commit = defineWorkflow({
+  trigger: StageStarted,
+  where: ({ payload }) => payload.stage === "commit",
+  concurrency: { limit: Infinity },
+  handler: async ({ payload: { issueNum } }, ctx) => {
+    const stage = "commit";
     const issue = findIssue(await ctx.fold(issues), issueNum);
     if (!stageOf(issue, stage)) return;
     const { worktree = "" } = issue;
-    switch (stage) {
-      case "setup":
-      case "lint":
-      case "test": {
-        const command = workshop[stage];
-        if (!command) {
-          await ctx.emit(
-            StageEnded.create({
-              issueNum,
-              stage,
-              outcome: "skipped",
-            }),
-          );
-        } else {
-          const { exitCode, output } = await ctx.execute({
-            cwd: worktree,
-            tags: { issueNum, stage },
-            command,
-          });
-          if (exitCode !== 0) {
-            await ctx.emit(
-              StageEnded.create({
-                issueNum,
-                stage,
-                outcome: "failed",
-                output: output.trim(),
-              }),
-            );
-            return;
-          }
-          await ctx.emit(
-            StageEnded.create({
-              issueNum,
-              stage,
-              outcome: "done",
-            }),
-          );
-        }
-        return;
-      }
-      case "commit": {
-        if (await isClean(worktree)) {
-          await ctx.emit(
-            StageEnded.create({
-              issueNum,
-              stage,
-              outcome: "skipped",
-            }),
-          );
-          return;
-        }
-        await git(worktree, ["add", "-A"]);
-        const prompt = commitPrompt(issueText(issue), workshop.mainBranch);
-        const flags = claudeFlags({ ...issue.claude, model: "sonnet" });
-        const ending = await ctx.execute({
-          cwd: worktree,
-          tags: { issueNum, stage },
-          command: ({ runId }) =>
-            claude(workshop.url, runId, ...flags, "--session-id", runId, prompt),
-          endOn: EndTurn,
-        });
-        if (ending.status === "failed") {
-          if (ending.exitCode === undefined) return;
-          if (ending.exitCode !== 0) {
-            await ctx.emit(
-              StageEnded.create({
-                issueNum,
-                stage,
-                outcome: "failed",
-                output: "Claude exited before committing.",
-              }),
-            );
-            return;
-          }
-        }
-        if (await isClean(worktree)) {
-          await ctx.emit(
-            StageEnded.create({
-              issueNum,
-              stage,
-              outcome: "done",
-              sha: await revParse(worktree, "HEAD"),
-            }),
-          );
-          return;
-        }
-        const message =
-          ending.status === "succeeded" ? ending.entry?.payload.last_assistant_message : undefined;
+    if (await isClean(worktree)) {
+      await ctx.emit(StageEnded.create({ issueNum, stage, outcome: "skipped" }));
+      return;
+    }
+    await git(worktree, ["add", "-A"]);
+    const prompt = commitPrompt(issueText(issue), workshop.mainBranch);
+    const flags = claudeFlags({ ...issue.claude, model: "sonnet" });
+    const ending = await ctx.execute({
+      cwd: worktree,
+      tags: { issueNum, stage },
+      command: ({ runId }) => claude(workshop.url, runId, ...flags, "--session-id", runId, prompt),
+      endOn: EndTurn,
+    });
+    if (ending.status === "failed") {
+      if (ending.exitCode === undefined) return;
+      if (ending.exitCode !== 0) {
         await ctx.emit(
           StageEnded.create({
             issueNum,
             stage,
             outcome: "failed",
-            output: message ?? "Claude ended its turn with uncommitted changes in the worktree.",
+            output: "Claude exited before committing.",
           }),
         );
+        return;
       }
     }
+    if (await isClean(worktree)) {
+      await ctx.emit(
+        StageEnded.create({
+          issueNum,
+          stage,
+          outcome: "done",
+          sha: await revParse(worktree, "HEAD"),
+        }),
+      );
+      return;
+    }
+    const message =
+      ending.status === "succeeded" ? ending.entry?.payload.last_assistant_message : undefined;
+    await ctx.emit(
+      StageEnded.create({
+        issueNum,
+        stage,
+        outcome: "failed",
+        output: message ?? "Claude ended its turn with uncommitted changes in the worktree.",
+      }),
+    );
   },
 });
 

@@ -52,7 +52,7 @@ export type IssueEvent = z.infer<typeof IssueEvent>;
 
 const StepTags = z.discriminatedUnion("workflow", [
   z.object({
-    workflow: z.literal("stage"),
+    workflow: z.enum(["stage", "commit"]),
     issueNum: IssueNum,
     stage: StageName,
   }),
@@ -318,6 +318,7 @@ function started(state: Issues, runId: string, raw: Record<string, unknown>): Is
   const tags = parsed.data;
   switch (tags.workflow) {
     case "stage":
+    case "commit":
       return updateStage(state, tags, (stage) => ({
         ...stage,
         status: "running",
