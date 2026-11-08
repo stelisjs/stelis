@@ -210,6 +210,7 @@ describe("an issue", () => {
       },
     });
     expect(stages(1)).toEqual({
+      setup: "skipped",
       agent: "done",
       lint: "skipped",
       test: "skipped",
@@ -353,6 +354,7 @@ describe("an issue", () => {
     await settled(1);
 
     expect(stages(1)).toEqual({
+      setup: "skipped",
       agent: "done",
       lint: "pending",
       test: "pending",
@@ -403,7 +405,7 @@ describe("an issue", () => {
 });
 
 describe("setting up the worktree", () => {
-  it("runs the config's setup command in the worktree before claude starts", async () => {
+  it("runs the config's setup command in the worktree as its own stage, then starts claude", async () => {
     workshop.setup = "echo ready > setup.txt";
     const ran: TestStep[] = [];
     steps((step) => {
@@ -422,10 +424,11 @@ describe("setting up the worktree", () => {
     expect(claude?.command).toBe(
       agent("--session-id", claude?.runId ?? "", implementPrompt("Set up first")),
     );
+    expect(stage(1, "setup")).toMatchObject({ status: "done", runId: setup?.runId });
     expect(stage(1, "agent")).toMatchObject({ status: "done", sessionId: claude?.runId });
   });
 
-  it("fails the agent stage without starting claude when setup fails", async () => {
+  it("fails the setup stage without starting claude, and goes on to the agent when told to", async () => {
     workshop.setup = "echo 'no lockfile' >&2; exit 1";
     const ran: TestStep[] = [];
     steps((step) => {
@@ -437,9 +440,31 @@ describe("setting up the worktree", () => {
     await settled(1);
 
     expect(ran).toHaveLength(1);
-    expect(stages(1)).toMatchObject({ agent: "failed", lint: "pending" });
-    expect(stage(1, "agent").output).toContain("no lockfile");
-    expect(stage(1, "agent").sessionId).toBeUndefined();
+    expect(stages(1)).toMatchObject({ setup: "failed", agent: "pending" });
+    expect(stage(1, "setup").output).toContain("no lockfile");
+    expect(nextStage(session(1))).toBe("agent");
+
+    await dispatch(RunStage, { issueNum: 1, sessionNum: 1, stage: "setup" });
+    await settled(1);
+    expect(ran).toHaveLength(2);
+    expect(stages(1)).toMatchObject({ setup: "failed", agent: "pending" });
+
+    await dispatch(RunStage, { issueNum: 1, sessionNum: 1, stage: "agent" });
+    await settled(1);
+    expect(ran[2]?.command).toBe(
+      agent("--session-id", ran[2]?.runId ?? "", implementPrompt("Broken setup")),
+    );
+    expect(stages(1)).toMatchObject({ setup: "failed", agent: "done", lint: "pending" });
+  });
+
+  it("skips setup in a rebase session", async () => {
+    await implemented("Rebased without setup");
+    workshop.setup = "echo ready > setup.txt";
+    const ran = rebaseSteps();
+    await dispatch(StartSession, { issueNum: 1, kind: "rebase" });
+    await settled(1, 2);
+    expect(ran.map((step) => step.command)).toEqual([rebaseCommand("main")]);
+    expect(stages(1, 2)).toMatchObject({ setup: "skipped", agent: "done" });
   });
 });
 
@@ -463,6 +488,7 @@ describe("a session", () => {
     expect(step?.cwd).toBe(issue(1).worktree);
     expect(session(1, 2)).toMatchObject({ kind: "empty", claude: {} });
     expect(stages(1, 2)).toEqual({
+      setup: "skipped",
       agent: "done",
       lint: "skipped",
       test: "skipped",
@@ -535,6 +561,7 @@ describe("a session", () => {
     await dispatch(RunStage, { issueNum: 1, sessionNum: 1, stage: "commit" });
     await settled(1);
     expect(stages(1)).toEqual({
+      setup: "skipped",
       agent: "done",
       lint: "pending",
       test: "pending",
@@ -545,6 +572,7 @@ describe("a session", () => {
     await dispatch(RunStage, { issueNum: 1, sessionNum: 1, stage: "test" });
     await settled(1);
     expect(stages(1)).toEqual({
+      setup: "skipped",
       agent: "done",
       lint: "pending",
       test: "skipped",
@@ -672,7 +700,13 @@ describe("linting and testing", () => {
 
     await next(1);
     await settled(1);
-    expect(stages(1)).toEqual({ agent: "done", lint: "done", test: "pending", commit: "pending" });
+    expect(stages(1)).toEqual({
+      setup: "skipped",
+      agent: "done",
+      lint: "done",
+      test: "pending",
+      commit: "pending",
+    });
     const [lint] = ran;
     expect(lint?.command).toBe(checkCommand(lint?.runId ?? "", "pnpm lint"));
     expect(lint?.cwd).toBe(worktree);
@@ -681,7 +715,13 @@ describe("linting and testing", () => {
     await next(1);
     await next(1);
     await claudeSession(1, "commit");
-    expect(stages(1)).toEqual({ agent: "done", lint: "done", test: "done", commit: "running" });
+    expect(stages(1)).toEqual({
+      setup: "skipped",
+      agent: "done",
+      lint: "done",
+      test: "done",
+      commit: "running",
+    });
     expect(ran[1]?.command).toBe(checkCommand(ran[1]?.runId ?? "", "pnpm test"));
   });
 
@@ -754,7 +794,13 @@ describe("linting and testing", () => {
     await settled(1);
     expect(stage(1, "lint")).toMatchObject({ status: "done", attempts: 2, output: undefined });
     await through(1);
-    expect(stages(1)).toEqual({ agent: "done", lint: "done", test: "skipped", commit: "skipped" });
+    expect(stages(1)).toEqual({
+      setup: "skipped",
+      agent: "done",
+      lint: "done",
+      test: "skipped",
+      commit: "skipped",
+    });
   });
 
   it("runs a failed check again, and goes on past it when told to", async () => {
@@ -773,6 +819,7 @@ describe("linting and testing", () => {
     await next(1);
     await through(1);
     expect(stages(1)).toEqual({
+      setup: "skipped",
       agent: "done",
       lint: "failed",
       test: "skipped",
@@ -849,6 +896,7 @@ describe("committing", () => {
     expect(await revParse(worktree, "HEAD")).toBe(base);
     expect(await staged(worktree)).toEqual(["changed.md"]);
     expect(stages(1)).toEqual({
+      setup: "skipped",
       agent: "done",
       lint: "skipped",
       test: "skipped",
@@ -976,6 +1024,7 @@ describe("a rebase session", () => {
     await through(1, 2);
     expect(ran).toHaveLength(1);
     expect(stages(1, 2)).toEqual({
+      setup: "skipped",
       agent: "done",
       lint: "skipped",
       test: "skipped",

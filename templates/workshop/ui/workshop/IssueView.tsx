@@ -396,8 +396,7 @@ function agentMessage(session: Session, stage: Stage): string {
         return stage.sessionId
           ? "The rebase stopped on conflicts. Claude resolves them and continues the rebase; the stage ends when its turn ends with no rebase in progress."
           : "Rebasing the branch.";
-      if (open) return "Claude is working.";
-      return stage.runId && !stage.sessionId ? "Setting up the worktree." : "Starting…";
+      return open ? "Claude is working." : "Starting…";
     case "done":
       if (session.kind === "rebase") return "Rebased.";
       return open
@@ -528,9 +527,62 @@ function Commit(props: StageProps) {
   );
 }
 
+function setupMessage(session: Session, stage: Stage, command: string | undefined): ReactNode {
+  switch (stage.status) {
+    case "pending":
+      return "Not started.";
+    case "running":
+      return command ? `Running ${command}.` : "Setting up the worktree.";
+    case "done":
+      return "The worktree is set up.";
+    case "skipped":
+      return session.kind === "rebase"
+        ? "Skipped: a rebase session starts from a worktree already set up."
+        : "Skipped: project.config.ts sets no setup command.";
+    case "failed":
+      return "Failed.";
+  }
+}
+
+function Setup(props: StageProps) {
+  const { RunStage } = useCommands();
+  const command = useStore((state) => state.repository?.setup);
+  const { issue, session, stage } = props;
+  const blocked = blockedBy(issue);
+  return (
+    <div className="flex flex-col gap-3">
+      <Card>
+        <p className="m-0 text-muted-foreground">{setupMessage(session, stage, command)}</p>
+        <Failure stage={stage} />
+        <Actions>
+          {stage.status === "failed" && (
+            <Button
+              disabled={Boolean(blocked)}
+              title={blocked}
+              onClick={() =>
+                RunStage({
+                  issueNum: issue.issueNum,
+                  sessionNum: session.sessionNum,
+                  stage: "setup",
+                })
+              }
+            >
+              Run again
+            </Button>
+          )}
+          <Next {...props} />
+        </Actions>
+      </Card>
+      {stage.runId && <Terminal runId={stage.runId} />}
+    </div>
+  );
+}
+
 function StagePanel(props: StageProps) {
   const { name } = props.stage;
   switch (name) {
+    case "setup":
+      return <Setup {...props} />;
     case "agent":
       return <Agent {...props} />;
     case "lint":

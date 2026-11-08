@@ -30,6 +30,7 @@ export const Repository = z.object({
   path: z.string(),
   mainBranch: z.string(),
   preview: z.string(),
+  setup: z.string().optional(),
   lint: z.string().optional(),
   test: z.string().optional(),
   worktrees: z.array(z.string()),
@@ -48,7 +49,7 @@ export const SessionRef = IssueRef.extend({ sessionNum: SessionNum });
 export const SessionKind = z.enum(["implement", "empty", "rebase"]);
 export type SessionKind = z.infer<typeof SessionKind>;
 
-export const StageName = z.enum(["agent", "lint", "test", "commit"]);
+export const StageName = z.enum(["setup", "agent", "lint", "test", "commit"]);
 export type StageName = z.infer<typeof StageName>;
 
 export const StageRef = SessionRef.extend({ stage: StageName });
