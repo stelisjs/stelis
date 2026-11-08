@@ -2,7 +2,7 @@ import { eventUnion, RunStarted } from "stelisjs/events";
 import type { z } from "zod";
 import {
   CommandFailed,
-  ErrorDismissed,
+  NoticeDismissed,
   RepositoryRead,
   IssueSelected,
   IssueViewClosed,
@@ -22,11 +22,17 @@ export const StoreEvent = eventUnion(
   IssueSelected,
   IssueViewClosed,
   CommandFailed,
-  ErrorDismissed,
+  NoticeDismissed,
 );
 export type StoreEvent = z.infer<typeof StoreEvent>;
 
 export type RunStatus = "running" | "exited";
+
+export interface Notice {
+  id: string;
+  type: "error" | "info";
+  message: string;
+}
 
 export interface State extends Issues {
   runs: Record<string, RunStatus>;
@@ -35,13 +41,19 @@ export interface State extends Issues {
   step?: Step;
   sessionNum?: number;
   stage?: StageName;
-  error?: string;
+  notices: Notice[];
+  noticed: number;
   claude: ClaudeOptions;
 }
 
-export const initial: State = { ...noIssues(), runs: {}, claude: {} };
+export const initial: State = { ...noIssues(), runs: {}, notices: [], noticed: 0, claude: {} };
 
 const CLOSED = { selected: undefined, step: undefined, sessionNum: undefined, stage: undefined };
+
+function notify(state: State, type: Notice["type"], message: string): State {
+  const noticed = state.noticed + 1;
+  return { ...state, noticed, notices: [...state.notices, { id: `${noticed}`, type, message }] };
+}
 
 const ISSUE_TYPES = new Set(IssueEvent.events.map((def) => def.name));
 
@@ -53,7 +65,9 @@ export function reduce(state: State, event: StoreEvent): State {
     case "ImplementationStarted":
       return { ...next, claude: event.payload.claude };
     case "IssueDeleted":
-      return event.payload.issueNum === state.selected ? { ...next, ...CLOSED } : next;
+      return event.payload.issueNum === state.selected
+        ? notify({ ...next, ...CLOSED }, "info", `Issue #${event.payload.issueNum} was deleted.`)
+        : next;
     case "stelis.RunStarted":
       return { ...next, runs: { ...next.runs, [event.payload.runId]: "running" } };
     case "stelis.RunSucceeded":
@@ -70,9 +84,9 @@ export function reduce(state: State, event: StoreEvent): State {
     case "IssueViewClosed":
       return { ...state, ...CLOSED };
     case "CommandFailed":
-      return { ...state, error: event.payload.reason };
-    case "ErrorDismissed":
-      return { ...state, error: undefined };
+      return notify(state, "error", event.payload.reason);
+    case "NoticeDismissed":
+      return { ...state, notices: state.notices.filter(({ id }) => id !== event.payload.id) };
     default:
       return next;
   }

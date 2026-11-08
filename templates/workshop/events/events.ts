@@ -154,4 +154,4 @@ export const RepositoryRead = uiEvent("RepositoryRead", Repository);
 export const IssueSelected = uiEvent("IssueSelected", IssueLocation);
 export const IssueViewClosed = uiEvent("IssueViewClosed", z.object({}));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
-export const ErrorDismissed = uiEvent("ErrorDismissed", z.object({}));
+export const NoticeDismissed = uiEvent("NoticeDismissed", z.object({ id: z.string() }));

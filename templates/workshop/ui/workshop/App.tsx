@@ -1,9 +1,10 @@
 import { PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { Alert, AlertAction, AlertTitle } from "./components/ui/alert.tsx";
 import { Button } from "./components/ui/button.tsx";
+import { toast } from "./components/ui/toast.tsx";
 import { IssueView } from "./IssueView.tsx";
 import { pathOf, routeOf } from "./route.ts";
+import type { Notice } from "./state.ts";
 import { useCommands, useStore } from "./store.ts";
 import { Timeline } from "./Timeline.tsx";
 import "./workshop.css";
@@ -35,6 +36,27 @@ function useLocationSync() {
   }, [SelectIssue, CloseIssueView]);
 }
 
+function useNoticeToasts() {
+  const notices = useStore((state) => state.notices);
+  const { DismissNotice } = useCommands();
+  const shown = useRef(new WeakSet<Notice>());
+  useEffect(() => {
+    for (const notice of notices) {
+      if (shown.current.has(notice)) continue;
+      shown.current.add(notice);
+      const { id, type, message } = notice;
+      toast.add({
+        id,
+        type,
+        description: message,
+        priority: type === "error" ? "high" : "low",
+        timeout: type === "error" ? 0 : undefined,
+        onClose: () => DismissNotice({ id }),
+      });
+    }
+  }, [notices, DismissNotice]);
+}
+
 const SIDEBAR = { initial: 320, min: 200, max: 720 };
 
 function useSidebarWidth() {
@@ -60,19 +82,19 @@ function useSidebarWidth() {
 export function App() {
   const repository = useStore((state) => state.repository);
   const selected = useStore((state) => state.selected);
-  const error = useStore((state) => state.error);
   const merged = useStore((state) =>
     Object.values(state.issues)
       .map((issue) => issue.merge?.sha)
       .filter(Boolean)
       .join(","),
   );
-  const { DismissError, LoadRepository, NewIssue } = useCommands();
+  const { LoadRepository, NewIssue } = useCommands();
   const { width, resize } = useSidebarWidth();
   useEffect(() => {
     LoadRepository();
   }, [LoadRepository, merged]);
   useLocationSync();
+  useNoticeToasts();
   return (
     <div className="flex h-screen overflow-hidden p-4">
       <aside
@@ -110,17 +132,7 @@ export function App() {
         aria-label="Resize sidebar"
         onPointerDown={resize}
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        {error && (
-          <Alert variant="destructive" className="w-auto">
-            <AlertTitle>{error}</AlertTitle>
-            <AlertAction>
-              <Button variant="ghost" size="xs" onClick={DismissError}>
-                Dismiss
-              </Button>
-            </AlertAction>
-          </Alert>
-        )}
+      <div className="flex min-w-0 flex-1 flex-col">
         {selected !== undefined && (
           <main className="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-card">
             <IssueView issueNum={selected} />

@@ -69,4 +69,4 @@ export const NewIssue = uiCommand("NewIssue", z.object({}));
 export const SelectIssue = uiCommand("SelectIssue", IssueLocation);
 export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));
-export const DismissError = uiCommand("DismissError", z.object({}));
+export const DismissNotice = uiCommand("DismissNotice", z.object({ id: z.string() }));

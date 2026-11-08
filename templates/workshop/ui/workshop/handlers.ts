@@ -2,7 +2,7 @@ import { defineUiHandler } from "stelisjs/events";
 import {
   CloseIssueView,
   CreateIssue,
-  DismissError,
+  DismissNotice,
   LoadRepository,
   NewIssue,
   ReadRepository,
@@ -10,7 +10,7 @@ import {
 } from "../../commands/commands.ts";
 import { IssueRef } from "../../events/schema.ts";
 import {
-  ErrorDismissed,
+  NoticeDismissed,
   RepositoryRead,
   IssueSelected,
   IssueViewClosed,
@@ -45,9 +45,9 @@ export const loadRepository = defineUiHandler({
   },
 });
 
-export const dismissError = defineUiHandler({
-  trigger: DismissError,
-  handler: async (_, { emit }) => {
-    await emit(ErrorDismissed.create({}));
+export const dismissNotice = defineUiHandler({
+  trigger: DismissNotice,
+  handler: async ({ payload }, { emit }) => {
+    await emit(NoticeDismissed.create(payload));
   },
 });
