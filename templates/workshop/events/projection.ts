@@ -1,6 +1,6 @@
 import { eventUnion, projection, RunFailed, RunSucceeded } from "stelisjs/events";
 import type { z } from "zod";
-import type { CheckedStage, ClaudeOptions, SessionKind, StageName } from "./schema.ts";
+import type { ClaudeOptions, SessionKind, StageName } from "./schema.ts";
 import {
   ImplementationStarted,
   IssueCreated,
@@ -44,7 +44,7 @@ export const IssueEvent = eventUnion(
 );
 export type IssueEvent = z.infer<typeof IssueEvent>;
 
-export const STAGES: readonly StageName[] = ["agent", "lint", "test", "commit"];
+export const STAGES: readonly StageName[] = ["setup", "agent", "lint", "test", "commit"];
 
 export type IssueStatus = "new" | "open" | "merged";
 
@@ -161,15 +161,18 @@ export const latestSession = (issue: Issue): Session | undefined => sessionsOf(i
 export const currentStage = (session: Session): Stage =>
   session.stages.findLast((stage) => stage.status !== "pending") ?? session.stages[0]!;
 
-export function nextStage(session: Session): CheckedStage | undefined {
+const running = ({ name, status }: Stage) =>
+  status === "running" || (name === "setup" && status !== "failed" && status !== "pending");
+
+export function nextStage(session: Session): StageName | undefined {
   const current = currentStage(session);
-  if (current.status === "running") return undefined;
-  return STAGES[STAGES.indexOf(current.name) + 1] as CheckedStage | undefined;
+  if (running(current)) return undefined;
+  return STAGES[STAGES.indexOf(current.name) + 1];
 }
 
 export function sessionStatus(session: Session): SessionStatus {
   const current = currentStage(session);
-  if (current.status === "running") return "running";
+  if (running(current)) return "running";
   if (current.status === "failed") return "failed";
   return nextStage(session) ? "waiting" : "done";
 }

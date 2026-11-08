@@ -36,6 +36,7 @@ export const KINDS: Record<SessionKind, string> = {
 };
 
 export const STAGE_LABELS: Record<StageName, string> = {
+  setup: "Setup",
   agent: "Agent",
   lint: "Lint",
   test: "Test",
@@ -43,6 +44,7 @@ export const STAGE_LABELS: Record<StageName, string> = {
 };
 
 const RUNNING: Record<StageName, string> = {
+  setup: "setting up",
   agent: "implementing",
   lint: "linting",
   test: "testing",

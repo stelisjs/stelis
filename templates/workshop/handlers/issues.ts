@@ -93,7 +93,7 @@ async function startSession(
   const ref = { issueNum: issue.issueNum, sessionNum };
   const startedAt = new Date().toISOString();
   await emit(SessionStarted.create({ ...ref, kind, prompt, claude, startedAt }));
-  await emit(StageStarted.create({ ...ref, stage: "agent", startedAt }));
+  await emit(StageStarted.create({ ...ref, stage: "setup", startedAt }));
   return ref;
 }
 
@@ -300,6 +300,7 @@ export const readRepository = defineHandler({
     path: workshop.target,
     mainBranch: workshop.mainBranch,
     preview: workshop.preview,
+    setup: workshop.setup,
     lint: workshop.lint,
     test: workshop.test,
     worktrees: await worktrees(workshop.target),

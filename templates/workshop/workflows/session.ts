@@ -195,13 +195,6 @@ async function agent(
     await ctx.emit(ended(ref, await rebaseOutcome(issue, trunk, undefined, ctx.emit)));
     return;
   } else {
-    if (workshop.setup) {
-      const { outcome, log } = await logged(ref, worktree, workshop.setup, ctx);
-      if (outcome.outcome === "failed") {
-        await ctx.emit(ended(ref, outcome, log));
-        return;
-      }
-    }
     const opening =
       session.kind === "implement" ? implementPrompt(issueText(issue)) : session.prompt;
     started = await runClaude(
@@ -271,6 +264,19 @@ async function logged(
   return { outcome: { outcome: "done" } };
 }
 
+async function setup(issue: Issue, session: Session, ref: StageRef, ctx: WorkflowContext) {
+  const { worktree = "" } = issue;
+  const command = session.kind === "rebase" ? undefined : workshop.setup;
+  const { outcome, log }: { outcome: Outcome; log?: string } = command
+    ? await logged(ref, worktree, command, ctx)
+    : { outcome: { outcome: "skipped" } };
+  await ctx.emit(ended(ref, outcome, log));
+  if (outcome.outcome === "failed") return;
+  await ctx.emit(
+    StageStarted.create({ ...ref, stage: "agent", startedAt: new Date().toISOString() }),
+  );
+}
+
 async function check(
   issue: Issue,
   ref: StageRef & { stage: "lint" | "test" },
@@ -328,6 +334,8 @@ export const stage = defineWorkflow({
     if (!current) return;
     const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
     switch (payload.stage) {
+      case "setup":
+        return setup(issue, session, { ...ref, stage: "setup" }, ctx);
       case "agent":
         return agent(issue, session, current, payload.prompt, ctx);
       case "lint":

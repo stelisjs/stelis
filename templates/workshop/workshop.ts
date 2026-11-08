@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sh } from "stelisjs";
 import { EndTurn } from "./commands/commands.ts";
-import type { ClaudeOptions, StageName } from "./events/schema.ts";
+import type { CheckedStage, ClaudeOptions } from "./events/schema.ts";
 
 export interface Workshop {
   root: string;
@@ -59,13 +59,13 @@ const OUTPUT_LIMIT = 20_000;
 export const excerpt = (output: string) =>
   output.length > OUTPUT_LIMIT ? `…${output.slice(-OUTPUT_LIMIT)}` : output;
 
-const FAILURES: Record<Exclude<StageName, "agent">, string> = {
+const FAILURES: Record<CheckedStage, string> = {
   lint: "Linting the work in this worktree failed with the output below.",
   test: "The tests of the work in this worktree failed with the output below.",
   commit: "Committing the work in this worktree failed with the output below.",
 };
 
-export const failurePrompt = (stage: Exclude<StageName, "agent">, output: string, log?: string) =>
+export const failurePrompt = (stage: CheckedStage, output: string, log?: string) =>
   [
     `${FAILURES[stage]} Fix what it reports. ${AGENT_RULES}`,
     ...(log

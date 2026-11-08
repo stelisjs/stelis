@@ -9,6 +9,7 @@ import {
   Repository,
   SessionKind,
   SessionRef,
+  StageRef,
 } from "../events/schema.ts";
 
 export const CreateIssue = command("CreateIssue", z.object({}), { result: IssueRef });
@@ -47,7 +48,7 @@ export const ResumeSession = command(
   }),
 );
 
-export const RunStage = command("RunStage", SessionRef.extend({ stage: CheckedStage }));
+export const RunStage = command("RunStage", StageRef);
 
 export const AbortRebase = command("AbortRebase", SessionRef);
 
