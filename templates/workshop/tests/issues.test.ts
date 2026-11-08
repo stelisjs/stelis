@@ -527,17 +527,30 @@ describe("a session", () => {
     );
   });
 
-  it("runs a stage only once the stage before it ran", async () => {
-    const { sessionId } = await implementing("In order");
+  it("runs any stage out of order, leaving the stages it jumps over pending", async () => {
+    const { sessionId } = await implementing("Out of order");
     await dispatch(EndTurn, { session_id: sessionId });
     await settled(1);
-    await expectRejected(RunStage, { issueNum: 1, sessionNum: 1, stage: "test" }, /Run lint first/);
-    await expectRejected(
-      RunStage,
-      { issueNum: 1, sessionNum: 1, stage: "commit" },
-      /Run test first/,
-    );
-    expect(stages(1)).toMatchObject({ lint: "pending", test: "pending", commit: "pending" });
+
+    await dispatch(RunStage, { issueNum: 1, sessionNum: 1, stage: "commit" });
+    await settled(1);
+    expect(stages(1)).toEqual({
+      agent: "done",
+      lint: "pending",
+      test: "pending",
+      commit: "skipped",
+    });
+    expect(sessionStatus(session(1))).toBe("done");
+
+    await dispatch(RunStage, { issueNum: 1, sessionNum: 1, stage: "test" });
+    await settled(1);
+    expect(stages(1)).toEqual({
+      agent: "done",
+      lint: "pending",
+      test: "skipped",
+      commit: "pending",
+    });
+    expect(nextStage(session(1))).toBe("commit");
   });
 
   it("starts only on an open issue", async () => {

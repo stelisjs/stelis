@@ -326,6 +326,7 @@ function Next({ issue, session, stage }: StageProps) {
   const blocked = blockedBy(issue);
   return (
     <Button
+      variant={stage.status === "failed" ? "outline" : "default"}
       disabled={Boolean(blocked)}
       title={blocked}
       onClick={() =>
@@ -337,32 +338,51 @@ function Next({ issue, session, stage }: StageProps) {
   );
 }
 
-function Retry({ issue, session, stage, name }: StageProps & { name: CheckedStage }) {
-  const { ResumeSession, RunStage } = useCommands();
+function SendToClaude({ issue, session, stage, name }: StageProps & { name: CheckedStage }) {
+  const { ResumeSession } = useCommands();
   if (stage.status !== "failed") return null;
-  const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
   const blocked = blockedBy(issue);
   const unsent = stageOf(session, "agent")?.sessionId
     ? blocked
     : (blocked ?? "This session's agent never started Claude.");
   return (
-    <>
-      <Button
-        disabled={Boolean(unsent)}
-        title={unsent}
-        onClick={() => ResumeSession({ ...ref, fixing: name })}
-      >
-        Send to Claude
-      </Button>
-      <Button
-        variant="outline"
-        disabled={Boolean(blocked)}
-        title={blocked}
-        onClick={() => RunStage({ ...ref, stage: name })}
-      >
-        Run again
-      </Button>
-    </>
+    <Button
+      disabled={Boolean(unsent)}
+      title={unsent}
+      onClick={() =>
+        ResumeSession({ issueNum: issue.issueNum, sessionNum: session.sessionNum, fixing: name })
+      }
+    >
+      Send to Claude
+    </Button>
+  );
+}
+
+function RunButton({ issue, session, stage, name }: StageProps & { name: CheckedStage }) {
+  const { RunStage } = useCommands();
+  if (stage.status === "running") return null;
+  const blocked = blockedBy(issue);
+  return (
+    <Button
+      variant={stage.status === "pending" ? "default" : "outline"}
+      disabled={Boolean(blocked)}
+      title={blocked}
+      onClick={() =>
+        RunStage({ issueNum: issue.issueNum, sessionNum: session.sessionNum, stage: name })
+      }
+    >
+      {stage.attempts > 0 ? "Run again" : `Run ${STAGE_LABELS[name].toLowerCase()}`}
+    </Button>
+  );
+}
+
+function StageActions(props: StageProps & { name: CheckedStage }) {
+  return (
+    <Actions>
+      <SendToClaude {...props} />
+      <Next {...props} />
+      <RunButton {...props} />
+    </Actions>
   );
 }
 
@@ -465,10 +485,7 @@ function Check({ name, ...props }: StageProps & { name: "lint" | "test" }) {
       <Card>
         <p className="m-0 text-muted-foreground">{checkMessage(name, stage, command)}</p>
         <Failure stage={stage} />
-        <Actions>
-          <Retry {...props} name={name} />
-          <Next {...props} />
-        </Actions>
+        <StageActions {...props} name={name} />
       </Card>
       {stage.runId && <Terminal runId={stage.runId} />}
     </div>
@@ -504,9 +521,7 @@ function Commit(props: StageProps) {
       <Card>
         <p className="m-0 text-muted-foreground">{commitMessage(stage)}</p>
         <Failure stage={stage} />
-        <Actions>
-          <Retry {...props} name="commit" />
-        </Actions>
+        <StageActions {...props} name="commit" />
       </Card>
       {stage.runId && <Terminal runId={stage.runId} />}
     </div>

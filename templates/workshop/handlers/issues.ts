@@ -36,7 +36,6 @@ import {
   openClaude,
   runningSession,
   runsOf,
-  STAGES,
   stageOf,
   type Issue,
   type Session,
@@ -195,8 +194,6 @@ export const runStage = defineHandler({
     const issue = open(findIssue(await fold(issues), payload.issueNum));
     const session = findSession(issue, payload.sessionNum);
     idle(issue);
-    const previous = STAGES[STAGES.indexOf(payload.stage) - 1]!;
-    if (stageOf(session, previous)?.status === "pending") throw new Error(`Run ${previous} first.`);
     await emit(
       StageStarted.create({
         issueNum: issue.issueNum,
