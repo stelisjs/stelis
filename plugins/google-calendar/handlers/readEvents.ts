@@ -24,9 +24,9 @@ const eventOf = ({ id, summary, start, end, htmlLink }: EventList["items"][numbe
 export function createReadEventsHandler(options: GoogleCalendarOptions) {
   return defineHandler({
     trigger: ReadEvents,
-    async handler({ payload }, { fold, signal }) {
-      const client = await oauthClient(options, fold);
-      const refresh = await fold(refreshToken);
+    async handler({ payload }, { getState, signal }) {
+      const client = await oauthClient(options, getState);
+      const refresh = await getState(refreshToken);
       if (!client || !refresh) return { calendar: null };
       const { access_token } = await token<{ access_token: string }>(
         { ...client, grant_type: "refresh_token", refresh_token: refresh },

@@ -50,9 +50,9 @@ export async function readRunningFile(review: Review, path: string): Promise<str
 
 export const readReviewFile = defineHandler({
   trigger: ReadReviewFile,
-  handler: async ({ payload }, { fold }) => {
+  handler: async ({ payload }, { getState }) => {
     const { reviewId, snapshotId, path } = payload;
-    const review = (await fold(reviewProjection)).reviews[reviewId];
+    const review = (await getState(reviewProjection)).reviews[reviewId];
     if (review?.snapshot?.snapshotId !== snapshotId)
       throw new Error("That snapshot is not the review's current one. Reload the review.");
     return { text: await readRunningFile(review, path) };
@@ -61,8 +61,8 @@ export const readReviewFile = defineHandler({
 
 export const findDefinitions = defineHandler({
   trigger: FindDefinitions,
-  handler: async ({ payload }, { fold }) => {
-    const { repo, path, text } = await readLookedUp(await fold(reviewProjection), payload);
+  handler: async ({ payload }, { getState }) => {
+    const { repo, path, text } = await readLookedUp(await getState(reviewProjection), payload);
     const found = await definitionsAt(repo, path, text, {
       line: payload.line - 1,
       character: payload.column - 1,

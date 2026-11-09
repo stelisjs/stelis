@@ -1,11 +1,11 @@
 import { defineHandler } from "stelisjs";
 import { ChangeLanguage, ReadCookbook, ScanRecipe, UpdatePantry } from "../commands/commands.ts";
 import { LanguageChanged, PantryUpdated } from "../events/events.ts";
-import { cookbook, initial, scanRecipe as compare } from "../events/projection.ts";
+import { cookbookProjection, scanRecipe as compare } from "../events/projection.ts";
 
 export const readCookbook = defineHandler({
   trigger: ReadCookbook,
-  handler: async (_event, { fold }) => ({ ...(await fold(cookbook, initial)) }),
+  handler: async (_event, { getState }) => ({ ...(await getState(cookbookProjection)) }),
 });
 export const updatePantry = defineHandler({
   trigger: UpdatePantry,
@@ -16,8 +16,8 @@ export const updatePantry = defineHandler({
 });
 export const scanRecipe = defineHandler({
   trigger: ScanRecipe,
-  handler: async ({ payload }, { fold }) => {
-    const state = await fold(cookbook, initial);
+  handler: async ({ payload }, { getState }) => {
+    const state = await getState(cookbookProjection);
     const saved = state.recipes.find((item) => item.recipeId === payload.recipeId);
     if (!saved) throw new Error("Recipe not found. Read the cookbook again.");
     return {

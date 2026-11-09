@@ -7,8 +7,8 @@ import { requireOAuthClient, type GoogleCalendarOptions } from "../options.js";
 export function createReadConsentUrlHandler(options: GoogleCalendarOptions) {
   return defineHandler({
     trigger: ReadConsentUrl,
-    async handler({ payload }, { fold }) {
-      const client = await requireOAuthClient(options, fold);
+    async handler({ payload }, { getState }) {
+      const client = await requireOAuthClient(options, getState);
       const query = new URLSearchParams({
         client_id: client.client_id,
         redirect_uri: payload.redirectUri,
@@ -26,8 +26,8 @@ export function createReadConsentUrlHandler(options: GoogleCalendarOptions) {
 export function createConnectHandler(options: GoogleCalendarOptions) {
   return defineHandler({
     trigger: Connect,
-    async handler({ payload }, { emit, fold, signal }) {
-      const client = await requireOAuthClient(options, fold);
+    async handler({ payload }, { emit, getState, signal }) {
+      const client = await requireOAuthClient(options, getState);
       const { refresh_token } = await token<{ refresh_token: string }>(
         {
           ...client,
@@ -45,8 +45,8 @@ export function createConnectHandler(options: GoogleCalendarOptions) {
 export function createDisconnectHandler() {
   return defineHandler({
     trigger: Disconnect,
-    async handler(_command, { emit, fold, signal }) {
-      const refresh = await fold(refreshToken);
+    async handler(_command, { emit, getState, signal }) {
+      const refresh = await getState(refreshToken);
       if (refresh)
         await fetch(REVOKE, {
           method: "POST",

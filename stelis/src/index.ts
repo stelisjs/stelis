@@ -45,7 +45,6 @@ export type { EventStoreOptions } from "./adapters/postgres/event-store.js";
 export type {
   NewEventRow,
   StoredEventRow,
-  ReadOptions,
   ExpectedVersion,
   AppendToStream,
   AppendResult,
@@ -83,7 +82,9 @@ export { projection } from "./core/events/projection.js";
 export type {
   Projection,
   ProjectionSpec,
-  ProjectionFoldOptions,
+  GetterSpec,
+  Bound,
+  GetStateOptions,
   UnionProjectionSpec,
   Reducer,
 } from "./core/events/projection.js";
@@ -116,8 +117,7 @@ export type {
   WorkflowContext,
   WorkflowEmit,
   WorkflowSend,
-  Fold,
-  FoldOptions,
+  GetState,
   HandlerDef,
   HandlerSpec,
   HandlerContext,

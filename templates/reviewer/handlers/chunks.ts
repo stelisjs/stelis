@@ -5,8 +5,11 @@ import { AgentAsked, ChunkCreated, ChunkMoved, LinesReturned } from "../events/e
 import { reviewProjection, type Chunk, type Review } from "../events/projection.ts";
 import { BOT, overlaps, type Range } from "../events/schema.ts";
 
-export async function findReview(fold: HandlerContext["fold"], reviewId: string): Promise<Review> {
-  const review = (await fold(reviewProjection)).reviews[reviewId];
+export async function findReview(
+  getState: HandlerContext["getState"],
+  reviewId: string,
+): Promise<Review> {
+  const review = (await getState(reviewProjection)).reviews[reviewId];
   if (!review) throw new Error(`There is no review ${reviewId}.`);
   return review;
 }
@@ -65,7 +68,7 @@ export const createChunk = defineHandler({
     if (category === "review") throw new Error("A chunk needs a category other than review.");
     if (!ranges.length) throw new Error("A chunk needs at least one range.");
     const asked = category === "agent" ? question(prompt) : undefined;
-    const review = await findReview(context.fold, reviewId);
+    const review = await findReview(context.getState, reviewId);
     if (review.snapshot?.snapshotId !== snapshotId)
       throw new Error("The review has loaded a newer snapshot. Select the lines again.");
     const chunkId = randomUUID();
@@ -80,7 +83,7 @@ export const moveChunk = defineHandler({
   handler: async ({ payload }, context) => {
     const { reviewId, chunkId, category, prompt } = payload;
     const asked = category === "agent" ? question(prompt) : undefined;
-    const review = await findReview(context.fold, reviewId);
+    const review = await findReview(context.getState, reviewId);
     const chunk = findChunk(review, chunkId);
     await context.emit(ChunkMoved.create({ reviewId, chunkId, category }));
     if (asked) await askAbout(review, chunk, asked, context);
@@ -91,7 +94,7 @@ export const returnLines = defineHandler({
   trigger: ReturnLines,
   handler: async ({ payload }, context) => {
     const { reviewId, snapshotId, ranges } = payload;
-    const review = await findReview(context.fold, reviewId);
+    const review = await findReview(context.getState, reviewId);
     if (review.snapshot?.snapshotId !== snapshotId)
       throw new Error("The review has loaded a newer snapshot. Select the lines again.");
     const touched = Object.values(review.chunks).filter(
@@ -111,7 +114,7 @@ export const askAgent = defineHandler({
   handler: async ({ payload }, context) => {
     const { reviewId, chunkId, prompt } = payload;
     const asked = question(prompt);
-    const review = await findReview(context.fold, reviewId);
+    const review = await findReview(context.getState, reviewId);
     return await askAbout(review, findChunk(review, chunkId), asked, context);
   },
 });

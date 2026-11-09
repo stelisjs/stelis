@@ -5,7 +5,7 @@ import { AttachmentUrls } from "../core/bots/attachment-urls.js";
 import type { ResolvedStelisConfig } from "../core/config/config.js";
 import { assertSingleStelisCopy, loadConfig } from "../adapters/fs/load-config.js";
 import { EventLog } from "../core/events/event-log.js";
-import { createLogFold } from "../core/events/fold.js";
+import { createLogGetState } from "../core/events/get-state.js";
 import { Queries } from "../core/events/queries.js";
 import { unmanagedSecrets } from "../core/events/secret-ref.js";
 import { EventStore } from "../adapters/postgres/event-store.js";
@@ -198,7 +198,7 @@ export async function start(cwd = process.cwd(), signal?: AbortSignal): Promise<
     const queries = new Queries({
       queries: queryRegistry,
       handlers: config.handlers,
-      fold: createLogFold(log),
+      getState: createLogGetState(log),
       warn,
     });
 

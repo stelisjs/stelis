@@ -35,8 +35,8 @@ const handlers = [
   }),
   defineHandler({
     trigger: ReadNotes,
-    handler: async ({ payload }, { fold }) => ({
-      notes: (await fold(notes)).filter((note) => note.includes(payload.containing)),
+    handler: async ({ payload }, { getState }) => ({
+      notes: (await getState(notes)).filter((note) => note.includes(payload.containing)),
     }),
   }),
   defineHandler({
@@ -63,7 +63,7 @@ afterEach(async () => {
 });
 
 describe("a query", () => {
-  test("answers from its handler's fold and appends nothing", async () => {
+  test("answers from its handler's getState and appends nothing", async () => {
     app = await testApp(config);
     await app.send(AddNote.create({ text: "buy clay" }));
     await app.send(AddNote.create({ text: "fire the kiln" }));

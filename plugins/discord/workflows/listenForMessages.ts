@@ -10,7 +10,7 @@ export function createMessageListenerWorkflow(api: API, options: DiscordOptions)
     trigger: [Started, SettingsChanged],
     concurrency: { limit: 1, onOverlap: "restart" },
     async handler(_, context) {
-      const token = await discordToken(options, context.fold);
+      const token = await discordToken(options, context.getState);
       if (!token?.trim()) {
         console.warn(
           "Discord message listener is disabled. Set the bot token in Settings > Plugins > discord, or set DISCORD_BOT_TOKEN.",

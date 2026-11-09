@@ -1,4 +1,4 @@
-import { createLogFold } from "../events/fold.js";
+import { createLogGetState } from "../events/get-state.js";
 import type { SecretMemo } from "../events/secret-ref.js";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
@@ -28,7 +28,7 @@ import {
   type WorkflowRecord,
   type Execute,
   type ExecuteSpec,
-  type Fold,
+  type GetState,
   type HandlerContext,
   type HandlerDef,
   type Lineage,
@@ -103,8 +103,8 @@ export interface WorkflowRouterOptions {
   executor: StepExecutor;
   warn?: WarningHook;
   recordOutput?(runId: string, chunk: string): void;
-  /** What handlers and workflows fold with; by default a fold over `log`. */
-  fold?: Fold;
+  /** How handlers and workflows read state; by default a read of `log`. */
+  getState?: GetState;
   runs?: {
     succeed(runId: string, data: Record<string, unknown>): Promise<unknown>;
     fail(runId: string, data: Record<string, unknown>): Promise<unknown>;
@@ -153,7 +153,7 @@ export class WorkflowRouter {
 
   constructor(options: WorkflowRouterOptions) {
     this.#log = options.log;
-    this.#fold = options.fold ?? createLogFold(options.log);
+    this.#getState = options.getState ?? createLogGetState(options.log);
     this.#attachments = options.attachments;
     this.#runs = completion(options.runs);
     this.#executor = options.executor;
@@ -683,7 +683,7 @@ export class WorkflowRouter {
   #base(metadata: Lineage, live: Live, log: HandlerContext["log"]): HandlerContext {
     return {
       attachments: this.#attachments,
-      fold: this.#fold,
+      getState: this.#getState,
       emit: this.#emitter(metadata, live),
       log,
       runs: this.#runs,
@@ -733,7 +733,7 @@ export class WorkflowRouter {
     };
   }
 
-  readonly #fold: Fold;
+  readonly #getState: GetState;
 
   #context(
     def: RegisteredWorkflow,

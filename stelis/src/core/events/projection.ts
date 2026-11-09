@@ -14,19 +14,30 @@ export interface UnionProjectionSpec<State, Event> {
   reduce: (state: State, event: Event, envelope: Envelope) => State;
 }
 
-export interface Projection<State> extends ProjectionSpec<State> {
+/** Getters declared next to `initial` and `reduce`, each turning the state into a function. */
+export type GetterSpec<State> = Record<string, (state: State, ...rest: never[]) => unknown>;
+
+type SpecKey = "initial" | "reduce";
+
+/** What `getState` adds to the state: each getter's result, bound to the state it was read from. */
+export type Bound<Getters> = {
+  [Name in keyof Getters]: Getters[Name] extends (state: never) => infer Result ? Result : never;
+};
+
+export interface Projection<State, Getters = {}> extends ProjectionSpec<State> {
   readonly types: readonly (EntryDef | string)[];
+  readonly getters?: Getters;
 }
 
 /**
- * A reducer with the event types it reads, shared by every module that folds it:
+ * A reducer with the event types it reads, shared by every module that reads it:
  *
  * ```ts
  * const recordedIds = projection([MessageReceived], {
  *   initial: () => new Set<string>(),
  *   reduce: (ids, event) => (MessageReceived.is(event) ? ids.add(event.payload.id) : ids),
  * });
- * const recorded = await context.fold(recordedIds, { until: trigger });
+ * const recorded = await context.getState(recordedIds, { until: trigger });
  * ```
  *
  * Given an `eventUnion` instead, `reduce` receives each event parsed into that union,
@@ -37,70 +48,89 @@ export interface Projection<State> extends ProjectionSpec<State> {
  * const orders = projection(OrderEvent, { initial: () => [], reduce: reduceOrders });
  * ```
  *
- * `initial` builds a fresh state for each fold, so `reduce` may mutate it.
+ * Any other key is a getter, `(state) => fn`. `getState` returns the state with each
+ * getter already called on it:
+ *
+ * ```ts
+ * const orders = projection(OrderEvent, {
+ *   initial: () => ({}) as Record<string, Order>,
+ *   reduce: reduceOrders,
+ *   findOrder: (state) => (id: string) => state[id],
+ * });
+ * const { findOrder } = await context.getState(orders);
+ * ```
+ *
+ * `initial` builds a fresh state for each read, so `reduce` may mutate it.
  */
-export function projection<State, Event>(
+export function projection<State, Event, Spec extends GetterSpec<State>>(
   union: EventUnion<Event>,
-  spec: UnionProjectionSpec<State, Event>,
-): Projection<State>;
-export function projection<State>(
+  spec: Spec & UnionProjectionSpec<State, Event>,
+): Projection<State, Omit<Spec, SpecKey>>;
+export function projection<State, Spec extends GetterSpec<State>>(
   types: readonly (EntryDef | string)[],
-  spec: ProjectionSpec<State>,
-): Projection<State>;
-export function projection<State>(
+  spec: Spec & ProjectionSpec<State>,
+): Projection<State, Omit<Spec, SpecKey>>;
+export function projection(
   source: EventUnion | readonly (EntryDef | string)[],
-  spec: UnionProjectionSpec<State, never>,
-): Projection<State> {
+  spec: UnionProjectionSpec<unknown, never> & GetterSpec<unknown>,
+): Projection<unknown, GetterSpec<unknown>> {
+  const { initial, reduce, ...getters } = spec;
   if (isEventUnion(source)) {
-    const reduce = spec.reduce as UnionProjectionSpec<State, unknown>["reduce"];
+    const reduceEvent = reduce as UnionProjectionSpec<unknown, unknown>["reduce"];
     return {
       types: source.events.filter(isEventDef),
-      initial: spec.initial,
-      reduce: (state, event) => reduce(state, source.parse(event), event),
+      initial,
+      reduce: (state, event) => reduceEvent(state, source.parse(event), event),
+      getters,
     };
   }
-  return { types: source, initial: spec.initial, reduce: spec.reduce as Reducer<State> };
+  return { types: source, initial, reduce: reduce as Reducer<unknown>, getters };
 }
 
 function isEventUnion(source: EventUnion | readonly (EntryDef | string)[]): source is EventUnion {
   return !Array.isArray(source);
 }
 
-export interface FoldOptions {
+export interface ReadOptions {
   types?: readonly (EntryDef | string)[];
   kinds?: EventKind[];
 }
 
-export interface ProjectionFoldOptions {
-  /** The last event folded, inclusive. */
+export interface GetStateOptions {
+  /** The last event reduced, inclusive. */
   until?: Pick<Envelope, "position">;
 }
 
-export interface Fold {
-  <State>(projection: Projection<State>, options?: ProjectionFoldOptions): Promise<State>;
-  <State>(reducer: Reducer<State>, initial: State, options?: FoldOptions): Promise<State>;
+export interface GetState {
+  <State, Getters = {}>(
+    projection: Projection<State, Getters>,
+    options?: GetStateOptions,
+  ): Promise<State & Bound<Getters>>;
 }
 
-export type FoldRead = <State>(
+export type StateRead = <State>(
   reducer: Reducer<State>,
   initial: State,
-  options: FoldOptions & ProjectionFoldOptions,
+  options: ReadOptions & GetStateOptions,
 ) => Promise<State>;
 
-export function foldFrom(read: FoldRead): Fold {
-  return (<State>(
-    source: Projection<State> | Reducer<State>,
-    initialOrOptions?: State | ProjectionFoldOptions,
-    options: FoldOptions = {},
-  ) =>
-    typeof source === "function"
-      ? read(source, initialOrOptions as State, options)
-      : read(source.reduce, source.initial(), {
-          types: source.types,
-          ...(initialOrOptions as ProjectionFoldOptions | undefined),
-        })) as Fold;
+export function getStateFrom(read: StateRead): GetState {
+  return async <State, Getters>(source: Projection<State, Getters>, options?: GetStateOptions) => {
+    const state = await read(source.reduce, source.initial(), { types: source.types, ...options });
+    return bindGetters(source, state);
+  };
 }
 
-export function typeNames(types: FoldOptions["types"]): string[] | undefined {
+function bindGetters<State, Getters>(
+  source: Projection<State, Getters>,
+  state: State,
+): State & Bound<Getters> {
+  const getters = Object.entries(source.getters ?? {}) as [string, (state: State) => unknown][];
+  if (getters.length === 0) return state as State & Bound<Getters>;
+  const bound = Object.fromEntries(getters.map(([name, getter]) => [name, getter(state)]));
+  return { ...state, ...bound } as State & Bound<Getters>;
+}
+
+export function typeNames(types: ReadOptions["types"]): string[] | undefined {
   return types?.map((type) => (typeof type === "string" ? type : type.name));
 }

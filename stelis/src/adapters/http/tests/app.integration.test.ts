@@ -14,6 +14,7 @@ import {
 } from "../../../core/events/command.js";
 import { EventStore } from "../../postgres/event-store.js";
 import { EventLog } from "../../../core/events/event-log.js";
+import { projection } from "../../../core/events/projection.js";
 import { WorkflowRouter, type WorkflowInstance } from "../../../core/runs/workflow-router.js";
 import { defineHandler, defineWorkflow } from "../../../core/runs/workflow.js";
 import { RunLogStore } from "../../postgres/run-log-store.js";
@@ -39,13 +40,15 @@ const Count = command("Count", z.object({ n: z.number() }));
 const Stall = command("Stall", z.object({}));
 const commands = buildCommandRegistry({ Summarize, Count, Stall });
 
+const counted = projection([Counted], {
+  initial: (): number[] => [],
+  reduce: (ns, e) => (Counted.is(e) ? [...ns, e.payload.n] : ns),
+});
+
 const counting = defineHandler({
   trigger: Count,
-  handler: async (sent, { fold, emit }) => {
-    const seen = await fold(
-      (ns: number[], e) => (Counted.is(e) ? [...ns, e.payload.n] : ns),
-      [] as number[],
-    );
+  handler: async (sent, { getState, emit }) => {
+    const seen = await getState(counted);
     if (seen.includes(sent.payload.n)) throw new Error(`${sent.payload.n} already counted`);
     await emit(Counted.create({ n: sent.payload.n }));
   },

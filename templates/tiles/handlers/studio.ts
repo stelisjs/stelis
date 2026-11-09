@@ -8,11 +8,11 @@ import { sales } from "../projections/sales.ts";
 
 export const readStudio = defineHandler({
   trigger: ReadStudio,
-  handler: async (_event, { fold }) => ({
-    ...(await fold(catalogue)),
-    ...(await fold(clients)),
-    ...(await fold(sales)),
-    ...(await fold(production)),
-    ...(await fold(employees)),
+  handler: async (_event, { getState }) => ({
+    ...(await getState(catalogue)),
+    ...(await getState(clients)),
+    ...(await getState(sales)),
+    ...(await getState(production)),
+    ...(await getState(employees)),
   }),
 });

@@ -18,9 +18,14 @@ import {
 } from "../core/events/command.js";
 import { buildEventRegistry, type Envelope, type PendingEvent } from "../core/events/event.js";
 import { EventLog } from "../core/events/event-log.js";
-import { createLogFold } from "../core/events/fold.js";
+import { createLogGetState } from "../core/events/get-state.js";
 import { Queries } from "../core/events/queries.js";
-import { typeNames, type Fold, type Projection } from "../core/events/projection.js";
+import {
+  typeNames,
+  type GetState,
+  type GetStateOptions,
+  type Projection,
+} from "../core/events/projection.js";
 import type { BotToolResult } from "../core/events/send-command.js";
 import type { ProcessHost, ProcessSpec } from "../core/runs/ports.js";
 import { RunAlreadyTerminal } from "../core/runs/errors.js";
@@ -95,14 +100,14 @@ export interface TestApp {
   /** Every event and command appended so far, kept in step with the log as it grows. */
   readonly log: readonly Envelope[];
   /**
-   * Makes every fold of `projection`, by a handler or by the test, start from a
+   * Makes every read of `projection`, by a handler or by the test, start from a
    * copy of `state` instead of its `initial()`, reducing only events appended
    * from now on. The log stays as it is.
    */
   seed<State>(projection: Projection<State>, state: State): void;
-  /** The projection folded over `log` as it stands, from its seed if it has one. */
+  /** The projection reduced over `log` as it stands, from its seed if it has one. */
   state<State>(projection: Projection<State>): State;
-  fold: Fold;
+  getState: GetState;
   /** The bot session processes: `sessions.processes[0].exit(0)` ends the first session. */
   sessions: FakeProcessHost;
   /** Where chat uploads and files handlers write are kept. */
@@ -131,7 +136,7 @@ const MAX_TICKS = 1_000;
  * const app = await testApp(config, { steps: () => ({ parts }) });
  * const { result } = await app.send(OpenReview.create({ repo, mode: "working", refs: {} }));
  * await app.send(LoadDiff.create(result as { reviewId: string }));
- * expect(await app.fold(reviews, initial)).toMatchObject({ ... });
+ * expect(await app.getState(reviews)).toMatchObject({ ... });
  * ```
  */
 export async function testApp(
@@ -159,17 +164,20 @@ export async function testApp(
     await log.append(event, { origin: "seedData", streamId });
   }
   const seeds = new Map<Projection<unknown>, { state: unknown; from: number }>();
-  const logFold = createLogFold(log);
-  const fold = ((source, initialOrOptions, options) => {
-    const seed = typeof source === "function" ? undefined : seeds.get(source);
-    if (seed === undefined) return logFold(source, initialOrOptions as never, options);
-    const { reduce, types } = source as unknown as Projection<unknown>;
-    return logFold(
-      (state, event) => (event.position > seed.from ? reduce(state, event) : state),
-      structuredClone(seed.state),
-      { types, ...(initialOrOptions as object) },
+  const logGetState = createLogGetState(log);
+  const getState = ((source: Projection<unknown>, options?: GetStateOptions) => {
+    const seed = seeds.get(source);
+    if (seed === undefined) return logGetState(source, options);
+    return logGetState(
+      {
+        ...source,
+        initial: () => structuredClone(seed.state),
+        reduce: (state, event) =>
+          event.position > seed.from ? source.reduce(state, event) : state,
+      },
+      options,
     );
-  }) as Fold;
+  }) as GetState;
 
   const runBoard = new RunBoard({ log });
   await runBoard.start();
@@ -251,7 +259,7 @@ export async function testApp(
   });
   const router = new WorkflowRouter({
     attachments,
-    fold,
+    getState,
     log,
     workflows: resolved.workflows,
     handlers: [
@@ -262,7 +270,7 @@ export async function testApp(
     executor: new ScriptedSteps(log, runBoard, runService, schemas, options),
     runs: runService,
   });
-  const queries = new Queries({ queries: queryRegistry, handlers: resolved.handlers, fold });
+  const queries = new Queries({ queries: queryRegistry, handlers: resolved.handlers, getState });
   const chats = new ChatService({
     attachments,
     attachmentUrls,
@@ -322,7 +330,7 @@ export async function testApp(
           seed === undefined ? projection.initial() : structuredClone(seed.state as never),
         );
     },
-    fold,
+    getState,
     sessions,
     attachments,
     async settled() {

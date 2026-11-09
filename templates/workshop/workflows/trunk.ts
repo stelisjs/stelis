@@ -7,19 +7,19 @@ import { workshop } from "../project.config.ts";
 export const watchTrunk = defineWorkflow({
   trigger: cron("* * * * *"),
   concurrency: { onOverlap: "ignore" },
-  handler: async (_, { fold, emit }) => {
+  handler: async (_, { getState, emit }) => {
     const sha = await revParse(workshop.target, workshop.mainBranch);
-    if ((await fold(issues)).trunk !== sha) await emit(TrunkMoved.create({ sha }));
+    if ((await getState(issues)).trunk !== sha) await emit(TrunkMoved.create({ sha }));
   },
 });
 
 export const checkMerges = defineWorkflow({
   trigger: [TrunkMoved, StageEnded, IssueRebased],
-  handler: async (event, { fold, emit }) => {
+  handler: async (event, { getState, emit }) => {
     if (StageEnded.is(event) && event.payload.stage !== "commit") return;
     const only =
       StageEnded.is(event) || IssueRebased.is(event) ? event.payload.issueNum : undefined;
-    const state: Issues = await fold(issues);
+    const state: Issues = await getState(issues);
     const candidates = Object.values(state.issues).filter(
       (issue) =>
         issue.status === "open" && issue.branch && (only === undefined || issue.issueNum === only),

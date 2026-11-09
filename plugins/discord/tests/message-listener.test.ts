@@ -20,7 +20,7 @@ import {
 import { MemoryStore, testLog } from "stelisjs/testing";
 import { FileAttachmentStore } from "../../../stelis/dist/adapters/fs/attachment-store.js";
 import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
-import { createLogFold } from "../../../stelis/src/core/events/fold.js";
+import { createLogGetState } from "../../../stelis/src/core/events/get-state.js";
 import { createDiscordPlugin, FetchMessages, MessageReceived } from "../config.js";
 import { memoryTokens, remote } from "./helpers.js";
 
@@ -122,7 +122,7 @@ async function system(
   await log.append(Started.create({}), { origin: "stelis" });
   const received = () => Array.fromAsync(log.read({ types: [MessageReceived.name] }));
   const context: WorkflowContext = {
-    fold: createLogFold(log),
+    getState: createLogGetState(log),
     log: () => {},
     emit: async (pending) => (await log.append(pending, { origin: "test" }))[0]!,
     send: (async (pending: PendingCommand, options?: { await?: boolean }) => {

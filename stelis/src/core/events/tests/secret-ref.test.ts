@@ -3,7 +3,8 @@ import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../event.js";
 import { buildCommandRegistry, command } from "../command.js";
 import { EventLog } from "../event-log.js";
-import { createLogFold } from "../fold.js";
+import { createLogGetState } from "../get-state.js";
+import { projection } from "../projection.js";
 import { EACH, secret, secretFields } from "../secret.js";
 import { unmanagedSecrets, type Secret, type SecretManager } from "../secret-ref.js";
 import { defineHandler, type HandlerDef } from "../../runs/workflow.js";
@@ -228,7 +229,12 @@ test("an object shaped like a reference outside a secret field is plain data", a
     { type: "Connected", payload: { channel: "c", token: { secretRef: "token" }, note } },
     { origin: "test" },
   );
-  const seen = await createLogFold(log)<unknown[]>((all, e) => [...all, e.payload], []);
+  const seen = await createLogGetState(log)(
+    projection([Connected], {
+      initial: (): unknown[] => [],
+      reduce: (all, e) => [...all, e.payload],
+    }),
+  );
 
   expect(seen).toEqual([{ channel: "c", token: "tok-1", keys: [], note }]);
   await expect(
@@ -263,7 +269,7 @@ test("refuses to write a secret whose manager entry has no setter", async () => 
   expect(store.committed).toEqual([]);
 });
 
-test("a fold resolves the references its state keeps, each secret and version fetched once", async () => {
+test("a read resolves the references its state keeps, each secret and version fetched once", async () => {
   const get = vi.fn(async ({ version }: { version?: number }) => ` tok-v${version} `);
   const { log } = setup({ token: { get }, key: { get: async () => "k-1" } });
   const payload = {
@@ -280,9 +286,12 @@ test("a fold resolves the references its state keeps, each secret and version fe
   );
   get.mockClear();
 
-  const seen = await createLogFold(log)<unknown[]>((all, e) => [...all, e.payload], [], {
-    types: [Connected],
-  });
+  const seen = await createLogGetState(log)(
+    projection([Connected], {
+      initial: (): unknown[] => [],
+      reduce: (all, e) => [...all, e.payload],
+    }),
+  );
 
   expect(seen).toEqual([
     { channel: "c", token: "tok-v3", keys: ["k-1"] },
@@ -293,7 +302,7 @@ test("a fold resolves the references its state keeps, each secret and version fe
   expect(raw!.payload).toMatchObject({ token: { secretRef: "token", version: 3 } });
 });
 
-test("a fold fails when the resolved value breaks the schema", async () => {
+test("a read fails when the resolved value breaks the schema", async () => {
   let value = "tok-1";
   const { log } = setup({ token: { get: async () => value } });
   await log.append(
@@ -302,12 +311,15 @@ test("a fold fails when the resolved value breaks the schema", async () => {
   );
   value = "  ";
 
-  await expect(
-    createLogFold(log)<unknown>((_, e) => (e.payload as { token: unknown }).token, undefined),
-  ).rejects.toThrow(/too_small|>=1/);
+  const latest = projection([Connected], {
+    initial: (): unknown => undefined,
+    reduce: (_, e) => (e.payload as { token: unknown }).token,
+  });
+
+  await expect(createLogGetState(log)(latest)).rejects.toThrow(/too_small|>=1/);
 });
 
-test("a fold fetches no reference its state drops", async () => {
+test("a read fetches no reference its state drops", async () => {
   let destroyed = false;
   const get = vi.fn(async ({ version }: { version?: number }) => {
     if (destroyed && version === 1) throw new Error("Version 1 was destroyed.");
@@ -322,16 +334,21 @@ test("a fold fetches no reference its state drops", async () => {
   destroyed = true;
   get.mockClear();
 
-  const fold = createLogFold(log);
-  const latest = await fold((_, e) => (e.payload as { token: string }).token, "");
-  const count = await fold((n) => n + 1, 0);
+  const getState = createLogGetState(log);
+  const latest = await getState(
+    projection([Connected], {
+      initial: () => "",
+      reduce: (_, e) => (e.payload as { token: string }).token,
+    }),
+  );
+  const count = await getState(projection([Connected], { initial: () => 0, reduce: (n) => n + 1 }));
 
   expect(latest).toBe("tok-v2");
   expect(count).toBe(2);
   expect(get.mock.calls).toEqual([[{ version: 2 }]]);
 });
 
-test("a fold leaves a state without kept references as the reducer built it", async () => {
+test("a read leaves a state without kept references as the reducer built it", async () => {
   const { log } = setup({ token: { get: async () => "tok-1" } });
   await log.append(
     { type: "Connected", payload: { channel: "c", token: { secretRef: "token" } } },
@@ -339,9 +356,14 @@ test("a fold leaves a state without kept references as the reducer built it", as
   );
   const channels = new Map([["c", { name: "c" }]]);
 
-  const kept = await createLogFold(log)(
-    (state, e) => ({ ...state, tokens: new Map([["c", (e.payload as { token: string }).token]]) }),
-    { channels, tokens: new Map<string, string>() },
+  const kept = await createLogGetState(log)(
+    projection([Connected], {
+      initial: () => ({ channels, tokens: new Map<string, string>() }),
+      reduce: (state, e) => ({
+        ...state,
+        tokens: new Map([["c", (e.payload as { token: string }).token]]),
+      }),
+    }),
   );
 
   expect(kept.channels).toBe(channels);

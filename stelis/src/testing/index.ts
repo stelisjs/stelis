@@ -1,6 +1,6 @@
 import type { Pending } from "../core/events/command.js";
 import { DEFAULT_STREAM, type Envelope } from "../core/events/event.js";
-import { foldFrom, typeNames, type Fold } from "../core/events/projection.js";
+import { getStateFrom, typeNames, type GetState } from "../core/events/projection.js";
 
 export { FakeProcess, FakeProcessHost, type FakeProcessScript } from "./fake-process-host.js";
 export { MemoryAttachmentStore } from "./memory-attachment-store.js";
@@ -59,9 +59,9 @@ export type TestLog = <Payload>(
  * ```
  *
  * Positions, ids and timestamps count from the call that made the log, so a test
- * folds the same events every run. Each event opens a story of its own, since an
+ * reads the same events every run. Each event opens a story of its own, since an
  * append with no correlation id gets its own id as one, and `overrides` is what
- * joins one to an existing story, or sets the stream or run a fold reads.
+ * joins one to an existing story, or sets the stream or run a read uses.
  */
 export function testLog(): TestLog {
   let position = 0;
@@ -84,11 +84,11 @@ export function testLog(): TestLog {
 }
 
 /**
- * A fold over `events` as they stand at each call, filtered the way the log
- * filters a read, so a test can push to the array and fold again.
+ * A `getState` over `events` as they stand at each call, filtered the way the log
+ * filters a read, so a test can push to the array and read again.
  */
-export function testFold(events: readonly Envelope[]): Fold {
-  return foldFrom(async (reducer, initial, options) => {
+export function testGetState(events: readonly Envelope[]): GetState {
+  return getStateFrom(async (reducer, initial, options) => {
     const types = typeNames(options.types);
     const kinds = options.kinds ?? ["event"];
     return events

@@ -7,7 +7,7 @@ import { event } from "../../events/event.js";
 import { command } from "../../events/command.js";
 import { defineHandler, defineWorkflow, type HandlerDef } from "../../runs/workflow.js";
 import { defineBot } from "../../bots/bot.js";
-import { testFold, testLog } from "../../../testing/index.js";
+import { testGetState, testLog } from "../../../testing/index.js";
 
 const shape = z.object({ value: z.string() });
 function plugin(name = "demo") {
@@ -48,7 +48,7 @@ describe("plugins", () => {
         send: async () => {
           throw new Error("Unexpected command");
         },
-        fold: testFold([]),
+        getState: testGetState([]),
         log: () => {},
         runs: { succeed: async () => {}, fail: async () => {} },
         signal: new AbortController().signal,

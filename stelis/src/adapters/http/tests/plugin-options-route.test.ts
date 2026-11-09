@@ -3,6 +3,7 @@ import { z } from "zod";
 import { PluginOptions } from "../../../core/plugins/plugin-options.js";
 import { EventLog } from "../../../core/events/event-log.js";
 import { event, buildEventRegistry } from "../../../core/events/event.js";
+import { projection } from "../../../core/events/projection.js";
 import { MemoryStore } from "../../../testing/memory-store.js";
 import { createStelisServer } from "../app.js";
 import type { RunService } from "../../../core/runs/run-service.js";
@@ -18,11 +19,12 @@ test("lookups read settings without appending events and keep provider failures 
         name: "demo",
         events: { Saved },
         fieldOptions: {
-          channels: async ({ fold }) => {
-            const token = await fold(
-              (token, event) => (Saved.is(event) ? event.payload.token : token),
-              "",
-              { types: [Saved] },
+          channels: async ({ getState }) => {
+            const token = await getState(
+              projection([Saved], {
+                initial: () => "",
+                reduce: (token, event) => (Saved.is(event) ? event.payload.token : token),
+              }),
             );
             expect(token).toBe("secret-token");
             return [{ value: "42", label: "#general" }];

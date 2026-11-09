@@ -93,13 +93,13 @@ const failed = ({ visualisationId, enquiryId, clientId }: Asked, reason: string)
 
 export const requestVisualisation = defineHandler({
   trigger: RequestVisualisation,
-  handler: async ({ payload }, { fold, emit, send }) => {
+  handler: async ({ payload }, { getState, emit, send }) => {
     const { message, photo, ...asked } = payload;
-    if (!(await fold(visualiserChats)).has(asked.chatId))
+    if (!(await getState(visualiserChats)).has(asked.chatId))
       throw new Error("This chat is not with the visualiser.");
-    if (pendingIn(await fold(visualisations), asked.chatId))
+    if (pendingIn(await getState(visualisations), asked.chatId))
       throw new Error("The previous picture is still being made.");
-    const tile = (await fold(catalogue)).plocice[asked.tileId];
+    const tile = (await getState(catalogue)).plocice[asked.tileId];
     if (!tile || tile.povucena) throw new Error("Plocica is not in the catalogue.");
     if (photo && !photo.mediaType.startsWith("image/"))
       throw new Error("Send a photo of the room, not another kind of file.");
@@ -124,12 +124,12 @@ export const requestVisualisation = defineHandler({
 
 const sessionEnded = async (
   { payload }: { payload: { runId: string } },
-  { fold, emit }: HandlerContext,
+  { getState, emit }: HandlerContext,
 ) => {
-  const ended = [...(await fold(attempts)).pending].find(
+  const ended = [...(await getState(attempts)).pending].find(
     ([, attempt]) => attempt.runs.includes(payload.runId) && !attempt.generating,
   );
-  const visualisation = ended && (await fold(visualisations))[ended[0]];
+  const visualisation = ended && (await getState(visualisations))[ended[0]];
   if (visualisation) await emit(failed(visualisation, VISUALISATION_FAILED));
 };
 
@@ -189,13 +189,13 @@ const shown = ({ glaze }: Sample, index: number) => `image ${index + 2} in ${gla
 
 const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
   { payload, runId, correlationId: chatId },
-  { fold, attachments, log, send, emit, signal },
+  { getState, attachments, log, send, emit, signal },
 ) => {
-  const upload = (await fold(uploads)).get(`${chatId}/${payload.photoId}`);
+  const upload = (await getState(uploads)).get(`${chatId}/${payload.photoId}`);
   if (runId === undefined || !upload) throw new Error("That photo was not sent in this chat.");
   if (!upload.mediaType.startsWith("image/"))
     throw new Refusal("Send a photo of the room, not another kind of file.");
-  const tile = (await fold(catalogue)).plocice[payload.tileId];
+  const tile = (await getState(catalogue)).plocice[payload.tileId];
   if (!tile || tile.povucena) throw new Refusal("Plocica is not in the catalogue.");
   const known = SAMPLES[tile.plocicaId];
   if (!known) throw new Refusal(`${tile.naziv} cannot be shown in a room yet.`);
@@ -261,7 +261,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
     await attachments.remove([file!]);
     throw error;
   }
-  const visualisation = pendingIn(await fold(visualisations), chatId);
+  const visualisation = pendingIn(await getState(visualisations), chatId);
   if (visualisation) {
     const { visualisationId, enquiryId, clientId } = visualisation;
     await emit(
@@ -286,7 +286,7 @@ export const generateImage = defineHandler({
     } catch (error) {
       const { runId, correlationId: chatId } = command;
       const reason = error instanceof Refusal ? error.message : VISUALISATION_FAILED;
-      const visualisation = pendingIn(await context.fold(visualisations), chatId);
+      const visualisation = pendingIn(await context.getState(visualisations), chatId);
       if (visualisation) await context.emit(failed(visualisation, reason));
       if (runId !== undefined && !context.signal.aborted)
         await context.send(

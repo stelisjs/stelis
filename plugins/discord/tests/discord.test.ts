@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { PluginSettings } from "../../../stelis/src/core/plugins/plugin-settings.js";
-import { MemoryStore, testFold, testLog } from "stelisjs/testing";
+import { MemoryStore, testGetState, testLog } from "stelisjs/testing";
 import type { Envelope, PendingCommand, WorkflowContext } from "stelisjs";
 import {
   buildEventRegistry,
@@ -13,7 +13,7 @@ import {
 } from "stelisjs";
 import { z } from "zod";
 import { resolveConfig } from "../../../stelis/src/core/config/config.js";
-import { createLogFold } from "../../../stelis/src/core/events/fold.js";
+import { createLogGetState } from "../../../stelis/src/core/events/get-state.js";
 import { memoryTokens } from "./helpers.js";
 import {
   createDiscordPlugin,
@@ -44,7 +44,7 @@ function setup() {
   const events: Envelope[] = [];
   const controller = new AbortController();
   const context: WorkflowContext = {
-    fold: testFold(events),
+    getState: testGetState(events),
     log: () => {},
     emit: async (pending) => {
       const event = log(pending);
@@ -84,7 +84,7 @@ describe("Discord plugin", () => {
       secrets: memoryTokens(),
     });
     const settings = new PluginSettings([plugin], log);
-    context.fold = createLogFold(log);
+    context.getState = createLogGetState(log);
     fetch.mockImplementation(async () => Response.json(message("100", true)));
     const send = (current = plugin) =>
       current.handlers[0].handler(
@@ -120,7 +120,7 @@ describe("Discord plugin", () => {
       },
       { origin: "seedData" },
     );
-    context.fold = createLogFold(log);
+    context.getState = createLogGetState(log);
     fetch.mockImplementation(async () => Response.json(message("100", true)));
 
     await plugin.handlers[0].handler(

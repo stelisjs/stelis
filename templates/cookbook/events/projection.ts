@@ -1,4 +1,4 @@
-import { eventUnion, type Envelope } from "stelisjs/events";
+import { eventUnion, projection, type Envelope } from "stelisjs/events";
 import { IngredientImagesUpdated, LanguageChanged, PantryUpdated, RecipeSaved } from "./events.ts";
 import type { Language, PantryItem, Recipe, Text } from "./schema.ts";
 
@@ -21,13 +21,21 @@ export interface State {
   pantry: PantryItem[];
   ingredientImages: Record<string, string>;
 }
-export const initial: State = { language: "en", recipes: [], pantry: [], ingredientImages: {} };
+export const initial: State = {
+  language: "en",
+  recipes: [],
+  pantry: [],
+  ingredientImages: {},
+};
 
 export function cookbook(state: State, event: Envelope): State {
   if (LanguageChanged.is(event)) return { ...state, language: event.payload.language };
   if (RecipeSaved.is(event)) {
     const previous = state.recipes.find((item) => item.recipeId === event.payload.recipeId);
-    const saved = { ...event.payload, addedAt: previous?.addedAt ?? event.timestamp.toISOString() };
+    const saved = {
+      ...event.payload,
+      addedAt: previous?.addedAt ?? event.timestamp.toISOString(),
+    };
     return {
       ...state,
       recipes: previous
@@ -48,6 +56,14 @@ export function cookbook(state: State, event: Envelope): State {
   return state;
 }
 
+export const cookbookProjection = projection(
+  [RecipeSaved, PantryUpdated, LanguageChanged, IngredientImagesUpdated],
+  {
+    initial: () => initial,
+    reduce: cookbook,
+  },
+);
+
 export function scanRecipe(state: State, recipe: Recipe) {
   return recipe.ingredients.map((ingredient) => {
     const pantry = state.pantry.find((item) => item.id === ingredient.id);
@@ -65,7 +81,10 @@ export function ingredientCatalog(state: State) {
   for (const { recipe } of state.recipes) {
     for (const { id, name } of recipe.ingredients) catalog.set(id, { id, name });
   }
-  return [...catalog.values()].map((item) => ({ ...item, image: state.ingredientImages[item.id] }));
+  return [...catalog.values()].map((item) => ({
+    ...item,
+    image: state.ingredientImages[item.id],
+  }));
 }
 
 export function pantryToggle(

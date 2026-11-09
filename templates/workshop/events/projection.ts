@@ -477,18 +477,21 @@ export function reduceIssues(state: Issues, event: IssueEvent, envelope: Envelop
   }
 }
 
-export const issues = projection(IssueEvent, { initial, reduce: reduceIssues });
-
-export function findIssue(state: Issues, issueNum: number): Issue {
-  const issue = state.issues[issueNum];
-  if (!issue) throw new Error(`There is no issue #${issueNum}.`);
-  return issue;
-}
-
-export function findSession(issue: Issue, sessionNum: number): Session {
-  const session = issue.sessions[sessionNum];
-  if (!session) throw new Error(`Issue #${issue.issueNum} has no session ${sessionNum}.`);
-  return session;
-}
+export const issues = projection(IssueEvent, {
+  initial,
+  reduce: reduceIssues,
+  findIssue: (state) => (issueNum: number) => {
+    const issue = state.issues[issueNum];
+    if (!issue) throw new Error(`There is no issue #${issueNum}.`);
+    return issue;
+  },
+  findSession: (state) => (issueNum: number, sessionNum: number) => {
+    const issue = state.issues[issueNum];
+    if (!issue) throw new Error(`There is no issue #${issueNum}.`);
+    const session = issue.sessions[sessionNum];
+    if (!session) throw new Error(`Issue #${issueNum} has no session ${sessionNum}.`);
+    return session;
+  },
+});
 
 export const byCreation = (a: Issue, b: Issue) => a.createdAt.localeCompare(b.createdAt);

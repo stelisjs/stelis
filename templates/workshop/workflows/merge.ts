@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { defineWorkflow, sh } from "stelisjs";
 import { IssueMerged, MergeFailed, MergeStarted, TrunkMoved } from "../events/events.ts";
-import { findIssue, issues } from "../events/projection.ts";
+import { issues } from "../events/projection.ts";
 import { revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 
@@ -10,8 +10,9 @@ export const mergeCommand = (branch: string) =>
 
 export const merge = defineWorkflow({
   trigger: MergeStarted,
-  handler: async ({ payload: { issueNum, into, checkout } }, { fold, execute, emit }) => {
-    const { branch = "" } = findIssue(await fold(issues), issueNum);
+  handler: async ({ payload: { issueNum, into, checkout } }, { getState, execute, emit }) => {
+    const { findIssue } = await getState(issues);
+    const { branch = "" } = findIssue(issueNum);
     const { exitCode } = await execute({
       cwd: checkout,
       tags: { issueNum },

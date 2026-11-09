@@ -28,9 +28,9 @@ export function diffCommand(review: Review, out: string): string {
 export const loadDiff = defineWorkflow({
   trigger: LoadDiff,
   concurrency: { limit: 1, onOverlap: "queue" },
-  handler: async ({ payload }, { fold, execute, emit }) => {
+  handler: async ({ payload }, { getState, execute, emit }) => {
     const { reviewId } = payload;
-    const review = (await fold(reviewProjection)).reviews[reviewId];
+    const review = (await getState(reviewProjection)).reviews[reviewId];
     if (!review) throw new Error(`There is no review ${reviewId}.`);
     const snapshotId = randomUUID();
     try {

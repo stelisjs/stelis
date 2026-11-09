@@ -68,8 +68,8 @@ setupApp(
       }),
       defineHandler({
         trigger: ArchiveTodo,
-        handler: async ({ payload }, { fold, emit }) => {
-          const todo = (await fold(todoList)).find((item) => item.todoId === payload.todoId);
+        handler: async ({ payload }, { getState, emit }) => {
+          const todo = (await getState(todoList)).find((item) => item.todoId === payload.todoId);
           if (!todo) throw new Error("There is no such todo.");
           if (todo.archived) throw new Error("The todo is already archived.");
           await emit(TodoArchived.create({ todoId: todo.todoId }));
@@ -114,7 +114,7 @@ test("a command dispatched for a run carries its runId", async () => {
   expect(appended().find((entry) => AddTodo.is(entry))?.runId).toBe("run-1");
 });
 
-test("a seeded projection is what handlers and expectations fold, with later events on top", async () => {
+test("a seeded projection is what handlers and expectations getState, with later events on top", async () => {
   given(todoList, [archived]);
   await expectRejected(ArchiveTodo, { todoId: "test" }, "The todo is already archived.");
   await dispatch(AddTodo, { text: "Buy milk" });

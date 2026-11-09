@@ -33,8 +33,6 @@ import {
 import type { ClaudeOptions, SessionKind } from "../events/schema.ts";
 import {
   agentOf,
-  findIssue,
-  findSession,
   issues,
   newSessionNum,
   openClaude,
@@ -61,8 +59,8 @@ import { failurePrompt, LOG_DIR, slugOf } from "../workshop.ts";
 
 export const createIssue = defineHandler({
   trigger: CreateIssue,
-  handler: async (_, { fold, emit }) => {
-    const issueNum = (await fold(issues)).last + 1;
+  handler: async (_, { getState, emit }) => {
+    const issueNum = (await getState(issues)).last + 1;
     await emit(IssueCreated.create({ issueNum }));
     return { issueNum };
   },
@@ -70,8 +68,9 @@ export const createIssue = defineHandler({
 
 export const writeIssue = defineHandler({
   trigger: WriteIssue,
-  handler: async ({ payload }, { fold, emit }) => {
-    const issue = findIssue(await fold(issues), payload.issueNum);
+  handler: async ({ payload }, { getState, emit }) => {
+    const { findIssue } = await getState(issues);
+    const issue = findIssue(payload.issueNum);
     if (issue.status !== "new") throw new Error("The issue is already being implemented.");
     await emit(
       IssueWritten.create({
@@ -97,8 +96,9 @@ async function startSession(
 
 export const implementIssue = defineHandler({
   trigger: ImplementIssue,
-  handler: async ({ payload }, { fold, emit }) => {
-    const issue = findIssue(await fold(issues), payload.issueNum);
+  handler: async ({ payload }, { getState, emit }) => {
+    const { findIssue } = await getState(issues);
+    const issue = findIssue(payload.issueNum);
     if (issue.status !== "new") throw new Error("The issue is already being implemented.");
     const title = payload.title ?? issue.title;
     if (!title && !payload.prompt.trim())
@@ -129,9 +129,10 @@ export const implementIssue = defineHandler({
 
 export const startImplementation = defineHandler({
   trigger: StageEnded,
-  handler: async ({ payload }, { fold, emit }) => {
+  handler: async ({ payload }, { getState, emit }) => {
     if (payload.stage !== "setup" || payload.outcome === "failed") return;
-    const issue = findIssue(await fold(issues), payload.issueNum);
+    const { findIssue } = await getState(issues);
+    const issue = findIssue(payload.issueNum);
     if (agentOf(issue)) return;
     await startSession(issue, "implement", issue.claude ?? {}, undefined, emit);
   },
@@ -151,8 +152,9 @@ function open(issue: Issue): Issue {
 
 export const startSessionHandler = defineHandler({
   trigger: StartSession,
-  handler: async ({ payload }, { fold, emit }) => {
-    const issue = open(findIssue(await fold(issues), payload.issueNum));
+  handler: async ({ payload }, { getState, emit }) => {
+    const { findIssue } = await getState(issues);
+    const issue = open(findIssue(payload.issueNum));
     return startSession(
       issue,
       payload.kind,
@@ -165,9 +167,10 @@ export const startSessionHandler = defineHandler({
 
 export const resumeSession = defineHandler({
   trigger: ResumeSession,
-  handler: async ({ payload }, { fold, emit, runs }) => {
-    const issue = open(findIssue(await fold(issues), payload.issueNum));
-    const session = findSession(issue, payload.sessionNum);
+  handler: async ({ payload }, { getState, emit, runs }) => {
+    const { findIssue, findSession } = await getState(issues);
+    const issue = open(findIssue(payload.issueNum));
+    const session = findSession(payload.issueNum, payload.sessionNum);
     if (!session.sessionId) throw new Error("The session has not started Claude.");
     let { prompt } = payload;
     if (payload.fixing && prompt === undefined) {
@@ -193,8 +196,9 @@ export const resumeSession = defineHandler({
 
 export const runStage = defineHandler({
   trigger: RunStage,
-  handler: async ({ payload }, { fold, emit }) => {
-    const issue = open(findIssue(await fold(issues), payload.issueNum));
+  handler: async ({ payload }, { getState, emit }) => {
+    const { findIssue } = await getState(issues);
+    const issue = open(findIssue(payload.issueNum));
     const stage = stageOf(issue, payload.stage);
     if (!stage) throw new Error(`Issue #${issue.issueNum} has no ${payload.stage} stage.`);
     if (stage.status === "running")
@@ -210,9 +214,10 @@ export const runStage = defineHandler({
 
 export const abortRebase = defineHandler({
   trigger: AbortRebase,
-  handler: async ({ payload }, { fold, emit, runs }) => {
-    const issue = findIssue(await fold(issues), payload.issueNum);
-    const session = findSession(issue, payload.sessionNum);
+  handler: async ({ payload }, { getState, emit, runs }) => {
+    const { findIssue, findSession } = await getState(issues);
+    const issue = findIssue(payload.issueNum);
+    const session = findSession(payload.issueNum, payload.sessionNum);
     if (session.kind !== "rebase" || session.status !== "running")
       throw new Error("The session has no rebase stopped on conflicts.");
     const reason = "The rebase was aborted.";
@@ -233,8 +238,9 @@ export const abortRebase = defineHandler({
 
 export const previewIssue = defineHandler({
   trigger: PreviewIssue,
-  handler: async ({ payload }, { fold, emit }) => {
-    const issue = withWorktree(findIssue(await fold(issues), payload.issueNum));
+  handler: async ({ payload }, { getState, emit }) => {
+    const { findIssue } = await getState(issues);
+    const issue = withWorktree(findIssue(payload.issueNum));
     await emit(PreviewStarted.create({ issueNum: issue.issueNum }));
   },
 });
@@ -260,8 +266,9 @@ async function mergeable(issue: Issue): Promise<Issue> {
 
 export const mergeIssue = defineHandler({
   trigger: MergeIssue,
-  handler: async ({ payload }, { fold, emit }) => {
-    const issue = await mergeable(open(findIssue(await fold(issues), payload.issueNum)));
+  handler: async ({ payload }, { getState, emit }) => {
+    const { findIssue } = await getState(issues);
+    const issue = await mergeable(open(findIssue(payload.issueNum)));
     const { mainBranch, target } = workshop;
     const current = checkedOutBranch(target);
     if (current !== mainBranch)
@@ -280,8 +287,9 @@ export const mergeIssue = defineHandler({
 
 export const deleteIssue = defineHandler({
   trigger: DeleteIssue,
-  handler: async ({ payload }, { fold, emit, runs }) => {
-    const issue = findIssue(await fold(issues), payload.issueNum);
+  handler: async ({ payload }, { getState, emit, runs }) => {
+    const { findIssue } = await getState(issues);
+    const issue = findIssue(payload.issueNum);
     for (const runId of runsOf(issue)) await runs.fail(runId, { reason: "The issue was deleted." });
     if (issue.worktree) await removeWorktree(workshop.target, issue.worktree);
     if (issue.branch) await deleteBranch(workshop.target, issue.branch);
@@ -305,8 +313,9 @@ export const readRepository = defineHandler({
 
 export const readDiff = defineHandler({
   trigger: ReadDiff,
-  handler: async ({ payload }, { fold }) => {
-    const { worktree, base } = findIssue(await fold(issues), payload.issueNum);
+  handler: async ({ payload }, { getState }) => {
+    const { findIssue } = await getState(issues);
+    const { worktree, base } = findIssue(payload.issueNum);
     return worktree && base && existsSync(worktree)
       ? diffStat(worktree, base)
       : { added: 0, removed: 0 };

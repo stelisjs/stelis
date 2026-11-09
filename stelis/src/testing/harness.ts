@@ -104,10 +104,10 @@ export function bots(fakes: NonNullable<TestAppOptions["bots"]>): void {
   options.bots = { ...options.bots, ...fakes };
 }
 
-/** Starts every fold of `projection` from `state`; see {@link TestApp.seed}. */
+/** Starts every read of `projection` from `state`; see {@link TestApp.seed}. */
 export function given<State>(projection: Projection<State>, state: NoInfer<State>): void {
   if (driver !== undefined) {
-    throw new Error("given() seeds a fold in this process only; a page folds the log, so emit().");
+    throw new Error("given() seeds a read in this process only; a page reads the log, so emit().");
   }
   app().seed(projection, state);
 }
@@ -168,7 +168,7 @@ export async function expectFailed<Def extends CommandDef>(
   await expectOutcome("failed", def, payload, reason);
 }
 
-/** The projection folded over the log as it stands. */
+/** The projection reduced over the log as it stands. */
 export function state<State>(projection: Projection<State>): State {
   return app().state(projection);
 }

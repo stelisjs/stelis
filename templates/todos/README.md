@@ -14,7 +14,7 @@ Open http://localhost:1236. Add todos, tick them off, edit them, and archive the
 
 Some state belongs in the log: the todos themselves, shared by every tab and kept across restarts. Some state only matters to one open page: which todo is being edited, which filter is picked, the last error. Both kinds are declared in the same two files. `commands/commands.ts` holds every command: `command()` declares one the server handles, `uiCommand()` one the page handles itself. `events/events.ts` holds every event: `event()` declares one the server appends to the log, `uiEvent()` one the page folds and never sends. The server registers each file as a whole and skips the UI definitions.
 
-Handlers have one shape on both sides. `defineHandler` in `handlers/todos.ts` pairs a server command with a handler that gets `{ payload }` and a context with `fold`, `emit` and `send`. `defineUiHandler` in `ui/todos/handlers.ts` pairs a UI command with a handler that gets the same `{ payload }` and a context with `emit`, which feeds a UI event to the page's reducer, and `send`, which forwards a command to the server. A throw in either rejects the command.
+Handlers have one shape on both sides. `defineHandler` in `handlers/todos.ts` pairs a server command with a handler that gets `{ payload }` and a context with `getState`, `emit` and `send`. `defineUiHandler` in `ui/todos/handlers.ts` pairs a UI command with a handler that gets the same `{ payload }` and a context with `emit`, which feeds a UI event to the page's reducer, and `send`, which forwards a command to the server. A throw in either rejects the command.
 
 | Piece    | Server (in the log)    | UI (in the page)       |
 | -------- | ---------------------- | ---------------------- |
@@ -47,7 +47,7 @@ A component never calls the server or changes state itself: it calls a command f
 
 UI events are never stored, so a reload starts with the default filter and nothing being edited, then replays the server's events to rebuild the todos.
 
-`ui/todos/state.ts` declares `StoreEvent`, the union of `TodoEvent` from `events/projection.ts` and the UI events, and the reducer over it. The reducer handles the UI events itself and hands every server event to `todos`, the same fold the server handlers use to check a command.
+`ui/todos/state.ts` declares `StoreEvent`, the union of `TodoEvent` from `events/projection.ts` and the UI events, and the reducer over it. The reducer handles the UI events itself and hands every server event to `todos`, the same projection the server handlers read with `getState` to check a command.
 
 ```sh
 pnpm test

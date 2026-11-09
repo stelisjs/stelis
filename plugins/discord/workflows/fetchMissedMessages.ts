@@ -16,9 +16,9 @@ export function createFetchMissedMessagesWorkflow(api: API, options: DiscordOpti
   return defineWorkflow({
     trigger: Started,
     async handler(started, context) {
-      const lastRead = await context.fold(latestMessageIds, { until: started });
+      const lastRead = await context.getState(latestMessageIds, { until: started });
       if (lastRead.size === 0) return;
-      await authenticate(api.rest, options, context.fold);
+      await authenticate(api.rest, options, context.getState);
 
       for (const [channelId, after] of lastRead) {
         const missed = await fetchMissed(channelId, after, context, api, options);
@@ -39,7 +39,7 @@ async function fetchMissed(
   const messages: Received[] = [];
   try {
     const fetched = await fetchSince(api, channelId, after, context.signal);
-    const recorded = await context.fold(recordedMessageIds);
+    const recorded = await context.getState(recordedMessageIds);
     const fromPeople = fetched.filter(
       (message) => !message.authorIsBot && !recorded.has(message.messageId),
     );

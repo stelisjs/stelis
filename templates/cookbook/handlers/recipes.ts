@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { defineHandler } from "stelisjs";
 import { AddRecipe, EditRecipe } from "../commands/commands.ts";
 import { RecipeSaved } from "../events/events.ts";
-import { cookbook, initial } from "../events/projection.ts";
+import { cookbookProjection } from "../events/projection.ts";
 
 export const addRecipe = defineHandler({
   trigger: AddRecipe,
@@ -16,9 +16,9 @@ export const addRecipe = defineHandler({
 
 export const editRecipe = defineHandler({
   trigger: EditRecipe,
-  handler: async ({ payload }, { fold, emit }) => {
+  handler: async ({ payload }, { getState, emit }) => {
     const { recipeId, expectedRevision, recipe } = EditRecipe.schema.parse(payload);
-    const state = await fold(cookbook, initial);
+    const state = await getState(cookbookProjection);
     const previous = state.recipes.find((item) => item.recipeId === recipeId);
     if (!previous) throw new Error("Recipe not found. Read the cookbook again.");
     if (previous.revision !== expectedRevision) {

@@ -82,9 +82,9 @@ export const listRefs = defineHandler({
 
 export const readReviewPatch = defineHandler({
   trigger: ReadReviewPatch,
-  handler: async ({ payload }, { fold }) => {
+  handler: async ({ payload }, { getState }) => {
     const { reviewId, snapshotId, part } = payload;
-    const snapshot = (await fold(reviewProjection)).reviews[reviewId]?.snapshot;
+    const snapshot = (await getState(reviewProjection)).reviews[reviewId]?.snapshot;
     if (snapshot?.snapshotId !== snapshotId)
       throw new Error("That snapshot is not the review's current one. Reload the review.");
     const loaded = snapshot.parts.find((candidate) => candidate.part === part);
@@ -95,8 +95,8 @@ export const readReviewPatch = defineHandler({
 
 export const checkPullRequest = defineHandler({
   trigger: CheckPullRequest,
-  handler: async ({ payload }, { fold }) => {
-    const review = await findReview(fold, payload.reviewId);
+  handler: async ({ payload }, { getState }) => {
+    const review = await findReview(getState, payload.reviewId);
     if (review.mode !== "pr" || !review.refs.pr)
       throw new Error("The review is not of a pull request.");
     return { head: await pullRequestHead(review.repo, review.refs.pr) };

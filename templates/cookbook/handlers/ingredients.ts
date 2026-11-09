@@ -1,13 +1,13 @@
 import { defineHandler } from "stelisjs";
 import { PictureIngredients } from "../commands/commands.ts";
 import { IngredientImagesUpdated } from "../events/events.ts";
-import { cookbook, ingredientCatalog, initial } from "../events/projection.ts";
+import { cookbookProjection, ingredientCatalog } from "../events/projection.ts";
 
 export const pictureIngredients = defineHandler({
   trigger: PictureIngredients,
-  handler: async ({ payload }, { fold, emit }) => {
+  handler: async ({ payload }, { getState, emit }) => {
     const { images: supplied } = PictureIngredients.schema.parse(payload);
-    const state = await fold(cookbook, initial);
+    const state = await getState(cookbookProjection);
     const missing = ingredientCatalog(state).filter((item) => !item.image);
     if (!missing.length) return { pictured: [], sources: [] };
     const knownIds = new Set(missing.map((item) => item.id));

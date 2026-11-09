@@ -9,7 +9,7 @@ import {
   StageStarted,
 } from "../events/events.ts";
 import { EndTurn } from "../commands/commands.ts";
-import { findIssue, findSession, issues, stageOf } from "../events/projection.ts";
+import { issues, stageOf } from "../events/projection.ts";
 import {
   git,
   isAncestor,
@@ -36,7 +36,8 @@ export const stage = defineWorkflow({
   concurrency: { limit: Infinity },
   handler: async ({ payload: { issueNum, stage } }, ctx) => {
     if (stage === "commit") return;
-    const issue = findIssue(await ctx.fold(issues), issueNum);
+    const { findIssue } = await ctx.getState(issues);
+    const issue = findIssue(issueNum);
     if (!stageOf(issue, stage)) return;
     const command = workshop[stage];
     if (!command) {
@@ -62,7 +63,8 @@ export const commit = defineWorkflow({
   concurrency: { limit: Infinity },
   handler: async ({ payload: { issueNum } }, ctx) => {
     const stage = "commit";
-    const issue = findIssue(await ctx.fold(issues), issueNum);
+    const { findIssue } = await ctx.getState(issues);
+    const issue = findIssue(issueNum);
     if (!stageOf(issue, stage)) return;
     const { worktree = "" } = issue;
     if (await isClean(worktree)) {
@@ -121,8 +123,9 @@ export const session = defineWorkflow({
   concurrency: { limit: Infinity },
   handler: async (event, ctx) => {
     const { issueNum, sessionNum } = event.payload;
-    const issue = findIssue(await ctx.fold(issues), issueNum);
-    const session = findSession(issue, sessionNum);
+    const { findIssue, findSession } = await ctx.getState(issues);
+    const issue = findIssue(issueNum);
+    const session = findSession(issueNum, sessionNum);
     const { worktree = "" } = issue;
     const trunk = workshop.mainBranch;
     const flags = agentFlags(session.claude);

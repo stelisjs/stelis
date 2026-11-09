@@ -19,7 +19,7 @@ react/store.ts                       finds no UI handler for the command
 
 A refusal travels back the same way. `externalCommand` throws `AppendRefused("unknown_command_type")`, a plain domain error. `adapters/http/errors.ts` maps it to a 400, and the store turns the message into its failed event. A bot's tool call over MCP reaches the same `sendAndAwait` through `sendTool`.
 
-A read takes a shorter road. A UI handler's `query(ReadNotes.create({ … }))` is `GET /api/queries/ReadNotes?input=…`, which `adapters/http/routes/queries.ts` hands to `core/events/queries.ts`. `Queries.query` parses the input and calls the query's handler with `fold` and `signal`. Nothing is appended, so the answer goes back in the response body and nowhere else.
+A read takes a shorter road. A UI handler's `query(ReadNotes.create({ … }))` is `GET /api/queries/ReadNotes?input=…`, which `adapters/http/routes/queries.ts` hands to `core/events/queries.ts`. `Queries.query` parses the input and calls the query's handler with `getState` and `signal`. Nothing is appended, so the answer goes back in the response body and nowhere else.
 
 ## Layout
 
@@ -94,8 +94,8 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 | `command.ts`         | `command()`, `uiCommand()` and `query()`, the command and query registries                                                                                       |
 | `event-log.ts`       | `EventLog`: validated appends, reads and subscriptions over an `EventLogStore`                                                                                   |
 | `ports.ts`           | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                           |
-| `projection.ts`      | `projection()`, `Fold`, reducers                                                                                                                                 |
-| `fold.ts`            | `createLogFold(log)`: folds projections over the log                                                                                                             |
+| `projection.ts`      | `projection()`, `GetState`, reducers                                                                                                                             |
+| `get-state.ts`       | `createLogGetState(log)`: reduces projections over the log                                                                                                       |
 | `secret.ts`          | `secret()` schema marker; locates secret fields in a payload                                                                                                     |
 | `secret-ref.ts`      | Secret references in stored payloads, and the checks that refuse them from outside                                                                               |
 | `external-append.ts` | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                                     |
@@ -255,7 +255,7 @@ This is the only directory that names concrete adapters next to each other, so s
 
 | File                         | What it holds                                                                                                                                  |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index.ts`                   | `testLog`, `testFold`, plus everything below                                                                                                   |
+| `index.ts`                   | `testLog`, `testGetState`, plus everything below                                                                                               |
 | `memory-store.ts`            | `MemoryStore`: an in-memory `EventLogStore`                                                                                                    |
 | `fake-process-host.ts`       | `FakeProcessHost`: records each spawn and exits as a script says; nothing is actually run                                                      |
 | `memory-attachment-store.ts` | `MemoryAttachmentStore`: an in-memory `AttachmentStore`                                                                                        |

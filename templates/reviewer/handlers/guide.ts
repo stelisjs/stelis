@@ -28,8 +28,8 @@ async function readFiles(review: Review): Promise<PatchFile[]> {
   return read.flat();
 }
 
-async function openGuide(fold: HandlerContext["fold"], guideId: string) {
-  const found = findGuide(await fold(reviewProjection), guideId);
+async function openGuide(getState: HandlerContext["getState"], guideId: string) {
+  const found = findGuide(await getState(reviewProjection), guideId);
   if (!found) throw new Error(`There is no guide ${guideId}. Use the guideId you were given.`);
   const { review, guide } = found;
   if (guide.outdated)
@@ -76,8 +76,8 @@ async function checkBreakpoint(review: Review, { file, line, variables }: Breakp
       );
 }
 
-async function loadedReview(fold: HandlerContext["fold"], reviewId: string) {
-  const review = await findReview(fold, reviewId);
+async function loadedReview(getState: HandlerContext["getState"], reviewId: string) {
+  const review = await findReview(getState, reviewId);
   if (!review.snapshot) throw new Error("Load the diff before asking for a guide.");
   return { review, snapshot: review.snapshot };
 }
@@ -88,10 +88,10 @@ function pullRequestOf({ pullRequest }: Review) {
 
 export const requestGuide = defineHandler({
   trigger: RequestGuide,
-  handler: async ({ payload }, { fold, send, emit }) => {
+  handler: async ({ payload }, { getState, send, emit }) => {
     const { reviewId } = payload;
     const instructions = payload.instructions?.trim() || undefined;
-    const { review, snapshot } = await loadedReview(fold, reviewId);
+    const { review, snapshot } = await loadedReview(getState, reviewId);
     const requestId = randomUUID();
     const content = JSON.stringify({
       reviewId,
@@ -117,8 +117,8 @@ export const requestGuide = defineHandler({
 
 export const listReviews = defineHandler({
   trigger: ListReviews,
-  handler: async (_, { fold }) => {
-    const reviews = Object.values((await fold(reviewProjection)).reviews)
+  handler: async (_, { getState }) => {
+    const reviews = Object.values((await getState(reviewProjection)).reviews)
       .sort((a, b) => b.openedAt.localeCompare(a.openedAt))
       .map(({ reviewId, repo, mode, refs, openedAt, pullRequest, snapshot, guides }) => ({
         reviewId,
@@ -136,10 +136,10 @@ export const listReviews = defineHandler({
 
 export const createGuide = defineHandler({
   trigger: CreateGuide,
-  handler: async ({ payload, runId, correlationId }, { fold, emit }) => {
+  handler: async ({ payload, runId, correlationId }, { getState, emit }) => {
     if (!runId) throw new Error("CreateGuide starts a guide for the bot session that calls it.");
     const { reviewId, title, scenario } = payload;
-    const { snapshot } = await loadedReview(fold, reviewId);
+    const { snapshot } = await loadedReview(getState, reviewId);
     const guideId = randomUUID();
     await emit(
       GuideCreated.create({
@@ -159,8 +159,8 @@ export const createGuide = defineHandler({
 
 export const readGuideDiff = defineHandler({
   trigger: ReadGuideDiff,
-  handler: async ({ payload }, { fold }) => {
-    const { review } = await loadedReview(fold, payload.reviewId);
+  handler: async ({ payload }, { getState }) => {
+    const { review } = await loadedReview(getState, payload.reviewId);
     const files = await readFiles(review);
     const missing = payload.files?.filter((path) => !files.some((file) => file.path === path));
     if (missing?.length) throw new Error(`The diff has no file ${missing.join(", ")}.`);
@@ -193,9 +193,9 @@ export const readGuideDiff = defineHandler({
 
 export const addBreakpoint = defineHandler({
   trigger: AddBreakpoint,
-  handler: async ({ payload }, { fold, emit }) => {
+  handler: async ({ payload }, { getState, emit }) => {
     const { guideId, title, body, breakpoint } = payload;
-    const { review, key } = await openGuide(fold, guideId);
+    const { review, key } = await openGuide(getState, guideId);
     await checkBreakpoint(review, breakpoint);
     await emit(BreakpointAdded.create({ ...key, title, body, breakpoint }));
     return { added: title };
@@ -204,8 +204,8 @@ export const addBreakpoint = defineHandler({
 
 export const finishGuide = defineHandler({
   trigger: FinishGuide,
-  handler: async ({ payload }, { fold, emit }) => {
-    const { guide, key } = await openGuide(fold, payload.guideId);
+  handler: async ({ payload }, { getState, emit }) => {
+    const { guide, key } = await openGuide(getState, payload.guideId);
     if (!guide.steps.length) throw new Error("Add the guide's breakpoints before finishing it.");
     await emit(GuideFinished.create(key));
     return { finished: payload.guideId };

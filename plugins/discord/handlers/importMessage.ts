@@ -10,8 +10,8 @@ export function createImportMessageHandler(api: API, options: DiscordOptions) {
   return defineHandler({
     trigger: ImportMessage,
     async handler({ payload }, context) {
-      const { fold, emit, signal } = context;
-      const recorded = await fold(recordedMessageIds);
+      const { getState, emit, signal } = context;
+      const recorded = await getState(recordedMessageIds);
       signal.throwIfAborted();
       if (recorded.has(payload.messageId)) return { received: false };
       const { remoteAttachments, ...message } = payload;

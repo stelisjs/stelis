@@ -16,8 +16,8 @@ import { employees, knows } from "../projections/employees.ts";
 
 export const dodijeliVjestinu = defineHandler({
   trigger: DodijeliVjestinu,
-  handler: async ({ payload }, { fold, emit }) => {
-    if (knows(await fold(employees), payload.zaposlenik, payload.vjestina))
+  handler: async ({ payload }, { getState, emit }) => {
+    if (knows(await getState(employees), payload.zaposlenik, payload.vjestina))
       throw new Error(`${payload.zaposlenik} already knows ${payload.vjestina}.`);
     await emit(VjestinaDodijeljena.create(payload));
   },
@@ -25,8 +25,8 @@ export const dodijeliVjestinu = defineHandler({
 
 export const oduzmiVjestinu = defineHandler({
   trigger: OduzmiVjestinu,
-  handler: async ({ payload }, { fold, emit }) => {
-    if (!knows(await fold(employees), payload.zaposlenik, payload.vjestina))
+  handler: async ({ payload }, { getState, emit }) => {
+    if (!knows(await getState(employees), payload.zaposlenik, payload.vjestina))
       throw new Error(`${payload.zaposlenik} does not know ${payload.vjestina}.`);
     await emit(VjestinaOduzeta.create(payload));
   },
@@ -34,9 +34,9 @@ export const oduzmiVjestinu = defineHandler({
 
 export const odobriGodisnji = defineHandler({
   trigger: OdobriGodisnji,
-  handler: async ({ payload }, { fold, emit }) => {
+  handler: async ({ payload }, { getState, emit }) => {
     if (payload.do < payload.od) throw new Error("Godisnji ends before it starts.");
-    const { godisnji } = await fold(employees);
+    const { godisnji } = await getState(employees);
     const overlapping = Object.values(godisnji).some(
       (leave) =>
         leave.zaposlenik === payload.zaposlenik && leave.od <= payload.do && payload.od <= leave.do,
@@ -50,8 +50,8 @@ export const odobriGodisnji = defineHandler({
 
 export const otkaziGodisnji = defineHandler({
   trigger: OtkaziGodisnji,
-  handler: async ({ payload }, { fold, emit }) => {
-    if (!(await fold(employees)).godisnji[payload.godisnjiId])
+  handler: async ({ payload }, { getState, emit }) => {
+    if (!(await getState(employees)).godisnji[payload.godisnjiId])
       throw new Error("Godisnji not found.");
     await emit(GodisnjiOtkazan.create(payload));
   },

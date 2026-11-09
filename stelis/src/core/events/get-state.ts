@@ -1,9 +1,9 @@
 import type { z } from "zod";
 import type { EventLog } from "./event-log.js";
-import { foldFrom, typeNames, type Fold } from "./projection.js";
+import { getStateFrom, typeNames, type GetState } from "./projection.js";
 
-export function createLogFold(log: EventLog): Fold {
-  return foldFrom(async (reducer, initial, options) => {
+export function createLogGetState(log: EventLog): GetState {
+  return getStateFrom(async (reducer, initial, options) => {
     let state = initial;
     const refs = new Map<object, z.ZodType>();
     for await (const event of log.read({ types: typeNames(options.types), kinds: options.kinds })) {

@@ -44,9 +44,9 @@ async function customerFor(
 
 export const requestSample = defineHandler({
   trigger: ZatraziUzorak,
-  handler: async ({ payload }, { fold, emit }) => {
-    const tile = listedTile(await fold(catalogue), payload.plocicaId);
-    const customerId = await customerFor(await fold(clients), payload, emit);
+  handler: async ({ payload }, { getState, emit }) => {
+    const tile = listedTile(await getState(catalogue), payload.plocicaId);
+    const customerId = await customerFor(await getState(clients), payload, emit);
     const sampleId = randomUUID();
     await emit(
       UzorakZatrazen.create({
@@ -62,8 +62,8 @@ export const requestSample = defineHandler({
 
 export const shipSample = defineHandler({
   trigger: PosaljiUzorak,
-  handler: async ({ payload }, { fold, emit }) => {
-    const sample = (await fold(clients)).uzorci[payload.uzorakId];
+  handler: async ({ payload }, { getState, emit }) => {
+    const sample = (await getState(clients)).uzorci[payload.uzorakId];
     if (!sample) throw new Error("Uzorak not found.");
     if (sample.poslan) throw new Error("Uzorak has already been sent.");
     await emit(
@@ -77,16 +77,16 @@ export const shipSample = defineHandler({
 
 export const saveEnquiry = defineHandler({
   trigger: SpremiUpit,
-  handler: async ({ payload }, { fold, emit }) => {
-    if ((await fold(sales)).upiti[payload.upitId]) return;
+  handler: async ({ payload }, { getState, emit }) => {
+    if ((await getState(sales)).upiti[payload.upitId]) return;
     await emit(UpitSpremljen.create({ ...payload, timestamp: new Date().toISOString() }));
   },
 });
 
 export const submitEnquiry = defineHandler({
   trigger: PosaljiUpit,
-  handler: async ({ payload }, { fold, emit }) => {
-    const tile = listedTile(await fold(catalogue), payload.plocicaId);
+  handler: async ({ payload }, { getState, emit }) => {
+    const tile = listedTile(await getState(catalogue), payload.plocicaId);
     const unknown = payload.boje.find((code) => chartColour(code) === undefined);
     if (unknown) throw new Error(`Colour ${unknown} is not on the colour chart.`);
     if (new Set(payload.boje).size < payload.boje.length)
@@ -95,9 +95,10 @@ export const submitEnquiry = defineHandler({
       throw new Error(`${tile.naziv} takes at least ${leastColours(tile)} colours.`);
     if (payload.boje.length > tile.najviseBoja)
       throw new Error(`${tile.naziv} takes at most ${tile.najviseBoja} colours.`);
-    if ((await fold(sales)).upiti[payload.upitId]) throw new Error("Upit has already been sent.");
+    if ((await getState(sales)).upiti[payload.upitId])
+      throw new Error("Upit has already been sent.");
     const { ime: _name, email: _email, uzorak: sample, ...enquiry } = payload;
-    const customerId = await customerFor(await fold(clients), payload, emit);
+    const customerId = await customerFor(await getState(clients), payload, emit);
     const at = new Date().toISOString();
     await emit(
       UpitZaprimljen.create({
@@ -122,8 +123,8 @@ export const submitEnquiry = defineHandler({
 
 export const updateCustomer = defineHandler({
   trigger: IzmijeniKlijenta,
-  handler: async ({ payload }, { fold, emit }) => {
-    const { klijenti: customers } = await fold(clients);
+  handler: async ({ payload }, { getState, emit }) => {
+    const { klijenti: customers } = await getState(clients);
     const known = customers[payload.klijentId];
     if (!known) throw new Error("Klijent not found.");
     const customer = { ...known, ...payload };
@@ -139,8 +140,9 @@ export const updateCustomer = defineHandler({
 
 export const addNote = defineHandler({
   trigger: DodajBiljesku,
-  handler: async ({ payload }, { fold, emit }) => {
-    if (!(await fold(clients)).klijenti[payload.klijentId]) throw new Error("Klijent not found.");
+  handler: async ({ payload }, { getState, emit }) => {
+    if (!(await getState(clients)).klijenti[payload.klijentId])
+      throw new Error("Klijent not found.");
     const noteId = randomUUID();
     await emit(
       BiljeskaDodana.create({

@@ -28,8 +28,8 @@ function quoteIn(state: Prodaja, quoteId: string, status: StatusPonude): Ponuda 
 
 export const draftQuote = defineHandler({
   trigger: SastaviPonudu,
-  handler: async ({ payload }, { fold, emit }) => {
-    const enquiry = (await fold(sales)).upiti[payload.upitId];
+  handler: async ({ payload }, { getState, emit }) => {
+    const enquiry = (await getState(sales)).upiti[payload.upitId];
     if (!enquiry) throw new Error("Upit not found.");
     if (enquiry.ponudaId) throw new Error("Upit already has a ponuda.");
     const quoteId = randomUUID();
@@ -40,16 +40,16 @@ export const draftQuote = defineHandler({
 
 export const reviseQuote = defineHandler({
   trigger: IzmijeniPonudu,
-  handler: async ({ payload }, { fold, emit }) => {
-    quoteIn(await fold(sales), payload.ponudaId, "nacrt");
+  handler: async ({ payload }, { getState, emit }) => {
+    quoteIn(await getState(sales), payload.ponudaId, "nacrt");
     await emit(PonudaIzmijenjena.create(payload));
   },
 });
 
 export const sendQuote = defineHandler({
   trigger: PosaljiPonudu,
-  handler: async ({ payload }, { fold, emit }) => {
-    quoteIn(await fold(sales), payload.ponudaId, "nacrt");
+  handler: async ({ payload }, { getState, emit }) => {
+    quoteIn(await getState(sales), payload.ponudaId, "nacrt");
     await emit(
       PonudaPoslana.create({
         ponudaId: payload.ponudaId,
@@ -61,8 +61,8 @@ export const sendQuote = defineHandler({
 
 export const acceptQuote = defineHandler({
   trigger: PrihvatiPonudu,
-  handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(sales);
+  handler: async ({ payload }, { getState, emit }) => {
+    const state = await getState(sales);
     const quote = quoteIn(state, payload.ponudaId, "poslana");
     const enquiry = state.upiti[quote.upitId];
     if (!enquiry) throw new Error("Upit of this ponuda not found.");
@@ -87,8 +87,8 @@ export const acceptQuote = defineHandler({
 
 export const declineQuote = defineHandler({
   trigger: OdbijiPonudu,
-  handler: async ({ payload }, { fold, emit }) => {
-    quoteIn(await fold(sales), payload.ponudaId, "poslana");
+  handler: async ({ payload }, { getState, emit }) => {
+    quoteIn(await getState(sales), payload.ponudaId, "poslana");
     await emit(
       PonudaOdbijena.create({
         ponudaId: payload.ponudaId,

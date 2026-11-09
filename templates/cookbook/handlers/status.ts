@@ -1,5 +1,6 @@
 import {
   defineHandler,
+  projection,
   RunStarted,
   WorkflowFailed,
   WorkflowSucceeded,
@@ -7,7 +8,7 @@ import {
   type Envelope,
 } from "stelisjs";
 import { WorkflowStatus } from "../commands/commands.ts";
-import { cookbook, initial } from "../events/projection.ts";
+import { cookbookProjection } from "../events/projection.ts";
 
 interface Activity {
   workflowId: string;
@@ -56,13 +57,14 @@ export function workflowActivity(state: Activity[], event: Envelope): Activity[]
 
 export const workflowStatus = defineHandler({
   trigger: WorkflowStatus,
-  handler: async (request, { fold }) => {
-    const state = await fold(cookbook, initial);
-    const workflows = await fold(
-      (history: Activity[], event) =>
+  handler: async (request, { getState }) => {
+    const state = await getState(cookbookProjection);
+    const activity = projection([RunStarted, WorkflowFailed, WorkflowSucceeded], {
+      initial: (): Activity[] => [],
+      reduce: (history, event) =>
         event.correlationId === request.correlationId ? workflowActivity(history, event) : history,
-      [],
-    );
+    });
+    const workflows = await getState(activity);
     return {
       language: state.language,
       recipes: state.recipes.map(({ recipeId, revision, recipe }) => ({

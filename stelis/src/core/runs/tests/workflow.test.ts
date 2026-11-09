@@ -12,6 +12,7 @@ import { z } from "zod";
 import { buildEventRegistry, event, type Envelope } from "../../events/event.js";
 import { EventLog } from "../../events/event-log.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
+import { projection } from "../../events/projection.js";
 import {
   CommandRejected,
   stelisEvents,
@@ -801,8 +802,10 @@ describe("WorkflowRouter", () => {
   });
 
   describe("a handler", () => {
-    const urls = (state: string[], e: Envelope) =>
-      IssueAssigned.is(e) ? [...state, e.payload.url] : state;
+    const urls = projection([IssueAssigned], {
+      initial: (): string[] => [],
+      reduce: (state, e) => (IssueAssigned.is(e) ? [...state, e.payload.url] : state),
+    });
 
     async function sendSummarize(url = "https://issues/9"): Promise<Envelope> {
       const [sent] = await log.append(Summarize.create({ url }), { origin: "http" });
@@ -847,12 +850,12 @@ describe("WorkflowRouter", () => {
       expect((await loggedEvents()).filter((e) => CommandRejected.is(e))).toEqual([]);
     });
 
-    test("folds, decides and emits under the command's lineage, with no instance", async () => {
+    test("reads state, decides and emits under the command's lineage, with no instance", async () => {
       const seen: string[][] = [];
       const hide = defineHandler({
         trigger: Summarize,
-        handler: async (sent, { fold, emit }) => {
-          const known = await fold(urls, [] as string[]);
+        handler: async (sent, { getState, emit }) => {
+          const known = await getState(urls);
           seen.push(known);
           if (!known.includes(sent.payload.url)) throw new Error("unknown issue");
           await emit(PlanReady.create({ url: sent.payload.url }));
@@ -904,11 +907,15 @@ describe("WorkflowRouter", () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("not on the pages"));
     });
 
-    test("runs of one handler are serialised, so a fold sees the emit before it", async () => {
+    test("runs of one handler are serialised, so a read sees the emit before it", async () => {
+      const planned = projection([PlanReady], {
+        initial: () => 0,
+        reduce: (n) => n + 1,
+      });
       const count = defineHandler({
         trigger: Summarize,
-        handler: async (_sent, { fold, emit }) => {
-          const last = await fold((n: number, e) => (PlanReady.is(e) ? n + 1 : n), 0);
+        handler: async (_sent, { getState, emit }) => {
+          const last = await getState(planned);
           await tick();
           await emit(PlanReady.create({ url: String(last + 1) }));
         },
@@ -1068,16 +1075,16 @@ describe("WorkflowRouter", () => {
     });
   });
 
-  test("ctx.fold folds the log, narrowed by types and kinds", async () => {
-    const folded: unknown[] = [];
+  test("ctx.getState reads the log, narrowed to the projection's types", async () => {
+    const read: unknown[] = [];
+    const counting = (...types: (typeof PlanReady | typeof IssueAssigned)[]) =>
+      projection(types, { initial: () => 0, reduce: (n) => n + 1 });
     const flow = defineWorkflow({
       trigger: Summarize,
-      handler: async (_sent, { fold }) => {
-        const count = (n: number) => n + 1;
-        folded.push(await fold(count, 0));
-        folded.push(await fold(count, 0, { types: [PlanReady] }));
-        folded.push(await fold(count, 0, { types: ["IssueAssigned"] }));
-        folded.push(await fold(count, 0, { kinds: ["command"] }));
+      handler: async (_sent, { getState }) => {
+        read.push(await getState(counting(PlanReady, IssueAssigned)));
+        read.push(await getState(counting(PlanReady)));
+        read.push(await getState(counting(IssueAssigned)));
       },
     });
     await log.append(IssueAssigned.create({ url: "a" }), { origin: "test" });
@@ -1086,8 +1093,8 @@ describe("WorkflowRouter", () => {
     await startRouter({ counts: flow });
     await log.append(Summarize.create({ url: "a" }), { origin: "http" });
 
-    await until(() => folded.length === 4, "the folds");
-    expect(folded).toEqual([3, 1, 2, 1]);
+    await until(() => read.length === 3, "the reads");
+    expect(read).toEqual([3, 1, 2]);
   });
 
   test("ctx.emit stamps the workflow's origin and instance id", async () => {

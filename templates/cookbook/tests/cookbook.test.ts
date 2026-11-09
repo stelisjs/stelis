@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { testFold, testLog } from "stelisjs/testing";
+import { testGetState, testLog } from "stelisjs/testing";
 import {
   RunStarted,
   WorkflowFailed,
@@ -45,7 +45,7 @@ function kitchen() {
     .fn()
     .mockRejectedValue(new Error("Cookbook commands must not launch another agent."));
   const context: WorkflowContext = {
-    fold: testFold(events),
+    getState: testGetState(events),
     log: () => {},
     emit: async (pending) => {
       const event = log(pending);

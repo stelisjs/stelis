@@ -77,13 +77,13 @@ function checkFiring(komada: number, fired: { ispravnih: number; skartiranih: nu
 
 export const zapocniIzradu = defineHandler({
   trigger: ZapocniIzradu,
-  handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(catalogue);
+  handler: async ({ payload }, { getState, emit }) => {
+    const state = await getState(catalogue);
     const vrsta = state.vrste[payload.vrstaId];
     if (!vrsta) throw new Error("Vrsta not found.");
     if (vrsta.povucena) throw new Error("Vrsta has been retired.");
     if (payload.narudzbaId) {
-      const order = openOrder(await fold(production), payload.narudzbaId);
+      const order = openOrder(await getState(production), payload.narudzbaId);
       if (vrstaOf(state, order) !== vrsta.vrstaId)
         throw new Error("Narudzba is for a different vrsta.");
     }
@@ -99,8 +99,8 @@ export const zapocniIzradu = defineHandler({
 
 export const izreziPlocice = defineHandler({
   trigger: IzreziPlocice,
-  handler: async ({ payload }, { fold, emit }) => {
-    const izrada = (await fold(production)).izrade[payload.serijaId];
+  handler: async ({ payload }, { getState, emit }) => {
+    const izrada = (await getState(production)).izrade[payload.serijaId];
     if (!izrada) throw new Error("Serija not found.");
     if (izrada.otkazana) throw new Error("Serija has been cancelled.");
     if (izrada.izrezana) throw new Error("Serija has already been cut.");
@@ -110,25 +110,25 @@ export const izreziPlocice = defineHandler({
 
 export const ispeciBiskvit = defineHandler({
   trigger: IspeciBiskvit,
-  handler: async ({ payload }, { fold, emit }) => {
-    const izrada = (await fold(production)).izrade[payload.serijaId];
+  handler: async ({ payload }, { getState, emit }) => {
+    const izrada = (await getState(production)).izrade[payload.serijaId];
     if (!izrada) throw new Error("Serija not found.");
     if (izrada.otkazana) throw new Error("Serija has been cancelled.");
     if (!izrada.izrezana) throw new Error("Serija has not been cut yet.");
     if (izrada.pecenje) throw new Error("Serija has already been fired.");
     checkFiring(izrada.komada, payload);
     await emit(BiskvitIspecen.create({ ...payload, timestamp: new Date().toISOString() }));
-    for (const stock of usedBy(await fold(catalogue), izrada.serijaId))
+    for (const stock of usedBy(await getState(catalogue), izrada.serijaId))
       await emit(ZalihaPotrosena.create(stock));
   },
 });
 
 export const zapocniGlaziranje = defineHandler({
   trigger: ZapocniGlaziranje,
-  handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(production);
+  handler: async ({ payload }, { getState, emit }) => {
+    const state = await getState(production);
     const order = openOrder(state, payload.narudzbaId);
-    const materials = await fold(catalogue);
+    const materials = await getState(catalogue);
     const vrstaId = vrstaOf(materials, order);
     const onShelf = state.biskvit[vrstaId] ?? 0;
     if (payload.komada > onShelf)
@@ -150,22 +150,22 @@ export const zapocniGlaziranje = defineHandler({
 
 export const ispeciGlazuru = defineHandler({
   trigger: IspeciGlazuru,
-  handler: async ({ payload }, { fold, emit }) => {
-    const glaziranje = (await fold(production)).glaziranja[payload.serijaId];
+  handler: async ({ payload }, { getState, emit }) => {
+    const glaziranje = (await getState(production)).glaziranja[payload.serijaId];
     if (!glaziranje) throw new Error("Serija not found.");
     if (glaziranje.otkazana) throw new Error("Serija has been cancelled.");
     if (glaziranje.pecenje) throw new Error("Serija has already been fired.");
     checkFiring(glaziranje.komada, payload);
     await emit(GlazuraIspecena.create({ ...payload, timestamp: new Date().toISOString() }));
-    for (const stock of usedBy(await fold(catalogue), glaziranje.serijaId))
+    for (const stock of usedBy(await getState(catalogue), glaziranje.serijaId))
       await emit(ZalihaPotrosena.create(stock));
   },
 });
 
 export const otkaziNarudzbu = defineHandler({
   trigger: OtkaziNarudzbu,
-  handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(production);
+  handler: async ({ payload }, { getState, emit }) => {
+    const state = await getState(production);
     const order = openOrder(state, payload.narudzbaId);
     const stopped = [...Object.values(state.izrade), ...Object.values(state.glaziranja)].filter(
       (serija) => serija.narudzbaId === order.narudzbaId && !serija.pecenje,
@@ -176,7 +176,7 @@ export const otkaziNarudzbu = defineHandler({
         timestamp: new Date().toISOString(),
       }),
     );
-    const materials = await fold(catalogue);
+    const materials = await getState(catalogue);
     for (const { serijaId } of stopped)
       for (const stock of usedBy(materials, serijaId)) await emit(ZalihaOslobodena.create(stock));
   },
@@ -184,8 +184,8 @@ export const otkaziNarudzbu = defineHandler({
 
 export const shipOrder = defineHandler({
   trigger: IsporuciNarudzbu,
-  handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(production);
+  handler: async ({ payload }, { getState, emit }) => {
+    const state = await getState(production);
     const order = openOrder(state, payload.narudzbaId);
     const finished = finishedPieces(state, order.narudzbaId);
     if (finished < order.komada)

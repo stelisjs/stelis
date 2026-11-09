@@ -3,13 +3,13 @@ import { reason } from "../../shared/reason.js";
 import { QueryRefused, QueryRejected } from "../runs/errors.js";
 import { isQueryHandler, type HandlerDef, type QueryHandlerDef } from "../runs/workflow.js";
 import type { PendingQuery, QueryRegistry } from "./command.js";
-import type { Fold } from "./projection.js";
+import type { GetState } from "./projection.js";
 import { COMMAND_WAIT_MS } from "./send-command.js";
 
 export interface QueriesOptions {
   queries: QueryRegistry;
   handlers: readonly (HandlerDef | QueryHandlerDef)[];
-  fold: Fold;
+  getState: GetState;
   warn?(message: string): void;
 }
 
@@ -17,12 +17,12 @@ export interface QueriesOptions {
 export class Queries {
   readonly #queries: QueryRegistry;
   readonly #handlers = new Map<string, QueryHandlerDef>();
-  readonly #fold: Fold;
+  readonly #getState: GetState;
   readonly #warn: (message: string) => void;
 
   constructor(options: QueriesOptions) {
     this.#queries = options.queries;
-    this.#fold = options.fold;
+    this.#getState = options.getState;
     this.#warn = options.warn ?? (() => {});
     for (const def of options.handlers) {
       if (!isQueryHandler(def)) continue;
@@ -60,7 +60,7 @@ export class Queries {
     let returned: unknown;
     try {
       returned = await abortable(
-        handler.handler(asked, { fold: this.#fold, signal: bound }),
+        handler.handler(asked, { getState: this.#getState, signal: bound }),
         bound,
       );
     } catch (err) {

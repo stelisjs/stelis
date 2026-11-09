@@ -7,7 +7,7 @@ import {
   buildQueryRegistry,
   query,
 } from "../../../core/events/command.js";
-import { createLogFold } from "../../../core/events/fold.js";
+import { createLogGetState } from "../../../core/events/get-state.js";
 import { Queries } from "../../../core/events/queries.js";
 import { event, buildEventRegistry } from "../../../core/events/event.js";
 import { EventLog } from "../../../core/events/event-log.js";
@@ -41,7 +41,7 @@ test("a query tool is read-only and answers with its result, appending nothing",
         handler: async ({ payload }) => ({ count: payload.of.length }),
       }),
     ],
-    fold: createLogFold(log),
+    getState: createLogGetState(log),
   });
   const server = serveMcp({
     log,

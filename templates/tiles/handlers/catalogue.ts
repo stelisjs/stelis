@@ -54,8 +54,8 @@ export const dodajVrstuPlocice = defineHandler({
 
 export const izmijeniVrstuPlocice = defineHandler({
   trigger: IzmijeniVrstuPlocice,
-  handler: async ({ payload }, { fold, emit }) => {
-    const added = (await fold(catalogue)).vrste[payload.vrstaId];
+  handler: async ({ payload }, { getState, emit }) => {
+    const added = (await getState(catalogue)).vrste[payload.vrstaId];
     if (!added) throw new Error("Vrsta not found.");
     const { povucena: _retired, ...vrsta } = { ...added, ...payload };
     await emit(VrstaPlociceIzmijenjena.create(vrsta));
@@ -64,8 +64,8 @@ export const izmijeniVrstuPlocice = defineHandler({
 
 export const povuciVrstuPlocice = defineHandler({
   trigger: PovuciVrstuPlocice,
-  handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(catalogue);
+  handler: async ({ payload }, { getState, emit }) => {
+    const state = await getState(catalogue);
     const vrsta = requireActiveVrsta(state, payload.vrstaId);
     if (
       Object.values(state.plocice).some((tile) => !tile.povucena && tile.vrstaId === vrsta.vrstaId)
@@ -77,8 +77,8 @@ export const povuciVrstuPlocice = defineHandler({
 
 export const listTile = defineHandler({
   trigger: DodajPlocicu,
-  handler: async ({ payload }, { fold, emit }) => {
-    requireActiveVrsta(await fold(catalogue), payload.vrstaId);
+  handler: async ({ payload }, { getState, emit }) => {
+    requireActiveVrsta(await getState(catalogue), payload.vrstaId);
     const tileId = randomUUID();
     await emit(PlocicaDodana.create({ plocicaId: tileId, ...payload }));
     return { plocicaId: tileId };
@@ -87,8 +87,8 @@ export const listTile = defineHandler({
 
 export const updateTile = defineHandler({
   trigger: IzmijeniPlocicu,
-  handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(catalogue);
+  handler: async ({ payload }, { getState, emit }) => {
+    const state = await getState(catalogue);
     const listed = state.plocice[payload.plocicaId];
     if (!listed) throw new Error("Plocica not found.");
     if (payload.vrstaId) requireActiveVrsta(state, payload.vrstaId);
@@ -99,8 +99,8 @@ export const updateTile = defineHandler({
 
 export const retireTile = defineHandler({
   trigger: PovuciPlocicu,
-  handler: async ({ payload }, { fold, emit }) => {
-    const tile = (await fold(catalogue)).plocice[payload.plocicaId];
+  handler: async ({ payload }, { getState, emit }) => {
+    const tile = (await getState(catalogue)).plocice[payload.plocicaId];
     if (!tile) throw new Error("Plocica not found.");
     if (tile.povucena) throw new Error("Plocica has already been retired.");
     await emit(PlocicaPovucena.create({ plocicaId: tile.plocicaId }));
@@ -109,8 +109,8 @@ export const retireTile = defineHandler({
 
 export const addMaterial = defineHandler({
   trigger: DodajMaterijal,
-  handler: async ({ payload }, { fold, emit }) => {
-    requireVrste(await fold(catalogue), Object.keys(payload.poKomadu));
+  handler: async ({ payload }, { getState, emit }) => {
+    requireVrste(await getState(catalogue), Object.keys(payload.poKomadu));
     const materialId = randomUUID();
     await emit(MaterijalDodan.create({ materijalId: materialId, ...payload }));
     return { materijalId: materialId };
@@ -119,8 +119,8 @@ export const addMaterial = defineHandler({
 
 export const updateMaterial = defineHandler({
   trigger: IzmijeniMaterijal,
-  handler: async ({ payload }, { fold, emit }) => {
-    const state = await fold(catalogue);
+  handler: async ({ payload }, { getState, emit }) => {
+    const state = await getState(catalogue);
     const stock = state.materijali[payload.materijalId];
     if (!stock) throw new Error("Materijal not found.");
     const { naStanju: _onHand, rezervirano: _reserved, ...material } = { ...stock, ...payload };
@@ -131,8 +131,8 @@ export const updateMaterial = defineHandler({
 
 export const receiveStock = defineHandler({
   trigger: ZaprimiZalihu,
-  handler: async ({ payload }, { fold, emit }) => {
-    requireMaterials(await fold(catalogue), payload.materijalId);
+  handler: async ({ payload }, { getState, emit }) => {
+    requireMaterials(await getState(catalogue), payload.materijalId);
     await emit(ZalihaZaprimljena.create(payload));
   },
 });

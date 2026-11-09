@@ -2,7 +2,7 @@ import type { AttachmentWriter } from "../bots/ports.js";
 import type { z } from "zod";
 import type { CronTrigger } from "./cron.js";
 import type { Envelope, PendingEvent } from "../events/event.js";
-import type { Fold } from "../events/projection.js";
+import type { GetState } from "../events/projection.js";
 import type {
   CommandOutcome,
   EntryDef,
@@ -12,7 +12,7 @@ import type {
 } from "../events/command.js";
 import type { RunOutcome } from "./run-service.js";
 
-export type { Fold, FoldOptions } from "../events/projection.js";
+export type { GetState } from "../events/projection.js";
 
 export type WorkflowTrigger = EntryDef | CronTrigger;
 export type WorkflowTriggers = WorkflowTrigger | readonly WorkflowTrigger[];
@@ -238,7 +238,7 @@ export interface RunCompletion {
 
 export interface HandlerContext {
   attachments?: AttachmentWriter;
-  fold: Fold;
+  getState: GetState;
   emit: WorkflowEmit;
   /** Appends a line to this invocation's entry under Logs in the chat's History. */
   log(...values: unknown[]): void;
@@ -260,7 +260,7 @@ export interface HandlerDef {
   readonly handler: (command: Envelope, ctx: HandlerContext) => Promise<void | HandlerResult>;
 }
 
-export type QueryContext = Pick<HandlerContext, "fold" | "signal">;
+export type QueryContext = Pick<HandlerContext, "getState" | "signal">;
 
 export interface QueryHandlerSpec<Trigger extends QueryDef> {
   trigger: Trigger;
