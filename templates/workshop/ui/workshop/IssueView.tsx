@@ -8,7 +8,14 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { SessionTerminal } from "stelisjs/react";
 import {
   agentOf,
@@ -255,8 +262,9 @@ function Prompt({ issue }: { issue: Issue }) {
             size="sm"
             variant="default"
             className="ml-auto"
-            disabled={!ready}
+            disabled={!ready || ImplementIssue.isInFlight}
           >
+            {ImplementIssue.isInFlight && <LoaderIcon className="animate-spin" />}
             Implement
           </InputGroupButton>
         </InputGroupAddon>
@@ -336,6 +344,20 @@ function Actions({ children }: { children: ReactNode }) {
   return <div className="mt-3 flex gap-2 empty:hidden">{children}</div>;
 }
 
+function Action({
+  busy,
+  disabled,
+  children,
+  ...props
+}: ComponentProps<typeof Button> & { busy: boolean }) {
+  return (
+    <Button disabled={disabled || busy} {...props}>
+      {busy && <LoaderIcon className="animate-spin" />}
+      {children}
+    </Button>
+  );
+}
+
 function blockedBy(issue: Issue): string | undefined {
   return issue.status === "merged" ? "The issue is merged." : undefined;
 }
@@ -361,8 +383,9 @@ function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?:
   }
   const blocked = blockedBy(issue);
   return (
-    <Button
+    <Action
       variant={variant}
+      busy={next === "agent" ? StartSession.isInFlight : RunStage.isInFlight}
       disabled={Boolean(blocked)}
       title={blocked}
       onClick={() =>
@@ -372,7 +395,7 @@ function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?:
       }
     >
       Next: {next === "agent" ? "Implement" : LABELS[next]}
-    </Button>
+    </Action>
   );
 }
 
@@ -382,7 +405,8 @@ function SendToClaude({ issue, stage, name }: { issue: Issue; stage: Stage; name
   const session = claudeSessionOf(issue);
   const unsent = blockedBy(issue) ?? (session ? undefined : "No session has started Claude.");
   return (
-    <Button
+    <Action
+      busy={ResumeSession.isInFlight}
       disabled={Boolean(unsent)}
       title={unsent}
       onClick={() =>
@@ -391,7 +415,7 @@ function SendToClaude({ issue, stage, name }: { issue: Issue; stage: Stage; name
       }
     >
       Send to Claude
-    </Button>
+    </Action>
   );
 }
 
@@ -400,14 +424,15 @@ function RunButton({ issue, stage }: { issue: Issue; stage: Stage }) {
   if (stage.status === "running") return null;
   const blocked = blockedBy(issue);
   return (
-    <Button
+    <Action
       variant={stage.status === "pending" ? "default" : "outline"}
+      busy={RunStage.isInFlight}
       disabled={Boolean(blocked)}
       title={blocked}
       onClick={() => RunStage({ issueNum: issue.issueNum, stage: stage.name })}
     >
       {stage.attempts > 0 ? "Run again" : `Run ${LABELS[stage.name].toLowerCase()}`}
-    </Button>
+    </Action>
   );
 }
 
@@ -442,14 +467,22 @@ function SessionPanel({ issue, session }: { issue: Issue; session: Session }) {
         <Actions>
           {done && <Next issue={issue} phase="agent" session={session} />}
           {resumable && (
-            <Button variant={done ? "outline" : "default"} onClick={() => ResumeSession(ref)}>
+            <Action
+              variant={done ? "outline" : "default"}
+              busy={ResumeSession.isInFlight}
+              onClick={() => ResumeSession(ref)}
+            >
               Resume Claude
-            </Button>
+            </Action>
           )}
           {abortable && (
-            <Button variant="outline" onClick={() => AbortRebase(ref)}>
+            <Action
+              variant="outline"
+              busy={AbortRebase.isInFlight}
+              onClick={() => AbortRebase(ref)}
+            >
               Abort rebase
-            </Button>
+            </Action>
           )}
         </Actions>
       </Card>
@@ -599,13 +632,14 @@ function Review({ issue }: { issue: Issue }) {
             </p>
             <Actions>
               {nextPhase(issue) === "commit" && (
-                <Button
+                <Action
+                  busy={RunStage.isInFlight}
                   disabled={Boolean(blocked)}
                   title={blocked}
                   onClick={() => RunStage({ issueNum: issue.issueNum, stage: "commit" })}
                 >
                   Next: Commit
-                </Button>
+                </Action>
               )}
               <Button variant="outline" render={<a href={vscodeUrl(worktree)} />}>
                 Open in VS Code
@@ -623,9 +657,13 @@ function Review({ issue }: { issue: Issue }) {
                 </>
               )}
             </p>
-            <Button variant="outline" onClick={() => PreviewIssue({ issueNum: issue.issueNum })}>
+            <Action
+              variant="outline"
+              busy={PreviewIssue.isInFlight}
+              onClick={() => PreviewIssue({ issueNum: issue.issueNum })}
+            >
               {preview?.running ? "Restart preview" : preview ? "Preview again" : "Preview"}
-            </Button>
+            </Action>
           </Card>
           {preview?.runId ? (
             <Terminal runId={preview.runId} />
@@ -653,13 +691,14 @@ function RebaseStep({ issue }: { issue: Issue }) {
           </p>
           <Actions>
             {needsRebase(issue) && (
-              <Button
+              <Action
+                busy={StartSession.isInFlight}
                 onClick={() => StartSession({ issueNum: issue.issueNum, kind: "rebase" })}
                 disabled={Boolean(blocked)}
                 title={blocked}
               >
                 Rebase
-              </Button>
+              </Action>
             )}
           </Actions>
         </Card>
@@ -719,13 +758,14 @@ function MergeStep({ issue }: { issue: Issue }) {
             <p className="m-0 text-muted-foreground">{mergeMessage(issue, into)}</p>
             {!merge?.running && (
               <Actions>
-                <Button
+                <Action
+                  busy={MergeIssue.isInFlight}
                   onClick={() => MergeIssue({ issueNum: issue.issueNum })}
                   disabled={Boolean(blocked)}
                   title={blocked}
                 >
                   {merge ? "Merge again" : "Merge"}
-                </Button>
+                </Action>
               </Actions>
             )}
           </Card>
@@ -780,6 +820,7 @@ function NewSession({ issue }: { issue: Issue }) {
         {(Object.keys(NEW_SESSIONS) as SessionKind[]).map((kind) => (
           <DropdownMenuItem
             key={kind}
+            disabled={StartSession.isInFlight}
             onClick={() => StartSession({ issueNum: issue.issueNum, kind })}
           >
             {NEW_SESSIONS[kind]}

@@ -42,7 +42,7 @@ A component never calls the server or changes state itself: it calls a command f
 - Each command in `commands/commands.ts` becomes a function on the store. Calling one builds the command with `create`, runs its UI handler, whose `emit` passes each event to the reducer, or sends the command to the server when no UI handler owns it.
 - `failed: CommandFailed` is the event the store emits when the server rejects a command or a UI handler throws.
 - `useStore(select)` returns what `select` picks from `state` and re-renders the component only when that value changes, so `useStore((state) => state.filter)` ignores edits. Wrapping the selector in `useShallow`, as `App.tsx` does, lets it return an object, which re-renders only when one of its values changes. `useStore()` with no selector returns the whole state and re-renders on every change.
-- `useCommands()` returns the command functions without subscribing to `state`, since they stay the same for the life of the provider.
+- `useCommands()` returns the command functions without subscribing to `state`. Each has `isInFlight` and `isIdle`: in flight from a call until its outcome is in and the reducer has folded every event it caused, so a spinner keyed on it clears in the render that shows the result; the hook re-renders only when a command takes off or lands.
 - `App.tsx` re-renders whenever `todos` changes, and `TodoItem` is wrapped in `memo`, so only the rows whose todo changed render again: the reducer keeps every other todo object as it was.
 
 UI events are never stored, so a reload starts with the default filter and nothing being edited, then replays the server's events to rebuild the todos.

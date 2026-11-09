@@ -201,6 +201,89 @@ test("a server command is sent and awaited, and a rejection becomes the failed e
   expect(text("error")).toBe("Notes are read-only.");
 });
 
+test("a command is in flight from its call until its caused events are folded", async () => {
+  const AddAndSelect = uiCommand("AddAndSelect", z.object({ text: z.string() }));
+  const addAndSelect = defineUiHandler({
+    trigger: AddAndSelect,
+    handler: async ({ payload }, { emit, send }) => {
+      await send(AddNote.create(payload), { await: true });
+      await emit(NoteSelected.create({ noteId: "n-1" }));
+    },
+  });
+  const store = createStore({
+    commands: { ...commands, AddAndSelect },
+    handlers: [selectNote, clearSelection, addAndSelect],
+    events: StoreEvent,
+    initial,
+    reduce,
+    failed: CommandFailed,
+  });
+  let renders = 0;
+  function Sending() {
+    renders++;
+    const state = store.useStore();
+    const { AddNote, AddAndSelect } = store.useCommands();
+    return (
+      <>
+        <p data-testid="notes">{state.notes.join(",")}</p>
+        <p data-testid="selected">{state.selected ?? "none"}</p>
+        <p data-testid="error">{state.error ?? ""}</p>
+        <p data-testid="status">
+          {AddNote.isInFlight ? "flying" : "idle"},{AddAndSelect.isIdle ? "idle" : "flying"}
+        </p>
+        <button data-testid="add" onClick={() => AddNote({ text: "x" })} />
+        <button data-testid="add-select" onClick={() => AddAndSelect({ text: "y" })} />
+      </>
+    );
+  }
+  let answers: { status: "done" | "rejected"; caused: Partial<Envelope>[]; reason?: string }[] = [];
+  globalThis.fetch = vi.fn(async () => {
+    const { status, caused, reason } = answers.shift()!;
+    const command = { ...envelope(1, "AddNote", { text: "x" }), kind: "command" };
+    return Response.json({ command, status, caused, reason });
+  }) as typeof fetch;
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <store.StoreProvider>
+        <Sending />
+      </store.StoreProvider>
+    </StelisProvider>,
+  );
+  expect(text("status")).toBe("idle,idle");
+
+  answers = [{ status: "done", caused: [envelope(2, "NoteAdded", { noteId: "n-1", text: "x" })] }];
+  await press("add");
+  await settle();
+  expect(text("status")).toBe("flying,idle");
+
+  MockEventSource.last.deliver(envelope(2, "NoteAdded", { noteId: "n-1", text: "x" }));
+  await settle();
+  expect(text("notes")).toBe("x");
+  expect(text("status")).toBe("idle,idle");
+
+  answers = [{ status: "done", caused: [envelope(3, "NoteAdded", { noteId: "n-2", text: "y" })] }];
+  await press("add-select");
+  await settle();
+  expect(text("status")).toBe("idle,flying");
+  expect(text("selected")).toBe("n-1");
+
+  MockEventSource.last.deliver(envelope(3, "NoteAdded", { noteId: "n-2", text: "y" }));
+  await settle();
+  expect(text("notes")).toBe("x,y");
+  expect(text("status")).toBe("idle,idle");
+
+  answers = [{ status: "rejected", caused: [], reason: "Notes are read-only." }];
+  await press("add");
+  await settle();
+  expect(text("status")).toBe("idle,idle");
+  expect(text("error")).toBe("Notes are read-only.");
+
+  const before = renders;
+  MockEventSource.last.deliver(envelope(4, "NoteAdded", { noteId: "n-3", text: "z" }));
+  await settle();
+  expect(renders).toBe(before + 1);
+});
+
 test("a UI handler's throw becomes the failed event", async () => {
   const failing = defineUiHandler({
     trigger: SelectNote,
@@ -357,7 +440,7 @@ test("a new provider url restarts the fold instead of appending to it", async ()
   expect(text("notes")).toBe("x");
 });
 
-test("a selecting component re-renders only when its selection changes", async () => {
+test("a selection re-renders on its own changes, commands when one takes off or lands", async () => {
   const renders = { selected: 0, commands: 0 };
   function Selected() {
     renders.selected++;
@@ -387,7 +470,7 @@ test("a selecting component re-renders only when its selection changes", async (
   await settle();
   expect(text("selected")).toBe("n-1");
   expect(renders.selected).toBeGreaterThan(before.selected);
-  expect(renders.commands).toBe(before.commands);
+  expect(renders.commands).toBe(before.commands + 2);
 });
 
 test("useShallow keeps an object selection while its values are unchanged", async () => {
@@ -490,8 +573,15 @@ test("refuses a UI command without a handler", () => {
 
 test("binds each command as a function of its payload, or of nothing", () => {
   type Bound = ReturnType<typeof useCommands>;
-  expectTypeOf<Bound["AddNote"]>().toEqualTypeOf<(payload: { text: string }) => void>();
-  expectTypeOf<Bound["ClearSelection"]>().toEqualTypeOf<() => void>();
+  expectTypeOf<Bound["AddNote"]>().toEqualTypeOf<
+    ((payload: { text: string }) => void) & {
+      readonly isInFlight: boolean;
+      readonly isIdle: boolean;
+    }
+  >();
+  expectTypeOf<Bound["ClearSelection"]>().toEqualTypeOf<
+    (() => void) & { readonly isInFlight: boolean; readonly isIdle: boolean }
+  >();
   const useWhole = () => useStore();
   expectTypeOf(useWhole).returns.toEqualTypeOf<State>();
   const useNotes = () => useStore((state) => state.notes);

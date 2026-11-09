@@ -24,6 +24,7 @@ import {
   type UiHandlerContext,
   type UiHandlerDef,
   uiHandlers,
+  type UiSend,
 } from "../core/events/ui-handler.js";
 import { pageBridge, type PageOutcome, type PageStore } from "../shared/page-bridge.js";
 import { reason } from "../shared/reason.js";
@@ -33,10 +34,19 @@ import { shallow } from "./zustand/shallow.js";
 
 type CommandDefs = CommandRecord;
 
+/**
+ * In flight from a call until its outcome is in and the reducer has folded
+ * every event it caused, so a spinner keyed on it clears in the render that
+ * shows the result.
+ */
+export interface CommandStatus {
+  readonly isInFlight: boolean;
+  readonly isIdle: boolean;
+}
+
 type Bound<Def> = Def extends { create(payload: infer Payload): PendingCommand }
-  ? Payload extends Record<string, never>
-    ? () => void
-    : (payload: Payload) => void
+  ? (Payload extends Record<string, never> ? () => void : (payload: Payload) => void) &
+      CommandStatus
   : never;
 
 /** Queries are left out: a UI handler asks them through its `query`. */
@@ -66,7 +76,7 @@ export interface StoreApi<State, Defs extends CommandDefs> {
     <Selected>(select: (state: State) => Selected): Selected;
     (): State;
   };
-  /** The store's commands, without subscribing to its state. */
+  /** The store's commands; re-renders only when one takes off or lands. */
   useCommands: () => StoreCommands<Defs>;
 }
 
@@ -75,6 +85,8 @@ interface Opened<State, Defs extends CommandDefs> {
   commands: StoreCommands<Defs>;
   get: () => State;
   subscribe: (listener: () => void) => () => void;
+  statuses: () => Record<string, boolean>;
+  subscribeStatuses: (listener: () => void) => () => void;
   connect: () => () => void;
   bridge: PageStore;
 }
@@ -116,6 +128,11 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     let folded = 0;
     let position = 0;
     let broken: { error: unknown } | undefined;
+    let dispatches = 0;
+    const holds = new Set<{ until: number; release: () => void }>();
+    const inflight = new Map<number, string>();
+    const statusListeners = new Set<() => void>();
+    let statuses = idle(spec.commands);
 
     const notify = () => {
       for (const listener of listeners) listener();
@@ -126,28 +143,64 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       notify();
     };
     const apply = (event: Event) => publish(spec.reduce(state, event));
+    const track = (id: number, type: string, flying: boolean) => {
+      if (flying) inflight.set(id, type);
+      else inflight.delete(id);
+      const next = idle(spec.commands);
+      for (const name of inflight.values()) next[name] = true;
+      if (shallow(statuses, next)) return;
+      statuses = next;
+      for (const listener of statusListeners) listener();
+    };
+    const folding = (until: number) =>
+      until <= position
+        ? Promise.resolve()
+        : new Promise<void>((release) => holds.add({ until, release }));
+    const release = () => {
+      for (const hold of holds) {
+        if (hold.until > position) continue;
+        holds.delete(hold);
+        hold.release();
+      }
+    };
     const fail = (text: string) => {
       if (spec.failed) apply(events.parse(spec.failed.create({ reason: text })));
       else console.error(text);
     };
-    const context: UiHandlerContext = {
-      emit: async (event) => apply(events.parse(event)),
-      send: client.send.bind(client),
-      query: (pending) => client.query(pending),
-    };
     const dispatch = async (command: PendingCommand): Promise<PageOutcome> => {
+      const id = ++dispatches;
+      let caused = 0;
+      const send: UiSend = (async (pending: PendingCommand, options?: { await?: boolean }) => {
+        const sent = await client.send(pending, options as { await: true });
+        if ("caused" in sent) caused = Math.max(caused, ...sent.caused.map((e) => e.position));
+        return sent;
+      }) as UiSend;
+      const context: UiHandlerContext = {
+        emit: async (event) => apply(events.parse(event)),
+        send,
+        query: (pending) => client.query(pending),
+      };
+      track(id, command.type, true);
       let outcome: PageOutcome;
       try {
-        if (await handlers.dispatch(command, context)) return { status: "done" };
-        const { status, result, reason: why } = await client.send(command, { await: true });
-        outcome = { status, result, reason: why };
+        if (await handlers.dispatch(command, context)) outcome = { status: "done" };
+        else {
+          const { status, result, reason: why } = await send(command, { await: true });
+          outcome = { status, result, reason: why };
+        }
       } catch (error) {
         outcome = { status: "rejected", reason: reason(error) };
       }
+      await folding(caused);
+      track(id, command.type, false);
       if (outcome.status !== "done") fail(outcome.reason ?? `The command is ${outcome.status}.`);
       return outcome;
     };
-    const commands = bind(spec.commands, (command) => void dispatch(command));
+    const commands = bind(
+      spec.commands,
+      (command) => void dispatch(command),
+      (name) => statuses[name] ?? false,
+    );
     const get = () => {
       if (broken) throw broken.error;
       return state;
@@ -172,6 +225,11 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
+      statuses: () => statuses,
+      subscribeStatuses: (listener) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
       connect: () =>
         client.subscribe((snapshot) => {
           if (broken) return;
@@ -190,6 +248,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
           folded = snapshot.events.length;
           position = snapshot.events.at(-1)?.position ?? position;
           publish(next);
+          release();
         }),
     };
   }
@@ -229,8 +288,11 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     );
   }
 
+  const initialStatuses = idle(spec.commands);
   function useCommands(): StoreCommands<Defs> {
-    return useOpened("useCommands").commands;
+    const opened = useOpened("useCommands");
+    useSyncExternalStore(opened.subscribeStatuses, opened.statuses, () => initialStatuses);
+    return opened.commands;
   }
 
   return { StoreProvider, useStore, useCommands };
@@ -275,15 +337,24 @@ function selection<Whole, Selected>(
 function bind<Defs extends CommandDefs>(
   defs: Defs,
   dispatch: (command: PendingCommand) => void,
+  inFlight: (name: string) => boolean,
 ): StoreCommands<Defs> {
   return Object.fromEntries(
-    sendable(defs).map(([key, def]) => [
-      key,
-      noFields(def)
+    sendable(defs).map(([key, def]) => {
+      const call = noFields(def)
         ? () => dispatch(def.create({} as never))
-        : (payload: never) => dispatch(def.create(payload)),
-    ]),
+        : (payload: never) => dispatch(def.create(payload));
+      Object.defineProperties(call, {
+        isInFlight: { get: () => inFlight(def.name), enumerable: true },
+        isIdle: { get: () => !inFlight(def.name), enumerable: true },
+      });
+      return [key, call];
+    }),
   ) as StoreCommands<Defs>;
+}
+
+function idle(defs: CommandDefs): Record<string, boolean> {
+  return Object.fromEntries(sendable(defs).map(([, def]) => [def.name, false]));
 }
 
 function sendable(defs: CommandDefs): [string, CommandDef | UiCommandDef][] {
