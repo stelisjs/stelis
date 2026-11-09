@@ -35,9 +35,10 @@ import { shallow } from "./zustand/shallow.js";
 type CommandDefs = CommandRecord;
 
 /**
- * In flight from a call until its outcome is in and the reducer has folded
- * every event it caused, so a spinner keyed on it clears in the render that
- * shows the result.
+ * In flight from a call by the component that holds this command until its
+ * outcome is in and the reducer has folded every event it caused, so a
+ * spinner keyed on it clears in the render that shows the result. Another
+ * component's call to the same command never shows here.
  */
 export interface CommandStatus {
   readonly isInFlight: boolean;
@@ -76,17 +77,19 @@ export interface StoreApi<State, Defs extends CommandDefs> {
     <Selected>(select: (state: State) => Selected): Selected;
     (): State;
   };
-  /** The store's commands; re-renders only when one takes off or lands. */
+  /** The store's commands, bound to the calling component; re-renders only when one of its own takes off or lands. */
   useCommands: () => StoreCommands<Defs>;
 }
 
+type Owner = object;
+
 interface Opened<State, Defs extends CommandDefs> {
   client: StelisClient;
-  commands: StoreCommands<Defs>;
+  bind: () => StoreCommands<Defs>;
   get: () => State;
   subscribe: (listener: () => void) => () => void;
-  statuses: () => Record<string, boolean>;
-  subscribeStatuses: (listener: () => void) => () => void;
+  flights: (owner: Owner) => string;
+  subscribeFlights: (listener: () => void) => () => void;
   connect: () => () => void;
   bridge: PageStore;
 }
@@ -130,9 +133,8 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     let broken: { error: unknown } | undefined;
     let dispatches = 0;
     const holds = new Set<{ until: number; release: () => void }>();
-    const inflight = new Map<number, string>();
-    const statusListeners = new Set<() => void>();
-    let statuses = idle(spec.commands);
+    const inflight = new Map<number, { type: string; owner: Owner | undefined }>();
+    const flightListeners = new Set<() => void>();
 
     const notify = () => {
       for (const listener of listeners) listener();
@@ -143,14 +145,16 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       notify();
     };
     const apply = (event: Event) => publish(spec.reduce(state, event));
-    const track = (id: number, type: string, flying: boolean) => {
-      if (flying) inflight.set(id, type);
+    const track = (id: number, flight: { type: string; owner?: Owner } | undefined) => {
+      if (flight) inflight.set(id, { type: flight.type, owner: flight.owner });
       else inflight.delete(id);
-      const next = idle(spec.commands);
-      for (const name of inflight.values()) next[name] = true;
-      if (shallow(statuses, next)) return;
-      statuses = next;
-      for (const listener of statusListeners) listener();
+      for (const listener of flightListeners) listener();
+    };
+    const flying = (owner: Owner, type: string) => {
+      for (const flight of inflight.values()) {
+        if (flight.owner === owner && flight.type === type) return true;
+      }
+      return false;
     };
     const folding = (until: number) =>
       until <= position
@@ -167,7 +171,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       if (spec.failed) apply(events.parse(spec.failed.create({ reason: text })));
       else console.error(text);
     };
-    const dispatch = async (command: PendingCommand): Promise<PageOutcome> => {
+    const dispatch = async (command: PendingCommand, owner?: Owner): Promise<PageOutcome> => {
       const id = ++dispatches;
       let caused = 0;
       const send: UiSend = (async (pending: PendingCommand, options?: { await?: boolean }) => {
@@ -180,7 +184,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         send,
         query: (pending) => client.query(pending),
       };
-      track(id, command.type, true);
+      track(id, { type: command.type, owner });
       let outcome: PageOutcome;
       try {
         if (await handlers.dispatch(command, context)) outcome = { status: "done" };
@@ -192,15 +196,10 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         outcome = { status: "rejected", reason: reason(error) };
       }
       await folding(caused);
-      track(id, command.type, false);
+      track(id, undefined);
       if (outcome.status !== "done") fail(outcome.reason ?? `The command is ${outcome.status}.`);
       return outcome;
     };
-    const commands = bind(
-      spec.commands,
-      (command) => void dispatch(command),
-      (name) => statuses[name] ?? false,
-    );
     const get = () => {
       if (broken) throw broken.error;
       return state;
@@ -209,7 +208,20 @@ export function createStore<State, Event, Defs extends CommandDefs>(
 
     return {
       client,
-      commands,
+      bind: () => {
+        const owner: Record<string, unknown> = {};
+        for (const [key, def] of sendable(spec.commands)) {
+          const call = noFields(def)
+            ? () => void dispatch(def.create({} as never), owner)
+            : (payload: never) => void dispatch(def.create(payload), owner);
+          Object.defineProperties(call, {
+            isInFlight: { get: () => flying(owner, def.name), enumerable: true },
+            isIdle: { get: () => !flying(owner, def.name), enumerable: true },
+          });
+          owner[key] = call;
+        }
+        return owner as StoreCommands<Defs>;
+      },
       get,
       bridge: {
         commands: [...defs.keys()],
@@ -225,10 +237,15 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
-      statuses: () => statuses,
-      subscribeStatuses: (listener) => {
-        statusListeners.add(listener);
-        return () => statusListeners.delete(listener);
+      flights: (owner) =>
+        [...inflight.values()]
+          .filter((flight) => flight.owner === owner)
+          .map((flight) => flight.type)
+          .sort()
+          .join(","),
+      subscribeFlights: (listener) => {
+        flightListeners.add(listener);
+        return () => flightListeners.delete(listener);
       },
       connect: () =>
         client.subscribe((snapshot) => {
@@ -288,11 +305,16 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     );
   }
 
-  const initialStatuses = idle(spec.commands);
   function useCommands(): StoreCommands<Defs> {
     const opened = useOpened("useCommands");
-    useSyncExternalStore(opened.subscribeStatuses, opened.statuses, () => initialStatuses);
-    return opened.commands;
+    const [bound, rebind] = useState(() => ({ opened, commands: opened.bind() }));
+    if (bound.opened !== opened) rebind({ opened, commands: opened.bind() });
+    useSyncExternalStore(
+      opened.subscribeFlights,
+      () => opened.flights(bound.commands),
+      () => "",
+    );
+    return bound.commands;
   }
 
   return { StoreProvider, useStore, useCommands };
@@ -332,29 +354,6 @@ function selection<Whole, Selected>(
     if (last?.whole !== whole) last = { whole, selected: select(whole) };
     return last.selected;
   };
-}
-
-function bind<Defs extends CommandDefs>(
-  defs: Defs,
-  dispatch: (command: PendingCommand) => void,
-  inFlight: (name: string) => boolean,
-): StoreCommands<Defs> {
-  return Object.fromEntries(
-    sendable(defs).map(([key, def]) => {
-      const call = noFields(def)
-        ? () => dispatch(def.create({} as never))
-        : (payload: never) => dispatch(def.create(payload));
-      Object.defineProperties(call, {
-        isInFlight: { get: () => inFlight(def.name), enumerable: true },
-        isIdle: { get: () => !inFlight(def.name), enumerable: true },
-      });
-      return [key, call];
-    }),
-  ) as StoreCommands<Defs>;
-}
-
-function idle(defs: CommandDefs): Record<string, boolean> {
-  return Object.fromEntries(sendable(defs).map(([, def]) => [def.name, false]));
 }
 
 function sendable(defs: CommandDefs): [string, CommandDef | UiCommandDef][] {

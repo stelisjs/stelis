@@ -797,8 +797,19 @@ const NEW_SESSIONS: Partial<Record<SessionKind, string>> = {
   empty: "Empty session",
 };
 
-function NewSession({ issue }: { issue: Issue }) {
+function NewSessionItem({ issueNum, kind }: { issueNum: number; kind: SessionKind }) {
   const { StartSession } = useCommands();
+  return (
+    <DropdownMenuItem
+      disabled={StartSession.isInFlight}
+      onClick={() => StartSession({ issueNum, kind })}
+    >
+      {NEW_SESSIONS[kind]}
+    </DropdownMenuItem>
+  );
+}
+
+function NewSession({ issue }: { issue: Issue }) {
   const blocked = issue.status === "new" ? "Implement the issue first." : blockedBy(issue);
   return (
     <DropdownMenu>
@@ -818,13 +829,7 @@ function NewSession({ issue }: { issue: Issue }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {(Object.keys(NEW_SESSIONS) as SessionKind[]).map((kind) => (
-          <DropdownMenuItem
-            key={kind}
-            disabled={StartSession.isInFlight}
-            onClick={() => StartSession({ issueNum: issue.issueNum, kind })}
-          >
-            {NEW_SESSIONS[kind]}
-          </DropdownMenuItem>
+          <NewSessionItem key={kind} issueNum={issue.issueNum} kind={kind} />
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

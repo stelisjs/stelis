@@ -201,7 +201,7 @@ test("a server command is sent and awaited, and a rejection becomes the failed e
   expect(text("error")).toBe("Notes are read-only.");
 });
 
-test("a command is in flight from its call until its caused events are folded", async () => {
+test("a command is in flight for its caller from the call until its caused events are folded", async () => {
   const AddAndSelect = uiCommand("AddAndSelect", z.object({ text: z.string() }));
   const addAndSelect = defineUiHandler({
     trigger: AddAndSelect,
@@ -236,6 +236,13 @@ test("a command is in flight from its call until its caused events are folded", 
       </>
     );
   }
+  let others = 0;
+  function Other() {
+    others++;
+    const { AddNote } = store.useCommands();
+    // oxlint-disable-next-line stelis/one-command-per-component
+    return <p data-testid="other">{AddNote.isInFlight ? "flying" : "idle"}</p>;
+  }
   let answers: { status: "done" | "rejected"; caused: Partial<Envelope>[]; reason?: string }[] = [];
   globalThis.fetch = vi.fn(async () => {
     const { status, caused, reason } = answers.shift()!;
@@ -246,15 +253,19 @@ test("a command is in flight from its call until its caused events are folded", 
     <StelisProvider url="http://stelis.test">
       <store.StoreProvider>
         <Sending />
+        <Other />
       </store.StoreProvider>
     </StelisProvider>,
   );
   expect(text("status")).toBe("idle,idle");
+  const otherRenders = others;
 
   answers = [{ status: "done", caused: [envelope(2, "NoteAdded", { noteId: "n-1", text: "x" })] }];
   await press("add");
   await settle();
   expect(text("status")).toBe("flying,idle");
+  expect(text("other")).toBe("idle");
+  expect(others).toBe(otherRenders);
 
   MockEventSource.last.deliver(envelope(2, "NoteAdded", { noteId: "n-1", text: "x" }));
   await settle();

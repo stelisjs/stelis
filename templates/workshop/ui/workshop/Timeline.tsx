@@ -66,7 +66,6 @@ function Rows({
   onSelect: (row: Row) => void;
   onHover: (key?: string) => void;
 }) {
-  const { DeleteIssue } = useCommands();
   return (
     <ol className="text-[13px]">
       {rows.map((row) => {
@@ -109,24 +108,7 @@ function Rows({
                         {statusLabel(issue)}
                       </div>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                      aria-label="Delete issue"
-                      title="Delete issue"
-                      disabled={DeleteIssue.isInFlight}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        DeleteIssue({ issueNum: issue.issueNum });
-                      }}
-                    >
-                      {DeleteIssue.isInFlight ? (
-                        <LoaderIcon className="animate-spin" />
-                      ) : (
-                        <Trash2Icon />
-                      )}
-                    </Button>
+                    <DeleteButton issueNum={issue.issueNum} />
                   </>
                 ) : (
                   <span className="flex min-w-0 items-baseline gap-2 text-muted-foreground">
@@ -146,5 +128,25 @@ function Rows({
         );
       })}
     </ol>
+  );
+}
+
+function DeleteButton({ issueNum }: { issueNum: number }) {
+  const { DeleteIssue } = useCommands();
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      aria-label="Delete issue"
+      title="Delete issue"
+      disabled={DeleteIssue.isInFlight}
+      onClick={(event) => {
+        event.stopPropagation();
+        DeleteIssue({ issueNum });
+      }}
+    >
+      {DeleteIssue.isInFlight ? <LoaderIcon className="animate-spin" /> : <Trash2Icon />}
+    </Button>
   );
 }

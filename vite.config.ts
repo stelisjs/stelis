@@ -49,6 +49,7 @@ export default defineConfig({
       "stelis/public-doc-comments": "error",
       "stelis/no-inline-svg": "error",
       "stelis/no-cross-ui-imports": "error",
+      "stelis/one-command-per-component": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
     },
     overrides: [
