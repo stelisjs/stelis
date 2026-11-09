@@ -782,7 +782,11 @@ function StatusIcon({ status }: { status: StageStatus }) {
     case "pending":
       return <CircleDashedIcon className={cn(className, "text-muted-foreground/50")} />;
     case "running":
-      return <LoaderIcon className={cn(className, "animate-spin text-rail")} />;
+      return (
+        <span className={cn(className, "flex items-center justify-center")}>
+          <span className="size-1.5 rounded-full bg-progress animate-blink motion-reduce:animate-none" />
+        </span>
+      );
     case "done":
       return <CheckIcon className={cn(className, "text-done")} />;
     case "failed":
