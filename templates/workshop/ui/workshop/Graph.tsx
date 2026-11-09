@@ -18,9 +18,9 @@ import { moreCommits, tone, statusLabel, type Tone } from "./view.ts";
 
 const x = (m: Metrics) => m.width / 2;
 
-type Shade = Tone | "commit" | "waiting";
+export type Shade = Tone | "commit" | "waiting";
 
-const DOT: Record<Shade, string> = {
+export const DOT: Record<Shade, string> = {
   commit: "bg-border",
   planned: "border border-border bg-card",
   waiting: "bg-progress",

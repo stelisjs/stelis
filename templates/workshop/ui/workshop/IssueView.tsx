@@ -1,13 +1,5 @@
 import { cn } from "cn";
-import {
-  CheckIcon,
-  CircleDashedIcon,
-  LoaderIcon,
-  MinusIcon,
-  PencilIcon,
-  PlusIcon,
-  XIcon,
-} from "lucide-react";
+import { LoaderIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -68,6 +60,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./components/ui/select.tsx";
+import { DOT, type Shade } from "./Graph.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { exitMessage, statusLabel, vscodeUrl } from "./view.ts";
 
@@ -776,26 +769,6 @@ function MergeStep({ issue }: { issue: Issue }) {
   );
 }
 
-function StatusIcon({ status }: { status: StageStatus }) {
-  const className = "size-3.5 shrink-0";
-  switch (status) {
-    case "pending":
-      return <CircleDashedIcon className={cn(className, "text-muted-foreground/50")} />;
-    case "running":
-      return (
-        <span className={cn(className, "flex items-center justify-center")}>
-          <span className="size-1.5 rounded-full bg-progress animate-blink motion-reduce:animate-none" />
-        </span>
-      );
-    case "done":
-      return <CheckIcon className={cn(className, "text-done")} />;
-    case "failed":
-      return <XIcon className={cn(className, "text-destructive")} />;
-    case "skipped":
-      return <MinusIcon className={cn(className, "text-muted-foreground/50")} />;
-  }
-}
-
 const NEW_SESSIONS: Partial<Record<SessionKind, string>> = {
   implement: "Implement issue",
   empty: "Empty session",
@@ -842,11 +815,91 @@ function NewSession({ issue }: { issue: Issue }) {
 
 type Pick = { step?: Step; sessionNum?: number };
 
-function Ordinal({ value }: { value?: number }) {
+const DOT_X = 12;
+const TEXT = 24;
+
+const STAGE_SHADE: Record<StageStatus, Shade> = {
+  pending: "planned",
+  running: "active",
+  done: "done",
+  failed: "failed",
+  skipped: "commit",
+};
+
+function stepShade(issue: Issue, step: Step): Shade {
+  switch (step) {
+    case "issue":
+      return issue.status === "new" ? "planned" : "done";
+    case "review":
+      return committed(issue) ? "done" : "planned";
+    case "rebase": {
+      const session = agentOf(issue);
+      return session?.kind === "rebase" ? STAGE_SHADE[session.status] : "planned";
+    }
+    case "merge":
+      if (issue.status === "merged") return "done";
+      if (issue.merge?.running) return "active";
+      return issue.merge ? "failed" : "planned";
+    default: {
+      const stage = stageOf(issue, step);
+      return stage ? STAGE_SHADE[stage.status] : "planned";
+    }
+  }
+}
+
+function Dot({ shade }: { shade: Shade }) {
   return (
-    <span className="w-4 shrink-0 text-right tabular-nums">
-      {value !== undefined && `${value}.`}
-    </span>
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute top-1/2 z-20 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
+        DOT[shade],
+      )}
+      style={{ left: DOT_X }}
+    />
+  );
+}
+
+function Row({
+  label,
+  shade,
+  current,
+  dim,
+  blocked,
+  nested,
+  onPick,
+  children,
+}: {
+  label: string;
+  shade: Shade;
+  current: boolean;
+  dim: boolean;
+  blocked?: string;
+  nested?: boolean;
+  onPick: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="relative flex h-8 items-center">
+      <Dot shade={shade} />
+      <button
+        type="button"
+        className={cn(
+          "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-lg pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:bg-muted/60 disabled:cursor-default",
+          current && "bg-muted enabled:hover:bg-muted",
+          dim && "text-muted-foreground/50",
+        )}
+        style={{ paddingLeft: nested ? TEXT + 12 : TEXT }}
+        aria-current={current ? "step" : undefined}
+        aria-label={label}
+        disabled={Boolean(blocked)}
+        title={blocked}
+        onClick={onPick}
+      >
+        <span className="flex-1 truncate">{label}</span>
+        {children}
+      </button>
+    </div>
   );
 }
 
@@ -856,46 +909,34 @@ function blockedStep(issue: Issue, step: Step): string | undefined {
   return step === "merge" ? unmergeable(issue) : undefined;
 }
 
-function StepButton({
+function StepRow({
   issue,
   step,
-  num,
   picked,
   dim,
   onPick,
 }: {
   issue: Issue;
   step: Step;
-  num?: number;
   picked: Picked;
   dim: boolean;
   onPick: (next: Pick) => void;
 }) {
-  const blocked = blockedStep(issue, step);
-  const stage = isStage(step) ? stageOf(issue, step) : undefined;
   return (
-    <Button
-      variant={picked.step === step ? "secondary" : "ghost"}
-      size="sm"
-      className={cn(
-        "justify-start gap-2 pl-1 disabled:opacity-100",
-        dim && "text-muted-foreground/50",
-      )}
-      aria-current={picked.step === step ? "step" : undefined}
-      aria-label={LABELS[step]}
-      disabled={Boolean(blocked)}
-      title={blocked}
-      onClick={() => onPick({ step })}
+    <Row
+      label={LABELS[step]}
+      shade={stepShade(issue, step)}
+      current={picked.step === step}
+      dim={dim}
+      blocked={blockedStep(issue, step)}
+      onPick={() => onPick({ step })}
     >
-      <Ordinal value={num} />
-      <span className="flex-1 text-left">{LABELS[step]}</span>
-      {stage && issue.status !== "new" && <StatusIcon status={stage.status} />}
       {step === "review" && issue.worktree && <DiffStat issueNum={issue.issueNum} />}
-    </Button>
+    </Row>
   );
 }
 
-function SessionButton({
+function SessionRow({
   issue,
   session,
   active,
@@ -908,19 +949,15 @@ function SessionButton({
   dim: boolean;
   onPick: (next: Pick) => void;
 }) {
-  const label = sessionName(issue, session);
   return (
-    <Button
-      variant={active ? "secondary" : "ghost"}
-      size="sm"
-      className={cn("justify-start gap-2 pl-7", dim && "text-muted-foreground/50")}
-      aria-current={active ? "step" : undefined}
-      aria-label={label}
-      onClick={() => onPick({ sessionNum: session.sessionNum })}
-    >
-      <StatusIcon status={session.status} />
-      {label}
-    </Button>
+    <Row
+      nested
+      label={sessionName(issue, session)}
+      shade={STAGE_SHADE[session.status]}
+      current={active}
+      dim={dim}
+      onPick={() => onPick({ sessionNum: session.sessionNum })}
+    />
   );
 }
 
@@ -944,23 +981,28 @@ function Nav({
     ? sessions.findIndex((session) => session.sessionNum === pickedSession.sessionNum)
     : sessions.length;
   return (
-    <nav className="sticky top-4 flex w-48 shrink-0 flex-col gap-0.5 self-start" aria-label="Steps">
-      <StepButton {...at} step="issue" dim={false} />
+    <nav
+      className="relative sticky top-4 flex w-48 shrink-0 flex-col self-start font-system text-[13px]"
+      aria-label="Steps"
+    >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-4 bottom-4 z-10 w-px bg-border"
+        style={{ left: DOT_X }}
+      />
+      <StepRow {...at} step="issue" dim={false} />
       {sections.map((section, index) =>
         section === "sessions" ? (
-          <div key={section} className="flex flex-col gap-0.5">
+          <div key={section} className="flex flex-col">
             <div
-              className={cn(
-                "group flex h-7 items-center gap-2 pr-1 pl-1 text-[0.8rem] font-medium",
-                index > reached && "text-muted-foreground/50",
-              )}
+              className="group flex h-8 items-center gap-2 pr-1 text-xs font-medium text-muted-foreground"
+              style={{ paddingLeft: TEXT }}
             >
-              <Ordinal value={index + 1} />
               <span className="flex-1">{LABELS.sessions}</span>
               <NewSession issue={issue} />
             </div>
             {sessions.map((session, position) => (
-              <SessionButton
+              <SessionRow
                 key={session.sessionNum}
                 issue={issue}
                 session={session}
@@ -971,7 +1013,7 @@ function Nav({
             ))}
           </div>
         ) : (
-          <StepButton key={section} {...at} step={section} num={index + 1} dim={index > reached} />
+          <StepRow key={section} {...at} step={section} dim={index > reached} />
         ),
       )}
     </nav>
