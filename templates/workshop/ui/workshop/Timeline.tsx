@@ -105,7 +105,7 @@ function Rows({
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{issue.title || "New issue"}</div>
                       <div className="truncate text-xs text-muted-foreground">
-                        {statusLabel(issue)}
+                        #{issue.issueNum} · {statusLabel(issue)}
                       </div>
                     </div>
                     <DeleteButton issueNum={issue.issueNum} />
