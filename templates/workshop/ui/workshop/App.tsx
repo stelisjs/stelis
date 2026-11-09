@@ -123,7 +123,6 @@ function useSidebarWidth() {
 }
 
 export function App() {
-  const repository = useStore((state) => state.repository);
   const selected = useStore((state) => state.selected);
   const merged = useStore((state) =>
     Object.values(state.issues)
@@ -162,14 +161,6 @@ export function App() {
         <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
           <Timeline selected={selected} />
         </div>
-        {repository && (
-          <div
-            className="truncate border-t px-4 py-2 text-xs text-muted-foreground"
-            title="Target repository"
-          >
-            {repository.path} <code className="font-mono">{repository.mainBranch}</code>
-          </div>
-        )}
       </aside>
       <div
         className="flex w-4 shrink-0 cursor-col-resize touch-none justify-center after:w-px after:bg-transparent after:transition-colors hover:after:bg-ring"
