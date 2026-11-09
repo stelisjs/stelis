@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { LoaderIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
+import { LoaderIcon, PlusIcon, XIcon } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -47,12 +47,6 @@ import {
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu.tsx";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
-} from "./components/ui/input-group.tsx";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -60,6 +54,8 @@ import {
   SelectValue,
 } from "./components/ui/select.tsx";
 import { DOT, type Shade } from "./Graph.tsx";
+import { isWritten, issueMarkdown, parseIssueMarkdown } from "./issueMarkdown.ts";
+import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { exitMessage, statusLabel, vscodeUrl } from "./view.ts";
 
@@ -178,21 +174,32 @@ const AUTOSAVE_MS = 500;
 function Prompt({ issue }: { issue: Issue }) {
   const { ImplementIssue, WriteIssue } = useCommands();
   const last = useStore((state) => state.claude);
-  const [prompt, setPrompt] = useState(issue.prompt);
+  const [markdown, setMarkdown] = useState(() => issueMarkdown(issue));
   const [claude, setClaude] = useState<ClaudeOptions>(last);
+  const [source, setSource] = useState(false);
+  const sourceRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const field = sourceRef.current;
+    if (!source || !field) return;
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }, [source]);
   const choose = (change: Partial<ClaudeOptions>) => setClaude({ ...claude, ...change });
-  const unsaved = useRef<{ prompt: string; timer: ReturnType<typeof setTimeout> }>(undefined);
+  const unsaved = useRef<{ markdown: string; timer: ReturnType<typeof setTimeout> }>(undefined);
   const { issueNum } = issue;
-  const save = (written: string) => WriteIssue({ issueNum, prompt: written });
+  const save = (written: string) => WriteIssue({ issueNum, ...parseIssueMarkdown(written) });
   const cancel = () => {
     if (unsaved.current) clearTimeout(unsaved.current.timer);
     unsaved.current = undefined;
   };
   const change = (next: string) => {
-    setPrompt(next);
+    setMarkdown(next);
+    const before = parseIssueMarkdown(markdown);
+    const after = parseIssueMarkdown(next);
+    if (before.title === after.title && before.prompt === after.prompt) return;
     cancel();
     unsaved.current = {
-      prompt: next,
+      markdown: next,
       timer: setTimeout(() => {
         unsaved.current = undefined;
         save(next);
@@ -201,7 +208,7 @@ function Prompt({ issue }: { issue: Issue }) {
   };
   useEffect(
     () => () => {
-      if (unsaved.current) save(unsaved.current.prompt);
+      if (unsaved.current) save(unsaved.current.markdown);
       cancel();
     },
     [issueNum],
@@ -214,101 +221,85 @@ function Prompt({ issue }: { issue: Issue }) {
     ) : (
       <p className="text-muted-foreground">No description.</p>
     );
-  const ready = Boolean(issue.title.trim() || prompt.trim());
+  const written = parseIssueMarkdown(markdown);
+  const ready = isWritten(written);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!ready) return;
     cancel();
-    ImplementIssue({ issueNum, prompt, claude });
+    ImplementIssue({ issueNum, ...written, claude });
   };
   return (
-    <form aria-label="Issue" onSubmit={submit}>
-      <InputGroup className="bg-card">
-        <InputGroupTextarea
-          autoFocus
-          aria-label="Description"
-          className="min-h-40 p-3"
-          value={prompt}
-          placeholder="What to build."
-          onChange={(event) => change(event.target.value)}
-        />
-        <InputGroupAddon align="block-end" className="gap-1">
-          <Choice
-            name="Model"
-            labels={MODELS}
-            value={claude.model}
-            onChange={(model) => choose({ model })}
+    <form aria-label="Issue" className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={submit}>
+      <div className="issue-editor flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border bg-card">
+        {source ? (
+          <textarea
+            ref={sourceRef}
+            aria-label="Markdown"
+            className="block h-full min-h-full w-full resize-none bg-transparent p-3 font-mono text-sm outline-none"
+            value={markdown}
+            spellCheck={false}
+            onChange={(event) => change(event.target.value)}
           />
-          <Choice
-            name="Effort"
-            labels={EFFORTS}
-            value={claude.effort}
-            onChange={(effort) => choose({ effort })}
-          />
-          <Choice
-            name="Permissions"
-            labels={PERMISSION_MODES}
-            value={claude.permissionMode}
-            onChange={(permissionMode) => choose({ permissionMode })}
-          />
-          <InputGroupButton
-            type="submit"
+        ) : (
+          <MarkdownEditor key={issueNum} value={markdown} onChange={change} />
+        )}
+      </div>
+      <div className="flex items-center gap-1">
+        <div className="mr-auto flex gap-1">
+          <Button
+            type="button"
             size="sm"
-            variant="default"
-            className="ml-auto"
-            disabled={!ready || ImplementIssue.isInFlight}
+            variant={source ? "ghost" : "secondary"}
+            aria-pressed={!source}
+            onClick={() => setSource(false)}
           >
-            {ImplementIssue.isInFlight && <LoaderIcon className="animate-spin" />}
-            Implement
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
+            Rendered
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={source ? "secondary" : "ghost"}
+            aria-pressed={source}
+            onClick={() => setSource(true)}
+          >
+            Markdown
+          </Button>
+        </div>
+        <Choice
+          name="Model"
+          labels={MODELS}
+          value={claude.model}
+          onChange={(model) => choose({ model })}
+        />
+        <Choice
+          name="Effort"
+          labels={EFFORTS}
+          value={claude.effort}
+          onChange={(effort) => choose({ effort })}
+        />
+        <Choice
+          name="Permissions"
+          labels={PERMISSION_MODES}
+          value={claude.permissionMode}
+          onChange={(permissionMode) => choose({ permissionMode })}
+        />
+        <Button type="submit" size="sm" disabled={!ready || ImplementIssue.isInFlight}>
+          {ImplementIssue.isInFlight && <LoaderIcon className="animate-spin" />}
+          Implement
+        </Button>
+      </div>
     </form>
   );
 }
 
 function IssueTitle({ issue }: { issue: Issue }) {
-  const { WriteIssue } = useCommands();
-  const [draft, setDraft] = useState<string>();
-  const editable = issue.status === "new";
-  const commit = () => {
-    if (draft !== undefined && draft !== issue.title)
-      WriteIssue({ issueNum: issue.issueNum, title: draft.trim() });
-    setDraft(undefined);
-  };
-  if (draft !== undefined)
-    return (
-      <input
-        autoFocus
-        aria-label="Title"
-        className="mt-0 mb-3 w-full rounded-md border bg-card px-2 py-1 text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        value={draft}
-        placeholder="Title"
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-          if (event.key === "Escape") setDraft(undefined);
-        }}
-      />
-    );
   return (
-    <div className="group mt-0 mb-3 flex items-center gap-1">
-      <h2 className={cn("m-0 text-base font-semibold", !issue.title && "text-muted-foreground")}>
-        {issue.title || "Issue"}
-      </h2>
-      {editable && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-          aria-label="Edit title"
-          onClick={() => setDraft(issue.title)}
-        >
-          <PencilIcon />
-        </Button>
-      )}
-    </div>
+    <h2
+      className={cn("mt-0 mb-3 text-base font-semibold", !issue.title && "text-muted-foreground")}
+    >
+      {issue.title || "Issue"}
+    </h2>
   );
 }
 
@@ -1053,8 +1044,12 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   const session = sessionNum !== undefined ? issue.sessions[sessionNum] : undefined;
   const picked: Picked = step ? { step } : session ? { session } : defaultPick(issue);
   const stage = picked.step && isStage(picked.step) ? stageOf(issue, picked.step) : undefined;
+  const editing = picked.step === "issue" && issue.status === "new";
   return (
-    <article className="relative px-5 py-4" aria-label={issue.title || "New issue"}>
+    <article
+      className={cn("relative px-5 py-4", editing && "h-full")}
+      aria-label={issue.title || "New issue"}
+    >
       <Button
         variant="ghost"
         size="icon-sm"
@@ -1064,15 +1059,18 @@ export function IssueView({ issueNum }: { issueNum: number }) {
       >
         <XIcon />
       </Button>
-      <div className="flex gap-5">
+      <div className={cn("flex gap-5", editing && "h-full")}>
         <Nav
           key={issue.issueNum}
           issue={issue}
           picked={picked}
           onPick={(next) => SelectIssue({ issueNum, ...next })}
         />
-        <section className="min-w-0 flex-1" aria-label={heading(issue, picked)}>
-          {picked.step === "issue" ? (
+        <section
+          className={cn("min-w-0 flex-1", editing && "flex flex-col")}
+          aria-label={heading(issue, picked)}
+        >
+          {editing ? null : picked.step === "issue" ? (
             <IssueTitle issue={issue} />
           ) : (
             <h2 className="mt-0 mb-3 flex items-baseline gap-2 text-base font-semibold">
