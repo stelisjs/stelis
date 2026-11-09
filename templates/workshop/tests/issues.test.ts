@@ -67,6 +67,7 @@ const WAIT = { timeout: 10_000 };
 
 beforeEach(() => {
   workshop.setup = undefined;
+  workshop.format = undefined;
   workshop.lint = undefined;
   workshop.test = undefined;
 });
@@ -230,6 +231,7 @@ describe("an issue", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "skipped",
       lint: "skipped",
       test: "skipped",
       commit: "skipped",
@@ -390,6 +392,7 @@ describe("an issue", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "pending",
       lint: "pending",
       test: "pending",
       commit: "pending",
@@ -517,6 +520,7 @@ describe("a session", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "skipped",
       lint: "skipped",
       test: "skipped",
       commit: "skipped",
@@ -564,7 +568,7 @@ describe("a session", () => {
     await endTurn(sessionId);
     await settled(1);
     expect(progress(issue(1))).toBe("waiting");
-    expect(nextPhase(issue(1))).toBe("lint");
+    expect(nextPhase(issue(1))).toBe("format");
 
     expect(await dispatch(StartSession, { issueNum: 1, kind: "empty" })).toEqual({
       issueNum: 1,
@@ -574,9 +578,14 @@ describe("a session", () => {
     expect(stages(1)).toMatchObject({ agent: "running", lint: "pending" });
   });
 
-  it("puts lint, test and commit back to not started", async () => {
+  it("puts format, lint, test and commit back to not started", async () => {
     await implemented("Again");
-    expect(stages(1)).toMatchObject({ lint: "skipped", test: "skipped", commit: "skipped" });
+    expect(stages(1)).toMatchObject({
+      format: "skipped",
+      lint: "skipped",
+      test: "skipped",
+      commit: "skipped",
+    });
     steps(() => ({ exitCode: 0 }));
 
     await dispatch(StartSession, { issueNum: 1, kind: "empty" });
@@ -585,11 +594,12 @@ describe("a session", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "pending",
       lint: "pending",
       test: "pending",
       commit: "pending",
     });
-    expect(nextPhase(issue(1))).toBe("lint");
+    expect(nextPhase(issue(1))).toBe("format");
   });
 
   it("runs a stage while a session is running", async () => {
@@ -610,6 +620,7 @@ describe("a session", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "pending",
       lint: "pending",
       test: "pending",
       commit: "skipped",
@@ -621,6 +632,7 @@ describe("a session", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "pending",
       lint: "pending",
       test: "skipped",
       commit: "pending",
@@ -720,10 +732,10 @@ describe("previewing an issue", () => {
   });
 });
 
-describe("linting and testing", () => {
-  it("skips lint and test when the config names no commands", async () => {
+describe("formatting, linting and testing", () => {
+  it("skips format, lint and test when the config names no commands", async () => {
     await implemented("Nothing to check");
-    expect(stages(1)).toMatchObject({ lint: "skipped", test: "skipped" });
+    expect(stages(1)).toMatchObject({ format: "skipped", lint: "skipped", test: "skipped" });
   });
 
   it("runs lint when started after the agent's turn, and nothing before", async () => {
@@ -743,10 +755,12 @@ describe("linting and testing", () => {
     expect(ran).toEqual([]);
 
     await next(1);
+    await next(1);
     await settled(1);
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "skipped",
       lint: "done",
       test: "pending",
       commit: "pending",
@@ -762,6 +776,7 @@ describe("linting and testing", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "skipped",
       lint: "done",
       test: "done",
       commit: "running",
@@ -784,6 +799,21 @@ describe("linting and testing", () => {
     expect((await dispatch(ReadRepository, {})).lint).toBe("make lint");
   });
 
+  it("runs the format command before lint", async () => {
+    workshop.format = "make format";
+    workshop.lint = "make lint";
+    const { sessionId } = await implementing("Formatted");
+    const ran: TestStep[] = [];
+    steps((step) => {
+      ran.push(step);
+      return { exitCode: 0 };
+    });
+    await endTurn(sessionId);
+    await through(1);
+    expect(ran.map((step) => step.command)).toEqual(["make format", "make lint"]);
+    expect((await dispatch(ReadRepository, {})).format).toBe("make format");
+  });
+
   it("sends a failure back when told to, and runs the check again when told to", async () => {
     workshop.lint = "echo 'src/a.ts: unused variable' >&2; exit 1";
     const { worktree, sessionId } = await implementing("Lint me");
@@ -793,6 +823,7 @@ describe("linting and testing", () => {
       return isClaude(step) ? new Promise(() => {}) : run(step);
     });
     await endTurn(sessionId);
+    await next(1);
     await next(1);
     await settled(1);
     await app().settled();
@@ -833,12 +864,14 @@ describe("linting and testing", () => {
 
     workshop.lint = "true";
     await next(1);
+    await next(1);
     await settled(1);
     expect(stage(1, "lint")).toMatchObject({ status: "done", attempts: 2, output: undefined });
     await through(1);
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "skipped",
       lint: "done",
       test: "skipped",
       commit: "skipped",
@@ -850,6 +883,7 @@ describe("linting and testing", () => {
     const { sessionId } = await implementing("Skip past");
     steps((step) => run(step));
     await endTurn(sessionId);
+    await next(1);
     await next(1);
     await settled(1);
 
@@ -863,6 +897,7 @@ describe("linting and testing", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "skipped",
       lint: "failed",
       test: "skipped",
       commit: "skipped",
@@ -881,6 +916,7 @@ describe("linting and testing", () => {
     });
 
     await endTurn(sessionId);
+    await next(1);
     await next(1);
     await settled(1);
     await dispatch(ResumeSession, { issueNum: 1, sessionNum: 1, fixing: "lint" });
@@ -906,6 +942,7 @@ const staged = async (worktree: string) =>
 
 async function committing() {
   await endTurn(await claudeRun(1, "agent"));
+  await next(1);
   await next(1);
   await next(1);
   await next(1);
@@ -941,6 +978,7 @@ describe("committing", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "skipped",
       lint: "skipped",
       test: "skipped",
       commit: "running",
@@ -1072,6 +1110,7 @@ describe("a rebase session", () => {
     expect(stages(1)).toEqual({
       setup: "skipped",
       agent: "done",
+      format: "skipped",
       lint: "skipped",
       test: "skipped",
       commit: "skipped",

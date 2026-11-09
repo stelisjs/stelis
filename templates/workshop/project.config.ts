@@ -24,6 +24,7 @@ export const workshop: Workshop = {
   preview:
     "pnpm install && pnpm build && cd templates/workshop && node ../../stelis/dist/cli/index.js start",
   setup: "pnpm install && pnpm build",
+  format: "pnpm format",
   lint: "pnpm lint",
   test: "pnpm test",
 };

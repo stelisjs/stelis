@@ -16,6 +16,7 @@ export interface Workshop {
   previewDatabase: string;
   preview: string;
   setup?: string;
+  format?: string;
   lint?: string;
   test?: string;
 }
@@ -64,6 +65,7 @@ const excerpt = (output: string) =>
   output.length > OUTPUT_LIMIT ? `…${output.slice(-OUTPUT_LIMIT)}` : output;
 
 const FAILURES: Record<CheckedStage, string> = {
+  format: "Formatting the work in this worktree failed with the output below.",
   lint: "Linting the work in this worktree failed with the output below.",
   test: "The tests of the work in this worktree failed with the output below.",
   commit: "Committing the work in this worktree failed with the output below.",

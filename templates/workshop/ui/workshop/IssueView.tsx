@@ -69,6 +69,7 @@ type Section = Exclude<Step, "issue"> | "sessions";
 const SECTIONS: readonly Section[] = [
   "setup",
   "sessions",
+  "format",
   "lint",
   "test",
   "review",
@@ -81,6 +82,7 @@ const LABELS: Record<Step | "sessions", string> = {
   issue: "Issue",
   setup: "Setup",
   sessions: "Sessions",
+  format: "Format",
   lint: "Lint",
   test: "Tests",
   review: "Review",
@@ -510,7 +512,11 @@ function setupMessage(stage: Stage, command: string | undefined): ReactNode {
   }
 }
 
-function checkMessage(name: "lint" | "test", stage: Stage, command: string | undefined): ReactNode {
+function checkMessage(
+  name: "format" | "lint" | "test",
+  stage: Stage,
+  command: string | undefined,
+): ReactNode {
   const script = command ?? `pnpm ${name}`;
   switch (stage.status) {
     case "pending":

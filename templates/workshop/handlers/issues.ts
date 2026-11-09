@@ -296,6 +296,7 @@ export const readRepository = defineHandler({
     mainBranch: workshop.mainBranch,
     preview: workshop.preview,
     setup: workshop.setup,
+    format: workshop.format,
     lint: workshop.lint,
     test: workshop.test,
     worktrees: await worktrees(workshop.target),

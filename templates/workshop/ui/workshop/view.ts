@@ -29,6 +29,7 @@ export function tone(issue: Issue): Tone {
 const PHASE_LABELS: Record<Phase, string> = {
   setup: "Setup",
   agent: "Session",
+  format: "Format",
   lint: "Lint",
   test: "Tests",
   commit: "Commit",
@@ -37,6 +38,7 @@ const PHASE_LABELS: Record<Phase, string> = {
 const RUNNING: Record<Phase, string> = {
   setup: "setting up",
   agent: "implementing",
+  format: "formatting",
   lint: "linting",
   test: "testing",
   commit: "committing",
@@ -45,6 +47,7 @@ const RUNNING: Record<Phase, string> = {
 const WAITING: Record<Phase, string> = {
   setup: "waiting for setup",
   agent: "waiting for a session",
+  format: "waiting for format",
   lint: "waiting for lint",
   test: "waiting for tests",
   commit: "in review",
