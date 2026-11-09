@@ -38,7 +38,6 @@ import {
   openClaude,
   runsOf,
   stageOf,
-  stillRunning,
   type Issue,
 } from "../events/projection.ts";
 import {
@@ -256,8 +255,6 @@ export const endTurn = defineHandler({
 
 async function mergeable(issue: Issue): Promise<Issue> {
   const { worktree = "", branch, base = "" } = issue;
-  const running = stillRunning(issue);
-  if (running) throw new Error(running);
   if (!(await isClean(worktree))) throw new Error(`${worktree} has uncommitted changes.`);
   if ((await revParse(worktree, "HEAD")) === base)
     throw new Error(`Nothing was committed on ${branch}.`);

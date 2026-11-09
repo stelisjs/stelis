@@ -272,15 +272,6 @@ export function progress(issue: Issue): Progress {
   return next ? "waiting" : "done";
 }
 
-export function stillRunning(issue: Issue): string | undefined {
-  const session = runningSession(issue);
-  if (session) return `${sessionName(issue, session)} is still running.`;
-  const stage = issue.stages.find((stage) => stage.status === "running");
-  if (stage) return `The ${stage.name} stage is still running.`;
-  const running = runningPhase(issue);
-  return running ? `The ${running.phase} stage is still running.` : undefined;
-}
-
 export function committed(issue: Issue): boolean {
   const commit = stageOf(issue, "commit");
   return !commit || commit.status === "done" || commit.status === "skipped";

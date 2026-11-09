@@ -22,7 +22,6 @@ import {
   sessionsOf,
   stageOf,
   STAGES,
-  stillRunning,
   type Issue,
   type Phase,
   type Preview,
@@ -730,7 +729,7 @@ function MergeStep({ issue }: { issue: Issue }) {
   const target = useStore((state) => state.repository?.mainBranch ?? "main");
   const { merge } = issue;
   const into = merge?.into ?? target;
-  const blocked = stillRunning(issue) ?? unmergeable(issue);
+  const blocked = unmergeable(issue);
   if (issue.status === "merged")
     return (
       <div className="flex flex-col gap-3">
