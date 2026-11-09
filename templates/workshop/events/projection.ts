@@ -68,11 +68,11 @@ const StepTags = z.discriminatedUnion("workflow", [
 ]);
 export type StepTags = z.infer<typeof StepTags>;
 
-export const STAGES: readonly StageName[] = ["setup", "lint", "test", "commit"];
+export const STAGES: readonly StageName[] = ["setup", "format", "lint", "test", "commit"];
 
 export type Phase = StageName | "agent";
 
-export const PHASES: readonly Phase[] = ["setup", "agent", "lint", "test", "commit"];
+export const PHASES: readonly Phase[] = ["setup", "agent", "format", "lint", "test", "commit"];
 
 export type IssueStatus = "new" | "open" | "merged";
 

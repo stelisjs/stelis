@@ -73,7 +73,7 @@
   "scripts": {
     "format": "vp fmt .",
     "format:check": "vp fmt --check .",
-    "lint": "vp lint . && tsc -p stelis/tsconfig.core.json",
+    "lint": "vp check --fix && tsc -p stelis/tsconfig.core.json",
     "build": "node stelis/scripts/build.mjs",
     "prepack": "pnpm build",
     "pretest": "pnpm build",
