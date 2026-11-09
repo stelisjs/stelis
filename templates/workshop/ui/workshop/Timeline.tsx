@@ -1,41 +1,40 @@
 import { cn } from "cn";
-import { Trash2Icon } from "lucide-react";
+import { LoaderIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { Graph, useGraph } from "./Graph.tsx";
-import { GROUPS, LIST, rowHeight, type Row } from "./graph.ts";
+import { GROUPS, LIST, open as isOpen, rowHeight, type Row } from "./graph.ts";
 import { Button } from "./components/ui/button.tsx";
 import { useCommands } from "./store.ts";
-import { moreCommits } from "./view.ts";
+import { moreCommits, statusLabel } from "./view.ts";
 
 export function Timeline({ selected }: { selected?: number }) {
-  const { sections, lanes, graph, open } = useGraph();
+  const { sections, open } = useGraph();
   const [hovered, setHovered] = useState<string>();
   return (
     <section aria-label="Issues and commits">
-      {sections.map(({ group, rows }) => (
+      {sections.map(({ group, rows }, index) => (
         <div key={group ?? "all"} role={group && "group"} aria-label={group && GROUPS[group]}>
           {group && (
-            <h2 className="sticky top-0 z-20 bg-card px-4 pt-5 pb-1.5 text-xs font-medium text-muted-foreground">
+            <h2
+              className={cn(
+                "sticky top-0 z-20 bg-card px-4 pb-1.5 text-xs font-medium text-muted-foreground",
+                index > 0 && "pt-5",
+              )}
+            >
               {GROUPS[group]}
             </h2>
           )}
           <div className="relative">
-            {graph && (
-              <Graph
-                className="absolute top-0 left-2 z-10"
-                rows={rows}
-                lanes={lanes}
-                metrics={LIST}
-                selected={selected}
-                hovered={hovered}
-                onSelect={(row) => open(rows, row)}
-                onHover={setHovered}
-              />
-            )}
+            <Graph
+              className="absolute top-0 z-10"
+              left={CENTER - LIST.width / 2}
+              rows={rows}
+              metrics={LIST}
+              onSelect={(row) => open(rows, row)}
+              onHover={setHovered}
+            />
             <Rows
               rows={rows}
-              gutter={graph ? lanes * LIST.lane + 8 : 0}
-              ruleLast={!group}
               selected={selected}
               hovered={hovered}
               onSelect={(row) => open(rows, row)}
@@ -48,18 +47,20 @@ export function Timeline({ selected }: { selected?: number }) {
   );
 }
 
+const DOT = 6;
+const EDGE = 8;
+const INSET = 16;
+const CENTER = EDGE + INSET;
+const TEXT = INSET + DOT / 2 + 10;
+
 function Rows({
   rows,
-  gutter,
-  ruleLast,
   selected,
   hovered,
   onSelect,
   onHover,
 }: {
   rows: readonly Row[];
-  gutter: number;
-  ruleLast: boolean;
   selected?: number;
   hovered?: string;
   onSelect: (row: Row) => void;
@@ -68,61 +69,78 @@ function Rows({
   const { DeleteIssue } = useCommands();
   return (
     <ol className="text-[13px]">
-      {rows.map((row, at) => {
+      {rows.map((row) => {
         const { issue } = row;
-        const commit = row.kind === "commit" ? row.commit : undefined;
         const current = issue !== undefined && issue.issueNum === selected;
-        const next = rows[at + 1];
-        const ruled = row.kind !== "commits" && (next ? next.kind !== "commits" : ruleLast);
+        const card = isOpen(row);
         return (
           <li
             key={row.key}
-            className={cn(
-              "group relative flex cursor-pointer items-center gap-3 py-0 pr-2",
-              !issue && "text-muted-foreground",
-              hovered === row.key && "bg-muted/60",
-              current && "bg-muted",
-            )}
-            style={{ height: rowHeight(LIST, row), paddingLeft: gutter + 12 }}
+            className="group relative flex cursor-pointer items-center pr-2"
+            style={{ height: rowHeight(LIST, row), paddingLeft: EDGE }}
             aria-current={current ? "true" : undefined}
             onClick={() => onSelect(row)}
             onPointerEnter={() => onHover(row.key)}
             onPointerLeave={() => onHover(undefined)}
           >
-            {ruled && (
+            {row.kind === "commits" ? (
               <span
-                className="absolute right-0 bottom-0 h-px bg-muted"
-                style={{ left: gutter }}
-                aria-hidden="true"
-              />
-            )}
-            {issue ? (
-              <>
-                <span className="truncate">{issue.title || "New issue"}</span>
-                {issue.status !== "merged" && (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                    aria-label="Delete issue"
-                    title="Delete issue"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      DeleteIssue({ issueNum: issue.issueNum });
-                    }}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                )}
-              </>
-            ) : row.kind === "commits" ? (
-              <span className="flex flex-1 items-center gap-3 text-xs text-muted-foreground/60">
+                className="flex flex-1 items-center gap-3 text-xs text-muted-foreground/60"
+                style={{ paddingLeft: TEXT - EDGE }}
+              >
                 <span className="h-px flex-1 bg-muted" />
                 {moreCommits(row.commits.length)}
                 <span className="h-px flex-1 bg-muted" />
               </span>
             ) : (
-              <span className="truncate">{commit?.subject}</span>
+              <div
+                className={cn(
+                  "flex h-[calc(100%-4px)] min-w-0 flex-1 items-center gap-2 rounded-lg pr-2",
+                  hovered === row.key && "bg-muted/60",
+                  current && "bg-muted",
+                )}
+                style={{ paddingLeft: TEXT }}
+              >
+                {issue && card ? (
+                  <>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{issue.title || "New issue"}</div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {statusLabel(issue)}
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                      aria-label="Delete issue"
+                      title="Delete issue"
+                      disabled={DeleteIssue.isInFlight}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        DeleteIssue({ issueNum: issue.issueNum });
+                      }}
+                    >
+                      {DeleteIssue.isInFlight ? (
+                        <LoaderIcon className="animate-spin" />
+                      ) : (
+                        <Trash2Icon />
+                      )}
+                    </Button>
+                  </>
+                ) : (
+                  <span className="flex min-w-0 items-baseline gap-2 text-muted-foreground">
+                    {row.kind === "commit" && (
+                      <code className="shrink-0 font-mono text-xs">
+                        {row.commit.sha.slice(0, 7)}
+                      </code>
+                    )}
+                    <span className="truncate">
+                      {issue?.title || (row.kind === "commit" && row.commit.subject)}
+                    </span>
+                  </span>
+                )}
+              </div>
             )}
           </li>
         );

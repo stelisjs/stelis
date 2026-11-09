@@ -1,4 +1,4 @@
-import { ListFilterIcon, PlusIcon } from "lucide-react";
+import { ListFilterIcon, LoaderIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Chat } from "stelisjs/react";
 import { Button } from "./components/ui/button.tsx";
@@ -88,12 +88,6 @@ function SidebarOptionsMenu() {
         >
           Show commits
         </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={sidebar.graph}
-          onCheckedChange={(graph) => SetSidebarOptions({ graph })}
-        >
-          Show commit graph
-        </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem
           checked={sidebar.grouped}
@@ -150,8 +144,7 @@ export function App() {
         className="flex shrink-0 flex-col overflow-hidden rounded-xl border bg-card font-system"
         style={{ width }}
       >
-        <div className="flex items-center justify-between border-b py-2 pr-2 pl-4">
-          <span className="font-bold">Workshop</span>
+        <div className="flex items-center justify-end py-2 pr-2 pl-4">
           <div className="flex items-center gap-1">
             <SidebarOptionsMenu />
             <Button
@@ -159,9 +152,10 @@ export function App() {
               size="icon-sm"
               aria-label="New issue"
               title="New issue"
+              disabled={NewIssue.isInFlight}
               onClick={() => NewIssue()}
             >
-              <PlusIcon />
+              {NewIssue.isInFlight ? <LoaderIcon className="animate-spin" /> : <PlusIcon />}
             </Button>
           </div>
         </div>

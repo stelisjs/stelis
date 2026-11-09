@@ -2,15 +2,16 @@ import type { Commit } from "../../events/schema.ts";
 import { byCreation, type Issue } from "../../events/projection.ts";
 
 export interface Metrics {
-  row: number;
-  tick: number;
-  lane: number;
+  issue: number;
+  commit: number;
+  fold: number;
+  width: number;
 }
 
-export const LIST: Metrics = { row: 44, tick: 20, lane: 20 };
+export const LIST: Metrics = { issue: 56, commit: 36, fold: 20, width: 20 };
 
 export type Row =
-  | { kind: "issue"; key: string; issue: Issue; lane: number; base: number; planned: boolean }
+  | { kind: "issue"; key: string; issue: Issue; planned: boolean }
   | { kind: "commit"; key: string; commit: Commit; issue?: Issue }
   | { kind: "commits"; key: string; commits: Commit[]; issue?: undefined };
 
@@ -76,8 +77,6 @@ const issueRow = (issue: Issue): Row => ({
   kind: "issue",
   key: `#${issue.issueNum}`,
   issue,
-  lane: 0,
-  base: 0,
   planned: issue.status === "new",
 });
 
@@ -101,12 +100,8 @@ export interface RowOptions {
   commits?: boolean;
 }
 
-function settle(rows: readonly Row[], { expanded = new Set(), commits = true }: RowOptions) {
-  const listed = commits ? fold(rows, expanded) : rows.filter((row) => row.issue);
-  assignBases(listed);
-  assignLanes(listed);
-  return listed;
-}
+const settle = (rows: readonly Row[], { expanded = new Set(), commits = true }: RowOptions) =>
+  commits ? fold(rows, expanded) : rows.filter((row) => row.issue);
 
 export function graphRows(
   issues: Readonly<Record<number, Issue>>,
@@ -144,33 +139,10 @@ export function groupedRows(
   }));
 }
 
-function assignBases(rows: readonly Row[]) {
-  rows.forEach((row, index) => {
-    if (row.kind === "issue") row.base = index;
-  });
-}
+export const open = (row: Row) => !!row.issue && row.issue.status !== "merged";
 
-function assignLanes(rows: readonly Row[]) {
-  const rails: { lane: number; from: number; to: number; planned: boolean }[] = [];
-  rows.forEach((row, index) => {
-    if (row.kind !== "issue") return;
-    const active = rails.filter((rail) => rail.from <= row.base && rail.to >= index);
-    const queue = row.planned
-      ? active.find((rail) => rail.planned && rail.to === row.base)
-      : undefined;
-    const taken = new Set(active.map((rail) => rail.lane));
-    let lane = 1;
-    while (taken.has(lane)) lane++;
-    row.lane = queue?.lane ?? lane;
-    rails.push({ lane: row.lane, from: index, to: row.base, planned: row.planned });
-  });
-}
-
-export function laneCount(rows: readonly Row[]): number {
-  return Math.max(1, ...rows.map((row) => (row.kind === "issue" ? row.lane + 1 : 1)));
-}
-
-export const rowHeight = (m: Metrics, row: Row) => (row.kind === "commits" ? m.tick : m.row);
+export const rowHeight = (m: Metrics, row: Row) =>
+  row.kind === "commits" ? m.fold : open(row) ? m.issue : m.commit;
 
 export function layout(m: Metrics, rows: readonly Row[]): { centers: number[]; height: number } {
   let height = 0;

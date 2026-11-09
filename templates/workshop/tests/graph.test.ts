@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Issue } from "../events/projection.ts";
-import { foldKey, graphRows, groupedRows, laneCount, layout, LIST } from "../ui/workshop/graph.ts";
+import { foldKey, graphRows, groupedRows, layout, LIST } from "../ui/workshop/graph.ts";
 
 const issue = (issueNum: number, extra: Partial<Issue>): Issue => ({
   issueNum,
@@ -30,18 +30,17 @@ describe("the graph", () => {
     expect(rows.map((row) => row.key)).toEqual(["bbb", "aaa"]);
     expect(rows[0]).toMatchObject({ kind: "commit", issue: merged });
     expect(rows[1]).toMatchObject({ kind: "commit", issue: undefined });
-    expect(laneCount(rows)).toBe(1);
   });
 
-  it("keeps an unmerged issue in its own lane above its base", () => {
+  it("lists an unmerged issue above its base", () => {
     const open = issue(2, { status: "open", base: "aaa" });
     const rows = graphRows({ 2: open }, [commit("aaa", "Start")]);
 
     expect(rows.map((row) => row.key)).toEqual(["#2", "aaa"]);
-    expect(rows[0]).toMatchObject({ kind: "issue", lane: 1, base: 0 });
+    expect(rows[0]).toMatchObject({ kind: "issue", planned: false });
   });
 
-  it("reuses lanes so merged issues never push open rails outward", () => {
+  it("lists planned issues first, then open issues above their bases", () => {
     const merged = (n: number) =>
       issue(n, {
         status: "merged",
@@ -61,23 +60,21 @@ describe("the graph", () => {
     ]);
 
     expect(rows.map((row) => row.key)).toEqual(["#7", "#8", "merge-3", "merge-2", "#9", "merge-1"]);
-    expect(rows[0]).toMatchObject({ lane: 1, base: 0 });
-    expect(rows[1]).toMatchObject({ lane: 1, base: 1 });
-    expect(rows[4]).toMatchObject({ lane: 1, base: 4 });
-    expect(laneCount(rows)).toBe(2);
   });
 
-  it("joins every root issue to the trunk at its own row", () => {
+  it("lists root issues newest first", () => {
     const first = issue(1, {});
     const second = issue(2, {});
     const open = issue(3, { status: "open", base: "aaa" });
     const rows = graphRows({ 1: first, 2: second, 3: open }, [commit("aaa", "Start")]);
 
     expect(rows.map((row) => row.key)).toEqual(["#2", "#1", "#3", "aaa"]);
-    expect(rows[0]).toMatchObject({ lane: 1, planned: true, base: 0 });
-    expect(rows[1]).toMatchObject({ lane: 1, planned: true, base: 1 });
-    expect(rows[2]).toMatchObject({ lane: 1, planned: false, base: 2 });
-    expect(laneCount(rows)).toBe(2);
+    expect(rows.map((row) => row.kind === "issue" && row.planned)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 
   it("lists the first of a run of more than three plain commits and folds the rest below it", () => {
@@ -116,7 +113,7 @@ describe("the graph", () => {
     expect(rows.map((row) => row.kind)).toEqual(["commit"]);
   });
 
-  it("joins an issue's rail to the trunk at its own row", () => {
+  it("lists an issue directly above its base commit", () => {
     const open = issue(2, { status: "open", base: "bbb" });
     const rows = graphRows({ 2: open }, [
       commit("ccc", "Third"),
@@ -130,7 +127,6 @@ describe("the graph", () => {
       ["commit", "bbb"],
       ["commit", "aaa"],
     ]);
-    expect(rows[1]).toMatchObject({ kind: "issue", lane: 1, base: 1 });
   });
 
   it("lists every commit of a run whose fold is expanded", () => {
@@ -188,8 +184,12 @@ describe("the graph", () => {
 
     expect(rows.map((row) => row.kind)).toEqual(["issue", "commit", "commits"]);
     expect(layout(LIST, rows)).toEqual({
-      centers: [LIST.row / 2, LIST.row * 1.5, LIST.row * 2 + LIST.tick / 2],
-      height: LIST.row * 2 + LIST.tick,
+      centers: [
+        LIST.issue / 2,
+        LIST.issue + LIST.commit / 2,
+        LIST.issue + LIST.commit + LIST.fold / 2,
+      ],
+      height: LIST.issue + LIST.commit + LIST.fold,
     });
   });
 
@@ -207,7 +207,7 @@ describe("the graph", () => {
     );
 
     expect(rows.map((row) => row.key)).toEqual(["ccc", "#2"]);
-    expect(rows[1]).toMatchObject({ kind: "issue", lane: 1, base: 1 });
+    expect(rows[1]).toMatchObject({ kind: "issue", planned: false });
   });
 
   it("groups issues into todo, in progress and done, with the trunk under done", () => {
@@ -228,6 +228,6 @@ describe("the graph", () => {
       ["progress", ["#2"]],
       ["done", ["bbb", "aaa"]],
     ]);
-    expect(groups[1]!.rows[0]).toMatchObject({ lane: 1, base: 0 });
+    expect(groups[1]!.rows[0]).toMatchObject({ kind: "issue", planned: false });
   });
 });

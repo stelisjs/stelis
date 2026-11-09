@@ -56,7 +56,7 @@
   --ring: oklch(0.708 0 0);
   --rail: oklch(0.52 0.2 265);
   --done: oklch(0.6 0.16 150);
-  --merged: oklch(0.55 0.22 305);
+  --progress: oklch(0.7 0.17 55);
   --radius: 0.625rem;
 }
 
@@ -82,7 +82,7 @@
   --ring: oklch(0.556 0 0);
   --rail: oklch(0.7 0.16 265);
   --done: oklch(0.72 0.16 150);
-  --merged: oklch(0.72 0.17 305);
+  --progress: oklch(0.78 0.16 60);
 }
 
 @theme {
@@ -128,7 +128,7 @@
   --color-ring: var(--ring);
   --color-rail: var(--rail);
   --color-done: var(--done);
-  --color-merged: var(--merged);
+  --color-progress: var(--progress);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
