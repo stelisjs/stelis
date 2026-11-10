@@ -11,9 +11,10 @@ export const DEFAULT_TEMPLATE = "cookbook";
 
 const TEMPLATES_DIR = fileURLToPath(new URL("../../../templates", import.meta.url));
 
-const PACKED_GITIGNORE = "_gitignore";
-
-const SUBSTITUTED = ["package.json", "README.md"];
+const PACKED: Record<string, string> = {
+  _gitignore: ".gitignore",
+  "_pnpm-workspace.yaml": "pnpm-workspace.yaml",
+};
 
 export async function create(
   name: string,
@@ -43,18 +44,23 @@ export async function create(
     filter: (path) => !["node_modules", ".stelis"].includes(basename(path)),
   });
 
-  await rename(join(target, PACKED_GITIGNORE), join(target, ".gitignore")).catch(() => {});
+  for (const [packed, file] of Object.entries(PACKED)) {
+    await rename(join(target, packed), join(target, file)).catch(() => {});
+  }
 
   const projectName = basename(target);
-  for (const file of SUBSTITUTED) {
-    const path = join(target, file);
-    const text = await readFile(path, "utf8").catch(() => undefined);
-    if (text === undefined) continue;
-    await writeFile(
-      path,
-      text.replaceAll("{{name}}", projectName).replaceAll("{{version}}", stelisVersion),
-    );
-  }
+  const manifest = join(target, "package.json");
+  const pkg = JSON.parse(await readFile(manifest, "utf8")) as {
+    name: string;
+    dependencies: Record<string, string>;
+  };
+  pkg.name = projectName;
+  pkg.dependencies["stelisjs"] = stelisVersion;
+  await writeFile(manifest, `${JSON.stringify(pkg, null, 2)}\n`);
+
+  const readme = join(target, "README.md");
+  const text = await readFile(readme, "utf8").catch(() => undefined);
+  if (text !== undefined) await writeFile(readme, text.replaceAll("{{name}}", projectName));
 
   console.log(`Created ${projectName} from the "${template}" template.\n`);
   console.log("Next:");

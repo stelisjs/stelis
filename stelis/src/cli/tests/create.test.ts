@@ -25,6 +25,7 @@ const LAYOUT = [
   "README.md",
   ".gitignore",
   ".mcp.json",
+  "pnpm-workspace.yaml",
   "events/events.ts",
   "commands/commands.ts",
   "handlers/recipes.ts",

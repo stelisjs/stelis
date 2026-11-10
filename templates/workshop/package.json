@@ -1,5 +1,5 @@
 {
-  "name": "{{name}}",
+  "name": "workshop",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "stelisjs": "{{version}}",
+    "stelisjs": "workspace:*",
     "@base-ui/react": "^1.8.0",
     "@milkdown/crepe": "^7.23.0",
     "@milkdown/kit": "^7.23.0",

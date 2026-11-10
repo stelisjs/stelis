@@ -5,12 +5,6 @@ node_modules/
 !stelis/test/fixtures/ui-project/node_modules/
 stelis/test/fixtures/ui-project/node_modules/*
 !stelis/test/fixtures/ui-project/node_modules/demo-ui/
-# And for a template, which is a project outside this package's boundary: the link
-# is how it resolves the library it is typechecked against. `stelis create` leaves
-# it behind.
-!templates/*/node_modules/
-templates/*/node_modules/*
-!templates/*/node_modules/stelisjs
 dist/
 .changes/
 .stelis/

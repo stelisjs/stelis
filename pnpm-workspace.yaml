@@ -1,3 +1,6 @@
+packages:
+  - "."
+  - "templates/*"
 allowBuilds:
   "@parcel/watcher": false
   esbuild: true
