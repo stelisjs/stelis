@@ -126,6 +126,9 @@ test("workflow definitions reject invalid concurrency and ambiguous triggers", (
     expect(() => defineWorkflow({ ...spec, concurrency: { limit } })).toThrow(/positive integer/);
   }
   expect(() =>
+    defineWorkflow({ ...spec, concurrency: { key: "issueNum" as unknown as () => string } }),
+  ).toThrow(/key must be a function/);
+  expect(() =>
     defineWorkflow({ ...spec, concurrency: { limit: 2, onOverlap: "restart" } }),
   ).toThrow(/restart requires/);
   expect(() => defineWorkflow({ ...spec, trigger: [] })).toThrow(/at least one trigger/);
@@ -1866,6 +1869,51 @@ describe("WorkflowRouter", () => {
         "all instances to finish",
       );
       expect(executor.steps).toHaveLength(3);
+    });
+
+    test("a keyed limit lets different keys run side by side and queues triggers on one key", async () => {
+      const flow = defineWorkflow({
+        trigger: IssueAssigned,
+        concurrency: { limit: 1, key: ({ payload }) => payload.url },
+        handler: async (_issue, { execute }) => {
+          await execute({ command: "step" });
+        },
+      });
+      await startRouter({ issueFlow: flow });
+      const first = await triggerIssue("https://issues/1");
+      const other = await triggerIssue("https://issues/2");
+      const again = await triggerIssue("https://issues/1");
+      expect(recorded(first.workflowId).status).toBe("running");
+      expect(recorded(other.workflowId).status).toBe("running");
+      expect(recorded(again.workflowId).status).toBe("queued");
+
+      await completeStep("step-2", { exitCode: 0 });
+      await until(() => recorded(other.workflowId).status === "done", "the other key to finish");
+      expect(recorded(again.workflowId).status).toBe("queued");
+
+      await completeStep("step-1", { exitCode: 0 });
+      await until(() => recorded(again.workflowId).status === "running", "the queued key to start");
+      await completeStep("step-3", { exitCode: 0 });
+      await until(
+        () => instances().every((instance) => instance.status === "done"),
+        "all instances to finish",
+      );
+    });
+
+    test("a key that throws refuses the trigger", async () => {
+      const flow = defineWorkflow({
+        trigger: IssueAssigned,
+        concurrency: {
+          key: () => {
+            throw new Error("no key");
+          },
+        },
+        handler: async () => {},
+      });
+      await startRouter({ issueFlow: flow });
+      await log.append(IssueAssigned.create({ url: "https://issues/1" }), { origin: "test" });
+      await tick();
+      expect(instances()).toEqual([]);
     });
 
     test("a queued trigger is dropped by stop() and not recorded as abandoned on the next boot", async () => {

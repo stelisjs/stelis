@@ -152,7 +152,7 @@ export class WorkflowRouter {
   readonly #live = new Map<string, Live>();
   readonly #handling = new Set<AbortController>();
   readonly #queues = new Map<string, Promise<void>>();
-  readonly #liveByName = new Map<string, Set<Live>>();
+  readonly #liveBySlot = new Map<string, Set<Live>>();
   readonly #pending = new Map<
     string,
     { def: RegisteredWorkflow; trigger: Envelope; record: WorkflowInstance }[]
@@ -484,48 +484,60 @@ export class WorkflowRouter {
   }
 
   #trigger(def: RegisteredWorkflow, trigger: Envelope): void {
-    if (this.#atCapacity(def)) {
+    let slot: string;
+    try {
+      slot = slotOf(def, trigger);
+    } catch (err) {
+      this.#drop(def, trigger, `Could not compute the concurrency key: ${reason(err)}`);
+      return;
+    }
+    if (this.#atCapacity(def, slot)) {
       const policy = def.concurrency?.onOverlap ?? "queue";
       if (policy === "ignore") {
         this.#drop(def, trigger, "Ignored because the concurrency limit was reached.");
         return;
       }
       if (policy === "restart") {
-        for (const pending of this.#pending.get(def.name) ?? []) {
+        for (const pending of this.#pending.get(slot) ?? []) {
           pending.record.status = "cancelled";
           pending.record.error = "Superseded by a newer trigger.";
           pending.record.endedAtPosition = this.#position;
           this.#ended(pending.record);
           this.#drop(def, pending.trigger, pending.record.error);
         }
-        this.#pending.delete(def.name);
-        for (const live of this.#liveByName.get(def.name) ?? []) {
+        this.#pending.delete(slot);
+        for (const live of this.#liveBySlot.get(slot) ?? []) {
           live.cancellationReason = "Restarted by a newer trigger.";
           live.controller.abort();
         }
       }
-      this.#enqueue(def, trigger);
+      this.#enqueue(def, trigger, slot);
       return;
     }
-    this.#spawn(def, trigger);
+    this.#spawn(def, trigger, slot);
   }
 
-  #enqueue(def: RegisteredWorkflow, trigger: Envelope): void {
+  #enqueue(def: RegisteredWorkflow, trigger: Envelope, slot: string): void {
     const record = this.#newRecord(def, trigger, "queued");
-    const queue = this.#pending.get(def.name) ?? [];
+    const queue = this.#pending.get(slot) ?? [];
     queue.push({ def, trigger, record });
-    this.#pending.set(def.name, queue);
+    this.#pending.set(slot, queue);
   }
 
-  #spawn(def: RegisteredWorkflow, trigger: Envelope, queued?: WorkflowInstance): void {
+  #spawn(
+    def: RegisteredWorkflow,
+    trigger: Envelope,
+    slot: string,
+    queued?: WorkflowInstance,
+  ): void {
     const instance = queued ?? this.#newRecord(def, trigger, "running");
     instance.status = "running";
 
     const live: Live = { controller: new AbortController(), appended: false };
     this.#live.set(instance.workflowId, live);
-    const running = this.#liveByName.get(def.name) ?? new Set();
+    const running = this.#liveBySlot.get(slot) ?? new Set();
     running.add(live);
-    this.#liveByName.set(def.name, running);
+    this.#liveBySlot.set(slot, running);
     const ctx = this.#context(def, instance, trigger, live);
 
     void this.#run({
@@ -551,7 +563,8 @@ export class WorkflowRouter {
       cleanup: () => {
         this.#live.delete(instance.workflowId);
         running.delete(live);
-        this.#dequeue(def);
+        if (running.size === 0) this.#liveBySlot.delete(slot);
+        this.#dequeue(def, slot);
       },
     });
   }
@@ -565,8 +578,8 @@ export class WorkflowRouter {
     this.#ended(record);
   }
 
-  #atCapacity(def: RegisteredWorkflow): boolean {
-    return (this.#liveByName.get(def.name)?.size ?? 0) >= (def.concurrency?.limit ?? 1);
+  #atCapacity(def: RegisteredWorkflow, slot: string): boolean {
+    return (this.#liveBySlot.get(slot)?.size ?? 0) >= (def.concurrency?.limit ?? 1);
   }
 
   #newRecord(def: RegisteredWorkflow, trigger: Envelope, status: WorkflowStatus): WorkflowInstance {
@@ -615,13 +628,14 @@ export class WorkflowRouter {
     this.#ended(record);
   }
 
-  #dequeue(def: RegisteredWorkflow): void {
+  #dequeue(def: RegisteredWorkflow, slot: string): void {
     if (this.#controller === undefined) return;
-    if (this.#atCapacity(def)) return;
-    const queue = this.#pending.get(def.name);
+    if (this.#atCapacity(def, slot)) return;
+    const queue = this.#pending.get(slot);
     const next = queue?.shift();
+    if (queue?.length === 0) this.#pending.delete(slot);
     if (next === undefined) return;
-    this.#spawn(next.def, next.trigger, next.record);
+    this.#spawn(next.def, next.trigger, slot, next.record);
   }
 
   #handle(def: HandlerDef, trigger: Envelope): void {
@@ -910,6 +924,11 @@ export class WorkflowRouter {
       runId: event.runId,
     });
   }
+}
+
+function slotOf(def: RegisteredWorkflow, trigger: Envelope): string {
+  const key = def.concurrency?.key;
+  return key === undefined ? def.name : `${def.name}\u0000${String(key(trigger))}`;
 }
 
 function appendTo<T>(map: Map<string, T[]>, key: string, value: T): void {

@@ -16,9 +16,11 @@ export type { GetState } from "../events/projection.js";
 
 export type WorkflowTrigger = EntryDef | CronTrigger;
 export type WorkflowTriggers = WorkflowTrigger | readonly WorkflowTrigger[];
-export interface WorkflowConcurrency {
+export interface WorkflowConcurrency<Trigger extends Envelope = Envelope> {
   limit?: number;
   onOverlap?: "queue" | "restart" | "ignore";
+  /** Counts `limit` and applies `onOverlap` separately for each key. */
+  key?: (trigger: Trigger) => string | number;
 }
 
 type TriggerPayload<T extends WorkflowTriggers> = T extends readonly WorkflowTrigger[]
@@ -32,7 +34,7 @@ export function workflowTriggers(def: { trigger: WorkflowTriggers }): readonly W
 }
 
 export function validateWorkflow(
-  def: Pick<WorkflowDef, "trigger" | "concurrency">,
+  def: Pick<WorkflowDef, "trigger"> & { concurrency?: WorkflowConcurrency<never> },
   name?: string,
 ): void {
   const label = name === undefined ? "Workflow" : `Workflow "${name}"`;
@@ -59,6 +61,9 @@ export function validateWorkflow(
     throw new TypeError(`${label} concurrency.onOverlap must be queue, restart, or ignore.`);
   if (onOverlap === "restart" && limit !== 1)
     throw new TypeError(`${label} restart requires concurrency.limit: 1.`);
+  const key = def.concurrency?.key;
+  if (key !== undefined && typeof key !== "function")
+    throw new TypeError(`${label} concurrency.key must be a function.`);
 }
 
 export interface Lineage {
@@ -184,7 +189,7 @@ export interface WorkflowSpec<Trigger extends WorkflowTriggers> {
   trigger: Trigger;
   /** Declined triggers spawn nothing and append nothing. */
   where?: (event: Envelope<TriggerPayload<Trigger>>) => boolean;
-  concurrency?: WorkflowConcurrency;
+  concurrency?: WorkflowConcurrency<Envelope<TriggerPayload<Trigger>>>;
   handler: (event: Envelope<TriggerPayload<Trigger>>, ctx: WorkflowContext) => Promise<void>;
 }
 
@@ -209,6 +214,9 @@ export function defineWorkflow<Trigger extends WorkflowTriggers>(
     concurrency: {
       limit: spec.concurrency?.limit ?? 1,
       onOverlap: spec.concurrency?.onOverlap ?? "queue",
+      ...(spec.concurrency?.key
+        ? { key: spec.concurrency.key as NonNullable<WorkflowConcurrency["key"]> }
+        : {}),
     },
     handler: spec.handler as WorkflowDef["handler"],
   };
