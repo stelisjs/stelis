@@ -427,6 +427,7 @@ test("re-emitting a received secret logs the version its setter already holds", 
   expect(store.committed.map((row) => row.payload)).toEqual([
     { token: { secretRef: "token", version: 1 } },
     { channel: "c", token: { secretRef: "token", version: 1 }, keys: [] },
+    { commandId: sent!.id, command: "Connect" },
   ]);
 });
 

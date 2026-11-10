@@ -11,6 +11,7 @@ import {
   buildCommandRegistry,
   command,
   type CommandOutcome,
+  type CommandReceipt,
 } from "../../../core/events/command.js";
 import { EventStore } from "../../postgres/event-store.js";
 import { EventLog } from "../../../core/events/event-log.js";
@@ -263,7 +264,8 @@ describe("POST /api/commands", () => {
   test("records the command and the handler's events point back at it", async () => {
     const res = await sendCommand({ type: "Summarize", payload: { n: 5 } });
     expect(res.status).toBe(200);
-    const sent = (await res.json()) as Envelope;
+    const { command: sent, handled } = (await res.json()) as CommandReceipt;
+    expect(handled).toBe(true);
     expect(sent.kind).toBe("command");
     expect(sent.origin).toBe("http");
 
@@ -294,9 +296,7 @@ describe("POST /api/commands", () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
-      origin: "script:sync.ts",
-      runId: "t-1",
-      correlationId: "c-1",
+      command: { origin: "script:sync.ts", runId: "t-1", correlationId: "c-1" },
     });
   });
 

@@ -288,8 +288,9 @@ export function isQueryHandler(def: HandlerDef | QueryHandlerDef): def is QueryH
 /**
  * A handler with no instance: one decision and its appends, listed nowhere.
  * On a command trigger, a throw before the first append answers it with
- * `stelis.CommandRejected`, as a workflow's does; a command still takes exactly
- * one handler. On an event trigger several handlers may react to the same
+ * `stelis.CommandRejected`, as a workflow's does, a later throw with
+ * `stelis.CommandFailed`, and a return with `stelis.CommandHandled`; a command
+ * still takes exactly one handler. On an event trigger several handlers may react to the same
  * event, and a throw records nothing, since there is no sender to answer.
  * On a query trigger it answers the caller and cannot append.
  */

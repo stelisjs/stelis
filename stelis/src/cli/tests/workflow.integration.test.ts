@@ -13,6 +13,7 @@ import {
   withAdmin,
   type StartedCli,
 } from "../../../test/helpers/cli.js";
+import type { CommandReceipt } from "../../core/events/command.js";
 import type { Envelope } from "../../core/events/event.js";
 import { WORKFLOW_STEP_RUN_TYPE } from "../../core/system/stelis-runs.js";
 import type { RunState } from "../../core/runs/run-board.js";
@@ -76,7 +77,7 @@ async function send(type: string, payload: Record<string, unknown>): Promise<Env
     body: JSON.stringify({ type, payload }),
   });
   expect(response.ok).toBe(true);
-  return (await response.json()) as Envelope;
+  return ((await response.json()) as CommandReceipt).command;
 }
 
 async function runs(): Promise<RunState[]> {

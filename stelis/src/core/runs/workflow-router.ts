@@ -7,12 +7,15 @@ import { isCommandDef, type CommandOutcome, type PendingCommand } from "../event
 import type { EventLog } from "../events/event-log.js";
 import {
   CronTriggered,
+  CommandFailed,
+  CommandHandled,
   CommandRejected,
   RunStarted,
   WorkflowFailed,
   WorkflowCancelled,
   WorkflowSucceeded,
 } from "../system/stelis-events.js";
+import { isHandlerEnd } from "../system/command-end.js";
 import { UnknownRun, UnknownWorkflow } from "./errors.js";
 import { stelisRuns } from "../system/stelis-runs.js";
 import type { WarningHook } from "./run-board.js";
@@ -88,6 +91,20 @@ interface Live {
 }
 
 type Settled = Pick<CommandOutcome, "status" | "reason" | "result">;
+
+interface Job {
+  trigger: Envelope;
+  live: Live;
+  lineage: Lineage;
+  after: Promise<void>;
+  call(trigger: Envelope): Promise<unknown>;
+  result?(returned: unknown): Record<string, unknown> | undefined;
+  succeeded(result: Record<string, unknown> | undefined): PendingEvent | undefined;
+  failed(why: string): PendingEvent | undefined;
+  stopped?(): Promise<void>;
+  ended?(): void;
+  cleanup(): void;
+}
 
 interface StepWatcher {
   endOn: StepEnd;
@@ -343,7 +360,7 @@ export class WorkflowRouter {
   async #causedBy(command: Envelope): Promise<Envelope[]> {
     const caused: Envelope[] = [];
     for await (const event of this.#log.read({ fromPosition: command.position })) {
-      if (event.causationId === command.id) caused.push(event);
+      if (event.causationId === command.id && !isHandlerEnd(event)) caused.push(event);
     }
     return caused;
   }
@@ -500,55 +517,43 @@ export class WorkflowRouter {
     this.#pending.set(def.name, queue);
   }
 
-  #spawn(def: RegisteredWorkflow, trigger: Envelope, record?: WorkflowInstance): void {
-    record ??= this.#newRecord(def, trigger, "running");
-    record.status = "running";
+  #spawn(def: RegisteredWorkflow, trigger: Envelope, queued?: WorkflowInstance): void {
+    const instance = queued ?? this.#newRecord(def, trigger, "running");
+    instance.status = "running";
 
     const live: Live = { controller: new AbortController(), appended: false };
-    this.#live.set(record.workflowId, live);
+    this.#live.set(instance.workflowId, live);
     const running = this.#liveByName.get(def.name) ?? new Set();
     running.add(live);
     this.#liveByName.set(def.name, running);
-    const ctx = this.#context(def, record, trigger, live);
-    const lineage = this.#lineage(workflowOrigin(def.name), trigger, record.workflowId);
+    const ctx = this.#context(def, instance, trigger, live);
 
-    const run = Promise.resolve()
-      .then(() =>
-        this.#withSecrets(trigger, (resolved) => {
-          live.controller.signal.throwIfAborted();
-          return def.handler(resolved, ctx);
-        }),
-      )
-      .then(
-        async () => {
-          if (live.controller.signal.aborted) return this.#stopped(record, trigger, live);
-          this.#finish(record);
-          await this.#recordEnd(
-            WorkflowSucceeded.create({ workflowId: record.workflowId, name: def.name }),
-            lineage,
-          );
-          this.#settle(trigger, { status: "done" });
-          this.#ended(record);
-        },
-        async (err: unknown) => {
-          if (live.controller.signal.aborted) return this.#stopped(record, trigger, live);
-          const why = reason(err);
-          this.#fail(record, why);
-          await this.#recordEnd(
-            WorkflowFailed.create({ workflowId: record.workflowId, name: def.name, reason: why }),
-            lineage,
-          );
-          await this.#conclude(workflowOrigin(def.name), trigger, live, why);
-          this.#ended(record);
-        },
-      )
-      .finally(() => {
-        this.#live.delete(record.workflowId);
-        this.#running.delete(run);
+    void this.#run({
+      trigger,
+      live,
+      lineage: this.#lineage(workflowOrigin(def.name), trigger, instance.workflowId),
+      after: Promise.resolve(),
+      call: (resolved) => def.handler(resolved, ctx),
+      succeeded: () => {
+        this.#finish(instance);
+        return WorkflowSucceeded.create({ workflowId: instance.workflowId, name: def.name });
+      },
+      failed: (why) => {
+        this.#fail(instance, why);
+        return WorkflowFailed.create({
+          workflowId: instance.workflowId,
+          name: def.name,
+          reason: why,
+        });
+      },
+      stopped: () => this.#stopped(instance, trigger, live),
+      ended: () => this.#ended(instance),
+      cleanup: () => {
+        this.#live.delete(instance.workflowId);
         running.delete(live);
         this.#dequeue(def);
-      });
-    this.#running.add(run);
+      },
+    });
   }
 
   async #stopped(record: WorkflowInstance, trigger: Envelope, live: Live): Promise<void> {
@@ -619,50 +624,83 @@ export class WorkflowRouter {
     this.#spawn(next.def, next.trigger, next.record);
   }
 
-  #handle(def: HandlerDef, command: Envelope): void {
+  #handle(def: HandlerDef, trigger: Envelope): void {
     const live: Live = { controller: new AbortController(), appended: false };
     this.#handling.add(live.controller);
-    const metadata = this.#lineage(handlerOrigin(def.trigger.name), command);
+    const lineage = this.#lineage(handlerOrigin(def.trigger.name), trigger);
+    const end = { commandId: trigger.id, command: trigger.type };
+    const answers = trigger.kind === "command";
 
-    const run = (this.#queues.get(command.type) ?? Promise.resolve())
-      .then(() =>
-        this.#withSecrets(command, (resolved) => {
-          live.controller.signal.throwIfAborted();
-          const log = this.#logger(
-            uuidv7(),
-            `handler for ${command.kind} ${command.type} (${command.id})`,
+    const run = this.#run({
+      trigger,
+      live,
+      lineage,
+      after: this.#queues.get(trigger.type) ?? Promise.resolve(),
+      call: (resolved) => {
+        const log = this.#logger(
+          uuidv7(),
+          `handler for ${trigger.kind} ${trigger.type} (${trigger.id})`,
+        );
+        return def.handler(resolved, this.#base(lineage, live, log));
+      },
+      result: (returned) => {
+        const result = isJsonObject(returned) ? returned : undefined;
+        const parsed = isCommandDef(def.trigger)
+          ? def.trigger.result?.safeParse(result)
+          : undefined;
+        if (parsed !== undefined && !parsed.success) {
+          throw new Error(
+            `Handler for "${def.trigger.name}" returned no valid result: ${z.prettifyError(parsed.error)}`,
           );
-          return def.handler(resolved, this.#base(metadata, live, log));
+        }
+        return result;
+      },
+      succeeded: (result) =>
+        answers ? CommandHandled.create({ ...end, ...(result ? { result } : {}) }) : undefined,
+      failed: (why) => {
+        this.#warn(`Handler for "${def.trigger.name}" failed: ${why}`);
+        return answers && live.appended ? CommandFailed.create({ ...end, reason: why }) : undefined;
+      },
+      cleanup: () => {
+        this.#handling.delete(live.controller);
+        if (this.#queues.get(trigger.type) === run) this.#queues.delete(trigger.type);
+      },
+    });
+    this.#queues.set(trigger.type, run);
+  }
+
+  #run(job: Job): Promise<void> {
+    const { trigger, live } = job;
+    const { signal } = live.controller;
+    const run: Promise<void> = job.after
+      .then(() =>
+        this.#withSecrets(trigger, (resolved) => {
+          signal.throwIfAborted();
+          return job.call(resolved);
         }),
       )
+      .then((returned) => job.result?.(returned))
       .then(
-        async (returned) => {
-          if (live.controller.signal.aborted) return;
-          const result = isJsonObject(returned) ? returned : undefined;
-          const schema = isCommandDef(def.trigger) ? def.trigger.result : undefined;
-          const parsed = schema?.safeParse(result);
-          if (parsed !== undefined && !parsed.success) {
-            const why = `Handler for "${def.trigger.name}" returned no valid result: ${z.prettifyError(parsed.error)}`;
-            this.#warn(why);
-            await this.#conclude(metadata.origin, command, live, why);
-            return;
-          }
-          this.#settle(command, { status: "done", ...(result ? { result } : {}) });
+        async (result) => {
+          if (signal.aborted) return job.stopped?.();
+          await this.#recordEnd(job.succeeded(result), job.lineage);
+          this.#settle(trigger, { status: "done", ...(result ? { result } : {}) });
+          job.ended?.();
         },
         async (err: unknown) => {
-          if (live.controller.signal.aborted) return;
+          if (signal.aborted) return job.stopped?.();
           const why = reason(err);
-          this.#warn(`Handler for "${def.trigger.name}" failed: ${why}`);
-          await this.#conclude(metadata.origin, command, live, why);
+          await this.#recordEnd(job.failed(why), job.lineage);
+          await this.#conclude(job.lineage.origin, trigger, live, why);
+          job.ended?.();
         },
       )
       .finally(() => {
-        this.#handling.delete(live.controller);
         this.#running.delete(run);
-        if (this.#queues.get(command.type) === run) this.#queues.delete(command.type);
+        job.cleanup();
       });
-    this.#queues.set(command.type, run);
     this.#running.add(run);
+    return run;
   }
 
   #withSecrets<R>(trigger: Envelope, run: (trigger: Envelope) => Promise<R>): Promise<R> {
@@ -822,11 +860,12 @@ export class WorkflowRouter {
     record.endedAtPosition = this.#position;
   }
 
-  async #recordEnd(pending: PendingEvent, lineage: Lineage): Promise<void> {
+  async #recordEnd(pending: PendingEvent | undefined, lineage: Lineage): Promise<void> {
+    if (pending === undefined) return;
     try {
       await this.#log.append(pending, lineage);
     } catch (err) {
-      this.#warn(`Could not record the end of workflow instance: ${reason(err)}`);
+      this.#warn(`"${lineage.origin}" could not record its end: ${reason(err)}`);
     }
   }
 

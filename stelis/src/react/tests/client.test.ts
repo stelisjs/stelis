@@ -188,20 +188,28 @@ describe("the shared stream", () => {
 });
 
 describe("send", () => {
-  test("posts the command to /api/commands tagged with the provider's app", async () => {
+  test("posts the command to /api/commands tagged with the provider's app and returns the receipt", async () => {
     const seen: { path: string; body: unknown }[] = [];
     stubFetch((path, body) => {
       seen.push({ path, body });
-      return json(200, { ...envelope(3, "Summarize"), kind: "command" });
+      return json(200, {
+        command: { ...envelope(3, "Summarize"), kind: "command" },
+        handled: true,
+      });
     });
 
-    const sent = await client.send({ kind: "command", type: "Summarize", payload: {} });
+    const { command, handled } = await client.send({
+      kind: "command",
+      type: "Summarize",
+      payload: {},
+    });
 
     expect(seen).toEqual([
       { path: "/api/commands", body: { type: "Summarize", payload: {}, origin: "ui:issues" } },
     ]);
-    expect(sent.kind).toBe("command");
-    expect(sent.timestamp).toBeInstanceOf(Date);
+    expect(command.kind).toBe("command");
+    expect(command.timestamp).toBeInstanceOf(Date);
+    expect(handled).toBe(true);
   });
 
   test("`await: true` posts to ?await=1 and revives the outcome's envelopes", async () => {
@@ -230,7 +238,10 @@ describe("send", () => {
     const seen: unknown[] = [];
     stubFetch((_path, body) => {
       seen.push(body);
-      return json(200, { ...envelope(1, "Summarize"), kind: "command" });
+      return json(200, {
+        command: { ...envelope(1, "Summarize"), kind: "command" },
+        handled: true,
+      });
     });
 
     await client.send({ kind: "command", type: "Summarize", payload: {} }, { origin: "ui:other" });
@@ -242,7 +253,10 @@ describe("send", () => {
     const seen: unknown[] = [];
     stubFetch((_path, body) => {
       seen.push(body);
-      return json(200, { ...envelope(1, "Summarize"), kind: "command" });
+      return json(200, {
+        command: { ...envelope(1, "Summarize"), kind: "command" },
+        handled: true,
+      });
     });
 
     await new StelisClient({ url: "http://stelis.test" }).send({

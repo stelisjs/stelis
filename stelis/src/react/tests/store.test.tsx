@@ -13,7 +13,7 @@ import type { Envelope } from "../../core/events/event.js";
 import { defineUiHandler } from "../../core/events/ui-handler.js";
 import { pageBridge } from "../../shared/page-bridge.js";
 import { StelisProvider } from "../provider.js";
-import { createStore, useShallow } from "../store.js";
+import { createStore, useShallow, type CommandStatus } from "../store.js";
 
 const AddNote = command("AddNote", z.object({ text: z.string() }));
 const SelectNote = uiCommand("SelectNote", z.object({ noteId: z.string() }));
@@ -32,9 +32,10 @@ interface State {
   notes: string[];
   selected?: string;
   error?: string;
+  failures: string[];
 }
 
-const initial: State = { notes: [] };
+const initial: State = { notes: [], failures: [] };
 
 function reduce(state: State, e: z.infer<typeof StoreEvent>): State {
   switch (e.type) {
@@ -45,7 +46,7 @@ function reduce(state: State, e: z.infer<typeof StoreEvent>): State {
     case "SelectionCleared":
       return { ...state, selected: undefined };
     case "CommandFailed":
-      return { ...state, error: e.payload.reason };
+      return { ...state, error: e.payload.reason, failures: [...state.failures, e.payload.reason] };
   }
 }
 
@@ -108,18 +109,68 @@ function press(testid: string): Promise<void> {
   return click(mounted?.container.querySelector(`[data-testid="${testid}"]`) ?? null);
 }
 
-function serverAnswers(status: "done" | "rejected", reason?: string) {
+function serverAcknowledges(handled = true) {
   const sent: { url: string; body: unknown }[] = [];
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     sent.push({ url: String(input), body: JSON.parse(String(init?.body)) });
-    const command = { ...envelope(1, "AddNote", { text: "x" }), kind: "command" };
-    return Response.json({ command, status, caused: [], reason });
+    return Response.json({ command: sentCommand(`cmd-${sent.length}`), handled });
   }) as typeof fetch;
   return sent;
 }
 
+function sentCommand(id: string): Partial<Envelope> {
+  return { ...envelope(0, "AddNote", { text: "x" }), id, kind: "command" };
+}
+
+function causedBy(
+  commandId: string,
+  position: number,
+  type: string,
+  payload: unknown = {},
+): Partial<Envelope> {
+  return { ...envelope(position, type, payload), causationId: commandId };
+}
+
+function ended(commandId: string, position: number, type: string, payload: object = {}) {
+  return causedBy(commandId, position, type, { commandId, command: "AddNote", ...payload });
+}
+
+const workflowEnd = (commandId: string, position: number, type: string, reason?: string) =>
+  causedBy(commandId, position, type, { workflowId: "w-1", name: "notes", reason });
+
+let renders: string[] = [];
+
+function Status() {
+  const notes = useStore((state) => state.notes.join(","));
+  const failures = useStore((state) => state.failures.join(";"));
+  const { AddNote } = useCommands();
+  renders.push(`${notes}|${AddNote.status}`);
+  return (
+    <>
+      <p data-testid="notes">{notes}</p>
+      <p data-testid="failures">{failures}</p>
+      <p data-testid="status">
+        {AddNote.status},{AddNote.isSending ? "sending" : "-"},
+        {AddNote.isInFlight ? "flying" : "landed"},{AddNote.isIdle ? "idle" : "-"}
+      </p>
+      <button data-testid="add" onClick={() => AddNote({ text: "x" })} />
+    </>
+  );
+}
+
+function StatusApp() {
+  return (
+    <StelisProvider url="http://stelis.test">
+      <StoreProvider>
+        <Status />
+      </StoreProvider>
+    </StelisProvider>
+  );
+}
+
 beforeEach(() => {
   MockEventSource.install();
+  renders = [];
 });
 
 afterEach(async () => {
@@ -172,7 +223,7 @@ test("a server event reaches the reducer with its envelope, a UI event without o
 });
 
 test("a UI command runs in the page and never reaches the server", async () => {
-  const sent = serverAnswers("done");
+  const sent = serverAcknowledges();
   mounted = await mount(<App />);
 
   await press("select");
@@ -185,29 +236,218 @@ test("a UI command runs in the page and never reaches the server", async () => {
   expect(sent).toEqual([]);
 });
 
-test("a server command is sent and awaited, and a rejection becomes the failed event", async () => {
-  const sent = serverAnswers("rejected", "Notes are read-only.");
+test("a server command is posted without waiting, and its rejection in the log becomes the failed event", async () => {
+  const sent = serverAcknowledges();
   mounted = await mount(<App />);
 
   await press("add");
   await settle();
-
   expect(sent).toEqual([
     {
-      url: "http://stelis.test/api/commands?await=1",
+      url: "http://stelis.test/api/commands",
       body: { type: "AddNote", payload: { text: "x" }, origin: "ui" },
     },
   ]);
+  expect(text("error")).toBe("");
+
+  MockEventSource.last.deliver(
+    ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Notes are read-only." }),
+  );
+  await settle();
   expect(text("error")).toBe("Notes are read-only.");
 });
 
-test("a command is in flight for its caller from the call until its caused events are folded", async () => {
+test("a server command is sending, then acknowledged, then succeeded once its end is folded", async () => {
+  let answer!: () => void;
+  globalThis.fetch = vi.fn(
+    () =>
+      new Promise<Response>((resolve) => {
+        answer = () => resolve(Response.json({ command: sentCommand("cmd-1"), handled: true }));
+      }),
+  ) as typeof fetch;
+  mounted = await mount(<StatusApp />);
+  expect(text("status")).toBe("idle,-,landed,idle");
+
+  await press("add");
+  await settle();
+  expect(text("status")).toBe("sending,sending,flying,-");
+
+  await act(async () => answer());
+  await settle();
+  expect(text("status")).toBe("acknowledged,-,flying,-");
+
+  MockEventSource.last.deliver(causedBy("cmd-1", 1, "NoteAdded", { noteId: "n-1", text: "x" }));
+  await settle();
+  expect(text("notes")).toBe("x");
+  expect(text("status")).toBe("acknowledged,-,flying,-");
+
+  MockEventSource.last.deliver(ended("cmd-1", 2, "stelis.CommandHandled"));
+  await settle();
+  expect(text("status")).toBe("succeeded,-,landed,idle");
+});
+
+test("a command never shows succeeded before the state it produced", async () => {
+  serverAcknowledges();
+  mounted = await mount(<StatusApp />);
+
+  await press("add");
+  await settle();
+  MockEventSource.last.deliver(
+    causedBy("cmd-1", 1, "NoteAdded", { noteId: "n-1", text: "x" }),
+    ended("cmd-1", 2, "stelis.CommandHandled"),
+  );
+  await settle();
+
+  expect(text("status")).toBe("succeeded,-,landed,idle");
+  expect(renders).not.toContain("|succeeded");
+});
+
+test("an end that arrives before the receipt still ends the command", async () => {
+  let answer!: () => void;
+  globalThis.fetch = vi.fn(
+    () =>
+      new Promise<Response>((resolve) => {
+        answer = () => resolve(Response.json({ command: sentCommand("cmd-1"), handled: true }));
+      }),
+  ) as typeof fetch;
+  mounted = await mount(<StatusApp />);
+
+  await press("add");
+  await settle();
+  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
+  await settle();
+  expect(text("status")).toBe("sending,sending,flying,-");
+
+  await act(async () => answer());
+  await settle();
+  expect(text("status")).toBe("succeeded,-,landed,idle");
+});
+
+test("each way a command fails ends it as failed, and all but a cancellation say why once", async () => {
+  serverAcknowledges();
+  mounted = await mount(<StatusApp />);
+  const failsWith = async (...entries: Partial<Envelope>[]) => {
+    await press("add");
+    await settle();
+    MockEventSource.last.deliver(...entries);
+    await settle();
+    expect(text("status")).toBe("failed,-,landed,idle");
+  };
+
+  await failsWith(ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Read-only." }));
+  await failsWith(
+    workflowEnd("cmd-2", 2, "stelis.WorkflowFailed", "No disk."),
+    ended("cmd-2", 3, "stelis.CommandRejected", { reason: "No disk." }),
+  );
+  await failsWith(ended("cmd-3", 4, "stelis.CommandFailed", { reason: "Index gone." }));
+  await failsWith(
+    workflowEnd("cmd-4", 5, "stelis.WorkflowCancelled", "Restarted."),
+    ended("cmd-4", 6, "stelis.CommandRejected", { reason: "Restarted." }),
+  );
+
+  expect(text("failures")).toBe("Read-only.;No disk.;Index gone.");
+});
+
+test("a workflow's command stays in flight for as long as the workflow runs", async () => {
+  serverAcknowledges();
+  mounted = await mount(<StatusApp />);
+
+  await press("add");
+  await settle();
+  vi.useFakeTimers();
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(text("status")).toBe("acknowledged,-,flying,-");
+
+  MockEventSource.last.deliver(workflowEnd("cmd-1", 1, "stelis.WorkflowSucceeded"));
+  await settle();
+  expect(text("status")).toBe("succeeded,-,landed,idle");
+});
+
+test("a command nothing handles stays acknowledged", async () => {
+  serverAcknowledges(false);
+  mounted = await mount(<StatusApp />);
+
+  await press("add");
+  await settle();
+
+  expect(text("status")).toBe("acknowledged,-,flying,-");
+});
+
+test("the status is the latest send's, and the command is in flight while any send is", async () => {
+  serverAcknowledges();
+  mounted = await mount(<StatusApp />);
+
+  await press("add");
+  await press("add");
+  await settle();
+  MockEventSource.last.deliver(ended("cmd-2", 1, "stelis.CommandHandled"));
+  await settle();
+  expect(text("status")).toBe("succeeded,-,flying,-");
+
+  MockEventSource.last.deliver(ended("cmd-1", 2, "stelis.CommandRejected", { reason: "Late." }));
+  await settle();
+  expect(text("status")).toBe("succeeded,-,landed,idle");
+  expect(text("failures")).toBe("Late.");
+});
+
+test("a reload starts every command at idle", async () => {
+  serverAcknowledges();
+  mounted = await mount(<StatusApp />);
+  await press("add");
+  await settle();
+  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
+  await settle();
+  expect(text("status")).toBe("succeeded,-,landed,idle");
+
+  await mounted.unmount();
+  mounted = await mount(<StatusApp />);
+  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
+  await settle();
+
+  expect(text("status")).toBe("idle,-,landed,idle");
+});
+
+test("another component's send of the same command never shows, nor re-renders it", async () => {
+  serverAcknowledges();
+  let others = 0;
+  function Other() {
+    others++;
+    const { AddNote } = useCommands();
+    return <p data-testid="other">{AddNote.status}</p>;
+  }
+  mounted = await mount(
+    <StelisProvider url="http://stelis.test">
+      <StoreProvider>
+        <Status />
+        <Other />
+      </StoreProvider>
+    </StelisProvider>,
+  );
+  const before = others;
+
+  await press("add");
+  await settle();
+  MockEventSource.last.deliver(ended("cmd-1", 1, "stelis.CommandHandled"));
+  await settle();
+
+  expect(text("status")).toBe("succeeded,-,landed,idle");
+  expect(text("other")).toBe("idle");
+  expect(others).toBe(before);
+});
+
+test("a UI command is sending while its handler runs, and a send it awaits resolves from the log", async () => {
   const AddAndSelect = uiCommand("AddAndSelect", z.object({ text: z.string() }));
+  const outcomes: unknown[] = [];
   const addAndSelect = defineUiHandler({
     trigger: AddAndSelect,
     handler: async ({ payload }, { emit, send }) => {
-      await send(AddNote.create(payload), { await: true });
-      await emit(NoteSelected.create({ noteId: "n-1" }));
+      const outcome = await send(AddNote.create(payload), { await: true });
+      outcomes.push(outcome);
+      if (outcome.status === "done") await emit(NoteSelected.create({ noteId: "n-1" }));
     },
   });
   const store = createStore({
@@ -218,81 +458,62 @@ test("a command is in flight for its caller from the call until its caused event
     reduce,
     failed: CommandFailed,
   });
-  let renders = 0;
-  function Sending() {
-    renders++;
+  function Adding() {
     const state = store.useStore();
-    const { AddNote, AddAndSelect } = store.useCommands();
+    const { AddAndSelect } = store.useCommands();
     return (
       <>
-        <p data-testid="notes">{state.notes.join(",")}</p>
         <p data-testid="selected">{state.selected ?? "none"}</p>
-        <p data-testid="error">{state.error ?? ""}</p>
-        <p data-testid="status">
-          {AddNote.isInFlight ? "flying" : "idle"},{AddAndSelect.isIdle ? "idle" : "flying"}
-        </p>
-        <button data-testid="add" onClick={() => AddNote({ text: "x" })} />
+        <p data-testid="failures">{state.failures.join(";")}</p>
+        <p data-testid="status">{AddAndSelect.status}</p>
         <button data-testid="add-select" onClick={() => AddAndSelect({ text: "y" })} />
       </>
     );
   }
-  let others = 0;
-  function Other() {
-    others++;
-    const { AddNote } = store.useCommands();
-    // oxlint-disable-next-line stelis/one-command-per-component
-    return <p data-testid="other">{AddNote.isInFlight ? "flying" : "idle"}</p>;
-  }
-  let answers: { status: "done" | "rejected"; caused: Partial<Envelope>[]; reason?: string }[] = [];
-  globalThis.fetch = vi.fn(async () => {
-    const { status, caused, reason } = answers.shift()!;
-    const command = { ...envelope(1, "AddNote", { text: "x" }), kind: "command" };
-    return Response.json({ command, status, caused, reason });
-  }) as typeof fetch;
+  serverAcknowledges();
   mounted = await mount(
     <StelisProvider url="http://stelis.test">
       <store.StoreProvider>
-        <Sending />
-        <Other />
+        <Adding />
       </store.StoreProvider>
     </StelisProvider>,
   );
-  expect(text("status")).toBe("idle,idle");
-  const otherRenders = others;
 
-  answers = [{ status: "done", caused: [envelope(2, "NoteAdded", { noteId: "n-1", text: "x" })] }];
-  await press("add");
-  await settle();
-  expect(text("status")).toBe("flying,idle");
-  expect(text("other")).toBe("idle");
-  expect(others).toBe(otherRenders);
-
-  MockEventSource.last.deliver(envelope(2, "NoteAdded", { noteId: "n-1", text: "x" }));
-  await settle();
-  expect(text("notes")).toBe("x");
-  expect(text("status")).toBe("idle,idle");
-
-  answers = [{ status: "done", caused: [envelope(3, "NoteAdded", { noteId: "n-2", text: "y" })] }];
   await press("add-select");
   await settle();
-  expect(text("status")).toBe("idle,flying");
+  expect(text("status")).toBe("sending");
+
+  MockEventSource.last.deliver(
+    causedBy("cmd-1", 1, "NoteAdded", { noteId: "n-1", text: "y" }),
+    ended("cmd-1", 2, "stelis.CommandHandled", { result: { noteId: "n-1" } }),
+  );
+  await settle();
+  expect(text("status")).toBe("succeeded");
   expect(text("selected")).toBe("n-1");
+  expect(outcomes[0]).toMatchObject({
+    status: "done",
+    result: { noteId: "n-1" },
+    caused: [{ type: "NoteAdded" }],
+  });
 
-  MockEventSource.last.deliver(envelope(3, "NoteAdded", { noteId: "n-2", text: "y" }));
+  await press("add-select");
   await settle();
-  expect(text("notes")).toBe("x,y");
-  expect(text("status")).toBe("idle,idle");
+  MockEventSource.last.deliver(
+    workflowEnd("cmd-2", 3, "stelis.WorkflowFailed", "No disk."),
+    ended("cmd-2", 4, "stelis.CommandRejected", { reason: "No disk." }),
+  );
+  await settle();
+  expect(outcomes[1]).toMatchObject({ status: "failed", reason: "No disk." });
+  expect(text("status")).toBe("succeeded");
+  expect(text("failures")).toBe("");
 
-  answers = [{ status: "rejected", caused: [], reason: "Notes are read-only." }];
-  await press("add");
+  await press("add-select");
   await settle();
-  expect(text("status")).toBe("idle,idle");
-  expect(text("error")).toBe("Notes are read-only.");
-
-  const before = renders;
-  MockEventSource.last.deliver(envelope(4, "NoteAdded", { noteId: "n-3", text: "z" }));
+  MockEventSource.last.deliver(
+    ended("cmd-3", 5, "stelis.CommandRejected", { reason: "Read-only." }),
+  );
   await settle();
-  expect(renders).toBe(before + 1);
+  expect(outcomes[2]).toMatchObject({ status: "rejected", reason: "Read-only.", caused: [] });
 });
 
 test("a UI handler's throw becomes the failed event", async () => {
@@ -336,7 +557,7 @@ test("a UI handler's throw becomes the failed event", async () => {
 
 test("without a failed event, a failure is logged", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  serverAnswers("rejected", "Notes are read-only.");
+  serverAcknowledges();
   const store = createStore({
     commands,
     handlers: [selectNote, clearSelection],
@@ -357,6 +578,10 @@ test("without a failed event, a failure is logged", async () => {
   );
 
   await press("add");
+  await settle();
+  MockEventSource.last.deliver(
+    ended("cmd-1", 1, "stelis.CommandRejected", { reason: "Notes are read-only." }),
+  );
   await settle();
 
   expect(errors).toHaveBeenCalledWith("Notes are read-only.");
@@ -585,13 +810,11 @@ test("refuses a UI command without a handler", () => {
 test("binds each command as a function of its payload, or of nothing", () => {
   type Bound = ReturnType<typeof useCommands>;
   expectTypeOf<Bound["AddNote"]>().toEqualTypeOf<
-    ((payload: { text: string }) => void) & {
-      readonly isInFlight: boolean;
-      readonly isIdle: boolean;
-    }
+    ((payload: { text: string }) => void) & CommandStatus
   >();
-  expectTypeOf<Bound["ClearSelection"]>().toEqualTypeOf<
-    (() => void) & { readonly isInFlight: boolean; readonly isIdle: boolean }
+  expectTypeOf<Bound["ClearSelection"]>().toEqualTypeOf<(() => void) & CommandStatus>();
+  expectTypeOf<CommandStatus["status"]>().toEqualTypeOf<
+    "idle" | "sending" | "acknowledged" | "succeeded" | "failed"
   >();
   const useWhole = () => useStore();
   expectTypeOf(useWhole).returns.toEqualTypeOf<State>();
@@ -600,7 +823,7 @@ test("binds each command as a function of its payload, or of nothing", () => {
 });
 
 test("the page bridge dispatches a store's commands and reads its state", async () => {
-  const sent = serverAnswers("done");
+  const sent = serverAcknowledges();
   mounted = await mount(<App />);
   const [store] = pageBridge().stores;
   expect(store?.commands).toEqual(["AddNote", "SelectNote", "ClearSelection"]);
@@ -608,7 +831,10 @@ test("the page bridge dispatches a store's commands and reads its state", async 
   await act(() => store!.dispatch("SelectNote", { noteId: "n-1" }));
   expect(store!.state()).toMatchObject({ selected: "n-1" });
 
-  expect(await store!.dispatch("AddNote", { text: "x" })).toEqual({ status: "done" });
+  expect(await store!.dispatch("AddNote", { text: "x" })).toEqual({
+    commandId: "cmd-1",
+    handled: true,
+  });
   expect(sent).toHaveLength(1);
   expect(() => store!.dispatch("Nope", {})).toThrow('The store has no command "Nope".');
 
@@ -672,8 +898,7 @@ test("a UI handler asks a query over GET and folds the answer as a UI event", as
   expect(bridge!.state()).toMatchObject({ notes: ["buy clay"] });
 
   expect(await act(() => bridge!.dispatch("RefreshNotes", { containing: "kiln" }))).toEqual({
-    status: "rejected",
-    reason: "The notes are offline.",
+    outcome: { status: "rejected", reason: "The notes are offline." },
   });
   expect(bridge!.state()).toMatchObject({ notes: ["buy clay"], error: "The notes are offline." });
 });

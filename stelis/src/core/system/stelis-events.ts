@@ -64,7 +64,17 @@ export const CommandRejected = systemEvent(
   z.object({ commandId: z.string(), command: z.string(), reason: z.string() }),
 );
 
-export const commandEvents = { CommandRejected } as const;
+export const CommandHandled = systemEvent(
+  "stelis.CommandHandled",
+  z.object({ commandId: z.string(), command: z.string(), result: inputObject.optional() }),
+);
+
+export const CommandFailed = systemEvent(
+  "stelis.CommandFailed",
+  z.object({ commandId: z.string(), command: z.string(), reason: z.string() }),
+);
+
+export const commandEvents = { CommandRejected, CommandHandled, CommandFailed } as const;
 
 export const ChatOpened = systemEvent(
   "stelis.ChatOpened",

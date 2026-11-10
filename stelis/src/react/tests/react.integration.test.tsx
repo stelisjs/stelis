@@ -153,7 +153,9 @@ test("the fixture app renders history, then live events, then its own", async ()
   const entries = await logged();
   const sent = entries.find((entry) => entry.type === ADD_ITEM)!;
   expect(sent).toMatchObject({ kind: "command", origin: "ui:items" });
-  expect(entries.at(-1)).toMatchObject({ type: ITEM_ADDED, causationId: sent.id });
+  expect(
+    entries.filter((entry) => entry.causationId === sent.id).map((entry) => entry.type),
+  ).toEqual([ITEM_ADDED, "stelis.CommandHandled"]);
 });
 
 test("a command the registry rejects comes back with the server's zod issues", async () => {

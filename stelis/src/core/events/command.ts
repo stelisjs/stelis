@@ -250,6 +250,12 @@ export function buildQueryRegistry(commands: CommandRecord): QueryRegistry {
   );
 }
 
+/** A command in the log, and whether a handler or a workflow takes it; one nothing takes never ends. */
+export interface CommandReceipt {
+  command: Envelope;
+  handled: boolean;
+}
+
 export interface CommandOutcome {
   command: Envelope;
   status: "done" | "rejected" | "failed" | "pending";

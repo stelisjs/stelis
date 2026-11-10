@@ -1,6 +1,11 @@
 import { requestJson, reviveEnvelope, reviveOutcome, trimTrailingSlash } from "../client/http.js";
 import type { Envelope, EventKind } from "../core/events/event.js";
-import type { CommandOutcome, PendingCommand, PendingQuery } from "../core/events/command.js";
+import type {
+  CommandOutcome,
+  CommandReceipt,
+  PendingCommand,
+  PendingQuery,
+} from "../core/events/command.js";
 import { SSE_CAUGHT_UP } from "../shared/sse.js";
 
 export { StelisError } from "../client/http.js";
@@ -78,13 +83,17 @@ export class StelisClient {
     };
   }
 
-  send(pending: PendingCommand, options?: SendOptions & { await?: false }): Promise<Envelope>;
+  /**
+   * Resolves with the receipt once the command is in the log; with `await`, the
+   * server holds the request until the command ends or a time limit passes.
+   */
+  send(pending: PendingCommand, options?: SendOptions & { await?: false }): Promise<CommandReceipt>;
   send(pending: PendingCommand, options: SendOptions & { await: true }): Promise<CommandOutcome>;
-  send(pending: PendingCommand, options?: SendOptions): Promise<Envelope | CommandOutcome>;
+  send(pending: PendingCommand, options?: SendOptions): Promise<CommandReceipt | CommandOutcome>;
   async send(
     pending: PendingCommand,
     options: SendOptions = {},
-  ): Promise<Envelope | CommandOutcome> {
+  ): Promise<CommandReceipt | CommandOutcome> {
     const body = JSON.stringify({
       type: pending.type,
       payload: pending.payload,
@@ -97,11 +106,12 @@ export class StelisClient {
       });
       return reviveOutcome(outcome);
     }
-    const envelope = await requestJson<Envelope>(this.url, "/api/commands", {
+    const receipt = await requestJson<CommandReceipt>(this.url, "/api/commands", {
       method: "POST",
       body,
     });
-    return reviveEnvelope(envelope);
+    reviveEnvelope(receipt.command);
+    return receipt;
   }
 
   /** Resolves with the query's answer; nothing reaches the log. */

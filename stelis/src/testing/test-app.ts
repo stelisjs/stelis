@@ -12,6 +12,7 @@ import {
   buildCommandRegistry,
   type CommandDef,
   type CommandOutcome,
+  type CommandReceipt,
   type PendingCommand,
   type PendingQuery,
   type QueryDef,
@@ -92,6 +93,14 @@ export interface TestApp {
    * its outcome once its handler or workflow ends.
    */
   send(command: PendingCommand, options?: { runId?: string }): Promise<CommandOutcome>;
+  /** Appends the command as {@link send} does, and resolves with its receipt without waiting. */
+  append(command: PendingCommand, options?: { runId?: string }): Promise<CommandReceipt>;
+  /**
+   * Resolves once the command's handler or workflow has returned, or its
+   * workflow is queued behind another instance or in a step that ends on an
+   * entry. Gives up after 10 seconds.
+   */
+  idle(commandId: string): Promise<void>;
   /** Resolves with the query's answer; a throw rejects with its reason. Nothing is appended. */
   query<Result>(query: PendingQuery<unknown, Result>): Promise<Result>;
   emit(event: PendingEvent): Promise<Envelope>;
@@ -126,6 +135,7 @@ export interface ServedApp {
 
 const ORIGIN = "test";
 const QUIET_TICKS = 5;
+const IDLE_MS = 10_000;
 const MAX_TICKS = 1_000;
 
 /**
@@ -257,6 +267,7 @@ export async function testApp(
     },
     killTimeoutMs: 0,
   });
+  const steps = new ScriptedSteps(log, runBoard, runService, schemas, options);
   const router = new WorkflowRouter({
     attachments,
     getState,
@@ -267,7 +278,7 @@ export async function testApp(
       sendChatMessageHandler((): ChatService => chats),
       sendBotReplyHandler((): ChatService => chats),
     ],
-    executor: new ScriptedSteps(log, runBoard, runService, schemas, options),
+    executor: steps,
     runs: runService,
   });
   const queries = new Queries({ queries: queryRegistry, handlers: resolved.handlers, getState });
@@ -304,6 +315,34 @@ export async function testApp(
       if (!router.handles(command.type))
         return { command: envelope!, status: "pending", caused: [] };
       return await router.awaitCommand(envelope!, AbortSignal.timeout(10_000));
+    },
+    async append(command, { runId } = {}) {
+      const [envelope] = await log.append(command, { origin: ORIGIN, runId });
+      return { command: envelope!, handled: router.handles(command.type) };
+    },
+    async idle(commandId) {
+      const command = entries.find((entry) => entry.id === commandId);
+      if (command === undefined || !router.handles(command.type)) return;
+      const done = new AbortController();
+      const signal = AbortSignal.any([done.signal, AbortSignal.timeout(IDLE_MS)]);
+      const queuedOrEndingOnEntry = async () => {
+        while (
+          !signal.aborted &&
+          !router
+            .snapshot()
+            .some(
+              (instance) =>
+                instance.triggerEventId === commandId &&
+                (instance.status === "queued" || steps.endingOnEntry.has(instance.workflowId)),
+            )
+        )
+          await tick();
+      };
+      try {
+        await Promise.race([router.awaitCommand(command, signal), queuedOrEndingOnEntry()]);
+      } finally {
+        done.abort();
+      }
     },
     async query(pending) {
       return await queries.query(pending, AbortSignal.timeout(10_000));
@@ -383,6 +422,7 @@ class ScriptedSteps implements StepExecutor {
   readonly service: RunService;
   readonly schemas: Map<string, z.ZodObject>;
   readonly options: TestAppOptions;
+  readonly endingOnEntry = new Set<string>();
   #counter = 0;
 
   constructor(
@@ -402,6 +442,7 @@ class ScriptedSteps implements StepExecutor {
   async run(step: StepRun, options: StepRunOptions = {}): Promise<StepExecution> {
     const runId = `step-${++this.#counter}`;
     if (step.result !== undefined) this.schemas.set(runId, step.result);
+    if (step.endOn !== undefined) this.endingOnEntry.add(step.workflowId);
     try {
       const command =
         typeof step.command === "function" ? await step.command({ runId }) : step.command;
@@ -438,6 +479,7 @@ class ScriptedSteps implements StepExecutor {
       return { runId, outcome, output: scripted.output };
     } finally {
       this.schemas.delete(runId);
+      this.endingOnEntry.delete(step.workflowId);
     }
   }
 

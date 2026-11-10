@@ -28,6 +28,7 @@ export type {
   CommandResult,
   UiCommandDef,
   CommandOutcome,
+  CommandReceipt,
   CommandRegistry,
   EntryDef,
   Pending,

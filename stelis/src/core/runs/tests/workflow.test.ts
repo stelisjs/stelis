@@ -14,6 +14,8 @@ import { EventLog } from "../../events/event-log.js";
 import { buildCommandRegistry, command } from "../../events/command.js";
 import { projection } from "../../events/projection.js";
 import {
+  CommandFailed,
+  CommandHandled,
   CommandRejected,
   stelisEvents,
   Started,
@@ -867,13 +869,14 @@ describe("WorkflowRouter", () => {
       const sent = await sendSummarize();
 
       await until(async () => (await loggedEvents()).some((e) => PlanReady.is(e)), "the emit");
-      await until(
-        async () => (await loggedEvents()).some((e) => NoteAdded.is(e)),
-        "the second emit",
-      );
+      await until(async () => (await loggedEvents()).some((e) => CommandHandled.is(e)), "the end");
       expect(seen).toEqual([["https://issues/9"]]);
       const caused = (await loggedEvents()).filter((e) => e.causationId === sent.id);
-      expect(caused.map((e) => e.type)).toEqual(["PlanReady", "NoteAdded"]);
+      expect(caused.map((e) => e.type)).toEqual([
+        "PlanReady",
+        "NoteAdded",
+        "stelis.CommandHandled",
+      ]);
       for (const e of caused) {
         expect(e.origin).toBe("handler:Summarize");
         expect(e.correlationId).toBe(sent.correlationId);
@@ -905,6 +908,47 @@ describe("WorkflowRouter", () => {
       expect(rejected!.workflowId).toBeUndefined();
       expect(instances()).toEqual([]);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("not on the pages"));
+    });
+
+    test("a return records the command's end with its result", async () => {
+      const hide = defineHandler({
+        trigger: Summarize,
+        handler: async (sent, { emit }) => {
+          await emit(NoteAdded.create({ note: sent.payload.url }));
+          return { count: 1 };
+        },
+      });
+      await startRouter({}, [hide]);
+      const sent = await sendSummarize();
+
+      await until(async () => (await loggedEvents()).some((e) => CommandHandled.is(e)), "the end");
+      const logged = await loggedEvents();
+      expect(logged.map((e) => e.type)).toEqual(["NoteAdded", "stelis.CommandHandled"]);
+      expect(logged[1]).toMatchObject({
+        payload: { commandId: sent.id, command: "Summarize", result: { count: 1 } },
+        causationId: sent.id,
+        origin: "handler:Summarize",
+      });
+    });
+
+    test("a throw after an append records the failure", async () => {
+      const hide = defineHandler({
+        trigger: Summarize,
+        handler: async (sent, { emit }) => {
+          await emit(NoteAdded.create({ note: sent.payload.url }));
+          throw new Error("the index is gone");
+        },
+      });
+      await startRouter({}, [hide]);
+      const sent = await sendSummarize();
+
+      await until(async () => (await loggedEvents()).some((e) => CommandFailed.is(e)), "the end");
+      const logged = await loggedEvents();
+      expect(logged.map((e) => e.type)).toEqual(["NoteAdded", "stelis.CommandFailed"]);
+      expect(logged[1]).toMatchObject({
+        payload: { commandId: sent.id, command: "Summarize", reason: "the index is gone" },
+        causationId: sent.id,
+      });
     });
 
     test("runs of one handler are serialised, so a read sees the emit before it", async () => {

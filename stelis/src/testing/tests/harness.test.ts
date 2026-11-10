@@ -27,6 +27,7 @@ const AddTodo = command("AddTodo", z.object({ text: z.string() }), {
 const ArchiveTodo = command("ArchiveTodo", z.object({ todoId: z.string() }));
 const Plan = command("Plan", z.object({ topic: z.string() }));
 const Forget = command("Forget", z.object({}));
+const Stall = command("Stall", z.object({}));
 const TodoAdded = event("TodoAdded", z.object({ todoId: z.string(), text: z.string() }));
 const TodoArchived = event("TodoArchived", z.object({ todoId: z.string() }));
 const Planned = event("Planned", z.object({ plan: z.string() }));
@@ -56,7 +57,7 @@ setupApp(
   {
     db: "postgres://unused",
     events: { TodoAdded, TodoArchived, Planned },
-    commands: { AddTodo, ArchiveTodo, Plan, Forget },
+    commands: { AddTodo, ArchiveTodo, Plan, Forget, Stall },
     handlers: [
       defineHandler({
         trigger: AddTodo,
@@ -92,6 +93,12 @@ setupApp(
             result: { plan: z.string() },
           });
           if (planned.status === "succeeded") await emit(Planned.create({ plan: planned.plan }));
+        },
+      }),
+      stall: defineWorkflow({
+        trigger: Stall,
+        handler: async (_, { execute }) => {
+          await execute({ command: "stall", endOn: Planned });
         },
       }),
     },
@@ -132,6 +139,15 @@ test("a rejection, a failure and a missing handler each throw from dispatch", as
   await expectFailed(Forget, {}, "after appending");
   await expect(expectRejected(AddTodo, { text: "x" })).rejects.toThrow(
     "Expected AddTodo to be rejected, but it was done",
+  );
+});
+
+test("a command whose workflow never returns is still in flight when dispatch returns", async () => {
+  steps(() => new Promise(() => {}));
+  expect(await dispatch(Stall, {})).toEqual({});
+  expectTypes(Stall, "stelis.RunStarted");
+  await expect(expectFailed(Stall, {})).rejects.toThrow(
+    "Expected Stall to be failed, but it was still in flight",
   );
 });
 

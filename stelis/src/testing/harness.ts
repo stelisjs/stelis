@@ -10,7 +10,9 @@ import type {
 } from "../core/events/command.js";
 import type { Envelope, EventDef } from "../core/events/event.js";
 import { typeNames, type Projection } from "../core/events/projection.js";
-import type { PageOutcome } from "../shared/page-bridge.js";
+import { commandEnd, type CommandEnd } from "../core/system/command-end.js";
+import { CommandHandled } from "../core/system/stelis-events.js";
+import type { PageDispatch, PageOutcome } from "../shared/page-bridge.js";
 import { reason as reasonOf } from "../shared/reason.js";
 import { assertMatches, matches, MatchError, type DeepPartial } from "./match.js";
 import { testApp, type TestApp, type TestAppOptions } from "./test-app.js";
@@ -24,7 +26,7 @@ export interface TestHooks {
 type Payload<Def extends { schema: z.ZodType }> = z.input<Def["schema"]>;
 
 export interface Driver {
-  dispatch(def: CommandDef | UiCommandDef, payload: unknown): Promise<PageOutcome>;
+  dispatch(def: CommandDef | UiCommandDef, payload: unknown): Promise<PageDispatch>;
   settled(): Promise<void>;
 }
 
@@ -120,9 +122,17 @@ type Answer<Def> = Def extends QueryDef
     ? CommandResult<Def>
     : Record<string, never>;
 
+interface Outcome {
+  status: CommandEnd["status"] | PageOutcome["status"] | "unhandled" | "in flight";
+  result?: Record<string, unknown>;
+  reason?: string;
+}
+
 /**
- * Dispatches the command, waits for everything it sets off to settle and
- * returns its result. A command that is rejected or fails throws its reason.
+ * Dispatches the command, waits until its handler or workflow returns or can
+ * go no further (see {@link TestApp.idle}) and the log has gone quiet, and reads how the
+ * command ended from the log. A command that is rejected or fails throws its
+ * reason, one a handler took returns its result, and one still in flight returns.
  * Under {@link setupApp} a command goes straight to the app; under `setupPage`
  * the page dispatches it, UI commands included, as a click on it would. A
  * query always goes straight to the app and returns its answer. A `runId`
@@ -135,6 +145,7 @@ export async function dispatch<Def extends Dispatchable>(
   options: { runId?: string } = {},
 ): Promise<Answer<Def>> {
   const outcome = await send(def, payload, options);
+  if (outcome.status === "in flight") return {} as never;
   if (outcome.status !== "done") {
     const why = outcome.reason === undefined ? "" : `: ${outcome.reason}`;
     throw new Error(`${def.name} was ${describe(outcome.status)}${why}`);
@@ -209,11 +220,16 @@ export function appended(): Envelope[] {
   return app().log.slice(cursor);
 }
 
-/** Checks the types {@link appended} since the last dispatch or emit, in order. */
+/**
+ * Checks the types {@link appended} since the last dispatch or emit, in order,
+ * leaving out the `stelis.CommandHandled` that ends each command a handler takes.
+ */
 export function expectTypes(...types: (EntryDef | string)[]): void {
   assertMatches(
     "What the last dispatch appended",
-    appended().map((entry) => entry.type),
+    appended()
+      .filter((entry) => !CommandHandled.is(entry))
+      .map((entry) => entry.type),
     typeNames(types),
   );
 }
@@ -222,7 +238,7 @@ async function send<Def extends Dispatchable>(
   def: Def,
   payload: Payload<Def>,
   { runId }: { runId?: string } = {},
-): Promise<PageOutcome> {
+): Promise<Outcome> {
   const running = app();
   cursor = running.log.length;
   if (def.kind === "query") {
@@ -238,12 +254,22 @@ async function send<Def extends Dispatchable>(
   if (driver !== undefined && runId !== undefined) {
     throw new Error(`${def.name} names a run: a page dispatches no command for a run.`);
   }
-  const outcome =
-    driver === undefined
-      ? await running.send(def.create(payload), { runId })
-      : await driver.dispatch(def, payload);
+  let dispatched: PageDispatch;
+  if (driver === undefined) {
+    const { command, handled } = await running.append(def.create(payload), { runId });
+    dispatched = { commandId: command.id, handled };
+  } else {
+    dispatched = await driver.dispatch(def, payload);
+  }
+  if ("commandId" in dispatched) await running.idle(dispatched.commandId);
   await settle(running);
-  return outcome;
+  if ("outcome" in dispatched) return dispatched.outcome;
+  if (!dispatched.handled) return { status: "unhandled" };
+  for (const entry of running.log) {
+    const ending = commandEnd(entry);
+    if (ending?.commandId === dispatched.commandId) return ending.end;
+  }
+  return { status: "in flight" };
 }
 
 async function settle(running: TestApp): Promise<void> {
@@ -271,6 +297,8 @@ async function expectOutcome<Def extends Dispatchable>(
   }
 }
 
-function describe(status: "done" | "rejected" | "failed" | "pending"): string {
-  return status === "pending" ? "left pending, as nothing handles it" : status;
+function describe(status: Outcome["status"]): string {
+  if (status === "unhandled") return "left pending, as nothing handles it";
+  if (status === "in flight") return "still in flight";
+  return status;
 }

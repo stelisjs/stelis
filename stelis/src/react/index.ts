@@ -26,7 +26,12 @@ export { SessionTerminal } from "./terminal.js";
 export type { SessionTerminalProps, TerminalProps } from "./terminal.js";
 
 export type { Envelope, EventKind, PendingEvent, EventDef } from "../core/events/event.js";
-export type { CommandDef, CommandOutcome, PendingCommand } from "../core/events/command.js";
+export type {
+  CommandDef,
+  CommandOutcome,
+  CommandReceipt,
+  PendingCommand,
+} from "../core/events/command.js";
 export { isReservedEventName } from "../core/events/event.js";
 export { foldRun, isTerminal } from "../core/runs/run-fold.js";
 export type { RunMap, RunState, RunStatus, WarningHook } from "../core/runs/run-fold.js";

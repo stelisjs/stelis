@@ -1,4 +1,5 @@
 import type { Router } from "express";
+import type { CommandReceipt } from "../../../core/events/command.js";
 import { externalCommand, sendExternal } from "../../../core/events/external-append.js";
 import { sendAndAwait } from "../../../core/events/send-command.js";
 import type { RouteDeps } from "../app.js";
@@ -26,7 +27,12 @@ export function commandRoutes(router: Router, { log, workflowRouter }: RouteDeps
     const timeoutMs = waitTimeout(req.query.timeoutMs);
     const entry = parseBody(externalEntryBody, body, EXTERNAL_ENTRY_SHAPE);
     if (!awaited) {
-      res.json(await sendExternal(log, entry, DEFAULT_ORIGIN));
+      const command = await sendExternal(log, entry, DEFAULT_ORIGIN);
+      const receipt: CommandReceipt = {
+        command,
+        handled: workflowRouter?.handles(command.type) ?? false,
+      };
+      res.json(receipt);
       return;
     }
     const controller = new AbortController();

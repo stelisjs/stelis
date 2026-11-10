@@ -1,6 +1,7 @@
 import type { Envelope } from "../core/events/event.js";
 import { foldRunState, isTerminal, lifecycleRunId, type RunState } from "../core/runs/run-fold.js";
 import {
+  CommandFailed,
   CommandRejected,
   RunCompletionRejected,
   RunFailed,
@@ -49,7 +50,7 @@ export interface MonitoringSnapshot {
 }
 
 const FAILURE_EVENT_TYPES: ReadonlySet<string> = new Set(
-  [RunCompletionRejected, CommandRejected, WorkflowFailed].map((def) => def.name),
+  [RunCompletionRejected, CommandRejected, CommandFailed, WorkflowFailed].map((def) => def.name),
 );
 
 const HIDDEN_EVENT_TYPES: ReadonlySet<string> = new Set(

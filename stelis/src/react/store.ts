@@ -12,6 +12,7 @@ import {
 import {
   isQueryDef,
   type CommandDef,
+  type CommandReceipt,
   type CommandRecord,
   type PendingCommand,
   type QueryDef,
@@ -26,7 +27,8 @@ import {
   uiHandlers,
   type UiSend,
 } from "../core/events/ui-handler.js";
-import { pageBridge, type PageOutcome, type PageStore } from "../shared/page-bridge.js";
+import { commandEnd, isHandlerEnd, type CommandEnd } from "../core/system/command-end.js";
+import { pageBridge, type PageDispatch, type PageStore } from "../shared/page-bridge.js";
 import { reason } from "../shared/reason.js";
 import type { StelisClient } from "./client.js";
 import { useStelisClient } from "./provider.js";
@@ -34,13 +36,18 @@ import { shallow } from "./zustand/shallow.js";
 
 type CommandDefs = CommandRecord;
 
+export type SendStatus = "idle" | "sending" | "acknowledged" | "succeeded" | "failed";
+
 /**
- * In flight from a call by the component that holds this command until its
- * outcome is in and the reducer has folded every event it caused, so a
- * spinner keyed on it clears in the render that shows the result. Another
- * component's call to the same command never shows here.
+ * Where the calling component's latest send of this command stands. A server
+ * command is `acknowledged` once it is in the log and ends when the store folds
+ * the entry that ends it; a UI command ends when its handler returns or throws.
+ * Another component's call to the same command never shows here.
  */
 export interface CommandStatus {
+  readonly status: SendStatus;
+  readonly isSending: boolean;
+  /** Any of the component's sends of this command is sending or acknowledged. */
   readonly isInFlight: boolean;
   readonly isIdle: boolean;
 }
@@ -66,7 +73,7 @@ export interface StoreSpec<State, Event, Defs extends CommandDefs> {
    * A server event also comes with the `envelope` it was logged in; a UI event has none.
    */
   reduce: (state: State, event: Event, envelope?: Envelope) => State;
-  /** Receives the reason when the server rejects a command or a UI handler throws. */
+  /** Receives the reason when a command the page sent is rejected or fails, or a UI handler throws. */
   failed?: { name: string; create(payload: { reason: string }): PendingUiEvent };
 }
 
@@ -77,11 +84,17 @@ export interface StoreApi<State, Defs extends CommandDefs> {
     <Selected>(select: (state: State) => Selected): Selected;
     (): State;
   };
-  /** The store's commands, bound to the calling component; re-renders only when one of its own takes off or lands. */
+  /** The store's commands, bound to the calling component; re-renders only when the status of one of its own sends changes. */
   useCommands: () => StoreCommands<Defs>;
 }
 
 type Owner = object;
+
+interface Send {
+  type: string;
+  owner: Owner | undefined;
+  status: SendStatus;
+}
 
 interface Opened<State, Defs extends CommandDefs> {
   client: StelisClient;
@@ -93,6 +106,8 @@ interface Opened<State, Defs extends CommandDefs> {
   connect: () => () => void;
   bridge: PageStore;
 }
+
+const inFlight = (status: SendStatus) => status === "sending" || status === "acknowledged";
 
 /**
  * A page's state machine: one reducer folds the server's events and the page's
@@ -130,11 +145,13 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     let state = spec.initial;
     let folded = 0;
     let position = 0;
+    let history: readonly Envelope[] = [];
     let broken: { error: unknown } | undefined;
-    let dispatches = 0;
-    const holds = new Set<{ until: number; release: () => void }>();
-    const inflight = new Map<number, { type: string; owner: Owner | undefined }>();
+    const sends = new Set<Send>();
     const flightListeners = new Set<() => void>();
+    const following = new Map<string, (end: CommandEnd) => void>();
+    const early = new Map<string, CommandEnd>();
+    let posting = 0;
 
     const notify = () => {
       for (const listener of listeners) listener();
@@ -145,60 +162,110 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       notify();
     };
     const apply = (event: Event) => publish(spec.reduce(state, event));
-    const track = (id: number, flight: { type: string; owner?: Owner } | undefined) => {
-      if (flight) inflight.set(id, { type: flight.type, owner: flight.owner });
-      else inflight.delete(id);
-      for (const listener of flightListeners) listener();
-    };
-    const flying = (owner: Owner, type: string) => {
-      for (const flight of inflight.values()) {
-        if (flight.owner === owner && flight.type === type) return true;
-      }
-      return false;
-    };
-    const folding = (until: number) =>
-      until <= position
-        ? Promise.resolve()
-        : new Promise<void>((release) => holds.add({ until, release }));
-    const release = () => {
-      for (const hold of holds) {
-        if (hold.until > position) continue;
-        holds.delete(hold);
-        hold.release();
-      }
-    };
     const fail = (text: string) => {
       if (spec.failed) apply(events.parse(spec.failed.create({ reason: text })));
       else console.error(text);
     };
-    const dispatch = async (command: PendingCommand, owner?: Owner): Promise<PageOutcome> => {
-      const id = ++dispatches;
-      let caused = 0;
-      const send: UiSend = (async (pending: PendingCommand, options?: { await?: boolean }) => {
-        const sent = await client.send(pending, options as { await: true });
-        if ("caused" in sent) caused = Math.max(caused, ...sent.caused.map((e) => e.position));
-        return sent;
-      }) as UiSend;
-      const context: UiHandlerContext = {
-        emit: async (event) => apply(events.parse(event)),
-        send,
-        query: (pending) => client.query(pending),
-      };
-      track(id, { type: command.type, owner });
-      let outcome: PageOutcome;
-      try {
-        if (await handlers.dispatch(command, context)) outcome = { status: "done" };
-        else {
-          const { status, result, reason: why } = await send(command, { await: true });
-          outcome = { status, result, reason: why };
-        }
-      } catch (error) {
-        outcome = { status: "rejected", reason: reason(error) };
+    const moved = () => {
+      for (const listener of flightListeners) listener();
+    };
+    const begin = (type: string, owner: Owner | undefined): Send => {
+      for (const send of sends) {
+        if (send.owner === owner && send.type === type && !inFlight(send.status))
+          sends.delete(send);
       }
-      await folding(caused);
-      track(id, undefined);
-      if (outcome.status !== "done") fail(outcome.reason ?? `The command is ${outcome.status}.`);
-      return outcome;
+      const send: Send = { type, owner, status: "sending" };
+      sends.add(send);
+      moved();
+      return send;
+    };
+    const move = (send: Send, status: SendStatus) => {
+      send.status = status;
+      if (send.owner === undefined && !inFlight(status)) sends.delete(send);
+      moved();
+    };
+    const statusOf = (owner: Owner, type: string): CommandStatus => {
+      let status: SendStatus = "idle";
+      let flying = false;
+      for (const send of sends) {
+        if (send.owner !== owner || send.type !== type) continue;
+        status = send.status;
+        flying ||= inFlight(send.status);
+      }
+      return { status, isSending: status === "sending", isInFlight: flying, isIdle: !flying };
+    };
+    const ended = (commandId: string, end: CommandEnd) => {
+      const follower = following.get(commandId);
+      if (follower !== undefined) {
+        following.delete(commandId);
+        follower(end);
+      } else if (posting > 0 && !early.has(commandId)) early.set(commandId, end);
+    };
+    const follow = (commandId: string, follower: (end: CommandEnd) => void) => {
+      const end = early.get(commandId);
+      if (end === undefined) following.set(commandId, follower);
+      else follower(end);
+    };
+    const post = async (
+      command: PendingCommand,
+      received: (receipt: CommandReceipt) => void,
+    ): Promise<CommandReceipt> => {
+      posting++;
+      try {
+        const receipt = await client.send(command);
+        received(receipt);
+        return receipt;
+      } finally {
+        if (--posting === 0) early.clear();
+      }
+    };
+    const reported = (end: CommandEnd) => {
+      if (end.status !== "done" && !end.cancelled) fail(end.reason);
+    };
+    const send: UiSend = (async (pending: PendingCommand, options?: { await?: boolean }) => {
+      let ending: Promise<CommandEnd> | undefined;
+      const { command } = await post(pending, ({ command, handled }) => {
+        if (!handled) return;
+        if (options?.await) ending = new Promise((resolve) => follow(command.id, resolve));
+        else follow(command.id, reported);
+      });
+      if (!options?.await) return command;
+      if (ending === undefined) return { command, status: "pending", caused: [] };
+      const end = await ending;
+      const caused = history.filter(
+        (entry) => entry.causationId === command.id && !isHandlerEnd(entry),
+      );
+      if (end.status === "done") return { command, ...end, caused };
+      if (end.status === "rejected") return { command, ...end, caused: [] };
+      return { command, status: "failed", reason: end.reason, caused };
+    }) as UiSend;
+    const context: UiHandlerContext = {
+      emit: async (event) => apply(events.parse(event)),
+      send,
+      query: (pending) => client.query(pending),
+    };
+    const dispatch = async (command: PendingCommand, owner?: Owner): Promise<PageDispatch> => {
+      const sending = begin(command.type, owner);
+      try {
+        if (await handlers.dispatch(command, context)) {
+          move(sending, "succeeded");
+          return { outcome: { status: "done" } };
+        }
+        const { command: sent, handled } = await post(command, (receipt) => {
+          move(sending, "acknowledged");
+          if (!receipt.handled) return;
+          follow(receipt.command.id, (end) => {
+            move(sending, end.status === "done" ? "succeeded" : "failed");
+            reported(end);
+          });
+        });
+        return { commandId: sent.id, handled };
+      } catch (error) {
+        const why = reason(error);
+        move(sending, "failed");
+        fail(why);
+        return { outcome: { status: "rejected", reason: why } };
+      }
     };
     const get = () => {
       if (broken) throw broken.error;
@@ -214,9 +281,12 @@ export function createStore<State, Event, Defs extends CommandDefs>(
           const call = noFields(def)
             ? () => void dispatch(def.create({} as never), owner)
             : (payload: never) => void dispatch(def.create(payload), owner);
+          const status = () => statusOf(owner, def.name);
           Object.defineProperties(call, {
-            isInFlight: { get: () => flying(owner, def.name), enumerable: true },
-            isIdle: { get: () => !flying(owner, def.name), enumerable: true },
+            status: { get: () => status().status, enumerable: true },
+            isSending: { get: () => status().isSending, enumerable: true },
+            isInFlight: { get: () => status().isInFlight, enumerable: true },
+            isIdle: { get: () => status().isIdle, enumerable: true },
           });
           owner[key] = call;
         }
@@ -238,10 +308,12 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         return () => listeners.delete(listener);
       },
       flights: (owner) =>
-        [...inflight.values()]
-          .filter((flight) => flight.owner === owner)
-          .map((flight) => flight.type)
+        [...new Set([...sends].filter((send) => send.owner === owner).map((send) => send.type))]
           .sort()
+          .map((type) => {
+            const { status, isInFlight } = statusOf(owner, type);
+            return `${type}:${status}:${isInFlight}`;
+          })
           .join(","),
       subscribeFlights: (listener) => {
         flightListeners.add(listener);
@@ -251,8 +323,11 @@ export function createStore<State, Event, Defs extends CommandDefs>(
         client.subscribe((snapshot) => {
           if (broken) return;
           let next = state;
+          const ends: { commandId: string; end: CommandEnd }[] = [];
           try {
             for (const event of snapshot.events.slice(folded)) {
+              const ending = commandEnd(event);
+              if (ending !== undefined) ends.push(ending);
               if (event.kind !== "event" || !known.has(event.type)) continue;
               const parsed = events.safeParse(event);
               if (parsed.success) next = spec.reduce(next, parsed.data, event);
@@ -263,9 +338,10 @@ export function createStore<State, Event, Defs extends CommandDefs>(
             return;
           }
           folded = snapshot.events.length;
+          history = snapshot.events;
           position = snapshot.events.at(-1)?.position ?? position;
           publish(next);
-          release();
+          for (const { commandId, end } of ends) ended(commandId, end);
         }),
     };
   }

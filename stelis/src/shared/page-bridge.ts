@@ -1,14 +1,15 @@
 export const PAGE_BRIDGE = "__stelis__";
 
 export interface PageOutcome {
-  status: "done" | "rejected" | "failed" | "pending";
-  result?: Record<string, unknown>;
+  status: "done" | "rejected";
   reason?: string;
 }
 
+export type PageDispatch = { commandId: string; handled: boolean } | { outcome: PageOutcome };
+
 export interface PageStore {
   readonly commands: readonly string[];
-  dispatch(type: string, payload: unknown): Promise<PageOutcome>;
+  dispatch(type: string, payload: unknown): Promise<PageDispatch>;
   state(): unknown;
   position(): number;
 }

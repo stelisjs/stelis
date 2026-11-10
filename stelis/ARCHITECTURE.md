@@ -8,16 +8,19 @@ A page calling its store's `AddTodo({ text: "Buy milk" })` travels like this:
 
 ```
 react/store.ts                       finds no UI handler for the command
-  → react/client.ts                  send(): POST /api/commands?await=1
+  → react/client.ts                  send(): POST /api/commands
   → adapters/http/routes/commands.ts parses the body into an external entry
   → core/events/external-append.ts   externalCommand: checks the type, payload, origin and secrets
-  → core/events/send-command.ts      sendAndAwait: appends, then waits for the handler
   → core/events/event-log.ts         EventLog.append
   → core/events/ports.ts             EventLogStore.append (the port)
   → adapters/postgres/event-store.ts INSERT … (the adapter)
 ```
 
-A refusal travels back the same way. `externalCommand` throws `AppendRefused("unknown_command_type")`, a plain domain error. `adapters/http/errors.ts` maps it to a 400, and the store turns the message into its failed event. A bot's tool call over MCP reaches the same `sendAndAwait` through `sendTool`.
+The reply is a receipt: the appended command and whether a handler or workflow takes it. The store keeps the command's id and reads how the command ends from the event stream it already follows. `core/runs/workflow-router.ts` records that end: `stelis.CommandHandled` or `stelis.CommandFailed` for a handler, `stelis.WorkflowSucceeded`, `WorkflowFailed` or `WorkflowCancelled` for a workflow, and `stelis.CommandRejected` for either when it throws before it appends. `core/system/command-end.ts` reads an entry as the end of the command it names.
+
+A refusal travels back the same way. `externalCommand` throws `AppendRefused("unknown_command_type")`, a plain domain error. `adapters/http/errors.ts` maps it to a 400, and the store turns the message into its failed event.
+
+A caller outside a store, such as a script, can post to `/api/commands?await=1` instead, and `core/events/send-command.ts` holds the request with `sendAndAwait` until the command ends or the 25 s wait runs out. A bot's tool call over MCP reaches the same `sendAndAwait` through `sendTool`.
 
 A read takes a shorter road. A UI handler's `query(ReadNotes.create({ … }))` is `GET /api/queries/ReadNotes?input=…`, which `adapters/http/routes/queries.ts` hands to `core/events/queries.ts`. `Queries.query` parses the input and calls the query's handler with `getState` and `signal`. Nothing is appended, so the answer goes back in the response body and nowhere else.
 
