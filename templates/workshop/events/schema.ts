@@ -42,26 +42,42 @@ export type Repository = z.infer<typeof Repository>;
 export const DiffStat = z.object({ added: z.number().int(), removed: z.number().int() });
 export type DiffStat = z.infer<typeof DiffStat>;
 
+export const MergeCheck = z.object({
+  onto: z.string(),
+  sha: z.string(),
+  head: z.string(),
+  mergeable: z.boolean(),
+});
+export type MergeCheck = z.infer<typeof MergeCheck>;
+
 export const IssueNum = z.number().int().positive();
 
 export const IssueRef = z.object({ issueNum: IssueNum });
 
-export const SessionNum = z.number().int().positive();
+export const StepName = z.enum([
+  "setup",
+  "implement",
+  "empty",
+  "rebase",
+  "format",
+  "lint",
+  "test",
+  "commit",
+]);
+export type StepName = z.infer<typeof StepName>;
 
-export const SessionRef = IssueRef.extend({ sessionNum: SessionNum });
+export const SessionStep = StepName.extract(["implement", "empty", "rebase"]);
+export type SessionStep = z.infer<typeof SessionStep>;
 
-export const SessionKind = z.enum(["implement", "empty", "rebase"]);
-export type SessionKind = z.infer<typeof SessionKind>;
+export const ProjectCommand = StepName.extract(["setup", "format", "lint", "test"]);
+export type ProjectCommand = z.infer<typeof ProjectCommand>;
 
-export const StageName = z.enum(["setup", "format", "lint", "test", "commit"]);
-export type StageName = z.infer<typeof StageName>;
+export const CheckedStep = StepName.extract(["format", "lint", "test", "commit"]);
+export type CheckedStep = z.infer<typeof CheckedStep>;
 
-export const StageRef = IssueRef.extend({ stage: StageName });
+export const StepId = z.string().min(1);
 
-export const CheckedStage = z.enum(["format", "lint", "test", "commit"]);
-export type CheckedStage = z.infer<typeof CheckedStage>;
-
-export const Step = z.enum([
+export const Page = z.enum([
   "issue",
   "setup",
   "format",
@@ -72,11 +88,11 @@ export const Step = z.enum([
   "rebase",
   "merge",
 ]);
-export type Step = z.infer<typeof Step>;
+export type Page = z.infer<typeof Page>;
 
 export const IssueLocation = IssueRef.extend({
-  step: Step.optional(),
-  sessionNum: SessionNum.optional(),
+  page: Page.optional(),
+  stepId: StepId.optional(),
 });
 export type IssueLocation = z.infer<typeof IssueLocation>;
 

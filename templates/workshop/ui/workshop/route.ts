@@ -1,23 +1,23 @@
-import { IssueNum, SessionNum, Step, type IssueLocation } from "../../events/schema.ts";
+import { IssueNum, Page, StepId, type IssueLocation } from "../../events/schema.ts";
 
 export type Route = Partial<Omit<IssueLocation, "issueNum">> & { selected?: number };
 
 export function routeOf(path: string): Route {
-  const [, issue, num, step, session] = path.split("/");
+  const [, issue, num, page, session] = path.split("/");
   const selected = IssueNum.safeParse(Number(num));
   if (issue !== "issue" || !selected.success) return {};
-  if (step === "session") {
-    const sessionNum = SessionNum.safeParse(Number(session));
-    return sessionNum.success
-      ? { selected: selected.data, sessionNum: sessionNum.data }
+  if (page === "session") {
+    const stepId = StepId.safeParse(session);
+    return stepId.success
+      ? { selected: selected.data, stepId: stepId.data }
       : { selected: selected.data };
   }
-  const pinned = Step.safeParse(step);
-  return { selected: selected.data, step: pinned.success ? pinned.data : undefined };
+  const pinned = Page.safeParse(page);
+  return { selected: selected.data, page: pinned.success ? pinned.data : undefined };
 }
 
-export function pathOf({ selected, step, sessionNum }: Route): string {
+export function pathOf({ selected, page, stepId }: Route): string {
   if (selected === undefined) return "/";
-  if (sessionNum !== undefined) return `/issue/${selected}/session/${sessionNum}`;
-  return step ? `/issue/${selected}/${step}` : `/issue/${selected}`;
+  if (stepId !== undefined) return `/issue/${selected}/session/${stepId}`;
+  return page ? `/issue/${selected}/${page}` : `/issue/${selected}`;
 }

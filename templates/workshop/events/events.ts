@@ -3,13 +3,13 @@ import { z } from "zod";
 import {
   ClaudeOptions,
   DiffStat,
-  IssueLocation,
   IssueNum,
+  MergeCheck,
+  Page,
   Repository,
-  SessionKind,
-  SessionRef,
   SidebarOptions,
-  StageRef,
+  StepId,
+  StepName,
 } from "./schema.ts";
 
 export const IssueCreated = event(
@@ -28,8 +28,8 @@ export const IssueWritten = event(
   }),
 );
 
-export const ImplementationStarted = event(
-  "ImplementationStarted",
+export const WorktreeCreated = event(
+  "WorktreeCreated",
   z.object({
     issueNum: IssueNum,
     prompt: z.string(),
@@ -41,35 +41,31 @@ export const ImplementationStarted = event(
   }),
 );
 
-export const SessionStarted = event(
-  "SessionStarted",
-  SessionRef.extend({
-    kind: SessionKind,
+export const IssueStepStarted = event(
+  "IssueStepStarted",
+  z.object({
+    issueNum: IssueNum,
+    stepId: StepId,
+    step: StepName,
     prompt: z.string().optional(),
-    claude: ClaudeOptions,
+    claude: ClaudeOptions.optional(),
   }),
 );
 
-export const SessionResumed = event(
-  "SessionResumed",
-  SessionRef.extend({
+export const IssueStepResumed = event(
+  "IssueStepResumed",
+  z.object({
+    issueNum: IssueNum,
+    stepId: StepId,
     prompt: z.string().optional(),
   }),
 );
 
-export const SessionEnded = event(
-  "SessionEnded",
-  SessionRef.extend({
-    outcome: z.enum(["done", "failed"]),
-    output: z.string().optional(),
-  }),
-);
-
-export const StageStarted = event("StageStarted", StageRef);
-
-export const StageEnded = event(
-  "StageEnded",
-  StageRef.extend({
+export const IssueStepEnded = event(
+  "IssueStepEnded",
+  z.object({
+    issueNum: IssueNum,
+    stepId: StepId,
     outcome: z.enum(["done", "failed", "skipped"]),
     output: z.string().optional(),
     sha: z.string().optional(),
@@ -89,17 +85,6 @@ export const IssueRebased = event(
 export const PreviewStarted = event("PreviewStarted", z.object({ issueNum: IssueNum }));
 
 export const TrunkMoved = event("TrunkMoved", z.object({ sha: z.string() }));
-
-export const MergeChecked = event(
-  "MergeChecked",
-  z.object({
-    issueNum: IssueNum,
-    onto: z.string(),
-    sha: z.string(),
-    head: z.string(),
-    mergeable: z.boolean(),
-  }),
-);
 
 export const MergeStarted = event(
   "MergeStarted",
@@ -131,7 +116,11 @@ export const SidebarOptionsChanged = event("SidebarOptionsChanged", SidebarOptio
 
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
 export const DiffRead = uiEvent("DiffRead", DiffStat.extend({ issueNum: IssueNum }));
-export const IssueSelected = uiEvent("IssueSelected", IssueLocation);
+export const MergeCheckRead = uiEvent("MergeCheckRead", MergeCheck.extend({ issueNum: IssueNum }));
+export const IssueSelected = uiEvent(
+  "IssueSelected",
+  z.object({ issueNum: IssueNum, page: Page.optional(), stepId: StepId.optional() }),
+);
 export const IssueViewClosed = uiEvent("IssueViewClosed", z.object({}));
 export const CommandFailed = uiEvent("CommandFailed", z.object({ reason: z.string() }));
 export const NoticeDismissed = uiEvent("NoticeDismissed", z.object({ id: z.string() }));

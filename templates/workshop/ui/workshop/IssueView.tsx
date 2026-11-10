@@ -20,24 +20,22 @@ import {
   progress,
   sessionName,
   sessionsOf,
-  stageOf,
-  STAGES,
+  stepOf,
   type Issue,
+  type IssueStep,
   type Phase,
   type Preview,
-  type Session,
-  type Stage,
-  type StageStatus,
+  type StepStatus,
 } from "../../events/projection.ts";
 import type {
-  CheckedStage,
+  CheckedStep,
   ClaudeOptions,
   Effort,
+  MergeCheck,
   Model,
+  Page,
   PermissionMode,
-  SessionKind,
-  StageName,
-  Step,
+  ProjectCommand,
 } from "../../events/schema.ts";
 import { Button } from "./components/ui/button.tsx";
 import {
@@ -59,7 +57,7 @@ import { MarkdownEditor } from "./MarkdownEditor.tsx";
 import { useCommands, useStore } from "./store.ts";
 import { exitMessage, statusLabel, vscodeUrl } from "./view.ts";
 
-type Section = Exclude<Step, "issue"> | "sessions";
+type Section = Exclude<Page, "issue"> | "sessions";
 
 const SECTIONS: readonly Section[] = [
   "setup",
@@ -73,7 +71,7 @@ const SECTIONS: readonly Section[] = [
   "merge",
 ];
 
-const LABELS: Record<Step | "sessions", string> = {
+const LABELS: Record<Page | "sessions", string> = {
   issue: "Issue",
   setup: "Setup",
   sessions: "Sessions",
@@ -86,27 +84,29 @@ const LABELS: Record<Step | "sessions", string> = {
   merge: "Merge",
 };
 
-const isStage = (name: string): name is StageName => (STAGES as readonly string[]).includes(name);
+type StepPage = ProjectCommand | "commit";
 
-function sectionsOf(issue: Issue): Section[] {
-  return SECTIONS.filter((section) => {
-    if (section === "rebase") return needsRebase(issue);
-    return !isStage(section) || stageOf(issue, section) !== undefined;
-  });
-}
+const STEP_PAGES: readonly Page[] = ["setup", "format", "lint", "test", "commit"];
 
-type Picked = { step: Step; session?: undefined } | { step?: undefined; session: Session };
+const isStepPage = (page: Page): page is StepPage => STEP_PAGES.includes(page);
 
-function defaultPick(issue: Issue): Picked {
-  if (issue.status === "new") return { step: "issue" };
-  if (issue.status === "merged" || issue.merge?.running) return { step: "merge" };
+const sectionsOf = (issue: Issue, mergeCheck: MergeCheck | undefined): Section[] =>
+  SECTIONS.filter((section) => section !== "rebase" || needsRebase(issue, mergeCheck));
+
+const useMergeCheck = (issueNum: number) => useStore((state) => state.mergeChecks[issueNum]);
+
+type Picked = { page: Page; session?: undefined } | { page?: undefined; session: IssueStep };
+
+function defaultPick(issue: Issue, mergeCheck: MergeCheck | undefined): Picked {
+  if (issue.status === "new") return { page: "issue" };
+  if (issue.status === "merged" || issue.merge?.running) return { page: "merge" };
   const status = progress(issue);
-  if (status === "done") return { step: needsRebase(issue) ? "rebase" : "merge" };
-  if (status === "waiting" && nextPhase(issue) === "commit") return { step: "review" };
+  if (status === "done") return { page: needsRebase(issue, mergeCheck) ? "rebase" : "merge" };
+  if (status === "waiting" && nextPhase(issue) === "commit") return { page: "review" };
   const { phase } = currentPhase(issue);
-  if (phase !== "agent") return { step: phase };
+  if (phase !== "agent") return { page: phase };
   const session = agentOf(issue);
-  return session ? { session } : { step: "setup" };
+  return session ? { session } : { page: "setup" };
 }
 
 const MODELS: Record<Model, string> = {
@@ -172,7 +172,7 @@ function Choice<T extends string>({
 const AUTOSAVE_MS = 500;
 
 function Prompt({ issue }: { issue: Issue }) {
-  const { ImplementIssue, WriteIssue } = useCommands();
+  const { SetupWorktree, WriteIssue } = useCommands();
   const last = useStore((state) => state.claude);
   const [markdown, setMarkdown] = useState(() => issueMarkdown(issue));
   const [claude, setClaude] = useState<ClaudeOptions>(last);
@@ -227,7 +227,7 @@ function Prompt({ issue }: { issue: Issue }) {
     event.preventDefault();
     if (!ready) return;
     cancel();
-    ImplementIssue({ issueNum, ...written, claude });
+    SetupWorktree({ issueNum, ...written, claude });
   };
   return (
     <form aria-label="Issue" className="flex min-h-0 flex-1 flex-col gap-3" onSubmit={submit}>
@@ -284,9 +284,9 @@ function Prompt({ issue }: { issue: Issue }) {
           value={claude.permissionMode}
           onChange={(permissionMode) => choose({ permissionMode })}
         />
-        <Button type="submit" size="sm" disabled={!ready || ImplementIssue.isInFlight}>
-          {ImplementIssue.isInFlight && <LoaderIcon className="animate-spin" />}
-          Implement
+        <Button type="submit" size="sm" disabled={!ready || SetupWorktree.isInFlight}>
+          {SetupWorktree.isInFlight && <LoaderIcon className="animate-spin" />}
+          Start
         </Button>
       </div>
     </form>
@@ -347,11 +347,11 @@ function blockedBy(issue: Issue): string | undefined {
   return issue.status === "merged" ? "The issue is merged." : undefined;
 }
 
-function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?: Session }) {
-  const { RunStage, StartSession, SelectIssue } = useCommands();
+function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?: IssueStep }) {
+  const { RunProjectCommand, ImplementIssue, SelectIssue } = useCommands();
+  const mergeCheck = useMergeCheck(issue.issueNum);
   const current = currentPhase(issue);
-  if (current.phase !== phase || (session && agentOf(issue)?.sessionNum !== session.sessionNum))
-    return null;
+  if (current.phase !== phase || (session && issue.agent !== session.stepId)) return null;
   if (current.status === "running" || current.status === "pending") return null;
   const next = nextPhase(issue);
   if (!next && current.status === "failed") return null;
@@ -359,10 +359,10 @@ function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?:
   const variant = current.status === "failed" ? "outline" : "default";
   if (next === "commit" || !next) {
     if (progress(issue) === "running") return null;
-    const step = next ? "review" : needsRebase(issue) ? "rebase" : "merge";
+    const page = next ? "review" : needsRebase(issue, mergeCheck) ? "rebase" : "merge";
     return (
-      <Button variant={variant} onClick={() => SelectIssue({ issueNum, step })}>
-        Next: {LABELS[step]}
+      <Button variant={variant} onClick={() => SelectIssue({ issueNum, page })}>
+        Next: {LABELS[page]}
       </Button>
     );
   }
@@ -370,13 +370,13 @@ function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?:
   return (
     <Action
       variant={variant}
-      busy={next === "agent" ? StartSession.isInFlight : RunStage.isInFlight}
+      busy={next === "agent" ? ImplementIssue.isInFlight : RunProjectCommand.isInFlight}
       disabled={Boolean(blocked)}
       title={blocked}
       onClick={() =>
         next === "agent"
-          ? StartSession({ issueNum, kind: "implement" })
-          : RunStage({ issueNum, stage: next })
+          ? ImplementIssue({ issueNum })
+          : RunProjectCommand({ issueNum, command: next })
       }
     >
       Next: {next === "agent" ? "Implement" : LABELS[next]}
@@ -384,19 +384,38 @@ function Next({ issue, phase, session }: { issue: Issue; phase: Phase; session?:
   );
 }
 
-function SendToClaude({ issue, stage, name }: { issue: Issue; stage: Stage; name: CheckedStage }) {
+function sendBlockedBy(
+  issue: Issue,
+  failed: IssueStep,
+  session: IssueStep | undefined,
+): string | undefined {
+  if (failed.output === undefined) return "The step has no output to send.";
+  if (!session?.sessionId) return "No session has started Claude.";
+  if (openClaude(session)) return "Claude is still working in the session.";
+  return blockedBy(issue);
+}
+
+function SendToClaude({ issue, name }: { issue: Issue; name: CheckedStep }) {
   const { ResumeSession } = useCommands();
-  if (stage.status !== "failed") return null;
+  const failed = stepOf(issue, name);
+  if (failed?.status !== "failed") return null;
   const session = claudeSessionOf(issue);
-  const unsent = blockedBy(issue) ?? (session ? undefined : "No session has started Claude.");
+  const unsent = sendBlockedBy(issue, failed, session);
   return (
     <Action
       busy={ResumeSession.isInFlight}
       disabled={Boolean(unsent)}
       title={unsent}
       onClick={() =>
-        session &&
-        ResumeSession({ issueNum: issue.issueNum, sessionNum: session.sessionNum, fixing: name })
+        session?.sessionId &&
+        failed.output !== undefined &&
+        ResumeSession({
+          issueNum: issue.issueNum,
+          stepId: session.stepId,
+          sessionId: session.sessionId,
+          claude: session.claude,
+          failure: { step: name, output: failed.output },
+        })
       }
     >
       Send to Claude
@@ -404,46 +423,63 @@ function SendToClaude({ issue, stage, name }: { issue: Issue; stage: Stage; name
   );
 }
 
-function RunButton({ issue, stage }: { issue: Issue; stage: Stage }) {
-  const { RunStage } = useCommands();
-  if (stage.status === "running") return null;
+function RunButton({ issue, name }: { issue: Issue; name: StepPage }) {
+  const { RunProjectCommand, CommitIssue } = useCommands();
+  const step = stepOf(issue, name);
+  if (step?.status === "running") return null;
   const blocked = blockedBy(issue);
+  const { issueNum } = issue;
   return (
     <Action
-      variant={stage.status === "pending" ? "default" : "outline"}
-      busy={RunStage.isInFlight}
+      variant={statusOf(step) === "pending" ? "default" : "outline"}
+      busy={name === "commit" ? CommitIssue.isInFlight : RunProjectCommand.isInFlight}
       disabled={Boolean(blocked)}
       title={blocked}
-      onClick={() => RunStage({ issueNum: issue.issueNum, stage: stage.name })}
+      onClick={() =>
+        name === "commit"
+          ? CommitIssue({ issueNum })
+          : RunProjectCommand({ issueNum, command: name })
+      }
     >
-      {stage.attempts > 0 ? "Run again" : `Run ${LABELS[stage.name].toLowerCase()}`}
+      {step ? "Run again" : `Run ${LABELS[name].toLowerCase()}`}
     </Action>
   );
 }
 
-function sessionMessage(session: Session): string {
+function sessionMessage(session: IssueStep): string {
   const open = openClaude(session) !== undefined;
   switch (session.status) {
+    case "pending":
+    case "skipped":
+      return "Not started.";
     case "running":
-      if (session.kind !== "rebase") return open ? "Claude is working." : "Starting…";
+      if (session.step !== "rebase") return open ? "Claude is working." : "Starting…";
       if (!session.sessionId) return "Rebasing the branch.";
       return open
         ? "The rebase stopped on conflicts. Claude resolves them and continues the rebase; the session ends when its turn ends with no rebase in progress."
         : "The rebase is still stopped on conflicts. Resume Claude to finish it, or abort the rebase.";
     case "done":
-      if (session.kind === "rebase") return "Rebased.";
+      if (session.step === "rebase") return "Rebased.";
       return "Claude finished its turn. Resume it to ask for more.";
     case "failed":
       return session.output ?? exitMessage(session);
   }
 }
 
-function SessionPanel({ issue, session }: { issue: Issue; session: Session }) {
-  const { ResumeSession, AbortRebase } = useCommands();
-  const ref = { issueNum: issue.issueNum, sessionNum: session.sessionNum };
+function SessionPanel({ issue, session }: { issue: Issue; session: IssueStep }) {
+  const { ResumeSession, ContinueRebase, CancelRebase } = useCommands();
+  const ref = { issueNum: issue.issueNum, stepId: session.stepId };
+  const { sessionId, onto, claude } = session;
+  const open = openClaude(session);
   const busy = blockedBy(issue) !== undefined && session.status !== "running";
-  const resumable = session.sessionId !== undefined && !openClaude(session) && !busy;
-  const abortable = session.kind === "rebase" && session.status === "running" && session.sessionId;
+  const resumable = sessionId !== undefined && !open && !busy;
+  const rebase = session.step === "rebase";
+  const abortable = rebase && session.status === "running" && sessionId;
+  const resume = () => {
+    if (!sessionId) return;
+    if (!rebase) ResumeSession({ ...ref, sessionId, claude });
+    else if (onto) ContinueRebase({ ...ref, sessionId, onto, claude });
+  };
   const done = session.status === "done";
   return (
     <div className="flex flex-col gap-3">
@@ -454,8 +490,8 @@ function SessionPanel({ issue, session }: { issue: Issue; session: Session }) {
           {resumable && (
             <Action
               variant={done ? "outline" : "default"}
-              busy={ResumeSession.isInFlight}
-              onClick={() => ResumeSession(ref)}
+              busy={rebase ? ContinueRebase.isInFlight : ResumeSession.isInFlight}
+              onClick={resume}
             >
               Resume Claude
             </Action>
@@ -463,8 +499,8 @@ function SessionPanel({ issue, session }: { issue: Issue; session: Session }) {
           {abortable && (
             <Action
               variant="outline"
-              busy={AbortRebase.isInFlight}
-              onClick={() => AbortRebase(ref)}
+              busy={CancelRebase.isInFlight}
+              onClick={() => CancelRebase({ ...ref, runIds: open ? [open] : [] })}
             >
               Abort rebase
             </Action>
@@ -476,19 +512,21 @@ function SessionPanel({ issue, session }: { issue: Issue; session: Session }) {
   );
 }
 
-function fixing(stage: Stage): string | undefined {
-  return stage.status === "pending" && stage.output
+const statusOf = (step: IssueStep | undefined): StepStatus => step?.status ?? "pending";
+
+function fixing(step: IssueStep | undefined): string | undefined {
+  return step?.status === "pending" && step.output
     ? "Failed last time; the agent was sent back. Run it again once its turn ends."
     : undefined;
 }
 
-function Failure({ stage }: { stage: Stage }) {
-  if (!stage.output || (stage.status !== "failed" && stage.status !== "pending")) return null;
-  return <Output output={stage.output} />;
+function Failure({ step }: { step: IssueStep | undefined }) {
+  if (!step?.output || (step.status !== "failed" && step.status !== "pending")) return null;
+  return <Output output={step.output} />;
 }
 
-function setupMessage(stage: Stage, command: string | undefined): ReactNode {
-  switch (stage.status) {
+function setupMessage(step: IssueStep | undefined, command: string | undefined): ReactNode {
+  switch (statusOf(step)) {
     case "pending":
       return "Not started.";
     case "running":
@@ -504,13 +542,13 @@ function setupMessage(stage: Stage, command: string | undefined): ReactNode {
 
 function checkMessage(
   name: "format" | "lint" | "test",
-  stage: Stage,
+  step: IssueStep | undefined,
   command: string | undefined,
 ): ReactNode {
   const script = command ?? `pnpm ${name}`;
-  switch (stage.status) {
+  switch (statusOf(step)) {
     case "pending":
-      return fixing(stage) ?? `Runs ${script} in the worktree when you start it.`;
+      return fixing(step) ?? `Runs ${script} in the worktree when you start it.`;
     case "running":
       return `Running ${script}.`;
     case "done":
@@ -522,11 +560,11 @@ function checkMessage(
   }
 }
 
-function commitMessage(stage: Stage): ReactNode {
-  switch (stage.status) {
+function commitMessage(step: IssueStep | undefined): ReactNode {
+  switch (statusOf(step)) {
     case "pending":
       return (
-        fixing(stage) ??
+        fixing(step) ??
         "Stages the worktree's changes and has a Sonnet Claude commit them, hooks included."
       );
     case "running":
@@ -536,7 +574,7 @@ function commitMessage(stage: Stage): ReactNode {
     case "done":
       return (
         <>
-          Committed as <code className="font-mono text-xs">{stage.sha?.slice(0, 7)}</code>.
+          Committed as <code className="font-mono text-xs">{step?.sha?.slice(0, 7)}</code>.
         </>
       );
     case "failed":
@@ -544,27 +582,27 @@ function commitMessage(stage: Stage): ReactNode {
   }
 }
 
-function StagePanel({ issue, stage }: { issue: Issue; stage: Stage }) {
+function StepPanel({ issue, name }: { issue: Issue; name: StepPage }) {
   const repository = useStore((state) => state.repository);
-  const { name } = stage;
+  const step = stepOf(issue, name);
   const message =
     name === "setup"
-      ? setupMessage(stage, repository?.setup)
+      ? setupMessage(step, repository?.setup)
       : name === "commit"
-        ? commitMessage(stage)
-        : checkMessage(name, stage, repository?.[name]);
+        ? commitMessage(step)
+        : checkMessage(name, step, repository?.[name]);
   return (
     <div className="flex flex-col gap-3">
       <Card>
         <p className="m-0 text-muted-foreground">{message}</p>
-        <Failure stage={stage} />
+        <Failure step={step} />
         <Actions>
-          {name !== "setup" && <SendToClaude issue={issue} stage={stage} name={name} />}
+          {name !== "setup" && <SendToClaude issue={issue} name={name} />}
           <Next issue={issue} phase={name} />
-          <RunButton issue={issue} stage={stage} />
+          <RunButton issue={issue} name={name} />
         </Actions>
       </Card>
-      {stage.runId && <Terminal runId={stage.runId} />}
+      {step?.runId && <Terminal runId={step.runId} />}
     </div>
   );
 }
@@ -578,7 +616,7 @@ function Worktree({
 }) {
   const worktrees = useStore((state) => state.repository?.worktrees);
   const { worktree } = issue;
-  if (!worktree) return <p className="text-muted-foreground">Implement the issue first.</p>;
+  if (!worktree) return <p className="text-muted-foreground">Start the issue first.</p>;
   if (worktrees && !worktrees.includes(worktree))
     return (
       <p className="text-muted-foreground">
@@ -607,7 +645,7 @@ function DiffStat({ issueNum }: { issueNum: number }) {
 }
 
 function Review({ issue }: { issue: Issue }) {
-  const { PreviewIssue, RunStage } = useCommands();
+  const { PreviewIssue, CommitIssue } = useCommands();
   const command = useStore((state) => state.repository?.preview);
   const { preview } = issue;
   const blocked = blockedBy(issue);
@@ -622,10 +660,10 @@ function Review({ issue }: { issue: Issue }) {
             <Actions>
               {nextPhase(issue) === "commit" && (
                 <Action
-                  busy={RunStage.isInFlight}
+                  busy={CommitIssue.isInFlight}
                   disabled={Boolean(blocked)}
                   title={blocked}
-                  onClick={() => RunStage({ issueNum: issue.issueNum, stage: "commit" })}
+                  onClick={() => CommitIssue({ issueNum: issue.issueNum })}
                 >
                   Next: Commit
                 </Action>
@@ -665,24 +703,26 @@ function Review({ issue }: { issue: Issue }) {
   );
 }
 
-function RebaseStep({ issue }: { issue: Issue }) {
-  const { StartSession } = useCommands();
-  const onto = issue.mergeCheck?.onto ?? "the trunk";
+function RebasePage({ issue }: { issue: Issue }) {
+  const { RebaseIssue } = useCommands();
+  const mergeCheck = useMergeCheck(issue.issueNum);
+  const rebase = needsRebase(issue, mergeCheck);
+  const onto = mergeCheck?.onto ?? "the trunk";
   const blocked = blockedBy(issue);
   return (
     <Worktree issue={issue}>
       {() => (
         <Card>
           <p className="m-0 text-muted-foreground">
-            {needsRebase(issue)
+            {rebase
               ? `The branch conflicts with ${onto}. A rebase session rebases it onto ${onto} and has Claude resolve the conflicts.`
               : `The branch merges into ${onto} without a rebase.`}
           </p>
           <Actions>
-            {needsRebase(issue) && (
+            {rebase && (
               <Action
-                busy={StartSession.isInFlight}
-                onClick={() => StartSession({ issueNum: issue.issueNum, kind: "rebase" })}
+                busy={RebaseIssue.isInFlight}
+                onClick={() => RebaseIssue({ issueNum: issue.issueNum })}
                 disabled={Boolean(blocked)}
                 title={blocked}
               >
@@ -696,8 +736,8 @@ function RebaseStep({ issue }: { issue: Issue }) {
   );
 }
 
-function mergeMessage(issue: Issue, into: string): ReactNode {
-  const { merge, mergeCheck } = issue;
+function mergeMessage(issue: Issue, into: string, mergeCheck: MergeCheck | undefined): ReactNode {
+  const { merge } = issue;
   if (merge?.running) return `Merging into ${into}.`;
   if (merge?.reason) return merge.reason;
   if (merge?.exit) return `The merge exited: ${merge.exit.reason ?? merge.exit.exitCode}.`;
@@ -705,22 +745,23 @@ function mergeMessage(issue: Issue, into: string): ReactNode {
     return `The branch conflicts with ${mergeCheck.onto}. Rebase it to merge.`;
   if (mergeCheck)
     return `The branch merges cleanly into ${mergeCheck.onto} at ${mergeCheck.sha.slice(0, 7)}.`;
-  return `Merges the branch into ${into} with git merge. Each commit on ${into} checks the branch still merges.`;
+  return `Merges the branch into ${into} with git merge.`;
 }
 
-function unmergeable(issue: Issue): string | undefined {
+function unmergeable(issue: Issue, mergeCheck: MergeCheck | undefined): string | undefined {
   if (issue.status === "merged" || issue.merge?.running) return undefined;
-  if (needsRebase(issue)) return "Rebase the branch first.";
+  if (needsRebase(issue, mergeCheck)) return "Rebase the branch first.";
   if (!committed(issue)) return "Commit the work first.";
   return undefined;
 }
 
-function MergeStep({ issue }: { issue: Issue }) {
+function MergePage({ issue }: { issue: Issue }) {
   const { MergeIssue } = useCommands();
   const target = useStore((state) => state.repository?.mainBranch ?? "main");
+  const mergeCheck = useMergeCheck(issue.issueNum);
   const { merge } = issue;
   const into = merge?.into ?? target;
-  const blocked = unmergeable(issue);
+  const blocked = unmergeable(issue, mergeCheck);
   if (issue.status === "merged")
     return (
       <div className="flex flex-col gap-3">
@@ -744,7 +785,7 @@ function MergeStep({ issue }: { issue: Issue }) {
       {() => (
         <div className="flex flex-col gap-3">
           <Card>
-            <p className="m-0 text-muted-foreground">{mergeMessage(issue, into)}</p>
+            <p className="m-0 text-muted-foreground">{mergeMessage(issue, into, mergeCheck)}</p>
             {!merge?.running && (
               <Actions>
                 <Action
@@ -765,25 +806,28 @@ function MergeStep({ issue }: { issue: Issue }) {
   );
 }
 
-const NEW_SESSIONS: Partial<Record<SessionKind, string>> = {
-  implement: "Implement issue",
-  empty: "Empty session",
-};
-
-function NewSessionItem({ issueNum, kind }: { issueNum: number; kind: SessionKind }) {
-  const { StartSession } = useCommands();
+function NewSessionItems({ issueNum }: { issueNum: number }) {
+  const { ImplementIssue, StartSession } = useCommands();
   return (
-    <DropdownMenuItem
-      disabled={StartSession.isInFlight}
-      onClick={() => StartSession({ issueNum, kind })}
-    >
-      {NEW_SESSIONS[kind]}
-    </DropdownMenuItem>
+    <>
+      <DropdownMenuItem
+        disabled={ImplementIssue.isInFlight}
+        onClick={() => ImplementIssue({ issueNum })}
+      >
+        Implement issue
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={StartSession.isInFlight}
+        onClick={() => StartSession({ issueNum })}
+      >
+        Empty session
+      </DropdownMenuItem>
+    </>
   );
 }
 
 function NewSession({ issue }: { issue: Issue }) {
-  const blocked = issue.status === "new" ? "Implement the issue first." : blockedBy(issue);
+  const blocked = issue.status === "new" ? "Start the issue first." : blockedBy(issue);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -801,20 +845,18 @@ function NewSession({ issue }: { issue: Issue }) {
         <PlusIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {(Object.keys(NEW_SESSIONS) as SessionKind[]).map((kind) => (
-          <NewSessionItem key={kind} issueNum={issue.issueNum} kind={kind} />
-        ))}
+        <NewSessionItems issueNum={issue.issueNum} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-type Pick = { step?: Step; sessionNum?: number };
+type Pick = { page?: Page; stepId?: string };
 
 const DOT_X = 12;
 const TEXT = 24;
 
-const STAGE_SHADE: Record<StageStatus, Shade> = {
+const STATUS_SHADE: Record<StepStatus, Shade> = {
   pending: "planned",
   running: "active",
   done: "done",
@@ -822,24 +864,22 @@ const STAGE_SHADE: Record<StageStatus, Shade> = {
   skipped: "commit",
 };
 
-function stepShade(issue: Issue, step: Step): Shade {
-  switch (step) {
+function pageShade(issue: Issue, page: Page): Shade {
+  switch (page) {
     case "issue":
       return issue.status === "new" ? "planned" : "done";
     case "review":
       return committed(issue) ? "done" : "planned";
     case "rebase": {
       const session = agentOf(issue);
-      return session?.kind === "rebase" ? STAGE_SHADE[session.status] : "planned";
+      return session?.step === "rebase" ? STATUS_SHADE[session.status] : "planned";
     }
     case "merge":
       if (issue.status === "merged") return "done";
       if (issue.merge?.running) return "active";
       return issue.merge ? "failed" : "planned";
-    default: {
-      const stage = stageOf(issue, step);
-      return stage ? STAGE_SHADE[stage.status] : "planned";
-    }
+    default:
+      return STATUS_SHADE[statusOf(stepOf(issue, page))];
   }
 }
 
@@ -899,35 +939,40 @@ function Row({
   );
 }
 
-function blockedStep(issue: Issue, step: Step): string | undefined {
-  if (step === "issue") return undefined;
-  if (!issue.worktree) return "Implement the issue first.";
-  return step === "merge" ? unmergeable(issue) : undefined;
+function blockedPage(
+  issue: Issue,
+  page: Page,
+  mergeCheck: MergeCheck | undefined,
+): string | undefined {
+  if (page === "issue") return undefined;
+  if (!issue.worktree) return "Start the issue first.";
+  return page === "merge" ? unmergeable(issue, mergeCheck) : undefined;
 }
 
-function StepRow({
+function PageRow({
   issue,
-  step,
+  page,
   picked,
   dim,
   onPick,
 }: {
   issue: Issue;
-  step: Step;
+  page: Page;
   picked: Picked;
   dim: boolean;
   onPick: (next: Pick) => void;
 }) {
+  const mergeCheck = useMergeCheck(issue.issueNum);
   return (
     <Row
-      label={LABELS[step]}
-      shade={stepShade(issue, step)}
-      current={picked.step === step}
+      label={LABELS[page]}
+      shade={pageShade(issue, page)}
+      current={picked.page === page}
       dim={dim}
-      blocked={blockedStep(issue, step)}
-      onPick={() => onPick({ step })}
+      blocked={blockedPage(issue, page, mergeCheck)}
+      onPick={() => onPick({ page })}
     >
-      {step === "review" && issue.worktree && <DiffStat issueNum={issue.issueNum} />}
+      {page === "review" && issue.worktree && <DiffStat issueNum={issue.issueNum} />}
     </Row>
   );
 }
@@ -940,7 +985,7 @@ function SessionRow({
   onPick,
 }: {
   issue: Issue;
-  session: Session;
+  session: IssueStep;
   active: boolean;
   dim: boolean;
   onPick: (next: Pick) => void;
@@ -949,10 +994,10 @@ function SessionRow({
     <Row
       nested
       label={sessionName(issue, session)}
-      shade={STAGE_SHADE[session.status]}
+      shade={STATUS_SHADE[session.status]}
       current={active}
       dim={dim}
-      onPick={() => onPick({ sessionNum: session.sessionNum })}
+      onPick={() => onPick({ stepId: session.stepId })}
     />
   );
 }
@@ -967,14 +1012,14 @@ function Nav({
   onPick: (next: Pick) => void;
 }) {
   const at = { issue, picked, onPick };
-  const sections = sectionsOf(issue);
+  const sections = sectionsOf(issue, useMergeCheck(issue.issueNum));
   const sessions = sessionsOf(issue);
   const pickedSession = picked.session;
   const reached = pickedSession
     ? sections.indexOf("sessions")
-    : sections.findIndex((section) => section === picked.step);
+    : sections.findIndex((section) => section === picked.page);
   const reachedSession = pickedSession
-    ? sessions.findIndex((session) => session.sessionNum === pickedSession.sessionNum)
+    ? sessions.findIndex((session) => session.stepId === pickedSession.stepId)
     : sessions.length;
   return (
     <nav
@@ -986,7 +1031,7 @@ function Nav({
         className="pointer-events-none absolute top-4 bottom-4 z-10 w-px bg-border"
         style={{ left: DOT_X }}
       />
-      <StepRow {...at} step="issue" dim={false} />
+      <PageRow {...at} page="issue" dim={false} />
       {sections.map((section, index) =>
         section === "sessions" ? (
           <div key={section} className="flex flex-col">
@@ -999,7 +1044,7 @@ function Nav({
             </div>
             {sessions.map((session, position) => (
               <SessionRow
-                key={session.sessionNum}
+                key={session.stepId}
                 issue={issue}
                 session={session}
                 active={position === reachedSession}
@@ -1009,7 +1054,7 @@ function Nav({
             ))}
           </div>
         ) : (
-          <StepRow key={section} {...at} step={section} dim={index > reached} />
+          <PageRow key={section} {...at} page={section} dim={index > reached} />
         ),
       )}
     </nav>
@@ -1017,13 +1062,15 @@ function Nav({
 }
 
 const heading = (issue: Issue, picked: Picked) =>
-  picked.step ? LABELS[picked.step] : sessionName(issue, picked.session);
+  picked.page ? LABELS[picked.page] : sessionName(issue, picked.session);
 
 export function IssueView({ issueNum }: { issueNum: number }) {
   const issue = useStore((state) => state.issues[issueNum]);
-  const step = useStore((state) => state.step);
-  const sessionNum = useStore((state) => state.sessionNum);
-  const { LoadRepository, LoadDiff, SelectIssue, CloseIssueView } = useCommands();
+  const page = useStore((state) => state.page);
+  const stepId = useStore((state) => state.stepId);
+  const trunk = useStore((state) => state.trunk);
+  const mergeCheck = useMergeCheck(issueNum);
+  const { LoadRepository, LoadDiff, LoadMergeCheck, SelectIssue, CloseIssueView } = useCommands();
   const worktree = issue?.worktree;
   const label = issue ? statusLabel(issue) : undefined;
   const seen = useRef({ issueNum, label });
@@ -1033,7 +1080,10 @@ export function IssueView({ issueNum }: { issueNum: number }) {
   useEffect(() => {
     if (worktree) LoadDiff({ issueNum });
   }, [LoadDiff, issueNum, worktree, issue]);
-  const pinned = step !== undefined || sessionNum !== undefined;
+  useEffect(() => {
+    if (issue?.status === "open" && issue.branch) LoadMergeCheck({ issueNum });
+  }, [LoadMergeCheck, issueNum, issue, trunk]);
+  const pinned = page !== undefined || stepId !== undefined;
   useEffect(() => {
     const before = seen.current;
     seen.current = { issueNum, label };
@@ -1041,10 +1091,9 @@ export function IssueView({ issueNum }: { issueNum: number }) {
     if (pinned && label && advanced) SelectIssue({ issueNum });
   }, [SelectIssue, issueNum, label, pinned]);
   if (!issue) return null;
-  const session = sessionNum !== undefined ? issue.sessions[sessionNum] : undefined;
-  const picked: Picked = step ? { step } : session ? { session } : defaultPick(issue);
-  const stage = picked.step && isStage(picked.step) ? stageOf(issue, picked.step) : undefined;
-  const editing = picked.step === "issue" && issue.status === "new";
+  const session = sessionsOf(issue).find((candidate) => candidate.stepId === stepId);
+  const picked: Picked = page ? { page } : session ? { session } : defaultPick(issue, mergeCheck);
+  const editing = picked.page === "issue" && issue.status === "new";
   return (
     <article
       className={cn("relative px-5 py-4", editing && "h-full")}
@@ -1070,19 +1119,19 @@ export function IssueView({ issueNum }: { issueNum: number }) {
           className={cn("min-w-0 flex-1", editing && "flex flex-col")}
           aria-label={heading(issue, picked)}
         >
-          {editing ? null : picked.step === "issue" ? (
+          {editing ? null : picked.page === "issue" ? (
             <IssueTitle issue={issue} />
           ) : (
             <h2 className="mt-0 mb-3 flex items-baseline gap-2 text-base font-semibold">
               {heading(issue, picked)}
-              {picked.step === "review" && <DiffStat issueNum={issue.issueNum} />}
+              {picked.page === "review" && <DiffStat issueNum={issue.issueNum} />}
             </h2>
           )}
-          {picked.step === "issue" && <Prompt key={issue.issueNum} issue={issue} />}
-          {stage && <StagePanel issue={issue} stage={stage} />}
-          {picked.step === "review" && <Review issue={issue} />}
-          {picked.step === "rebase" && <RebaseStep issue={issue} />}
-          {picked.step === "merge" && <MergeStep issue={issue} />}
+          {picked.page === "issue" && <Prompt key={issue.issueNum} issue={issue} />}
+          {picked.page && isStepPage(picked.page) && <StepPanel issue={issue} name={picked.page} />}
+          {picked.page === "review" && <Review issue={issue} />}
+          {picked.page === "rebase" && <RebasePage issue={issue} />}
+          {picked.page === "merge" && <MergePage issue={issue} />}
           {picked.session && <SessionPanel issue={issue} session={picked.session} />}
         </section>
       </div>

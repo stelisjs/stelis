@@ -1,47 +1,30 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { defineHandler, type HandlerContext } from "stelisjs";
+import { existsSync } from "node:fs";
+import { defineHandler, RunAlreadyTerminal } from "stelisjs";
 import {
   AbortRebase,
   CreateIssue,
   DeleteIssue,
   EndTurn,
-  ImplementIssue,
   MergeIssue,
   PreviewIssue,
   ReadDiff,
+  ReadMergeCheck,
   ReadRepository,
-  ResumeSession,
-  RunStage,
-  StartSession,
+  StopRuns,
   WriteIssue,
 } from "../commands/commands.ts";
 import {
-  ImplementationStarted,
   IssueCreated,
   IssueDeleted,
+  IssueStepEnded,
   IssueWritten,
   MergeStarted,
   PreviewStarted,
-  SessionEnded,
-  SessionResumed,
-  SessionStarted,
-  StageEnded,
-  StageStarted,
   TurnEnded,
 } from "../events/events.ts";
-import type { ClaudeOptions, SessionKind } from "../events/schema.ts";
+import { issues, type Issue } from "../events/projection.ts";
 import {
-  agentOf,
-  issues,
-  newSessionNum,
-  openClaude,
-  runsOf,
-  stageOf,
-  type Issue,
-} from "../events/projection.ts";
-import {
-  addWorktree,
+  canMerge,
   checkedOutBranch,
   deleteBranch,
   diffStat,
@@ -54,7 +37,7 @@ import {
   worktrees,
 } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
-import { failurePrompt, LOG_DIR, slugOf } from "../workshop.ts";
+import { checkIfIssueIsReady, checkIfWorktreeIsReady, worktreeOf } from "../workflows/run.ts";
 
 export const createIssue = defineHandler({
   trigger: CreateIssue,
@@ -81,157 +64,35 @@ export const writeIssue = defineHandler({
   },
 });
 
-async function startSession(
-  issue: Issue,
-  kind: SessionKind,
-  claude: ClaudeOptions,
-  prompt: string | undefined,
-  emit: HandlerContext["emit"],
-) {
-  const ref = { issueNum: issue.issueNum, sessionNum: newSessionNum(issue) };
-  await emit(SessionStarted.create({ ...ref, kind, prompt, claude }));
-  return ref;
-}
-
-export const implementIssue = defineHandler({
-  trigger: ImplementIssue,
-  handler: async ({ payload }, { getState, emit }) => {
-    const { findIssue } = await getState(issues);
-    const issue = findIssue(payload.issueNum);
-    if (issue.status !== "new") throw new Error("The issue is already being implemented.");
-    const title = payload.title ?? issue.title;
-    if (!title && !payload.prompt.trim())
-      throw new Error("Give the issue a title or a description.");
-    const slug = slugOf(issue.issueNum, title);
-    const branch = `issue/${slug}`;
-    const worktree = join(workshop.worktreeRoot, slug);
-    await addWorktree(workshop.target, worktree, branch, workshop.mainBranch);
-    await emit(
-      ImplementationStarted.create({
-        issueNum: issue.issueNum,
-        prompt: payload.prompt,
-        title,
-        branch,
-        worktree,
-        base: await revParse(workshop.target, workshop.mainBranch),
-        claude: payload.claude,
-      }),
-    );
-    await emit(
-      StageStarted.create({
-        issueNum: issue.issueNum,
-        stage: "setup",
-      }),
-    );
-  },
-});
-
-export const startImplementation = defineHandler({
-  trigger: StageEnded,
-  handler: async ({ payload }, { getState, emit }) => {
-    if (payload.stage !== "setup" || payload.outcome === "failed") return;
-    const { findIssue } = await getState(issues);
-    const issue = findIssue(payload.issueNum);
-    if (agentOf(issue)) return;
-    await startSession(issue, "implement", issue.claude ?? {}, undefined, emit);
-  },
-});
-
-function withWorktree(issue: Issue): Issue {
-  if (!issue.worktree) throw new Error("The issue has no worktree yet.");
-  if (!existsSync(issue.worktree)) throw new Error(`The worktree ${issue.worktree} is gone.`);
-  return issue;
-}
-
-function open(issue: Issue): Issue {
-  if (issue.status === "new") throw new Error("The issue is not implemented yet.");
-  if (issue.status === "merged") throw new Error("The issue is merged.");
-  return withWorktree(issue);
-}
-
-export const startSessionHandler = defineHandler({
-  trigger: StartSession,
-  handler: async ({ payload }, { getState, emit }) => {
-    const { findIssue } = await getState(issues);
-    const issue = open(findIssue(payload.issueNum));
-    return startSession(
-      issue,
-      payload.kind,
-      payload.claude ?? issue.claude ?? {},
-      payload.prompt,
-      emit,
-    );
-  },
-});
-
-export const resumeSession = defineHandler({
-  trigger: ResumeSession,
-  handler: async ({ payload }, { getState, emit, runs }) => {
-    const { findIssue, findSession } = await getState(issues);
-    const issue = open(findIssue(payload.issueNum));
-    const session = findSession(payload.issueNum, payload.sessionNum);
-    if (!session.sessionId) throw new Error("The session has not started Claude.");
-    let { prompt } = payload;
-    if (payload.fixing && prompt === undefined) {
-      const failed = stageOf(issue, payload.fixing);
-      if (failed?.output === undefined)
-        throw new Error(`The ${payload.fixing} stage has no failure to send.`);
-      const log = join(LOG_DIR, `${failed.runId ?? `${issue.issueNum}-${failed.name}`}.log`);
-      mkdirSync(LOG_DIR, { recursive: true });
-      writeFileSync(log, failed.output);
-      prompt = failurePrompt(payload.fixing, failed.output, log);
-    }
-    const claude = openClaude(session);
-    if (claude) await runs.fail(claude, { reason: "Claude was resumed with a new prompt." });
-    await emit(
-      SessionResumed.create({
-        issueNum: issue.issueNum,
-        sessionNum: session.sessionNum,
-        prompt,
-      }),
-    );
-  },
-});
-
-export const runStage = defineHandler({
-  trigger: RunStage,
-  handler: async ({ payload }, { getState, emit }) => {
-    const { findIssue } = await getState(issues);
-    const issue = open(findIssue(payload.issueNum));
-    const stage = stageOf(issue, payload.stage);
-    if (!stage) throw new Error(`Issue #${issue.issueNum} has no ${payload.stage} stage.`);
-    if (stage.status === "running")
-      throw new Error(`The ${payload.stage} stage is already running.`);
-    await emit(
-      StageStarted.create({
-        issueNum: issue.issueNum,
-        stage: payload.stage,
-      }),
-    );
-  },
-});
-
 export const abortRebase = defineHandler({
   trigger: AbortRebase,
-  handler: async ({ payload }, { getState, emit, runs }) => {
-    const { findIssue, findSession } = await getState(issues);
-    const issue = findIssue(payload.issueNum);
-    const session = findSession(payload.issueNum, payload.sessionNum);
-    if (session.kind !== "rebase" || session.status !== "running")
-      throw new Error("The session has no rebase stopped on conflicts.");
-    const reason = "The rebase was aborted.";
-    const claude = openClaude(session);
-    if (claude) await runs.fail(claude, { reason });
-    if (issue.worktree && (await rebaseInProgress(issue.worktree)))
-      await git(issue.worktree, ["rebase", "--abort"]);
+  handler: async ({ payload }, { getState, emit }) => {
+    const { issueNum, stepId } = payload;
+    const { findIssue } = await getState(issues);
+    const worktree = worktreeOf(findIssue(issueNum));
+    if (!(await rebaseInProgress(worktree))) throw new Error("No rebase is in progress.");
+    await git(worktree, ["rebase", "--abort"]);
     await emit(
-      SessionEnded.create({
-        issueNum: issue.issueNum,
-        sessionNum: session.sessionNum,
+      IssueStepEnded.create({
+        issueNum,
+        stepId,
         outcome: "failed",
-        output: reason,
+        output: "The rebase was aborted.",
       }),
     );
+  },
+});
+
+export const stopRuns = defineHandler({
+  trigger: StopRuns,
+  handler: async ({ payload }, { runs }) => {
+    for (const runId of payload.runIds) {
+      try {
+        await runs.fail(runId, { reason: "Stopped." });
+      } catch (err) {
+        if (!(err instanceof RunAlreadyTerminal)) throw err;
+      }
+    }
   },
 });
 
@@ -239,7 +100,8 @@ export const previewIssue = defineHandler({
   trigger: PreviewIssue,
   handler: async ({ payload }, { getState, emit }) => {
     const { findIssue } = await getState(issues);
-    const issue = withWorktree(findIssue(payload.issueNum));
+    const issue = findIssue(payload.issueNum);
+    worktreeOf(issue);
     await emit(PreviewStarted.create({ issueNum: issue.issueNum }));
   },
 });
@@ -265,7 +127,10 @@ export const mergeIssue = defineHandler({
   trigger: MergeIssue,
   handler: async ({ payload }, { getState, emit }) => {
     const { findIssue } = await getState(issues);
-    const issue = await mergeable(open(findIssue(payload.issueNum)));
+    const found = findIssue(payload.issueNum);
+    checkIfIssueIsReady(found);
+    checkIfWorktreeIsReady(found);
+    const issue = await mergeable(found);
     const { mainBranch, target } = workshop;
     const current = checkedOutBranch(target);
     if (current !== mainBranch)
@@ -284,10 +149,9 @@ export const mergeIssue = defineHandler({
 
 export const deleteIssue = defineHandler({
   trigger: DeleteIssue,
-  handler: async ({ payload }, { getState, emit, runs }) => {
+  handler: async ({ payload }, { getState, emit }) => {
     const { findIssue } = await getState(issues);
     const issue = findIssue(payload.issueNum);
-    for (const runId of runsOf(issue)) await runs.fail(runId, { reason: "The issue was deleted." });
     if (issue.worktree) await removeWorktree(workshop.target, issue.worktree);
     if (issue.branch) await deleteBranch(workshop.target, issue.branch);
     await emit(IssueDeleted.create({ issueNum: issue.issueNum }));
@@ -317,5 +181,20 @@ export const readDiff = defineHandler({
     return worktree && base && existsSync(worktree)
       ? diffStat(worktree, base)
       : { added: 0, removed: 0 };
+  },
+});
+
+export const readMergeCheck = defineHandler({
+  trigger: ReadMergeCheck,
+  handler: async ({ payload }, { getState }) => {
+    const { findIssue } = await getState(issues);
+    const { branch } = findIssue(payload.issueNum);
+    if (!branch) throw new Error("The issue has no branch yet.");
+    const onto = workshop.mainBranch;
+    const [sha, head] = await Promise.all([
+      revParse(workshop.target, onto),
+      revParse(workshop.target, branch),
+    ]);
+    return { onto, sha, head, mergeable: await canMerge(workshop.target, sha, head) };
   },
 });

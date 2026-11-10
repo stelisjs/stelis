@@ -58,7 +58,7 @@ export function statusLabel(issue: Issue): string {
   if (issue.status === "merged") return "merged";
   if (issue.merge?.running) return "merging";
   const { phase } = currentPhase(issue);
-  const rebasing = phase === "agent" && agentOf(issue)?.kind === "rebase";
+  const rebasing = phase === "agent" && agentOf(issue)?.step === "rebase";
   switch (progress(issue)) {
     case "running":
       return rebasing ? "rebasing" : RUNNING[phase];

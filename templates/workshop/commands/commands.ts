@@ -1,17 +1,17 @@
 import { command, query, uiCommand } from "stelisjs/events";
 import { z } from "zod";
 import {
-  CheckedStage,
+  CheckedStep,
   ClaudeOptions,
   DiffStat,
-  IssueLocation,
   IssueNum,
   IssueRef,
+  MergeCheck,
+  Page,
+  ProjectCommand,
   Repository,
-  SessionKind,
-  SessionRef,
   SidebarOptions,
-  StageRef,
+  StepId,
 } from "../events/schema.ts";
 
 export const CreateIssue = command("CreateIssue", z.object({}), { result: IssueRef });
@@ -21,8 +21,8 @@ export const WriteIssue = command(
   z.object({ issueNum: IssueNum, title: z.string().optional(), prompt: z.string().optional() }),
 );
 
-export const ImplementIssue = command(
-  "ImplementIssue",
+export const SetupWorktree = command(
+  "SetupWorktree",
   z.object({
     issueNum: IssueNum,
     title: z.string().trim().optional(),
@@ -31,49 +31,92 @@ export const ImplementIssue = command(
   }),
 );
 
+export const RunProjectCommand = command(
+  "RunProjectCommand",
+  z.object({ issueNum: IssueNum, command: ProjectCommand }),
+);
+
+export const ImplementIssue = command(
+  "ImplementIssue",
+  z.object({ issueNum: IssueNum, claude: ClaudeOptions.optional() }),
+);
+
 export const StartSession = command(
   "StartSession",
   z.object({
     issueNum: IssueNum,
-    kind: SessionKind,
     prompt: z.string().optional(),
     claude: ClaudeOptions.optional(),
   }),
-  { result: SessionRef },
 );
 
 export const ResumeSession = command(
   "ResumeSession",
-  SessionRef.extend({
+  z.object({
+    issueNum: IssueNum,
+    stepId: StepId,
+    sessionId: z.string().min(1),
+    claude: ClaudeOptions.optional(),
     prompt: z.string().trim().min(1).optional(),
-    fixing: CheckedStage.optional(),
+    failure: z.object({ step: CheckedStep, output: z.string() }).optional(),
   }),
 );
 
-export const RunStage = command("RunStage", StageRef);
+export const CommitIssue = command("CommitIssue", z.object({ issueNum: IssueNum }));
 
-export const AbortRebase = command("AbortRebase", SessionRef);
+export const RebaseIssue = command("RebaseIssue", z.object({ issueNum: IssueNum }));
 
-export const PreviewIssue = command("PreviewIssue", IssueRef);
+export const ContinueRebase = command(
+  "ContinueRebase",
+  z.object({
+    issueNum: IssueNum,
+    stepId: StepId,
+    sessionId: z.string().min(1),
+    onto: z.string().min(1),
+    claude: ClaudeOptions.optional(),
+  }),
+);
 
-export const MergeIssue = command("MergeIssue", IssueRef);
+export const AbortRebase = command("AbortRebase", z.object({ issueNum: IssueNum, stepId: StepId }));
+
+export const StopRuns = command("StopRuns", z.object({ runIds: z.array(z.string()) }));
+
+export const PreviewIssue = command("PreviewIssue", z.object({ issueNum: IssueNum }));
+
+export const MergeIssue = command("MergeIssue", z.object({ issueNum: IssueNum }));
 
 export const EndTurn = command(
   "EndTurn",
   z.object({ session_id: z.string(), last_assistant_message: z.string().optional() }),
 );
 
-export const DeleteIssue = command("DeleteIssue", IssueRef);
+export const DeleteIssue = command("DeleteIssue", z.object({ issueNum: IssueNum }));
 
 export const SetSidebarOptions = command("SetSidebarOptions", SidebarOptions.partial());
 
 export const ReadRepository = query("ReadRepository", z.object({}), { result: Repository });
 
-export const ReadDiff = query("ReadDiff", IssueRef, { result: DiffStat });
+export const ReadDiff = query("ReadDiff", z.object({ issueNum: IssueNum }), { result: DiffStat });
+
+export const ReadMergeCheck = query("ReadMergeCheck", z.object({ issueNum: IssueNum }), {
+  result: MergeCheck,
+});
 
 export const NewIssue = uiCommand("NewIssue", z.object({}));
-export const SelectIssue = uiCommand("SelectIssue", IssueLocation);
+export const SelectIssue = uiCommand(
+  "SelectIssue",
+  z.object({ issueNum: IssueNum, page: Page.optional(), stepId: StepId.optional() }),
+);
 export const CloseIssueView = uiCommand("CloseIssueView", z.object({}));
 export const LoadRepository = uiCommand("LoadRepository", z.object({}));
-export const LoadDiff = uiCommand("LoadDiff", IssueRef);
+export const LoadDiff = uiCommand("LoadDiff", z.object({ issueNum: IssueNum }));
+export const LoadMergeCheck = uiCommand("LoadMergeCheck", z.object({ issueNum: IssueNum }));
+export const DiscardIssue = uiCommand(
+  "DiscardIssue",
+  z.object({ issueNum: IssueNum, runIds: z.array(z.string()) }),
+);
+export const CancelRebase = uiCommand(
+  "CancelRebase",
+  z.object({ issueNum: IssueNum, stepId: StepId, runIds: z.array(z.string()) }),
+);
 export const DismissNotice = uiCommand("DismissNotice", z.object({ id: z.string() }));

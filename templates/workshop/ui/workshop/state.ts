@@ -3,6 +3,7 @@ import type { z } from "zod";
 import {
   CommandFailed,
   DiffRead,
+  MergeCheckRead,
   NoticeDismissed,
   RepositoryRead,
   IssueSelected,
@@ -12,9 +13,10 @@ import {
 import type {
   ClaudeOptions,
   DiffStat,
+  MergeCheck,
+  Page,
   Repository,
   SidebarOptions,
-  Step,
 } from "../../events/schema.ts";
 import {
   initial as noIssues,
@@ -27,6 +29,7 @@ export const StoreEvent = eventUnion(
   IssueEvent,
   RepositoryRead,
   DiffRead,
+  MergeCheckRead,
   IssueSelected,
   IssueViewClosed,
   CommandFailed,
@@ -47,9 +50,10 @@ export interface State extends Issues {
   runs: Record<string, RunStatus>;
   repository?: Repository;
   diffs: Record<number, DiffStat>;
+  mergeChecks: Record<number, MergeCheck>;
   selected?: number;
-  step?: Step;
-  sessionNum?: number;
+  page?: Page;
+  stepId?: string;
   notices: Notice[];
   noticed: number;
   claude: ClaudeOptions;
@@ -60,13 +64,14 @@ export const initial: State = {
   ...noIssues(),
   runs: {},
   diffs: {},
+  mergeChecks: {},
   notices: [],
   noticed: 0,
   claude: {},
   sidebar: { commits: true, grouped: false },
 };
 
-const CLOSED = { selected: undefined, step: undefined, sessionNum: undefined };
+const CLOSED = { selected: undefined, page: undefined, stepId: undefined };
 
 function notify(state: State, type: Notice["type"], message: string): State {
   const noticed = state.noticed + 1;
@@ -81,7 +86,7 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       ? { ...state, ...reduceIssues(state, event as IssueEvent, envelope) }
       : state;
   switch (event.type) {
-    case "ImplementationStarted":
+    case "WorktreeCreated":
       return { ...next, claude: event.payload.claude };
     case "IssueDeleted":
       return event.payload.issueNum === state.selected
@@ -100,9 +105,13 @@ export function reduce(state: State, event: StoreEvent, envelope?: Envelope): St
       const { issueNum, ...diff } = event.payload;
       return { ...state, diffs: { ...state.diffs, [issueNum]: diff } };
     }
+    case "MergeCheckRead": {
+      const { issueNum, ...check } = event.payload;
+      return { ...state, mergeChecks: { ...state.mergeChecks, [issueNum]: check } };
+    }
     case "IssueSelected": {
-      const { issueNum, step, sessionNum } = event.payload;
-      return { ...state, selected: issueNum, step, sessionNum };
+      const { issueNum, page, stepId } = event.payload;
+      return { ...state, selected: issueNum, page, stepId };
     }
     case "IssueViewClosed":
       return { ...state, ...CLOSED };

@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Graph, useGraph } from "./Graph.tsx";
 import { GROUPS, LIST, open as isOpen, rowHeight, type Row } from "./graph.ts";
 import { Button } from "./components/ui/button.tsx";
-import { useCommands } from "./store.ts";
+import { runsOf } from "../../events/projection.ts";
+import { useCommands, useStore } from "./store.ts";
 import { moreCommits, statusLabel } from "./view.ts";
 
 export function Timeline({ selected }: { selected?: number }) {
@@ -132,7 +133,8 @@ function Rows({
 }
 
 function DeleteButton({ issueNum }: { issueNum: number }) {
-  const { DeleteIssue } = useCommands();
+  const { DiscardIssue } = useCommands();
+  const issue = useStore((state) => state.issues[issueNum]);
   return (
     <Button
       variant="ghost"
@@ -140,13 +142,13 @@ function DeleteButton({ issueNum }: { issueNum: number }) {
       className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       aria-label="Delete issue"
       title="Delete issue"
-      disabled={DeleteIssue.isInFlight}
+      disabled={DiscardIssue.isInFlight}
       onClick={(event) => {
         event.stopPropagation();
-        DeleteIssue({ issueNum });
+        DiscardIssue({ issueNum, runIds: issue ? runsOf(issue) : [] });
       }}
     >
-      {DeleteIssue.isInFlight ? <LoaderIcon className="animate-spin" /> : <Trash2Icon />}
+      {DiscardIssue.isInFlight ? <LoaderIcon className="animate-spin" /> : <Trash2Icon />}
     </Button>
   );
 }

@@ -7,22 +7,28 @@ import {
   createIssue,
   deleteIssue,
   endTurn,
-  implementIssue,
   mergeIssue,
   previewIssue,
   readDiff,
+  readMergeCheck,
   readRepository,
-  resumeSession,
-  runStage,
-  startImplementation,
-  startSessionHandler,
+  stopRuns,
   writeIssue,
 } from "./handlers/issues.ts";
 import { setSidebarOptions } from "./handlers/sidebar.ts";
 import { merge } from "./workflows/merge.ts";
 import { preview } from "./workflows/preview.ts";
-import { commit, session, stage } from "./workflows/session.ts";
-import { checkMerges, watchTrunk } from "./workflows/trunk.ts";
+import {
+  commitIssue,
+  continueRebase,
+  implementIssue,
+  rebaseIssue,
+  resumeSession,
+  runProjectCommand,
+  setupWorktree,
+  startSession,
+} from "./workflows/step.ts";
+import { watchTrunk } from "./workflows/trunk.ts";
 import { workshop } from "./project.config.ts";
 
 export default {
@@ -33,11 +39,6 @@ export default {
   handlers: [
     createIssue,
     writeIssue,
-    implementIssue,
-    startImplementation,
-    startSessionHandler,
-    resumeSession,
-    runStage,
     abortRebase,
     previewIssue,
     mergeIssue,
@@ -45,9 +46,23 @@ export default {
     deleteIssue,
     readRepository,
     readDiff,
+    readMergeCheck,
+    stopRuns,
     setSidebarOptions,
   ],
-  workflows: { stage, commit, session, preview, merge, watchTrunk, checkMerges },
+  workflows: {
+    setupWorktree,
+    runProjectCommand,
+    implementIssue,
+    startSession,
+    commitIssue,
+    rebaseIssue,
+    resumeSession,
+    continueRebase,
+    preview,
+    merge,
+    watchTrunk,
+  },
   dynamicBotTemplates: [claudeTemplate],
   mcp: { tools: TOOLS },
   ui: [{ port: workshop.uiPort, entrypoint: "./ui/workshop" }],
