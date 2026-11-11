@@ -5,7 +5,7 @@ import { issues } from "../events/projection.ts";
 import { revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
 
-export const checkTrunk = defineHandler({
+export default defineHandler({
   trigger: CheckTrunk,
   handler: async (_, { getState, emit }) => {
     const sha = await revParse(workshop.target, workshop.mainBranch);

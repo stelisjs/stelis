@@ -53,7 +53,6 @@ import {
 import type { CheckedStep, StepName } from "../events/schema.ts";
 import { git, isClean, rebaseInProgress, revParse } from "../git/git.ts";
 import { workshop } from "../project.config.ts";
-import { mergeCommand, previewCommand } from "../handlers/issues.ts";
 import {
   agentFlags,
   claude,
@@ -61,6 +60,8 @@ import {
   failurePrompt,
   implementPrompt,
   LOG_DIR,
+  mergeCommand,
+  previewCommand,
   resolvePrompt,
   slugOf,
 } from "../workshop.ts";
