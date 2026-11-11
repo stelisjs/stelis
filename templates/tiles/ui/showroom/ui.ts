@@ -57,7 +57,7 @@ async function placed<Result>(
   sendCommand: UiHandlerContext["sendCommand"],
   command: Parameters<UiHandlerContext["sendCommand"]>[0],
 ): Promise<Result> {
-  const outcome = await sendCommand(command, { await: true });
+  const outcome = await sendCommand(command);
   if (outcome.status !== "done")
     throw new Error(outcome.reason ?? `The request is ${outcome.status}.`);
   return outcome.result as Result;

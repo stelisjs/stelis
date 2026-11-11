@@ -31,7 +31,7 @@ export async function messageBot(
   content: string,
   sendCommand: HandlerContext["sendCommand"],
 ): Promise<{ chatId: string; messageId: string }> {
-  const outcome = await sendCommand(SendChatMessage.create({ bot, content }), { await: true });
+  const outcome = await sendCommand(SendChatMessage.create({ bot, content }));
   const { chatId, messageId } = (outcome.result ?? {}) as { chatId?: string; messageId?: string };
   if (outcome.status !== "done" || !chatId || !messageId)
     throw new Error(outcome.reason ?? `The ${bot} bot did not take the message.`);

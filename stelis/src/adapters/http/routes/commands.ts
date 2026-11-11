@@ -28,7 +28,8 @@ export function commandRoutes(router: Router, { log, reactions }: RouteDeps): vo
       );
     }
     const awaited = awaitFlag(req.query.await);
-    const timeoutMs = waitTimeout(req.query.timeoutMs);
+    const timeoutMs =
+      req.query.timeoutMs === undefined ? undefined : waitTimeout(req.query.timeoutMs);
     const entry = parseBody(externalEntryBody, body, EXTERNAL_ENTRY_SHAPE);
     if (!awaited) {
       const command = await sendExternal(log, entry, DEFAULT_ORIGIN);
@@ -42,10 +43,11 @@ export function commandRoutes(router: Router, { log, reactions }: RouteDeps): vo
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     const { command, metadata } = externalCommand(log, entry, DEFAULT_ORIGIN);
-    const outcome = await sendAndAwait(log, reactions, command, metadata, {
-      signal: controller.signal,
-      timeoutMs,
-    });
+    const signal =
+      timeoutMs === undefined
+        ? controller.signal
+        : AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
+    const outcome = await sendAndAwait(log, reactions, command, metadata, signal);
     if (res.closed) return;
     res.status(outcome.status === "pending" ? 202 : 200).json(outcome);
   });

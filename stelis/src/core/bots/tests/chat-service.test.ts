@@ -750,7 +750,7 @@ describe("ChatService", () => {
     },
   );
 
-  test("a slow command returns pending after 2 seconds without cancelling its handler", async () => {
+  test("a slow command tool waits for its handler however long it takes", async () => {
     const { chatId } = await service.open("helper");
     sessions.run({ runId: "s1", chatId, bot: "helper" });
     let finish!: () => void;
@@ -763,16 +763,14 @@ describe("ChatService", () => {
     });
     vi.useFakeTimers();
     try {
-      const waiting = service.runTool(chatId, "s1", "Direct", { action: "read" }, never);
-      await vi.advanceTimersByTimeAsync(2_000);
-      const pending = await waiting;
-      expect(pending).toMatchObject({ status: "pending", caused: [] });
-      const sent = (await logged()).find((e) => e.id === pending.commandId)!;
+      let settled: unknown;
+      const waiting = service
+        .runTool(chatId, "s1", "Direct", { action: "read" }, never)
+        .then((outcome) => (settled = outcome));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(settled).toBeUndefined();
       finish();
-      expect(await router.awaitCommand(sent, never)).toMatchObject({
-        status: "done",
-        result: { finished: true },
-      });
+      expect(await waiting).toMatchObject({ status: "done", result: { finished: true } });
       expect(handler).toHaveBeenCalledTimes(1);
     } finally {
       finish();

@@ -47,6 +47,30 @@ export type BotCli<State = Record<string, unknown>, Config = BotConfig<{}>> =
 
 export type BotTool = CommandDef | QueryDef;
 
+export interface ToolOptions {
+  /** `false` answers with the command's receipt instead of waiting for its handler. */
+  await?: boolean;
+}
+
+const TOOL_DEF = Symbol.for("stelis.toolDef");
+
+/**
+ * Lists a command as a bot tool with options, such as answering with its receipt:
+ *
+ * ```ts
+ * mcpTools: [CreateIssue, tool(StartSession, { await: false })]
+ * ```
+ */
+export function tool<Def extends CommandDef>(def: Def, options: ToolOptions): Def & ToolOptions {
+  return { ...def, ...options, [TOOL_DEF]: def };
+}
+
+export function toolDef(listed: BotTool): CommandDef | QueryDef {
+  return (listed as { [TOOL_DEF]?: CommandDef })[TOOL_DEF] ?? listed;
+}
+
+export const awaitsTool = (listed: BotTool): boolean => (listed as ToolOptions).await !== false;
+
 export interface BotSpec<
   State extends Record<string, unknown> = Record<string, unknown>,
   Shape extends z.ZodRawShape = {},

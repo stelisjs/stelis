@@ -17,8 +17,8 @@ export interface PendingUiEvent<Payload = unknown, Name extends string = string>
 export type UiEmit = (event: PendingUiEvent) => Promise<void>;
 
 export interface UiSendCommand {
-  (command: PendingCommand, options?: { await?: false }): Promise<Envelope>;
-  (command: PendingCommand, options: { await: true }): Promise<CommandOutcome>;
+  (command: PendingCommand, options: { await: false }): Promise<Envelope>;
+  (command: PendingCommand, options?: { await?: true }): Promise<CommandOutcome>;
 }
 
 /** Asks the server a query; a refusal or a throw in its handler rejects with the reason. */

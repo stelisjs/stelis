@@ -110,7 +110,6 @@ export const requestVisualisation = defineHandler({
         content: message,
         attachments: photo && [photo],
       }),
-      { await: true },
     );
     if (delivered.status !== "done") {
       await emit(failed(visualisation, VISUALISATION_FAILED));
@@ -255,6 +254,7 @@ const generate: HandlerSpec<typeof GenerateImage>["handler"] = async (
         content: `${tile.naziv}, boje ${payload.colours.join(", ")}`,
         attachments: [file!],
       }),
+      { await: false },
     );
   } catch (error) {
     await attachments.remove([file!]);
@@ -294,6 +294,7 @@ export const generateImage = defineHandler({
             runId,
             content: reason,
           }),
+          { await: false },
         );
       throw error;
     }

@@ -471,7 +471,7 @@ test("a UI command is sending while its handler runs, and a command it awaits re
   const addAndSelect = defineUiHandler({
     trigger: AddAndSelect,
     handler: async ({ payload }, { emit, sendCommand }) => {
-      const outcome = await sendCommand(AddNote.create(payload), { await: true });
+      const outcome = await sendCommand(AddNote.create(payload));
       outcomes.push(outcome);
       if (outcome.status === "done") await emit(NoteSelected.create({ noteId: "n-1" }));
     },

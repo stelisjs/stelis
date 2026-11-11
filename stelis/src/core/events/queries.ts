@@ -4,7 +4,6 @@ import { QueryRefused, QueryRejected } from "../runs/errors.js";
 import { isQueryHandler, type HandlerDef, type QueryHandlerDef } from "../runs/reaction.js";
 import type { PendingQuery, QueryRegistry } from "./command.js";
 import type { GetState } from "./projection.js";
-import { COMMAND_WAIT_MS } from "./send-command.js";
 
 export interface QueriesOptions {
   queries: QueryRegistry;
@@ -35,8 +34,8 @@ export class Queries {
 
   /**
    * Parses the query's input and resolves with what its handler returns, once
-   * that parses as the query's result. A throw, an invalid result or a handler
-   * still running after the command wait rejects with {@link QueryRejected}.
+   * that parses as the query's result. A throw or an invalid result rejects
+   * with {@link QueryRejected}.
    */
   async query<Result>(
     { type: name, payload }: PendingQuery<unknown, Result>,
@@ -55,16 +54,15 @@ export class Queries {
         parsed.error.issues,
       );
     }
-    const bound = AbortSignal.any([signal, AbortSignal.timeout(COMMAND_WAIT_MS)]);
     const asked: PendingQuery = { kind: "query", type: name, payload: parsed.data };
     let returned: unknown;
     try {
       returned = await abortable(
-        handler.handler(asked, { getState: this.#getState, signal: bound }),
-        bound,
+        handler.handler(asked, { getState: this.#getState, signal }),
+        signal,
       );
     } catch (err) {
-      const why = bound.aborted && !signal.aborted ? timedOut(name) : reason(err);
+      const why = reason(err);
       this.#warn(`Handler for query "${name}" failed: ${why}`);
       throw new QueryRejected(name, why);
     }
@@ -76,10 +74,6 @@ export class Queries {
     }
     return result.data as Result;
   }
-}
-
-function timedOut(name: string): string {
-  return `Query "${name}" did not answer within ${COMMAND_WAIT_MS / 1000} s.`;
 }
 
 function abortable<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {

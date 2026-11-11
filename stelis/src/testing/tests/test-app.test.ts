@@ -34,9 +34,7 @@ const config = {
       trigger: Ask,
       handler: async ({ payload }, { sendCommand }) => {
         if (!payload.question) throw new Error("Ask something.");
-        await sendCommand(SendChatMessage.create({ bot: "helper", content: payload.question }), {
-          await: true,
-        });
+        await sendCommand(SendChatMessage.create({ bot: "helper", content: payload.question }));
       },
     }),
     defineHandler({

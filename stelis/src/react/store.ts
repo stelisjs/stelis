@@ -212,7 +212,7 @@ export function createStore<State, Event, Defs extends CommandDefs>(
     ): Promise<CommandReceipt> => {
       posting++;
       try {
-        const receipt = await client.send(command);
+        const receipt = await client.send(command, { await: false });
         received(receipt);
         return receipt;
       } finally {
@@ -229,10 +229,10 @@ export function createStore<State, Event, Defs extends CommandDefs>(
       let ending: Promise<CommandEnd> | undefined;
       const { command } = await post(pending, ({ command, handled }) => {
         if (!handled) return;
-        if (options?.await) ending = new Promise((resolve) => follow(command.id, resolve));
-        else follow(command.id, reported);
+        if (options?.await === false) follow(command.id, reported);
+        else ending = new Promise((resolve) => follow(command.id, resolve));
       });
-      if (!options?.await) return command;
+      if (options?.await === false) return command;
       if (ending === undefined) return { command, status: "pending", caused: [] };
       const end = await ending;
       const caused = history.filter(

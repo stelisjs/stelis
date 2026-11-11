@@ -198,11 +198,10 @@ describe("send", () => {
       });
     });
 
-    const { command, handled } = await client.send({
-      kind: "command",
-      type: "Summarize",
-      payload: {},
-    });
+    const { command, handled } = await client.send(
+      { kind: "command", type: "Summarize", payload: {} },
+      { await: false },
+    );
 
     expect(seen).toEqual([
       { path: "/api/commands", body: { type: "Summarize", payload: {}, origin: "ui:issues" } },
@@ -212,7 +211,7 @@ describe("send", () => {
     expect(handled).toBe(true);
   });
 
-  test("`await: true` posts to ?await=1 and revives the outcome's envelopes", async () => {
+  test("waits by posting to ?await=1 and revives the outcome's envelopes", async () => {
     let seen = "";
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       seen = String(input);
@@ -224,10 +223,7 @@ describe("send", () => {
       });
     }) as typeof fetch;
 
-    const outcome = await client.send(
-      { kind: "command", type: "Summarize", payload: {} },
-      { await: true },
-    );
+    const outcome = await client.send({ kind: "command", type: "Summarize", payload: {} });
 
     expect(seen).toBe("http://stelis.test/api/commands?await=1");
     expect(outcome).toMatchObject({ status: "rejected", reason: "still being extracted" });
@@ -244,7 +240,10 @@ describe("send", () => {
       });
     });
 
-    await client.send({ kind: "command", type: "Summarize", payload: {} }, { origin: "ui:other" });
+    await client.send(
+      { kind: "command", type: "Summarize", payload: {} },
+      { origin: "ui:other", await: false },
+    );
 
     expect((seen[0] as { origin: string }).origin).toBe("ui:other");
   });
@@ -259,11 +258,10 @@ describe("send", () => {
       });
     });
 
-    await new StelisClient({ url: "http://stelis.test" }).send({
-      kind: "command",
-      type: "Summarize",
-      payload: {},
-    });
+    await new StelisClient({ url: "http://stelis.test" }).send(
+      { kind: "command", type: "Summarize", payload: {} },
+      { await: false },
+    );
 
     expect((seen[0] as { origin: string }).origin).toBe("ui");
   });

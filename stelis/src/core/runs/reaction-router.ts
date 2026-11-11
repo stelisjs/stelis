@@ -770,7 +770,7 @@ export class ReactionRouter {
       live.controller.signal.throwIfAborted();
       const [envelope] = await this.#log.append(command, lineage);
       live.appended = true;
-      if (!options?.await) return envelope!;
+      if (options?.await === false) return envelope!;
       if (!this.handles(command.type)) return { command: envelope!, status: "pending", caused: [] };
       const outcome = await this.awaitCommand(envelope!, live.controller.signal);
       const memo: SecretMemo = new Map();

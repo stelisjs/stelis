@@ -17,7 +17,7 @@ import {
   UnknownTool,
   UnknownProcessManager,
 } from "../../core/runs/errors.js";
-import { toolName } from "../../core/bots/bot.js";
+import { toolDef, toolName } from "../../core/bots/bot.js";
 import type { ChatService } from "../../core/bots/chat-service.js";
 import type { EventLog } from "../../core/events/event-log.js";
 import { sendTool, type CommandRouter } from "../../core/events/send-command.js";
@@ -202,7 +202,8 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
       ? undefined
       : requireChats(options.chats).toolsForChat(options.session.chatId);
   for (const tool of options.mcp?.tools ?? []) {
-    if (allowed !== undefined && !allowed.includes(tool)) continue;
+    if (allowed !== undefined && !allowed.some((listed) => toolDef(listed) === toolDef(tool)))
+      continue;
     server.registerTool(
       toolName(tool),
       {

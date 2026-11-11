@@ -30,12 +30,12 @@ The reply is a receipt: the appended command and whether a handler takes it. The
 
 A refusal travels back the same way. `externalCommand` throws `AppendRefused("unknown_command_type")`, a plain domain error. `adapters/http/errors.ts` maps it to a 400, and the store turns the message into its failed event.
 
-A caller outside a store, such as a script, can post to `/api/commands?await=1` instead, and `core/events/send-command.ts` holds the request with `sendAndAwait` until the command ends or 2 s pass, whichever comes first. A bot's tool call over MCP reaches the same `sendAndAwait` through `sendTool`. The bound is the same for every handler:
+A caller outside a store, such as a script, can post to `/api/commands?await=1` instead, and `core/events/send-command.ts` holds the request with `sendAndAwait` until the command ends or the caller hangs up. `timeoutMs` bounds the wait, after which a command still running answers `pending` with HTTP 202. A bot's tool call over MCP reaches the same `sendAndAwait` through `sendTool`, unless the bot lists the tool as `tool(Command, { await: false })`, which answers as soon as the command is in the log:
 
 ```
-CreateIssue                    returns at 5 ms        → status "done" + result
-ImplementIssue, issue merged   throws at 3 ms         → status "rejected" + reason
-ImplementIssue running claude  still running at 2 s   → status "pending" (HTTP 202)
+CreateIssue                           returns at 5 ms   → status "done" + result
+ImplementIssue, issue merged          throws at 3 ms    → status "rejected" + reason
+tool(StartSession, { await: false })  appended          → status "pending" + commandId
 ```
 
 A caller holding `pending` follows the command's end in the log, as a store does.
@@ -77,10 +77,10 @@ export const checkTrunk = defineHandler({
 
 A handler that runs for twenty minutes is still one handler. `execute` starts a step, a run of type `stelis.step` tagged with the `commandId` and the `handler` (the command type), and resolves when the process exits, when it reports, or when the entry named in `endOn` is appended. `concurrency: { key: ({ payload }) => payload.issueNum }` lets commands for different issues run at once while two for the same issue queue.
 
-`sendCommand(command, { await: true })` resolves when the other command's handler returns or throws, with no time limit:
+`sendCommand(command)` resolves when the other command's handler returns or throws, with no time limit. `sendCommand(command, { await: false })` resolves with the appended command instead:
 
 ```
-A: RequestGuide handler   outcome = await sendCommand(SendChatMessage{ … }, { await: true })   ← parks
+A: RequestGuide handler   outcome = await sendCommand(SendChatMessage{ … })   ← parks
 B: SendChatMessage        delivers the message, returns
 A:                        resumes with outcome.status === "done"
 ```
@@ -154,20 +154,20 @@ Each area has a `ports.ts` declaring the interfaces it needs from the outside wo
 
 ### `core/events/`: the event log
 
-| File                 | What it holds                                                                                                                                              |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `event.ts`           | `defineEvent`, envelopes, the event registry                                                                                                               |
-| `command.ts`         | `command()`, `uiCommand()` and `query()`, the command and query registries                                                                                 |
-| `event-log.ts`       | `EventLog`: validated appends, reads and subscriptions over an `EventLogStore`                                                                             |
-| `ports.ts`           | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                     |
-| `projection.ts`      | `projection()`, `GetState`, reducers                                                                                                                       |
-| `get-state.ts`       | `createLogGetState(log)`: reduces projections over the log                                                                                                 |
-| `secret.ts`          | `secret()` schema marker; locates secret fields in a payload                                                                                               |
-| `secret-ref.ts`      | Secret references in stored payloads, and the checks that refuse them from outside                                                                         |
-| `external-append.ts` | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                               |
-| `send-command.ts`    | **Use case.** `sendAndAwait` sends a command and waits for its handler to end. `sendTool` does the same for a bot's tool call. Every wait is capped at 2 s |
-| `event-query.ts`     | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                             |
-| `queries.ts`         | **Use case.** `Queries.query` answers a query through its handler within 2 s and never touches the log. Throws `QueryRefused(code)` or `QueryRejected`     |
+| File                 | What it holds                                                                                                                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event.ts`           | `defineEvent`, envelopes, the event registry                                                                                                                                                                                      |
+| `command.ts`         | `command()`, `uiCommand()` and `query()`, the command and query registries                                                                                                                                                        |
+| `event-log.ts`       | `EventLog`: validated appends, reads and subscriptions over an `EventLogStore`                                                                                                                                                    |
+| `ports.ts`           | **`EventLogStore`** port, stored row shapes, `ConcurrencyError`, `AppendConflictError`                                                                                                                                            |
+| `projection.ts`      | `projection()`, `GetState`, reducers                                                                                                                                                                                              |
+| `get-state.ts`       | `createLogGetState(log)`: reduces projections over the log                                                                                                                                                                        |
+| `secret.ts`          | `secret()` schema marker; locates secret fields in a payload                                                                                                                                                                      |
+| `secret-ref.ts`      | Secret references in stored payloads, and the checks that refuse them from outside                                                                                                                                                |
+| `external-append.ts` | **Use case.** `sendExternal`, `externalCommand`: commands that arrive from outside the process. Throws `AppendRefused(code)`                                                                                                      |
+| `send-command.ts`    | **Use case.** `sendAndAwait` sends a command and waits for its handler to end or the caller to stop waiting. `sendTool` does the same for a bot's tool call, or answers with the command id for a tool listed with `await: false` |
+| `event-query.ts`     | **Use case.** `queryEvents(log, filter)`: filtered reads by type, kind, correlation, stream, origin or payload                                                                                                                    |
+| `queries.ts`         | **Use case.** `Queries.query` answers a query through its handler and never touches the log. Throws `QueryRefused(code)` or `QueryRejected`                                                                                       |
 
 ### `core/runs/`: runs, reactions and terminals
 

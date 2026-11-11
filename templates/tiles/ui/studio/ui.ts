@@ -157,7 +157,7 @@ async function sent(
   sendCommand: UiHandlerContext["sendCommand"],
   command: Parameters<UiHandlerContext["sendCommand"]>[0],
 ) {
-  const outcome = await sendCommand(command, { await: true });
+  const outcome = await sendCommand(command);
   if (outcome.status !== "done")
     throw new Error(outcome.reason ?? `The request is ${outcome.status}.`);
 }

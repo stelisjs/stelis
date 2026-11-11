@@ -73,7 +73,6 @@ export function useVisualiser(enquiryId: string): Visualiser {
           message: request(choice),
           photo: uploading ? await upload(client.url, await fileOf(photo)) : undefined,
         }),
-        { await: true },
       );
       if (status !== "done") throw new Error(why ?? status);
       setPhoto({ ...photo, sent: true });

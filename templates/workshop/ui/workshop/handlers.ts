@@ -30,7 +30,7 @@ import {
 export const newIssue = defineUiHandler({
   trigger: NewIssue,
   handler: async ({ payload }, { emit, sendCommand }) => {
-    const outcome = await sendCommand(CreateIssue.create(payload), { await: true });
+    const outcome = await sendCommand(CreateIssue.create(payload));
     if (outcome.status === "done") await emit(IssueSelected.create(IssueRef.parse(outcome.result)));
   },
 });
@@ -75,18 +75,18 @@ export const loadMergeCheck = defineUiHandler({
 export const discardIssue = defineUiHandler({
   trigger: DiscardIssue,
   handler: async ({ payload: { issueNum, runIds } }, { sendCommand }) => {
-    const stopped = await sendCommand(StopRuns.create({ runIds }), { await: true });
+    const stopped = await sendCommand(StopRuns.create({ runIds }));
     if (stopped.status !== "done") return;
-    await sendCommand(DeleteIssue.create({ issueNum }), { await: true });
+    await sendCommand(DeleteIssue.create({ issueNum }));
   },
 });
 
 export const cancelRebase = defineUiHandler({
   trigger: CancelRebase,
   handler: async ({ payload: { runIds, ...ref } }, { sendCommand }) => {
-    const stopped = await sendCommand(StopRuns.create({ runIds }), { await: true });
+    const stopped = await sendCommand(StopRuns.create({ runIds }));
     if (stopped.status !== "done") return;
-    await sendCommand(AbortRebase.create(ref), { await: true });
+    await sendCommand(AbortRebase.create(ref));
   },
 });
 

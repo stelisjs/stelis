@@ -84,11 +84,11 @@ export class StelisClient {
   }
 
   /**
-   * Resolves with the receipt once the command is in the log; with `await`, the
-   * server holds the request until the command ends or a time limit passes.
+   * Resolves with the outcome once the command's handler ends; with
+   * `await: false`, with the receipt once the command is in the log.
    */
-  send(pending: PendingCommand, options?: SendOptions & { await?: false }): Promise<CommandReceipt>;
-  send(pending: PendingCommand, options: SendOptions & { await: true }): Promise<CommandOutcome>;
+  send(pending: PendingCommand, options: SendOptions & { await: false }): Promise<CommandReceipt>;
+  send(pending: PendingCommand, options?: SendOptions & { await?: true }): Promise<CommandOutcome>;
   send(pending: PendingCommand, options?: SendOptions): Promise<CommandReceipt | CommandOutcome>;
   async send(
     pending: PendingCommand,
@@ -99,7 +99,7 @@ export class StelisClient {
       payload: pending.payload,
       origin: options.origin ?? this.origin,
     });
-    if (options.await) {
+    if (options.await !== false) {
       const outcome = await requestJson<CommandOutcome>(this.url, "/api/commands?await=1", {
         method: "POST",
         body,

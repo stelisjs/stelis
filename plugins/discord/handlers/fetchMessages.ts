@@ -17,7 +17,7 @@ export function createFetchMessagesHandler(api: API, options: DiscordOptions) {
         signal,
       );
       for (const message of messages) {
-        const outcome = await context.sendCommand(ImportMessage.create(message), { await: true });
+        const outcome = await context.sendCommand(ImportMessage.create(message));
         if (outcome.status !== "done") {
           throw new Error(outcome.reason ?? `Discord message import ${outcome.status}.`);
         }

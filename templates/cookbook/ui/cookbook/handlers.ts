@@ -38,7 +38,7 @@ async function turn(page: number, { emit }: UiHandlerContext) {
 }
 
 async function accepted(sendCommand: UiHandlerContext["sendCommand"], command: PendingCommand) {
-  const outcome = await sendCommand(command, { await: true }).catch(() => undefined);
+  const outcome = await sendCommand(command).catch(() => undefined);
   return outcome?.status === "done";
 }
 

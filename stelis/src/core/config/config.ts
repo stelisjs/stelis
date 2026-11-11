@@ -27,7 +27,7 @@ import {
   type ProcessManagerRecord,
   type QueryHandlerDef,
 } from "../runs/reaction.js";
-import { isBotDef, toolName, type BotDef } from "../bots/bot.js";
+import { isBotDef, toolDef, toolName, type BotDef } from "../bots/bot.js";
 import {
   defineDynamicBotTemplate,
   type DynamicBotTemplateSpec,
@@ -253,13 +253,13 @@ export function resolveConfig(config: unknown, configPath: string): LoadedConfig
     validateMcpTools(resolved.mcp.tools);
     const sendable = [...Object.values(resolved.commands), ...Object.values(stelisCommands)];
     for (const tool of resolved.mcp.tools) {
-      if (!sendable.includes(tool)) {
+      if (!sendable.includes(toolDef(tool))) {
         throw new TypeError(`MCP tool "${toolName(tool)}" must be registered in commands.`);
       }
     }
     for (const bot of [...resolved.bots, ...resolved.dynamicBotTemplates]) {
       for (const tool of bot.mcpTools) {
-        if (!resolved.mcp.tools.includes(tool)) {
+        if (!resolved.mcp.tools.some((listed) => toolDef(listed) === toolDef(tool))) {
           throw new TypeError(
             `Bot "${bot.name}" tool "${toolName(tool)}" must be listed in mcp.tools.`,
           );
@@ -322,7 +322,7 @@ function validateBotTools(
       );
     }
     toolNames.add(name);
-    if (!commands.has(tool)) {
+    if (!commands.has(toolDef(tool))) {
       throw new ConfigError(
         `Bot "${bot.name}" in config at "${configPath}" lists tool "${name}", which is not in \`commands\`.`,
       );

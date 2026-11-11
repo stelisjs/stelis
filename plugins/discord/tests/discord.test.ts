@@ -75,9 +75,9 @@ function setup() {
         command,
         context,
       );
-      return options?.await
-        ? { command, status: "done", caused: events.slice(before), result }
-        : command;
+      return options?.await === false
+        ? command
+        : { command, status: "done", caused: events.slice(before), result };
     }) as HandlerContext["sendCommand"],
     execute: vi.fn(),
     runs: { succeed: vi.fn(), fail: vi.fn() },

@@ -157,6 +157,7 @@ export {
   botOrigin,
   renderBotPrompt,
   resolveBotState,
+  tool,
   toolName,
   BOT_ORIGIN_PREFIX,
 } from "./core/bots/bot.js";
@@ -169,6 +170,7 @@ export type {
   BotConfig,
   ResolvedBotState,
   BotTool,
+  ToolOptions,
   ChatMessage,
 } from "./core/bots/bot.js";
 export { defineDynamicBotTemplate, instantiateDynamicBot } from "./core/bots/dynamic-bot.js";

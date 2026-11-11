@@ -443,7 +443,7 @@ test("a handler awaiting a command reads the events it caused resolved", async (
     defineHandler({
       trigger: Reconnect,
       handler: async (_, ctx) => {
-        const outcome = await ctx.sendCommand(Connect.create({ token: "tok-5" }), { await: true });
+        const outcome = await ctx.sendCommand(Connect.create({ token: "tok-5" }));
         caused = outcome.caused.map((e) => e.payload);
       },
     }),

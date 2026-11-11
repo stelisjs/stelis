@@ -195,15 +195,15 @@ export class StepCancelled extends Error {
 export type Emit = (pending: PendingEvent) => Promise<Envelope>;
 
 /**
- * Appends a command. With `await: true` it resolves once the command's
- * handler has returned or thrown, however long that takes.
+ * Appends a command and resolves once its handler has returned or thrown,
+ * however long that takes. With `await: false` it resolves with the envelope.
  */
 export interface SendCommand {
   <Payload>(
     command: PendingCommand<Payload>,
-    options?: { await?: false },
+    options: { await: false },
   ): Promise<Envelope<Payload>>;
-  (command: PendingCommand, options: { await: true }): Promise<CommandOutcome>;
+  (command: PendingCommand, options?: { await?: true }): Promise<CommandOutcome>;
 }
 
 export type HandlerResult = Record<string, unknown>;

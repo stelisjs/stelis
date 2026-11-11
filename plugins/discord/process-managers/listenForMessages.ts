@@ -19,7 +19,7 @@ export function createMessageListener(api: API, options: DiscordOptions) {
       }
       api.rest.setToken(token);
       await listenForMessages(api.rest, token, context.signal, async (message) => {
-        const outcome = await context.sendCommand(ImportMessage.create(message), { await: true });
+        const outcome = await context.sendCommand(ImportMessage.create(message));
         if (outcome.status !== "done") {
           throw new Error(outcome.reason ?? `Discord message import ${outcome.status}.`);
         }

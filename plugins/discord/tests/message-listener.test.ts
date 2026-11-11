@@ -128,7 +128,7 @@ async function system(
     emit: async (pending) => (await log.append(pending, { origin: "test" }))[0]!,
     sendCommand: (async (pending: PendingCommand, options?: { await?: boolean }) => {
       const [command] = await log.append(pending, { origin: "test" });
-      return options?.await ? router.awaitCommand(command!, context.signal) : command!;
+      return options?.await === false ? command! : router.awaitCommand(command!, context.signal);
     }) as HandlerContext["sendCommand"],
     runs: { succeed: vi.fn(), fail: vi.fn() },
     signal: new AbortController().signal,

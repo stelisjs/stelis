@@ -5,16 +5,19 @@ import { buildCommandRegistry, command, query, type CommandOutcome } from "../co
 import { buildEventRegistry, type Envelope } from "../event.js";
 import { EventLog } from "../event-log.js";
 import type { Queries } from "../queries.js";
-import { COMMAND_WAIT_MS, sendAndAwait, sendTool, type CommandRouter } from "../send-command.js";
+import { tool } from "../../bots/bot.js";
+import { sendAndAwait, sendTool, type CommandRouter } from "../send-command.js";
 
 const Save = command("Save", z.object({ label: z.string().min(1) }));
 const Work = command("Work", z.object({}));
 const ReadNotes = query("ReadNotes", z.object({ tag: z.string() }));
 
 const untilAborted = (command: Envelope, signal: AbortSignal) =>
-  new Promise<CommandOutcome>((resolve) =>
-    signal.addEventListener("abort", () => resolve({ command, status: "pending", caused: [] })),
-  );
+  new Promise<CommandOutcome>((resolve) => {
+    const pending = () => resolve({ command, status: "pending", caused: [] });
+    if (signal.aborted) pending();
+    else signal.addEventListener("abort", pending);
+  });
 
 afterEach(() => {
   vi.useRealTimers();
@@ -39,43 +42,41 @@ function setup(router: Partial<CommandRouter> = {}) {
 
 describe("sendAndAwait", () => {
   const save = { kind: "command" as const, type: "Save", payload: { label: "x" } };
+  const signal = new AbortController().signal;
 
   test("resolves with the handler's outcome", async () => {
     const { log, router } = setup();
-    const outcome = await sendAndAwait(log, router, save, { origin: "test" });
+    const outcome = await sendAndAwait(log, router, save, { origin: "test" }, signal);
     expect(outcome).toMatchObject({ status: "done", command: { type: "Save" } });
   });
 
   test("is pending when nothing handles the command", async () => {
     const { log, router } = setup({ handles: () => false });
-    expect(await sendAndAwait(log, router, save, { origin: "test" })).toMatchObject({
+    expect(await sendAndAwait(log, router, save, { origin: "test" }, signal)).toMatchObject({
       status: "pending",
     });
-    expect(await sendAndAwait(log, undefined, save, { origin: "test" })).toMatchObject({
+    expect(await sendAndAwait(log, undefined, save, { origin: "test" }, signal)).toMatchObject({
       status: "pending",
     });
   });
 
-  test("stops waiting once the timeout elapses", async () => {
-    const { log, router } = setup({ awaitCommand: untilAborted });
-    const outcome = await sendAndAwait(log, router, save, { origin: "test" }, { timeoutMs: 1 });
-    expect(outcome.status).toBe("pending");
-  });
-
-  test("waits at most two seconds, whatever timeout the caller asks for", async () => {
-    expect(COMMAND_WAIT_MS).toBe(2_000);
+  test("waits however long the handler takes", async () => {
     vi.useFakeTimers();
-    for (const timeoutMs of [undefined, 60_000]) {
-      const { log, router } = setup({ awaitCommand: untilAborted });
-      let settled: CommandOutcome | undefined;
-      void sendAndAwait(log, router, save, { origin: "test" }, { timeoutMs }).then(
-        (outcome) => (settled = outcome),
-      );
-      await vi.advanceTimersByTimeAsync(1_999);
-      expect(settled).toBeUndefined();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(settled?.status).toBe("pending");
-    }
+    const { log, router } = setup({ awaitCommand: untilAborted });
+    let settled: CommandOutcome | undefined;
+    void sendAndAwait(log, router, save, { origin: "test" }, signal).then(
+      (outcome) => (settled = outcome),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).toBeUndefined();
+  });
+
+  test("stops waiting once the caller aborts", async () => {
+    const { log, router } = setup({ awaitCommand: untilAborted });
+    const controller = new AbortController();
+    const waiting = sendAndAwait(log, router, save, { origin: "test" }, controller.signal);
+    controller.abort();
+    expect((await waiting).status).toBe("pending");
   });
 });
 
@@ -97,15 +98,19 @@ describe("sendTool", () => {
     ).toEqual({ commandId: expect.any(String), status: "done", caused: [] });
   });
 
-  test("a command still running at the bound replies pending with its id", async () => {
-    vi.useFakeTimers();
-    const { log, router } = setup({ awaitCommand: untilAborted });
-    const replying = sendTool({ log, router }, Work, {}, { origin: "mcp" }, signal);
-    await vi.advanceTimersByTimeAsync(COMMAND_WAIT_MS);
-    const reply = await replying;
+  test("a command tool listed with await false replies pending with its id", async () => {
+    const { log, router } = setup();
+    const reply = await sendTool(
+      { log, router },
+      tool(Work, { await: false }),
+      {},
+      { origin: "mcp" },
+      signal,
+    );
     expect(reply).toEqual({ commandId: expect.any(String), status: "pending", caused: [] });
     const [sent] = await Array.fromAsync(log.read({ kinds: ["command"] }));
     expect(reply.commandId).toBe(sent!.id);
+    expect(router.awaitCommand).not.toHaveBeenCalled();
   });
 
   test("a query tool answers with the query's result and appends nothing", async () => {

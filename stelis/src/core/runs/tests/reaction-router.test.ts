@@ -1183,9 +1183,7 @@ describe("ReactionRouter", () => {
       const summarize = defineHandler({
         trigger: Summarize,
         handler: async (sent, { sendCommand }) => {
-          const outcome = await sendCommand(Implement.create({ url: sent.payload.url }), {
-            await: true,
-          });
+          const outcome = await sendCommand(Implement.create({ url: sent.payload.url }));
           awaited = { status: outcome.status, result: outcome.result };
           return { implemented: outcome.status };
         },
@@ -1231,10 +1229,8 @@ describe("ReactionRouter", () => {
       const issueFlow = defineProcessManager({
         trigger: IssueAssigned,
         async handler(issue, { sendCommand }) {
-          const queued = await sendCommand(Summarize.create({ url: "first" }));
-          const outcome = await sendCommand(Summarize.create({ url: issue.payload.url }), {
-            await: true,
-          });
+          const queued = await sendCommand(Summarize.create({ url: "first" }), { await: false });
+          const outcome = await sendCommand(Summarize.create({ url: issue.payload.url }));
           seen = {
             queuedId: queued.id,
             status: outcome.status,
@@ -1292,7 +1288,7 @@ describe("ReactionRouter", () => {
           issueFlow: defineProcessManager({
             trigger: IssueAssigned,
             async handler(_, { sendCommand }) {
-              const outcome = await sendCommand(Summarize.create({ url: "x" }), { await: true });
+              const outcome = await sendCommand(Summarize.create({ url: "x" }));
               seen = { status: outcome.status, reason: outcome.reason };
             },
           }),
@@ -1309,7 +1305,7 @@ describe("ReactionRouter", () => {
         issueFlow: defineProcessManager({
           trigger: IssueAssigned,
           async handler(_, { sendCommand }) {
-            const outcome = await sendCommand(Summarize.create({ url: "x" }), { await: true });
+            const outcome = await sendCommand(Summarize.create({ url: "x" }));
             seen = outcome.status;
           },
         }),
@@ -1342,7 +1338,7 @@ describe("ReactionRouter", () => {
           issueFlow: defineProcessManager({
             trigger: IssueAssigned,
             async handler(_, { sendCommand }) {
-              const outcome = await sendCommand(Summarize.create({ url: "x" }), { await: true });
+              const outcome = await sendCommand(Summarize.create({ url: "x" }));
               settled = outcome.status;
               try {
                 await sendCommand(Summarize.create({ url: "too late" }));

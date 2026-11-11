@@ -109,7 +109,7 @@ async function ask(
   sendCommand: UiHandlerContext["sendCommand"],
   command: PendingCommand,
 ): Promise<Outcome> {
-  return sendCommand(command, { await: true }).catch((error: unknown) => ({
+  return sendCommand(command).catch((error: unknown) => ({
     status: "failed" as const,
     reason: reason(error),
   }));

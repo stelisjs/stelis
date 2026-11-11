@@ -41,7 +41,7 @@ export default {
     listener: defineProcessManager({
       trigger: Started,
       async handler(_, { sendCommand }) {
-        await sendCommand(Listen.create({}), { await: true });
+        await sendCommand(Listen.create({}));
       },
     }),
   },

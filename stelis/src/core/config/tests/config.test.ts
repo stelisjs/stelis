@@ -73,6 +73,11 @@ describe("loadConfig", () => {
     expect(loaded.config.mcp.tools).toEqual([loaded.commands.get("Read")]);
   });
 
+  test("loads a bot tool listed with options", async () => {
+    const loaded = await loadConfig(fixture("bot-receipt-tool-valid"));
+    expect(loaded.config.bots[0]!.mcpTools[0]).toMatchObject({ name: "Read", await: false });
+  });
+
   test.each([
     ["mcp-undeclared", /MCP tool "Read" must be registered in commands/],
     ["mcp-duplicate", /MCP tool name "Read" is declared twice/],
