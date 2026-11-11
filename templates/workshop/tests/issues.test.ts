@@ -135,7 +135,10 @@ const statuses = (issueNum: number): Record<Phase, StepStatus> =>
   ) as Record<Phase, StepStatus>;
 
 const settled = (issueNum: number) =>
-  vi.waitFor(() => expect(progress(issue(issueNum))).not.toBe("running"), WAIT);
+  vi.waitFor(async () => {
+    await app().settled();
+    expect(progress(issue(issueNum))).not.toBe("running");
+  }, WAIT);
 
 async function next(issueNum: number) {
   await settled(issueNum);
@@ -183,11 +186,6 @@ async function commitIn(cwd: string, file: string, subject: string) {
   await git(cwd, ["commit", "--quiet", "-m", subject]);
 }
 
-async function start(payload: { issueNum: number; title: string; prompt?: string }) {
-  await dispatch(SetupWorktree, payload);
-  await dispatch(ImplementIssue, { issueNum: payload.issueNum });
-}
-
 async function implemented(title: string) {
   steps(() => ({ exitCode: 0 }));
   const { issueNum } = await dispatch(CreateIssue, {});
@@ -204,7 +202,7 @@ async function landed(issueNum: number, file: string, subject: string) {
 async function implementing(title: string) {
   steps(() => new Promise(() => {}));
   const { issueNum } = await dispatch(CreateIssue, {});
-  await start({ issueNum, title });
+  await dispatch(SetupWorktree, { issueNum, title });
   const sessionId = await claudeRun(issueNum, "agent");
   return { issueNum, worktree: issue(issueNum).worktree!, sessionId, base: issue(issueNum).base! };
 }
@@ -241,7 +239,11 @@ describe("an issue", () => {
       return { exitCode: 0 };
     });
     await dispatch(CreateIssue, {});
-    await start({ issueNum: 1, title: "Add a login page", prompt: "With email." });
+    await dispatch(SetupWorktree, {
+      issueNum: 1,
+      title: "Add a login page",
+      prompt: "With email.",
+    });
     await through(1);
 
     expectProjection(issues, {
@@ -298,7 +300,6 @@ describe("an issue", () => {
     });
     await dispatch(CreateIssue, {});
     await dispatch(SetupWorktree, { issueNum: 1, title: "Choose", claude: options });
-    await dispatch(ImplementIssue, { issueNum: 1 });
     await settled(1);
     await dispatch(ResumeSession, resumed(1, 1));
     await settled(1);
@@ -357,7 +358,7 @@ describe("an issue", () => {
       return { exitCode: 143 };
     });
     await dispatch(CreateIssue, {});
-    await start({ issueNum: 1, title: "Reopen me" });
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Reopen me" });
     await settled(1);
     expect(statuses(1)).toMatchObject({ agent: "failed", lint: "pending" });
     expect(session(1)).toMatchObject({
@@ -390,7 +391,7 @@ describe("an issue", () => {
       return new Promise(() => {});
     });
     await dispatch(CreateIssue, {});
-    await start({ issueNum: 1, title: "Start" });
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Start" });
     const sessionId = await claudeRun(1, "agent");
 
     await stopped(1);
@@ -420,7 +421,7 @@ describe("an issue", () => {
   it("ends the session and stops claude when its turn ends", async () => {
     steps(() => new Promise(() => {}));
     await dispatch(CreateIssue, {});
-    await start({ issueNum: 1, title: "Stop" });
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Stop" });
     const sessionId = await claudeRun(1, "agent");
 
     await endTurn(sessionId);
@@ -446,7 +447,7 @@ describe("an issue", () => {
   it("records a failed run's exit code", async () => {
     steps(() => ({ exitCode: 1 }));
     await dispatch(CreateIssue, {});
-    await start({ issueNum: 1, title: "Fail" });
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Fail" });
     await settled(1);
     expect(session(1)).toMatchObject({
       status: "failed",
@@ -456,7 +457,7 @@ describe("an issue", () => {
 });
 
 describe("setting up the worktree", () => {
-  it("runs the config's setup command in the worktree as its own step, and starts no session", async () => {
+  it("runs the config's setup command in the worktree as its own step, then implements the issue", async () => {
     workshop.setup = "echo ready > setup.txt";
     const ran: TestStep[] = [];
     steps((step) => {
@@ -468,19 +469,12 @@ describe("setting up the worktree", () => {
     await settled(1);
     await app().settled();
 
-    const [setup] = ran;
+    const [setup, claude] = ran;
     const worktree = issue(1).worktree!;
-    expect(ran).toHaveLength(1);
+    expect(ran).toHaveLength(2);
     expect(setup?.command).toBe("echo ready > setup.txt");
     expect(setup?.cwd).toBe(worktree);
     expect(readFileSync(join(worktree, "setup.txt"), "utf8")).toBe("ready\n");
-    expect(sessionsOf(issue(1))).toEqual([]);
-    expect(progress(issue(1))).toBe("waiting");
-    expect(nextPhase(issue(1))).toBe("agent");
-
-    await next(1);
-    await settled(1);
-    const claude = ran[1];
     expect(claude?.command).toBe(
       agent(claude?.runId, "--session-id", claude?.runId ?? "", implementPrompt("Set up first")),
     );
@@ -517,7 +511,7 @@ describe("setting up the worktree", () => {
     expect(ran[2]?.command).toBe(
       agent(ran[2]?.runId, "--session-id", ran[2]?.runId ?? "", implementPrompt("Broken setup")),
     );
-    expect(statuses(1)).toMatchObject({ setup: "failed", agent: "done", lint: "pending" });
+    expect(statuses(1)).toMatchObject({ setup: "failed", agent: "done", lint: "skipped" });
   });
 
   it("runs once per issue, and starts no session when run again", async () => {
@@ -528,7 +522,7 @@ describe("setting up the worktree", () => {
       return isClaude(step) ? { exitCode: 0 } : run(step);
     });
     await dispatch(CreateIssue, {});
-    await start({ issueNum: 1, title: "Set up once" });
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Set up once" });
     await settled(1);
     await dispatch(StartSession, { issueNum: 1 });
     await settled(1);
@@ -606,12 +600,12 @@ describe("a session", () => {
     expect(session(1, 2).status).toBe("running");
   });
 
-  it("waits once the agent's turn ends, and does not block a new session", async () => {
+  it("runs the checks once the agent's turn ends, and does not block a new session", async () => {
     const { sessionId } = await implementing("Idle");
     await endTurn(sessionId);
     await settled(1);
     expect(progress(issue(1))).toBe("waiting");
-    expect(nextPhase(issue(1))).toBe("format");
+    expect(nextPhase(issue(1))).toBe("commit");
 
     await dispatch(StartSession, { issueNum: 1 });
     expect(issue(1).agent).toBe(session(1, 2).stepId);
@@ -652,8 +646,8 @@ describe("a session", () => {
   });
 
   it("runs any step out of order, leaving the steps it jumps over pending", async () => {
-    const { sessionId } = await implementing("Out of order");
-    await endTurn(sessionId);
+    await implemented("Out of order");
+    await dispatch(StartSession, { issueNum: 1 });
     await settled(1);
 
     await dispatch(CommitIssue, { issueNum: 1 });
@@ -738,7 +732,7 @@ describe("previewing an issue", () => {
   it("previews while claude is still implementing", async () => {
     steps((step) => (isClaude(step) ? new Promise(() => {}) : { exitCode: 0 }));
     await dispatch(CreateIssue, {});
-    await start({ issueNum: 1, title: "Preview early" });
+    await dispatch(SetupWorktree, { issueNum: 1, title: "Preview early" });
     await dispatch(PreviewIssue, { issueNum: 1 });
     expectProjection(issues, {
       issues: { 1: { status: "open", preview: { running: false, finished: true } } },
@@ -787,7 +781,7 @@ describe("formatting, linting and testing", () => {
     expect(statuses(1)).toMatchObject({ format: "skipped", lint: "skipped", test: "skipped" });
   });
 
-  it("runs lint when started after the agent's turn, and nothing before", async () => {
+  it("runs format, lint and then test once the agent's turn ends, and nothing before", async () => {
     workshop.lint = "pnpm lint";
     workshop.test = "pnpm test";
     const { worktree, sessionId } = await implementing("Scripted");
@@ -798,28 +792,26 @@ describe("formatting, linting and testing", () => {
       return isClaude(step) ? new Promise(() => {}) : { exitCode: 0 };
     });
 
-    await endTurn(sessionId);
-    await settled(1);
     await app().settled();
     expect(ran).toEqual([]);
 
-    await next(1);
-    await next(1);
+    await endTurn(sessionId);
     await settled(1);
     expect(statuses(1)).toEqual({
       setup: "skipped",
       agent: "done",
       format: "skipped",
       lint: "done",
-      test: "pending",
+      test: "done",
       commit: "pending",
     });
-    const [lint] = ran;
+    const [lint, test] = ran;
     expect(lint?.command).toBe("pnpm lint");
     expect(lint?.cwd).toBe(worktree);
     expect(latest(1, "lint")).toMatchObject({ runId: lint?.runId, exit: { finished: true } });
+    expect(test?.command).toBe("pnpm test");
+    expect(ran).toHaveLength(2);
 
-    await next(1);
     await next(1);
     await claudeRun(1, "commit");
     expect(statuses(1)).toEqual({
@@ -830,7 +822,6 @@ describe("formatting, linting and testing", () => {
       test: "done",
       commit: "running",
     });
-    expect(ran[1]?.command).toBe("pnpm test");
   });
 
   it("runs the lint and test commands the config names instead", async () => {
@@ -863,7 +854,7 @@ describe("formatting, linting and testing", () => {
     expect((await dispatch(ReadRepository, {})).format).toBe("make format");
   });
 
-  it("sends a failure back when told to, and runs the check again when told to", async () => {
+  it("sends a failed lint back to claude, and runs the checks again once its turn ends", async () => {
     workshop.lint = "echo 'src/a.ts: unused variable' >&2; exit 1";
     const { worktree, sessionId } = await implementing("Lint me");
     const ran: TestStep[] = [];
@@ -872,44 +863,27 @@ describe("formatting, linting and testing", () => {
       return isClaude(step) ? new Promise(() => {}) : run(step);
     });
     await endTurn(sessionId);
-    await next(1);
-    await next(1);
-    await settled(1);
-    await app().settled();
 
     const output = "src/a.ts: unused variable";
     const log = join(LOG_DIR, "1-lint.log");
-    expect(ran).toHaveLength(1);
-    expect(ran[0]?.cwd).toBe(worktree);
-    expect(progress(issue(1))).toBe("failed");
-    expect(latest(1, "lint")).toMatchObject({
-      status: "failed",
-      output,
-      exit: { finished: false, exitCode: 1 },
-    });
-    expect(attempts(1, "lint")).toBe(1);
-
-    await dispatch(ResumeSession, fixing(1, "lint"));
-
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
+    expect(ran[0]?.cwd).toBe(worktree);
     expect(ran[1]?.command).toBe(
       agent(ran[1]?.runId, "--resume", sessionId, failurePrompt("lint", output, log)),
     );
     expect(failurePrompt("lint", output, log)).toContain(log);
     expect(readFileSync(log, "utf8")).toBe(output);
     expect(statuses(1)).toMatchObject({ agent: "running", lint: "pending", test: "pending" });
-    expect(latest(1, "lint")).toMatchObject({ output });
-
-    await endTurn(ran[1]!.runId);
-    await settled(1);
-    await app().settled();
-    expect(ran).toHaveLength(2);
-    expect(progress(issue(1))).toBe("waiting");
+    expect(latest(1, "lint")).toMatchObject({
+      output,
+      exit: { finished: false, exitCode: 1 },
+    });
+    expect(attempts(1, "lint")).toBe(1);
 
     workshop.lint = "true";
-    await next(1);
-    await next(1);
+    await endTurn(ran[1]!.runId);
     await settled(1);
+    expect(ran).toHaveLength(3);
     expect(latest(1, "lint")).toMatchObject({ status: "done", output: undefined });
     expect(attempts(1, "lint")).toBe(2);
     await through(1);
@@ -924,28 +898,26 @@ describe("formatting, linting and testing", () => {
   });
 
   it("runs a failed check again, and goes on past it when told to", async () => {
-    workshop.lint = "echo failing; exit 1";
+    workshop.test = "echo failing; exit 1";
     const { sessionId } = await implementing("Skip past");
     steps((step) => run(step));
     await endTurn(sessionId);
-    await next(1);
-    await next(1);
     await settled(1);
+    expect(progress(issue(1))).toBe("failed");
 
-    await dispatch(RunProjectCommand, { issueNum: 1, command: "lint" });
+    await dispatch(RunProjectCommand, { issueNum: 1, command: "test" });
     await settled(1);
-    expect(latest(1, "lint")).toMatchObject({ status: "failed", output: "failing" });
-    expect(attempts(1, "lint")).toBe(2);
-    expect(nextPhase(issue(1))).toBe("test");
+    expect(latest(1, "test")).toMatchObject({ status: "failed", output: "failing" });
+    expect(attempts(1, "test")).toBe(2);
+    expect(nextPhase(issue(1))).toBe("commit");
 
-    await next(1);
     await through(1);
     expect(statuses(1)).toEqual({
       setup: "skipped",
       agent: "done",
       format: "skipped",
-      lint: "failed",
-      test: "skipped",
+      lint: "skipped",
+      test: "failed",
       commit: "skipped",
     });
     expect(progress(issue(1))).toBe("done");
@@ -962,10 +934,6 @@ describe("formatting, linting and testing", () => {
     });
 
     await endTurn(sessionId);
-    await next(1);
-    await next(1);
-    await settled(1);
-    await dispatch(ResumeSession, fixing(1, "lint"));
     await vi.waitFor(() => expect(ran).toHaveLength(2), WAIT);
 
     const log = join(LOG_DIR, "1-lint.log");
@@ -988,9 +956,6 @@ const staged = async (worktree: string) =>
 
 async function committing() {
   await endTurn(await claudeRun(1, "agent"));
-  await next(1);
-  await next(1);
-  await next(1);
   await next(1);
   return claudeRun(1, "commit");
 }
