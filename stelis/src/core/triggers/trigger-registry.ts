@@ -6,9 +6,10 @@ import { ConcurrencyError } from "../events/ports.js";
 import { InvalidTriggers, TriggersConflict } from "../runs/errors.js";
 import {
   SendChatMessage,
-  trigger,
   TriggerAdded,
   TriggerChanged,
+  triggerDispatch,
+  triggerOn,
   TriggerRemoved,
   type SavedTrigger,
 } from "../system/stelis-events.js";
@@ -18,7 +19,9 @@ import { foldTrigger } from "./trigger-fold.js";
 export const TRIGGERS_STREAM = "triggers";
 
 const saveInput = z.object({
-  triggers: z.array(trigger.extend({ id: z.string().min(1).optional() })),
+  triggers: z.array(
+    z.object({ on: triggerOn, dispatch: triggerDispatch, id: z.string().min(1).optional() }),
+  ),
   version: z.number().int().nonnegative(),
 });
 

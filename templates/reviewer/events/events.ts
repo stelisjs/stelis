@@ -11,10 +11,10 @@ import {
   Range,
   Refs,
   RepoRefs,
-  DefinitionLookup,
   DefinitionTarget,
   Tab,
   TreeFile,
+  WordLookup,
 } from "./schema.ts";
 
 export const ReviewOpened = event(
@@ -194,7 +194,7 @@ export const PatchesFailed = uiEvent(
 );
 export const DefinitionRequested = uiEvent(
   "DefinitionRequested",
-  z.object({ id: z.string(), lookup: DefinitionLookup.extend({ word: z.string() }) }),
+  z.object({ id: z.string(), lookup: WordLookup }),
 );
 export const DefinitionsFound = uiEvent(
   "DefinitionsFound",

@@ -172,6 +172,15 @@ export const DefinitionLookup = z.object({
   column: z.number().int().positive(),
 });
 export type DefinitionLookup = z.infer<typeof DefinitionLookup>;
+export const WordLookup = z.object({
+  reviewId: z.uuid(),
+  snapshotId: z.uuid(),
+  origin: Origin,
+  path: z.string().min(1),
+  line: z.number().int().positive(),
+  column: z.number().int().positive(),
+  word: z.string(),
+});
 export const DefinitionTarget = z.object({
   path: z.string().min(1),
   inRepo: z.boolean(),

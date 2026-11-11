@@ -50,6 +50,7 @@ export default defineConfig({
       "stelis/no-inline-svg": "error",
       "stelis/no-cross-ui-imports": "error",
       "stelis/one-command-per-component": "error",
+      "stelis/no-zod-extend": "error",
       "vite-plus/prefer-vite-plus-imports": "error",
     },
     overrides: [

@@ -46,7 +46,12 @@ export const PovuciPlocicu = command("PovuciPlocicu", z.object({ plocicaId: Id }
 
 export const DodajMaterijal = command(
   "DodajMaterijal",
-  Materijal.omit({ materijalId: true }).extend({ poKomadu: Materijal.shape.poKomadu.default({}) }),
+  z.object({
+    naziv: Text,
+    jedinica: Text,
+    koristiSeZa: z.enum(["izrada", "glaziranje"]),
+    poKomadu: z.record(Id, Quantity).default({}),
+  }),
   { result: z.object({ materijalId: Id }) },
 );
 export const IzmijeniMaterijal = command(

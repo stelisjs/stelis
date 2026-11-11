@@ -12,6 +12,7 @@ import {
   Refs,
   Tab,
   TreeFile,
+  WordLookup,
 } from "../events/schema.ts";
 
 export const OpenReview = command(
@@ -192,10 +193,7 @@ export const ReadPatches = uiCommand(
   "ReadPatches",
   z.object({ reviewId: z.uuid(), snapshotId: z.uuid(), parts: z.array(Part) }),
 );
-export const GoToDefinition = uiCommand(
-  "GoToDefinition",
-  DefinitionLookup.extend({ word: z.string() }),
-);
+export const GoToDefinition = uiCommand("GoToDefinition", WordLookup);
 export const ShowDefinition = uiCommand(
   "ShowDefinition",
   z.object({ id: z.string(), index: z.number().int().nonnegative() }),

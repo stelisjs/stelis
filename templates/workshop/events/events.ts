@@ -1,15 +1,6 @@
 import { event, uiEvent } from "stelisjs/events";
 import { z } from "zod";
-import {
-  ClaudeOptions,
-  DiffStat,
-  IssueNum,
-  MergeCheck,
-  Page,
-  Repository,
-  SidebarOptions,
-  StepId,
-} from "./schema.ts";
+import { ClaudeOptions, IssueNum, Page, Repository, SidebarOptions, StepId } from "./schema.ts";
 
 export const IssueCreated = event(
   "IssueCreated",
@@ -79,8 +70,20 @@ export const IssueDeleted = event("IssueDeleted", z.object({ issueNum: IssueNum 
 export const SidebarOptionsChanged = event("SidebarOptionsChanged", SidebarOptions.partial());
 
 export const RepositoryRead = uiEvent("RepositoryRead", Repository);
-export const DiffRead = uiEvent("DiffRead", DiffStat.extend({ issueNum: IssueNum }));
-export const MergeCheckRead = uiEvent("MergeCheckRead", MergeCheck.extend({ issueNum: IssueNum }));
+export const DiffRead = uiEvent(
+  "DiffRead",
+  z.object({ added: z.number().int(), removed: z.number().int(), issueNum: IssueNum }),
+);
+export const MergeCheckRead = uiEvent(
+  "MergeCheckRead",
+  z.object({
+    onto: z.string(),
+    sha: z.string(),
+    head: z.string(),
+    mergeable: z.boolean(),
+    issueNum: IssueNum,
+  }),
+);
 export const IssueSelected = uiEvent(
   "IssueSelected",
   z.object({ issueNum: IssueNum, page: Page.optional(), stepId: StepId.optional() }),

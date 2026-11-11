@@ -1,14 +1,23 @@
 import { existsSync } from "node:fs";
 import type { BotSessionContext } from "stelisjs";
 import { z } from "zod";
-import { FileSummary, Part } from "../events/schema.ts";
+import { Part } from "../events/schema.ts";
 import { reviewsDir } from "../handlers/reviews.ts";
 
 export const GuideRequest = z.object({
   reviewId: z.string(),
   repo: z.string(),
   pullRequest: z.object({ title: z.string(), body: z.string() }).optional(),
-  files: z.array(FileSummary.extend({ part: Part })),
+  files: z.array(
+    z.object({
+      path: z.string().min(1),
+      previousPath: z.string().min(1).optional(),
+      status: z.enum(["added", "modified", "deleted", "renamed", "binary"]),
+      additions: z.number().int().nonnegative(),
+      deletions: z.number().int().nonnegative(),
+      part: Part,
+    }),
+  ),
   instructions: z.string().optional(),
 });
 export type GuideRequest = z.infer<typeof GuideRequest>;

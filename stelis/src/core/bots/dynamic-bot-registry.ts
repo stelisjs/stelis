@@ -66,7 +66,14 @@ export interface BotSettings {
 
 const SETTINGS_EVENTS = [DynamicBotCreated, DynamicBotUpdated, BotSettingsUpdated];
 
-const updateDynamicBotInput = createDynamicBotInput.extend({
+const updateDynamicBotInput = z.strictObject({
+  name: z.string().trim().min(1),
+  template: z.string().min(1),
+  config: z.record(z.string(), z.json()).default({}),
+  newSessionPrompt: z.string().optional(),
+  reopenedSessionPrompt: z.string().optional(),
+  withinMs: z.number().nonnegative().optional(),
+  avatar: z.enum(BOT_AVATAR_IDS).optional(),
   id: z.string().min(1).optional(),
   version: z.number().int().positive(),
 });

@@ -97,7 +97,8 @@ export const Page = z.enum([
 ]);
 export type Page = z.infer<typeof Page>;
 
-export const IssueLocation = IssueRef.extend({
+export const IssueLocation = z.object({
+  issueNum: IssueNum,
   page: Page.optional(),
   stepId: StepId.optional(),
 });

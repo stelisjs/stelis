@@ -1,9 +1,22 @@
 import { z } from "zod";
 import { botAttachmentSchema } from "../../core/bots/attachment.js";
-import { chatHistoryOptions } from "../../core/bots/chat-history.js";
+import {
+  DEFAULT_CHAT_HISTORY_LIMIT,
+  MAX_CHAT_HISTORY_LIMIT,
+} from "../../core/bots/chat-history.js";
 
 const nonempty = z.string().trim().min(1);
 const jsonRecord = z.record(z.string(), z.json());
+
+export function sessionIds(session: { chatId?: string; runId?: string } = {}) {
+  return { chatId: sessionId(session.chatId), runId: sessionId(session.runId) };
+}
+
+function sessionId(id: string | undefined) {
+  return id === undefined ? nonempty : nonempty.optional().transform(() => id);
+}
+
+type SessionIds = ReturnType<typeof sessionIds>;
 
 export const getRunInput = z.strictObject({
   runId: nonempty,
@@ -45,13 +58,15 @@ export const completionOutput = z.strictObject({
   orphaned: z.boolean(),
 });
 
-export const sayInput = z.strictObject({
-  chatId: nonempty,
-  runId: nonempty,
-  content: z.string().optional(),
-  wait: z.boolean().optional(),
-  timeoutMs: z.number().int().min(0).max(25_000).optional(),
-});
+export function sayInput(ids: SessionIds) {
+  return z.strictObject({
+    chatId: ids.chatId,
+    runId: ids.runId,
+    content: z.string().optional(),
+    wait: z.boolean().optional(),
+    timeoutMs: z.number().int().min(0).max(25_000).optional(),
+  });
+}
 
 const chatMessage = z.strictObject({
   messageId: z.string(),
@@ -69,21 +84,29 @@ export const sayOutput = z.strictObject({
   message: chatMessage.optional(),
 });
 
-export const chatHistoryInput = chatHistoryOptions.extend({
-  chatId: nonempty,
-});
+export function chatHistoryInput(ids: SessionIds) {
+  return z.strictObject({
+    chatId: ids.chatId,
+    before: z.string().trim().min(1).optional(),
+    after: z.string().trim().min(1).optional(),
+    limit: z.number().int().min(1).max(MAX_CHAT_HISTORY_LIMIT).default(DEFAULT_CHAT_HISTORY_LIMIT),
+    order: z.enum(["asc", "desc"]).default("desc"),
+  });
+}
 
 export const chatHistoryOutput = z.strictObject({
   messages: z.array(chatMessage),
   nextCursor: z.string().optional(),
 });
 
-export const runToolInput = z.strictObject({
-  chatId: nonempty,
-  runId: nonempty,
-  tool: nonempty,
-  input: z.unknown(),
-});
+export function runToolInput(ids: SessionIds) {
+  return z.strictObject({
+    chatId: ids.chatId,
+    runId: ids.runId,
+    tool: nonempty,
+    input: z.unknown(),
+  });
+}
 
 export const runToolOutput = z.strictObject({
   commandId: z.string().optional(),

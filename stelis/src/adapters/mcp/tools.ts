@@ -3,7 +3,6 @@ import {
   type CallToolResult,
   type StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
-import type { z } from "zod";
 import {
   CompletionValidationError,
   NotAChatSession,
@@ -38,6 +37,7 @@ import {
   runToolOutput,
   sayInput,
   sayOutput,
+  sessionIds,
 } from "./schemas.js";
 import { reason } from "../../shared/reason.js";
 
@@ -67,10 +67,7 @@ export interface StelisMcpToolsOptions {
 
 export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer {
   const warn = options.warn ?? (() => {});
-  const sessionIds = {
-    chatId: bindSessionId(sayInput.shape.chatId, options.session?.chatId),
-    runId: bindSessionId(sayInput.shape.runId, options.session?.runId),
-  };
+  const ids = sessionIds(options.session);
   const server = new McpServer(
     { name: "stelis", version: options.version },
     {
@@ -123,7 +120,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       description:
         "Speak into a Stelis chat as the bot session identified by runId: one whole message per call. Returns accepted once the message command is saved; the message reaches the chat shortly after. With wait, block up to 25 seconds for the next message from the user and return it; omit content to only wait. A pending status means no message arrived; call again with wait and no content.",
-      inputSchema: sayInput.extend(sessionIds),
+      inputSchema: sayInput(ids),
       outputSchema: sayOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -159,7 +156,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       description:
         "Read a bounded page of user and bot messages in log order. Hosted bot sessions supply chatId through the connection; omit it. Defaults to limit 10 and order desc (newest first); limit must be 1-100. For context older than the recent messages in your prompt, pass their earliest messageId as before. If no recent messages are included, call with no arguments to start at the latest messages. Use before to get messages older than a messageId, after for newer messages, or both for an interval. Cursors are exclusive and must belong to this chat. For another page, pass nextCursor as before for desc or after for asc, keeping the other boundary. No nextCursor means the interval is exhausted.",
-      inputSchema: chatHistoryInput.extend({ chatId: sessionIds.chatId }),
+      inputSchema: chatHistoryInput(ids),
       outputSchema: chatHistoryOutput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -179,7 +176,7 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
     {
       description:
         "Call one of the bot's tools from the session identified by runId, validating input against its schema. Query tools return their answer as result and save nothing. Command tools return commandId, status (done, rejected, failed or pending), caused events, and an optional result or reason directly. Only done confirms completion. A pending command is still running; check saved state before retrying a change. Invalid input comes back as an error with the issues to correct.",
-      inputSchema: runToolInput.extend(sessionIds),
+      inputSchema: runToolInput(ids),
       outputSchema: runToolOutput,
       annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -257,10 +254,6 @@ export function createStelisMcpServer(options: StelisMcpToolsOptions): McpServer
 function defaultDescription(tool: McpTool): string {
   if (isQueryDef(tool)) return `Read ${tool.name}. Returns its answer as result; nothing is saved.`;
   return `Send ${tool.name}. Returns commandId, status, caused events and an optional result or reason. Only done confirms completion; a pending command is still running, so check saved state before retrying it.`;
-}
-
-function bindSessionId(schema: z.ZodString, id: string | undefined) {
-  return id === undefined ? schema : schema.optional().transform(() => id);
 }
 
 function requireChats(chats: ChatService | undefined): ChatService {

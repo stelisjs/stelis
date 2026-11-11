@@ -171,7 +171,11 @@ export const trigger = z.object({ on: triggerOn, dispatch: triggerDispatch });
 
 export type Trigger = z.infer<typeof trigger>;
 
-export const savedTrigger = trigger.extend({ id: z.string().min(1) });
+export const savedTrigger = z.object({
+  on: triggerOn,
+  dispatch: triggerDispatch,
+  id: z.string().min(1),
+});
 
 export type SavedTrigger = z.infer<typeof savedTrigger>;
 

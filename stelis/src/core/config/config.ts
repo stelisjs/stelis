@@ -88,19 +88,38 @@ const portNumber = z
   .min(0, { error: PORT_RANGE_ERROR })
   .max(65535, { error: PORT_RANGE_ERROR });
 
+const seedData = z
+  .array(
+    z.object({
+      kind: z.literal("event").optional(),
+      type: z.string().min(1),
+      payload: z.unknown(),
+      streamId: z.string().min(1).optional(),
+    }),
+    { error: '"seedData" must be a list of events.' },
+  )
+  .default([]);
+
+const events = z.record(z.string(), z.custom<EventDef | UiEventDef>(), {
+  error: '"events" is required (a Record<string, EventDef | UiEventDef>).',
+});
+
+const mcp = z
+  .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
+  .default({ tools: [] });
+
+const ui = z
+  .array(
+    z.object({
+      port: portNumber,
+      entrypoint: z.string({ error: 'each entry in "ui" needs an "entrypoint".' }),
+    }),
+  )
+  .default([]);
+
 const configSchema = z.object({
   plugins: z.array(z.custom<StelisPlugin>()).default([]),
-  seedData: z
-    .array(
-      z.object({
-        kind: z.literal("event").optional(),
-        type: z.string().min(1),
-        payload: z.unknown(),
-        streamId: z.string().min(1).optional(),
-      }),
-      { error: '"seedData" must be a list of events.' },
-    )
-    .default([]),
+  seedData,
   uploads: z
     .object({
       dir: z.string().min(1).default(DEFAULT_UPLOADS.dir),
@@ -110,26 +129,15 @@ const configSchema = z.object({
     .prefault({}),
   port: portNumber.default(DEFAULT_PORT),
   db: z.string({ error: '"db" is required (a Postgres connection URL string).' }),
-  events: z.record(z.string(), z.custom<EventDef | UiEventDef>(), {
-    error: '"events" is required (a Record<string, EventDef | UiEventDef>).',
-  }),
+  events,
   commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
   processManagers: z.record(z.string(), z.custom<ProcessManagerDef>()).default({}),
   handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
   bots: z.array(z.custom<BotDef>()).default([]),
   dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
   triggerTemplates: z.array(triggerTemplate).default([]),
-  mcp: z
-    .object({ tools: z.array(z.custom<StelisMcpConfig["tools"][number]>()).default([]) })
-    .default({ tools: [] }),
-  ui: z
-    .array(
-      z.object({
-        port: portNumber,
-        entrypoint: z.string({ error: 'each entry in "ui" needs an "entrypoint".' }),
-      }),
-    )
-    .default([]),
+  mcp,
+  ui,
   secretManager: z
     .record(
       z.string(),
@@ -147,29 +155,31 @@ const configSchema = z.object({
     .default({}),
 });
 
-const HOST_ONLY = {
-  db: true,
-  port: true,
-  uploads: true,
-  secretManager: true,
-} as const;
-export type HostOnlyKey = keyof typeof HOST_ONLY;
+export type HostOnlyKey = "db" | "port" | "uploads" | "secretManager";
 
-const pluginSchema = configSchema
-  .omit(HOST_ONLY)
-  .extend({
-    name: z.string(),
-    description: z.string().optional(),
-    icon: z.string().min(1).optional(),
-    userSettings: z.custom<NonNullable<StelisPlugin["userSettings"]>>().optional(),
-    fieldOptions: z
-      .record(
-        z.string(),
-        z.custom<PluginOptionsProvider>((value) => typeof value === "function"),
-      )
-      .optional(),
-  })
-  .strict();
+const pluginSchema = z.strictObject({
+  plugins: z.array(z.custom<StelisPlugin>()).default([]),
+  seedData,
+  events,
+  commands: z.record(z.string(), z.custom<CommandRecord[string]>()).default({}),
+  processManagers: z.record(z.string(), z.custom<ProcessManagerDef>()).default({}),
+  handlers: z.array(z.custom<HandlerDef | QueryHandlerDef>()).default([]),
+  bots: z.array(z.custom<BotDef>()).default([]),
+  dynamicBotTemplates: z.array(z.custom<DynamicBotTemplateDef>()).default([]),
+  triggerTemplates: z.array(triggerTemplate).default([]),
+  mcp,
+  ui,
+  name: z.string(),
+  description: z.string().optional(),
+  icon: z.string().min(1).optional(),
+  userSettings: z.custom<NonNullable<StelisPlugin["userSettings"]>>().optional(),
+  fieldOptions: z
+    .record(
+      z.string(),
+      z.custom<PluginOptionsProvider>((value) => typeof value === "function"),
+    )
+    .optional(),
+});
 
 export interface LoadedConfig {
   config: ResolvedStelisConfig;

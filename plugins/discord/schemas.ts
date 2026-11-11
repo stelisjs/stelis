@@ -24,10 +24,22 @@ export const remoteAttachment = z.object({
   content_type: z.string().optional(),
 });
 
-export const importPayload = messagePayload.extend({
+export const importPayload = z.object({
+  messageId: snowflakeId,
+  channelId,
+  authorId: snowflakeId,
+  authorIsBot: z.boolean(),
+  content: z.string(),
+  timestamp: z.string(),
   remoteAttachments: remoteAttachment.array().optional(),
 });
-export const receivedPayload = messagePayload.extend({
+export const receivedPayload = z.object({
+  messageId: snowflakeId,
+  channelId,
+  authorId: snowflakeId,
+  authorIsBot: z.boolean(),
+  content: z.string(),
+  timestamp: z.string(),
   attachments: attachmentSchema.array().optional(),
 });
 
